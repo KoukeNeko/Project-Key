@@ -730,6 +730,22 @@ void Composer::walk() {
     }
     return charWeight_ * total;
   };
+  // A word the user picked walks with the grid's overriding score, so a longer word that keeps it
+  // (鋼梁 after 鋼 was picked, then ㄌㄧㄤˊ typed) gets the same lift; without it 鋼 量 always wins.
+  struct Pick {
+    size_t start, length;
+    std::vector<uint32_t> chars;
+    double lift;
+  };
+  std::vector<Pick> picks;
+  for (size_t start = 0; start < n; start++) {
+    for (size_t length = 1; length <= spans[start].maxLength(); length++) {
+      const ReadingGrid::NodePtr& node = spans[start].nodeOf(length);
+      if (node && node->isOverridden()) {
+        picks.push_back({start, length, CharModel::CodePoints(node->value()), node->score() - node->currentUnigram().score()});
+      }
+    }
+  }
   std::vector<Choice> choices;
   std::vector<std::vector<int>> endingAt(n + 1);
   for (size_t start = 0; start < n; start++) {
@@ -748,6 +764,16 @@ void Composer::walk() {
                                       : punctuation  ? kEndChars
                                                      : CharModel::CodePoints(value);
         if (punctuation) unigramScore = kEndScore;
+        if (!picks.empty() && !node->isOverridden()) {
+          std::vector<uint32_t> word = CharModel::CodePoints(value);
+          for (const Pick& pick : picks) {
+            bool inside = start <= pick.start && pick.start + pick.length <= start + length;
+            if (inside && word.size() == length && pick.chars.size() == pick.length &&
+                std::equal(pick.chars.begin(), pick.chars.end(), word.begin() + (pick.start - start))) {
+              unigramScore += pick.lift;
+            }
+          }
+        }
         choices.push_back({start, length, node, std::move(value), id, unigramScore, {}, std::move(chars)});
       };
       if (node->isOverridden() || (!bigram_ && !userModel_ && !personal_)) {

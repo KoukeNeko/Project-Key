@@ -236,6 +236,12 @@ int main(int argc, char** argv) {
   std::vector<std::string> offered = composer.candidates(toned, /*fromEnd=*/true);
   assert(std::find(offered.begin(), offered.end(), "偽造") != offered.end());
   assert(composer.choose(toned, "偽造", /*fromEnd=*/true) && composer.text() == "偽造" && composer.readingCount() == 2);
+  // A word picked alone still joins the next syllable into a word that keeps it: 鋼, then ㄌㄧㄤˊ, is 鋼梁, not 鋼 量.
+  composer.clear();
+  type(composer, "e; ");
+  assert(composer.choose(composer.segments().back(), "鋼", /*fromEnd=*/true));
+  type(composer, "xu;6");
+  assert(composer.segments().size() == 1 && composer.text().starts_with("鋼") && composer.text() != "鋼量");
   // A syllable's own tone comes first: ㄨㄟˇ offers 為 (ㄨㄟˊ) after its own words.
   composer.clear();
   type(composer, "jo3");
