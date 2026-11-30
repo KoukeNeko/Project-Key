@@ -104,14 +104,22 @@ class Dictation {
     return *dictation;
   }
   bool loaded() const { return sampleRate_ > 0; }  // main thread
-  // Loads the newest download, or drops the model when there is none.
+  // Loads the newest download while dictation is on, or drops the model.
   void reload() {
+    bool on = on_;
     dispatch_async(queue_, ^{
-      int rate = load();
+      int rate = load(on);
       dispatch_async(dispatch_get_main_queue(), ^{
         sampleRate_ = rate;
       });
     });
+  }
+  // As dictation (Setting::kDictation) is turned on or off: the model takes about 1 GB, so it is
+  // loaded only while dictation is on.
+  void turn(bool on) {
+    if (on == on_) return;
+    on_ = on;
+    reload();
   }
   // NO when the microphone cannot be opened, or the user has not allowed it.
   bool record() {
@@ -138,9 +146,10 @@ class Dictation {
 
  private:
   // The model's sample rate, 0 for none.
-  int load() {
+  int load(bool on) {
 #ifdef PROJECTKEY_ADVANCED_MODEL
     model_.reset();
+    if (!on) return 0;
     std::filesystem::path folder = DownloadedSpeech().fileSystemRepresentation;
     std::filesystem::path dir = ProjectKey::NewestDownload(folder);
     if (dir.empty()) return 0;
@@ -163,6 +172,7 @@ class Dictation {
 
   dispatch_queue_t queue_ = dispatch_queue_create("org.projectkey.inputmethod.speech", DISPATCH_QUEUE_SERIAL);
   int sampleRate_ = 0;
+  bool on_ = false;  // main thread
 #ifdef PROJECTKEY_ADVANCED_MODEL
   ProjectKey::Microphone microphone_;                  // main thread
   std::unique_ptr<ProjectKey::SpeechModel> model_;  // only the queue touches it
@@ -223,7 +233,6 @@ ProjectKey::Environment &SharedEnvironment() {
         if (!UseNewestModels(*env)) NSLog(@"Project Key: cannot load the downloaded models");
         Dictation::Shared().reload();
       }];
-      Dictation::Shared().reload();
     }
     static DefaultsSettings settings;
     env->settings = &settings;
@@ -473,6 +482,8 @@ ProjectKey::KeyEvent KeyEventFrom(NSEvent *event) {
   [super activateServer:sender];
   _client->client = sender;
   _controller->showMode();
+  // Dictation turned on or off in the settings since. The tests run without a bundle and must not load the user's model.
+  if (NSBundle.mainBundle.bundleIdentifier) Dictation::Shared().turn(SharedEnvironment().settings->flag(ProjectKey::Setting::kDictation));
 }
 
 - (void)deactivateServer:(id)sender {

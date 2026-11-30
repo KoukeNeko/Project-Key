@@ -228,8 +228,18 @@ class Dictation {
     return *dictation;
   }
   bool loaded() const { return sampleRate_ > 0; }
+  // Loads the newest download while dictation is on, or drops the model.
   void reload() {
     std::lock_guard lock(mutex_);
+    reload_ = true;
+    wake_.notify_all();
+  }
+  // As dictation (Setting::kDictation) is turned on or off: the model takes about 1 GB, so it is
+  // loaded only while dictation is on.
+  void turn(bool on) {
+    std::lock_guard lock(mutex_);
+    if (on == on_) return;
+    on_ = on;
     reload_ = true;
     wake_.notify_all();
   }
@@ -265,8 +275,9 @@ class Dictation {
       wake_.wait(lock, [&] { return reload_ || !jobs_.empty(); });
       if (reload_) {
         reload_ = false;
+        bool on = on_;
         lock.unlock();
-        sampleRate_ = load();
+        sampleRate_ = load(on);
         continue;
       }
       std::shared_ptr<Job> job = jobs_.front().lock();
@@ -282,10 +293,10 @@ class Dictation {
     }
   }
   // The model's sample rate, 0 for none.
-  int load() {
+  int load(bool on) {
 #ifdef PROJECTKEY_ADVANCED_MODEL
     model_.reset();
-    if (UserData().empty()) return 0;
+    if (!on || UserData().empty()) return 0;
     std::filesystem::path folder = UserData() + L"speech";
     std::filesystem::path dir = NewestDownload(folder);
     if (dir.empty()) return 0;
@@ -309,7 +320,7 @@ class Dictation {
   std::atomic<int> sampleRate_{0};
   std::mutex mutex_;
   std::condition_variable wake_;
-  bool reload_ = false;
+  bool reload_ = false, on_ = false;
   std::deque<std::weak_ptr<Job>> jobs_;
 #ifdef PROJECTKEY_ADVANCED_MODEL
   std::mutex microphoneLock_;
@@ -429,7 +440,10 @@ void Serve(HANDLE pipe) {
         case Protocol::Request::kToggleFullWidth: controller->toggleFullWidth(); break;
         case Protocol::Request::kClickCandidate: controller->clickCandidate(message.row, message.index); break;
         case Protocol::Request::kToggleGrid: controller->toggleGrid(); break;
-        case Protocol::Request::kShowMode: controller->showMode(); break;
+        case Protocol::Request::kShowMode:
+          controller->showMode();
+          Dictation::Shared().turn(gSettings.flag(Setting::kDictation));  // turned on or off in the settings since
+          break;
         case Protocol::Request::kShowSettings: showSettings = true; break;  // after the lock, which every app's keys wait on
         case Protocol::Request::kState: break;
       }
@@ -495,7 +509,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     Log(L"cannot load data.txt");
     return 1;
   }
-  Dictation::Shared().reload();
+  Dictation::Shared().turn(gSettings.flag(Setting::kDictation));
   gEnvironment.userModel = NewUserModel();
   // What the user typed, learned on this PC only, beside other per-user app data.
   if (!UserData().empty()) {

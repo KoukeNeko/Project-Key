@@ -587,9 +587,18 @@ class Dictation {
   }
   // Fcitx5's thread only, as the answer of reload says.
   bool loaded() const { return sampleRate_ > 0; }
-  // Loads the newest download, or drops the model when there is none.
+  // Loads the newest download while dictation is on, or drops the model.
   void reload() {
     std::lock_guard<std::mutex> lock(mutex_);
+    reload_ = true;
+    wake_.notify_all();
+  }
+  // As dictation (Setting::kDictation) is turned on or off: the model takes about 1 GB, so it is
+  // loaded only while dictation is on.
+  void turn(bool on) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (on == on_) return;
+    on_ = on;
     reload_ = true;
     wake_.notify_all();
   }
@@ -625,8 +634,9 @@ class Dictation {
       if (stopping_) return;
       if (reload_) {
         reload_ = false;
+        bool on = on_;
         lock.unlock();
-        int rate = load();
+        int rate = load(on);
         dispatcher_.schedule([this, rate] { sampleRate_ = rate; });
         continue;
       }
@@ -641,9 +651,10 @@ class Dictation {
     }
   }
   // The model's sample rate, 0 for none.
-  int load() {
+  int load(bool on) {
 #ifdef PROJECTKEY_ADVANCED_MODEL
     model_.reset();
+    if (!on) return 0;
     std::filesystem::path dir = NewestDownload(SettingsRows::DownloadedSpeech());
     if (dir.empty()) return 0;
     auto model = std::make_unique<SpeechModel>();
@@ -667,7 +678,7 @@ class Dictation {
   int sampleRate_ = 0;
   std::mutex mutex_;
   std::condition_variable wake_;
-  bool stopping_ = false, reload_ = false;
+  bool stopping_ = false, reload_ = false, on_ = false;
   std::vector<Job> jobs_;
 #ifdef PROJECTKEY_ADVANCED_MODEL
   Microphone microphone_;                  // Fcitx5's thread
@@ -824,7 +835,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
             return true;
           });
         });
-    reloadAdvanced();
+    dictation_.turn(settings_.flag(Setting::kDictation));
     announcementWatcher_ = instance_->watchEvent(
         fcitx::EventType::InputContextUpdateUI, fcitx::EventWatcherPhase::PreInputMethod, [this](fcitx::Event& e) {
           auto& event = static_cast<fcitx::InputContextUpdateUIEvent&>(e);
@@ -934,6 +945,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
   }
 
   void activate(const fcitx::InputMethodEntry&, fcitx::InputContextEvent& event) override {
+    dictation_.turn(settings_.flag(Setting::kDictation));  // also after 恢復設定, which sets no config through setConfig
     if (!newerRelease_.empty() && settings_.flag(Setting::kCheckForUpdates)) {
       event.inputContext()->statusArea().addAction(fcitx::StatusGroup::InputMethod, &updateAction_);
     }
@@ -965,6 +977,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
   void setConfig(const fcitx::RawConfig& raw) override {
     config_.load(raw, true);
     fcitx::safeSaveAsIni(config_, kConfigPath);
+    dictation_.turn(settings_.flag(Setting::kDictation));  // the settings windows' toggle
   }
   void reloadConfig() override { fcitx::readAsIni(config_, kConfigPath); }
 
