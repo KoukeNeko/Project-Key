@@ -20,6 +20,7 @@ struct SettingsForm: View {
   @AppStorage(PKSimplifiedToggleKey) private var simplifiedToggle = false
   @AppStorage(PKCheckForUpdatesKey) private var checkForUpdates = true
   @AppStorage(PKAppearanceKey) private var appearance = 3
+  @AppStorage(PKCandidateSizeKey) private var candidateSize = 1
   @AppStorage(PKProofPreviewKey) private var proofPreview = 1
   @AppStorage(PKChoosingProofKey) private var choosingProof = 1
   @AppStorage(PKCandidatePositionKey) private var candidatePosition = 1
@@ -116,6 +117,11 @@ struct SettingsForm: View {
               Text("淺色").tag(2)
               Text("深色").tag(0)
               if PKGlassAvailable() { Text("Liquid Glass").tag(1) }
+            }
+            Picker("文字大小", selection: $candidateSize) {
+              Text("小").tag(0)
+              Text("標準").tag(1)
+              Text("大").tag(2)
             }
             Picker("輸入時的整句預覽", selection: $proofPreview) {
               Text("永遠").tag(0)

@@ -5,6 +5,7 @@
 #include "PanelMetrics.h"
 
 NSString *const PKAppearanceKey = @"Appearance";
+NSString *const PKCandidateSizeKey = @"CandidateSize";
 const NSInteger PKMaxGridColumns = 9;
 
 BOOL PKGlassAvailable(void) {
@@ -58,6 +59,16 @@ CGFloat Ease(CGFloat t) {
 
 BOOL UsesGlass() {
   return PKGlassAvailable() && [NSUserDefaults.standardUserDefaults integerForKey:PKAppearanceKey] == 1;
+}
+
+// The whole window is drawn at the shared metrics and scaled, so every size keeps its proportions.
+// Read at each show, as the appearance is.
+CGFloat Scale() {
+  switch ([NSUserDefaults.standardUserDefaults integerForKey:PKCandidateSizeKey]) {
+    case 0: return 0.85;
+    case 2: return 1.2;
+    default: return 1;
+  }
 }
 
 // 淺色, or 自動 while the system is in light mode; read at each show, so a switch of the system's
@@ -287,7 +298,15 @@ CGFloat TextTop(NSFont *font, CGFloat top, CGFloat lineHeight) {
     }
   }
   CGFloat separator = self.content.showsProof && self.content.rows ? 1 : 0;
-  return NSMakeSize(width, self.proofHeight + separator + self.rowHeight);
+  CGFloat scale = Scale();
+  return NSMakeSize(ceil(width * scale), ceil((self.proofHeight + separator + self.rowHeight) * scale));
+}
+
+// Drawing and hit testing stay in unscaled metrics; the bounds map them onto the scaled frame.
+- (void)setFrameSize:(NSSize)size {
+  [super setFrameSize:size];
+  CGFloat scale = Scale();
+  [self setBoundsSize:NSMakeSize(size.width / scale, size.height / scale)];
 }
 
 // The first row's end: with more rows, the page label and a chevron, down while folded and
@@ -584,6 +603,7 @@ CGFloat TextTop(NSFont *font, CGFloat top, CGFloat lineHeight) {
   NSUInteger _fades;  // counts fades, so a fade-out that ends after a show does not order the window out
   NSTimer *_morphTimer;  // moves and resizes the window to _target, with the view's progress
   NSString *_announced;  // what VoiceOver last read of the selection; nil while typing or hidden
+  CGFloat _scale;  // the size the container's corners were made for
 }
 
 + (instancetype)shared {
@@ -642,14 +662,16 @@ CGFloat TextTop(NSFont *font, CGFloat top, CGFloat lineHeight) {
 
 - (void)useCurrentAppearance {
   BOOL glass = UsesGlass(), light = !glass && UsesLight();
+  CGFloat scale = Scale();
   if (light != _view.light) {
     _view.light = light;
     _view.needsDisplay = YES;
   }
-  if (glass != _view.glass || !_panel.contentView) {
+  if (glass != _view.glass || scale != _scale || !_panel.contentView) {
     _view.glass = glass;
+    _scale = scale;
     [_view removeFromSuperview];
-    _panel.contentView = Container(_view, glass, kRadius);
+    _panel.contentView = Container(_view, glass, kRadius * scale);
   }
 }
 
@@ -814,7 +836,7 @@ CGFloat TextTop(NSFont *font, CGFloat top, CGFloat lineHeight) {
                                                               colorSpaceName:NSDeviceRGBColorSpace
                                                                  bytesPerRow:0
                                                                 bitsPerPixel:0];
-  rep.size = size;
+  rep.size = view.bounds.size;  // the unscaled bounds drawn into the frame's pixels, as the window shows them
   [view cacheDisplayInRect:view.bounds toBitmapImageRep:rep];
   return [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
 }

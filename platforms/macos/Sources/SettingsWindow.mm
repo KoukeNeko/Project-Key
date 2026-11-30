@@ -124,6 +124,7 @@ BOOL PKRemoveUserWords(void) {
     PKDictationKey : @NO,
     PKCheckForUpdatesKey : @YES,
     PKAppearanceKey : @3,  // 自動
+    PKCandidateSizeKey : @1,  // 標準
     PKProofPreviewKey : @1,
     PKChoosingProofKey : @1,
     PKCandidatePositionKey : @1,  // before the cursor, as the system Zhuyin input does
