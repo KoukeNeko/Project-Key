@@ -301,12 +301,20 @@ class ClientAdapter : public ProjectKey::Client {
     PKCandidatePanel.shared.clicked = ^(NSInteger row, NSInteger index) {
       [owner clickCandidateRow:row index:index];
     };
-    [PKCandidatePanel.shared show:Content(panel) below:lineRect()];
+    CGFloat textSize;
+    NSRect line = lineRect(&textSize);
+    PKPanelContent *content = Content(panel);
+    content.textSize = textSize;
+    [PKCandidatePanel.shared show:content below:line];
   }
 
   void hidePanel() override { [PKCandidatePanel.shared hide]; }
 
-  void showHint(const ProjectKey::PanelContent &hint) override { [PKCandidatePanel.hint show:Content(hint) beside:PKCandidatePanel.shared]; }
+  void showHint(const ProjectKey::PanelContent &hint) override {
+    PKPanelContent *content = Content(hint);
+    content.textSize = PKCandidatePanel.shared.content.textSize;
+    [PKCandidatePanel.hint show:content beside:PKCandidatePanel.shared];
+  }
   void hideHint() override { [PKCandidatePanel.hint hide]; }
 
   void showIndicator(const std::string &label) override { [PKModeIndicator.shared show:String(label) below:lineRect()]; }
@@ -336,9 +344,15 @@ class ClientAdapter : public ProjectKey::Client {
   }
 
  private:
-  NSRect lineRect() {
+  // The line at the caret, and the size of its text: the font the app reports, or else an
+  // estimate from the line's height.
+  NSRect lineRect(CGFloat *textSize = nullptr) {
     NSRect rect = NSZeroRect;
-    [client attributesForCharacterIndex:0 lineHeightRectangle:&rect];
+    id font = [client attributesForCharacterIndex:0 lineHeightRectangle:&rect][NSFontAttributeName];
+    if (textSize) {
+      // shortcut: 1.2 is a typical line height for a font size; refine if apps without fonts look off.
+      *textSize = [font isKindOfClass:NSFont.class] ? [(NSFont *)font pointSize] : NSHeight(rect) / 1.2;
+    }
     return rect;
   }
 

@@ -1,6 +1,6 @@
 # macOS 輸入法
 
-以 InputMethodKit 實作的注音輸入法，候選視窗採用 [A 整句校對條](../../docs/design/candidate-window/notes.md) 第 02 輪的設計。選字引擎與詞庫目前採用 McBopomofo（MIT，固定 commit）。組字與按鍵邏輯位於 `../../core/engine`，與其他平台共用，不依賴 InputMethodKit；`Sources/InputController.mm` 僅負責將按鍵與畫面接至 IMK。
+以 InputMethodKit 實作的注音輸入法，候選視窗採用 [A 整句校對條](../../docs/design/candidate-window/notes.md) 第 02 輪的設計，並依游標處文字的大小縮放（以 14 pt 為原尺寸，介於 0.8 至 1.25 倍）。選字引擎與詞庫目前採用 McBopomofo（MIT，固定 commit）。組字與按鍵邏輯位於 `../../core/engine`，與其他平台共用，不依賴 InputMethodKit；`Sources/InputController.mm` 僅負責將按鍵與畫面接至 IMK。
 
 ## 建置與安裝
 
