@@ -4,25 +4,25 @@ Hash: SHA512
 Origin: Project Key
 Label: Project Key
 Codename: noble
-Date: Sun, 29 Nov 2026 15:51:16 UTC
+Date: Mon, 30 Nov 2026 16:48:31 UTC
 Architectures: amd64
 Components: main
 MD5Sum:
- 90d747789c678dfb7a9f32de8b896431 1374 main/binary-amd64/Packages
- d33ccca7ba3a8001f3b744fa7580c17c 750 main/binary-amd64/Packages.gz
+ c44acfab5d01edfe9f0103e1aa11e216 1374 main/binary-amd64/Packages
+ 88259372b7d8d49d07c279fcf0ecb66e 754 main/binary-amd64/Packages.gz
  3d983cefd907751fc7be098599d00958 75 main/binary-amd64/Release
 SHA1:
- 1abcb0070c4044fa5802b3e01136a4a9f6ea15a9 1374 main/binary-amd64/Packages
- 61edde814ef502d94f7373b526c33142dc4424db 750 main/binary-amd64/Packages.gz
+ 97f2ebd8d5d504d5e6611380a309a6f2b30d653b 1374 main/binary-amd64/Packages
+ 4c001ccc980f64e2f2e0e7440fd9222afe2bd2ba 754 main/binary-amd64/Packages.gz
  98c05fe6c462b0ac1e1450f7884cf3c9658a1e92 75 main/binary-amd64/Release
 SHA256:
- 3effb796d77d9df5230e6b4b2f458318532cf4f57db60b3089faf69c6d6f7447 1374 main/binary-amd64/Packages
- bf105d589a5c714c96b2460c99114e55e413323f5f012a54ca88782643cbbe57 750 main/binary-amd64/Packages.gz
+ 487b5bfaa6b891acd557688c873c0abc3cb0cbd56e0cc078588811fd50226c92 1374 main/binary-amd64/Packages
+ 73f735a66aad8a93506fa35cf7c29c9246579dbd26de8d7bbc1e0268286ff4cf 754 main/binary-amd64/Packages.gz
  3607a1a94c098b2a50fa62f3eafdc0469ef9aebeca7ff087027fed92e1e491a8 75 main/binary-amd64/Release
 -----BEGIN PGP SIGNATURE-----
 
-iHUEARYKAB0WIQRBmIkPCjqsUPEXNb/gmbtexz/r/gUCawxJ9AAKCRDgmbtexz/r
-/sUJAP9WC1o8FKpGNPeNwXaxLqPNgE5R4I9hSHFv3/LWS0ZF+wD/ZOQDqdDQIwR8
-VlHktVWl+xT6KtEaAAWcKQu0m8xZNAc=
-=+aJV
+iHUEARYKAB0WIQRBmIkPCjqsUPEXNb/gmbtexz/r/gUCaw2o3wAKCRDgmbtexz/r
+/oqjAP9XyHIQC4mxawzBU/L3XBqZ98yqmKngy2qGekSbw9wccgD/aLyNZq2uTeMo
+Lxm6sitOKMUbyx+7KLxVmgSqWCTHLQk=
+=ySMp
 -----END PGP SIGNATURE-----

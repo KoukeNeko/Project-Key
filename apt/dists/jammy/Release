@@ -1,18 +1,18 @@
 Origin: Project Key
 Label: Project Key
 Codename: jammy
-Date: Sun, 29 Nov 2026 15:51:16 UTC
+Date: Mon, 30 Nov 2026 16:48:31 UTC
 Architectures: amd64
 Components: main
 MD5Sum:
- 310a545c27f56ef42b90c06976ba46d4 1247 main/binary-amd64/Packages
- d99a61e94dfd49d4a21b6c0040f25761 693 main/binary-amd64/Packages.gz
+ 5cffa41123cefa66667c6ea39bce624c 1247 main/binary-amd64/Packages
+ 4549e92032d6e1800eafb5b282695bc3 696 main/binary-amd64/Packages.gz
  3d983cefd907751fc7be098599d00958 75 main/binary-amd64/Release
 SHA1:
- 0980aa3c29044974badb06299fde55ae069dedbc 1247 main/binary-amd64/Packages
- 55fb16a81ac99a16e546c1dbbf8342d0c53a1e66 693 main/binary-amd64/Packages.gz
+ a08fc0e7a62de753f2178e5d67e190ca88dbfeca 1247 main/binary-amd64/Packages
+ b62cca8312bb36ed190d89666ffa6e4f5b232f4c 696 main/binary-amd64/Packages.gz
  98c05fe6c462b0ac1e1450f7884cf3c9658a1e92 75 main/binary-amd64/Release
 SHA256:
- 225f99f63187d8712a4081380ab2e14fdec2a6dcbded6cc7e1561752559ed136 1247 main/binary-amd64/Packages
- 0a271286f9bbbf5f5eaf07cecc0f42159b9d10233e77dc45779940e7fab8ce57 693 main/binary-amd64/Packages.gz
+ 310505773d9bda44ae2d15713d2c2ec5056614eff57225fcb0ac5645b31841b6 1247 main/binary-amd64/Packages
+ 8eb1e4cdc93809a86fe99b645cf5fc5d99f3d1cb36e000b1c9a1b1b509827b56 696 main/binary-amd64/Packages.gz
  3607a1a94c098b2a50fa62f3eafdc0469ef9aebeca7ff087027fed92e1e491a8 75 main/binary-amd64/Release
