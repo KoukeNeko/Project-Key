@@ -8,8 +8,6 @@ NS_ASSUME_NONNULL_BEGIN
 // NSUserDefaults key for the window style: 0 dark, 1 Liquid Glass (macOS 26 and later), 2 light,
 // 3 light or dark as the system is (the default).
 FOUNDATION_EXPORT NSString *const PKAppearanceKey;
-// NSUserDefaults key for the candidate window's size: 0 小, 1 標準 (the default), 2 大.
-FOUNDATION_EXPORT NSString *const PKCandidateSizeKey;
 FOUNDATION_EXPORT BOOL PKGlassAvailable(void);  // C linkage, for SettingsForm.swift
 
 @interface PKPanelContent : NSObject
@@ -19,6 +17,7 @@ FOUNDATION_EXPORT BOOL PKGlassAvailable(void);  // C linkage, for SettingsForm.s
 @property(nonatomic, copy) NSString *pendingReading;
 @property(nonatomic) NSUInteger caret;  // characters of the joined segments before the cursor
 @property(nonatomic) BOOL showsProof;
+@property(nonatomic) CGFloat textSize;  // points of the text being typed into; 0 when the app does not say
 @property(nonatomic, copy, nullable) NSString *keyHint;  // a key drawn as a keycap at the end of the proof row
 @property(nonatomic, copy, nullable) NSString *replacedText;  // struck out before the proof text, with an arrow
 // Visible rows of the candidate grid; nil hides the candidate area. Each row

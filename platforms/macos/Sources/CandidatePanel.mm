@@ -2,10 +2,11 @@
 
 #import <QuartzCore/QuartzCore.h>
 
+#include <algorithm>
+
 #include "PanelMetrics.h"
 
 NSString *const PKAppearanceKey = @"Appearance";
-NSString *const PKCandidateSizeKey = @"CandidateSize";
 const NSInteger PKMaxGridColumns = 9;
 
 BOOL PKGlassAvailable(void) {
@@ -61,14 +62,11 @@ BOOL UsesGlass() {
   return PKGlassAvailable() && [NSUserDefaults.standardUserDefaults integerForKey:PKAppearanceKey] == 1;
 }
 
-// The whole window is drawn at the shared metrics and scaled, so every size keeps its proportions.
-// Read at each show, as the appearance is.
-CGFloat Scale() {
-  switch ([NSUserDefaults.standardUserDefaults integerForKey:PKCandidateSizeKey]) {
-    case 0: return 0.85;
-    case 2: return 1.2;
-    default: return 1;
-  }
+// The whole window is drawn at the shared metrics and scaled to the text being typed into, so it
+// keeps its proportions: 14 pt text, common on web pages, keeps the metrics as designed.
+CGFloat ScaleFor(PKPanelContent *content) {
+  if (content.textSize <= 0) return 1;
+  return std::clamp<CGFloat>(content.textSize / 14, 0.8, 1.25);
 }
 
 // 淺色, or 自動 while the system is in light mode; read at each show, so a switch of the system's
@@ -298,14 +296,14 @@ CGFloat TextTop(NSFont *font, CGFloat top, CGFloat lineHeight) {
     }
   }
   CGFloat separator = self.content.showsProof && self.content.rows ? 1 : 0;
-  CGFloat scale = Scale();
+  CGFloat scale = ScaleFor(self.content);
   return NSMakeSize(ceil(width * scale), ceil((self.proofHeight + separator + self.rowHeight) * scale));
 }
 
 // Drawing and hit testing stay in unscaled metrics; the bounds map them onto the scaled frame.
 - (void)setFrameSize:(NSSize)size {
   [super setFrameSize:size];
-  CGFloat scale = Scale();
+  CGFloat scale = ScaleFor(self.content);
   [self setBoundsSize:NSMakeSize(size.width / scale, size.height / scale)];
 }
 
@@ -660,9 +658,9 @@ CGFloat TextTop(NSFont *font, CGFloat top, CGFloat lineHeight) {
   return self;
 }
 
-- (void)useCurrentAppearance {
+- (void)useCurrentAppearanceFor:(PKPanelContent *)content {
   BOOL glass = UsesGlass(), light = !glass && UsesLight();
-  CGFloat scale = Scale();
+  CGFloat scale = ScaleFor(content);
   if (light != _view.light) {
     _view.light = light;
     _view.needsDisplay = YES;
@@ -676,7 +674,7 @@ CGFloat TextTop(NSFont *font, CGFloat top, CGFloat lineHeight) {
 }
 
 - (void)show:(PKPanelContent *)content beside:(PKCandidatePanel *)panel {
-  [self useCurrentAppearance];
+  [self useCurrentAppearanceFor:content];
   _view.content = content;
   NSSize size = [_view fittingSize];
   NSRect next = panel->_target;
@@ -711,7 +709,7 @@ CGFloat TextTop(NSFont *font, CGFloat top, CGFloat lineHeight) {
 }
 
 - (void)show:(PKPanelContent *)content below:(NSRect)lineRect {
-  [self useCurrentAppearance];
+  [self useCurrentAppearanceFor:content];
   // One window changing shape: it moves and resizes to the new content, across the text when it
   // changes sides, while the highlight slides, the rows move with it and the proof row fades
   // between its places.

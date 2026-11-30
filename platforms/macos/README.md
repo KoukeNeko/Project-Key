@@ -1,6 +1,6 @@
 # macOS 輸入法
 
-以 InputMethodKit 實作的注音輸入法，候選視窗採用 [A 整句校對條](../../docs/design/candidate-window/notes.md) 第 02 輪的設計。選字引擎與詞庫目前採用 McBopomofo（MIT，固定 commit）。組字與按鍵邏輯位於 `../../core/engine`，與其他平台共用，不依賴 InputMethodKit；`Sources/InputController.mm` 僅負責將按鍵與畫面接至 IMK。
+以 InputMethodKit 實作的注音輸入法，候選視窗採用 [A 整句校對條](../../docs/design/candidate-window/notes.md) 第 02 輪的設計，並依游標處文字的大小縮放（以 14 pt 為原尺寸，介於 0.8 至 1.25 倍）。選字引擎與詞庫目前採用 McBopomofo（MIT，固定 commit）。組字與按鍵邏輯位於 `../../core/engine`，與其他平台共用，不依賴 InputMethodKit；`Sources/InputController.mm` 僅負責將按鍵與畫面接至 IMK。
 
 ## 建置與安裝
 
@@ -66,7 +66,6 @@ platforms/macos/install.sh   # 安裝到 ~/Library/Input Methods 並向系統註
 整句預覽分兩處設定：輸入時常駐於文字旁的預覽，以及選字時候選視窗下方的預覽，各有三種模式（永遠、有可疑字時、關閉），預設皆為有可疑字時，於輸入法選單的「設定…」視窗中切換，設定會儲存（輸入法選單未顯示時，以 Spotlight 或 Finder 開啟 `~/Library/Input Methods/ProjectKey.app` 亦會開啟此視窗）；⌃⇧P 開關目前所在的一處。「設定…」分為「選字」「外觀」「按鍵」「關於」四頁，於上方切換，另提供下列選項：
 
 - 候選視窗與中英提示的外觀：自動（預設，依系統的淺色或深色模式）、淺色、深色，或 Liquid Glass（macOS 26 以上）。
-- 候選視窗的文字大小：小、標準（預設）、大；整個視窗依比例縮放。
 - 選字位置：游標後或游標前。
 - 鍵盤排列：大千（預設）、倚天、許氏、倚天 26 鍵、IBM。
 - 開關：選完跳到下一個可疑處、簡拼、近似音（預設關閉）、聯想詞（預設關閉）、數字鍵盤選字（預設關閉）、記住選過的字、⇪ 切換中英（預設關閉）、單按 ⇧ 切換中英、⇧ Space 切換全形（預設開啟），以及 ⇥ 的英文轉注音與注音轉英文（預設開啟）。
