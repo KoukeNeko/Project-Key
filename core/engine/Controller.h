@@ -163,9 +163,10 @@ struct Environment {
   bool candidatesAlwaysOpen = false;
 };
 
-// The badge's text: the language and the width, ㄅ半 or Ａ全. Ａ is full-width so both letters are as wide.
+// The badge's text: the language, the width and the script, ㄅ半繁 or Ａ全簡. Ａ is full-width so both letters are as wide.
 inline std::string ModeLabel(const Environment& env) {
-  return std::string(env.englishMode ? "Ａ" : "ㄅ") + (env.fullWidth ? "全" : "半");
+  return std::string(env.englishMode ? "Ａ" : "ㄅ") + (env.fullWidth ? "全" : "半") +
+         (env.settings->flag(Setting::kSimplified) ? "簡" : "繁");
 }
 
 // Forgets what the user chose and typed, in memory and in the saved file.

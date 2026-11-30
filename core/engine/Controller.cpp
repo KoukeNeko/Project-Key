@@ -538,7 +538,7 @@ void Controller::toggleFullWidth() {
 void Controller::toggleSimplified() {
   bool simplified = !env_.settings->flag(Setting::kSimplified);
   env_.settings->set(Setting::kSimplified, simplified);
-  client_.showIndicator(simplified ? "簡" : "繁");
+  client_.showIndicator(ModeLabel(env_));
   if (!composer_->isEmpty()) refresh();  // the composition shows in the other script
 }
 

@@ -490,14 +490,14 @@ int main(int argc, char** argv) {
   // Tapping Shift switches to English: keys pass through; tapping again switches back.
   client.indicator.clear();
   controller.showMode();  // focus only reports the mode
-  assert(client.indicator == "ㄅ半" && !controller.englishMode());
+  assert(client.indicator == "ㄅ半繁" && !controller.englishMode());
   TapShift(controller);
-  assert(controller.englishMode() && client.indicator == "Ａ半");
+  assert(controller.englishMode() && client.indicator == "Ａ半繁");
   controller.showMode();
-  assert(client.indicator == "Ａ半" && controller.englishMode());
+  assert(client.indicator == "Ａ半繁" && controller.englishMode());
   assert(!controller.handleKey(Press("r")));
   TapShift(controller);
-  assert(!controller.englishMode() && client.indicator == "ㄅ半");
+  assert(!controller.englishMode() && client.indicator == "ㄅ半繁");
   assert(controller.handleKey(Press("r")));
   EscapeAll(controller, client);
 
@@ -521,12 +521,12 @@ int main(int argc, char** argv) {
   settings.set(Setting::kDictation, 1);
   assert(controller.dictationKey(true, pressed) && client.indicator == "錄音中");
   assert(!controller.dictationKey(true, pressed + milliseconds(100)));  // a repeat records on
-  assert(!controller.dictationKey(false, pressed + milliseconds(100)) && client.indicator == "ㄅ半");
+  assert(!controller.dictationKey(false, pressed + milliseconds(100)) && client.indicator == "ㄅ半繁");
   assert(controller.dictationKey(true, pressed));
   assert(controller.dictationKey(false, pressed + milliseconds(900)) && client.indicator == "辨識中");
   assert(controller.dictationKey(true, pressed));
   controller.handleOtherModifier();  // Alt+Control, say
-  assert(!controller.dictationKey(false, pressed + milliseconds(900)) && client.indicator == "ㄅ半");
+  assert(!controller.dictationKey(false, pressed + milliseconds(900)) && client.indicator == "ㄅ半繁");
   assert(controller.dictationKey(true, pressed));
   KeyEvent altF = Press("f");
   altF.alt = true;
@@ -538,7 +538,7 @@ int main(int argc, char** argv) {
   Type(controller, "rup ");
   std::string composed = client.marked;
   controller.insertDictation("嗯，今天天氣很好。");
-  assert(client.committed == composed + "今天天氣很好。" && client.marked.empty() && client.indicator == "ㄅ半");
+  assert(client.committed == composed + "今天天氣很好。" && client.marked.empty() && client.indicator == "ㄅ半繁");
   client.committed.clear();
   Type(controller, "rup ");
   controller.insertDictation("");  // nothing recognized: the composition goes on
@@ -572,7 +572,7 @@ int main(int argc, char** argv) {
   controller.insertDictation("我們");
   assert(client.committed == "我們");  // off by default
   controller.toggleSimplified();
-  assert(settings.flag(Setting::kSimplified) && client.indicator == "簡");
+  assert(settings.flag(Setting::kSimplified) && client.indicator == "ㄅ半簡");
   client.committed.clear();
   controller.insertDictation("我們");
   assert(client.committed == "我们");
@@ -580,10 +580,10 @@ int main(int argc, char** argv) {
   for (const std::string& cell : client.panel.rows[0]) assert(cell == ToSimplified(*env.simplified, cell));
   EscapeAll(controller, client);
   controller.toggleSimplified();
-  assert(!settings.flag(Setting::kSimplified) && client.indicator == "繁");
+  assert(!settings.flag(Setting::kSimplified) && client.indicator == "ㄅ半繁");
   client.committed.clear();
   controller.toggleFullWidth();
-  assert(env.fullWidth && client.indicator == "ㄅ全");
+  assert(env.fullWidth && client.indicator == "ㄅ全繁");
   controller.toggleFullWidth();
   assert(!env.fullWidth);
 
@@ -899,7 +899,7 @@ int main(int argc, char** argv) {
   // in 英, are typed full-width until it is pressed again.
   KeyEvent shiftSpace = Special(ProjectKey::Key::kSpace);
   shiftSpace.shift = true;
-  assert(controller.handleKey(shiftSpace) && client.indicator == "ㄅ全");
+  assert(controller.handleKey(shiftSpace) && client.indicator == "ㄅ全繁");
   client.committed.clear();
   assert(controller.handleKey(Shifted("A")) && client.committed == "Ａ");
   assert(controller.handleKey(Special(ProjectKey::Key::kSpace)) && client.committed == "Ａ　");
@@ -909,10 +909,10 @@ int main(int argc, char** argv) {
   TapShift(controller);
   assert(controller.handleKey(Press("a")) && Contains(client.committed, "ａ"));
   TapShift(controller);
-  assert(controller.handleKey(shiftSpace) && client.indicator == "ㄅ半");
+  assert(controller.handleKey(shiftSpace) && client.indicator == "ㄅ半繁");
   assert(!controller.handleKey(Special(ProjectKey::Key::kSpace)));
   settings.set(Setting::kFullWidthToggle, 0);  // turned off, it is the plain space again
-  assert(!controller.handleKey(shiftSpace) && client.indicator == "ㄅ半");
+  assert(!controller.handleKey(shiftSpace) && client.indicator == "ㄅ半繁");
   settings.remove(Setting::kFullWidthToggle);
 
   // A word in exclude-phrases.txt, beside the user's words, is no longer offered; removing the
