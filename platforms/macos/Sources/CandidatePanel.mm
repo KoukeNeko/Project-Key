@@ -636,6 +636,7 @@ CGFloat TextTop(NSFont *font, CGFloat top, CGFloat lineHeight) {
     _panel.canHide = NO;
     _panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
     _view = [[PKCandidateView alloc] initWithFrame:NSZeroRect];
+    _panel.contentView = _view;
   }
   return self;
 }
@@ -646,7 +647,7 @@ CGFloat TextTop(NSFont *font, CGFloat top, CGFloat lineHeight) {
     _view.light = light;
     _view.needsDisplay = YES;
   }
-  if (glass != _view.glass || !_panel.contentView) {
+  if (glass != _view.glass) {
     _view.glass = glass;
     [_view removeFromSuperview];
     _panel.contentView = Container(_view, glass, kRadius);
@@ -862,6 +863,7 @@ CGFloat TextTop(NSFont *font, CGFloat top, CGFloat lineHeight) {
     _label.font = [NSFont fontWithName:@"PingFang TC Medium" size:15] ?: [NSFont systemFontOfSize:15 weight:NSFontWeightMedium];
     _label.alignment = NSTextAlignmentCenter;
     [_labelHost addSubview:_label];
+    _panel.contentView = _labelHost;
   }
   return self;
 }
@@ -890,7 +892,7 @@ static NSRect Beside(NSRect badge, NSRect rect) {
   _labelHost.layer.borderColor = glass ? nil : (light ? kLightEdge : kEdge).CGColor;
   _labelHost.layer.borderWidth = glass ? 0 : 0.5;
   _label.textColor = glass ? NSColor.labelColor : light ? kLightText : kText;
-  if (glass != _glass || !_panel.contentView) {
+  if (glass != _glass) {
     _glass = glass;
     [_labelHost removeFromSuperview];
     _panel.contentView = Container(_labelHost, glass, kPillRadius);
