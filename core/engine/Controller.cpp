@@ -398,9 +398,19 @@ void Controller::learn(const std::string& committed) {
   SavePersonal(env_, /*force=*/false);
 }
 
+void Controller::rememberCommitted(const std::string& text) {
+  constexpr size_t kMaxRecentBytes = 96;
+  recentText_ += text;
+  if (recentText_.size() <= kMaxRecentBytes) return;
+  size_t cut = recentText_.size() - kMaxRecentBytes;
+  while (cut < recentText_.size() && (static_cast<unsigned char>(recentText_[cut]) & 0xC0) == 0x80) cut++;
+  recentText_.erase(0, cut);
+}
+
 void Controller::deactivate() {
   forgetEnglishRun();
   commit();  // learns the text, so it is saved after
+  recentText_.clear();
   SavePersonal(env_, /*force=*/true);
 }
 
@@ -411,6 +421,7 @@ void Controller::reset() {
   choosing_ = false;
   zhuyinKeys_.clear();
   replacing_ = 0;
+  recentText_.clear();
   hidePanel();
 }
 
@@ -455,11 +466,13 @@ bool Controller::proofVisible() const {
 
 void Controller::switchMode(bool english) {
   env_.englishMode = english;
+  if (english) recentText_.clear();
   client_.showIndicator(ModeLabel(env_));
 }
 
 bool Controller::typeFullWidth(char c) {
   if (!env_.fullWidth || c < ' ' || c > '~') return false;
+  recentText_.clear();
   client_.insertText(FullWidth(c));
   return true;
 }
@@ -583,6 +596,7 @@ bool Controller::handleKey(const KeyEvent& original) {
       return true;
     }
     commit();  // let the shortcut act on committed text
+    recentText_.clear();
     return false;
   }
   if (event.key == Key::kSpace && event.shift && env_.settings->flag(Setting::kFullWidthToggle)) {
@@ -591,6 +605,7 @@ bool Controller::handleKey(const KeyEvent& original) {
   }
   bool plainTab = event.key == Key::kTab && !event.shift;
   if (env_.englishMode) {
+    recentText_.clear();
     if (typeFullWidth(SingleCharacter(event))) return true;
     if (plainTab && convertEnglishRun()) return true;
     trackEnglish(event);
@@ -601,7 +616,9 @@ bool Controller::handleKey(const KeyEvent& original) {
   }
   if (plainTab && convertZhuyinKeys()) return true;
   trackZhuyin(event);
-  return choosing_ ? handleChoosing(event) : handleComposing(event);
+  bool handled = choosing_ ? handleChoosing(event) : handleComposing(event);
+  if (!handled) recentText_.clear();
+  return handled;
 }
 
 // MARK: English typed as Zhuyin
@@ -862,7 +879,11 @@ bool Controller::handleComposing(const KeyEvent& event) {
     return true;
   }
   if (!event.shift && composer_->isReadingKey(key)) {
-    if (empty) composer_->setTextBefore(client_.textBeforeCaret());
+    if (empty) {
+      std::string before = client_.textBeforeCaret();
+      if (before.empty() && !client_.knowsTextBeforeCaret()) before = recentText_;
+      composer_->setTextBefore(before);
+    }
     if (composer_->typeReadingKey(key) == Composer::KeyResult::kInvalid) client_.beep();
     refresh();
     return true;
@@ -879,6 +900,7 @@ bool Controller::handleComposing(const KeyEvent& event) {
   if (empty) return typeFullWidth(key);
   // Commit, then type the character after it.
   commit();
+  recentText_.clear();
   if (typeFullWidth(key)) return true;
   if (env_.appTypesUnhandledKeys) return false;
   client_.insertText(event.characters);
@@ -1441,8 +1463,10 @@ void Controller::pick(int index, bool moveOn) {
         if (other.start + other.length > end) after += ToUtf8(text.substr(end - other.start));
       }
     }
-    client_.insertText(before + candidates_[index] + after);
-    learn(before + candidates_[index] + after);
+    std::string text = before + candidates_[index] + after;
+    client_.insertText(text);
+    rememberCommitted(text);
+    learn(text);
     composer_->clear();
     choosing_ = false;
     hidePanel();
@@ -1485,8 +1509,10 @@ void Controller::commit() {
   dropSymbolList();  // leaving the app with a list open sends nothing of it
   if (!composer_->isEmpty()) {
     // A pending reading alone commits nothing but still ends the composition.
-    client_.insertText(composer_->text());
-    learn(composer_->text());
+    std::string text = composer_->text();
+    client_.insertText(text);
+    rememberCommitted(text);
+    learn(text);
     composer_->clear();
   } else if (listOpen) {
     client_.setComposition(Composition{});  // the list was all there was: nothing replaces it
@@ -1544,6 +1570,7 @@ void Controller::commitWithAssociated(const std::string& text) {
     phrases.resize(firstRowSize(phrases));
   }
   client_.insertText(text);
+  rememberCommitted(text);
   learn(text);
   composer_->clear();
   commit();
@@ -1579,6 +1606,7 @@ void Controller::pickAssociated(int index) {
   std::string phrase = associated_[index];
   hidePanel();
   client_.insertText(phrase);
+  rememberCommitted(phrase);
   learn(phrase);
 }
 

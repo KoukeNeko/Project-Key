@@ -63,6 +63,8 @@ class Client {
   virtual void beep() = 0;
   // Up to a few dozen characters before the caret; empty when unknown.
   virtual std::string textBeforeCaret() = 0;
+  // Whether textBeforeCaret() reflects the document (even when empty), rather than being unavailable.
+  virtual bool knowsTextBeforeCaret() const { return true; }
   // The Tab hint in a window of its own beside the candidate window, on platforms that set
   // Environment::hintWindow; elsewhere the hint takes the panel's proof row.
   virtual void showHint(const PanelContent&) {}
@@ -201,6 +203,7 @@ class SimplifiedClient final : public Client {
   void showIndicator(const std::string& label) override { app_.showIndicator(label); }
   void beep() override { app_.beep(); }
   std::string textBeforeCaret() override { return app_.textBeforeCaret(); }
+  bool knowsTextBeforeCaret() const override { return app_.knowsTextBeforeCaret(); }
   void showHint(const PanelContent& content) override { app_.showHint(convert(content)); }
   void hideHint() override { app_.hideHint(); }
 
@@ -373,6 +376,7 @@ class Controller {
   std::vector<std::string> associated_;  // the row's phrases, while it shows
   // Text the composition put in the document, for what the user typed (Environment::personal).
   void learn(const std::string& committed);
+  void rememberCommitted(const std::string& text);
   void refresh();
   void showPanel(const PanelContent& content);
   void hidePanel();
@@ -413,6 +417,8 @@ class Controller {
   std::string zhuyinKeys_;
   bool zhuyinEdited_ = false;  // another key changed the composition apart from zhuyinKeys_
   uint32_t replacing_ = 0;     // UTF-16 units before the caret the next composition replaces
+  // Text recently committed by this session, used as context when the app does not expose textBeforeCaret().
+  std::string recentText_;
   std::optional<PanelContent> panel_;
 };
 

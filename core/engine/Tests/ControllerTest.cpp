@@ -801,12 +801,16 @@ int main(int argc, char** argv) {
   controller.choose(static_cast<int>(gold - firsts.begin()));
   assert(client.marked == "金天");
   EscapeAll(controller, client);
-  // Words in other tones than were typed are offered too: 偽造 for ㄨㄟˇ ㄗㄠˋ.
+  // Words in other tones than were typed are offered too: 偽造 for ㄨㄟˇ ㄗㄠˋ, after the
+  // engine's chosen word which stays #1 (and highlighted at index 0 both while typing and choosing).
   Type(controller, "jo3yl4");
-  assert(client.marked != "偽造" && controller.handleKey(Special(ProjectKey::Key::kDown)));
+  assert(client.marked != "偽造");
+  assert(client.panelVisible && !client.panel.rows.empty() && client.panel.selection == 0 &&
+         HasSuffix(client.marked, client.panel.rows[0][0]));
+  assert(controller.handleKey(Special(ProjectKey::Key::kDown)));
   const std::vector<std::string>& tones = controller.candidates();
   auto forged = std::find(tones.begin(), tones.end(), "偽造");
-  assert(forged != tones.end());
+  assert(client.panel.selection == 0 && HasSuffix(client.marked, tones[0]) && forged != tones.end() && forged > tones.begin());
   controller.choose(static_cast<int>(forged - tones.begin()));
   assert(client.marked == "偽造");
   EscapeAll(controller, client);
@@ -1302,6 +1306,37 @@ int main(int argc, char** argv) {
     clicked = fresh.panel.rows[0][1];
     first.clickCandidate(0, 1);
     assert(Contains(fresh.marked, clicked));
+  }
+
+  // When an app cannot report textBeforeCaret() (e.g. a terminal or Wayland app without
+  // surrounding text), the controller supplies recently committed Han text until reset or navigation.
+  {
+    std::string path = (std::filesystem::temp_directory_path() / "ControllerTest-recent-bigram.bin").string();
+    {
+      struct BlindClient : FakeClient {
+        std::string textBeforeCaret() override { return ""; }
+        bool knowsTextBeforeCaret() const override { return false; }
+      };
+      assert(ProjectKey::Bigram::save(path, {"第一", "列"}, {{0ull << 32 | 1, -0.5f}}));
+      auto recentBigram = std::make_shared<ProjectKey::Bigram>();
+      assert(recentBigram->load(path));
+      Environment recentEnv = env;
+      recentEnv.bigram = recentBigram;
+      recentEnv.models++;
+      BlindClient blind;
+      Controller recent(recentEnv, blind);
+      Type(recent, "2u4u ");
+      assert(recent.handleKey(Special(ProjectKey::Key::kReturn)));
+      assert(HasSuffix(blind.committed, "第一"));
+      Type(recent, "xu,4g6");
+      assert(blind.marked.rfind("列", 0) == 0);
+      EscapeAll(recent, blind);
+      recent.reset();
+      Type(recent, "xu,4g6");
+      assert(blind.marked == "獵食");
+      EscapeAll(recent, blind);
+    }
+    std::remove(path.c_str());
   }
 
   // The update check: a newer tag only, number by number, and never a tag that is no version.

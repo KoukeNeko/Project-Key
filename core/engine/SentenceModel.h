@@ -17,6 +17,7 @@ class SentenceModel {
   // File layout: tools/lm-trainer/export.py.
   bool load(const std::string& path);
   bool isLoaded() const { return layers_ > 0; }
+  int context() const { return context_; }
 
   // Token ids for Han characters, or nullopt when one is outside the vocabulary.
   std::optional<std::vector<uint32_t>> encode(const std::vector<uint32_t>& codePoints) const;

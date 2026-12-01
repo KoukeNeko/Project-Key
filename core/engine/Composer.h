@@ -164,10 +164,11 @@ class Composer {
   std::optional<Segment> segmentFrom(size_t start) const;
 
   // Candidates for the segment: same-length phrases first, then the shorter
-  // phrases that start where the segment starts, or, fromEnd, the longer phrases
-  // that end where it ends, then its own and the shorter ones (for the word before
-  // the cursor: 打字, then 字 and the like for its ㄗˋ). Each reading's words come
-  // first, then those of the same syllables in other tones (偽造 for ㄨㄟˇ-ㄗㄠˋ).
+  // phrases that start where the segment starts, or, fromEnd, the engine's chosen
+  // word first (unless overridden), then the longer phrases that end where it ends,
+  // then its remaining words and the shorter ones (for the word before the cursor:
+  // 打字, then 字 and the like for its ㄗˋ). Each reading's words come first, then
+  // those of the same syllables in other tones (偽造 for ㄨㄟˇ-ㄗㄠˋ).
   std::vector<std::string> candidates(const Segment& segment, bool fromEnd = false);
   // The reading `value`, one of candidates(segment, fromEnd), has; empty for none.
   std::string readingOf(const Segment& segment, const std::string& value, bool fromEnd = false);
@@ -213,7 +214,7 @@ class Composer {
   Formosa::Gramambular2::ReadingGrid grid_;
   Formosa::Mandarin::BopomofoReadingBuffer reading_;
   bool readingShown_ = false;  // the open syllable is in the grid, toneless, right before the cursor
-  std::string hanBefore_;      // the Han characters right before the composition, at most kWordBeforeLength
+  std::string hanBefore_;      // the Han characters right before the composition, at most kSentenceBeforeLength
   std::vector<Segment> segments_;
   // Each segment's word, then its node's other top words, best in context first (walk()).
   std::vector<std::vector<std::string>> segmentWords_;

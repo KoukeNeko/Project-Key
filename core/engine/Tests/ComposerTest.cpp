@@ -227,14 +227,15 @@ int main(int argc, char** argv) {
   std::vector<std::string> fromStart = composer.candidates(typed);
   assert(std::find(fromStart.begin(), fromStart.end(), "打") != fromStart.end());
   assert(composer.choose(typed, "自", /*fromEnd=*/true) && composer.text().ends_with("自") && composer.readingCount() == 2);
-  // Other tones: ㄨㄟˇ ㄗㄠˋ walks as typed, but the word before the cursor also offers 偽造,
-  // which the dictionary reads ㄨㄟˋ-ㄗㄠˋ, and choosing it takes that reading.
+  // Other tones: ㄨㄟˇ ㄗㄠˋ walks as typed, but the word before the cursor leads with the
+  // engine's chosen word and still offers 偽造 (ㄨㄟˋ-ㄗㄠˋ) right after it.
   composer.clear();
   type(composer, "jo3yl4");
   assert(composer.text() != "偽造" && composer.readingCount() == 2);
   const Segment toned = composer.segments().back();
   std::vector<std::string> offered = composer.candidates(toned, /*fromEnd=*/true);
-  assert(std::find(offered.begin(), offered.end(), "偽造") != offered.end());
+  assert(offered[0] == toned.text && std::find(offered.begin() + 1, offered.end(), "偽造") != offered.end());
+  assert(std::count(offered.begin(), offered.end(), toned.text) == 1);
   assert(composer.choose(toned, "偽造", /*fromEnd=*/true) && composer.text() == "偽造" && composer.readingCount() == 2);
   // A word picked alone still joins the next syllable into a word that keeps it: 鋼, then ㄌㄧㄤˊ, is 鋼梁, not 鋼 量.
   composer.clear();
@@ -265,6 +266,15 @@ int main(int argc, char** argv) {
   Composer contextual(lm, bigram);
   type(contextual, "2u4u xu,4g6");
   assert(contextual.text() == "第一列時");
+  // Before the cursor, the engine's chosen shorter segment (時) leads #1 ahead of the rejected
+  // longer word ending there (獵食), while 獵食 remains immediately selectable right after it.
+  {
+    const Segment last = contextual.segments().back();
+    std::vector<std::string> ending = contextual.candidates(last, /*fromEnd=*/true);
+    assert(last.text == "時" && ending[0] == "時" && std::count(ending.begin(), ending.end(), "時") == 1);
+    assert(std::find(ending.begin() + 1, ending.end(), "獵食") != ending.end());
+    assert(contextual.choose(last, "獵食", /*fromEnd=*/true) && contextual.text() == "第一獵食");
+  }
   std::remove(path.c_str());
 
   // A key that makes no syllable with a lone symbol starts the next syllable, so first
@@ -368,6 +378,31 @@ int main(int argc, char** argv) {
   assert(favoringOther->load(sentencePath));
   unranked.setSentenceModel(favoringOther);
   assert(unranked.text() == "自");
+  // With Han text before the caret, even a single syllable has sentence context to rerank with.
+  unranked.setTextBefore("候選");
+  assert(unranked.text() == "字");
+  // Covered 1+1 bigram lift is discounted during sentence reranking so a real 2-char word (支撐)
+  // is not split into two single characters (之稱) by a common 1+1 bigram (之 -> 稱), while an
+  // explicit user choice still wins.
+  {
+    std::string splitPath = tempPath("ComposerTest-split.bin");
+    {
+      assert(ProjectKey::Bigram::save(splitPath, {"之", "稱"}, {{0ull << 32 | 1, -1.0f}}));
+      auto splitBigram = std::make_shared<ProjectKey::Bigram>();
+      assert(splitBigram->load(splitPath));
+      WriteSentenceModel(sentencePath, {"支", "撐", "之", "稱", "知", "成", "城", "程"}, nullptr);
+      auto flat = std::make_shared<ProjectKey::SentenceModel>();
+      assert(flat->load(sentencePath));
+      Composer split(lm, splitBigram);
+      type(split, "5 t/ ");
+      assert(split.text() == "之稱");  // without sentence model, the 1+1 bigram splits it
+      split.setSentenceModel(flat);
+      assert(split.text() == "支撐" && split.segments().size() == 1);
+      assert(split.choose(split.segments().back(), "稱", /*fromEnd=*/true));
+      assert(split.text().ends_with("稱"));
+    }
+    std::remove(splitPath.c_str());
+  }
   reranked.setSentenceModel(uniform);
   assert(reranked.text() == "候選字");
   reranked.setSentenceModel(nullptr);
