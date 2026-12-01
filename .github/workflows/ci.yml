@@ -1,24 +1,43 @@
 name: CI
 
+# Runs on every push and pull request: builds all platforms, runs tests, and uploads
+# downloadable workflow artifacts without publishing a GitHub Release.
 on:
   push:
-    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  # Builds the input method and runs the engine and IMK controller tests.
+  # Builds the input method and runs the engine, IMK controller and --selftest checks.
   macos:
     runs-on: macos-26  # NSGlassEffectView needs the macOS 26 SDK
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: tools/bigram-trainer/fetch-models.sh
       # llama.cpp for the advanced model (core/engine/AdvancedModel.h), at LLAMA_RELEASE.
       - run: tools/fetch-llama.sh llama.cpp
       - run: platforms/macos/build.sh
         env:
           PROJECTKEY_LLAMA: ${{ github.workspace }}/llama.cpp
+      - run: platforms/macos/build/ProjectKey.app/Contents/MacOS/ProjectKey --selftest
+      - name: Package macOS artifact
+        run: |
+          mkdir -p dist-macos
+          cp -R platforms/macos/build/ProjectKey.app dist-macos/
+          cp -R "platforms/macos/build/Project Key 設定.app" dist-macos/
+          ditto -c -k --keepParent dist-macos ProjectKey-macos.zip
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: macos
+          path: ProjectKey-macos.zip
+          retention-days: 14
 
   # Builds the app and keyboard for the iOS Simulator.
   ios:
@@ -27,11 +46,15 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: platforms/ios/build.sh
 
-  # Builds the text service, server and settings app, and runs the engine and protocol tests.
+  # Builds the text service, server and settings app, runs tests, and uploads installable zips.
   windows:
     strategy:
       matrix:
-        runner: [windows-2025, windows-11-arm]  # x64 and ARM64: build.ps1 builds for the machine it runs on
+        include:
+          - arch: x64
+            runner: windows-2025
+          - arch: arm64
+            runner: windows-11-arm  # build.ps1 builds for the machine it runs on
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -39,6 +62,8 @@ jobs:
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: 10.0.x
+      - run: tools/bigram-trainer/fetch-models.sh
+        shell: bash
       # llama.cpp for the advanced model (core/engine/AdvancedModel.h), at LLAMA_RELEASE.
       - run: tools/fetch-llama.sh llama.cpp
         shell: bash
@@ -46,18 +71,40 @@ jobs:
         shell: pwsh
         env:
           PROJECTKEY_LLAMA: ${{ github.workspace }}\llama.cpp
+      - name: Package Windows artifact
+        shell: pwsh
+        run: |
+          Copy-Item platforms/windows/build/out package -Recurse
+          Get-ChildItem package -Recurse -Include *.lib, *.exp | Remove-Item
+          Copy-Item platforms/windows/install.ps1, platforms/windows/uninstall.ps1 package
+          Compress-Archive package/* "ProjectKey-windows-${{ matrix.arch }}.zip"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-${{ matrix.arch }}
+          path: ProjectKey-windows-${{ matrix.arch }}.zip
+          retention-days: 14
 
-  # Builds the Fcitx5 addon and settings window, and runs the engine and controller tests.
+  # Builds the Fcitx5 addon and settings window, runs tests, and uploads install tree tarball.
   linux:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: sudo apt-get update && sudo apt-get install -y ninja-build libfcitx5core-dev libfcitx5config-dev libfcitx5utils-dev fcitx5-modules-dev libenchant-2-dev libxcb1-dev libcairo2-dev libpango1.0-dev qt6-base-dev libadwaita-1-dev libsoup-3.0-dev libjson-glib-dev
+      - run: tools/bigram-trainer/fetch-models.sh
       # llama.cpp for the advanced model (core/engine/AdvancedModel.h), at LLAMA_RELEASE.
       - run: tools/fetch-llama.sh llama.cpp
       - run: platforms/linux/build.sh
         env:
           PROJECTKEY_LLAMA: ${{ github.workspace }}/llama.cpp
+      - name: Package Linux (Ubuntu 24.04) artifact
+        run: |
+          DESTDIR="$PWD/stage-linux" cmake --install platforms/linux/build
+          tar -czf ProjectKey-linux-ubuntu24.04.tar.gz -C stage-linux .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: linux-ubuntu-24.04
+          path: ProjectKey-linux-ubuntu24.04.tar.gz
+          retention-days: 14
 
   # The same on Ubuntu 22.04: Fcitx5 5.0, libwayland 1.20, libadwaita 1.1 (the Qt settings window
   # only) and GNOME 42 (the extension rewritten in its older form).
@@ -73,7 +120,17 @@ jobs:
             libfcitx5core-dev libfcitx5config-dev libfcitx5utils-dev fcitx5-modules-dev libenchant-2-dev libxcb1-dev libcairo2-dev \
             libpango1.0-dev libwayland-dev qt6-base-dev libadwaita-1-dev libsoup-3.0-dev libjson-glib-dev
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: tools/bigram-trainer/fetch-models.sh
       - run: tools/fetch-llama.sh llama.cpp
       - run: platforms/linux/build.sh
         env:
           PROJECTKEY_LLAMA: ${{ github.workspace }}/llama.cpp
+      - name: Package Linux (Ubuntu 22.04) artifact
+        run: |
+          DESTDIR="$PWD/stage-linux-jammy" cmake --install platforms/linux/build
+          tar -czf ProjectKey-linux-ubuntu22.04.tar.gz -C stage-linux-jammy .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: linux-ubuntu-22.04
+          path: ProjectKey-linux-ubuntu22.04.tar.gz
+          retention-days: 14
