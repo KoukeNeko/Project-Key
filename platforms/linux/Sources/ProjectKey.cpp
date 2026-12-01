@@ -1015,6 +1015,10 @@ class Engine : public fcitx::InputMethodEngineV2 {
     Session* session = event.inputContext()->propertyFor(&factory_);
     Active active(session);
     session->controller.showMode();
+    if (unfocusedDictation_) {
+      session->controller.insertDictation(*unfocusedDictation_);
+      unfocusedDictation_.reset();
+    }
     syncMenu(event.inputContext());
   }
 
@@ -1094,13 +1098,18 @@ class Engine : public fcitx::InputMethodEngineV2 {
       case DictationStep::kTranscribe:
         if (dictationTimer_) dictationTimer_->setEnabled(false);
         dictation_.transcribe(DictationWords(environment_), [this](const std::string& text) {
-          if (Session* session = dictationSession()) {
+          // Wayland's input method drops what is committed to a field without the focus: there it
+          // waits for one of Project Key's to have it. Elsewhere it goes where it was said.
+          fcitx::InputContext* said = dictating_.get();
+          bool dropsUnfocused = said && std::string_view(said->frontend()).starts_with("wayland");  // wayland, wayland_v2
+          if (Session* session = dictationSession(dropsUnfocused)) {
             Active active(session);
             session->controller.insertDictation(text);
-          } else {
-            environment_.dictation = {};  // no field of Project Key's to type it in
-            panel_.hideBadge();
+            return;
           }
+          if (!text.empty()) unfocusedDictation_ = text;
+          environment_.dictation = {};
+          panel_.hideBadge();
         });
         return true;
       case DictationStep::kCancel:
@@ -1110,10 +1119,11 @@ class Engine : public fcitx::InputMethodEngineV2 {
     }
     return false;
   }
-  // What dictation shows in and types into: the field that has the focus, else the one it started in.
-  Session* dictationSession() {
+  // What dictation shows in and types into: the field that has the focus, else (unless focused) the
+  // one it started in.
+  Session* dictationSession(bool focused = false) {
     for (fcitx::InputContext* ic : {instance_->mostRecentInputContext(), dictating_.get()}) {
-      if (ic && instance_->inputMethodEngine(ic) == this) return ic->propertyFor(&factory_);
+      if (ic && instance_->inputMethodEngine(ic) == this && (!focused || ic->hasFocus())) return ic->propertyFor(&factory_);
     }
     return nullptr;
   }
@@ -1167,6 +1177,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
   Dictation dictation_{instance_->eventLoop()};
   Session::Dictate dictate_ = [this](DictationStep step, fcitx::InputContext& ic) { return dictate(step, ic); };
   fcitx::TrackableObjectReference<fcitx::InputContext> dictating_;  // where the recording started
+  std::optional<std::string> unfocusedDictation_;  // said while no field of Project Key's had the focus
   std::unique_ptr<fcitx::EventSourceTime> dictationTimer_;  // while recording
   UpdateCheck updates_{instance_->eventLoop()};
   SettingsObject settingsObject_{environment_, config_, [this] { reloadAdvanced(); }};
