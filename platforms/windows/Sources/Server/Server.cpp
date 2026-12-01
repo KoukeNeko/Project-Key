@@ -15,6 +15,7 @@
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
+#include <cwctype>
 #include <deque>
 #include <filesystem>
 #include <memory>
@@ -133,10 +134,13 @@ void Log(const std::wstring& message) {
   OutputDebugStringW((L"Project Key: " + message + L"\n").c_str());
 }
 
-// %LOCALAPPDATA%\Project Key\, where personal.txt and downloaded models go; empty without it.
+// %LOCALAPPDATA%\Project Key\, where personal.txt and downloaded models go, or PROJECTKEY_DATA_DIR
+// as on macOS; empty without either.
 std::wstring UserData() {
   wchar_t local[MAX_PATH];
-  DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", local, MAX_PATH);
+  DWORD length = GetEnvironmentVariableW(L"PROJECTKEY_DATA_DIR", local, MAX_PATH);
+  if (length > 0 && length < MAX_PATH) return std::wstring(local, length) + L"\\";
+  length = GetEnvironmentVariableW(L"LOCALAPPDATA", local, MAX_PATH);
   return length > 0 && length < MAX_PATH ? std::wstring(local, length) + L"\\Project Key\\" : L"";
 }
 
@@ -360,14 +364,43 @@ bool FromPlainApp(HANDLE pipe) {
   return plain;
 }
 
+// The program on the other end of the pipe, its file name in lower case; empty when unknown.
+std::wstring ClientProgram(HANDLE pipe) {
+  ULONG client = 0;
+  if (!GetNamedPipeClientProcessId(pipe, &client)) return {};
+  std::wstring path = ProcessImage(client);
+  std::wstring name = path.substr(path.find_last_of(L'\\') + 1);
+  std::transform(name.begin(), name.end(), name.begin(), towlower);
+  return name;
+}
+
+bool Listed(const std::wstring& program, std::initializer_list<const wchar_t*> programs) {
+  return std::find(programs.begin(), programs.end(), program) != programs.end();
+}
+
+// Password managers and the Windows credential prompt neither rank by nor teach what the user typed,
+// as macOS's list (InputController.mm IsSensitiveContext). TSF itself keeps password fields from text services.
+bool HoldsSecrets(const std::wstring& program) {
+  return Listed(program, {L"1password.exe", L"bitwarden.exe", L"keepassxc.exe", L"keepass.exe", L"lastpass.exe",
+                          L"dashlane.exe", L"enpass.exe", L"credentialuibroker.exe"});
+}
+
+// Chat apps rank for conversation (Composer::Profile::kChat), as macOS's ProfileForClient.
+bool IsChat(const std::wstring& program) {
+  return Listed(program, {L"discord.exe", L"line.exe", L"slack.exe", L"telegram.exe", L"whatsapp.exe",
+                          L"whatsapp.root.exe", L"signal.exe", L"messenger.exe"});
+}
+
 void Serve(HANDLE pipe) {
   CoInitializeEx(nullptr, COINIT_MULTITHREADED);
   Recorder recorder;
-  bool personal = FromPlainApp(pipe);
+  std::wstring program = ClientProgram(pipe);
+  bool personal = FromPlainApp(pipe) && !HoldsSecrets(program);
   std::unique_ptr<Controller> controller;
   {
     std::lock_guard lock(gLock);
     controller = std::make_unique<Controller>(gEnvironment, recorder, personal);
+    if (IsChat(program)) controller->setProfile(Composer::Profile::kChat);
   }
   std::shared_ptr<Dictation::Job> dictated;      // what it recorded, while it is transcribed
   std::string bytes;
@@ -496,9 +529,42 @@ SECURITY_ATTRIBUTES* PipeSecurity() {
   return &attributes;
 }
 
+// `ProjectKeyServer --selftest`, as macOS's: the installed models load and type 今天, and the mixed
+// words know CP值 and ChatGPT. Exits 0 when they do; the downloaded models are left alone. A Windows
+// program has no console, so the result goes to the one it was started from, if any.
+int SelfTest() {
+  Environment env;
+  std::string failure;
+  if (!UseNewestModels(env, Narrow(ModuleDirectory(nullptr)), "")) {
+    failure = "cannot load data.txt";
+  } else {
+    Composer composer(env.lm, env.bigram, nullptr, Composer::kContextWeight, Composer::kTrigramWeight, env.chars);
+    if (env.sentences) composer.setSentenceModel(env.sentences);
+    for (char key : std::string("rup wu0 ")) key == ' ' ? composer.completeWithFirstTone() : composer.typeReadingKey(key);
+    auto cp = env.mixedWords->matches("cp", "ㄓˊ");
+    if (composer.text() != "今天") failure = "expected 今天, got " + composer.text();
+    else if (cp.empty() || cp[0] != "CP值" || env.mixedWords->officialCase("chatgpt") != "ChatGPT") failure = "mixed words";
+  }
+  std::string result = failure.empty() ? "Project Key selftest OK (bigram=" + std::to_string(!!env.bigram) +
+                                             ", chars=" + std::to_string(!!env.chars) + ", sentence=" + std::to_string(!!env.sentences) + ")\n"
+                                       : "selftest FAIL: " + failure + "\n";
+  // Access denied: it already shares that console (Start-Process -NoNewWindow).
+  if (AttachConsole(ATTACH_PARENT_PROCESS) || GetLastError() == ERROR_ACCESS_DENIED) {
+    HANDLE console = CreateFileW(L"CONOUT$", GENERIC_WRITE, FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    std::wstring wide = Widen(result);
+    DWORD written;
+    if (console != INVALID_HANDLE_VALUE) {
+      WriteConsoleW(console, wide.c_str(), static_cast<DWORD>(wide.size()), &written, nullptr);
+      CloseHandle(console);
+    }
+  }
+  return failure.empty() ? 0 : 1;
+}
+
 }  // namespace
 
-int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
+  if (std::wstring_view(arguments) == L"--selftest") return SelfTest();
   std::wstring sid = UserSid();
   HANDLE instance = CreateMutexW(nullptr, TRUE, (L"Local\\ProjectKeyServer-" + sid).c_str());
   if (GetLastError() == ERROR_ALREADY_EXISTS) return 0;
@@ -514,10 +580,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
   // What the user typed, learned on this PC only, beside other per-user app data.
   if (!UserData().empty()) {
     gEnvironment.personalPath = Narrow(UserData() + L"personal.txt");
+    gEnvironment.userChoicesPath = Narrow(UserData() + L"choices.txt");
     gEnvironment.userPhrasesPath = Narrow(UserData() + L"phrases.txt");  // edited from the settings app
   }
   gEnvironment.personal = std::make_shared<PersonalModel>();
   if (!gEnvironment.personalPath.empty()) gEnvironment.personal->load(gEnvironment.personalPath);
+  gEnvironment.userChoices = std::make_shared<UserChoices>();
+  if (!gEnvironment.userChoicesPath.empty()) gEnvironment.userChoices->load(gEnvironment.userChoicesPath);
   gEnvironment.settings = &gSettings;
   gEnvironment.isEnglish = IsEnglish;
   gEnvironment.hintWindow = true;

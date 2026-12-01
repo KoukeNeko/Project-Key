@@ -32,9 +32,11 @@ constexpr UINT kMenuExcluded = 6;
 // the settings app's 編輯… does (MainWindow.xaml.cs).
 void OpenUserFile(const wchar_t* name, const wchar_t* header) {
   wchar_t local[MAX_PATH];
-  DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", local, MAX_PATH);
+  DWORD length = GetEnvironmentVariableW(L"PROJECTKEY_DATA_DIR", local, MAX_PATH);  // as Server.cpp UserData
+  bool overridden = length > 0 && length < MAX_PATH;
+  if (!overridden) length = GetEnvironmentVariableW(L"LOCALAPPDATA", local, MAX_PATH);
   if (length == 0 || length >= MAX_PATH) return;
-  std::wstring folder = std::wstring(local, length) + L"\\Project Key";
+  std::wstring folder = std::wstring(local, length) + (overridden ? L"" : L"\\Project Key");
   std::wstring file = folder + L"\\" + name;
   if (GetFileAttributesW(file.c_str()) == INVALID_FILE_ATTRIBUTES) {
     CreateDirectoryW(folder.c_str(), nullptr);

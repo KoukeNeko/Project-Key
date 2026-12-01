@@ -139,9 +139,13 @@ Invoke-Native lib.exe /nologo "/OUT:$Obj\engine.lib" @engineObjects
 $tests = @(
   @{ Name = 'ComposerTest'; Source = "$Core\Tests\ComposerTest.cpp" },
   @{ Name = 'ControllerTest'; Source = "$Core\Tests\ControllerTest.cpp" },
-  @{ Name = 'ProtocolTest'; Source = "$PSScriptRoot\Tests\ProtocolTest.cpp" })
+  @{ Name = 'ProtocolTest'; Source = "$PSScriptRoot\Tests\ProtocolTest.cpp" },
+  # KeyOdds.mm is plain C++ (/TP); the wasm bridge is the C ABI the test calls.
+  @{ Name = 'UpgradesTest'; Source = "$Core\Tests\UpgradesTest.cpp", "$PSScriptRoot\..\..\tools\wasm\wasm_bridge.cpp", "$PSScriptRoot\..\ios\Keyboard\KeyOdds.mm"
+     Flags = '/W3', '/TP', "/I$PSScriptRoot\..\ios\Keyboard"; Args = "$PSScriptRoot\..\..\core\data\mixed-words.txt" })
 foreach ($test in $tests) {
-  $objects = @(Compile $test.Name.ToLower() @($test.Source))
+  $flags = if ($test.Flags) { $test.Flags } else { @('/W3') }
+  $objects = @(Compile $test.Name.ToLower() @($test.Source) $flags)
   Invoke-Native link.exe @LinkFlags "/OUT:$Obj\$($test.Name).exe" @objects "$Obj\engine.lib"
 }
 $commonObjects = @(Compile 'common' @("$PSScriptRoot\Sources\Common\Layout.cpp", "$PSScriptRoot\Sources\Common\Win.cpp"))
@@ -228,7 +232,8 @@ if ((Test-Path "$Trained\data.txt") -or (Test-Path "$Trained\bigram.bin")) {
 # Smart App Control blocks unsigned programs it has not seen; say so instead of failing the build.
 foreach ($test in $tests) {
   try {
-    Invoke-Native "$Obj\$($test.Name).exe" $Data
+    $testArgs = @($Data) + @($test.Args | Where-Object { $_ })
+    Invoke-Native "$Obj\$($test.Name).exe" @testArgs
   } catch {
     if ("$_" -notmatch 'Application Control policy') { throw }
     Write-Warning "$($test.Name) was not run: Windows Application Control (Smart App Control) blocks unsigned programs on this computer."

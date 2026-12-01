@@ -111,8 +111,7 @@ public sealed partial class MainWindow : Window {
   // The models build.ps1 installed beside the text service, and newer releases this window downloads
   // beside personal.txt; the engine uses the newest, as core/engine/Models.h chooses.
   private static readonly string InstalledModels = Path.Combine(AppContext.BaseDirectory, "..");
-  private static readonly string DownloadedModels =
-      Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Project Key", "models");
+  private static readonly string DownloadedModels = Path.Combine(UserDataFolder(), "models");
 
   // models-version.txt, from fetch-models.sh or train.sh; empty without it.
   private static string ModelsVersion(string dir) {
@@ -141,8 +140,7 @@ public sealed partial class MainWindow : Window {
   // (core/engine/SpeechModel.h), in a folder of its own, from <Prefix>YYYY-MM-DD releases with all its files.
   internal sealed record AddOn(string Folder, string Prefix, string[] Files, string RemoveTitle, string RemoveBody);
 
-  private static string UserFolder(string name) =>
-      Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Project Key", name);
+  private static string UserFolder(string name) => Path.Combine(UserDataFolder(), name);
 
   internal static readonly AddOn SpeechModel =
       new(UserFolder("speech"), "speech-", ["speech.gguf", "speech-encoder.gguf"], "移除語音模型？", "按住右 Alt 不再錄音輸入。");
@@ -453,8 +451,10 @@ public sealed partial class MainWindow : Window {
     OpenUserFile(EditExcluded, "exclude-phrases.txt", "# 每行一個不要出現的詞：詞、空白、注音，格式同自訂詞\n# 選字時按 Delete 也會加到這裡\n# 存檔後，下一次打字就會用到；# 開頭的行不會讀入\n");
   }
 
+  // PROJECTKEY_DATA_DIR overrides it, as for the engine server (Server.cpp UserData).
   private static string UserDataFolder() =>
-      Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Project Key");
+      Environment.GetEnvironmentVariable("PROJECTKEY_DATA_DIR") is { Length: > 0 } dir ? dir
+          : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Project Key");
 
   private static void OpenUserFile(Button button, string name, string header) {
     string file = Path.Combine(UserDataFolder(), name);
