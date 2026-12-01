@@ -9,11 +9,13 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "Bigram.h"
 #include "CharModel.h"
 #include "SentenceModel.h"
+#include "UserChoices.h"
 #include "Mandarin/Mandarin.h"
 #include "McBopomofoLM.h"
 #include "MemoryMappedFile.h"
@@ -56,8 +58,12 @@ class Lexicon : public McBopomofo::McBopomofoLM {
   std::vector<std::string_view> rowsStartingWith(const std::string& prefix) const;
   // Whether `value` is one of the user's own words (loadUserPhrases) for the exact `reading`.
   bool isUserPhrase(const std::string& reading, const std::string& value);
+  // Log10 reading-prior penalty (<= 0) for a single-character polyphone secondary reading,
+  // normalized per syllable with multi-char reading-mass estimation and sandhi exemptions.
+  double readingPenalty(const std::string& reading, const std::string& value) const;
 
  private:
+  void ensureReadingPriors() const;
   McBopomofo::MemoryMappedFile file_;
   std::unique_ptr<McBopomofo::ParselessPhraseDB> rows_;
   std::string userPhrasesText_;            // the user phrases file, which McBopomofo's points into
@@ -65,6 +71,8 @@ class Lexicon : public McBopomofo::McBopomofoLM {
   std::vector<std::string> userReadings_;  // sorted, unique
   std::vector<std::pair<std::string, std::vector<std::string>>> emojiGroups_;  // name, emoji
   std::unordered_map<std::string, std::vector<std::string>> emojiByReading_;
+  mutable bool readingPriorsBuilt_ = false;
+  mutable std::unordered_map<std::string, double> readingPenalties_;
 };
 
 class Composer {
@@ -142,11 +150,30 @@ class Composer {
   void clear();
   // Reranks the best whole paths by the sentence model (SentenceModel.h); null turns it off.
   void setSentenceModel(std::shared_ptr<const SentenceModel> sentences);
+  // Persistent user correction memory (UserChoices.h); null turns it off.
+  void setUserChoices(std::shared_ptr<UserChoices> userChoices);
+  // Removes all persistent learned records for (reading, value) and re-walks.
+  bool forgetLearnedWord(const Segment& segment, const std::string& value, bool fromEnd = false);
+  // App-aware decoding profile (chat apps vs formal writing).
+  enum class Profile { kDefault, kChat, kFormal };
+  void setProfile(Profile profile) { profile_ = profile; }
+  Profile profile() const { return profile_; }
   // How much the sentence model's log10 P(sentence) adds to a path's score, and how many paths
   // it reranks: 0.5 and 10 put 229 of the 240 corpus sentences right instead of 224, and 1448 of
   // 2000 held-out Wikipedia sentences instead of 1353 (20 paths do no better, 5 slightly worse).
   static constexpr double kSentenceWeight = 0.8;
+  static constexpr double kChatSentenceWeight = 0.85;
   static constexpr size_t kSentencePaths = 10;
+  // Confidence gate (tau) and swap margin (delta) for SentenceModel reranking.
+  static constexpr double kSentenceSkipGap = 2.2;
+  static constexpr double kSentenceSwapMargin = 0.05;
+  // Reading-prior weight/cap (applied additively outside Bigram's reading-blind mixture),
+  // 64-char left-context recurrence bonus, and sentence-level doubtful gap.
+  static constexpr double kReadingWeight = 0.7;
+  static constexpr double kReadingCap = 3.5;
+  static constexpr double kRecurBonus = 0.35;
+  static constexpr double kSentenceDoubtfulGap = 0.9;
+  static constexpr double kSandhiPenalty = 1.1;
 
   const std::vector<Segment>& segments() const { return segments_; }
   // The open syllable's symbols while they are not in the text as a word.
@@ -206,6 +233,7 @@ class Composer {
   // The character model's log10 P(c | a b) by a << 42 | b << 21 | c.
   std::unordered_map<uint64_t, double> charCache_;
   std::shared_ptr<McBopomofo::UserOverrideModel> userModel_;
+  std::shared_ptr<UserChoices> userChoices_;
   std::shared_ptr<const SentenceModel> sentences_;
   SentenceModel::Cache sentenceCache_;  // states for the sentences of the keys before
   bool abbreviated_;
@@ -215,9 +243,26 @@ class Composer {
   Formosa::Mandarin::BopomofoReadingBuffer reading_;
   bool readingShown_ = false;  // the open syllable is in the grid, toneless, right before the cursor
   std::string hanBefore_;      // the Han characters right before the composition, at most kSentenceBeforeLength
+  std::unordered_set<uint64_t> recurBigrams_;  // adjacent Han pairs in the last 64 Han chars before caret
+  Profile profile_ = Profile::kDefault;
+  // Consecutive single-character user picks within this composition, for auto new-word learning.
+  struct SinglePick {
+    size_t pos = 0;
+    std::string reading;
+    std::string word;
+  };
+  std::vector<SinglePick> recentSinglePicks_;
   std::vector<Segment> segments_;
   // Each segment's word, then its node's other top words, best in context first (walk()).
   std::vector<std::vector<std::string>> segmentWords_;
+  // Runner-up path alternatives at differing spans when sentence-level posterior is close.
+  struct SentenceAlternative {
+    size_t start = 0;
+    size_t length = 0;
+    std::string text;
+    std::string reading;
+  };
+  std::vector<SentenceAlternative> sentenceAlternatives_;
 };
 
 }  // namespace ProjectKey

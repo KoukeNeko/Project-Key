@@ -34,10 +34,52 @@ constexpr size_t kWordsPerNode = 10;
 constexpr double kEndScore = -0.72;
 // Words outside the context model, and the missing word before the first.
 constexpr uint32_t kNoWord = UINT32_MAX;
-// The longest word before the composition that the context model is asked about, and how many
-// Han characters before it the sentence model sees.
+// The longest word before the composition that the context model is asked about, how many
+// Han characters before it the sentence model sees, and how far back recurrence scans.
 constexpr size_t kWordBeforeLength = 4;
 constexpr size_t kSentenceBeforeLength = 16;
+constexpr size_t kRecurrenceBeforeLength = 64;
+constexpr double kReadingFloorScore = -6.5;       // McBopomofo's rare-reading floor is -6.8
+constexpr double kReadingDeadzone = -1.5;         // protect co-primary Taiwan readings (e.g. 和 ㄏㄜˊ/ㄏㄢˋ)
+constexpr double kReadingMassWeight = 0.5;
+constexpr size_t kMaxSandhiCandidates = 3;
+
+uint64_t HanPairKey(uint32_t first, uint32_t second) {
+  return (static_cast<uint64_t>(first) << 32) | static_cast<uint64_t>(second);
+}
+
+bool IsSandhiExemptReading(std::string_view reading, std::string_view word) {
+  return (word == "一" && (reading == "ㄧˊ" || reading == "ㄧˋ")) || (word == "不" && reading == "ㄅㄨˊ");
+}
+
+std::string_view StripToneMarker(std::string_view syllable) {
+  for (std::string_view tone : {"ˊ", "ˇ", "ˋ", "˙"}) {
+    if (syllable.ends_with(tone)) return syllable.substr(0, syllable.size() - tone.size());
+  }
+  return syllable;
+}
+
+std::unordered_set<uint64_t> ExtractRecurrenceBigrams(const std::string& text) {
+  std::unordered_set<uint64_t> pairs;
+  size_t at = text.size();
+  size_t hanSeen = 0;
+  uint32_t rightHan = 0;
+  while (at > 0 && hanSeen < kRecurrenceBeforeLength) {
+    size_t start = at - 1;
+    while (start > 0 && (static_cast<unsigned char>(text[start]) & 0xC0) == 0x80) start--;
+    size_t probe = start;
+    uint32_t cp = NextCodePoint(text, probe);
+    if (probe != at || !CharModel::IsHan(cp)) {
+      rightHan = 0;  // punctuation or non-Han breaks adjacency
+    } else {
+      if (rightHan != 0) pairs.insert(HanPairKey(cp, rightHan));
+      rightHan = cp;
+      hanSeen++;
+    }
+    at = start;
+  }
+  return pairs;
+}
 // During sentence-model reranking, discount word-bigram lift on a 1+1 single-character split
 // that a 2-character dictionary word spans, plus a small split penalty: Wikipedia 1+1 bigrams
 // (對 其, 之 稱, 意 為) otherwise double-count context on top of the sentence model and split
@@ -140,9 +182,25 @@ class TonelessModel : public LanguageModel {
     return fuzzyCache_.emplace(reading, std::move(unigrams)).first->second;
   }
 
+  void setUserChoices(std::shared_ptr<UserChoices> choices) {
+    userChoices_ = std::move(choices);
+    fuzzyCache_.clear();
+  }
+
   std::vector<Unigram> lookup(const std::string& reading) {
     // Punctuation readings such as _punctuation_* are not syllables.
-    if (reading.find(Composer::kAnyTone) == std::string::npos || reading[0] == '_') return lm_->getUnigrams(reading);
+    if (reading.find(Composer::kAnyTone) == std::string::npos || reading[0] == '_') {
+      std::vector<Unigram> unigrams = lm_->getUnigrams(reading);
+      if (userChoices_ && !reading.empty() && reading[0] != '_') {
+        constexpr double kLearnedNewWordScore = -1.0;
+        std::vector<std::string> learnedWords = userChoices_->newWordsFor(reading);
+        for (auto it = learnedWords.rbegin(); it != learnedWords.rend(); ++it) {
+          bool exists = std::any_of(unigrams.begin(), unigrams.end(), [&](const Unigram& u) { return u.value() == *it; });
+          if (!exists) unigrams.emplace(unigrams.begin(), *it, kLearnedNewWordScore);
+        }
+      }
+      return unigrams;
+    }
     auto cached = cache_.find(reading);
     if (cached != cache_.end()) return cached->second;
     std::vector<Unigram> unigrams;
@@ -188,7 +246,10 @@ class TonelessModel : public LanguageModel {
   }
 
   bool hasUnigrams(const std::string& reading) override {
-    if (!fuzzy_ && reading.find(Composer::kAnyTone) == std::string::npos) return lm_->hasUnigrams(reading);
+    if (!fuzzy_ && reading.find(Composer::kAnyTone) == std::string::npos) {
+      if (lm_->hasUnigrams(reading)) return true;
+      return userChoices_ && !reading.empty() && reading[0] != '_' && !userChoices_->newWordsFor(reading).empty();
+    }
     return !getUnigrams(reading).empty();
   }
 
@@ -243,6 +304,7 @@ class TonelessModel : public LanguageModel {
   }
 
   std::shared_ptr<Lexicon> lm_;
+  std::shared_ptr<UserChoices> userChoices_;
   bool abbreviated_, fuzzy_;
   std::unordered_map<std::string, std::vector<Unigram>> fuzzyCache_;
   std::unordered_map<std::string, std::vector<Unigram>> cache_;
@@ -289,6 +351,129 @@ void Lexicon::loadLanguageModel(const char* path) {
   McBopomofoLM::loadLanguageModel(database());  // none closes the one before
   rows_ = database();
   file_ = std::move(file);  // the old mapping goes once nothing reads it
+  readingPriorsBuilt_ = false;
+  readingPenalties_.clear();
+}
+
+void Lexicon::ensureReadingPriors() const {
+  if (readingPriorsBuilt_) return;
+  readingPriorsBuilt_ = true;
+  readingPenalties_.clear();
+  if (!file_.data() || file_.length() == 0) return;
+
+  std::unordered_map<uint32_t, std::unordered_map<std::string, double>> singleScores;
+  std::unordered_map<uint32_t, std::unordered_map<std::string, double>> multiMass;
+
+  std::string_view content(file_.data(), file_.length());
+  size_t pos = 0;
+  while (pos < content.size()) {
+    size_t eol = content.find('\n', pos);
+    std::string_view line = content.substr(pos, eol == std::string_view::npos ? std::string_view::npos : eol - pos);
+    pos = eol == std::string_view::npos ? content.size() : eol + 1;
+    if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+    if (line.empty() || line[0] == '#' || line[0] == '_') continue;
+    size_t sp1 = line.find(' ');
+    if (sp1 == std::string_view::npos) continue;
+    size_t sp2 = line.find(' ', sp1 + 1);
+    if (sp2 == std::string_view::npos) continue;
+    std::string_view reading = line.substr(0, sp1);
+    std::string_view word = line.substr(sp1 + 1, sp2 - sp1 - 1);
+    std::string_view scoreStr = line.substr(sp2 + 1);
+    if (reading.empty() || word.empty() || scoreStr.empty()) continue;
+    double score = std::strtod(std::string(scoreStr).c_str(), nullptr);
+    if (!std::isfinite(score)) continue;
+
+    if (reading.find(kSeparator) == std::string_view::npos) {
+      size_t idx = 0;
+      uint32_t cp = NextCodePoint(std::string(word), idx);
+      if (idx == word.size() && CharModel::IsHan(cp)) {
+        auto& byReading = singleScores[cp];
+        std::string rKey(reading);
+        auto it = byReading.find(rKey);
+        if (it == byReading.end() || score > it->second) byReading[rKey] = score;
+      }
+    } else {
+      std::vector<uint32_t> cps = CharModel::CodePoints(std::string(word));
+      std::vector<std::string_view> syls;
+      for (size_t s = 0;;) {
+        size_t d = reading.find(kSeparator, s);
+        syls.push_back(reading.substr(s, d == std::string_view::npos ? std::string_view::npos : d - s));
+        if (d == std::string_view::npos) break;
+        s = d + 1;
+      }
+      if (syls.size() == cps.size() && syls.size() >= 2) {
+        double mass = std::pow(10.0, score);
+        for (size_t i = 0; i < cps.size(); i++) {
+          if (CharModel::IsHan(cps[i])) multiMass[cps[i]][std::string(syls[i])] += mass;
+        }
+      }
+    }
+  }
+
+  // Raw penalty per (reading, char) plus per-syllable maximum for zero-normalization.
+  std::unordered_map<std::string, std::vector<std::pair<std::string, double>>> bySyllable;
+  for (const auto& [cp, readings] : singleScores) {
+    if (readings.size() <= 1) continue;
+    double bestSingle = -std::numeric_limits<double>::infinity();
+    for (const auto& [r, s] : readings) bestSingle = std::max(bestSingle, s);
+
+    double bestMass = 0.0;
+    std::string bestMassReading;
+    auto massIt = multiMass.find(cp);
+    if (massIt != multiMass.end()) {
+      for (const auto& [r, m] : massIt->second) {
+        if (m > bestMass) {
+          bestMass = m;
+          bestMassReading = r;
+        }
+      }
+    }
+
+    // Encode single Han code point back to UTF-8 for key matching.
+    std::string utf8;
+    if (cp < 0x10000) {
+      utf8 = {static_cast<char>(0xE0 | (cp >> 12)), static_cast<char>(0x80 | ((cp >> 6) & 0x3F)),
+              static_cast<char>(0x80 | (cp & 0x3F))};
+    } else {
+      utf8 = {static_cast<char>(0xF0 | (cp >> 18)), static_cast<char>(0x80 | ((cp >> 12) & 0x3F)),
+              static_cast<char>(0x80 | ((cp >> 6) & 0x3F)), static_cast<char>(0x80 | (cp & 0x3F))};
+    }
+
+    for (const auto& [r, s] : readings) {
+      double penalty = 0.0;
+      if (!IsSandhiExemptReading(r, utf8)) {
+        double raw = s - bestSingle;
+        if (raw <= kReadingDeadzone || s <= kReadingFloorScore) {
+          penalty = raw;
+          if (bestMass > 0.0 && massIt != multiMass.end()) {
+            auto myMassIt = massIt->second.find(r);
+            double myMass = myMassIt != massIt->second.end() ? myMassIt->second : 0.0;
+            double massRatio = myMass > 0.0 ? std::log10(myMass / bestMass) : -Composer::kReadingCap;
+            if (s <= kReadingFloorScore) penalty = std::min(penalty, kReadingMassWeight * massRatio);
+          }
+        }
+      }
+      bySyllable[r].emplace_back(utf8, std::min(0.0, penalty));
+    }
+  }
+
+  // Per-syllable zero normalization: shift all entries of syllable r so the best entry reaches 0.
+  for (const auto& [syllable, entries] : bySyllable) {
+    double maxPen = -std::numeric_limits<double>::infinity();
+    for (const auto& [word, pen] : entries) maxPen = std::max(maxPen, pen);
+    double shift = maxPen < 0.0 ? -maxPen : 0.0;
+    for (const auto& [word, pen] : entries) {
+      double norm = std::min(0.0, pen + shift);
+      if (norm < -1e-4) readingPenalties_.emplace(syllable + '\t' + word, norm);
+    }
+  }
+}
+
+double Lexicon::readingPenalty(const std::string& reading, const std::string& value) const {
+  if (reading.empty() || value.empty() || reading[0] == '_' || reading.find(kSeparator) != std::string::npos) return 0.0;
+  ensureReadingPriors();
+  auto it = readingPenalties_.find(reading + '\t' + value);
+  return it != readingPenalties_.end() ? it->second : 0.0;
 }
 
 namespace {
@@ -454,6 +639,16 @@ Composer::KeyResult Composer::insertPendingSyllable(const Formosa::Mandarin::Bop
   }
   reading_.clear();
   bool inserted = grid_.insertReading(syllable);
+  if (!inserted && syllable.ends_with("ˊ")) {
+    // Tone-3 sandhi typed as tone-2 when that tone-2 syllable has no dictionary entry (e.g. ㄨㄛˊ -> ㄨㄛˇ).
+    std::string tone3 = std::string(StripToneMarker(syllable)) + "ˇ";
+    inserted = grid_.insertReading(tone3);
+  }
+  if (!inserted && syllable.ends_with("˙") && grid_.cursor() > 0) {
+    // Colloquial neutral tone after a preceding syllable: fall back to base syllable in any tone.
+    std::string anyBase = std::string(StripToneMarker(syllable)) + kAnyTone;
+    inserted = grid_.insertReading(anyBase);
+  }
   if (!inserted) {
     reading_ = untoned;
     showReading();
@@ -635,6 +830,7 @@ void Composer::setTextBefore(const std::string& text) {
     start = at;
   }
   hanBefore_ = text.substr(start);
+  recurBigrams_ = ExtractRecurrenceBigrams(text);
   walk();
 }
 
@@ -644,16 +840,26 @@ void Composer::setSentenceModel(std::shared_ptr<const SentenceModel> sentences) 
   walk();
 }
 
+void Composer::setUserChoices(std::shared_ptr<UserChoices> userChoices) {
+  userChoices_ = std::move(userChoices);
+  static_cast<TonelessModel&>(*dictionary_).setUserChoices(userChoices_);
+  walk();
+}
+
 void Composer::clear() {
   hanBefore_.clear();
+  recurBigrams_.clear();
+  recentSinglePicks_.clear();
   endReading();
   grid_.clear();
   segments_.clear();
   segmentWords_.clear();
+  sentenceAlternatives_.clear();
   static_cast<TonelessModel&>(*dictionary_).forgetMacros();
   // A composition reads pages all over the models; the next one reads its own.
   if (bigram_) bigram_->releasePages();
   if (chars_) chars_->releasePages();
+  if (sentences_) sentences_->releasePages();
 }
 
 std::string Composer::text() const {
@@ -690,6 +896,7 @@ void Composer::walk() {
     std::string value;
     uint32_t id;
     double unigramScore;
+    double readingBonus;  // additive log10 reading-prior term kept outside Bigram's reading-blind mixture
     std::vector<State> states;
     std::vector<uint32_t> chars;  // code points, with a character model
   };
@@ -769,6 +976,20 @@ void Composer::walk() {
       }
     }
   }
+  Lexicon& lexicon = static_cast<Lexicon&>(*lm_);
+  const std::vector<std::string>& gridReadings = grid_.readings();
+  const bool trackChars = scoresChars() || !recurBigrams_.empty();
+  auto recurBonus = [&](const std::vector<uint32_t>* previousChars, const std::vector<uint32_t>& currentChars) {
+    if (recurBigrams_.empty() || currentChars.empty()) return 0.0;
+    double bonus = 0.0;
+    if (previousChars && !previousChars->empty()) {
+      if (recurBigrams_.count(HanPairKey(previousChars->back(), currentChars.front()))) bonus += kRecurBonus;
+    }
+    for (size_t i = 1; i < currentChars.size(); i++) {
+      if (recurBigrams_.count(HanPairKey(currentChars[i - 1], currentChars[i]))) bonus += kRecurBonus;
+    }
+    return bonus;
+  };
   std::vector<Choice> choices;
   std::vector<std::vector<int>> endingAt(n + 1);
   for (size_t start = 0; start < n; start++) {
@@ -780,13 +1001,19 @@ void Composer::walk() {
       // composition's end does; the words after it start a phrase, as after punctuation
       // before the composition (setTextBefore).
       bool punctuation = reading[0] == '_';
-      auto add = [&](std::string value, double unigramScore) {
+      auto add = [&](std::string value, double unigramScore, bool applyReadingPrior) {
         endingAt[start + length].push_back(static_cast<int>(choices.size()));
         uint32_t id = punctuation ? boundary : idOf(value);
-        std::vector<uint32_t> chars = !scoresChars() ? std::vector<uint32_t>{}
-                                      : punctuation  ? kEndChars
-                                                     : CharModel::CodePoints(value);
-        if (punctuation) unigramScore = kEndScore;
+        std::vector<uint32_t> chars = !trackChars   ? std::vector<uint32_t>{}
+                                      : punctuation ? kEndChars
+                                                    : CharModel::CodePoints(value);
+        double readingBonus = 0.0;
+        if (punctuation) {
+          unigramScore = kEndScore;
+        } else if (applyReadingPrior && length == 1 && !node->isOverridden() && !lexicon.isUserPhrase(reading, value)) {
+          double penalty = std::max(lexicon.readingPenalty(reading, value), -kReadingCap);
+          readingBonus = kReadingWeight * penalty;
+        }
         if (!picks.empty() && !node->isOverridden()) {
           std::vector<uint32_t> word = CharModel::CodePoints(value);
           for (const Pick& pick : picks) {
@@ -797,18 +1024,44 @@ void Composer::walk() {
             }
           }
         }
-        choices.push_back({start, length, node, std::move(value), id, unigramScore, {}, std::move(chars)});
+        choices.push_back({start, length, node, std::move(value), id, unigramScore, readingBonus, {}, std::move(chars)});
       };
-      if (node->isOverridden() || (!bigram_ && !userModel_ && !personal_)) {
-        add(node->value(), node->score());
+      if (node->isOverridden() || (!bigram_ && !userModel_ && !personal_ && !userChoices_ && recurBigrams_.empty())) {
+        add(node->value(), node->score(), /*applyReadingPrior=*/false);
       } else {
         const auto& unigrams = node->unigrams();
-        for (size_t k = 0; k < std::min(kWordsPerNode, unigrams.size()); k++) add(unigrams[k].value(), unigrams[k].score());
+        std::unordered_set<std::string> addedValues;
+        for (size_t k = 0; k < std::min(kWordsPerNode, unigrams.size()); k++) {
+          addedValues.insert(unigrams[k].value());
+          add(unigrams[k].value(), unigrams[k].score(), /*applyReadingPrior=*/true);
+        }
+        // Tone-3 sandhi (tone-2 before tone-3/neutral) and 不 sandhi (ㄅㄨˊ before tone-4).
+        if (bigram_ && length == 1 && !punctuation && start + 1 < n) {
+          const std::string& nextReading = gridReadings[start + 1];
+          std::string sandhiReading;
+          if (reading == "ㄅㄨˊ" && nextReading.ends_with("ˋ")) {
+            sandhiReading = "ㄅㄨˋ";
+          } else if (reading.ends_with("ˊ") && (nextReading.ends_with("ˇ") || nextReading.ends_with("˙"))) {
+            sandhiReading = std::string(StripToneMarker(reading)) + "ˇ";
+          }
+          if (!sandhiReading.empty()) {
+            const auto sandhiUnigrams = lm_->getUnigrams(sandhiReading);
+            size_t added = 0;
+            for (const auto& su : sandhiUnigrams) {
+              if (added >= kMaxSandhiCandidates) break;
+              if (addedValues.insert(su.value()).second) {
+                add(su.value(), su.score() - kSandhiPenalty, /*applyReadingPrior=*/false);
+                added++;
+              }
+            }
+          }
+        }
       }
     }
   }
   // A word the user picked after the same word is certain: probability 1.
   const double now = Now();
+  const int64_t today = userChoices_ ? UserChoices::Today() : 0;
   auto learned = [&](int previous, const Choice& choice) {
     if (!userModel_ || choice.node->isOverridden()) return false;
     const std::string empty;
@@ -816,12 +1069,27 @@ void Composer::walk() {
     std::string key = UserKey(before ? before->node->reading() : empty, before ? before->value : empty, choice.node->reading());
     return userModel_->suggest(key, now).candidate == choice.value;
   };
+  auto persistentBoost = [&](int previous, const Choice& choice) {
+    if (!userChoices_ || choice.node->isOverridden() || choice.node->reading()[0] == '_') return 0.0;
+    std::string ctxHan = previous >= 0 ? choices[previous].value : hanBefore_;
+    if (previous >= 0 && CharModel::CodePoints(ctxHan).size() < 2) {
+      int prevPrev = -1;
+      if (!choices[previous].states.empty()) prevPrev = choices[previous].states[0].previous;
+      ctxHan = (prevPrev >= 0 ? choices[prevPrev].value : hanBefore_) + ctxHan;
+    }
+    size_t endPos = choice.start + choice.length;
+    std::string nextSyl = endPos < gridReadings.size() ? gridReadings[endPos] : "";
+    return userChoices_->boost(ctxHan, nextSyl, choice.node->reading(), choice.value, today);
+  };
   // Choices are in start order, so every predecessor is final before it is used.
   for (Choice& choice : choices) {
     if (choice.start == 0) {
       double first = learned(-1, choice) ? 0
                                          : score(kNoWord, opening, choice.id, choice.unigramScore) +
-                                               charScore(nullptr, openingChars, choice.chars);
+                                               choice.readingBonus +
+                                               persistentBoost(-1, choice) +
+                                               charScore(nullptr, openingChars, choice.chars) +
+                                               recurBonus(nullptr, choice.chars);
       choice.states.push_back({-1, first, -1});
       continue;
     }
@@ -829,13 +1097,16 @@ void Composer::walk() {
       const Choice& before = choices[previous];
       State state{previous, -INFINITY, -1};
       bool certain = learned(previous, choice);
+      double pBoost = certain ? 0.0 : persistentBoost(previous, choice);
       for (size_t k = 0; k < before.states.size(); k++) {
         int beforeLast = before.states[k].previous;
         uint32_t first = beforeLast >= 0 ? choices[beforeLast].id : opening;
         double total = before.states[k].best;
         if (!certain) {
           total += score(first, before.id, choice.id, choice.unigramScore) +
-                   charScore(beforeLast >= 0 ? &choices[beforeLast].chars : &openingChars, before.chars, choice.chars);
+                   choice.readingBonus + pBoost +
+                   charScore(beforeLast >= 0 ? &choices[beforeLast].chars : &openingChars, before.chars, choice.chars) +
+                   recurBonus(&before.chars, choice.chars);
         }
         if (total > state.best) {
           state.best = total;
@@ -884,6 +1155,8 @@ void Composer::walk() {
     }
     std::reverse(prefixTokens.begin(), prefixTokens.end());
   }
+  std::vector<bool> sentenceDoubtful(n, false);
+  sentenceAlternatives_.clear();
   if (sentences_ && n > 0 && (n > 1 || !prefixTokens.empty())) {  // one syllable alone has no sentence to read
     std::vector<int> slot(choices.size());  // a choice's index in endingAt[its end]: its state in each successor
     for (size_t e = 0; e <= n; e++) {
@@ -910,7 +1183,10 @@ void Composer::walk() {
         for (int next : startingAt[end]) {
           double step = learned(c, choices[next]) ? 0
                         : score(first, choice.id, choices[next].id, choices[next].unigramScore) +
-                              charScore(beforeLast, choice.chars, choices[next].chars);
+                              choices[next].readingBonus +
+                              persistentBoost(c, choices[next]) +
+                              charScore(beforeLast, choice.chars, choices[next].chars) +
+                              recurBonus(&choice.chars, choices[next].chars);
           if (step + rest[next][slot[c]] > rest[c][k]) {
             rest[c][k] = step + rest[next][slot[c]];
             following[c][k] = next;
@@ -969,6 +1245,33 @@ void Composer::walk() {
       for (int at : candidate) text += choices[at].value;
       return text;
     };
+    // Learn Guard: protect explicit overrides and user-learned choices from being reverted by reranking.
+    struct ProtectedSpan {
+      size_t start, length;
+      std::string value;
+    };
+    std::vector<ProtectedSpan> protectedSpans;
+    for (size_t i = 0; i < path.size(); i++) {
+      const Choice& ch = choices[path[i]];
+      int prev = i > 0 ? path[i - 1] : -1;
+      if (ch.node->isOverridden() || learned(prev, ch) || persistentBoost(prev, ch) >= 0.6) {
+        protectedSpans.push_back({ch.start, ch.length, ch.value});
+      }
+    }
+    auto honorsProtected = [&](const std::vector<int>& candidate) {
+      for (const ProtectedSpan& guard : protectedSpans) {
+        bool kept = false;
+        for (int idx : candidate) {
+          const Choice& ch = choices[idx];
+          if (ch.start == guard.start && ch.length == guard.length && ch.value == guard.value) {
+            kept = true;
+            break;
+          }
+        }
+        if (!kept) return false;
+      }
+      return true;
+    };
     // Keep one path per distinct sentence text (ranked by raw walk score so true 1+1 paths still
     // reach top-K, while picking the highest adjusted segmentation among ties of the same text).
     struct CandidatePath {
@@ -979,6 +1282,7 @@ void Composer::walk() {
     std::vector<CandidatePath> uniquePaths;
     std::unordered_map<std::string, size_t> seenText;
     for (auto& [walkTotal, candidate] : paths) {
+      if (!protectedSpans.empty() && !honorsProtected(candidate)) continue;
       std::string text = textOf(candidate);
       double adjusted = adjustedWalk(walkTotal, candidate);
       auto [it, inserted] = seenText.emplace(text, uniquePaths.size());
@@ -990,8 +1294,28 @@ void Composer::walk() {
       }
     }
     if (uniquePaths.size() > kSentencePaths) uniquePaths.resize(kSentencePaths);
-    {
-      const std::string walkText = textOf(path);
+
+    // Confidence gate (tau): skip SentenceModel when walk's #1 already dominates #2 in adjusted score.
+    const std::string walkText = textOf(path);
+    bool skipSentenceModel = false;
+    if (bigram_ && uniquePaths.size() >= 2) {
+      size_t bestAdj = 0, secondAdj = 1;
+      if (uniquePaths[1].adjusted > uniquePaths[0].adjusted) std::swap(bestAdj, secondAdj);
+      for (size_t i = 2; i < uniquePaths.size(); i++) {
+        if (uniquePaths[i].adjusted > uniquePaths[bestAdj].adjusted) {
+          secondAdj = bestAdj;
+          bestAdj = i;
+        } else if (uniquePaths[i].adjusted > uniquePaths[secondAdj].adjusted) {
+          secondAdj = i;
+        }
+      }
+      if (uniquePaths[bestAdj].text == walkText &&
+          uniquePaths[bestAdj].adjusted - uniquePaths[secondAdj].adjusted >= kSentenceSkipGap) {
+        skipSentenceModel = true;
+      }
+    }
+
+    if (!skipSentenceModel) {
       std::vector<std::vector<uint32_t>> encoded;
       std::vector<size_t> scored;  // index into uniquePaths
       size_t longest = 0;
@@ -1006,8 +1330,14 @@ void Composer::walk() {
         encoded.push_back(std::move(*tokens));
         scored.push_back(i);
       }
-      bool walkScored = std::any_of(scored.begin(), scored.end(), [&](size_t i) { return uniquePaths[i].text == walkText; });
-      if (walkScored && scored.size() > 1) {
+      size_t walkScoredPos = scored.size();
+      for (size_t j = 0; j < scored.size(); j++) {
+        if (uniquePaths[scored[j]].text == walkText) {
+          walkScoredPos = j;
+          break;
+        }
+      }
+      if (walkScoredPos < scored.size() && scored.size() > 1) {
         if (!prefixTokens.empty()) {
           size_t room = static_cast<size_t>(std::max(0, sentences_->context() - 1 - static_cast<int>(longest)));
           size_t start = prefixTokens.size() > room ? prefixTokens.size() - room : 0;
@@ -1018,14 +1348,61 @@ void Composer::walk() {
           }
         }
         std::vector<double> lm = sentences_->log10Probabilities(encoded, sentenceCache_);
+        const double weight = profile_ == Profile::kChat ? kChatSentenceWeight : kSentenceWeight;
+        std::vector<double> fused(scored.size());
+        for (size_t j = 0; j < scored.size(); j++) {
+          fused[j] = uniquePaths[scored[j]].adjusted + weight * lm[j];
+        }
         size_t best = 0;
         for (size_t j = 1; j < scored.size(); j++) {
-          if (uniquePaths[scored[j]].adjusted + kSentenceWeight * lm[j] >
-              uniquePaths[scored[best]].adjusted + kSentenceWeight * lm[best]) {
-            best = j;
+          if (fused[j] > fused[best]) best = j;
+        }
+        // Swap margin (delta): avoid noisy swaps on razor-thin margins.
+        size_t chosenPos = best;
+        if (bigram_ && best != walkScoredPos && (fused[best] - fused[walkScoredPos]) < kSentenceSwapMargin) {
+          chosenPos = walkScoredPos;
+        }
+        path = uniquePaths[scored[chosenPos]].indices;
+
+        // Sentence-level posterior doubtful detection: flag syllables where #1 and #2 paths diverge.
+        size_t runnerUp = chosenPos == 0 ? 1 : 0;
+        for (size_t j = 0; j < scored.size(); j++) {
+          if (j != chosenPos && fused[j] > fused[runnerUp]) runnerUp = j;
+        }
+        if (fused[chosenPos] - fused[runnerUp] < kSentenceDoubtfulGap) {
+          const std::vector<int>& altPath = uniquePaths[scored[runnerUp]].indices;
+          auto perSyllableChars = [&](const std::vector<int>& candidate) {
+            std::vector<uint32_t> syms(n, 0);
+            for (int idx : candidate) {
+              const Choice& ch = choices[idx];
+              std::vector<uint32_t> cps = CharModel::CodePoints(ch.value);
+              if (cps.size() == ch.length) {
+                for (size_t k = 0; k < ch.length; k++) syms[ch.start + k] = cps[k];
+              } else {
+                for (size_t k = 0; k < ch.length; k++) syms[ch.start + k] = 1;
+              }
+            }
+            return syms;
+          };
+          std::vector<uint32_t> bestSyms = perSyllableChars(path);
+          std::vector<uint32_t> altSyms = perSyllableChars(altPath);
+          for (size_t pos = 0; pos < n; pos++) {
+            if (bestSyms[pos] != altSyms[pos]) sentenceDoubtful[pos] = true;
+          }
+          for (int idx : altPath) {
+            const Choice& alt = choices[idx];
+            bool overlapsDiff = false;
+            for (size_t pos = alt.start; pos < alt.start + alt.length; pos++) {
+              if (sentenceDoubtful[pos]) {
+                overlapsDiff = true;
+                break;
+              }
+            }
+            if (overlapsDiff && alt.node->reading()[0] != '_') {
+              sentenceAlternatives_.push_back({alt.start, alt.length, alt.value, alt.node->reading()});
+            }
           }
         }
-        path = uniquePaths[scored[best]].indices;
       }
     }
   }
@@ -1046,8 +1423,8 @@ void Composer::walk() {
     const std::vector<uint32_t>& lastChars = i >= 1 ? choices[path[i - 1]].chars : openingChars;
     const std::vector<uint32_t>* beforeLastChars = i >= 2 ? &choices[path[i - 2]].chars : i == 1 ? &openingChars : nullptr;
     const std::vector<uint32_t>& afterNextChars = i + 2 < path.size() ? choices[path[i + 2]].chars : kEndChars;
-    auto local = [&](uint32_t word, double unigramScore, const std::vector<uint32_t>& chars) {
-      double total = score(first, previous, word, unigramScore) + charScore(beforeLastChars, lastChars, chars);
+    auto local = [&](uint32_t word, double unigramScore, double readingBonus, const std::vector<uint32_t>& chars) {
+      double total = score(first, previous, word, unigramScore) + readingBonus + charScore(beforeLastChars, lastChars, chars);
       total += score(previous, word, idAt(at + 1), next ? next->unigramScore : kEndScore) +
                charScore(&lastChars, chars, next ? next->chars : kEndChars);
       if (next) {
@@ -1059,21 +1436,33 @@ void Composer::walk() {
     // The node's top words, best in this context first: the candidates' order (choices()). The
     // engine's chosen word leads (even when the sentence model picked it over a locally higher
     // word) unless the user overrode the node; the user's own words lead anyway.
-    double chosen = local(choice.id, choice.unigramScore, choice.chars);
+    double chosen = local(choice.id, choice.unigramScore, choice.readingBonus, choice.chars);
     std::vector<std::pair<double, std::string>> words{{chosen, choice.value}};
     const auto& unigrams = choice.node->unigrams();
     for (size_t k = 0; k < std::min(kWordsPerNode, unigrams.size()); k++) {
       const std::string& value = unigrams[k].value();
       if (value == choice.value) continue;
       std::vector<uint32_t> chars = scoresChars() ? CharModel::CodePoints(value) : std::vector<uint32_t>{};
-      words.emplace_back(local(idOf(value), unigrams[k].score(), chars), value);
+      double altReadingBonus = (choice.length == 1 && choice.node->reading()[0] != '_' &&
+                                !lexicon.isUserPhrase(choice.node->reading(), value))
+                                   ? kReadingWeight * std::max(lexicon.readingPenalty(choice.node->reading(), value), -kReadingCap)
+                                   : 0.0;
+      words.emplace_back(local(idOf(value), unigrams[k].score(), altReadingBonus, chars), value);
     }
-    // Doubtful when another word scores within the gap in the same context.
+    // Doubtful when another word scores within the gap in the same context, OR when sentence-level
+    // posterior #1 vs #2 diverged at any syllable of this segment (catching cross-word ambiguity).
+    bool hasSentenceDoubt = false;
+    for (size_t pos = choice.start; pos < choice.start + choice.length; pos++) {
+      if (sentenceDoubtful[pos]) {
+        hasSentenceDoubt = true;
+        break;
+      }
+    }
     bool doubtful = !choice.node->isOverridden() && !learned(i > 0 ? path[i - 1] : -1, choice) &&
-                    std::any_of(words.begin(), words.end(), [&](const auto& word) {
-                      return word.second != choice.value && chosen - word.first < kDoubtfulScoreGap;
-                    });
-    Lexicon& lexicon = static_cast<Lexicon&>(*lm_);
+                    (hasSentenceDoubt ||
+                     std::any_of(words.begin(), words.end(), [&](const auto& word) {
+                       return word.second != choice.value && chosen - word.first < kDoubtfulScoreGap;
+                     }));
     for (auto& [score, value] : words) {
       if (lexicon.isUserPhrase(choice.node->reading(), value)) score = std::numeric_limits<double>::infinity();
     }
@@ -1135,8 +1524,46 @@ std::vector<std::pair<size_t, ReadingGrid::Candidate>> Composer::choices(const S
     }
   };
   size_t end = segment.start + segment.length;
+  // Promote competing sentence-level runner-up span right after the chosen segment (position #2)
+  // when its length differs or it aligns with the segment, so cross-word ambiguities (e.g. 垃圾 vs 拉機)
+  // are one keystroke away.
+  auto injectSentenceAlternatives = [&] {
+    if (sentenceAlternatives_.empty() || found.empty()) return;
+    std::vector<std::pair<size_t, ReadingGrid::Candidate>> promoted;
+    std::vector<bool> taken(found.size(), false);
+    for (const SentenceAlternative& alt : sentenceAlternatives_) {
+      bool matchesAnchor = fromEnd ? (alt.start + alt.length == end) : (alt.start == segment.start);
+      if (!matchesAnchor || alt.text == segment.text) continue;
+      size_t matchIdx = found.size();
+      for (size_t i = 0; i < found.size(); i++) {
+        if (found[i].first == alt.start && found[i].second.value == alt.text) {
+          matchIdx = i;
+          break;
+        }
+      }
+      if (matchIdx == 0) continue;  // already #1
+      if (matchIdx < found.size()) {
+        if (!taken[matchIdx]) {
+          taken[matchIdx] = true;
+          promoted.emplace_back(found[matchIdx].first, found[matchIdx].second);
+        }
+      } else {
+        promoted.emplace_back(alt.start, ReadingGrid::Candidate(alt.reading, alt.text, alt.text));
+      }
+    }
+    if (promoted.empty()) return;
+    std::vector<std::pair<size_t, ReadingGrid::Candidate>> reordered;
+    reordered.reserve(found.size() + promoted.size());
+    reordered.emplace_back(found[0].first, found[0].second);
+    for (const auto& item : promoted) reordered.emplace_back(item.first, item.second);
+    for (size_t i = 1; i < found.size(); i++) {
+      if (!taken[i]) reordered.emplace_back(found[i].first, found[i].second);
+    }
+    found.swap(reordered);
+  };
   if (!fromEnd) {
     for (size_t to = end; to > segment.start; to--) add(segment.start, to);
+    injectSentenceAlternatives();
     return found;
   }
   // Before the cursor: when the engine chose this segment itself (not a user override), lead with
@@ -1164,6 +1591,7 @@ std::vector<std::pair<size_t, ReadingGrid::Candidate>> Composer::choices(const S
   for (size_t from = segment.start; from < end; from++) {
     add(from, end, from == segment.start && chosen ? &*chosen : nullptr);
   }
+  injectSentenceAlternatives();
   return found;
 }
 
@@ -1239,7 +1667,9 @@ void Composer::reloadWords() {
   std::vector<std::string> readings = grid_.readings();
   size_t cursor = grid_.cursor();
   // A new dictionary, as the old one keeps the words it looked up.
-  dictionary_ = std::make_shared<TonelessModel>(std::static_pointer_cast<Lexicon>(lm_), abbreviated_, fuzzy_);
+  auto toneless = std::make_shared<TonelessModel>(std::static_pointer_cast<Lexicon>(lm_), abbreviated_, fuzzy_);
+  toneless->setUserChoices(userChoices_);
+  dictionary_ = std::move(toneless);
   grid_ = Formosa::Gramambular2::ReadingGrid(dictionary_);
   // A syllable whose every word was just excluded does not go back in, so the cursor counts those that do.
   size_t kept = 0;
@@ -1250,8 +1680,18 @@ void Composer::reloadWords() {
   walk();
 }
 
+bool Composer::forgetLearnedWord(const Segment& segment, const std::string& value, bool fromEnd) {
+  if (!userChoices_) return false;
+  std::string reading = readingOf(segment, value, fromEnd);
+  if (reading.empty()) reading = segment.reading;
+  if (!userChoices_->forget(reading, value)) return false;
+  walk();
+  return true;
+}
+
 bool Composer::choose(const Segment& segment, const std::string& value, bool fromEnd) {
   // Found before walk() rebuilds segments_, which `segment` may belong to.
+  std::string displaced = segment.text;
   for (const auto& [start, candidate] : choices(segment, fromEnd)) {
     if (candidate.value != value) continue;
     size_t length = std::count(candidate.reading.begin(), candidate.reading.end(), kSeparator) + 1;
@@ -1261,15 +1701,47 @@ bool Composer::choose(const Segment& segment, const std::string& value, bool fro
     if (grid_.overrideCandidate(start, candidate)) {
       endReading();  // a word chosen ends the syllable being typed
       walk();
-      if (userModel_) {
-        std::string previousReading, previousValue;
-        for (const Segment& before : segments_) {
-          if (before.start + before.length == start) {
-            previousReading = before.reading;
-            previousValue = before.text;
-          }
+      std::string previousReading, previousValue, hanContext = hanBefore_;
+      for (const Segment& before : segments_) {
+        if (before.start + before.length <= start) hanContext += before.text;
+        if (before.start + before.length == start) {
+          previousReading = before.reading;
+          previousValue = before.text;
         }
+      }
+      if (userModel_) {
         userModel_->observe(UserKey(previousReading, previousValue, candidate.reading), value, Now());
+      }
+      if (userChoices_) {
+        const auto& gridR = grid_.readings();
+        std::string nextSyl = (start + length < gridR.size()) ? gridR[start + length] : "";
+        userChoices_->observe(hanContext, nextSyl, candidate.reading, value, displaced);
+        // Track consecutive single-char user picks (2-4 chars) for automatic new-word learning.
+        if (length == 1 && CharModel::CodePoints(value).size() == 1) {
+          if (!recentSinglePicks_.empty() && recentSinglePicks_.back().pos + 1 != start) {
+            recentSinglePicks_.clear();
+          }
+          recentSinglePicks_.push_back({start, candidate.reading, value});
+          if (recentSinglePicks_.size() > 4) recentSinglePicks_.erase(recentSinglePicks_.begin());
+          if (recentSinglePicks_.size() >= 2) {
+            std::string joinedReading, joinedWord;
+            for (size_t i = 0; i < recentSinglePicks_.size(); i++) {
+              if (i > 0) joinedReading += kSeparator;
+              joinedReading += recentSinglePicks_[i].reading;
+              joinedWord += recentSinglePicks_[i].word;
+            }
+            bool strongDict = false;
+            for (const auto& u : lm_->getUnigrams(joinedReading)) {
+              if (u.score() > -4.5) {
+                strongDict = true;
+                break;
+              }
+            }
+            userChoices_->learnNewWord(joinedReading, joinedWord, strongDict);
+          }
+        } else {
+          recentSinglePicks_.clear();
+        }
       }
       return true;
     }

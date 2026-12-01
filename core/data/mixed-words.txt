@@ -1,0 +1,65 @@
+# Project Key Taiwan mixed English+Chinese words & official casing table
+# Format:
+#   M<TAB><latin_lower><TAB><zhuyin_reading><TAB><display_word>
+#   C<TAB><latin_lower><TAB><official_casing>
+M	cp	ㄓˊ	CP值
+M	pr	ㄓˊ	PR值
+M	t	ㄒㄩˋ	T恤
+M	k	ㄕㄨ	K書
+M	k	ㄍㄜ	K歌
+M	ok	ㄅㄥ	OK繃
+M	qr	ㄇㄚˇ	QR碼
+M	sim	ㄎㄚˇ	SIM卡
+M	sd	ㄎㄚˇ	SD卡
+M	ai	ㄇㄛˊ-ㄒㄧㄥˊ	AI模型
+M	ai	ㄍㄨㄥ-ㄐㄩˋ	AI工具
+M	gpt	ㄇㄛˊ-ㄒㄧㄥˊ	GPT模型
+M	po	ㄨㄣˊ	PO文
+M	ig	ㄓㄤˋ-ㄏㄠˋ	IG帳號
+M	yt	ㄆㄧㄣˊ-ㄉㄠˋ	YT頻道
+M	pdf	ㄉㄤˇ	PDF檔
+M	ui	ㄕㄜˋ-ㄐㄧˋ	UI設計
+M	ux	ㄕㄜˋ-ㄐㄧˋ	UX設計
+M	api	ㄐㄧㄝˋ-ㄇㄧㄢˋ	API介面
+M	ng	ㄆㄧㄢˋ-ㄉㄨㄢˋ	NG片段
+M	uv	ㄉㄥ	UV燈
+M	a	ㄑㄧㄢˊ	A錢
+M	n	ㄘˋ	N次
+M	c	ㄩˇ-ㄧㄢˊ	C語言
+M	hold	ㄓㄨˋ	hold住
+M	get	ㄅㄨˊ-ㄉㄠˋ	get不到
+M	line	ㄑㄩㄣˊ-ㄗㄨˇ	LINE群組
+M	app	ㄔㄥˊ-ㄕˋ	App程式
+M	wifi	ㄇㄧˋ-ㄇㄚˇ	Wi-Fi密碼
+M	usb	ㄒㄧㄢˋ	USB線
+M	iq	ㄘㄜˋ-ㄧㄢˋ	IQ測驗
+M	vip	ㄏㄨㄟˋ-ㄩㄢˊ	VIP會員
+M	diy	ㄐㄧㄠˋ-ㄒㄩㄝˊ	DIY教學
+M	fyi	ㄊㄨㄥ-ㄓ	FYI通知
+C	chatgpt	ChatGPT
+C	macos	macOS
+C	ios	iOS
+C	ipados	iPadOS
+C	github	GitHub
+C	gitlab	GitLab
+C	typescript	TypeScript
+C	javascript	JavaScript
+C	openai	OpenAI
+C	claude	Claude
+C	gemini	Gemini
+C	youtube	YouTube
+C	postgresql	PostgreSQL
+C	mysql	MySQL
+C	sqlite	SQLite
+C	iphone	iPhone
+C	ipad	iPad
+C	macbook	MacBook
+C	xcode	Xcode
+C	graphql	GraphQL
+C	kubernetes	Kubernetes
+C	pytorch	PyTorch
+C	numpy	NumPy
+C	nextjs	Next.js
+C	vscode	VS Code
+C	line	LINE
+C	wifi	Wi-Fi
