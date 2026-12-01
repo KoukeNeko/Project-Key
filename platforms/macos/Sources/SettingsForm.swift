@@ -149,7 +149,19 @@ struct SettingsForm: View {
             if speech.supported {
               Toggle(isOn: $dictation) {
                 Text("語音輸入（Alpha）")
-                Text("按住右 ⌥ 說話，放開後輸入；需下載「關於」的語音模型")
+                Text("按住右 ⌥ 說話，放開後輸入；連按兩下則持續錄音，再按一次輸入")
+              }
+              LabeledContent("語音模型") {
+                HStack {
+                  ModelsState(updater: speech, current: speechRemoveFailed ? "無法移除" : nil)
+                  if speech.removable { Button("移除") { removingSpeech = true } }
+                }
+              }
+              .alert("移除語音模型？", isPresented: $removingSpeech) {
+                Button("移除", role: .destructive) { Task { speechRemoveFailed = !(await speech.remove()) } }
+                Button("取消", role: .cancel) {}
+              } message: {
+                Text("按住右 ⌥ 不再錄音輸入。")
               }
             }
           }
@@ -173,20 +185,6 @@ struct SettingsForm: View {
             }
             Toggle("自動檢查更新", isOn: $checkForUpdates)
             LabeledContent("選字模型") { ModelsState(updater: models) }
-            if speech.supported {
-              LabeledContent("語音模型") {
-                HStack {
-                  ModelsState(updater: speech, current: speechRemoveFailed ? "無法移除" : nil)
-                  if speech.removable { Button("移除") { removingSpeech = true } }
-                }
-              }
-              .alert("移除語音模型？", isPresented: $removingSpeech) {
-                Button("移除", role: .destructive) { Task { speechRemoveFailed = !(await speech.remove()) } }
-                Button("取消", role: .cancel) {}
-              } message: {
-                Text("按住右 ⌥ 不再錄音輸入。")
-              }
-            }
             LabeledContent("歡迎視窗") {
               Button("開啟") { WelcomeWindow.show(models: models) }
             }

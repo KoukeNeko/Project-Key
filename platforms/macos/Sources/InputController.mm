@@ -21,6 +21,7 @@ using ProjectKey::Key;
 
 @interface PKInputController : IMKInputController
 - (void)clickCandidateRow:(NSInteger)row index:(NSInteger)index;  // row -1: the chevron
+- (BOOL)dictate:(ProjectKey::DictationStep)step;
 @end
 
 namespace {
@@ -103,14 +104,18 @@ class Dictation {
     static Dictation *dictation = new Dictation();
     return *dictation;
   }
-  bool loaded() const { return sampleRate_ > 0; }  // main thread
+  bool loaded() const { return sampleRate_ > 0; }  // main thread, as are the methods below
+  // Still loading the model, after dictation was turned on or a download replaced it.
+  bool loading() const { return served_ < requests_; }
   // Loads the newest download while dictation is on, or drops the model.
   void reload() {
     bool on = on_;
+    unsigned request = ++requests_;
     dispatch_async(queue_, ^{
       int rate = load(on);
       dispatch_async(dispatch_get_main_queue(), ^{
         sampleRate_ = rate;
+        served_ = request;
       });
     });
   }
@@ -129,19 +134,33 @@ class Dictation {
     return false;
 #endif
   }
-  // Stops recording; with answer, transcribes what was recorded, biased toward words.
-  void finish(std::vector<std::string> words, std::function<void(const std::string &)> answer) {
+  float level() const {
+#ifdef PROJECTKEY_ADVANCED_MODEL
+    return microphone_.level();
+#else
+    return 0;
+#endif
+  }
+  // Stops recording and transcribes what was recorded, biased toward words.
+  void transcribe(std::vector<std::string> words, std::function<void(const std::string &)> answer) {
 #ifdef PROJECTKEY_ADVANCED_MODEL
     auto job = std::make_shared<std::tuple<std::vector<float>, std::vector<std::string>, std::function<void(const std::string &)>>>(
         microphone_.stop(), std::move(words), std::move(answer));
-    if (!std::get<2>(*job)) return;
+    unsigned generation = generation_;
     dispatch_async(queue_, ^{
       std::string text = model_ ? model_->transcribe(std::get<0>(*job), std::get<1>(*job)) : "";
       dispatch_async(dispatch_get_main_queue(), ^{
-        std::get<2>(*job)(text);
+        if (generation == generation_) std::get<2>(*job)(text);  // unless cancelled since
       });
     });
 #endif
+  }
+  // Stops recording, or drops the answer of the transcription under way.
+  void cancel() {
+#ifdef PROJECTKEY_ADVANCED_MODEL
+    microphone_.stop();
+#endif
+    generation_++;
   }
 
  private:
@@ -172,7 +191,9 @@ class Dictation {
 
   dispatch_queue_t queue_ = dispatch_queue_create("org.projectkey.inputmethod.speech", DISPATCH_QUEUE_SERIAL);
   int sampleRate_ = 0;
-  bool on_ = false;  // main thread
+  bool on_ = false;  // main thread, as are the three below
+  unsigned requests_ = 0, served_ = 0;  // loads asked for, and the one the model answers
+  unsigned generation_ = 0;  // a cancel drops the answers asked for before it
 #ifdef PROJECTKEY_ADVANCED_MODEL
   ProjectKey::Microphone microphone_;                  // main thread
   std::unique_ptr<ProjectKey::SpeechModel> model_;  // only the queue touches it
@@ -328,12 +349,21 @@ class ClientAdapter : public ProjectKey::Client {
 
   void showIndicator(const std::string &label) override { [PKModeIndicator.shared show:String(label) below:lineRect()]; }
 
+  void showDictation(const ProjectKey::DictationView &view) override {
+    if (view.state == ProjectKey::DictationView::kHidden) return [PKModeIndicator.shared hideDictation];
+    NSMutableArray<NSNumber *> *levels = [NSMutableArray array];
+    for (float bar : view.bars) [levels addObject:@(bar)];
+    [PKModeIndicator.shared showDictationLevels:levels label:String(view.label) below:lineRect()];
+  }
+
+  bool dictate(ProjectKey::DictationStep step) override { return [controller_ dictate:step]; }
+
   void beep() override { NSBeep(); }
 
   // Terminals show the shell's line but cannot take back what they already sent
   // to it, so English there cannot give way to a composition.
   // shortcut: a fixed list of terminals; add others as they turn up.
-  bool replacesBeforeCaret() {
+  bool replacesBeforeCaret() const {
     static NSSet<NSString *> *terminals = [NSSet setWithArray:@[
       @"com.apple.Terminal", @"com.googlecode.iterm2", @"com.mitchellh.ghostty", @"net.kovidgoyal.kitty",
       @"org.alacritty", @"com.github.wez.wezterm", @"dev.warp.Warp-Stable"
@@ -453,6 +483,10 @@ ProjectKey::KeyEvent KeyEventFrom(NSEvent *event) {
 
 @end
 
+// Dictation's: the context that has the focus, the one recording started in, and the tick while recording.
+static __weak PKInputController *gFocused, *gDictating;
+static NSTimer *gDictationTimer;
+
 @implementation PKInputController {
   std::unique_ptr<ClientAdapter> _client;
   std::unique_ptr<ProjectKey::Controller> _controller;
@@ -484,6 +518,7 @@ ProjectKey::KeyEvent KeyEventFrom(NSEvent *event) {
 
 - (void)activateServer:(id)sender {
   [super activateServer:sender];
+  gFocused = self;
   _client->client = sender;
   _controller->showMode();
   // Dictation turned on or off in the settings since. The tests run without a bundle and must not load the user's model.
@@ -491,6 +526,7 @@ ProjectKey::KeyEvent KeyEventFrom(NSEvent *event) {
 }
 
 - (void)deactivateServer:(id)sender {
+  if (gFocused == self) gFocused = nil;
   [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(paused) object:nil];
   _client->client = sender;
   _controller->deactivate();
@@ -571,13 +607,22 @@ ProjectKey::KeyEvent KeyEventFrom(NSEvent *event) {
       case kVK_RightShift:
         _controller->handleShift(event.modifierFlags & NSEventModifierFlagShift);
         break;
-      case kVK_RightOption:
-        if (Dictation::Shared().loaded() && SharedEnvironment().settings->flag(ProjectKey::Setting::kDictation)) {
-          [self dictationKey:(event.modifierFlags & kRightOptionDown) != 0];
-        } else {
+      case kVK_RightOption: {
+#ifdef PROJECTKEY_ADVANCED_MODEL
+        bool dictates = SharedEnvironment().settings->flag(ProjectKey::Setting::kDictation);
+#else
+        bool dictates = false;  // there is never a model: the right ⌥ stays an ordinary modifier
+#endif
+        bool down = (event.modifierFlags & kRightOptionDown) != 0;
+        if (!dictates) {
           _controller->handleOtherModifier();
+        } else if (Dictation::Shared().loaded()) {
+          _controller->dictationKey(down);
+        } else if (down) {
+          _controller->dictationUnavailable(Dictation::Shared().loading());
         }
         break;
+      }
       default:
         _controller->handleOtherModifier();
         break;
@@ -595,22 +640,43 @@ ProjectKey::KeyEvent KeyEventFrom(NSEvent *event) {
   return _controller->handleKey(KeyEventFrom(event));
 }
 
-// The right ⌥ pressed or released: records while it is held, then types what was said in the
-// client it was said in.
-- (void)dictationKey:(BOOL)down {
-  if (down) {
-    if (_controller->dictationKey(true) && !Dictation::Shared().record()) _controller->handleOtherModifier();  // takes the badge away
-    return;
+// A step of dictation (Client::dictate). While recording, the context that has the focus (or else the
+// one it started in) gets the microphone's level to draw, about 30 times a second, and what was said
+// goes to it.
+- (BOOL)dictate:(ProjectKey::DictationStep)step {
+  Dictation &dictation = Dictation::Shared();
+  switch (step) {
+    case ProjectKey::DictationStep::kRecord:
+      if (!dictation.record()) return NO;
+      gDictating = self;
+      [gDictationTimer invalidate];
+      gDictationTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 30
+                                                        repeats:YES
+                                                          block:^(NSTimer *) {
+                                                            PKInputController *target = gFocused ?: gDictating;
+                                                            if (target) target->_controller->dictationTick(Dictation::Shared().level());
+                                                          }];
+      return YES;
+    case ProjectKey::DictationStep::kTranscribe:
+      [gDictationTimer invalidate];
+      gDictationTimer = nil;
+      dictation.transcribe(ProjectKey::DictationWords(SharedEnvironment()), [](const std::string &text) {
+        PKInputController *target = gFocused ?: gDictating;
+        if (target) {
+          target->_controller->insertDictation(text);
+        } else {
+          SharedEnvironment().dictation = {};  // no context of Project Key's to type it in
+          [PKModeIndicator.shared hideDictation];
+        }
+      });
+      return YES;
+    case ProjectKey::DictationStep::kCancel:
+      [gDictationTimer invalidate];
+      gDictationTimer = nil;
+      dictation.cancel();
+      return YES;
   }
-  if (!_controller->dictationKey(false)) return Dictation::Shared().finish({}, nullptr);
-  __weak PKInputController *weakSelf = self;
-  id client = _client->client;
-  Dictation::Shared().finish(ProjectKey::DictationWords(SharedEnvironment()), [weakSelf, client](const std::string &text) {
-    PKInputController *strongSelf = weakSelf;
-    if (!strongSelf) return;
-    strongSelf->_client->client = client;
-    strongSelf->_controller->insertDictation(text);
-  });
+  return NO;
 }
 
 @end

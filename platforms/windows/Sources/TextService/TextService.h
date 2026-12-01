@@ -111,14 +111,17 @@ class TextService : public ITfTextInputProcessorEx,
   // A request from the language bar, for the document in focus, or for the server alone without one.
   void requestForFocus(const Protocol::Message& message);
   // Dictation (Protocol::Request::kDictationKey, kDictated): the server takes the right Alt, the app
-  // never sees it; once released, the server is asked for what was said until it has it.
+  // never sees it; while dictation shows, the server is asked for its level and what was said.
   static bool IsDictationKey(WPARAM wParam, LPARAM lParam);
+  void pollDictation(ITfContext* context);
   static void CALLBACK OnDictationTimer(HWND, UINT, UINT_PTR, DWORD);
   static thread_local TextService* dictatingService_;
   bool dictationHeld_ = false;   // the server took the right Alt's press
   bool dictationUpEaten_ = false;  // and its release, which OnKeyUp eats too after OnTestKeyUp
   UINT_PTR dictationTimer_ = 0;
   ITfContext* dictationContext_ = nullptr;  // the document it was said in
+  RECT dictationAnchor_{};                  // where dictation showed when it started
+  HWND dictationOwner_ = nullptr;
 
   LONG refs_ = 1;
   ITfThreadMgr* threadMgr_ = nullptr;

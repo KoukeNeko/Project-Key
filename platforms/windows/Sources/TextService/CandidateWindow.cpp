@@ -863,6 +863,12 @@ POINT Beside(POINT position, SIZE size, const RECT& rect, int gap) {
   return position;
 }
 
+// Whether windows animate: off with Windows' 動畫效果 setting.
+bool Animates() {
+  BOOL animates = TRUE;
+  return !SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animates, 0) || animates;
+}
+
 }  // namespace
 
 // Layered either way, but drawn differently: the badge without a material is one bitmap
@@ -893,12 +899,81 @@ bool ModeBadge::ensureWindow(int material, bool light) {
 }
 
 void ModeBadge::show(const std::wstring& label, const RECT& anchor, HWND owner, const RECT* avoid, int appearance) {
+  label_ = label;
+  dictating_ = leaving_ = false;
+  bars_.clear();
+  open(anchor, owner, avoid, appearance);
+}
+
+void ModeBadge::showDictation(const std::vector<float>& bars, const std::wstring& label, const RECT& anchor, HWND owner, const RECT* avoid,
+                              int appearance) {
+  bool showing = dictating_ && !leaving_ && visible();
+  bool resized = !showing || label != label_ || bars.empty() != bars_.empty();
+  if (bars.empty() && (!showing || !bars_.empty())) breathStart_ = GetTickCount64();  // began transcribing
+  label_ = label;
+  bars_ = bars;
+  dictating_ = true;
+  leaving_ = false;
+  if (!showing) return open(anchor, owner, avoid, appearance);
+  if (resized) {
+    float width = std::max(kBadgeSide, contentWidth() + 2 * kBadgePadding);
+    size_.cx = static_cast<LONG>(std::ceil(width * scale_));
+    place(anchor, avoid);
+    SetWindowPos(hwnd_, HWND_TOPMOST, position_.x, position_.y, size_.cx, size_.cy, SWP_NOACTIVATE);
+  }
+  if (material_ == 0) {
+    render();
+    // As faded in so far (tick), so a redraw during the fade does not flash.
+    float alpha = Animates() ? std::min(1.f, static_cast<float>(GetTickCount64() - start_) / kBadgeFadeInMs) : 1;
+    present(static_cast<BYTE>(std::lround(alpha * 255)));
+  } else {
+    InvalidateRect(hwnd_, nullptr, FALSE);
+    UpdateWindow(hwnd_);
+  }
+  if (breathes()) SetTimer(hwnd_, kAnimationTimer, kFrameMs * 2, nullptr);
+}
+
+void ModeBadge::hideDictation() {
+  if (!dictating_ || leaving_) return;
+  if (!visible() || !Animates()) {
+    dictating_ = false;
+    return hide();
+  }
+  leaving_ = true;  // fades out as the badge does, as it last showed
+  start_ = GetTickCount64() - kBadgeFadeInMs - kBadgeHoldMs;
+  SetTimer(hwnd_, kAnimationTimer, kFrameMs * 2, nullptr);
+}
+
+bool ModeBadge::breathes() const {
+  return dictating_ && !leaving_ && bars_.empty() && Animates();
+}
+
+float ModeBadge::contentWidth() const {
+  float label = label_.empty() ? 0 : fonts_.widthOf(label_, fonts_.badge());
+  return dictating_ ? DictationWidth(!bars_.empty(), label) : label;
+}
+
+void ModeBadge::drawContent(ID2D1RenderTarget* target, float width, ID2D1Brush* text) const {
+  Line line = Measure(fonts_, label_, fonts_.badge());
+  if (!dictating_) return DrawLine(target, line, (width - line.width) / 2, 0, kBadgeSide, text);
+  float x = (width - contentWidth()) / 2;
+  for (float bar : bars_) {
+    float height = kBarMin + (kBarMax - kBarMin) * bar;
+    D2D1_RECT_F rect = D2D1::RectF(x, (kBadgeSide - height) / 2, x + kBarWidth, (kBadgeSide + height) / 2);
+    target->FillRoundedRectangle(D2D1::RoundedRect(rect, kBarWidth / 2, kBarWidth / 2), text);
+    x += kBarWidth + kBarGap;
+  }
+  if (!bars_.empty()) x += kBarLabelGap - kBarGap;
+  if (breathes()) text->SetOpacity(BreathAlpha(static_cast<float>(GetTickCount64() - breathStart_)));
+  if (!label_.empty()) DrawLine(target, line, x, 0, kBadgeSide, text);
+}
+
+void ModeBadge::open(const RECT& anchor, HWND owner, const RECT* avoid, int appearance) {
   if (!fonts_.ok()) return;
   if (!factory_ && FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, factory_.GetAddressOf()))) return;
   if (!ensureWindow(MaterialOf(appearance), LightOf(appearance))) return;
   scale_ = DpiOf(owner) / 96.f;
-  label_ = label;
-  float width = std::max(kBadgeSide, fonts_.widthOf(label, fonts_.badge()) + 2 * kBadgePadding);
+  float width = std::max(kBadgeSide, contentWidth() + 2 * kBadgePadding);
   size_ = {static_cast<LONG>(std::ceil(width * scale_)), static_cast<LONG>(std::ceil(kBadgeSide * scale_))};
   place(anchor, avoid);
   SetWindowLongPtrW(hwnd_, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(owner));
@@ -942,9 +1017,8 @@ void ModeBadge::paint() {
   target_->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
   target_->BeginDraw();
   target_->Clear(Fill(material_, light_));
-  Line line = Measure(fonts_, label_, fonts_.badge());
   auto text = Brush(target_.Get(), Color(PaletteOf(light_).text));
-  DrawLine(target_.Get(), line, (client.right / scale_ - line.width) / 2, 0, kBadgeSide, text.Get());
+  drawContent(target_.Get(), client.right / scale_, text.Get());
   if (target_->EndDraw() == D2DERR_RECREATE_TARGET) target_.Reset();
 }
 
@@ -971,6 +1045,7 @@ void ModeBadge::avoid(const RECT& rect) {
 }
 
 void ModeBadge::hide() {
+  dictating_ = leaving_ = false;
   if (!hwnd_) return;
   KillTimer(hwnd_, kAnimationTimer);
   if (material_ != 0) {
@@ -982,10 +1057,21 @@ void ModeBadge::hide() {
 }
 
 void ModeBadge::tick() {
-  // 120ms in, 800ms held, 250ms out.
+  // 120ms in, 800ms held, 250ms out; dictation stays in until it is hidden, breathing while it transcribes.
   float elapsed = static_cast<float>(GetTickCount64() - start_);
   float alpha;
-  if (elapsed < kBadgeFadeInMs) {
+  if (dictating_ && !leaving_) {
+    alpha = Animates() ? std::min(1.f, elapsed / kBadgeFadeInMs) : 1;
+    if (breathes()) {
+      if (material_ == 0) {
+        render();
+      } else {
+        InvalidateRect(hwnd_, nullptr, FALSE);
+      }
+    } else if (alpha >= 1) {
+      KillTimer(hwnd_, kAnimationTimer);
+    }
+  } else if (elapsed < kBadgeFadeInMs) {
     alpha = elapsed / kBadgeFadeInMs;
   } else if (elapsed < kBadgeFadeInMs + kBadgeHoldMs) {
     alpha = 1;
@@ -1034,9 +1120,8 @@ void ModeBadge::render() {
   target->FillRoundedRectangle(shape, fill.Get());
   auto edge = Brush(target.Get(), D2D1::ColorF(0, 0, 0, colors.edge));
   target->DrawRoundedRectangle(shape, edge.Get(), 0.5f);
-  Line line = Measure(fonts_, label_, fonts_.badge());
   auto text = Brush(target.Get(), Color(colors.text));
-  DrawLine(target.Get(), line, (width - line.width) / 2, 0, kBadgeSide, text.Get());
+  drawContent(target.Get(), width, text.Get());
   target->EndDraw();
 }
 

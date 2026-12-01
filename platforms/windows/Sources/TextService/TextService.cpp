@@ -53,7 +53,7 @@ void SetSelection(TfEditCookie cookie, ITfContext* context, ITfRange* range) {
   context->SetSelection(cookie, 1, &selection);
 }
 
-constexpr UINT kDictationPollMs = 100;  // how often the server is asked for what was said, once the right Alt is up
+constexpr UINT kDictationPollMs = 33;  // while dictating, how often the server is asked for the level and what was said
 
 bool IsDown(int key) {
   return (GetKeyState(key) & 0x8000) != 0;
@@ -459,15 +459,7 @@ void TextService::keyUp(ITfContext* context, WPARAM wParam, LPARAM lParam, BOOL*
     dictationHeld_ = false;
     *eaten = dictationUpEaten_ = true;
     if (!context) return;
-    std::optional<Protocol::Reply> reply = request(context, {Protocol::Request::kDictationKey, {}, false});
-    if (!reply || !reply->handled) return;
-    // What was said goes into this document, wherever the focus is by then.
-    SafeRelease(dictationContext_);
-    dictationContext_ = context;
-    context->AddRef();
-    if (dictationTimer_) KillTimer(nullptr, dictationTimer_);
-    dictatingService_ = this;
-    dictationTimer_ = SetTimer(nullptr, 0, kDictationPollMs, &TextService::OnDictationTimer);
+    request(context, {Protocol::Request::kDictationKey, {}, false});
     return;
   }
   if (wParam != VK_SHIFT || !context || keyboardDisabled(context)) return;
@@ -481,14 +473,25 @@ bool TextService::IsDictationKey(WPARAM wParam, LPARAM lParam) {
 
 thread_local TextService* TextService::dictatingService_ = nullptr;
 
+// Asks the server for dictation's level and what was said, into this document wherever the focus is by
+// then, while a reply shows dictation.
+void TextService::pollDictation(ITfContext* context) {
+  if (dictationTimer_ || !context) return;
+  dictationContext_ = context;
+  context->AddRef();
+  dictatingService_ = this;
+  dictationTimer_ = SetTimer(nullptr, 0, kDictationPollMs, &TextService::OnDictationTimer);
+}
+
 void CALLBACK TextService::OnDictationTimer(HWND, UINT, UINT_PTR, DWORD) {
   TextService* self = dictatingService_;
   if (!self || !self->dictationContext_) return;
   std::optional<Protocol::Reply> reply = self->request(self->dictationContext_, {Protocol::Request::kDictated});
-  if (reply && reply->handled) return;  // still transcribing
+  if (reply && reply->handled) return;  // still dictating
   KillTimer(nullptr, self->dictationTimer_);
   self->dictationTimer_ = 0;
   SafeRelease(self->dictationContext_);
+  self->badge_.hideDictation();  // ended by another app, or the server went away
 }
 
 void TextService::candidateClicked(const Metrics::PanelHit& hit) {
@@ -565,16 +568,22 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply) {
   for (const Protocol::Operation& o : reply.operations) {
     needsDocument |= o.op == Protocol::Op::kInsertText || o.op == Protocol::Op::kSetComposition || o.op == Protocol::Op::kShowPanel ||
                      o.op == Protocol::Op::kIndicator;
+    // Dictation is placed when it starts; its ticks redraw it where it is.
+    bool dictating = o.op == Protocol::Op::kDictation && o.dictation.state != DictationView::kHidden;
+    needsDocument |= dictating && !badge_.dictating();
+    if (dictating) pollDictation(context);
   }
   // The windows follow the composition, so they update after the document does.
   auto showWindows = [this, reply, context](const RECT* anchor, HWND window) {
     const Protocol::Operation* panel = nullptr;
     const Protocol::Operation* hint = nullptr;
     const Protocol::Operation* indicator = nullptr;
+    const Protocol::Operation* dictation = nullptr;
     for (const Protocol::Operation& o : reply.operations) {
       if (o.op == Protocol::Op::kShowPanel || o.op == Protocol::Op::kHidePanel) panel = &o;
       if (o.op == Protocol::Op::kShowHint || o.op == Protocol::Op::kHideHint) hint = &o;
       if (o.op == Protocol::Op::kIndicator) indicator = &o;
+      if (o.op == Protocol::Op::kDictation) dictation = &o;
       if (o.op == Protocol::Op::kBeep) MessageBeep(MB_OK);
     }
     HWND owner = window ? GetAncestor(window, GA_ROOT) : GetForegroundWindow();
@@ -597,6 +606,17 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply) {
     if (indicator && anchor) {
       RECT frame = candidates_.frame();
       badge_.show(Widen(indicator->text), *anchor, owner, candidates_.visible() ? &frame : nullptr, appearance_);
+    }
+    if (dictation && dictation->dictation.state == DictationView::kHidden) {
+      badge_.hideDictation();
+    } else if (dictation && (anchor || badge_.dictating())) {
+      if (anchor) {
+        dictationAnchor_ = *anchor;
+        dictationOwner_ = owner;
+      }
+      RECT frame = candidates_.frame();
+      badge_.showDictation(dictation->dictation.bars, Widen(dictation->dictation.label), dictationAnchor_, dictationOwner_,
+                           candidates_.visible() ? &frame : nullptr, appearance_);
     }
   };
   if (!needsDocument || !context) {

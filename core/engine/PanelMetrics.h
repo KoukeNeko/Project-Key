@@ -4,6 +4,7 @@
 // font sizes and corner radii, which follow the system's look.
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
@@ -34,6 +35,23 @@ constexpr float kChevronInset = kChevronMiddle - kChevronHeight / 2;
 constexpr float kHintGap = 6;
 // 中／英 badge.
 constexpr float kBadgeSide = 30, kBadgePadding = 11;
+// Dictation in the badge (DictationView): while recording, kVoiceBars rounded bars in the text
+// color, centered on the badge's middle and kBarMin to kBarMax tall as the voice is loud; its
+// label kBarLabelGap after them.
+constexpr int kVoiceBars = 5;
+constexpr float kBarWidth = 3, kBarGap = 3, kBarMin = 3, kBarMax = 16, kBarLabelGap = 8;
+constexpr float kBarsWidth = kVoiceBars * kBarWidth + (kVoiceBars - 1) * kBarGap;
+// The badge's content as wide as it is: bars (when there are), then the label labelWidth wide.
+inline float DictationWidth(bool bars, float labelWidth) {
+  return (bars ? kBarsWidth : 0) + (bars && labelWidth > 0 ? kBarLabelGap : 0) + labelWidth;
+}
+// While transcribing, the label breathes: its alpha eases from 1 to kBreathLow and back every
+// kBreathMs, elapsedMs after transcribing began. Held at 1 where the system asks for less motion.
+constexpr int kBreathMs = 1600;
+constexpr float kBreathLow = 0.35f;
+inline float BreathAlpha(float elapsedMs) {
+  return kBreathLow + (1 - kBreathLow) * (0.5f + 0.5f * std::cos(6.2831853f * elapsedMs / kBreathMs));
+}
 // Motion: the selection slides, the grid grows and folds; the badge fades, and so do the
 // candidate and hint windows as they open and close.
 constexpr int kSlideMs = 120, kResizeMs = 160, kBadgeFadeInMs = 120, kBadgeHoldMs = 800, kBadgeFadeOutMs = 250;

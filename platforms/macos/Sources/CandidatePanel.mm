@@ -846,12 +846,39 @@ CGFloat TextTop(NSFont *font, CGFloat top, CGFloat lineHeight) {
 - (NSRect)frame;
 @end
 
+// Dictation's bars (DictationView), drawn in the badge's text color.
+@interface PKVoiceBars : NSView
+@property(nonatomic, copy) NSArray<NSNumber *> *levels;
+@property(nonatomic, strong) NSColor *color;
+@end
+
+@implementation PKVoiceBars
+
+- (BOOL)isFlipped {
+  return YES;
+}
+
+- (void)drawRect:(NSRect)dirtyRect {
+  [self.color setFill];
+  CGFloat x = 0, middle = NSHeight(self.bounds) / 2;
+  for (NSNumber *level in self.levels) {
+    CGFloat height = kBarMin + (kBarMax - kBarMin) * level.doubleValue;
+    [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(x, middle - height / 2, kBarWidth, height) xRadius:kBarWidth / 2 yRadius:kBarWidth / 2] fill];
+    x += kBarWidth + kBarGap;
+  }
+}
+
+@end
+
 @implementation PKModeIndicator {
   NSPanel *_panel;
   NSView *_labelHost;
   NSTextField *_label;
+  PKVoiceBars *_bars;
   NSUInteger _generation;
   BOOL _glass;
+  BOOL _dictating;  // showing dictation, which stays until hideDictation
+  NSString *_said;  // dictation's state as VoiceOver last heard it
 }
 
 + (instancetype)shared {
@@ -882,7 +909,10 @@ CGFloat TextTop(NSFont *font, CGFloat top, CGFloat lineHeight) {
     _label = [NSTextField labelWithString:@""];
     _label.font = [NSFont fontWithName:@"PingFang TC Medium" size:15] ?: [NSFont systemFontOfSize:15 weight:NSFontWeightMedium];
     _label.alignment = NSTextAlignmentCenter;
+    _label.wantsLayer = YES;  // to breathe
     [_labelHost addSubview:_label];
+    _bars = [[PKVoiceBars alloc] init];
+    [_labelHost addSubview:_bars];
     _panel.contentView = _labelHost;
   }
   return self;
@@ -905,8 +935,9 @@ static NSRect Beside(NSRect badge, NSRect rect) {
   if (_panel.visible) [_panel setFrame:Beside(_panel.frame, rect) display:NO];
 }
 
-- (void)show:(NSString *)label below:(NSRect)lineRect {
-  constexpr CGFloat kSide = kBadgeSide, kHold = kBadgeHoldMs / 1000.0, kFadeIn = kBadgeFadeInMs / 1000.0, kFadeOut = kBadgeFadeOutMs / 1000.0;
+// Styles the badge, lays out the label after the bars (levels, none when empty), and places it under the line.
+- (void)setLabel:(NSString *)label levels:(NSArray<NSNumber *> *)levels below:(NSRect)lineRect {
+  constexpr CGFloat kSide = kBadgeSide;
   BOOL glass = UsesGlass(), light = !glass && UsesLight();
   _labelHost.layer.backgroundColor = glass ? nil : (light ? kLightBackground : kBackground).CGColor;
   _labelHost.layer.borderColor = glass ? nil : (light ? kLightEdge : kEdge).CGColor;
@@ -919,8 +950,17 @@ static NSRect Beside(NSRect badge, NSRect rect) {
   }
   _label.stringValue = label;
   [_label sizeToFit];
-  CGFloat width = MAX(kSide, NSWidth(_label.frame) + 2 * kCellSide);
-  _label.frame = NSMakeRect(0, (kSide - NSHeight(_label.frame)) / 2, width, NSHeight(_label.frame));
+  CGFloat labelWidth = label.length ? NSWidth(_label.frame) : 0;
+  CGFloat content = levels.count ? DictationWidth(true, labelWidth) : labelWidth;
+  CGFloat width = MAX(kSide, content + 2 * kCellSide);
+  CGFloat left = (width - content) / 2;
+  _bars.hidden = levels.count == 0;
+  _bars.levels = levels;
+  _bars.color = _label.textColor;
+  _bars.frame = NSMakeRect(left, 0, kBarsWidth, kSide);
+  _bars.needsDisplay = YES;
+  CGFloat labelLeft = levels.count ? left + kBarsWidth + kBarLabelGap : 0;
+  _label.frame = NSMakeRect(labelLeft, (kSide - NSHeight(_label.frame)) / 2, levels.count ? labelWidth : width, NSHeight(_label.frame));
   NSRect frame = NSMakeRect(NSMinX(lineRect), NSMinY(lineRect) - kGapToText - kSide, width, kSide);
   NSScreen *screen = NSScreen.mainScreen;
   for (NSScreen *candidate in NSScreen.screens) {
@@ -929,22 +969,80 @@ static NSRect Beside(NSRect badge, NSRect rect) {
   if (NSMinY(frame) < NSMinY(screen.visibleFrame)) frame.origin.y = NSMaxY(lineRect) + kGapToText;
   if (PKCandidatePanel.shared.visible) frame = Beside(frame, PKCandidatePanel.shared.frame);
   [_panel setFrame:frame display:YES];
+}
+
+// Fades the badge in, and out after the hold unless it holds: a newer showing restarts it.
+- (void)fadeInHolding:(BOOL)holds {
+  constexpr CGFloat kHold = kBadgeHoldMs / 1000.0, kFadeIn = kBadgeFadeInMs / 1000.0;
+  BOOL still = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
   NSUInteger generation = ++_generation;
-  _panel.alphaValue = 0;
+  _panel.alphaValue = still ? 1 : 0;
   [_panel orderFront:nil];
-  [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
-    context.duration = kFadeIn;
-    self->_panel.animator.alphaValue = 1;
-  }];
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((kFadeIn + kHold) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-    if (generation != self->_generation) return;  // a newer switch restarted the badge
+  if (!still) {
     [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
-      context.duration = kFadeOut;
-      self->_panel.animator.alphaValue = 0;
-    } completionHandler:^{
-      if (generation == self->_generation) [self->_panel orderOut:nil];
+      context.duration = kFadeIn;
+      self->_panel.animator.alphaValue = 1;
     }];
+  }
+  if (holds) return;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((kFadeIn + kHold) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    if (generation == self->_generation) [self fadeOut];
   });
+}
+
+- (void)fadeOut {
+  NSUInteger generation = ++_generation;
+  BOOL still = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+  [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
+    context.duration = still ? 0 : kBadgeFadeOutMs / 1000.0;
+    self->_panel.animator.alphaValue = 0;
+  } completionHandler:^{
+    if (generation == self->_generation) [self->_panel orderOut:nil];
+  }];
+}
+
+// The label breathes (BreathAlpha) while dictation transcribes, unless the system asks for less motion.
+- (void)breathe:(BOOL)breathes {
+  CALayer *layer = _label.layer;
+  if (!breathes || NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) return [layer removeAnimationForKey:@"breath"];
+  if ([layer animationForKey:@"breath"]) return;
+  CABasicAnimation *breath = [CABasicAnimation animationWithKeyPath:@"opacity"];
+  breath.fromValue = @1;
+  breath.toValue = @(kBreathLow);
+  breath.duration = kBreathMs / 2000.0;
+  breath.autoreverses = YES;
+  breath.repeatCount = HUGE_VALF;
+  breath.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+  [layer addAnimation:breath forKey:@"breath"];
+}
+
+- (void)show:(NSString *)label below:(NSRect)lineRect {
+  _dictating = NO;
+  [self breathe:NO];
+  [self setLabel:label levels:@[] below:lineRect];
+  [self fadeInHolding:NO];
+}
+
+- (void)showDictationLevels:(NSArray<NSNumber *> *)levels label:(NSString *)label below:(NSRect)lineRect {
+  [self setLabel:label levels:levels below:lineRect];
+  [self breathe:levels.count == 0];  // transcribing
+  // VoiceOver says what dictation is doing as it starts and as it transcribes.
+  NSString *said = levels.count ? @"錄音中" : label;
+  if (![said isEqualToString:_said]) {
+    _said = said;
+    NSAccessibilityPostNotificationWithUserInfo(NSApp, NSAccessibilityAnnouncementRequestedNotification,
+                                                @{NSAccessibilityAnnouncementKey : said, NSAccessibilityPriorityKey : @(NSAccessibilityPriorityHigh)});
+  }
+  if (_dictating && _panel.visible) return;
+  _dictating = YES;
+  [self fadeInHolding:YES];
+}
+
+- (void)hideDictation {
+  if (!_dictating) return;
+  _dictating = NO;
+  _said = nil;
+  [self fadeOut];
 }
 
 @end

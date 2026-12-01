@@ -19,10 +19,12 @@ class Microphone {
   // Starts recording mono samples at sampleRate, dropping any earlier recording; false when there
   // is no microphone or it cannot be opened (or, on macOS, the user has not allowed it).
   bool start(int sampleRate);
-  // Stops and returns what was recorded, at most kMaxSeconds; empty when it was not recording.
+  // Stops and returns what was recorded, at most kDictationLimit (Controller.h) and without the
+  // silence at either end (TrimSilence); empty when it was not recording or nothing was said.
   std::vector<float> stop();
-
-  static constexpr int kMaxSeconds = 60;
+  // The RMS level of what it heard last, 0 to 1, for the bars (Controller::dictationTick); 0 when
+  // not recording. On the thread that starts and stops it.
+  float level() const;
 
  private:
   struct Device;

@@ -688,6 +688,10 @@ int main(int argc, char** argv) {
           }
         });
         form->addRow(label(row.title), edit);
+#ifdef PROJECTKEY_ADVANCED_MODEL
+      } else if (row.kind == Row::kSpeechModel) {
+        form->addRow(label(row.title), AddOnRow(network, kSpeech));
+#endif
       } else if (row.kind == Row::kShowFolder) {
         auto* show = new QPushButton("顯示");
         QObject::connect(show, &QPushButton::clicked, [show] {
@@ -741,9 +745,6 @@ int main(int argc, char** argv) {
   addToggle(about, kCheckForUpdatesRow);
   auto* models = new QLabel(QString::fromStdString(InstalledModelsText()));
   about->addRow("選字模型：", models);
-#ifdef PROJECTKEY_ADVANCED_MODEL
-  about->addRow("語音模型：", AddOnRow(network, kSpeech));
-#endif
   about->addRow("授權：", new QLabel("MIT"));
   auto* engine = new QLabel(QString("<a href=\"%1\">McBopomofo</a>").arg(kEngineUrl));
   engine->setOpenExternalLinks(true);

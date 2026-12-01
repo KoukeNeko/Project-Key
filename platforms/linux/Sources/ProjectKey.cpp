@@ -64,6 +64,13 @@ namespace {
 
 constexpr char kConfigPath[] = "conf/projectkey.conf";
 constexpr uint64_t kFirstUpdateCheckUs = 60000000;  // a minute after Fcitx5 starts
+// Dictation's key is taken only where the speech model can run: built with llama.cpp.
+#ifdef PROJECTKEY_ADVANCED_MODEL
+constexpr bool kDictates = true;
+#else
+constexpr bool kDictates = false;
+#endif
+constexpr uint64_t kDictationTickUs = 33000;  // the bars move about 30 times a second
 
 enum class ProofMode { Always, WhenDoubtful, Off };
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(ProofMode, N_("永遠"), N_("有可疑字時"), N_("關閉"));
@@ -266,8 +273,9 @@ struct Active {
 // into the context's preedit, commit and panel.
 class Session : public fcitx::InputContextProperty, public Client {
  public:
-  Session(Environment& environment, fcitx::Instance* instance, Panel& panel, fcitx::InputContext& ic)
-      : instance_(instance), panel_(panel), ic_(ic), controller(environment, *this) {}
+  using Dictate = std::function<bool(DictationStep, fcitx::InputContext&)>;
+  Session(Environment& environment, fcitx::Instance* instance, Panel& panel, fcitx::InputContext& ic, const Dictate& dictate)
+      : instance_(instance), panel_(panel), ic_(ic), dictate_(dictate), controller(environment, *this) {}
   ~Session() override { panel_.hide(ic_); }
 
   bool ownPanel() const { return panel_.shows(ic_); }
@@ -450,8 +458,22 @@ class Session : public fcitx::InputContextProperty, public Client {
 
   void beep() override {}
 
+  // Without Project Key's window, Fcitx5's panel shows dictation as a line of text.
+  void showDictation(const DictationView& view) override {
+    if (ownPanel()) {
+      panel_.showDictation(ic_, view, anchor());
+      return;
+    }
+    std::string text = view.state == DictationView::kRecording ? "錄音中" + (view.label.empty() ? "" : "　" + view.label) : view.label;
+    if (text == dictationText_) return;
+    dictationText_ = text;
+    ic_.inputPanel().setAuxUp(fcitx::Text(text));
+    ic_.updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
+  }
+  bool dictate(DictationStep step) override { return dictate_(step, ic_); }
+
   std::string textBeforeCaret() override {
-    if (!ic_.capabilityFlags().test(fcitx::CapabilityFlag::SurroundingText) || !ic_.surroundingText().isValid()) return {};
+    if (!knowsTextBeforeCaret()) return {};
     const std::string& text = ic_.surroundingText().text();
     unsigned int cursor = ic_.surroundingText().cursor();  // in characters
     size_t end = fcitx::utf8::ncharByteLength(text.begin(), cursor);
@@ -524,6 +546,8 @@ class Session : public fcitx::InputContextProperty, public Client {
   fcitx::Instance* instance_;
   Panel& panel_;
   fcitx::InputContext& ic_;
+  const Dictate& dictate_;
+  std::string dictationText_;  // in Fcitx5's panel
   std::optional<PanelContent> shown_;  // in Fcitx5's panel, for a hint to join
   std::optional<fcitx::Rect> start_;  // the caret when the composition began
 
@@ -591,10 +615,13 @@ class Dictation {
   }
   // Fcitx5's thread only, as the answer of reload says.
   bool loaded() const { return sampleRate_ > 0; }
+  // Still loading the model, after dictation was turned on or a download replaced it.
+  bool loading() const { return served_ < requests_; }
   // Loads the newest download while dictation is on, or drops the model.
   void reload() {
     std::lock_guard<std::mutex> lock(mutex_);
     reload_ = true;
+    requests_++;
     wake_.notify_all();
   }
   // As dictation (Setting::kDictation) is turned on or off: the model takes about 1 GB, so it is
@@ -604,6 +631,7 @@ class Dictation {
     if (on == on_) return;
     on_ = on;
     reload_ = true;
+    requests_++;
     wake_.notify_all();
   }
   // false when the microphone cannot be opened.
@@ -614,15 +642,28 @@ class Dictation {
     return false;
 #endif
   }
-  // Stops recording; with answer, transcribes what was recorded, biased toward words.
-  void finish(std::vector<std::string> words, Answer answer) {
+  float level() const {
+#ifdef PROJECTKEY_ADVANCED_MODEL
+    return microphone_.level();
+#else
+    return 0;
+#endif
+  }
+  // Stops recording and transcribes what was recorded, biased toward words.
+  void transcribe(std::vector<std::string> words, Answer answer) {
 #ifdef PROJECTKEY_ADVANCED_MODEL
     std::vector<float> samples = microphone_.stop();
-    if (!answer) return;
     std::lock_guard<std::mutex> lock(mutex_);
-    jobs_.push_back({std::move(samples), std::move(words), std::move(answer)});
+    jobs_.push_back({std::move(samples), std::move(words), std::move(answer), generation_});
     wake_.notify_all();
 #endif
+  }
+  // Stops recording, or drops the answer of the transcription under way.
+  void cancel() {
+#ifdef PROJECTKEY_ADVANCED_MODEL
+    microphone_.stop();
+#endif
+    generation_++;
   }
 
  private:
@@ -630,6 +671,7 @@ class Dictation {
     std::vector<float> samples;
     std::vector<std::string> words;
     Answer answer;
+    unsigned generation;  // generation_ when it was asked; a cancel since drops its answer
   };
   void run() {
     for (;;) {
@@ -639,9 +681,13 @@ class Dictation {
       if (reload_) {
         reload_ = false;
         bool on = on_;
+        unsigned served = requests_;
         lock.unlock();
         int rate = load(on);
-        dispatcher_.schedule([this, rate] { sampleRate_ = rate; });
+        dispatcher_.schedule([this, rate, served] {
+          sampleRate_ = rate;
+          served_ = served;
+        });
         continue;
       }
       Job job = std::move(jobs_.front());
@@ -651,7 +697,9 @@ class Dictation {
 #ifdef PROJECTKEY_ADVANCED_MODEL
       if (model_) text = model_->transcribe(job.samples, job.words);
 #endif
-      dispatcher_.schedule([answer = std::move(job.answer), text = std::move(text)] { answer(text); });
+      dispatcher_.schedule([this, answer = std::move(job.answer), text = std::move(text), generation = job.generation] {
+        if (generation == generation_) answer(text);
+      });
     }
   }
   // The model's sample rate, 0 for none.
@@ -679,10 +727,13 @@ class Dictation {
   }
 
   fcitx::EventDispatcher dispatcher_;
-  int sampleRate_ = 0;
+  int sampleRate_ = 0;  // Fcitx5's thread, as are the two below
+  unsigned served_ = 0;  // the requests_ the model loaded last answers
+  unsigned generation_ = 0;
   std::mutex mutex_;
   std::condition_variable wake_;
   bool stopping_ = false, reload_ = false, on_ = false;
+  unsigned requests_ = 0;  // to load the model; written on Fcitx5's thread under mutex_
   std::vector<Job> jobs_;
 #ifdef PROJECTKEY_ADVANCED_MODEL
   Microphone microphone_;                  // Fcitx5's thread
@@ -728,7 +779,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
  public:
   explicit Engine(fcitx::Instance* instance)
       : instance_(instance), settings_(config_), panel_(instance, settings_), factory_([this](fcitx::InputContext& ic) {
-          return new Session(environment_, instance_, panel_, ic);
+          return new Session(environment_, instance_, panel_, ic, dictate_);
         }) {
     fcitx::readAsIni(config_, kConfigPath);
     // The installed models, or newer ones the settings windows downloaded.
@@ -863,9 +914,13 @@ class Engine : public fcitx::InputMethodEngineV2 {
       event.filterAndAccept();
       return;
     }
-    // While dictation is on and has its model, its key is Project Key's, pressed and released.
-    if (sym == config_.dictationKey->sym() && dictation_.loaded() && settings_.flag(Setting::kDictation)) {
-      dictationKey(event, controller);
+    // While dictation is on, its key is Project Key's, pressed and released.
+    if (kDictates && sym == config_.dictationKey->sym() && settings_.flag(Setting::kDictation)) {
+      if (dictation_.loaded()) {
+        controller.dictationKey(!event.isRelease());
+      } else if (!event.isRelease()) {
+        controller.dictationUnavailable(dictation_.loading());
+      }
       event.filterAndAccept();
       return;
     }
@@ -1007,30 +1062,60 @@ class Engine : public fcitx::InputMethodEngineV2 {
   void reloadAdvanced() {
     dictation_.reload();
   }
-  // The dictation key pressed or released: records while it is held, then types what was said in the
-  // field it was said in.
-  void dictationKey(fcitx::KeyEvent& event, Controller& controller) {
-    if (!event.isRelease()) {
-      if (controller.dictationKey(true) && !dictation_.record()) {
-        controller.handleOtherModifier();  // takes the recording badge away
-        notify("沒有可用的麥克風", "語音輸入需要麥克風。");
+  // A step of dictation (Client::dictate), from the session of ic. While recording, the session that
+  // has the focus (or else the one it started in) gets the microphone's level to draw.
+  bool dictate(DictationStep step, fcitx::InputContext& ic) {
+    switch (step) {
+      case DictationStep::kRecord: {
+        if (!dictation_.record()) return false;
+        dictating_ = ic.watch();
+        // Kept, not destroyed, between recordings: the tick may stop the recording it runs for.
+        uint64_t next = fcitx::now(CLOCK_MONOTONIC) + kDictationTickUs;
+        if (dictationTimer_) {
+          dictationTimer_->setTime(next);
+          dictationTimer_->setOneShot();
+          return true;
+        }
+        // An accuracy of 0 means sd-event's default, 250ms, which would coalesce the ticks.
+        dictationTimer_ = instance_->eventLoop().addTimeEvent(CLOCK_MONOTONIC, next, 1000, [this](fcitx::EventSourceTime* timer, uint64_t) {
+          if (Session* session = dictationSession()) {
+            Active active(session);
+            session->controller.dictationTick(dictation_.level());
+          }
+          DictationState::Phase phase = environment_.dictation.phase;
+          if (phase == DictationState::kHolding || phase == DictationState::kHandsFree) {
+            timer->setNextInterval(kDictationTickUs);
+            timer->setOneShot();
+          }
+          return true;
+        });
+        return true;
       }
-      return;
+      case DictationStep::kTranscribe:
+        if (dictationTimer_) dictationTimer_->setEnabled(false);
+        dictation_.transcribe(DictationWords(environment_), [this](const std::string& text) {
+          if (Session* session = dictationSession()) {
+            Active active(session);
+            session->controller.insertDictation(text);
+          } else {
+            environment_.dictation = {};  // no field of Project Key's to type it in
+            panel_.hideBadge();
+          }
+        });
+        return true;
+      case DictationStep::kCancel:
+        if (dictationTimer_) dictationTimer_->setEnabled(false);
+        dictation_.cancel();
+        return true;
     }
-    if (!controller.dictationKey(false)) return dictation_.finish({}, nullptr);
-    dictation_.finish(DictationWords(environment_), [this, ref = event.inputContext()->watch()](const std::string& text) {
-      fcitx::InputContext* ic = ref.get();
-      if (!ic || instance_->inputMethodEngine(ic) != this) return;
-      Session* session = ic->propertyFor(&factory_);
-      Active active(session);
-      session->controller.insertDictation(text);
-    });
+    return false;
   }
-  void notify(const std::string& summary, const std::string& body) {
-    if (fcitx::AddonInstance* notifications = this->notifications()) {
-      notifications->call<fcitx::INotifications::sendNotification>("Project Key", 0, "fcitx-projectkey", summary, body,
-                                                                   std::vector<std::string>{}, -1, nullptr, nullptr);
+  // What dictation shows in and types into: the field that has the focus, else the one it started in.
+  Session* dictationSession() {
+    for (fcitx::InputContext* ic : {instance_->mostRecentInputContext(), dictating_.get()}) {
+      if (ic && instance_->inputMethodEngine(ic) == this) return ic->propertyFor(&factory_);
     }
+    return nullptr;
   }
 
   // The Fcitx5 menu's 檢查 Project Key 安裝: what an install needs, as a notification. ic is
@@ -1080,6 +1165,9 @@ class Engine : public fcitx::InputMethodEngineV2 {
   std::string newerRelease_;  // the version updateAction_ offers, once found
   std::unique_ptr<fcitx::EventSourceTime> updateTimer_;
   Dictation dictation_{instance_->eventLoop()};
+  Session::Dictate dictate_ = [this](DictationStep step, fcitx::InputContext& ic) { return dictate(step, ic); };
+  fcitx::TrackableObjectReference<fcitx::InputContext> dictating_;  // where the recording started
+  std::unique_ptr<fcitx::EventSourceTime> dictationTimer_;  // while recording
   UpdateCheck updates_{instance_->eventLoop()};
   SettingsObject settingsObject_{environment_, config_, [this] { reloadAdvanced(); }};
 };

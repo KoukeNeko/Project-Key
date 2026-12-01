@@ -7,6 +7,7 @@
 #include <unordered_set>
 
 #include "Models.h"
+#include "PanelMetrics.h"
 #include "Utf8.h"
 
 namespace ProjectKey {
@@ -331,6 +332,24 @@ std::string CleanDictation(const std::string& text) {
   return out.empty() && !text.empty() ? text : out;
 }
 
+std::vector<float> TrimSilence(const std::vector<float>& samples, int sampleRate) {
+  const size_t frame = static_cast<size_t>(sampleRate) / 50;  // 20 ms
+  const size_t before = static_cast<size_t>(sampleRate) / 5, after = static_cast<size_t>(sampleRate) * 3 / 10;  // kept around speech
+  size_t first = samples.size(), last = 0;
+  for (size_t start = 0; frame && start < samples.size(); start += frame) {
+    size_t end = std::min(start + frame, samples.size());
+    double energy = 0;
+    for (size_t i = start; i < end; i++) energy += samples[i] * samples[i];
+    if (std::sqrt(energy / static_cast<double>(end - start)) <= kSilentLevel) continue;
+    first = std::min(first, start);
+    last = end;
+  }
+  if (first >= last) return {};
+  first = first > before ? first - before : 0;
+  last = std::min(last + after, samples.size());
+  return {samples.begin() + static_cast<std::ptrdiff_t>(first), samples.begin() + static_cast<std::ptrdiff_t>(last)};
+}
+
 std::shared_ptr<const std::unordered_map<char32_t, char32_t>> LoadSimplified(const std::string& path) {
   std::ifstream file(Path(path));
   if (!file) return nullptr;
@@ -423,6 +442,7 @@ void Controller::reset() {
   replacing_ = 0;
   recentText_.clear();
   hidePanel();
+  flushDictation();
 }
 
 // MARK: Proof preview setting
@@ -505,40 +525,137 @@ void Controller::handleOtherModifier() {
   breakDictation();
 }
 
-bool Controller::dictationKey(bool down, std::chrono::steady_clock::time_point now) {
-  if (!env_.settings->flag(Setting::kDictation)) return false;
+void Controller::dictationKey(bool down, std::chrono::steady_clock::time_point now) {
+  DictationState& dictation = env_.dictation;
   shiftAlone_ = false;
   if (down) {
-    if (dictationSince_) return false;  // already recording
-    dictationSince_ = now;
-    client_.showIndicator("錄音中");
-    return true;
+    switch (dictation.phase) {
+      case DictationState::kIdle:
+        startDictation(now - dictation.tapped <= kDictationDoubleTap ? DictationState::kHandsFree : DictationState::kHolding, now);
+        break;
+      case DictationState::kHandsFree:
+        now - dictation.since < kDictationUndo ? cancelDictation() : transcribeDictation();
+        break;
+      case DictationState::kHolding:       // the key repeating
+      case DictationState::kTranscribing:  // one at a time
+        break;
+    }
+    return;
   }
-  if (!dictationSince_) return false;
-  bool held = now - *dictationSince_ >= kDictationHold;
-  dictationSince_.reset();
-  if (!held) {
-    showMode();
-    return false;
+  // Released: hands-free's own key, or a hold that a key broke or the limit ended, does nothing.
+  if (dictation.phase != DictationState::kHolding) return;
+  if (now - dictation.since >= kDictationHold) return transcribeDictation();
+  cancelDictation();
+  dictation.tapped = now;
+}
+
+void Controller::dictationUnavailable(bool loading) {
+  shiftAlone_ = false;
+  client_.showIndicator(loading ? "語音模型載入中" : "未下載語音模型");
+}
+
+void Controller::startDictation(DictationState::Phase phase, std::chrono::steady_clock::time_point now) {
+  env_.dictation = {phase, now};
+  if (!client_.dictate(DictationStep::kRecord)) {
+    env_.dictation = {};
+    client_.showIndicator("無法使用麥克風");
+    return;
   }
-  client_.showIndicator("辨識中");
-  return true;
+  showDictation(now);
+}
+
+void Controller::transcribeDictation() {
+  env_.dictation.phase = DictationState::kTranscribing;
+  client_.dictate(DictationStep::kTranscribe);
+  showDictation({});
+}
+
+void Controller::cancelDictation() {
+  env_.dictation = {};
+  client_.dictate(DictationStep::kCancel);
+  client_.showDictation({});
 }
 
 void Controller::breakDictation() {
-  if (!dictationSince_) return;
-  dictationSince_.reset();
-  showMode();
+  if (env_.dictation.phase == DictationState::kHolding) cancelDictation();
+}
+
+bool Controller::escapeDictation(std::chrono::steady_clock::time_point now) {
+  DictationState& dictation = env_.dictation;
+  switch (dictation.phase) {
+    case DictationState::kHandsFree:
+      if (now - dictation.since >= kDictationConfirm && !dictation.confirming) {
+        dictation.confirming = true;
+        showDictation(now);
+        return true;
+      }
+      cancelDictation();
+      return true;
+    case DictationState::kTranscribing:
+      cancelDictation();
+      return true;
+    case DictationState::kIdle:
+    case DictationState::kHolding:  // Alt+Escape: the app's, and it breaks the hold
+      return false;
+  }
+  return false;
+}
+
+void Controller::dictationTick(float level, std::chrono::steady_clock::time_point now) {
+  DictationState& dictation = env_.dictation;
+  if (dictation.phase != DictationState::kHolding && dictation.phase != DictationState::kHandsFree) return;
+  if (now - dictation.since >= kDictationLimit) return transcribeDictation();
+  dictation.heard |= level > kSilentLevel;
+  // -50 dBFS (quiet) to -10 dBFS (loud) on the bars, rising at once and falling slowly.
+  float loudness = std::clamp((20 * std::log10(std::max(level, 1e-6f)) + 50) / 40, 0.f, 1.f);
+  dictation.level = loudness > dictation.level ? loudness : dictation.level * 0.85f + loudness * 0.15f;
+  showDictation(now);
+}
+
+void Controller::showDictation(std::chrono::steady_clock::time_point now) {
+  const DictationState& dictation = env_.dictation;
+  DictationView view;
+  if (dictation.phase == DictationState::kTranscribing) {
+    view.state = DictationView::kTranscribing;
+    view.label = "辨識中";
+    client_.showDictation(view);
+    return;
+  }
+  view.state = DictationView::kRecording;
+  // The middle bar tallest, so the voice shows as a swell.
+  static_assert(Metrics::kVoiceBars == 5);
+  for (float weight : {0.45f, 0.75f, 1.f, 0.75f, 0.45f}) view.bars.push_back(dictation.level * weight);
+  long long left = std::chrono::ceil<std::chrono::seconds>(kDictationLimit - (now - dictation.since)).count();
+  if (dictation.confirming) {
+    view.label = "再按一次 Esc 取消";
+  } else if (left <= kDictationCountdown.count()) {
+    view.label = (left < 10 ? "0:0" : "0:") + std::to_string(std::max(0LL, left));
+  } else if (!dictation.heard && now - dictation.since >= kDictationSilent) {
+    view.label = "未偵測到聲音";
+  }
+  client_.showDictation(view);
 }
 
 void Controller::insertDictation(const std::string& text) {
-  std::string cleaned = CleanDictation(text);
-  if (!cleaned.empty()) {
-    commit();
-    client_.insertText(cleaned);
-    learn(cleaned);
+  if (env_.dictation.phase == DictationState::kTranscribing) {
+    env_.dictation = {};
+    client_.showDictation({});
   }
-  showMode();
+  std::string cleaned = CleanDictation(text);
+  if (cleaned.empty()) {
+    client_.showIndicator("未辨識到語音");
+    return;
+  }
+  dictated_ += cleaned;
+  flushDictation();
+}
+
+void Controller::flushDictation() {
+  if (dictated_.empty() || !composer_->isEmpty() || choosing_) return;
+  std::string text = std::exchange(dictated_, {});
+  client_.insertText(text);
+  rememberCommitted(text);
+  learn(text);
 }
 
 void Controller::toggleFullWidth() {
@@ -561,7 +678,18 @@ void Controller::toggleMode() {
   switchMode(!env_.englishMode);
 }
 
-bool Controller::handleKey(const KeyEvent& original) {
+bool Controller::handleKey(const KeyEvent& event) {
+  // Escape takes back a composition or a row first, then dictation.
+  if (event.key == Key::kEscape && !event.control && !event.alt && !event.win && composer_->isEmpty() && associated_.empty() &&
+      escapeDictation(std::chrono::steady_clock::now())) {
+    return true;
+  }
+  bool handled = handleKeyEvent(event);
+  flushDictation();
+  return handled;
+}
+
+bool Controller::handleKeyEvent(const KeyEvent& original) {
   if (!env_.lm) return false;  // no dictionary loaded, even the bundled one: the keys go to the app
   KeyEvent event = original;
   shiftAlone_ = false;
@@ -1519,6 +1647,7 @@ void Controller::commit() {
   }
   choosing_ = false;
   hidePanel();
+  flushDictation();
 }
 
 void Controller::commitWithAssociated(const std::string& text) {

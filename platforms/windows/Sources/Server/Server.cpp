@@ -17,6 +17,7 @@
 #include <condition_variable>
 #include <deque>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <system_error>
@@ -86,6 +87,15 @@ class Recorder : public Client {
   void showIndicator(const std::string& label) override { add({Protocol::Op::kIndicator, label}); }
   void beep() override { add({Protocol::Op::kBeep}); }
   std::string textBeforeCaret() override { return context; }
+  void showDictation(const DictationView& view) override {
+    Protocol::Operation o;
+    o.op = Protocol::Op::kDictation;
+    o.dictation = view;
+    add(std::move(o));
+  }
+  // Its connection carries out dictation's steps (Serve).
+  std::function<bool(DictationStep)> dictateStep;
+  bool dictate(DictationStep step) override { return dictateStep(step); }
 
  private:
   void add(Protocol::Operation operation) { reply.operations.push_back(std::move(operation)); }
@@ -213,7 +223,13 @@ bool UseNewestModels() {
 
 // Dictation (Request::kDictationKey, kDictated): the microphone records while the right Alt is held
 // in whichever app has it, and the speech model (core/engine/SpeechModel.h) the settings app
-// downloads transcribes on a thread of its own. Built without llama.cpp, there is never a model.
+// downloads transcribes on a thread of its own. Built without llama.cpp, there is never a model,
+// and the right Alt stays an Alt.
+#ifdef PROJECTKEY_ADVANCED_MODEL
+constexpr bool kDictates = true;
+#else
+constexpr bool kDictates = false;
+#endif
 class Dictation {
  public:
   // A connection's recording; text is set once it is transcribed.
@@ -228,10 +244,13 @@ class Dictation {
     return *dictation;
   }
   bool loaded() const { return sampleRate_ > 0; }
+  // Still loading the model, after dictation was turned on or a download replaced it.
+  bool loading() const { return served_ < requests_; }
   // Loads the newest download while dictation is on, or drops the model.
   void reload() {
     std::lock_guard lock(mutex_);
     reload_ = true;
+    requests_++;
     wake_.notify_all();
   }
   // As dictation (Setting::kDictation) is turned on or off: the model takes about 1 GB, so it is
@@ -241,6 +260,7 @@ class Dictation {
     if (on == on_) return;
     on_ = on;
     reload_ = true;
+    requests_++;
     wake_.notify_all();
   }
   // false when the microphone cannot be opened.
@@ -260,6 +280,14 @@ class Dictation {
     return {};
 #endif
   }
+  float level() {
+#ifdef PROJECTKEY_ADVANCED_MODEL
+    std::lock_guard lock(microphoneLock_);
+    return microphone_.level();
+#else
+    return 0;
+#endif
+  }
   // Answers the job unless its connection has dropped it by then.
   void ask(const std::shared_ptr<Job>& job) {
     std::lock_guard lock(mutex_);
@@ -276,8 +304,10 @@ class Dictation {
       if (reload_) {
         reload_ = false;
         bool on = on_;
+        unsigned served = requests_;
         lock.unlock();
         sampleRate_ = load(on);
+        served_ = served;
         continue;
       }
       std::shared_ptr<Job> job = jobs_.front().lock();
@@ -318,6 +348,7 @@ class Dictation {
   }
 
   std::atomic<int> sampleRate_{0};
+  std::atomic<unsigned> requests_{0}, served_{0};  // loads asked for, and the one the model answers
   std::mutex mutex_;
   std::condition_variable wake_;
   bool reload_ = false, on_ = false;
@@ -369,7 +400,28 @@ void Serve(HANDLE pipe) {
     std::lock_guard lock(gLock);
     controller = std::make_unique<Controller>(gEnvironment, recorder, personal);
   }
-  std::shared_ptr<Dictation::Job> dictated;      // what it recorded, while it is transcribed
+  std::shared_ptr<Dictation::Job> dictated;  // what it recorded, while it is transcribed
+  bool recording = false;                     // the microphone is this connection's
+  recorder.dictateStep = [&](DictationStep step) {
+    switch (step) {
+      case DictationStep::kRecord:
+        recording = Dictation::Shared().record();
+        return recording;
+      case DictationStep::kTranscribe:
+        recording = false;
+        dictated = std::make_shared<Dictation::Job>();
+        dictated->samples = Dictation::Shared().stop();
+        dictated->words = DictationWords(gEnvironment);
+        Dictation::Shared().ask(dictated);
+        return true;
+      case DictationStep::kCancel:
+        recording = false;
+        Dictation::Shared().stop();
+        dictated.reset();  // its answer, if one comes, goes nowhere
+        return true;
+    }
+    return false;
+  };
   std::string bytes;
   while (ReadMessage(pipe, bytes)) {
     Protocol::Message message;
@@ -396,24 +448,22 @@ void Serve(HANDLE pipe) {
           Dictation::Shared().reload();  // after the speech model was downloaded or removed too
           break;
         case Protocol::Request::kDictationKey:
-          if (!Dictation::Shared().loaded() || !gSettings.flag(Setting::kDictation)) {
+          if (!kDictates || !gSettings.flag(Setting::kDictation)) {
             if (message.down) controller->handleOtherModifier();  // an ordinary Alt
             break;
           }
-          recorder.reply.handled = message.down;
-          if (message.down) {
-            if (controller->dictationKey(true) && !Dictation::Shared().record()) controller->handleOtherModifier();  // takes the badge away
-          } else if (controller->dictationKey(false)) {
-            dictated = std::make_shared<Dictation::Job>();
-            dictated->samples = Dictation::Shared().stop();
-            dictated->words = DictationWords(gEnvironment);
-            Dictation::Shared().ask(dictated);
-            recorder.reply.handled = true;
-          } else {
-            Dictation::Shared().stop();  // a tap, or a hold another key broke
+          recorder.reply.handled = true;
+          if (Dictation::Shared().loaded()) {
+            controller->dictationKey(message.down);
+          } else if (message.down) {
+            controller->dictationUnavailable(Dictation::Shared().loading());
           }
           break;
-        case Protocol::Request::kDictated:
+        case Protocol::Request::kDictated: {
+          DictationState::Phase phase = gEnvironment.dictation.phase;
+          // Another app's press may have ended this one's recording.
+          recording = recording && (phase == DictationState::kHolding || phase == DictationState::kHandsFree);
+          if (recording) controller->dictationTick(Dictation::Shared().level());
           if (dictated) {
             std::optional<std::string> text;
             {
@@ -423,11 +473,11 @@ void Serve(HANDLE pipe) {
             if (text) {
               controller->insertDictation(*text);
               dictated.reset();
-            } else {
-              recorder.reply.handled = true;
             }
           }
+          recorder.reply.handled = recording || dictated;
           break;
+        }
         case Protocol::Request::kPause:
         case Protocol::Request::kRanked:
           break;  // retired: leaving both unhandled tells older text services to stop asking
@@ -470,6 +520,10 @@ void Serve(HANDLE pipe) {
   }
   {
     std::lock_guard lock(gLock);
+    if (recording || dictated) {  // the app went away while dictating
+      Dictation::Shared().stop();
+      gEnvironment.dictation = {};
+    }
     controller.reset();
   }
   DisconnectNamedPipe(pipe);

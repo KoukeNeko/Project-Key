@@ -246,7 +246,7 @@ void Panel::use(const fcitx::InputContext& ic) {
   Screen* screen = screenFor(ic);
   if (!screen || screen == screen_) return;
   if (panel_) finishHide();
-  hideBadge();
+  unmapBadge();  // dictation shows again on the new screen
   panelTimer_.reset();
   badgeTimer_.reset();
   panel_.reset();
@@ -902,6 +902,34 @@ void Panel::follow(fcitx::InputContext& ic, const fcitx::Rect& anchor) {
 // MARK: Badge
 
 void Panel::showBadge(fcitx::InputContext& ic, const std::string& label, const fcitx::Rect& anchor) {
+  badgeLabel_ = label;
+  dictation_.reset();
+  dictationLeaving_ = false;
+  openBadge(ic, anchor);
+}
+
+void Panel::showDictation(fcitx::InputContext& ic, const DictationView& view, const fcitx::Rect& anchor) {
+  if (view.state == DictationView::kHidden) {
+    if (!dictation_ || dictationLeaving_) return;
+    if (!badge_ || !badge_->mapped) return hideBadge();
+    dictationLeaving_ = true;  // fades out as the badge does, as it last showed
+    badgeStart_ = NowMs() - kBadgeFadeInMs - kBadgeHoldMs;
+    startTimer(badgeTimer_, &Panel::tickBadge);
+    return;
+  }
+  bool showing = dictation_ && !dictationLeaving_ && badge_ && badge_->mapped;
+  bool resized = !showing || dictation_->label != view.label || dictation_->state != view.state;
+  if (view.state == DictationView::kTranscribing && (!showing || dictation_->state != view.state)) breathStart_ = NowMs();
+  dictation_ = view;
+  dictationLeaving_ = false;
+  if (!showing) return openBadge(ic, anchor);
+  if (resized) placeBadge(badgeCaret_);
+  paintBadge();
+  if (view.state == DictationView::kTranscribing) startTimer(badgeTimer_, &Panel::tickBadge);  // to breathe
+  screen_->sync();
+}
+
+void Panel::openBadge(fcitx::InputContext& ic, const fcitx::Rect& anchor) {
   if (!ok()) return;
   use(ic);
   scale_ = screen_->scale();
@@ -914,7 +942,6 @@ void Panel::showBadge(fcitx::InputContext& ic, const std::string& label, const f
                                      paintBadge();
                                    });
   }
-  badgeLabel_ = label;
   placeBadge(screen_->caret(ic, anchor));
   badgeStart_ = NowMs();
   // Without a compositor a window cannot fade or round its corners: it shows square at full strength.
@@ -928,9 +955,14 @@ void Panel::showBadge(fcitx::InputContext& ic, const std::string& label, const f
 }
 
 // Under the caret, above it at the screen's end, beside the panel when they overlap.
+float Panel::badgeContentWidth() const {
+  if (!dictation_) return width(badgeLabel_, badgeFont_);
+  return DictationWidth(!dictation_->bars.empty(), dictation_->label.empty() ? 0 : width(dictation_->label, badgeFont_));
+}
+
 void Panel::placeBadge(const fcitx::Rect& caret) {
   badgeCaret_ = caret;
-  int width = static_cast<int>(std::ceil(std::max(kBadgeSide, this->width(badgeLabel_, badgeFont_) + 2 * kBadgePadding) * scale_));
+  int width = static_cast<int>(std::ceil(std::max(kBadgeSide, badgeContentWidth() + 2 * kBadgePadding) * scale_));
   int height = static_cast<int>(std::ceil(kBadgeSide * scale_));
   int gap = static_cast<int>(std::lround(kGapToText * scale_));
   int x = caret.left(), y = caret.bottom() + gap;
@@ -954,15 +986,26 @@ void Panel::avoidPanel() {
 }
 
 void Panel::hideBadge() {
+  dictation_.reset();
+  dictationLeaving_ = false;
+  unmapBadge();
+}
+
+void Panel::unmapBadge() {
   if (!badge_) return;
   if (badgeTimer_) badgeTimer_->setEnabled(false);
   badge_->unmap();
 }
 
-// 120ms in, 800ms held, 250ms out.
+// 120ms in, 800ms held, 250ms out; dictation stays in until it is hidden, breathing while it transcribes.
 bool Panel::tickBadge() {
   if (!badge_->mapped) return false;
   float elapsed = static_cast<float>(NowMs() - badgeStart_);
+  if (dictation_ && !dictationLeaving_) {
+    badgeAlpha_ = badgeFades_ ? std::min(1.f, elapsed / kBadgeFadeInMs) : 1;
+    paintBadge();
+    return badgeAlpha_ < 1 || breathes();
+  }
   if (elapsed >= kBadgeFadeInMs + kBadgeHoldMs + kBadgeFadeOutMs) {
     hideBadge();
     return false;
@@ -991,9 +1034,22 @@ void Panel::paintBadge() {
   cairo_set_source_rgba(cr, 0, 0, 0, colors.edge);
   cairo_set_line_width(cr, 0.5);
   cairo_stroke(cr);
-  Line line(layout(badgeLabel_, badgeFont_));
   SetColor(cr, colors.text);
-  line.draw(cr, (width - line.width) / 2, 0, kBadgeSide);
+  if (dictation_) {
+    float x = (width - badgeContentWidth()) / 2;
+    for (float bar : dictation_->bars) {
+      float height = kBarMin + (kBarMax - kBarMin) * bar;
+      RoundedRect(cr, x, (kBadgeSide - height) / 2, x + kBarWidth, (kBadgeSide + height) / 2, kBarWidth / 2);
+      cairo_fill(cr);
+      x += kBarWidth + kBarGap;
+    }
+    if (!dictation_->bars.empty()) x += kBarLabelGap - kBarGap;
+    if (breathes()) SetColor(cr, colors.text, BreathAlpha(static_cast<float>(NowMs() - breathStart_)));
+    if (!dictation_->label.empty()) Line(layout(dictation_->label, badgeFont_)).draw(cr, x, 0, kBadgeSide);
+  } else {
+    Line line(layout(badgeLabel_, badgeFont_));
+    line.draw(cr, (width - line.width) / 2, 0, kBadgeSide);
+  }
   cairo_pop_group_to_source(cr);
   PaintGroup(cr, badge_->setOpacity(badgeAlpha_) ? 1 : badgeAlpha_);
   badge_->endPaint(cr);
