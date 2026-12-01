@@ -459,6 +459,10 @@ class Session : public fcitx::InputContextProperty, public Client {
     return text.substr(start, end - start);
   }
 
+  bool knowsTextBeforeCaret() const override {
+    return ic_.capabilityFlags().test(fcitx::CapabilityFlag::SurroundingText) && ic_.surroundingText().isValid();
+  }
+
   void clearPreedit() {
     start_.reset();
     ic_.inputPanel().setClientPreedit(fcitx::Text());

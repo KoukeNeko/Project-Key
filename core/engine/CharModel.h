@@ -39,13 +39,19 @@ class CharModel {
   bool load(const std::string& path);
   static bool save(const std::string& path, const Tables& tables);
 
-  // Records in the mapped file.
+  // Records in the mapped file, and the first key of each group of kGroup of them, so a lookup
+  // reads the one group its key is in rather than pages all over the table.
+  static constexpr size_t kGroup = 4096 / sizeof(Record);
   struct Table {
     const char* data = nullptr;
     size_t count = 0;
+    std::vector<uint64_t> groups;
   };
 
   bool isLoaded() const { return unigrams_.count > 0; }
+  // Unmaps the pages lookups have read, so this process holds only the pages the lookups after
+  // it read (mapping a page also maps its neighbours in the file cache).
+  void releasePages() const;
   // P(next | first, second).
   double probability(uint32_t first, uint32_t second, uint32_t next) const;
   static std::vector<uint32_t> CodePoints(const std::string& utf8);

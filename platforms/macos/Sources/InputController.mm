@@ -341,6 +341,10 @@ class ClientAdapter : public ProjectKey::Client {
     return ![terminals containsObject:[client bundleIdentifier]];
   }
 
+  bool knowsTextBeforeCaret() const override {
+    return replacesBeforeCaret() && [client selectedRange].location != NSNotFound;
+  }
+
   std::string textBeforeCaret() override {
     if (!replacesBeforeCaret()) return "";
     NSRange selection = [client selectedRange];

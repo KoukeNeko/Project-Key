@@ -8,6 +8,10 @@
 #include <fstream>
 #include <optional>
 
+#ifndef _WIN32
+#include <sys/mman.h>
+#endif
+
 #include "Utf8.h"
 
 namespace ProjectKey {
@@ -32,15 +36,19 @@ uint64_t KeyAt(const char* record) {
 
 // The first record in [low, high) whose key is not below `key`.
 size_t LowerBound(const CharModel::Table& table, uint64_t key, size_t low, size_t high) {
-  while (low < high) {
-    size_t middle = low + (high - low) / 2;
+  // That record in the whole table is past the last group starting below `key` and not past the
+  // first group starting at or above it; in [low, high) it is that one clamped.
+  size_t group = std::lower_bound(table.groups.begin(), table.groups.end(), key) - table.groups.begin();
+  size_t from = group > 0 ? (group - 1) * CharModel::kGroup + 1 : 0, to = std::min(group * CharModel::kGroup, table.count);
+  while (from < to) {
+    size_t middle = from + (to - from) / 2;
     if (KeyAt(table.data + middle * sizeof(CharModel::Record)) < key) {
-      low = middle + 1;
+      from = middle + 1;
     } else {
-      high = middle;
+      to = middle;
     }
   }
-  return low;
+  return std::clamp(from, low, high);
 }
 
 std::optional<double> Find(const CharModel::Table& table, uint64_t key, size_t low = 0, size_t high = SIZE_MAX) {
@@ -77,7 +85,9 @@ bool CharModel::load(const std::string& path) {
     if (ok) std::memcpy(&count, at, sizeof count);
     ok = ok && static_cast<size_t>(end - at - sizeof count) / sizeof(Record) >= count;
     if (!ok) break;
-    *table = {at + sizeof count, count};
+    *table = {at + sizeof count, count, {}};
+    table->groups.reserve((count + kGroup - 1) / kGroup);
+    for (size_t i = 0; i < count; i += kGroup) table->groups.push_back(KeyAt(table->data + i * sizeof(Record)));
     at += sizeof count + count * sizeof(Record);
   }
   if (!ok) {
@@ -103,7 +113,15 @@ bool CharModel::load(const std::string& path) {
   RangeOf(bigrams_, kBoundary, kBits, boundary.bigrams);
   RangeOf(trigramContexts_, kBoundary, kBits, boundary.trigramContexts);
   RangeOf(trigrams_, kBoundary, 2 * kBits, boundary.trigrams);
+  releasePages();  // loading read every page; lookups read back only the groups they need
   return true;
+}
+
+void CharModel::releasePages() const {
+#ifndef _WIN32
+  // The pages stay in the system's file cache, so the next lookups map them back cheaply.
+  if (file_.data()) madvise(const_cast<char*>(file_.data()), file_.length(), MADV_DONTNEED);
+#endif
 }
 
 bool CharModel::save(const std::string& path, const Tables& tables) {

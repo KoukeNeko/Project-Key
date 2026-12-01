@@ -39,13 +39,19 @@ class Bigram {
   static bool save(const std::string& path, const std::vector<std::string>& words, const std::vector<Pair>& pairs,
                    const std::vector<Pair>& triples = {});
 
-  // Records in the mapped file.
+  // Records in the mapped file, and the first key of each group of kGroup of them, so a lookup
+  // reads the one group its key is in rather than pages all over the table.
+  static constexpr size_t kGroup = 4096 / sizeof(Pair);
   struct Table {
     const char* data = nullptr;
     size_t count = 0;
+    std::vector<uint64_t> groups;
   };
 
   bool isLoaded() const { return pairs_.count > 0; }
+  // Unmaps the pages lookups have read, so this process holds only the pages the lookups after
+  // it read (mapping a page also maps its neighbours in the file cache).
+  void releasePages() const;
   std::optional<uint32_t> id(const std::string& word) const;
   std::optional<double> log10Probability(uint32_t previous, uint32_t next) const;
   std::optional<double> log10Probability(uint32_t first, uint32_t second, uint32_t next) const;
