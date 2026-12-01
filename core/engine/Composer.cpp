@@ -270,13 +270,17 @@ Lexicon::Lexicon() {
 }
 
 void Lexicon::loadLanguageModel(const char* path) {
-  McBopomofoLM::loadLanguageModel(path);
   if (!path) return;
-  rows_.reset();
-  file_.close();
-  if (file_.open(path)) {
-    rows_ = std::make_unique<McBopomofo::ParselessPhraseDB>(file_.data(), file_.length(), /*validate_pragma=*/true);
-  }
+  // McBopomofo's lookups and rowsStartingWith read one mapping of the file, not one each.
+  McBopomofo::MemoryMappedFile file;
+  bool opened = file.open(path);
+  auto database = [&] {
+    return opened ? std::make_unique<McBopomofo::ParselessPhraseDB>(file.data(), file.length(), /*validate_pragma=*/true)
+                  : nullptr;
+  };
+  McBopomofoLM::loadLanguageModel(database());  // none closes the one before
+  rows_ = database();
+  file_ = std::move(file);  // the old mapping goes once nothing reads it
 }
 
 namespace {
@@ -639,6 +643,9 @@ void Composer::clear() {
   segments_.clear();
   segmentWords_.clear();
   static_cast<TonelessModel&>(*dictionary_).forgetMacros();
+  // A composition reads pages all over the models; the next one reads its own.
+  if (bigram_) bigram_->releasePages();
+  if (chars_) chars_->releasePages();
 }
 
 std::string Composer::text() const {

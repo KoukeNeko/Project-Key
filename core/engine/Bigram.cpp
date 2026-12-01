@@ -5,6 +5,10 @@
 #include <cstring>
 #include <fstream>
 
+#ifndef _WIN32
+#include <sys/mman.h>
+#endif
+
 namespace ProjectKey {
 
 namespace {
@@ -12,6 +16,13 @@ namespace {
 template <typename T>
 void Write(std::ofstream& out, const T& value) {
   out.write(reinterpret_cast<const char*>(&value), sizeof value);
+}
+
+// Records start at any offset in the file, so they are read byte by byte, not as Pairs.
+uint64_t KeyAt(const char* record) {
+  uint64_t key;
+  std::memcpy(&key, record + offsetof(Bigram::Pair, key), sizeof key);
+  return key;
 }
 
 }  // namespace
@@ -34,7 +45,9 @@ bool Bigram::load(const std::string& path) {
   auto table = [&](Table& table) {
     uint32_t count = 0;
     if (!take(&count, sizeof count) || static_cast<size_t>(end - at) / sizeof(Pair) < count) return false;
-    table = {at, count};
+    table = {at, count, {}};
+    table.groups.reserve((count + kGroup - 1) / kGroup);
+    for (size_t i = 0; i < count; i += kGroup) table.groups.push_back(KeyAt(at + i * sizeof(Pair)));
     at += count * sizeof(Pair);
     return true;
   };
@@ -57,7 +70,15 @@ bool Bigram::load(const std::string& path) {
   }
   if (!table(pairs_)) return fail();
   if (!table(triples_)) triples_ = {};  // a bigram-only model
+  releasePages();  // loading read every page; lookups read back only the groups they need
   return true;
+}
+
+void Bigram::releasePages() const {
+#ifndef _WIN32
+  // The pages stay in the system's file cache, so the next lookups map them back cheaply.
+  if (file_.data()) madvise(const_cast<char*>(file_.data()), file_.length(), MADV_DONTNEED);
+#endif
 }
 
 bool Bigram::save(const std::string& path, const std::vector<std::string>& words, const std::vector<Pair>& pairs,
@@ -85,15 +106,11 @@ std::optional<uint32_t> Bigram::id(const std::string& word) const {
 }
 
 namespace {
-// Records start at any offset in the file, so they are read byte by byte, not as Pairs.
-uint64_t KeyAt(const char* record) {
-  uint64_t key;
-  std::memcpy(&key, record + offsetof(Bigram::Pair, key), sizeof key);
-  return key;
-}
-
 std::optional<double> Find(const Bigram::Table& table, uint64_t key) {
-  size_t low = 0, high = table.count;
+  // The group of the last record whose key is not above `key`.
+  size_t group = std::upper_bound(table.groups.begin(), table.groups.end(), key) - table.groups.begin();
+  if (group == 0) return std::nullopt;
+  size_t low = (group - 1) * Bigram::kGroup, high = std::min(group * Bigram::kGroup, table.count);
   while (low < high) {
     size_t middle = low + (high - low) / 2;
     if (KeyAt(table.data + middle * sizeof(Bigram::Pair)) < key) {

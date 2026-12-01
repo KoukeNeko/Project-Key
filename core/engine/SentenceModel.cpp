@@ -40,6 +40,16 @@ float HalfToFloat(uint16_t h) {
   return f;
 }
 
+// HalfToFloat of every half, so the matrix products can widen the weights as they read them.
+const float* Halves() {
+  static const std::vector<float> table = [] {
+    std::vector<float> values(1 << 16);
+    for (size_t h = 0; h < values.size(); h++) values[h] = HalfToFloat(static_cast<uint16_t>(h));
+    return values;
+  }();
+  return table.data();
+}
+
 // Runs task(0..count-1) on the calling thread and a few that wait for work between calls.
 class Pool {
  public:
@@ -130,16 +140,19 @@ void AddScaled(float* PK_RESTRICT y, const float* PK_RESTRICT row, float a, int 
 
 // y[b][n] = bias[n] + sum_k x[b][k] * w[k][n], in blocks of columns spread over the pool: a
 // block of every row of y stays in cache while each row of w is read once for all rows of x.
-void MatMul(const float* x, int rows, int in, const std::vector<float>& w, const std::vector<float>& bias, int out,
+void MatMul(const float* x, int rows, int in, const std::vector<uint16_t>& w, const std::vector<float>& bias, int out,
             float* y) {
   constexpr int kBlock = 256;
   int blocks = (out + kBlock - 1) / kBlock;
+  const float* halves = Halves();
   Pool::Shared().run(blocks, [&](int block) {
     int from = block * kBlock, to = std::min(out, from + kBlock);
+    float row[kBlock];
     for (int b = 0; b < rows; b++) std::memcpy(y + b * out + from, bias.data() + from, (to - from) * sizeof(float));
     for (int k = 0; k < in; k++) {
-      const float* row = w.data() + static_cast<size_t>(k) * out;
-      for (int b = 0; b < rows; b++) AddScaled(y + b * out + from, row + from, x[b * in + k], to - from);
+      const uint16_t* half = w.data() + static_cast<size_t>(k) * out + from;
+      for (int i = 0; i < to - from; i++) row[i] = halves[half[i]];
+      for (int b = 0; b < rows; b++) AddScaled(y + b * out + from, row, x[b * in + k], to - from);
     }
   });
 }
@@ -178,30 +191,34 @@ bool SentenceModel::load(const std::string& path) {
   in.seekg(0, std::ios::end);
   size_t remaining = static_cast<size_t>(in.tellg() - here);
   in.seekg(here);
-  auto take = [&](size_t count) {
+  auto takeHalves = [&](size_t count) {
     if (!ok || count > remaining / sizeof(uint16_t)) {
       ok = false;
-      return std::vector<float>();
+      return std::vector<uint16_t>();
     }
     remaining -= count * sizeof(uint16_t);
     std::vector<uint16_t> half(count);
     ok = ok && in.read(reinterpret_cast<char*>(half.data()), count * sizeof(uint16_t));
-    std::vector<float> values(count);
-    for (size_t i = 0; i < count; i++) values[i] = HalfToFloat(half[i]);
+    return half;
+  };
+  auto take = [&](size_t count) {
+    std::vector<uint16_t> half = takeHalves(count);
+    std::vector<float> values(half.size());
+    for (size_t i = 0; i < half.size(); i++) values[i] = HalfToFloat(half[i]);
     return values;
   };
   size_t e = embd;
-  tokenEmbedding_ = take(vocab * e);
+  tokenEmbedding_ = takeHalves(vocab * e);
   positionEmbedding_ = take(context * e);
   blocks_.clear();
   for (int l = 0; l < layers && ok; l++) {
     Layer layer;
     layer.ln1w = take(e), layer.ln1b = take(e);
-    layer.attnW = take(e * 3 * e), layer.attnB = take(3 * e);
-    layer.projW = take(e * e), layer.projB = take(e);
+    layer.attnW = takeHalves(e * 3 * e), layer.attnB = take(3 * e);
+    layer.projW = takeHalves(e * e), layer.projB = take(e);
     layer.ln2w = take(e), layer.ln2b = take(e);
-    layer.fcW = take(e * 4 * e), layer.fcB = take(4 * e);
-    layer.fcProjW = take(4 * e * e), layer.fcProjB = take(e);
+    layer.fcW = takeHalves(e * 4 * e), layer.fcB = take(4 * e);
+    layer.fcProjW = takeHalves(4 * e * e), layer.fcProjB = take(e);
     blocks_.push_back(std::move(layer));
   }
   lnfW_ = take(e), lnfB_ = take(e);
@@ -234,13 +251,14 @@ std::optional<std::vector<uint32_t>> SentenceModel::encode(const std::vector<uin
 // and values for a layer are all in place before any node attends in that layer.
 void SentenceModel::run(std::vector<Node*>& nodes, const std::vector<uint32_t>& tokens) const {
   const int rows = static_cast<int>(nodes.size()), e = embd_, headSize = e / heads_;
+  const float* halves = Halves();
   std::vector<float> x(rows * e), a(rows * e), qkv(rows * 3 * e), attended(rows * e), out(rows * e), hidden(rows * 4 * e);
   for (int r = 0; r < rows; r++) {
     Node& node = *nodes[r];
     node.keys.assign(static_cast<size_t>(layers_) * e, 0);
     node.values.assign(static_cast<size_t>(layers_) * e, 0);
     for (int i = 0; i < e; i++) {
-      x[r * e + i] = tokenEmbedding_[static_cast<size_t>(tokens[r]) * e + i] + positionEmbedding_[node.position * e + i];
+      x[r * e + i] = halves[tokenEmbedding_[static_cast<size_t>(tokens[r]) * e + i]] + positionEmbedding_[node.position * e + i];
     }
   }
   std::vector<float> weights(context_);
@@ -303,6 +321,7 @@ std::vector<double> SentenceModel::log10Probabilities(const std::vector<std::vec
                                                       Cache& cache) const {
   std::vector<double> result(sentences.size(), 0.0);
   if (!isLoaded()) return result;
+  const float* halves = Halves();
   cache.call++;
   // Every prefix, [CLS] first, is a node; build the missing ones depth by depth, batched.
   size_t longest = 0;
@@ -340,9 +359,9 @@ std::vector<double> SentenceModel::log10Probabilities(const std::vector<std::vec
       Node& node = cache.nodes.at(prefix);
       node.used = cache.call;
       uint32_t next = i < usable ? sentences[s][i] : kEnd;
-      const float* row = &tokenEmbedding_[static_cast<size_t>(next) * embd_];
+      const uint16_t* row = &tokenEmbedding_[static_cast<size_t>(next) * embd_];
       float dot = 0;
-      for (int k = 0; k < embd_; k++) dot += node.output[k] * row[k];
+      for (int k = 0; k < embd_; k++) dot += node.output[k] * halves[row[k]];
       total += dot - node.logSum;
       if (i < usable) prefix += static_cast<char32_t>(next);
     }

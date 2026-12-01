@@ -37,7 +37,7 @@ class SentenceModel {
     size_t computed = 0;  // nodes run, for measurements
     void clear() { nodes.clear(); }
   };
-  static constexpr size_t kCacheSize = 1024;  // about 20 MB with the 384-wide, 6-layer model
+  static constexpr size_t kCacheSize = 512;  // about 10 MB with the 384-wide, 6-layer model
 
   // log10 P(sentence, then its end) for each encoded sentence.
   std::vector<double> log10Probabilities(const std::vector<std::vector<uint32_t>>& sentences, Cache& cache) const;
@@ -47,11 +47,13 @@ class SentenceModel {
 
   int vocab_ = 0, layers_ = 0, heads_ = 0, embd_ = 0, context_ = 0;
   std::unordered_map<uint32_t, uint32_t> ids_;  // code point -> token id
+  // The weight matrices stay half precision, as in the file, which halves the memory they take.
   struct Layer {
-    std::vector<float> ln1w, ln1b, attnW, attnB, projW, projB, ln2w, ln2b, fcW, fcB, fcProjW, fcProjB;
+    std::vector<float> ln1w, ln1b, attnB, projB, ln2w, ln2b, fcB, fcProjB;
+    std::vector<uint16_t> attnW, projW, fcW, fcProjW;
   };
-  std::vector<float> tokenEmbedding_, positionEmbedding_, lnfW_, lnfB_;
-  std::vector<float> outputEmbedding_, zeros_;  // the token embedding transposed, and a zero bias for it
+  std::vector<uint16_t> tokenEmbedding_, outputEmbedding_;  // and the token embedding transposed
+  std::vector<float> positionEmbedding_, lnfW_, lnfB_, zeros_;  // zeros_: the output embedding's bias
   std::vector<Layer> blocks_;
 };
 
