@@ -16,7 +16,7 @@ if [ "${1:-}" = --require-models ]; then
 fi
 BUILD=build
 CORE=../../core/engine  # the engine shared with Windows
-ENGINE="$CORE/Composer.cpp $CORE/Bigram.cpp $CORE/CharModel.cpp $CORE/SentenceModel.cpp $CORE/PersonalModel.cpp $CORE/Controller.cpp $CORE/InputMacro.cpp"
+ENGINE="$CORE/Composer.cpp $CORE/Bigram.cpp $CORE/CharModel.cpp $CORE/SentenceModel.cpp $CORE/PersonalModel.cpp $CORE/UserChoices.cpp $CORE/MixedWords.cpp $CORE/Controller.cpp $CORE/InputMacro.cpp"
 MCB=$BUILD/mcbopomofo
 APP=$BUILD/ProjectKey.app
 CXXFLAGS="-std=c++20 -O2 -Wall -mmacosx-version-min=13.0 -I$MCB/Source/Engine -I$CORE -I$BUILD"
@@ -52,14 +52,14 @@ SWIFT_LINK="$BUILD/SettingsForm.o -L$(xcrun --show-sdk-path)/usr/lib/swift -L$(d
 
 # shellcheck disable=SC2086
 for test in ComposerTest ControllerTest; do
-  c++ $CXXFLAGS $ENGINE "$CORE/Tests/$test.cpp" $LIBS -o "$BUILD/$test"
+  c++ $CXXFLAGS $ENGINE "$CORE/Tests/$test.cpp" $LIBS -framework Accelerate -o "$BUILD/$test"
   "$BUILD/$test" "$MCB/Source/Data/data.txt"
 done
 # The IMK ControllerTest finds data.txt next to itself, as the app finds it in Resources.
 ln -sf "$PWD/$MCB/Source/Data/data.txt" $BUILD/data.txt
 # shellcheck disable=SC2086
 c++ $CXXFLAGS -fobjc-arc $ENGINE Sources/CandidatePanel.mm Sources/SettingsWindow.mm Sources/InputController.mm Tests/IMKControllerTest.mm $LIBS $SWIFT_LINK \
-  -framework Cocoa -framework QuartzCore -framework InputMethodKit -framework Carbon -o $BUILD/IMKControllerTest
+  -framework Cocoa -framework QuartzCore -framework InputMethodKit -framework Carbon -framework Accelerate -o $BUILD/IMKControllerTest
 if ! out=$($BUILD/IMKControllerTest 2>&1); then echo "$out" >&2; exit 1; fi
 echo "$out" | grep -v 'Keyboard Layouts\|TISFileInterrogator' || true  # system noise from loading input sources
 
@@ -67,7 +67,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 # shellcheck disable=SC2086
 c++ $CXXFLAGS -fobjc-arc $ENGINE Sources/*.mm $LIBS $SWIFT_LINK \
-  -framework Cocoa -framework QuartzCore -framework InputMethodKit -framework Carbon \
+  -framework Cocoa -framework QuartzCore -framework InputMethodKit -framework Carbon -framework Accelerate \
   -o "$APP/Contents/MacOS/ProjectKey"
 cp Resources/Info.plist "$APP/Contents/"
 cp Resources/icon.tiff Resources/AppIcon.icns "$MCB/Source/Data/data.txt" "$MCB/Source/Data/associated-phrases-v2.txt" "$APP/Contents/Resources/"
@@ -76,6 +76,7 @@ cp -R Resources/*.lproj "$APP/Contents/Resources/"
 cp "$MCB/LICENSE.txt" "$APP/Contents/Resources/McBopomofo-LICENSE.txt"
 cp ../../core/data/emoji.txt ../../core/data/EMOJI-NOTICE.txt "$APP/Contents/Resources/"  # the emoji, and the license of their annotations
 cp ../../core/data/TSCharacters.txt ../../core/data/OPENCC-LICENSE.txt "$APP/Contents/Resources/"  # OpenCC's table for 簡體中文, and its license
+cp ../../core/data/mixed-words.txt "$APP/Contents/Resources/"  # Taiwan mixed English+Chinese words & official casing
 # From tools/bigram-trainer: the dictionary with the words McBopomofo lacks, replacing
 # McBopomofo's, and the context ranking model; the app falls back to unigrams without it.
 if [ -f "$TRAINED/data.txt" ]; then cp "$TRAINED/data.txt" "$APP/Contents/Resources/"; fi

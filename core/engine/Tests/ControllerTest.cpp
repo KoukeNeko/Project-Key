@@ -284,6 +284,12 @@ int main(int argc, char** argv) {
   assert(client.marked == "你好" && controller.handleKey(Special(ProjectKey::Key::kDown)));
   assert(controller.candidates()[0] == "你好" && client.panel.rows[client.panel.selectedRow][client.panel.selection] == "你好");
   EscapeAll(controller, client);
+  // The text shows 要現, two words, so 現 comes first, ahead of the phrase 藥線 with the same Zhuyin:
+  // taking the first keeps the text as shown.
+  Type(controller, "ul4vu04");
+  assert(controller.handleKey(Special(ProjectKey::Key::kDown)) && client.marked == "要現");
+  assert(controller.candidates()[0] == "現" && client.panel.rows[client.panel.selectedRow][client.panel.selection] == "現");
+  EscapeAll(controller, client);
   settings.remove(Setting::kCandidatePosition);
   env.candidatesAlwaysOpen = false;
   size_t before = client.committed.size();

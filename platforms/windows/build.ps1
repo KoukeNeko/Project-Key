@@ -130,7 +130,7 @@ $engineSources = @('AssociatedPhrasesV2', 'ByteBlockBackedDictionary', 'McBopomo
   ForEach-Object { "$Engine\$_.cpp" }
 $engineSources += "$Engine\gramambular2\reading_grid.cpp", "$Engine\Mandarin\Mandarin.cpp"
 $engineObjects = @(Compile 'mcbopomofo' $engineSources @('/W0'))
-$coreSources = @("$Core\Composer.cpp", "$Core\Bigram.cpp", "$Core\CharModel.cpp", "$Core\SentenceModel.cpp", "$Core\PersonalModel.cpp", "$Core\Controller.cpp", "$Core\InputMacro.cpp")
+$coreSources = @("$Core\Composer.cpp", "$Core\Bigram.cpp", "$Core\CharModel.cpp", "$Core\SentenceModel.cpp", "$Core\PersonalModel.cpp", "$Core\UserChoices.cpp", "$Core\MixedWords.cpp", "$Core\Controller.cpp", "$Core\InputMacro.cpp")
 if ($Llama) { $coreSources += "$Core\SpeechModel.cpp", "$Core\Microphone.cpp" }
 $engineObjects += Compile 'engine' $coreSources
 Invoke-Native lib.exe /nologo "/OUT:$Obj\engine.lib" @engineObjects
@@ -214,6 +214,7 @@ Copy-Item $Associated $Out  # derived from McBopomofo's data.txt, whichever dict
 Copy-Item "$Mcb\LICENSE.txt" "$Out\McBopomofo-LICENSE.txt"
 Copy-Item "$PSScriptRoot\..\..\core\data\emoji.txt", "$PSScriptRoot\..\..\core\data\EMOJI-NOTICE.txt" $Out  # the emoji, and the license of their annotations
 Copy-Item "$PSScriptRoot\..\..\core\data\TSCharacters.txt", "$PSScriptRoot\..\..\core\data\OPENCC-LICENSE.txt" $Out  # OpenCC's table for 簡體中文, and its license
+Copy-Item "$PSScriptRoot\..\..\core\data\mixed-words.txt" $Out  # Taiwan mixed English+Chinese words & official casing
 Copy-Item "$PSScriptRoot\..\..\LICENSE" "$Out\LICENSE.txt"
 if (Test-Path "$Trained\bigram.bin") { Copy-Item "$Trained\bigram.bin" $Out } else { Write-Host "no $Trained\bigram.bin`: building without context ranking" }
 if (Test-Path "$Trained\chars.bin") { Copy-Item "$Trained\chars.bin" $Out }

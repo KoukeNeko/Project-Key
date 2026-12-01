@@ -15,6 +15,8 @@
 #include <vector>
 
 #include "Composer.h"
+#include "MixedWords.h"
+#include "UserChoices.h"
 
 namespace ProjectKey {
 
@@ -133,6 +135,12 @@ struct Environment {
   std::string personalPath;
   bool personalDirty = false;  // learned since the last save
   std::chrono::steady_clock::time_point personalSaved;
+  // Persistent user correction memory (choices.txt, mode 0600, 14-day half-life).
+  std::shared_ptr<UserChoices> userChoices;
+  std::string userChoicesPath;
+  bool userChoicesDirty = false;
+  // Taiwan mixed English+Chinese words and official brand/technical casing.
+  std::shared_ptr<MixedWords> mixedWords;
   // The user's own words (Lexicon::loadUserPhrases), edited by the user in any text editor and
   // read again by the next composition after the file changes; empty for none. The words the
   // user never wants offered are in exclude-phrases.txt beside it.
@@ -266,6 +274,12 @@ class Controller {
   void toggleSimplified();
   // Focus left the document: commit what is composed.
   void deactivate();
+  // Dynamically enables or pauses personal learning/ranking (e.g. Secure Input or password manager).
+  void setPersonalEnabled(bool enabled);
+  bool personalEnabled() const { return personal_; }
+  // App-aware decoding profile (chat apps vs formal writing).
+  void setProfile(Composer::Profile profile);
+  Composer::Profile profile() const { return profile_; }
   // A field took focus: the badge shows the current mode without switching it.
   void showMode() { client_.showIndicator(ModeLabel(env_)); }
   // The app ended the composition itself: forget it without committing.
@@ -274,6 +288,8 @@ class Controller {
   bool isComposing() const { return !composer_->isEmpty(); }
   // A syllable is still being typed: Space gives it tone 1.
   bool isTypingSyllable() const { return composer_->hasPendingReading(); }
+  // The syllable being typed, its Zhuyin without a tone; empty when none is.
+  std::string typingReading() const { return composer_->pendingReading() + composer_->shownReading(); }
   bool englishMode() const { return env_.englishMode; }
   // The candidate window's last content, if shown; for tests.
   const std::optional<PanelContent>& panel() const { return panel_; }
@@ -314,6 +330,8 @@ class Controller {
   void breakDictation();
   // The selected candidate is never offered again: it goes in exclude-phrases.txt.
   void excludeSelected();
+  // Forgets persistent learned records for the selected candidate (Option+Backspace).
+  void forgetSelectedLearned();
   // ` puts the list of symbols in the composition and chooses from it; a capital letter or a
   // symbol key then swaps it for that key's list (Ａ ａ Ⓐ for A), Escape and Backspace take it out again.
   // ~ opens the emoji groups the same way, and picking a group swaps them for its emoji.
@@ -383,6 +401,7 @@ class Controller {
 
   Environment& env_;
   bool personal_;
+  Composer::Profile profile_ = Composer::Profile::kDefault;
   SimplifiedClient output_;
   Client& client_;  // output_
   std::unique_ptr<Composer> composer_;

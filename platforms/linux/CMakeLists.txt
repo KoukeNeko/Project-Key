@@ -44,7 +44,7 @@ add_subdirectory("${MCBOPOMOFO}/Source/Engine" mcbopomofo EXCLUDE_FROM_ALL)
 target_compile_options(McBopomofoLMLib PRIVATE "SHELL:-include iterator")
 
 # The engine shared with macOS, Windows and iOS.
-add_library(engine STATIC "${CORE}/Composer.cpp" "${CORE}/Bigram.cpp" "${CORE}/CharModel.cpp" "${CORE}/SentenceModel.cpp" "${CORE}/PersonalModel.cpp" "${CORE}/Controller.cpp" "${CORE}/InputMacro.cpp")
+add_library(engine STATIC "${CORE}/Composer.cpp" "${CORE}/Bigram.cpp" "${CORE}/CharModel.cpp" "${CORE}/SentenceModel.cpp" "${CORE}/PersonalModel.cpp" "${CORE}/UserChoices.cpp" "${CORE}/MixedWords.cpp" "${CORE}/Controller.cpp" "${CORE}/InputMacro.cpp")
 target_include_directories(engine PUBLIC "${CORE}" "${MCBOPOMOFO}/Source/Engine")
 find_package(Threads REQUIRED)  # SentenceModel's matrix products
 target_link_libraries(engine PUBLIC McBopomofoLMLib MandarinLib gramambular2_lib Threads::Threads)
@@ -178,7 +178,7 @@ install(FILES "${MCBOPOMOFO}/LICENSE.txt" RENAME McBopomofo-LICENSE.txt DESTINAT
 # The emoji, and the license of their annotations (tools/emoji/build-emoji.py).
 install(FILES ../../core/data/emoji.txt ../../core/data/EMOJI-NOTICE.txt DESTINATION "${DATA_DIR}")
 # OpenCC's table for 簡體中文, and its license.
-install(FILES ../../core/data/TSCharacters.txt ../../core/data/OPENCC-LICENSE.txt DESTINATION "${DATA_DIR}")
+install(FILES ../../core/data/TSCharacters.txt ../../core/data/OPENCC-LICENSE.txt ../../core/data/mixed-words.txt DESTINATION "${DATA_DIR}")
 # From tools/bigram-trainer when it was run: the dictionary with the words McBopomofo
 # lacks (it replaces McBopomofo's) and the context ranking models.
 # REQUIRE_MODELS stops the build without them, as releases need them; models-version.txt is

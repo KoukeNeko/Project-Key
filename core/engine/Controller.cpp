@@ -183,6 +183,30 @@ static void SavePersonal(Environment& env, bool force) {
   if (env.personal->save(env.personalPath)) env.personalDirty = false;  // else it tries again later
 }
 
+static void SaveUserChoices(Environment& env) {
+  if (!env.userChoicesDirty || !env.userChoices || env.userChoicesPath.empty()) return;
+  if (env.userChoices->save(env.userChoicesPath)) env.userChoicesDirty = false;
+}
+
+void Controller::setPersonalEnabled(bool enabled) {
+  if (personal_ == enabled) return;
+  personal_ = enabled;
+  // Rebuild composer immediately on next empty state or pause persistent choices right away.
+  if (composer_) {
+    bool active = personal_ && env_.settings->flag(Setting::kRememberChoices);
+    composer_->setUserChoices(active ? env_.userChoices : nullptr);
+    if (composer_->isEmpty()) {
+      composer_.reset();
+      makeComposer();
+    }
+  }
+}
+
+void Controller::setProfile(Composer::Profile profile) {
+  profile_ = profile;
+  if (composer_) composer_->setProfile(profile_);
+}
+
 void Controller::makeComposer() {
   if (!composer_) replacing_ = 0;
   bool abbreviated = env_.settings->flag(Setting::kAbbreviated);
@@ -209,11 +233,18 @@ void Controller::makeComposer() {
                                          Composer::kContextWeight, Composer::kTrigramWeight, env_.chars, Composer::kCharWeight,
                                          rememberChoices && personal_ ? env_.personal : nullptr, abbreviated, omitTones, fuzzy,
                                          KeyboardLayout(keyboardLayout));
+  composer_->setProfile(profile_);
+  if (rememberChoices && personal_ && env_.userChoices) composer_->setUserChoices(env_.userChoices);
   if (env_.sentences) composer_->setSentenceModel(env_.sentences);
 }
 
 void ClearChoices(Environment& env) {
-  *env.userModel = *NewUserModel();
+  if (env.userModel) *env.userModel = *NewUserModel();
+  if (env.userChoices) {
+    env.userChoices->clear();
+    env.userChoicesDirty = true;
+    SaveUserChoices(env);
+  }
   if (!env.personal) return;
   env.personal->clear();
   env.personalDirty = true;
@@ -234,6 +265,10 @@ bool UseNewestModels(Environment& env, const std::string& bundled, const std::st
   if (!lm->isDataModelLoaded()) return false;
   lm->loadEmoji(Utf8(Path(bundled) / "emoji.txt"));  // not a model: the bundled one always serves
   if (!env.simplified) env.simplified = LoadSimplified(Utf8(Path(bundled) / "TSCharacters.txt"));  // likewise
+  if (!env.mixedWords) {
+    env.mixedWords = std::make_shared<MixedWords>();
+    env.mixedWords->load(Utf8(Path(bundled) / "mixed-words.txt"));
+  }
   lm->loadAssociatedPhrasesV2(Utf8(Path(bundled) / "associated-phrases-v2.txt").c_str());  // likewise
   auto bigram = std::make_shared<Bigram>();
   auto chars = std::make_shared<CharModel>();
@@ -287,13 +322,21 @@ void ReloadUserPhrases(Environment& env) {
 
 std::vector<std::string> DictationWords(const Environment& env) {
   std::vector<std::string> words;
-  if (env.userPhrasesPath.empty()) return words;
-  std::ifstream file(Path(env.userPhrasesPath));
-  for (std::string line; std::getline(file, line);) {
-    std::string word = line.substr(0, line.find_first_of(" \t\r"));
-    if (!word.empty() && word[0] != '#') words.push_back(word);
+  std::unordered_set<std::string> seen;
+  if (!env.userPhrasesPath.empty()) {
+    std::ifstream file(Path(env.userPhrasesPath));
+    for (std::string line; std::getline(file, line);) {
+      std::string word = line.substr(0, line.find_first_of(" \t\r"));
+      if (!word.empty() && word[0] != '#' && seen.insert(word).second) words.push_back(word);
+    }
+    std::reverse(words.begin(), words.end());  // the file's newest words are at its end
   }
-  std::reverse(words.begin(), words.end());  // the file's newest words are at its end
+  // Flywheel: feed recently auto-learned user words into dictation vocabulary biasing as well.
+  if (env.userChoices) {
+    for (const std::string& learned : env.userChoices->recentNewWords()) {
+      if (seen.insert(learned).second) words.push_back(learned);
+    }
+  }
   return words;
 }
 
@@ -412,6 +455,7 @@ void Controller::deactivate() {
   commit();  // learns the text, so it is saved after
   recentText_.clear();
   SavePersonal(env_, /*force=*/true);
+  SaveUserChoices(env_);
 }
 
 void Controller::reset() {
@@ -750,7 +794,16 @@ std::optional<std::string> Controller::englishTyped() const {
     start = end + 1;
   }
   if (syllables) return std::nullopt;
-  if (!env_.isEnglish || !env_.isEnglish(keys)) return std::nullopt;
+  if (!env_.isEnglish || !env_.isEnglish(keys)) {
+    // Allow official brand/tech tokens (e.g. chatgpt -> ChatGPT, macos -> macOS) even if spellchecker misses them.
+    if (env_.mixedWords) {
+      if (auto cased = env_.mixedWords->officialCase(keys)) return cased;
+    }
+    return std::nullopt;
+  }
+  if (env_.mixedWords) {
+    if (auto cased = env_.mixedWords->officialCase(keys)) return cased;
+  }
   return keys;
 }
 
@@ -1060,6 +1113,10 @@ bool Controller::handleChoosing(const KeyEvent& event) {
       }
       break;
     case Key::kBackspace:
+      if (event.alt) {
+        forgetSelectedLearned();
+        return true;
+      }
       if (event.shift) {
         excludeSelected();
         return true;
@@ -1179,6 +1236,20 @@ bool Controller::choosesFromEnd() const {
 
 std::vector<std::string> Controller::choicesFor(const Segment& segment, int* readingIndex) const {
   std::vector<std::string> candidates = composer_->candidates(segment, choosesFromEnd());
+  if (env_.candidatesAlwaysOpen) {
+    // The first candidate is what Space takes, so it is the text as shown: the longest candidate
+    // the text ends with (你好, not 好; 現 of 要現, not the phrase 藥線).
+    std::string text;
+    for (const Segment& before : composer_->segments()) {
+      if (before.start + before.length <= segment.start) text += before.text;
+    }
+    std::vector<uint32_t> shown = CharModel::CodePoints(text + segment.text);
+    auto showing = std::find_if(candidates.begin(), candidates.end(), [&](const std::string& candidate) {
+      std::vector<uint32_t> word = CharModel::CodePoints(candidate);
+      return word.size() <= shown.size() && std::equal(word.begin(), word.end(), shown.end() - word.size());
+    });
+    if (showing != candidates.end()) std::rotate(candidates.begin(), showing, showing + 1);
+  }
   // The syllables' Zhuyin itself, as the system keyboards offer it: last in the first row when
   // every column holds one candidate each (iOS) and it fits that column, otherwise right after
   // the first row, which keeps the candidates' digits and leaves no column empty.
@@ -1246,7 +1317,7 @@ void Controller::startChoosingAt(size_t start) {
   candidates_ = std::move(candidates);
   pack(candidates_, &rowStarts_, &columns_);
   auto current = std::find(candidates_.begin(), candidates_.end(), segment->text);
-  // Always open, the candidates start at the likeliest, which the word as typed need not be.
+  // Always open, choosing starts at the first candidate, which is the text as shown (choicesFor).
   selection_ = current == candidates_.end() || env_.candidatesAlwaysOpen ? 0 : static_cast<int>(current - candidates_.begin());
   refresh();
 }
@@ -1275,6 +1346,27 @@ bool Controller::openSymbolList(const std::string& reading) {
   expanded_ = true;  // the whole list, not a row of it
   refresh();
   return true;
+}
+
+void Controller::forgetSelectedLearned() {
+  if (!symbolReading_.empty() || !personal_ || !env_.userChoices) {
+    client_.beep();
+    return;
+  }
+  std::optional<Segment> segment = activeSegment();
+  if (!segment || selection_ == readingIndex_) {
+    client_.beep();
+    return;
+  }
+  std::string word = candidates_[selection_];
+  if (!composer_->forgetLearnedWord(*segment, word, choosesFromEnd())) {
+    client_.beep();
+    return;
+  }
+  env_.userChoicesDirty = true;
+  SaveUserChoices(env_);
+  notice_ = "已忘記學習紀錄「" + word + "」";
+  refresh();
 }
 
 void Controller::excludeSelected() {
@@ -1472,7 +1564,14 @@ void Controller::pick(int index, bool moveOn) {
     hidePanel();
     return;
   }
-  if (segment) composer_->choose(*segment, candidates_[index], choosesFromEnd());
+  if (segment) {
+    uint64_t beforeVer = env_.userChoices ? env_.userChoices->version() : 0;
+    composer_->choose(*segment, candidates_[index], choosesFromEnd());
+    if (env_.userChoices && env_.userChoices->version() != beforeVer) {
+      env_.userChoicesDirty = true;
+      SaveUserChoices(env_);
+    }
+  }
   std::optional<size_t> next;
   if (moveOn && env_.settings->flag(Setting::kNextDoubtful)) next = doubtfulAfter(activeStart_, false);
   if (next) {
