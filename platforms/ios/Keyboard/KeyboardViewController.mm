@@ -7,15 +7,20 @@
 #import "GIFPanel.h"
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <optional>
+#include <string>
+#include <unordered_map>
 
 #include "Controller.h"
+#include "KeyOdds.h"
 
 using ProjectKey::Key;
 
 @interface PKKeyboardViewController : UIInputViewController <UIScrollViewDelegate, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout>
 - (void)reloadCandidates;
+- (void)updateKeyOdds;
 @end
 
 namespace {
@@ -109,6 +114,19 @@ ProjectKey::Environment &SharedEnvironment() {
         NSLog(@"Project Key: cannot load %@", path);
       }
     }
+    // Optional compact sentence model (PKSM0002 INT8 read-only mmap + Mach purgeable cache).
+    if (NSString *path = [bundle pathForResource:@"sentence" ofType:@"bin"]) {
+      auto sentences = std::make_shared<ProjectKey::SentenceModel>();
+      if (sentences->load(path.fileSystemRepresentation)) {
+        env->sentences = sentences;
+      } else {
+        NSLog(@"Project Key: cannot load %@", path);
+      }
+    }
+    env->mixedWords = std::make_shared<ProjectKey::MixedWords>();
+    if (NSString *mixed = [bundle pathForResource:@"mixed-words" ofType:@"txt"]) {
+      env->mixedWords->load(mixed.fileSystemRepresentation);
+    }
     env->userModel = ProjectKey::NewUserModel();
     // What the user typed, learned in the keyboard's own container on this device. The
     // system ends the extension at any time, so the model is saved after every commit.
@@ -117,12 +135,22 @@ ProjectKey::Environment &SharedEnvironment() {
                                                 appropriateForURL:nil
                                                            create:YES
                                                             error:nil];
-    if (support) env->personalPath = [support URLByAppendingPathComponent:@"personal.txt"].fileSystemRepresentation;
+    if (support) {
+      env->personalPath = [support URLByAppendingPathComponent:@"personal.txt"].fileSystemRepresentation;
+      env->userChoicesPath = [support URLByAppendingPathComponent:@"choices.txt"].fileSystemRepresentation;
+    }
     env->personal = std::make_shared<ProjectKey::PersonalModel>();
     if (!env->personalPath.empty()) env->personal->load(env->personalPath);
+    env->userChoices = std::make_shared<ProjectKey::UserChoices>();
+    if (!env->userChoicesPath.empty()) env->userChoices->load(env->userChoicesPath);
     static DefaultsSettings settings;
     env->settings = &settings;
     env->candidatesAlwaysOpen = true;  // the bar lists them as soon as a syllable is typed
+    // Read from storage a page at a time, the models would stall the first keys of each word.
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+      if (env->bigram) env->bigram->readAhead();
+      if (env->chars) env->chars->readAhead();
+    });
     return env;
   }();
   return *environment;
@@ -132,10 +160,28 @@ class ClientAdapter : public ProjectKey::Client {
  public:
   __weak PKKeyboardViewController *owner;
   std::string marked;  // the composition as last shown
+  // While a key is handled, the compositions it goes through are held back and only the last is shown.
+  bool deferring = false;
+  std::optional<ProjectKey::Composition> pending;
 
   id<UITextDocumentProxy> proxy() { return owner.textDocumentProxy; }
 
+  void flush() {
+    if (!pending) return;
+    ProjectKey::Composition composition = *pending;
+    pending.reset();
+    show(composition);
+  }
+
+  void show(const ProjectKey::Composition &composition) {
+    for (uint32_t i = 0; i < composition.replaceBefore; i++) [proxy() deleteBackward];
+    marked = composition.text;
+    [proxy() setMarkedText:String(composition.text) selectedRange:NSMakeRange(composition.caret, 0)];
+    if (composition.text.empty()) [proxy() unmarkText];
+  }
+
   void insertText(const std::string &text) override {
+    pending.reset();  // the commit replaces it
     // Committing through a mark leaves the text underlined in some apps, so drop the mark and insert plain text.
     if (!marked.empty()) {
       [proxy() setMarkedText:@"" selectedRange:NSMakeRange(0, 0)];
@@ -143,13 +189,17 @@ class ClientAdapter : public ProjectKey::Client {
       marked.clear();
     }
     if (!text.empty()) [proxy() insertText:String(text)];
+    [owner updateKeyOdds];
   }
 
   void setComposition(const ProjectKey::Composition &composition) override {
-    for (uint32_t i = 0; i < composition.replaceBefore; i++) [proxy() deleteBackward];
-    marked = composition.text;
-    [proxy() setMarkedText:String(composition.text) selectedRange:NSMakeRange(composition.caret, 0)];
-    if (composition.text.empty()) [proxy() unmarkText];
+    [owner updateKeyOdds];
+    if (deferring && composition.replaceBefore == 0) {
+      pending = composition;
+      return;  // the bar reloads when the key is done
+    }
+    pending.reset();
+    show(composition);
     [owner reloadCandidates];
   }
 
@@ -207,6 +257,8 @@ NSArray<NSArray<NSString *> *> *SymbolRows() {
 }
 
 constexpr CGFloat kKeyHeight = 46, kKeyGap = 6, kSideInset = 3, kTopInset = 2, kBottomInset = 2;
+// While the touch areas are being tuned: each Zhuyin key's, tinted over the keys.
+constexpr BOOL kShowsTouchAreas = YES;
 // A row gap is this share of a row's pitch, so the rows keep their shape at any height.
 constexpr CGFloat kRowGapShare = 0.12;
 // The candidate bar takes one row of keys: a key's height and the gap below it, with a candidate's box,
@@ -258,6 +310,9 @@ UIColor *PressedColor(BOOL function) {
 // down rather than on release, so two thumbs typing fast keep the order and show one preview.
 static __weak PKKeyButton *gHeld;
 static BOOL gShowsPreview = YES;  // kCharacterPreviewKey
+// The Zhuyin key a touch at this point of the keys' view goes to, weighing how likely each is
+// (KeyOdds); nil leaves it to the keys' frames.
+static PKKeyButton *(^gKeyAt)(CGPoint point);
 
 @implementation PKKeyButton
 
@@ -350,6 +405,15 @@ static BOOL gShowsPreview = YES;  // kCharacterPreviewKey
   if (!self.previews) return [super touchesMoved:touches withEvent:event];
   if (gHeld != self) return;
   CGPoint point = [touches.anyObject locationInView:self.superview];
+  PKKeyButton *weighed = gKeyAt ? gKeyAt(point) : nil;
+  if (weighed) {
+    if (weighed != self.tracked) {
+      [self.tracked pressUp];
+      self.tracked = weighed;
+      [weighed pressDown];
+    }
+    return;
+  }
   for (UIView *view in self.superview.subviews) {
     if (![view isKindOfClass:PKKeyButton.class] || view.hidden || view.alpha < 0.01) continue;
     PKKeyButton *key = (PKKeyButton *)view;
@@ -393,7 +457,86 @@ static BOOL gShowsPreview = YES;  // kCharacterPreviewKey
 @implementation PKKeysView
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
   UIView *hit = [super hitTest:point withEvent:event];
+  BOOL character = hit == self || ([hit isKindOfClass:PKKeyButton.class] && ((PKKeyButton *)hit).previews);
+  PKKeyButton *weighed = character && gKeyAt ? gKeyAt(point) : nil;
+  if (weighed) return weighed;
   return hit == self ? nil : hit;
+}
+@end
+
+// The Zhuyin key a touch goes to: the score weighs each key's odds against the touch's distance
+// from its center, so the likelier of two neighbors takes part of the other's edge, at most kReach of it.
+// Read off the keys once, so the touch areas can ask it of every point without asking the views.
+struct TouchMap {
+  static constexpr double kReach = 0.25, kOddsWeight = 0.25, kSpread = 0.5;
+  std::vector<CGRect> others;  // the other keys, which keep their own face
+  std::vector<PKKeyButton *> keys;
+  std::vector<CGRect> frames;    // keys'
+  std::vector<double> logOdds;   // keys', 0 for a key KeyOdds leaves out
+  CGFloat top = 0, pitchX = 0, pitchY = 0, reachX = 0, reachY = 0;
+
+  // -1 leaves the touch to the keys' frames.
+  int indexAt(CGPoint point) const {
+    if (keys.empty() || point.y < top) return -1;  // above: the candidate bar's
+    for (const CGRect &other : others) {
+      if (CGRectContainsPoint(other, point)) return -1;
+    }
+    int best = -1;
+    double bestScore = -INFINITY;
+    for (size_t i = 0; i < frames.size(); i++) {
+      if (!CGRectContainsPoint(CGRectInset(frames[i], -reachX, -reachY), point)) continue;
+      double dx = (point.x - CGRectGetMidX(frames[i])) / pitchX, dy = (point.y - CGRectGetMidY(frames[i])) / pitchY;
+      double score = kOddsWeight * logOdds[i] - (dx * dx + dy * dy) / (2 * kSpread * kSpread);
+      if (score > bestScore) {
+        bestScore = score;
+        best = static_cast<int>(i);
+      }
+    }
+    return best;
+  }
+};
+
+// Each Zhuyin key's touch area tinted over the keys, to tune KeyOdds by eye (kShowsTouchAreas).
+@interface PKTouchAreasView : UIView
+@property(nonatomic, copy) TouchMap (^touchMap)(void);
+@end
+
+@implementation PKTouchAreasView
+- (instancetype)initWithFrame:(CGRect)frame {
+  if ((self = [super initWithFrame:frame])) {
+    self.userInteractionEnabled = NO;
+    self.opaque = NO;
+    self.backgroundColor = UIColor.clearColor;
+  }
+  return self;
+}
+
+- (void)drawRect:(CGRect)rect {
+  if (!self.touchMap) return;
+  const TouchMap map = self.touchMap();
+  constexpr CGFloat kCell = 3;
+  CGContextRef context = UIGraphicsGetCurrentContext();
+  CGFloat width = CGRectGetWidth(self.bounds);
+  // A run of cells going to the same key is filled at once.
+  auto fill = [&](int index, CGFloat from, CGFloat to, CGFloat y) {
+    if (index < 0) return;
+    // Keys go row by row, so neighbors are the golden ratio apart and differ.
+    UIColor *color = [UIColor colorWithHue:fmod(index * 0.618034, 1) saturation:0.8 brightness:0.9 alpha:0.3];
+    CGContextSetFillColorWithColor(context, color.CGColor);
+    CGContextFillRect(context, CGRectMake(from, y, to - from, kCell));
+  };
+  for (CGFloat y = 0; y < CGRectGetHeight(self.bounds); y += kCell) {
+    int run = -1;
+    CGFloat start = 0;
+    for (CGFloat x = 0; x < width; x += kCell) {
+      int index = map.indexAt(CGPointMake(x + kCell / 2, y + kCell / 2));
+      if (index == run) continue;
+      fill(run, start, x, y);
+      run = index;
+      start = x;
+    }
+    fill(run, start, width, y);
+  }
 }
 @end
 
@@ -513,6 +656,7 @@ static UIFont *SymbolFont(NSString *symbol) {
   UIView *_keys;  // masked while the grid unfolds over it
   UIButton *_expandKey;
   BOOL _expanded;  // the candidates spread over the keys
+  BOOL _batching;  // a key is being handled: the bar reloads once it is done
   BOOL _gridShown;  // what the views last showed of _expanded
   BOOL _sliding;  // the grid opening or folding
   CGFloat _barHeight, _chipTop;  // by the style, kIOS18StyleKey
@@ -545,6 +689,11 @@ static UIFont *SymbolFont(NSString *symbol) {
   UISegmentedControl *_hapticsControl;
   NSArray<UISwitch *> *_settingSwitches;  // SettingSwitches()' order
   PKKeyButton *_panelBackKey, *_panelDeleteKey;
+  std::unordered_map<std::string, double> _keyOdds;  // KeyOdds::after(_oddsReading, _oddsContext); empty until read
+  std::string _oddsReading;
+  std::string _oddsContext;
+  PKTouchAreasView *_touchAreas;
+  NSSet<PKKeyButton *> *_weighedKeys;  // the Zhuyin keys, which weighedKeyAt: chooses among
 }
 
 - (void)loadView {
@@ -751,8 +900,27 @@ static UIFont *SymbolFont(NSString *symbol) {
     [strut.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor], [strut.widthAnchor constraintEqualToConstant:0]
   ]];
 
+  NSMutableSet *weighed = [NSMutableSet setWithObject:_erKey];
+  for (NSArray<PKKeyButton *> *row in _zhuyinRows) [weighed addObjectsFromArray:row];
+  _weighedKeys = weighed;
+  gKeyAt = ^PKKeyButton *(CGPoint point) {
+    return [weakSelf weighedKeyAt:point];
+  };
+  if (kShowsTouchAreas) {
+    _touchAreas = [[PKTouchAreasView alloc] init];
+    _touchAreas.touchMap = ^TouchMap {
+      return weakSelf ? [weakSelf touchMap] : TouchMap();
+    };
+    [_keys addSubview:_touchAreas];
+  }
+
   [self reloadCandidates];
   [self showGridAnimated:NO];  // folded
+}
+
+- (void)viewDidAppear:(BOOL)animated {
+  [super viewDidAppear:animated];
+  [self updateKeyOdds];  // after the keyboard shows: reading the syllables takes a moment the first time
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -769,6 +937,61 @@ static UIFont *SymbolFont(NSString *symbol) {
   [self applyStyle];
   [self.view setNeedsLayout];
   [self reloadCandidates];
+}
+
+// Shared by every keyboard the process shows, as the dictionary is.
+static KeyOdds &SharedKeyOdds() {
+  static KeyOdds odds(*SharedEnvironment().lm);
+  return odds;
+}
+
+- (void)updateKeyOdds {
+  if (!self.viewIfLoaded.window) return;  // viewDidAppear reads them
+  std::string reading = _controller->typingReading();
+  std::string context = _client ? _client->textBeforeCaret() : "";
+  if (_client && !_client->marked.empty()) context += _client->marked;
+  if (!_keyOdds.empty() && reading == _oddsReading && context == _oddsContext) return;
+  _oddsReading = reading;
+  _oddsContext = context;
+  ProjectKey::Environment &env = SharedEnvironment();
+  _keyOdds = SharedKeyOdds().after(reading, context, env.bigram.get(), env.chars.get());
+  [_touchAreas setNeedsDisplay];
+}
+
+- (TouchMap)touchMap {
+  TouchMap map;
+  if (_english || _symbols || _keys.hidden) return map;
+  CGRect first = _zhuyinRows[0][0].frame, below = _zhuyinRows[1][0].frame;
+  CGFloat width = CGRectGetWidth(first), height = CGRectGetHeight(first);
+  CGFloat pitchY = CGRectGetMinY(below) - CGRectGetMinY(first);
+  if (width <= 0 || pitchY <= height) return map;  // not laid out yet
+  map.top = CGRectGetMinY(first) - (pitchY - height) / 2;
+  map.pitchX = width + kKeyGap;
+  map.pitchY = pitchY;
+  map.reachX = kKeyGap / 2 + TouchMap::kReach * width;
+  map.reachY = (pitchY - height) / 2 + TouchMap::kReach * height;
+  for (UIView *view in _keys.subviews) {
+    if ([view isKindOfClass:PKKeyButton.class] && !view.hidden && ![_weighedKeys containsObject:(PKKeyButton *)view]) {
+      map.others.push_back(view.frame);
+    }
+  }
+  auto add = [&](PKKeyButton *key) {
+    auto odds = _keyOdds.find(Std([key titleForState:UIControlStateNormal]));
+    map.keys.push_back(key);
+    map.frames.push_back(key.frame);
+    map.logOdds.push_back(odds == _keyOdds.end() ? 0 : std::log(odds->second));
+  };
+  for (NSArray<PKKeyButton *> *row in _zhuyinRows) {
+    for (PKKeyButton *key in row) add(key);
+  }
+  add(_erKey);
+  return map;
+}
+
+- (PKKeyButton *)weighedKeyAt:(CGPoint)point {
+  TouchMap map = [self touchMap];
+  int index = map.indexAt(point);
+  return index < 0 ? nil : map.keys[index];
 }
 
 - (void)applyStyle {
@@ -832,6 +1055,8 @@ static UIFont *SymbolFont(NSString *symbol) {
     key.frame = CGRectMake(x, y, w, keyHeight);
     x += w + kKeyGap;
   }
+  _touchAreas.frame = _keys.bounds;
+  [_touchAreas setNeedsDisplay];
   // The panel's bottom row stands where the keys' does: ㄅㄆㄇ, the tabs, delete.
   _panel.frame = self.view.bounds;
   CGFloat side = unit * 1.4, pageTop = y - rowGap;  // the pages end above the bottom row
@@ -867,22 +1092,35 @@ static UIFont *SymbolFont(NSString *symbol) {
   if (_controller->isComposing() && ![self choosing]) _controller->handleKey(Press("", Key::kDown));
 }
 
-- (void)send:(const ProjectKey::KeyEvent &)event {
-  // The candidates are always open, so the keys act as when composing; Space alone pages them,
-  // unless a syllable is still being typed, which Space gives tone 1.
-  if (event.key != Key::kSpace || _controller->isTypingSyllable()) {
-    for (int i = 0; i < 2 && [self choosing]; i++) _controller->handleKey(Press("", Key::kEscape));
-  }
-  if (!_controller->handleKey(event)) {
-    switch (event.key) {
-      case Key::kSpace: [self.textDocumentProxy insertText:@" "]; break;
-      case Key::kReturn: [self.textDocumentProxy insertText:@"\n"]; break;
-      case Key::kBackspace: [self.textDocumentProxy deleteBackward]; break;
-      default: [self.textDocumentProxy insertText:String(event.characters)]; break;
-    }
-  }
-  [self showCandidates];
+// A key takes the engine through several compositions; the app and the bar get only the last.
+- (void)batch:(void (^)(void))work {
+  _batching = YES;
+  _client->deferring = true;
+  work();
+  _client->deferring = false;
+  _batching = NO;
+  _client->flush();
   [self reloadCandidates];
+}
+
+- (void)send:(const ProjectKey::KeyEvent &)event {
+  [self batch:^{
+    // The candidates are always open, so the keys act as when composing; Space alone pages them,
+    // unless a syllable is still being typed, which Space gives tone 1.
+    if (event.key != Key::kSpace || self->_controller->isTypingSyllable()) {
+      for (int i = 0; i < 2 && [self choosing]; i++) self->_controller->handleKey(Press("", Key::kEscape));
+    }
+    if (!self->_controller->handleKey(event)) {
+      self->_client->flush();
+      switch (event.key) {
+        case Key::kSpace: [self.textDocumentProxy insertText:@" "]; break;
+        case Key::kReturn: [self.textDocumentProxy insertText:@"\n"]; break;
+        case Key::kBackspace: [self.textDocumentProxy deleteBackward]; break;
+        default: [self.textDocumentProxy insertText:String(event.characters)]; break;
+      }
+    }
+    [self showCandidates];
+  }];
 }
 
 - (void)typeZhuyin:(PKKeyButton *)key {
@@ -919,8 +1157,8 @@ static UIFont *SymbolFont(NSString *symbol) {
 - (void)typeSpace {
   if ([self choosing] && !_controller->isTypingSyllable()) {
     _expanded = NO;
-    _controller->chooseAndCommit(static_cast<int>([self selectedCandidate]));
-    [self reloadCandidates];
+    int index = static_cast<int>([self selectedCandidate]);
+    [self batch:^{ self->_controller->chooseAndCommit(index); }];
     return;
   }
   [self send:Press(" ", Key::kSpace)];
@@ -1001,6 +1239,7 @@ static UIFont *SymbolFont(NSString *symbol) {
     }
   }
   for (NSArray<PKKeyButton *> *row in _symbolRows) for (PKKeyButton *key in row) key.hidden = !_symbols;
+  _touchAreas.hidden = _symbols || _english;
   UIImageSymbolConfiguration *style = [_shiftKey imageForState:UIControlStateNormal].symbolConfiguration;
   [_shiftKey setImage:[UIImage systemImageNamed:_shift ? @"shift.fill" : @"shift" withConfiguration:style] forState:UIControlStateNormal];
   NSString *letters = _english ? @"ABC" : @"ㄅㄆㄇ";
@@ -1033,7 +1272,7 @@ static UIFont *SymbolFont(NSString *symbol) {
 // to pick, and ⌄ to spread them over the keys. While composing: the
 // sentence, tapped to commit.
 - (void)reloadCandidates {
-  if (!_bar) return;
+  if (!_bar || _batching) return;
   for (UIView *view in _bar.subviews) [view removeFromSuperview];
   _barCount = 0;
   _barX = 10;  // inset so the gray box stays inside the keyboard's rounded corner
@@ -1492,14 +1731,14 @@ static CGFloat ChipWidth(UIButton *button) {
 - (void)pickCandidate:(UIButton *)button {
   [self click];
   _expanded = NO;
-  _controller->chooseAndCommit(static_cast<int>(button.tag - kCandidateTag));
-  [self reloadCandidates];
+  int index = static_cast<int>(button.tag - kCandidateTag);
+  [self batch:^{ self->_controller->chooseAndCommit(index); }];
 }
 
 - (void)pickAssociated:(UIButton *)button {
   [self click];
-  _controller->clickCandidate(0, static_cast<int>(button.tag - kCandidateTag));
-  [self reloadCandidates];
+  int index = static_cast<int>(button.tag - kCandidateTag);
+  [self batch:^{ self->_controller->clickCandidate(0, index); }];
 }
 
 - (void)toggleGrid {
