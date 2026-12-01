@@ -1,42 +1,171 @@
+#!/usr/bin/env python3
 """Writes a train.py model as sentence.bin for core/engine/SentenceModel.
 
-Usage: export.py <model dir> <sentence.bin>
+Usage:
+  export.py <model dir> <sentence.bin> [--quant fp16|int8] [--flags N]
+  export.py --convert-v1-to-v2 <in_v1.bin> <out_v2.bin> [--flags N]
 
-Layout, little endian: magic "PKSM0001", uint32 vocabulary size, layers, heads,
-embedding size, context; the vocabulary as one uint32 code point per id (0 for
-the special tokens); then float16 weights in the order SentenceModel reads them:
-token and position embeddings, per layer ln_1 (weight, bias), attention
-(c_attn weight [embd][3 embd], bias, c_proj weight [embd][embd], bias), ln_2,
-MLP (c_fc weight [embd][4 embd], bias, c_proj weight [4 embd][embd], bias), and
-ln_f. The output layer is the token embedding (tied), as in GPT-2.
+Formats (little endian):
+  PKSM0001 (FP16):
+    magic "PKSM0001", uint32[5] (vocab, layers, heads, embd, context),
+    uint32[vocab] code points, then float16 tensors in SentenceModel order.
+
+  PKSM0002 (per-row symmetric INT8):
+    magic "PKSM0002", uint32[6] (vocab, layers, heads, embd, context, flags),
+    uint32[vocab] code points, then tensors in the same order:
+      - 1D vectors (positionEmbedding, ln*, biases): raw float32
+      - 2D matrices (tokenEmbedding, attnW, projW, fcW, fcProjW):
+          float32 scales[rows] followed by int8 data[rows * cols],
+          where original ~= int8 * scale and scale = max(|row|) / 127.0.
 """
+import argparse
 import struct
-import sys
+from pathlib import Path
 
 import numpy as np
-from transformers import BertTokenizerFast, GPT2LMHeadModel
 
-model_dir, out = sys.argv[1:]
-model = GPT2LMHeadModel.from_pretrained(model_dir)
-tokenizer = BertTokenizerFast.from_pretrained(model_dir)
-config = model.config
-assert config.activation_function == "gelu_new" and config.tie_word_embeddings
-vocab = [0] * config.vocab_size
-for token, i in tokenizer.get_vocab().items():
-    if len(token) == 1:
-        vocab[i] = ord(token)
-state = model.state_dict()
-names = ["transformer.wte.weight", "transformer.wpe.weight"]
-for layer in range(config.n_layer):
-    p = f"transformer.h.{layer}."
-    names += [p + n for n in ("ln_1.weight", "ln_1.bias", "attn.c_attn.weight", "attn.c_attn.bias", "attn.c_proj.weight",
-                              "attn.c_proj.bias", "ln_2.weight", "ln_2.bias", "mlp.c_fc.weight", "mlp.c_fc.bias",
-                              "mlp.c_proj.weight", "mlp.c_proj.bias")]
-names += ["transformer.ln_f.weight", "transformer.ln_f.bias"]
-with open(out, "wb") as f:
-    f.write(b"PKSM0001")
-    f.write(struct.pack("<5I", config.vocab_size, config.n_layer, config.n_head, config.n_embd, config.n_positions))
-    f.write(np.asarray(vocab, dtype="<u4").tobytes())
-    for name in names:
-        f.write(state[name].detach().float().numpy().astype("<f2").tobytes())
-print(f"{out}: {sum(state[n].numel() for n in names) / 1e6:.1f}M weights")
+MAGIC_V1 = b"PKSM0001"
+MAGIC_V2 = b"PKSM0002"
+INT8_MAX = 127.0
+
+
+def quantize_per_row_int8(matrix_f32):
+    """Quantize a 2D float32 array [rows, cols] into (scales[rows], int8[rows, cols])."""
+    arr = np.asarray(matrix_f32, dtype=np.float32)
+    assert arr.ndim == 2, f"expected 2D matrix, got shape {arr.shape}"
+    row_max = np.max(np.abs(arr), axis=1)
+    scales = np.where(row_max > 0.0, row_max / INT8_MAX, 1.0).astype("<f4")
+    quantized = np.clip(np.rint(arr / scales[:, None]), -INT8_MAX, INT8_MAX).astype(np.int8)
+    return scales, quantized
+
+
+def write_v2_from_tensors(out_path, vocab, layers, heads, embd, context, codepoints, tensors, flags=0):
+    """Write PKSM0002 given ordered tensors (2D matrices quantized per-row INT8, 1D kept FP32)."""
+    with Path(out_path).open("wb") as out:
+        out.write(MAGIC_V2)
+        out.write(struct.pack("<6I", vocab, layers, heads, embd, context, flags))
+        out.write(np.asarray(codepoints, dtype="<u4").tobytes())
+        for is_matrix, arr in tensors:
+            if is_matrix:
+                scales, q = quantize_per_row_int8(arr)
+                out.write(scales.tobytes())
+                out.write(q.tobytes())
+            else:
+                out.write(np.asarray(arr, dtype="<f4").tobytes())
+
+
+def convert_v1_to_v2(in_path, out_path, flags=0):
+    """Convert an existing PKSM0001 FP16 sentence.bin into PKSM0002 per-row INT8."""
+    blob = Path(in_path).read_bytes()
+    if blob[:8] != MAGIC_V1:
+        raise ValueError(f"{in_path}: expected PKSM0001 magic, got {blob[:8]!r}")
+    vocab, layers, heads, embd, context = struct.unpack_from("<5I", blob, 8)
+    offset = 28
+    codepoints = np.frombuffer(blob, dtype="<u4", count=vocab, offset=offset)
+    offset += vocab * 4
+
+    def take_f16(count):
+        nonlocal offset
+        arr = np.frombuffer(blob, dtype="<f2", count=count, offset=offset).astype(np.float32)
+        offset += count * 2
+        return arr
+
+    tensors = []
+    tensors.append((True, take_f16(vocab * embd).reshape(vocab, embd)))
+    tensors.append((False, take_f16(context * embd)))
+    for _ in range(layers):
+        tensors.append((False, take_f16(embd)))
+        tensors.append((False, take_f16(embd)))
+        tensors.append((True, take_f16(embd * 3 * embd).reshape(embd, 3 * embd)))
+        tensors.append((False, take_f16(3 * embd)))
+        tensors.append((True, take_f16(embd * embd).reshape(embd, embd)))
+        tensors.append((False, take_f16(embd)))
+        tensors.append((False, take_f16(embd)))
+        tensors.append((False, take_f16(embd)))
+        tensors.append((True, take_f16(embd * 4 * embd).reshape(embd, 4 * embd)))
+        tensors.append((False, take_f16(4 * embd)))
+        tensors.append((True, take_f16(4 * embd * embd).reshape(4 * embd, embd)))
+        tensors.append((False, take_f16(embd)))
+    tensors.append((False, take_f16(embd)))
+    tensors.append((False, take_f16(embd)))
+    assert offset == len(blob), f"unexpected trailing bytes: {len(blob) - offset}"
+
+    write_v2_from_tensors(out_path, vocab, layers, heads, embd, context, codepoints, tensors, flags=flags)
+    in_mb = len(blob) / (1024 * 1024)
+    out_mb = Path(out_path).stat().st_size / (1024 * 1024)
+    print(f"converted {in_path} ({in_mb:.2f} MB) -> {out_path} ({out_mb:.2f} MB, PKSM0002 INT8)")
+
+
+def export_huggingface(model_dir, out_path, quant="fp16", flags=0):
+    from transformers import BertTokenizerFast, GPT2LMHeadModel
+
+    model = GPT2LMHeadModel.from_pretrained(model_dir)
+    tokenizer = BertTokenizerFast.from_pretrained(model_dir)
+    config = model.config
+    assert config.activation_function == "gelu_new" and config.tie_word_embeddings
+    vocab = [0] * config.vocab_size
+    for token, idx in tokenizer.get_vocab().items():
+        if len(token) == 1:
+            vocab[idx] = ord(token)
+    state = model.state_dict()
+    specs = [("transformer.wte.weight", True), ("transformer.wpe.weight", False)]
+    for layer in range(config.n_layer):
+        prefix = f"transformer.h.{layer}."
+        specs += [
+            (prefix + "ln_1.weight", False),
+            (prefix + "ln_1.bias", False),
+            (prefix + "attn.c_attn.weight", True),
+            (prefix + "attn.c_attn.bias", False),
+            (prefix + "attn.c_proj.weight", True),
+            (prefix + "attn.c_proj.bias", False),
+            (prefix + "ln_2.weight", False),
+            (prefix + "ln_2.bias", False),
+            (prefix + "mlp.c_fc.weight", True),
+            (prefix + "mlp.c_fc.bias", False),
+            (prefix + "mlp.c_proj.weight", True),
+            (prefix + "mlp.c_proj.bias", False),
+        ]
+    specs += [("transformer.ln_f.weight", False), ("transformer.ln_f.bias", False)]
+
+    total_weights = sum(state[name].numel() for name, _ in specs)
+    if quant == "fp16":
+        with Path(out_path).open("wb") as out:
+            out.write(MAGIC_V1)
+            out.write(struct.pack("<5I", config.vocab_size, config.n_layer, config.n_head, config.n_embd, config.n_positions))
+            out.write(np.asarray(vocab, dtype="<u4").tobytes())
+            for name, _ in specs:
+                out.write(state[name].detach().float().numpy().astype("<f2").tobytes())
+    elif quant == "int8":
+        tensors = [(is_mat, state[name].detach().float().numpy()) for name, is_mat in specs]
+        write_v2_from_tensors(
+            out_path,
+            config.vocab_size,
+            config.n_layer,
+            config.n_head,
+            config.n_embd,
+            config.n_positions,
+            vocab,
+            tensors,
+            flags=flags,
+        )
+    else:
+        raise ValueError(f"unsupported quant: {quant}")
+    print(f"{out_path}: {total_weights / 1e6:.1f}M weights ({quant})")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Export GPT-2 sentence model to PKSM0001 (FP16) or PKSM0002 (INT8)")
+    parser.add_argument("src", help="HuggingFace model dir, or PKSM0001 .bin when --convert-v1-to-v2 is set")
+    parser.add_argument("out", help="destination sentence.bin path")
+    parser.add_argument("--quant", choices=("fp16", "int8"), default="fp16")
+    parser.add_argument("--flags", type=int, default=0)
+    parser.add_argument("--convert-v1-to-v2", action="store_true")
+    args = parser.parse_args()
+    if args.convert_v1_to_v2:
+        convert_v1_to_v2(args.src, args.out, flags=args.flags)
+    else:
+        export_huggingface(args.src, args.out, quant=args.quant, flags=args.flags)
+
+
+if __name__ == "__main__":
+    main()

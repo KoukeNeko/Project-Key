@@ -99,6 +99,12 @@ bool Bigram::save(const std::string& path, const std::vector<std::string>& words
   return static_cast<bool>(out);
 }
 
+void Bigram::readAhead() const {
+#ifndef _WIN32
+  if (file_.data()) madvise(const_cast<char*>(file_.data()), file_.length(), MADV_WILLNEED);  // advice: failing it changes nothing
+#endif
+}
+
 std::optional<uint32_t> Bigram::id(const std::string& word) const {
   auto it = ids_.find(word);
   if (it == ids_.end()) return std::nullopt;

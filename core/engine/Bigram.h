@@ -52,6 +52,9 @@ class Bigram {
   // Unmaps the pages lookups have read, so this process holds only the pages the lookups after
   // it read (mapping a page also maps its neighbours in the file cache).
   void releasePages() const;
+  // Asks the system to read the whole file in, so lookups do not each wait on storage the first
+  // time. Takes a moment; call it off the main thread.
+  void readAhead() const;
   std::optional<uint32_t> id(const std::string& word) const;
   std::optional<double> log10Probability(uint32_t previous, uint32_t next) const;
   std::optional<double> log10Probability(uint32_t first, uint32_t second, uint32_t next) const;

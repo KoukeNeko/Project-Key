@@ -52,6 +52,9 @@ class CharModel {
   // Unmaps the pages lookups have read, so this process holds only the pages the lookups after
   // it read (mapping a page also maps its neighbours in the file cache).
   void releasePages() const;
+  // Asks the system to read the whole file in, so lookups do not each wait on storage the first
+  // time. Takes a moment; call it off the main thread.
+  void readAhead() const;
   // P(next | first, second).
   double probability(uint32_t first, uint32_t second, uint32_t next) const;
   static std::vector<uint32_t> CodePoints(const std::string& utf8);

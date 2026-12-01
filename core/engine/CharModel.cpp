@@ -133,6 +133,12 @@ bool CharModel::save(const std::string& path, const Tables& tables) {
   return static_cast<bool>(out);
 }
 
+void CharModel::readAhead() const {
+#ifndef _WIN32
+  if (file_.data()) madvise(const_cast<char*>(file_.data()), file_.length(), MADV_WILLNEED);  // advice: failing it changes nothing
+#endif
+}
+
 double CharModel::probability(uint32_t next) const {
   auto it = entries_.find(next);
   return it != entries_.end() && it->second.probability > 0 ? it->second.probability : kUnseen;
