@@ -30,19 +30,34 @@ int main(int argc, char** argv) {
   }
   std::shared_ptr<ProjectKey::Bigram> bigram;
   auto chars = std::make_shared<ProjectKey::CharModel>();
+  std::shared_ptr<ProjectKey::SentenceModel> sentences;
   if (argc >= 3) {
     bigram = std::make_shared<ProjectKey::Bigram>();
     if (!bigram->load(argv[2])) {
       std::cerr << "cannot load " << argv[2] << "\n";
       return 1;
     }
-    std::string path = argv[2];
-    path = path.substr(0, path.find_last_of('/') + 1) + "chars.bin";
-    if (std::FILE* file = std::fopen(path.c_str(), "rb")) {
+    std::string dir = argv[2];
+    dir = dir.substr(0, dir.find_last_of('/') + 1);
+    std::string charsPath = dir + "chars.bin";
+    if (std::FILE* file = std::fopen(charsPath.c_str(), "rb")) {
       std::fclose(file);
-      if (!chars->load(path)) {
-        std::cerr << "cannot load " << path << "\n";
+      if (!chars->load(charsPath)) {
+        std::cerr << "cannot load " << charsPath << "\n";
         return 1;
+      }
+    }
+    if (!std::getenv("PK_NO_SENTENCE")) {
+      const char* overridePath = std::getenv("PK_SENTENCE_PATH");
+      std::string sentPath = overridePath ? std::string(overridePath) : (dir + "sentence.bin");
+      if (std::FILE* file = std::fopen(sentPath.c_str(), "rb")) {
+        std::fclose(file);
+        auto modelPtr = std::make_shared<ProjectKey::SentenceModel>();
+        if (!modelPtr->load(sentPath)) {
+          std::cerr << "cannot load " << sentPath << "\n";
+          return 1;
+        }
+        sentences = std::move(modelPtr);
       }
     }
   }
@@ -54,6 +69,7 @@ int main(int argc, char** argv) {
   }
   ProjectKey::Composer composer(model, bigram, nullptr, argc >= 4 ? std::stod(argv[3]) : ProjectKey::Composer::kContextWeight, argc >= 5 ? std::stod(argv[4]) : ProjectKey::Composer::kTrigramWeight,
                                 chars, argc >= 6 ? std::stod(argv[5]) : ProjectKey::Composer::kCharWeight, personal);
+  if (sentences) composer.setSentenceModel(sentences);
 
   std::string line;
   while (std::getline(std::cin, line)) {
@@ -75,6 +91,14 @@ int main(int argc, char** argv) {
       std::printf("%s%.3f", i == 0 ? "" : ",", elapsed.count());
     }
     std::printf("\t%s", composer.text().c_str());
+    if (std::getenv("PK_DOUBTFUL")) {
+      std::string mask;
+      for (const ProjectKey::Segment& segment : composer.segments()) {
+        size_t charsCount = ProjectKey::CharModel::CodePoints(segment.text).size();
+        mask.append(charsCount, segment.doubtful ? '1' : '0');
+      }
+      std::printf("\t%s", mask.c_str());
+    }
     if (std::getenv("PK_CANDIDATES")) {
       std::string column;
       for (const ProjectKey::Segment& segment : composer.segments()) {

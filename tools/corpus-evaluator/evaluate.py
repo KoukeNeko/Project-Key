@@ -9,6 +9,9 @@ selection, so the score is what the user gets without correcting anything.
 import argparse
 import csv
 import difflib
+import json
+import math
+import os
 import random
 import statistics
 import subprocess
@@ -71,15 +74,21 @@ def slip(keys, direction, rng):
     return keys[:i] + n + keys[i + 1:]
 
 
-def run_engine(command, rows):
+def run_engine(command, rows, extra_env=None):
     if command[0].name == "chewing":
         command[2].unlink(missing_ok=True)  # start every run from an empty user dictionary
     keys = "".join(row.get("keys", to_keys(row["zhuyin"])) + "\n" for row in rows)
-    result = subprocess.run([str(part) for part in command], input=keys, capture_output=True, text=True, check=True)
+    env = os.environ.copy()
+    if extra_env:
+        env.update(extra_env)
+    result = subprocess.run([str(part) for part in command], input=keys, capture_output=True, text=True, check=True, env=env)
     outputs = []
     for line in result.stdout.splitlines():
-        latencies, _, text = line.partition("\t")
-        outputs.append((text, [float(ms) for ms in latencies.split(",")]))
+        parts = line.split("\t")
+        latencies = parts[0]
+        text = parts[1] if len(parts) > 1 else ""
+        doubtful = parts[2] if len(parts) > 2 else ""
+        outputs.append((text, [float(ms) for ms in latencies.split(",")], doubtful))
     if len(outputs) != len(rows):
         raise RuntimeError(f"{command[0].name}: {len(outputs)} outputs for {len(rows)} sentences\n{result.stderr}")
     return outputs
@@ -134,28 +143,177 @@ def percentile(values, p):
     return ordered[min(len(ordered) - 1, int(len(ordered) * p))]
 
 
+BOOTSTRAP_RESAMPLES = 2000
+BOOTSTRAP_SEED = 20261201
+
+
+def doubtful_stats(expected, actual, mask):
+    """Return (wrong_chars, recalled_wrong_chars, doubtful_chars, total_chars) for equal-length strings."""
+    if not mask or len(expected) != len(actual) or len(mask) != len(actual):
+        return 0, 0, 0, 0
+    wrong = 0
+    recalled = 0
+    flagged = 0
+    for exp_ch, act_ch, flag in zip(expected, actual, mask):
+        is_flagged = flag == "1"
+        if is_flagged:
+            flagged += 1
+        if exp_ch != act_ch:
+            wrong += 1
+            if is_flagged:
+                recalled += 1
+    return wrong, recalled, flagged, len(actual)
+
+
+def mcnemar_exact_p(wins, losses):
+    """Exact two-sided McNemar binomial p-value for paired binary outcomes."""
+    discordant = wins + losses
+    if discordant == 0:
+        return 1.0
+    smaller = min(wins, losses)
+    tail = sum(math.comb(discordant, idx) for idx in range(smaller + 1)) / (2 ** discordant)
+    return min(1.0, 2.0 * tail)
+
+
+def paired_bootstrap_ci(deltas, resamples=BOOTSTRAP_RESAMPLES, seed=BOOTSTRAP_SEED):
+    """Return (mean, low_95, high_95) paired bootstrap confidence interval."""
+    count = len(deltas)
+    if count == 0:
+        return 0.0, 0.0, 0.0
+    rng = random.Random(seed)
+    means = []
+    for _ in range(resamples):
+        sample_sum = sum(deltas[rng.randrange(count)] for _ in range(count))
+        means.append(sample_sum / count)
+    means.sort()
+    low = means[int(0.025 * resamples)]
+    high = means[min(resamples - 1, int(0.975 * resamples))]
+    return sum(deltas) / count, low, high
+
+
 def summarize(rows, outputs):
     chars = sum(len(row["sentence"]) for row in rows)
-    pairs = [(row["sentence"], accept_variants(row["sentence"], text)) for row, (text, _) in zip(rows, outputs)]
-    return {
+    pairs = [
+        (row["sentence"], accept_variants(row["sentence"], text), doubtful)
+        for row, (text, _, doubtful) in zip(rows, outputs)
+    ]
+    total_char_errors = sum(char_errors(expected, text) for expected, text, _ in pairs)
+    wrong_total = recalled_total = flagged_total = mask_chars = 0
+    for expected, text, mask in pairs:
+        wrong, recalled, flagged, total = doubtful_stats(expected, text, mask)
+        wrong_total += wrong
+        recalled_total += recalled
+        flagged_total += flagged
+        mask_chars += total
+    latencies = [ms for _, keys, _ in outputs for ms in keys[1:]]
+    summary = {
         "sentences": len(rows),
-        "exact": sum(expected == text for expected, text in pairs),
-        "char_acc": 1 - sum(char_errors(expected, text) for expected, text in pairs) / chars,
-        "corrections": sum(error_spans(expected, text) for expected, text in pairs),
+        "chars": chars,
+        "exact": sum(expected == text for expected, text, _ in pairs),
+        "char_errors": total_char_errors,
+        "char_acc": 1 - total_char_errors / chars if chars else 1.0,
+        "cer": total_char_errors / chars if chars else 0.0,
+        "corrections": sum(error_spans(expected, text) for expected, text, _ in pairs),
+        "p50_ms": statistics.median(latencies) if latencies else 0.0,
+        "p95_ms": percentile(latencies, 0.95) if latencies else 0.0,
+        "max_ms": max(latencies) if latencies else 0.0,
     }
+    if mask_chars > 0:
+        summary["doubtful_wrong"] = wrong_total
+        summary["doubtful_recalled"] = recalled_total
+        summary["doubtful_recall"] = recalled_total / wrong_total if wrong_total else 1.0
+        summary["doubtful_rate"] = flagged_total / mask_chars
+    return summary
 
 
-def report(rows, results, slip=None):
+def build_json_payload(corpus_path, rows, results):
+    payload = {"corpus": str(corpus_path), "engines": {}}
+    for name, outputs in results.items():
+        records = []
+        for row, (text, latencies, doubtful) in zip(rows, outputs):
+            norm = accept_variants(row["sentence"], text)
+            records.append({
+                "domain": row.get("domain", ""),
+                "sentence": row["sentence"],
+                "actual": text,
+                "exact": norm == row["sentence"],
+                "chars": len(row["sentence"]),
+                "char_errors": char_errors(row["sentence"], norm),
+                "error_spans": error_spans(row["sentence"], norm),
+                "doubtful": doubtful,
+                "p50_ms": statistics.median(latencies[1:]) if len(latencies) > 1 else (latencies[0] if latencies else 0.0),
+            })
+        payload["engines"][name] = {
+            "summary": summarize(rows, outputs),
+            "records": records,
+        }
+    return payload
+
+
+def compare_against_baseline(baseline_payload, current_payload):
+    lines = ["", "## 統計比較（vs Baseline）", ""]
+    for name, cur_data in current_payload["engines"].items():
+        base_data = baseline_payload["engines"].get(name)
+        if not base_data:
+            continue
+        base_recs = base_data["records"]
+        cur_recs = cur_data["records"]
+        if len(base_recs) != len(cur_recs):
+            lines.append(f"- {name}：句數不同（baseline={len(base_recs)}, current={len(cur_recs)}），略過配對檢定。")
+            continue
+        wins = sum(not b["exact"] and c["exact"] for b, c in zip(base_recs, cur_recs))
+        losses = sum(b["exact"] and not c["exact"] for b, c in zip(base_recs, cur_recs))
+        p_val = mcnemar_exact_p(wins, losses)
+        exact_deltas = [(1.0 if c["exact"] else 0.0) - (1.0 if b["exact"] else 0.0) for b, c in zip(base_recs, cur_recs)]
+        cer_deltas = [
+            (c["char_errors"] / c["chars"] if c["chars"] else 0.0)
+            - (b["char_errors"] / b["chars"] if b["chars"] else 0.0)
+            for b, c in zip(base_recs, cur_recs)
+        ]
+        ex_mean, ex_lo, ex_hi = paired_bootstrap_ci(exact_deltas)
+        cer_mean, cer_lo, cer_hi = paired_bootstrap_ci(cer_deltas)
+        bs = base_data["summary"]
+        cs = cur_data["summary"]
+        lines.append(f"### {name}")
+        lines.append(
+            f"- 整句正確：{bs['exact']}/{bs['sentences']} ({bs['exact']/bs['sentences']:.2%}) -> "
+            f"{cs['exact']}/{cs['sentences']} ({cs['exact']/cs['sentences']:.2%}) | "
+            f"淨改善 {wins - losses:+d} 句（+{wins} / -{losses}，McNemar p={p_val:.4g}，95% CI [{ex_lo:+.2%}, {ex_hi:+.2%}]）"
+        )
+        lines.append(
+            f"- 字錯誤率 (CER)：{bs['cer']:.3%} -> {cs['cer']:.3%} "
+            f"（{cs['cer'] - bs['cer']:+.3%}，句均 95% CI [{cer_lo:+.3%}, {cer_hi:+.3%}]）"
+        )
+        lines.append(
+            f"- 需修正處：{bs['corrections']} -> {cs['corrections']}（{cs['corrections'] - bs['corrections']:+d}）"
+        )
+        lines.append(
+            f"- 每鍵延遲：P50 {bs['p50_ms']:.2f}ms -> {cs['p50_ms']:.2f}ms | "
+            f"P95 {bs['p95_ms']:.2f}ms -> {cs['p95_ms']:.2f}ms | Max {bs['max_ms']:.2f}ms -> {cs['max_ms']:.2f}ms"
+        )
+        if "doubtful_recall" in cs:
+            base_rec = f"{bs['doubtful_recall']:.1%} (rate {bs['doubtful_rate']:.1%})" if "doubtful_recall" in bs else "N/A"
+            lines.append(
+                f"- 疑似錯字覆蓋率：{base_rec} -> {cs['doubtful_recall']:.1%} (rate {cs['doubtful_rate']:.1%})"
+            )
+    return "\n".join(lines) + "\n"
+
+
+def report(rows, results, slip=None, max_errors=80):
     typed = {"row": "每句有一個注音鍵打成同一列的相鄰鍵", "column": "每句有一個注音鍵打成上一列或下一列的相鄰鍵"}.get(slip, "連續輸入整句注音")
     lines = ["# 選字評測結果", "", f"語料：{len(rows)} 句，{sum(len(r['sentence']) for r in rows)} 字。{typed}、不手動選字。", ""]
     lines += ["| 引擎 | 整句正確 | 字正確率 | 需修正處 | 每鍵 P50 | 每鍵 P95 | 每鍵最大 |", "|---|---|---|---|---|---|---|"]
     for name, outputs in results.items():
         s = summarize(rows, outputs)
-        latencies = [ms for _, keys in outputs for ms in keys[1:]]  # first key includes lazy loading
         lines.append(
             f"| {name} | {s['exact']}/{s['sentences']} ({s['exact'] / s['sentences']:.1%}) | {s['char_acc']:.2%} | {s['corrections']} "
-            f"| {statistics.median(latencies):.2f}ms | {percentile(latencies, 0.95):.2f}ms | {max(latencies):.2f}ms |"
+            f"| {s['p50_ms']:.2f}ms | {s['p95_ms']:.2f}ms | {s['max_ms']:.2f}ms |"
         )
+        if "doubtful_recall" in s:
+            lines.append(
+                f"\n> `{name}` 疑似錯字召回率：{s['doubtful_recalled']}/{s['doubtful_wrong']} "
+                f"({s['doubtful_recall']:.1%})，標記比例 {s['doubtful_rate']:.1%}"
+            )
     domains = sorted({row["domain"] for row in rows}, key=[row["domain"] for row in rows].index)
     lines += ["", "## 各領域整句正確率", "", "| 領域 | " + " | ".join(results) + " |", "|---|" + "---|" * len(results)]
     for domain in domains:
@@ -166,11 +324,16 @@ def report(rows, results, slip=None):
             cells.append(f"{s['exact']}/{s['sentences']}")
         lines.append(f"| {domain} | " + " | ".join(cells) + " |")
     lines += ["", "## 錯誤句", ""]
+    shown = 0
     for i, row in enumerate(rows):
         wrong = {name: outputs[i][0] for name, outputs in results.items() if accept_variants(row["sentence"], outputs[i][0]) != row["sentence"]}
         if wrong:
-            lines.append(f"- {row['sentence']}（{row['domain']}）")
-            lines += [f"  - {name}：{text}" for name, text in wrong.items()]
+            if shown < max_errors:
+                lines.append(f"- {row['sentence']}（{row['domain']}）")
+                lines += [f"  - {name}：{text}" for name, text in wrong.items()]
+            shown += 1
+    if shown > max_errors:
+        lines.append(f"- …其餘 {shown - max_errors} 句省略")
     return "\n".join(lines) + "\n"
 
 
@@ -180,18 +343,37 @@ def main():
     parser.add_argument("--out", type=Path)
     parser.add_argument("--slip", choices=["row", "column"], help="mistype one key per sentence as a neighbor in the same row, or the row above or below")
     parser.add_argument("--corpus", type=Path, default=CORPUS)
+    parser.add_argument("--limit", type=int, default=0, help="evaluate only the first N sentences")
+    parser.add_argument("--no-sentence", action="store_true", help="disable sentence.bin in projectkey adapter")
+    parser.add_argument("--doubtful", action="store_true", help="record per-character doubtful mask")
+    parser.add_argument("--save-json", type=Path, help="save structured results JSON")
+    parser.add_argument("--compare", type=Path, help="compare against baseline results JSON")
     args = parser.parse_args()
     with args.corpus.open() as f:
         rows = list(csv.DictReader(f, delimiter="\t"))
+    if args.limit > 0:
+        rows = rows[:args.limit]
     if args.slip:
         rng = random.Random(0)
         for row in rows:
             row["keys"] = slip(to_keys(row["zhuyin"]), args.slip, rng)
-    unchecked = [row["sentence"] for row in rows if row["status"] == "review"]
+    unchecked = [row["sentence"] for row in rows if row.get("status") == "review"]
     if unchecked:
         print(f"warning: {len(unchecked)} sentences still need zhuyin review", file=sys.stderr)
-    results = {name: run_engine(engines()[name], rows) for name in args.engine or engines()}
+    extra_env = {}
+    if args.no_sentence:
+        extra_env["PK_NO_SENTENCE"] = "1"
+    if args.doubtful:
+        extra_env["PK_DOUBTFUL"] = "1"
+    results = {name: run_engine(engines()[name], rows, extra_env=extra_env) for name in args.engine or engines()}
+    payload = build_json_payload(args.corpus, rows, results)
     text = report(rows, results, args.slip)
+    if args.compare:
+        baseline = json.loads(args.compare.read_text(encoding="utf-8"))
+        text += compare_against_baseline(baseline, payload)
+    if args.save_json:
+        args.save_json.parent.mkdir(parents=True, exist_ok=True)
+        args.save_json.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     if args.out:
         args.out.write_text(text)
     sys.stdout.write(text)
