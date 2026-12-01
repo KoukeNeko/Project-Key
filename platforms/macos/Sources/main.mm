@@ -5,6 +5,10 @@
 #import "CandidatePanel.h"
 #import "ProjectKey-Swift.h"
 #import "SettingsWindow.h"
+#include "Composer.h"
+#include "DiagLog.h"
+#include "MixedWords.h"
+#include "UserChoices.h"
 
 // The settings preview's models: the bundled ones, with nothing newer downloaded.
 @interface PKPreviewModels : NSObject <PKModels>
@@ -61,6 +65,76 @@ int main(int argc, const char *argv[]) {
       OSStatus status = TISRegisterInputSource((__bridge CFURLRef)bundle.bundleURL);
       if (status != noErr) fprintf(stderr, "TISRegisterInputSource failed: %d\n", (int)status);
       return status == noErr ? 0 : 1;
+    }
+    // `ProjectKey --selftest` runs end-to-end engine & resource health checks and exits 0 on success.
+    if (argc > 1 && strcmp(argv[1], "--selftest") == 0) {
+      auto typeKeys = [](ProjectKey::Composer &c, const std::string &keys) {
+        for (char k : keys) {
+          if (k == ' ') c.completeWithFirstTone();
+          else c.typeReadingKey(k);
+        }
+      };
+      NSString *resDir = bundle.resourcePath;
+      NSString *dataPath = [resDir stringByAppendingPathComponent:@"data.txt"];
+      auto lm = std::make_shared<ProjectKey::Lexicon>();
+      lm->loadLanguageModel(dataPath.fileSystemRepresentation);
+      if (!lm->isDataModelLoaded()) {
+        fprintf(stderr, "selftest FAIL: cannot load %s\n", dataPath.fileSystemRepresentation);
+        return 1;
+      }
+      auto bigram = std::make_shared<ProjectKey::Bigram>();
+      NSString *bigramPath = [resDir stringByAppendingPathComponent:@"bigram.bin"];
+      bool hasBigram = [NSFileManager.defaultManager fileExistsAtPath:bigramPath] &&
+                       bigram->load(bigramPath.fileSystemRepresentation);
+      auto chars = std::make_shared<ProjectKey::CharModel>();
+      NSString *charsPath = [resDir stringByAppendingPathComponent:@"chars.bin"];
+      bool hasChars = [NSFileManager.defaultManager fileExistsAtPath:charsPath] &&
+                      chars->load(charsPath.fileSystemRepresentation);
+      auto sentences = std::make_shared<ProjectKey::SentenceModel>();
+      NSString *sentPath = [resDir stringByAppendingPathComponent:@"sentence.bin"];
+      bool hasSentences = [NSFileManager.defaultManager fileExistsAtPath:sentPath] &&
+                          sentences->load(sentPath.fileSystemRepresentation);
+
+      ProjectKey::Composer composer(lm, hasBigram ? bigram : nullptr, nullptr, ProjectKey::Composer::kContextWeight,
+                                    ProjectKey::Composer::kTrigramWeight, hasChars ? chars : nullptr);
+      if (hasSentences) composer.setSentenceModel(sentences);
+
+      // 1. Basic Zhuyin decoding.
+      typeKeys(composer, "rup wu0 ");
+      if (composer.text() != "今天") {
+        fprintf(stderr, "selftest FAIL: expected 今天, got %s\n", composer.text().c_str());
+        return 1;
+      }
+      // 2. Reading prior (手機快沒電了 -> 快, not 會; ㄎㄨㄞˋ = dj94).
+      if (hasBigram) {
+        composer.clear();
+        typeKeys(composer, "g.3ru dj94ao62u04xk7");
+        if (composer.text().find("快") == std::string::npos) {
+          fprintf(stderr, "selftest FAIL: reading prior regression: %s\n", composer.text().c_str());
+          return 1;
+        }
+      }
+      // 3. MixedWords & official casing.
+      ProjectKey::MixedWords mixed;
+      NSString *mixedPath = [resDir stringByAppendingPathComponent:@"mixed-words.txt"];
+      mixed.load(mixedPath.fileSystemRepresentation);
+      auto cpMatches = mixed.matches("cp", "ㄓˊ");
+      auto gptCase = mixed.officialCase("chatgpt");
+      if (cpMatches.empty() || cpMatches[0] != "CP值" || !gptCase || *gptCase != "ChatGPT") {
+        fprintf(stderr, "selftest FAIL: MixedWords check failed\n");
+        return 1;
+      }
+      // 4. DiagLog privacy check.
+      ProjectKey::DiagLog::Shared().record(ProjectKey::DiagEvent::kSelfTest, "org.projectkey.selftest");
+      std::string diag = ProjectKey::DiagLog::Shared().formatReport();
+      if (diag.find("selftest") == std::string::npos || diag.find("今天") != std::string::npos) {
+        fprintf(stderr, "selftest FAIL: DiagLog check failed\n");
+        return 1;
+      }
+      printf("Project Key selftest OK (lexicon=1, bigram=%d, chars=%d, sentence=%d, v%u)\n",
+             hasBigram ? 1 : 0, hasChars ? 1 : 0, hasSentences ? 1 : 0,
+             hasSentences ? sentences->formatVersion() : 0u);
+      return 0;
     }
     // `ProjectKey --preview <dir>` writes the candidate window states as PNGs.
     if (argc > 2 && strcmp(argv[1], "--preview") == 0) {

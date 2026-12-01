@@ -50,6 +50,9 @@ NSBundle *PKInputMethodBundle(void) {
 }
 
 NSURL *PKSupportDirectory(void) {
+  if (const char *overrideDir = getenv("PROJECTKEY_DATA_DIR"); overrideDir && overrideDir[0] != '\0') {
+    return [NSURL fileURLWithPath:@(overrideDir) isDirectory:YES];
+  }
   NSURL *support = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
   return [support URLByAppendingPathComponent:@"ProjectKey" isDirectory:YES];
 }

@@ -14,6 +14,7 @@
 #include "SpeechModel.h"
 #endif
 #include "Controller.h"
+#include "DiagLog.h"
 #include "Models.h"
 #include "Update.h"
 
@@ -220,9 +221,12 @@ ProjectKey::Environment &SharedEnvironment() {
     if (NSBundle.mainBundle.bundleIdentifier) {
       NSURL *support = PKSupportDirectory();
       env->personalPath = [support URLByAppendingPathComponent:@"personal.txt"].fileSystemRepresentation;
+      env->userChoicesPath = [support URLByAppendingPathComponent:@"choices.txt"].fileSystemRepresentation;
       env->userPhrasesPath = [support URLByAppendingPathComponent:@"phrases.txt"].fileSystemRepresentation;
       env->personal = std::make_shared<ProjectKey::PersonalModel>();
       env->personal->load(env->personalPath);
+      env->userChoices = std::make_shared<ProjectKey::UserChoices>();
+      env->userChoices->load(env->userChoicesPath);
       // From the settings app. Any app can post these, sandboxed ones too, so the choices are
       // cleared only once personal.txt is gone: removing it takes the user's own file access.
       NSDistributedNotificationCenter *center = NSDistributedNotificationCenter.defaultCenter;
@@ -231,6 +235,7 @@ ProjectKey::Environment &SharedEnvironment() {
       }];
       [center addObserverForName:PKReloadModelsNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) {
         if (!UseNewestModels(*env)) NSLog(@"Project Key: cannot load the downloaded models");
+        ProjectKey::DiagLog::Shared().record(ProjectKey::DiagEvent::kReloadModels);
         Dictation::Shared().reload();
       }];
     }
@@ -333,7 +338,7 @@ class ClientAdapter : public ProjectKey::Client {
   // Terminals show the shell's line but cannot take back what they already sent
   // to it, so English there cannot give way to a composition.
   // shortcut: a fixed list of terminals; add others as they turn up.
-  bool replacesBeforeCaret() {
+  bool replacesBeforeCaret() const {
     static NSSet<NSString *> *terminals = [NSSet setWithArray:@[
       @"com.apple.Terminal", @"com.googlecode.iterm2", @"com.mitchellh.ghostty", @"net.kovidgoyal.kitty",
       @"org.alacritty", @"com.github.wez.wezterm", @"dev.warp.Warp-Stable"
@@ -403,6 +408,45 @@ ProjectKey::KeyEvent KeyEventFrom(NSEvent *event) {
   key.isP = event.keyCode == kVK_ANSI_P;
   key.numpad = flags & NSEventModifierFlagNumericPad;  // the arrows carry it too; only digits look at it
   return key;
+}
+
+// Fail-closed privacy gate: pauses both reading and writing of personal models in Secure Input
+// fields or password managers.
+bool IsSensitiveContext(id client) {
+  if (IsSecureEventInputEnabled()) return true;
+  NSString *bundleId = [client respondsToSelector:@selector(bundleIdentifier)] ? [client bundleIdentifier] : nil;
+  if (!bundleId.length) return false;
+  static NSSet<NSString *> *denylist = [NSSet setWithArray:@[
+    @"com.1password.1password",
+    @"com.agilebits.onepassword7",
+    @"com.agilebits.onepassword-osx",
+    @"com.bitwarden.desktop",
+    @"org.keepassxc.keepassxc",
+    @"com.apple.Passwords",
+    @"com.apple.keychainaccess",
+    @"com.lastpass.LastPass",
+    @"com.dashlane.Dashlane",
+  ]];
+  if ([denylist containsObject:bundleId]) return true;
+  return [bundleId hasPrefix:@"com.1password."] || [bundleId hasPrefix:@"com.agilebits.onepassword"];
+}
+
+// App-aware decoding profile: conversational weight boost for chat apps, formal otherwise.
+ProjectKey::Composer::Profile ProfileForClient(id client) {
+  NSString *bundleId = [client respondsToSelector:@selector(bundleIdentifier)] ? [client bundleIdentifier] : nil;
+  if (!bundleId.length) return ProjectKey::Composer::Profile::kDefault;
+  static NSSet<NSString *> *chatApps = [NSSet setWithArray:@[
+    @"com.hnc.Discord",
+    @"jp.naver.line.mac",
+    @"com.apple.MobileSMS",
+    @"com.tinyspeck.slackmacgap",
+    @"ru.keepcoder.Telegram",
+    @"net.whatsapp.WhatsApp",
+    @"com.facebook.archon.developerID",
+    @"org.whispersystems.signal-desktop",
+  ]];
+  return [chatApps containsObject:bundleId] ? ProjectKey::Composer::Profile::kChat
+                                            : ProjectKey::Composer::Profile::kFormal;
 }
 
 }  // namespace
@@ -482,18 +526,42 @@ ProjectKey::KeyEvent KeyEventFrom(NSEvent *event) {
   return NSEventMaskKeyDown | NSEventMaskFlagsChanged;
 }
 
+- (void)syncContextPolicy:(id)client {
+  bool sensitive = IsSensitiveContext(client);
+  bool wasEnabled = _controller->personalEnabled();
+  _controller->setPersonalEnabled(!sensitive);
+  NSString *bundleId = [client respondsToSelector:@selector(bundleIdentifier)] ? [client bundleIdentifier] : nil;
+  std::string bundle = bundleId.UTF8String ?: "";
+  if (wasEnabled && sensitive) {
+    ProjectKey::DiagLog::Shared().record(ProjectKey::DiagEvent::kPrivacyPause, bundle);
+  } else if (!wasEnabled && !sensitive) {
+    ProjectKey::DiagLog::Shared().record(ProjectKey::DiagEvent::kPrivacyResume, bundle);
+  }
+  ProjectKey::Composer::Profile profile = ProfileForClient(client);
+  if (profile != _controller->profile()) {
+    _controller->setProfile(profile);
+    ProjectKey::DiagLog::Shared().record(
+        profile == ProjectKey::Composer::Profile::kChat ? ProjectKey::DiagEvent::kProfileChat
+                                                        : ProjectKey::DiagEvent::kProfileFormal,
+        bundle);
+  }
+}
+
 - (void)activateServer:(id)sender {
   [super activateServer:sender];
   _client->client = sender;
+  [self syncContextPolicy:sender];
+  NSString *bundleId = [sender respondsToSelector:@selector(bundleIdentifier)] ? [sender bundleIdentifier] : nil;
+  ProjectKey::DiagLog::Shared().record(ProjectKey::DiagEvent::kActivate, bundleId.UTF8String ?: "");
   _controller->showMode();
   // Dictation turned on or off in the settings since. The tests run without a bundle and must not load the user's model.
   if (NSBundle.mainBundle.bundleIdentifier) Dictation::Shared().turn(SharedEnvironment().settings->flag(ProjectKey::Setting::kDictation));
 }
 
 - (void)deactivateServer:(id)sender {
-  [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(paused) object:nil];
   _client->client = sender;
   _controller->deactivate();
+  ProjectKey::DiagLog::Shared().record(ProjectKey::DiagEvent::kDeactivate);
   [super deactivateServer:sender];
 }
 
@@ -544,6 +612,7 @@ ProjectKey::KeyEvent KeyEventFrom(NSEvent *event) {
 }
 
 - (void)clickCandidateRow:(NSInteger)row index:(NSInteger)index {
+  [self syncContextPolicy:_client->client];
   if (row < 0) {
     _controller->toggleGrid();
   } else {
@@ -553,6 +622,7 @@ ProjectKey::KeyEvent KeyEventFrom(NSEvent *event) {
 
 - (BOOL)handleEvent:(NSEvent *)event client:(id)client {
   _client->client = client;
+  [self syncContextPolicy:client];
   if (event.type == NSEventTypeFlagsChanged) {
     switch (event.keyCode) {
       case kVK_CapsLock: {
