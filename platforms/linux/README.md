@@ -12,7 +12,7 @@ Ubuntu 22.04 的 libadwaita 為 1.1，GNOME 版設定視窗須 1.5 以上，因�
 |---|---|
 | 組字區 | preedit；可疑字以外的段落加底線，選字中的段落反白 |
 | 候選字窗、中／英標記 | 由 Project Key 自行繪製的視窗（`Sources/Panel.cpp`，Cairo + Pango），尺寸、顏色與動畫與 Windows 版相同，候選字與第一列尾端的頁碼或箭頭支援滑鼠點選。X11 上為 X11 視窗（`Sources/X11Screen.cpp`），Wayland 上為輸入法的 popup 或 KWin 的輸入法面板（`Sources/WaylandScreen.cpp`），GNOME 上由 Project Key 的 GNOME Shell 擴充功能顯示（`Sources/GnomeScreen.cpp`） |
-| 前文（Tab 英文轉注音、組字接續游標前的字選字） | surrounding text；App 未提供時 Tab 照常輸入，選字視為句首 |
+| 前文（Tab 英文轉注音、組字接續游標前的字選字） | surrounding text；App 未提供時 Tab 照常輸入，選字則沿用同一工作階段剛送出的文字作為前文 |
 | 英文判斷（Tab 注音轉英文） | Enchant 的 en_US 字典 |
 
 「候選視窗外觀」分為自動（預設）、淺色、深色與模糊四種；模糊為模糊視窗後方的內容，再疊加一層底色。自動與模糊依桌面的淺色或深色模式採用淺色或深色：模式取自 XDG desktop portal 的 `org.freedesktop.appearance` `color-scheme`（啟動時以非同步方式讀取，之後隨 `SettingChanged` 訊號更新），1 為深色，2 與 0（未指定，GNOME 的預設樣式）為淺色；無 portal 時改讀 GNOME 的 `org.gnome.desktop.interface` `color-scheme`，兩者皆無時為深色。中／英標記採用相同外觀。有合成器時視窗為圓角，無合成器時為直角。各桌面的模糊方式如下：

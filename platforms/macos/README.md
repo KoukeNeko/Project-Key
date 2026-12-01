@@ -10,7 +10,7 @@
 brew install --cask koukeneko/tap/project-key
 ```
 
-亦可自 GitHub 發行版下載 `ProjectKey-<版本>-macos.pkg`，為目前使用者安裝至 `~/Library/Input Methods` 與 `~/Applications`，無須管理員密碼。此安裝檔未經簽章，自瀏覽器下載後須於「系統設定 > 隱私權與安全性」按「強制打開」。`platforms/macos/package.sh` 於 `build.sh` 之後產生此安裝檔。
+亦可自 GitHub 發行版下載 `ProjectKey-<版本>-macos.pkg`，為目前使用者安裝至 `~/Library/Input Methods` 與 `~/Applications`，無須管理員密碼。發行版的安裝檔已以 Developer ID 簽章並經公證；自行建置的版本為 ad-hoc 簽章，於他機開啟時可能須於「系統設定 > 隱私權與安全性」允許執行。`platforms/macos/package.sh` 於 `build.sh` 之後產生此安裝檔。
 
 自行建置須具備 Xcode（或 Command Line Tools）與 CMake，系統須為 macOS 13 以上。
 
@@ -85,9 +85,9 @@ platforms/macos/install.sh   # 安裝到 ~/Library/Input Methods 並向系統註
 
 ## 上下文排序
 
-存在 `tools/bigram-trainer/.cache/bigram.bin` 時，`build.sh` 將其放入 App，組字器依前兩個詞選字（bigram 與 trigram）；不存在時，選字結果與 McBopomofo 相同。同一目錄存在 `chars.bin` 時一併放入，再依前兩個字評分，補足詞模型未收錄的詞對（例如「候選」之後的 ㄘˋ 改選「字」）。同一目錄存在 `data.txt` 時，以其取代 McBopomofo 的詞庫，補充新酷音詞庫與訓練文字中 McBopomofo 未收錄的詞（例如「簽核」「氣象署」）。評測結果見 `tools/corpus-evaluator/results/`。發行版附有這三個檔案；自行建置時，可先執行 `tools/bigram-trainer/fetch-models.sh` 下載同一組檔案，或自行訓練。
+存在 `tools/bigram-trainer/.cache/bigram.bin` 時，`build.sh` 將其放入 App，組字器依前兩個詞選字（bigram 與 trigram）；不存在時，選字結果與 McBopomofo 相同。同一目錄存在 `chars.bin` 時一併放入，再依前兩個字評分，補足詞模型未收錄的詞對（例如「候選」之後的 ㄘˋ 改選「字」）；存在 `sentence.bin` 時一併放入，以字元級 GPT-2 重新排序前 10 個整句候選。同一目錄存在 `data.txt` 時，以其取代 McBopomofo 的詞庫，補充新酷音詞庫與訓練文字中 McBopomofo 未收錄的詞（例如「簽核」「氣象署」）。評測結果見 `tools/corpus-evaluator/results/`。發行版附有這四個檔案；自行建置時，可先執行 `tools/bigram-trainer/fetch-models.sh` 下載同一組檔案，或自行訓練。
 
-組字時參考游標前的漢字，不視為句首：已送出「小模型」後輸入 ㄕˋ ㄕˋ 為「試試」，而非句首常見的「逝世」。終端機無法讀取游標前的文字，仍視為句首。
+組字時參考游標前的漢字，不視為句首：已送出「小模型」後輸入 ㄕˋ ㄕˋ 為「試試」，而非句首常見的「逝世」。終端機等無法提供游標前文字的 App，則沿用同一工作階段剛送出的文字作為前文。
 
 選過的字依「前一個詞＋讀音」記錄，此後相同前文優先選取該字（沿用 McBopomofo 的 UserOverrideModel，僅存於記憶體，半衰期 1.5 小時，輸入法程式重新啟動後清空）。
 
@@ -107,7 +107,6 @@ platforms/macos/install.sh   # 安裝到 ~/Library/Input Methods 並向系統註
 
 ## 尚未實作
 
-- 候選清單的排序仍依詞庫分數，未依前後文調整。
 - Universal binary：僅編譯本機架構。本機建置為 ad-hoc 簽章；發行版以 Developer ID 簽章並經公證。
 
 `ProjectKey --preview <資料夾>` 將候選視窗的數個狀態繪製為 PNG，供設計檢查使用。
