@@ -76,8 +76,9 @@ int SpeechModel::sampleRate() const { return llama_ ? mtmd_get_audio_sample_rate
 
 std::string SpeechModel::transcribe(const std::vector<float>& samples, const std::vector<std::string>& words) {
   if (!llama_ || samples.empty()) return {};
-  // Asked in Traditional Chinese, it writes Traditional Chinese; it would write Simplified otherwise.
-  std::string ask = std::string(mtmd_default_marker()) + "請以台灣繁體中文轉寫。";
+  // 繁體 alone makes it write Chinese in Traditional characters (Simplified without it); an instruction
+  // such as 請以台灣繁體中文轉寫 would also make it translate English into Chinese.
+  std::string ask = std::string(mtmd_default_marker()) + "繁體。";
   if (!words.empty()) {
     ask += "可能用到的詞：";
     for (size_t i = 0; i < words.size() && i < kMaxWords; i++) ask += (i ? "、" : "") + words[i];
