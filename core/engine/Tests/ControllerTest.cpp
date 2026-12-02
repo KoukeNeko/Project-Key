@@ -24,6 +24,7 @@
 #include "Models.h"
 #include "PanelMetrics.h"
 #include "Update.h"
+#include "UsKeys.h"
 
 using namespace ProjectKey;
 
@@ -174,6 +175,10 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "usage: %s <data.txt>\n", argv[0]);
     return 2;
   }
+  // Keys by their place: Shift takes the key's upper character, Caps Lock only a letter's; Shift and Space are none.
+  assert(UsCharacter(0x10, false, false) == "q" && UsCharacter(0x10, false, true) == "Q" && UsCharacter(0x10, true, true) == "q");
+  assert(UsCharacter(0x02, true, true) == "!" && UsCharacter(0x02, false, true) == "1" && UsCharacter(0x35, false, false) == "/");
+  assert(UsCharacter(0x2B, false, false) == "\\" && UsCharacter(0x2A, false, false).empty() && UsCharacter(0x39, false, false).empty());
   // UTF-16 positions to UTF-8 bytes: ASCII 1 byte, 國 3 bytes, an emoji 4 bytes and 2 units.
   const std::string mixed = "a國😀b";
   assert(Utf8Bytes(mixed, 0) == 0 && Utf8Bytes(mixed, 1) == 1 && Utf8Bytes(mixed, 2) == 4);
@@ -720,6 +725,17 @@ int main(int argc, char** argv) {
   assert(HasSuffix(client.committed, "hello ") && client.marked == "我好");
   assert(!client.panelVisible || client.panel.replacedText.empty());
   assert(controller.handleKey(Press("r")));  // back in 中
+  // The keys go by their place, and the English by what the system's layout typed: AZERTY's ji3 types ji".
+  EscapeAll(controller, client);
+  TapShift(controller);
+  for (std::string key : {"j", "i", "3"}) {
+    KeyEvent event = Press(key);
+    event.text = key == "3" ? "\"" : key;
+    assert(!controller.handleKey(event));
+    client.committed += event.text;
+  }
+  assert(client.panelVisible && client.panel.replacedText == "ji\"");
+  assert(controller.handleKey(Special(ProjectKey::Key::kTab)) && client.marked == "我" && !Contains(client.committed, "ji\""));
 
   // The reverse: English typed in 中 shows what Tab turns it into,
   // and Tab puts the English in place of the composition and switches to 英.
@@ -1030,6 +1046,10 @@ int main(int argc, char** argv) {
   EscapeAll(controller, client);
   TapShift(controller);
   assert(controller.handleKey(Press("a")) && Contains(client.committed, "ａ"));
+  KeyEvent azertyA = Press("q");  // AZERTY's a is where US q is
+  azertyA.text = "a";
+  client.committed.clear();
+  assert(controller.handleKey(azertyA) && client.committed == "ａ");
   TapShift(controller);
   assert(controller.handleKey(shiftSpace) && client.indicator == "ㄅ半");
   assert(!controller.handleKey(Special(ProjectKey::Key::kSpace)));
@@ -1242,6 +1262,59 @@ int main(int argc, char** argv) {
   }
   assert(client.panelVisible && Joined(client.panel.segments) == nihao && client.panel.replacedText == "ni3hao3");
   assert(controller.handleKey(Special(ProjectKey::Key::kTab)) && client.marked == nihao);
+  EscapeAll(controller, client);
+  // Space commits the sentence; Return sends the letters as typed, one taken back with Backspace
+  // included; Down opens the candidates, where Space picks as Return does.
+  client.committed.clear();
+  Type(controller, "ni3hao3");
+  assert(controller.handleKey(Special(ProjectKey::Key::kSpace)) && client.committed == nihao && client.marked.empty());
+  client.committed.clear();
+  Type(controller, "nihaoo");
+  assert(controller.handleKey(Special(ProjectKey::Key::kBackspace)));
+  assert(controller.handleKey(Special(ProjectKey::Key::kReturn)) && client.committed == "nihao" && client.marked.empty());
+  // A romanization spells what the system's layout types, unlike Zhuyin: AZERTY's a is where US q is, and its
+  // digits take Shift, which a tone keeps; German's ' is Shift with the key where US \ is.
+  auto typedAs = [](std::string place, std::string typed, bool shift = false) {
+    KeyEvent event = Press(std::move(place));
+    event.text = std::move(typed);
+    event.shift = shift;
+    return event;
+  };
+  for (const KeyEvent& event : {typedAs("n", "n"), typedAs("i", "i"), typedAs("#", "3", true), typedAs("h", "h"),
+                                typedAs("q", "a"), typedAs("o", "o"), typedAs("#", "3", true)}) {
+    assert(controller.handleKey(event));
+  }
+  assert(client.marked == nihao);
+  EscapeAll(controller, client);
+  client.committed.clear();
+  for (const KeyEvent& event : {typedAs("n", "n"), typedAs("i", "i"), typedAs("h", "h"), typedAs("q", "a"), typedAs("o", "o")}) {
+    assert(controller.handleKey(event));
+  }
+  assert(controller.handleKey(Special(ProjectKey::Key::kReturn)) && client.committed == "nihao");
+  Type(controller, "xi'an");
+  std::string xian = client.marked;
+  EscapeAll(controller, client);
+  for (const KeyEvent& event : {typedAs("x", "x"), typedAs("i", "i"), typedAs("|", "'", true), typedAs("a", "a"), typedAs("n", "n")}) {
+    assert(controller.handleKey(event));
+  }
+  assert(client.marked == xian && xian.starts_with("西"));  // ' ended xi
+  EscapeAll(controller, client);
+  // A character outside ASCII, as German's ü, goes into the composition as itself, where Backspace takes it
+  // back; with nothing open the app types it. A Mac function key's private-use character does neither.
+  KeyEvent umlaut = typedAs("[", "ü");
+  assert(!controller.handleKey(umlaut));
+  client.committed.clear();
+  Type(controller, "ni3");
+  std::string ni = client.marked;
+  assert(controller.handleKey(Press("\uF704")) && client.marked == ni);
+  assert(controller.handleKey(umlaut) && client.marked == ni + "ü");
+  assert(controller.handleKey(Special(ProjectKey::Key::kBackspace)) && client.marked == ni);
+  assert(controller.handleKey(umlaut) && controller.handleKey(Special(ProjectKey::Key::kSpace)));
+  assert(client.committed == ni + "ü" && client.marked.empty());
+  client.committed.clear();
+  Type(controller, "ni3hao3");
+  assert(controller.handleKey(Special(ProjectKey::Key::kDown)) && !controller.candidates().empty());
+  assert(controller.handleKey(Special(ProjectKey::Key::kSpace)) && client.committed.empty() && client.marked == nihao);
   EscapeAll(controller, client);
   // 微軟雙拼's ; spells ing after an initial (j; for jing) and is punctuation with nothing open.
   settings.set(Setting::kKeyboardLayout, 4 + static_cast<int>(ProjectKey::Romanization::kMicrosoft));

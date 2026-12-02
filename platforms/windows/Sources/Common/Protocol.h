@@ -238,6 +238,7 @@ inline std::string WriteMessage(const Message& m) {
   w.str(m.context);
   w.i32(m.row);
   w.i32(m.index);
+  w.str(m.key.text);
   return w.bytes();
 }
 
@@ -253,6 +254,8 @@ inline bool ReadMessage(const std::string& bytes, Message& m) {
     m.row = r.i32();
     m.index = r.i32();
   }
+  // Absent as well from those before the key's text in the system's layout, which goes without it as the US one's.
+  if (r.more()) m.key.text = r.str();
   return r.ok();
 }
 

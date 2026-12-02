@@ -16,6 +16,7 @@
 #include "Controller.h"
 #include "DiagLog.h"
 #include "Models.h"
+#include "ScanCodes.h"
 #include "Update.h"
 
 using ProjectKey::Key;
@@ -429,12 +430,14 @@ ProjectKey::KeyEvent KeyEventFrom(NSEvent *event) {
     case kVK_ForwardDelete: key.key = Key::kForwardDelete; break;
     default: break;
   }
-  key.characters = event.characters.UTF8String ?: "";
   key.shift = flags & NSEventModifierFlagShift;
   key.control = flags & NSEventModifierFlagControl;
   key.alt = flags & NSEventModifierFlagOption;
   key.win = flags & NSEventModifierFlagCommand;
   key.capsLock = flags & NSEventModifierFlagCapsLock;
+  key.text = event.characters.UTF8String ?: "";
+  key.characters = ProjectKey::UsCharacter(ProjectKey::ScanCodeOf(event.keyCode), key.shift, key.capsLock);
+  if (key.characters.empty()) key.characters = key.text;  // a key outside the main block, as the keypad's
   key.isP = event.keyCode == kVK_ANSI_P;
   key.numpad = flags & NSEventModifierFlagNumericPad;  // the arrows carry it too; only digits look at it
   return key;

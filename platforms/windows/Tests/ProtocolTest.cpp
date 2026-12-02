@@ -89,10 +89,13 @@ int main() {
   bytes = Protocol::WriteMessage(message);
   Protocol::Message readMessage;
   assert(Protocol::ReadMessage(bytes, readMessage) && readMessage.type == Protocol::Request::kShift && readMessage.context == "abc");
-  // Without the click's row and index, as a text service from before clicks sends it, and otherwise cut short.
-  assert(Protocol::ReadMessage(bytes.substr(0, bytes.size() - 8), readMessage) && readMessage.context == "abc");
+  // Without the key's text in the system's layout, or the click's row and index too, as text services from before
+  // them send it, and otherwise cut short.
+  size_t withoutText = bytes.size() - 4, withoutClick = withoutText - 8;
+  assert(Protocol::ReadMessage(bytes.substr(0, withoutText), readMessage) && readMessage.context == "abc");
+  assert(Protocol::ReadMessage(bytes.substr(0, withoutClick), readMessage) && readMessage.context == "abc");
   for (size_t length = 0; length < bytes.size(); length++) {
-    if (length != bytes.size() - 8) assert(!Protocol::ReadMessage(bytes.substr(0, length), readMessage));
+    if (length != withoutText && length != withoutClick) assert(!Protocol::ReadMessage(bytes.substr(0, length), readMessage));
   }
   Protocol::Message click{Protocol::Request::kClickCandidate};
   click.row = 2;
@@ -102,6 +105,11 @@ int main() {
   keypad.key.characters = "1";
   keypad.key.numpad = true;
   assert(Protocol::ReadMessage(Protocol::WriteMessage(keypad), readMessage) && readMessage.key.numpad && readMessage.key.characters == "1");
+  Protocol::Message azerty{Protocol::Request::kKeyDown, {}, false, ""};
+  azerty.key.characters = "q";
+  azerty.key.text = "a";
+  assert(Protocol::ReadMessage(Protocol::WriteMessage(azerty), readMessage) && readMessage.key.characters == "q" &&
+         readMessage.key.text == "a");
 
   std::printf("ProtocolTest passed\n");
   return 0;

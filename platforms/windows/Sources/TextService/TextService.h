@@ -103,7 +103,7 @@ class TextService : public ITfTextInputProcessorEx,
   RECT anchorRect(TfEditCookie cookie, ITfContext* context, HWND* window);
   std::string textBeforeCaret(ITfContext* context);
   bool keyboardDisabled(ITfContext* context);
-  KeyEvent keyEvent(WPARAM wParam) const;
+  KeyEvent keyEvent(WPARAM wParam, LPARAM lParam) const;
   void keyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOOL* eaten, bool testing);
   void keyUp(ITfContext* context, WPARAM wParam, LPARAM lParam, BOOL* eaten);
   void candidateClicked(const Metrics::PanelHit& hit);

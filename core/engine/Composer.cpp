@@ -567,6 +567,8 @@ namespace {
 // Below any word of the dictionary, so an emoji is offered but never the default.
 constexpr double kEmojiScore = -10;
 constexpr char kEmojiGroups[] = "_emoji_groups", kEmojiList[] = "_emoji_list_";
+// Text no reading spells, such as German's ü, is its own word.
+constexpr char kLiteral[] = "_literal_";
 
 std::vector<std::string> Split(const std::string& text, char separator) {
   std::vector<std::string> parts;
@@ -610,6 +612,7 @@ std::vector<Formosa::Gramambular2::LanguageModel::Unigram> Lexicon::getUnigrams(
     size_t group = std::strtoul(key.c_str() + sizeof(kEmojiList) - 1, nullptr, 10);
     return group < emojiGroups_.size() ? list(emojiGroups_[group].second) : unigrams;
   }
+  if (key.rfind(kLiteral, 0) == 0) return {Unigram(key.substr(sizeof(kLiteral) - 1), 0)};
   unigrams = McBopomofoLM::getUnigrams(key);
   auto offered = emojiByReading_.find(key);
   if (offered == emojiByReading_.end()) return unigrams;
@@ -628,6 +631,7 @@ bool Lexicon::isUserPhrase(const std::string& reading, const std::string& value)
 bool Lexicon::hasUnigrams(const std::string& key) {
   if (key == kEmojiGroups) return !emojiGroups_.empty();
   if (key.rfind(kEmojiList, 0) == 0) return std::strtoul(key.c_str() + sizeof(kEmojiList) - 1, nullptr, 10) < emojiGroups_.size();
+  if (key.rfind(kLiteral, 0) == 0) return key.size() >= sizeof(kLiteral);
   return McBopomofoLM::hasUnigrams(key) || emojiByReading_.count(key);
 }
 
@@ -841,6 +845,8 @@ bool Composer::insertPunctuation(char key) {
   }
   return false;
 }
+
+bool Composer::insertLiteral(const std::string& text) { return insertSymbols(kLiteral + text); }
 
 bool Composer::insertSymbols(const std::string& reading) {
   if (!lm_->hasUnigrams(reading)) return false;
