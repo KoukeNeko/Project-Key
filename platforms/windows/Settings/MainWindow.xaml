@@ -55,7 +55,7 @@
             <ComboBox x:Name="KeyboardLayout" MinWidth="160" />
           </tk:SettingsCard>
           <TextBlock Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="簡體中文" />
-          <tk:SettingsCard Header="啟用">
+          <tk:SettingsCard Header="啟用" Description="打出簡體字，可與繁體切換">
             <ToggleSwitch x:Name="Simplified" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
           <!-- Enabled while 簡體中文 is on; the choices are 與繁體相同 and 繁體中文's, added by MainWindow. -->
@@ -71,7 +71,7 @@
         </StackPanel>
         <StackPanel x:Name="ModePage" Spacing="4" Visibility="Collapsed">
           <TextBlock Margin="0,0,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="英文模式" />
-          <tk:SettingsCard Header="啟用">
+          <tk:SettingsCard Header="啟用" Description="關閉時只打中文">
             <ToggleSwitch x:Name="EnglishMode" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
           <!-- Enabled while 英文模式 is on. -->
@@ -81,17 +81,17 @@
           <tk:SettingsCard x:Name="ShiftToggleCard" Header="單按 Shift 切換中英">
             <ToggleSwitch x:Name="ShiftToggle" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
-          <tk:SettingsCard Margin="0,22,0,0" Header="Shift+Space 切換全形">
+          <tk:SettingsCard Margin="0,22,0,0" Header="Shift+Space 切換全形" Description="全形時英數與符號打成全形">
             <ToggleSwitch x:Name="FullWidthToggle" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
-          <tk:SettingsCard Header="各 App 分開記住中英與全形">
+          <tk:SettingsCard Header="各 App 分開記住中英與全形" Description="切回 App 時恢復它上次的狀態">
             <ToggleSwitch x:Name="ModePerApp" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
           <TextBlock Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Tab 轉換" />
-          <tk:SettingsCard Header="英文轉注音">
+          <tk:SettingsCard Header="英文轉注音" Description="英文模式打的 ji3 按 Tab 成「我」">
             <ToggleSwitch x:Name="EnglishToZhuyin" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
-          <tk:SettingsCard Header="注音轉英文">
+          <tk:SettingsCard Header="注音轉英文" Description="中文模式打的 hello 按 Tab 成英文">
             <ToggleSwitch x:Name="ZhuyinToEnglish" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
         </StackPanel>
@@ -161,7 +161,7 @@
             </StackPanel>
           </tk:SettingsCard>
           <TextBlock Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="整句預覽" />
-          <tk:SettingsCard Header="輸入時">
+          <tk:SettingsCard Header="輸入時" Description="候選視窗上方列出整句，標出可疑字">
             <ComboBox x:Name="ProofPreview" MinWidth="160">
               <x:String>永遠</x:String>
               <x:String>有可疑字時</x:String>
@@ -177,18 +177,18 @@
           </tk:SettingsCard>
         </StackPanel>
         <StackPanel x:Name="ChoosePage" Spacing="4" Visibility="Collapsed">
-          <tk:SettingsCard Header="選完跳到下一個可疑處">
+          <tk:SettingsCard Header="選完跳到下一個可疑處" Description="選字後移到下一個可能選錯的字">
             <ToggleSwitch x:Name="NextDoubtful" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
           <tk:SettingsCard Header="聯想詞" Description="送出後列出常接的詞，Shift 加數字選取">
             <ToggleSwitch x:Name="AssociatedPhrases" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
-          <tk:SettingsCard Header="數字鍵盤選字">
+          <tk:SettingsCard Header="數字鍵盤選字" Description="打字時用數字鍵盤選候選列的字">
             <ToggleSwitch x:Name="KeypadPicks" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
         </StackPanel>
         <StackPanel x:Name="WordsPage" Spacing="4" Visibility="Collapsed">
-          <tk:SettingsCard Header="記住選過的字">
+          <tk:SettingsCard Header="記住選過的字" Description="選過的字之後排在前面">
             <StackPanel Orientation="Horizontal" Spacing="12">
               <Button x:Name="ClearChoices" VerticalAlignment="Center" Click="OnClearChoices" Content="清除紀錄" />
               <ToggleSwitch x:Name="RememberChoices" OffContent="關閉" OnContent="開啟" />
@@ -200,7 +200,7 @@
           <tk:SettingsCard Header="排除詞" Description="選字時按 Delete 也會加入">
             <Button x:Name="EditExcluded" Click="OnEditExcluded" Content="編輯…" />
           </tk:SettingsCard>
-          <tk:SettingsCard Header="資料夾">
+          <tk:SettingsCard Header="資料夾" Description="自訂詞、排除詞與選字紀錄存放處">
             <Button x:Name="ShowFolder" Click="OnShowFolder" Content="顯示" />
           </tk:SettingsCard>
         </StackPanel>

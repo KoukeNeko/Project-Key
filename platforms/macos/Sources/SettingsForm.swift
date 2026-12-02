@@ -154,7 +154,10 @@ struct SettingsForm: View {
       }
       // A Form's label keeps its color when disabled; these grey like their controls.
       Section("簡體中文") {
-        Toggle("啟用", isOn: $simplified)
+        Toggle(isOn: $simplified) {
+          Text("啟用")
+          Text("打出簡體字，可與繁體切換")
+        }
         inputMethodRows($simplifiedKeyboardLayout, label: simplifiedLabel, sameAsTraditional: true)
           .disabled(!simplified)
         Toggle(isOn: $simplifiedToggle) {
@@ -164,7 +167,10 @@ struct SettingsForm: View {
       }
     case .mode:
       Section("英文模式") {
-        Toggle("啟用", isOn: $englishMode)
+        Toggle(isOn: $englishMode) {
+          Text("啟用")
+          Text("關閉時只打中文")
+        }
         Toggle(isOn: $capsLockToggle) {
           Text("⇪ 切換中英").foregroundStyle(englishLabel)
           Text("開啟時大寫用 ⇧")
@@ -176,12 +182,24 @@ struct SettingsForm: View {
         .disabled(!englishMode)
       }
       Section {
-        Toggle("⇧ Space 切換全形", isOn: $fullWidthToggle)
-        Toggle("各 App 分開記住中英與全形", isOn: $modePerApp)
+        Toggle(isOn: $fullWidthToggle) {
+          Text("⇧ Space 切換全形")
+          Text("全形時英數與符號打成全形")
+        }
+        Toggle(isOn: $modePerApp) {
+          Text("各 App 分開記住中英與全形")
+          Text("切回 App 時恢復它上次的狀態")
+        }
       }
       Section("⇥ 轉換") {
-        Toggle("英文轉注音", isOn: $englishToZhuyin)
-        Toggle("注音轉英文", isOn: $zhuyinToEnglish)
+        Toggle(isOn: $englishToZhuyin) {
+          Text("英文轉注音")
+          Text("英文模式打的 ji3 按 ⇥ 成「我」")
+        }
+        Toggle(isOn: $zhuyinToEnglish) {
+          Text("注音轉英文")
+          Text("中文模式打的 hello 按 ⇥ 成英文")
+        }
       }
     case .typing:
       Section {
@@ -235,10 +253,13 @@ struct SettingsForm: View {
         ThemeColors()
       }
       Section("整句預覽") {
-        Picker("輸入時", selection: $proofPreview) {
+        Picker(selection: $proofPreview) {
           Text("永遠").tag(0)
           Text("有可疑字時").tag(1)
           Text("關閉").tag(2)
+        } label: {
+          Text("輸入時")
+          Text("候選視窗上方列出整句，標出可疑字")
         }
         Picker("選字時", selection: $choosingProof) {
           Text("永遠").tag(0)
@@ -248,16 +269,22 @@ struct SettingsForm: View {
       }
     case .choose:
       Section {
-        Toggle("選完跳到下一個可疑處", isOn: $nextDoubtful)
+        Toggle(isOn: $nextDoubtful) {
+          Text("選完跳到下一個可疑處")
+          Text("選字後移到下一個可能選錯的字")
+        }
         Toggle(isOn: $associatedPhrases) {
           Text("聯想詞")
           Text("送出後列出常接的詞，⇧ 加數字選取")
         }
-        Toggle("數字鍵盤選字", isOn: $keypadPicks)
+        Toggle(isOn: $keypadPicks) {
+          Text("數字鍵盤選字")
+          Text("打字時用數字鍵盤選候選列的字")
+        }
       }
     case .words:
       Section {
-        LabeledContent("記住選過的字") {
+        LabeledContent {
           HStack {
             Button("清除紀錄") {
               clearChoices()
@@ -266,6 +293,9 @@ struct SettingsForm: View {
             .disabled(cleared)
             Toggle("記住選過的字", isOn: $rememberChoices).labelsHidden().toggleStyle(.switch)
           }
+        } label: {
+          Text("記住選過的字")
+          Text("選過的字之後排在前面")
         }
       }
       Section {
@@ -281,8 +311,11 @@ struct SettingsForm: View {
           Text("排除詞")
           Text("選字時按 ⌦ 也會加入")
         }
-        LabeledContent("資料夾") {
+        LabeledContent {
           Button("顯示") { PKShowDataFolder() }
+        } label: {
+          Text("資料夾")
+          Text("自訂詞、排除詞與選字紀錄存放處")
         }
       }
     case .about:
