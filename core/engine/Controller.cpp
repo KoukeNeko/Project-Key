@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <sstream>
 #include <unordered_set>
 
 #include "Models.h"
@@ -534,6 +535,7 @@ void Controller::toggleProof() {
 
 bool Controller::proofVisible() const {
   if (composer_->isEmpty()) return false;
+  if (romanized() && !choosing_) return true;  // the composition shows letters, so the sentence shows here
   switch (proofMode()) {
     case kProofAlways:
       return true;
@@ -1089,7 +1091,7 @@ bool Controller::handleComposing(const KeyEvent& event) {
       if (empty) return false;
       if (selectAnchor_) return addSelectedWord();
       // A romanization's Return sends the letters as they were typed, as English; once a candidate was
-      // picked or the composition edited otherwise, there are none, and it sends the text as Zhuyin's does.
+      // picked or the composition edited otherwise, it sends what the composition shows.
       if (romanized() && !zhuyinEdited_ && !zhuyinKeys_.empty()) {
         std::string letters = zhuyinKeys_;
         client_.insertText(letters);  // takes the composition's place
@@ -1097,6 +1099,14 @@ bool Controller::handleComposing(const KeyEvent& event) {
         composer_->clear();
         zhuyinKeys_.clear();
         hidePanel();
+        return true;
+      }
+      if (romanized()) {  // as shown: the words picked, the other syllables' letters, run together
+        Composition shown;
+        spell(shown);
+        std::string text;
+        std::copy_if(shown.text.begin(), shown.text.end(), std::back_inserter(text), [](char c) { return c != ' '; });
+        commitWithAssociated(text);
         return true;
       }
       // The text as shown, except that a syllable still open without a tone goes as its
@@ -1960,6 +1970,75 @@ void Controller::pickAssociated(int index) {
   learn(phrase);
 }
 
+void Controller::spell(Composition& composition) const {
+  Romanization romanization = RomanizationOf(keyboardLayout_);
+  size_t count = composer_->readingCount(), cursor = composer_->cursor();
+  std::u16string text;
+  std::vector<uint32_t> starts(count), ends(count);  // each syllable's place in the text
+  std::vector<bool> spelled(count);
+  std::string open = composer_->shownReading();
+  for (const Segment& segment : composer_->segments()) {
+    std::vector<std::string> letters;
+    if (!segment.chosen && segment.reading[0] != '_') {
+      std::istringstream syllables(segment.reading);
+      for (std::string syllable; std::getline(syllables, syllable, '-');) {
+        letters.push_back(Reading::Spell(romanization, syllable));
+      }
+    }
+    if (letters.size() == segment.length && !open.empty() && cursor > segment.start && cursor <= segment.start + segment.length) {
+      letters[cursor - 1 - segment.start] = open;  // as typed, the syllable still being spelled
+    }
+    bool asLetters = letters.size() == segment.length &&
+                     std::none_of(letters.begin(), letters.end(), [](const std::string& l) { return l.empty(); });
+    if (asLetters) {
+      for (size_t i = 0; i < segment.length; i++) {
+        size_t at = segment.start + i;
+        if (at > 0 && spelled[at - 1]) text += u' ';
+        starts[at] = static_cast<uint32_t>(text.size());
+        text += ToUtf16(letters[i]);
+        ends[at] = static_cast<uint32_t>(text.size());
+        spelled[at] = true;
+      }
+    } else {
+      // Inside a word: one character per syllable, except for odd words, which go as one.
+      uint32_t start = static_cast<uint32_t>(text.size());
+      std::u16string word = ToUtf16(segment.text);
+      bool perSyllable = word.size() == segment.length;
+      text += word;
+      for (size_t i = 0; i < segment.length; i++) {
+        starts[segment.start + i] = perSyllable ? start + static_cast<uint32_t>(i) : start;
+        ends[segment.start + i] = perSyllable ? start + static_cast<uint32_t>(i) + 1 : static_cast<uint32_t>(text.size());
+      }
+    }
+  }
+  uint32_t caret = cursor > 0 ? ends[cursor - 1] : 0;
+  if (std::u16string pending = ToUtf16(composer_->pendingReading()); !pending.empty()) {
+    // Spaced from the letters either side, as a syllable of its own.
+    bool before = cursor > 0 && spelled[cursor - 1], after = !before && cursor < count && spelled[cursor];
+    std::u16string inserted = (before ? u" " : u"") + pending + (after ? u" " : u"");
+    text.insert(caret, inserted);
+    caret += static_cast<uint32_t>(inserted.size()) - (after ? 1 : 0);
+  }
+  composition.text = ToUtf8(text);
+  composition.caret = caret;
+  if (composition.activeLength == 0) return;
+  // The syllables being chosen from, or those selected.
+  size_t from = activeStart_, to = SIZE_MAX;
+  if (choosing_) {
+    for (const Segment& segment : composer_->segments()) {
+      if (activeStart_ >= segment.start && activeStart_ < segment.start + segment.length) to = segment.start + segment.length;
+    }
+    to = std::min(to, activeEnd_);
+  } else if (selectAnchor_) {
+    from = std::min(*selectAnchor_, cursor);
+    to = std::max(*selectAnchor_, cursor);
+  }
+  if (from < to && to <= count) {
+    composition.activeStart = starts[from];
+    composition.activeLength = ends[to - 1] - starts[from];
+  }
+}
+
 void Controller::refresh() {
   rowSegment_.reset();
   if (composer_->isEmpty()) {
@@ -2043,7 +2122,9 @@ void Controller::refresh() {
       activeLength = end - start;
     }
   }
-  client_.setComposition(Composition{markedText, caret, activeStart, hasActive ? activeLength : 0, replacing_});
+  Composition composition{markedText, caret, activeStart, hasActive ? activeLength : 0, replacing_};
+  if (romanized()) spell(composition);
+  client_.setComposition(composition);
   replacing_ = 0;
 
   // The words there in a row without digits (selectedRow -1): those keys still type
@@ -2084,7 +2165,7 @@ void Controller::refresh() {
     hint->caret = Utf16Length(*english);
     hint->showsProof = true;
     hint->keyHint = env_.tabKeycap;
-    hint->replacedText = markedText;
+    hint->replacedText = composition.text;
   }
   // Beside the panel, which goes on as without it; otherwise in the panel's proof row.
   bool hintApart = hint && typing && env_.hintWindow;

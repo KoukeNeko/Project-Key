@@ -509,6 +509,9 @@ class Controller {
   void learn(const std::string& committed);
   void rememberCommitted(const std::string& text);
   void refresh();
+  // A romanization's composition: the syllables as their letters, spaced apart, but the words
+  // picked from the candidates and punctuation as they are; the proof row has the sentence.
+  void spell(Composition& composition) const;
   void showPanel(const PanelContent& content);
   void hidePanel();
 

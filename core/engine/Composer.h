@@ -33,6 +33,7 @@ struct Segment {
   size_t start = 0;     // in readings
   size_t length = 0;  // in readings
   bool doubtful = false;
+  bool chosen = false;  // picked from the candidates
 };
 
 // McBopomofo's language model, which also finds data.txt's rows by the start of a reading.

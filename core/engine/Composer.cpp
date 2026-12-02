@@ -1571,7 +1571,7 @@ void Composer::walk() {
       words[0].first = std::numeric_limits<double>::max();
     }
     std::stable_sort(words.begin(), words.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-    segments_.push_back({choice.value, choice.node->reading(), choice.start, choice.length, doubtful});
+    segments_.push_back({choice.value, choice.node->reading(), choice.start, choice.length, doubtful, choice.node->isOverridden()});
     // Punctuation's and the symbol lists' words keep their table's order.
     std::vector<std::string>& order = segmentWords_.emplace_back();
     if (choice.node->reading()[0] != '_') {

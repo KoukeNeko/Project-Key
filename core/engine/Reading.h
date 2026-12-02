@@ -75,6 +75,9 @@ class Reading : public Formosa::Mandarin::BopomofoReadingBuffer {
   // The pairs of syllables the spellings of the toneless `symbols` also split into, toneless: yue
   // (ㄩㄝ) as yu and e (ㄩ, ㄜ), xian as xi and an. None for 雙拼 and 國語羅馬字.
   static std::vector<std::pair<std::string, std::string>> Splits(Romanization romanization, const std::string& symbols);
+  // The letters that spell a grid syllable (symbols split by kOr, then a tone mark or the composer's
+  // kAnyTone '*'), with the digit of a typed tone 2 to 5; 雙拼 shows 漢語拼音's. Empty for none.
+  static std::string Spell(Romanization romanization, const std::string& syllable);
   // The tone a digit types after the letters: 2 to 5; 0 for any other key.
   static int ToneOf(char key) { return key >= '2' && key <= '5' ? key - '0' : 0; }
   // The mark of tone 2 to 5 (ˊ, ˇ, ˋ, ˙); empty for the first.

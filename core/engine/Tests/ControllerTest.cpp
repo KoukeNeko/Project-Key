@@ -53,7 +53,7 @@ class FakeClient : public Client {
   bool panelVisible = false;
   PanelContent panel;
   std::string indicator;
-  uint32_t activeLength = 0;  // of the marked part of the composition
+  uint32_t caret = 0, activeLength = 0;  // in the composition
 
   void insertText(const std::string& text) override {
     committed += text;
@@ -63,6 +63,7 @@ class FakeClient : public Client {
     // The marked text takes the place of what it replaces (ASCII in these tests).
     if (composition.replaceBefore) committed.erase(committed.size() - composition.replaceBefore);
     marked = composition.text;
+    caret = composition.caret;
     activeLength = composition.activeLength;
   }
   void showPanel(const PanelContent& content) override {
@@ -1301,16 +1302,32 @@ int main(int argc, char** argv) {
   controller.toggleFullWidth();
   controller.toggleFullWidth();
   assert(client.indicator == "拼半");  // the badge tells pinyin from Zhuyin
+  // The composition shows the syllables as their letters, spaced apart, and the proof row the sentence.
   Type(controller, "ni3hao3,");
-  assert(client.marked == nihao + "，");
+  assert(client.marked == "ni3 hao3，" && client.panelVisible && Joined(client.panel.segments) == nihao + "，");
   EscapeAll(controller, client);
+  // Without tones, the caret after the syllable it is moved to, and letters that spell no syllable yet
+  // as they are, spaced from the rest.
+  Type(controller, "nihao");
+  assert(client.marked == "ni hao" && client.caret == 6);
+  assert(controller.handleKey(Special(ProjectKey::Key::kLeft)) && client.caret == 2);
+  EscapeAll(controller, client);
+  Type(controller, "nihaozh");
+  assert(client.marked == "ni hao zh" && client.caret == 9);
+  EscapeAll(controller, client);
+  // 國語羅馬字 spells the tone: nii for ㄋㄧˇ.
+  settings.set(Setting::kKeyboardLayout, 4 + static_cast<int>(ProjectKey::Romanization::kGwoyeu));
+  Type(controller, "niihao");
+  assert(client.marked == "nii hao");
+  EscapeAll(controller, client);
+  settings.set(Setting::kKeyboardLayout, 5);
   TapShift(controller);
   for (std::string key : {"n", "i", "3", "h", "a", "o", "3"}) {
     assert(!controller.handleKey(Press(key)));
     client.committed += key;
   }
   assert(client.panelVisible && Joined(client.panel.segments) == nihao && client.panel.replacedText == "ni3hao3");
-  assert(controller.handleKey(Special(ProjectKey::Key::kTab)) && client.marked == nihao);
+  assert(controller.handleKey(Special(ProjectKey::Key::kTab)) && Joined(client.panel.segments) == nihao);
   EscapeAll(controller, client);
   // Space commits the sentence; Return sends the letters as typed, one taken back with Backspace
   // included; Down opens the candidates, where Space picks as Return does.
@@ -1332,20 +1349,17 @@ int main(int argc, char** argv) {
                                 typedAs("a"), typedAs("o"), typedAs("3", true)}) {
     assert(controller.handleKey(event));
   }
-  assert(client.marked == nihao);
+  assert(client.marked == "ni3 hao3");
   EscapeAll(controller, client);
   client.committed.clear();
   for (const KeyEvent& event : {typedAs("n"), typedAs("i"), typedAs("h"), typedAs("a"), typedAs("o")}) {
     assert(controller.handleKey(event));
   }
   assert(controller.handleKey(Special(ProjectKey::Key::kReturn)) && client.committed == "nihao");
-  Type(controller, "xi'an");
-  std::string xian = client.marked;
-  EscapeAll(controller, client);
   for (const KeyEvent& event : {typedAs("x"), typedAs("i"), typedAs("'", true), typedAs("a"), typedAs("n")}) {
     assert(controller.handleKey(event));
   }
-  assert(client.marked == xian && xian.starts_with("西"));  // ' ended xi
+  assert(client.marked == "xi an" && Joined(client.panel.segments).starts_with("西"));  // ' ended xi
   EscapeAll(controller, client);
   // A character outside ASCII, as German's ü, goes into the composition as itself, where Backspace takes it
   // back; with nothing open the app types it. A Mac function key's private-use character does neither.
@@ -1353,16 +1367,22 @@ int main(int argc, char** argv) {
   assert(!controller.handleKey(umlaut));
   client.committed.clear();
   Type(controller, "ni3");
-  std::string ni = client.marked;
-  assert(controller.handleKey(Press("\uF704")) && client.marked == ni);
-  assert(controller.handleKey(umlaut) && client.marked == ni + "ü");
-  assert(controller.handleKey(Special(ProjectKey::Key::kBackspace)) && client.marked == ni);
+  std::string ni = Joined(client.panel.segments);
+  assert(controller.handleKey(Press("\uF704")) && client.marked == "ni3");
+  assert(controller.handleKey(umlaut) && client.marked == "ni3ü");
+  assert(controller.handleKey(Special(ProjectKey::Key::kBackspace)) && client.marked == "ni3");
   assert(controller.handleKey(umlaut) && controller.handleKey(Special(ProjectKey::Key::kSpace)));
   assert(client.committed == ni + "ü" && client.marked.empty());
   client.committed.clear();
   Type(controller, "ni3hao3");
   assert(controller.handleKey(Special(ProjectKey::Key::kDown)) && !controller.candidates().empty());
-  assert(controller.handleKey(Special(ProjectKey::Key::kSpace)) && client.committed.empty() && client.marked == nihao);
+  assert(client.marked == "ni3 hao3" && client.activeLength > 0);  // chosen from, the letters stay
+  // The word picked goes in as itself, the syllables before it still as letters.
+  assert(controller.handleKey(Special(ProjectKey::Key::kSpace)) && client.committed.empty());
+  assert(client.marked.starts_with("ni3") && !client.marked.ends_with("hao3"));
+  std::string shown = client.marked;
+  assert(controller.handleKey(Special(ProjectKey::Key::kReturn)) && client.committed == shown && client.marked.empty());
+  client.committed.clear();
   EscapeAll(controller, client);
   // An ü key types 全拼's v within a syllable: lü4 as lv4.
   Type(controller, "lv4");
@@ -1381,8 +1401,9 @@ int main(int argc, char** argv) {
   assert(!controller.handleKey(dead) && client.committed == ni && client.marked.empty());
   // 微軟雙拼's ; spells ing after an initial (j; for jing) and is punctuation with nothing open.
   settings.set(Setting::kKeyboardLayout, 4 + static_cast<int>(ProjectKey::Romanization::kMicrosoft));
+  // Its composition spells 漢語拼音, which reads better than the keys.
   Type(controller, "bzj;;");
-  assert(client.marked == "北京；");
+  assert(client.marked == "bei jing；" && Joined(client.panel.segments) == "北京；");
   EscapeAll(controller, client);
   // German's ; is Shift with a key, which ; keeps.
   Type(controller, "bzj;");
@@ -1409,7 +1430,7 @@ int main(int argc, char** argv) {
   client.committed.clear();
   Type(controller, "ni3hao3");
   std::string simplifiedNihao = ToSimplified(*env.simplified, nihao);
-  assert(client.marked == simplifiedNihao);
+  assert(client.marked == "ni3 hao3" && Joined(client.panel.segments) == simplifiedNihao);
   controller.toggleSimplified();
   assert(client.committed == simplifiedNihao && client.marked.empty() && client.indicator == "ㄅ半繁");
   Type(controller, "su3cl3");

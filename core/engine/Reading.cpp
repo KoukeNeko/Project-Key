@@ -22,6 +22,8 @@ struct Spellings {
   std::unordered_map<std::string, std::string> initials;            // letters -> initial, unshared
   std::unordered_set<std::string> prefixes;                         // of every spelling, whole or initial
   std::unordered_map<std::string, std::vector<std::string>> spelledBy;  // a syllable -> its spellings, toneless
+  std::unordered_map<std::string, std::string> toned;     // 國語羅馬字: a syllable and tone mark -> its first spelling
+  std::unordered_map<std::string, std::string> initialSpelled;  // an initial -> its first spelling
 };
 
 const std::array<Spellings, kRomanizations>& Tables() {
@@ -52,8 +54,12 @@ const std::array<Spellings, kRomanizations>& Tables() {
             if (!initial) {
               spellings.whole[letters].push_back(syllable + Reading::ToneMark(tone));
               if (tone == 1) spellings.spelledBy[syllable].push_back(letters);
-            } else if (!spellings.initials.emplace(letters, syllable).second) {
-              shared[system].insert(letters);  // 威妥瑪's ch is ㄐ and ㄓ: neither alone
+              spellings.toned.emplace(syllable + Reading::ToneMark(tone), letters);
+            } else {
+              spellings.initialSpelled.emplace(syllable, letters);
+              if (!spellings.initials.emplace(letters, syllable).second) {
+                shared[system].insert(letters);  // 威妥瑪's ch is ㄐ and ㄓ: neither alone
+              }
             }
           }
         }
@@ -125,6 +131,49 @@ std::vector<std::pair<std::string, std::string>> Reading::Splits(Romanization ro
     }
   }
   return found;
+}
+
+std::string Reading::Spell(Romanization romanization, const std::string& syllable) {
+  if (romanization == Romanization::kNone) return "";
+  if (romanization >= Romanization::kMicrosoft) romanization = Romanization::kHanyu;
+  const Spellings& spellings = SpellingsOf(romanization);
+  std::string symbols = syllable;
+  bool anyTone = !symbols.empty() && symbols.back() == '*';
+  if (anyTone) symbols.pop_back();
+  std::string tone = TakeTone(symbols);
+  std::vector<std::string> alternatives;
+  std::istringstream parts(symbols);
+  for (std::string part; std::getline(parts, part, kOr);) alternatives.push_back(part);
+  if (alternatives.empty()) return "";
+  if (romanization == Romanization::kGwoyeu && !anyTone) {  // its spelling carries the tone
+    auto spelled = spellings.toned.find(alternatives[0] + tone);
+    return spelled == spellings.toned.end() ? "" : spelled->second;
+  }
+  std::string letters;
+  if (auto spelled = spellings.spelledBy.find(alternatives[0]); spelled != spellings.spelledBy.end()) {
+    // 郵政式's king stands for ㄐㄧㄥ and ㄑㄧㄥ: the spelling they share. shortcut: of several that
+    // fit (ching, king), the first, not necessarily the one typed; keep the typed letters if that matters.
+    letters = spelled->second[0];
+    for (const std::string& candidate : spelled->second) {
+      bool shared = std::all_of(alternatives.begin() + 1, alternatives.end(), [&](const std::string& other) {
+        auto others = spellings.spelledBy.find(other);
+        return others != spellings.spelledBy.end() &&
+               std::find(others->second.begin(), others->second.end(), candidate) != others->second.end();
+      });
+      if (shared) {
+        letters = candidate;
+        break;
+      }
+    }
+  } else if (auto initial = spellings.initialSpelled.find(alternatives[0]); initial != spellings.initialSpelled.end()) {
+    letters = initial->second;  // 簡拼's lone initial
+  } else {
+    return "";
+  }
+  for (int digit = 2; digit <= 5; digit++) {
+    if (!anyTone && tone == ToneMark(digit)) letters += static_cast<char>('0' + digit);
+  }
+  return letters;
 }
 
 void Reading::parse() {
