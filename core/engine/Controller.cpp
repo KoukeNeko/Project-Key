@@ -847,7 +847,12 @@ void Controller::typeKeys(const std::string& keys) {
 void Controller::showEnglishHint() {
   size_t trailingSpaces = 0;
   std::string keys = env_.settings->flag(Setting::kEnglishToZhuyin) ? zhuyinAtEnd(&trailingSpaces) : "";
-  if (!HasToneKey(*composer_, keys)) {
+  // Tab replaces the keys only where the app shows them before the caret (convertEnglishRun); the
+  // key just passed through may not have reached the app yet.
+  std::string typed = keys + std::string(trailingSpaces, ' ');
+  std::string before = client_.textBeforeCaret();
+  bool replaceable = !typed.empty() && (before.ends_with(typed) || before.ends_with(typed.substr(0, typed.size() - 1)));
+  if (!HasToneKey(*composer_, keys) || !replaceable) {
     if (panel_ && !panel_->keyHint.empty()) hidePanel();
     return;
   }

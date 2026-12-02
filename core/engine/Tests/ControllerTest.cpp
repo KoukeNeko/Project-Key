@@ -1413,6 +1413,22 @@ int main(int argc, char** argv) {
     assert(Contains(fresh.marked, clicked));
   }
 
+  // An app that reports text before the caret other than what was typed (Electron's editors on
+  // Wayland send "\n\n"): Tab cannot replace the English, so no Tab hint promises it.
+  {
+    struct StaleClient : FakeClient {
+      std::string textBeforeCaret() override { return "\n\n"; }
+    };
+    Environment staleEnv = env;
+    StaleClient stale;
+    Controller english(staleEnv, stale);
+    if (!english.englishMode()) TapShift(english);
+    assert(english.englishMode());
+    for (std::string key : {"j", "i", "3", "c", "l", "3"}) assert(!english.handleKey(Press(key)));
+    assert(!stale.panelVisible || stale.panel.keyHint.empty());
+    assert(!english.handleKey(Special(ProjectKey::Key::kTab)));
+  }
+
   // When an app cannot report textBeforeCaret() (e.g. a terminal or Wayland app without
   // surrounding text), the controller supplies recently committed Han text until reset or navigation.
   {
