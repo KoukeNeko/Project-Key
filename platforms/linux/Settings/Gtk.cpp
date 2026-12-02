@@ -512,6 +512,7 @@ void Activate(GtkApplication* app) {
   // in the switcher is the section's title.
   GtkWidget* stack = adw_view_stack_new();
   GtkWidget* reset = nullptr;  // 重設, which goes under 關於
+  std::map<std::string, GtkWidget*> toggles;  // by key, for the rows enabled with them (Row::enabledWith)
   for (const Group& section : Groups()) {
     GtkWidget* group = adw_preferences_group_new();
     gtk_widget_set_sensitive(group, available);
@@ -521,6 +522,7 @@ void Activate(GtkApplication* app) {
         widget = adw_switch_row_new();
         adw_switch_row_set_active(ADW_SWITCH_ROW(widget), text(row.key) == "True");
         g_signal_connect(widget, "notify::active", G_CALLBACK(ToggleChanged), const_cast<char*>(row.key));
+        toggles[row.key] = widget;
       } else if (row.kind == Row::kChoice) {
         widget = adw_combo_row_new();
         std::vector<const char*> shown = row.shown.empty() ? row.values : row.shown;
@@ -612,6 +614,7 @@ void Activate(GtkApplication* app) {
       }
       adw_preferences_row_set_title(ADW_PREFERENCES_ROW(widget), row.title);
       if (row.detail) adw_action_row_set_subtitle(ADW_ACTION_ROW(widget), row.detail);
+      if (row.enabledWith) g_object_bind_property(toggles.at(row.enabledWith), "active", widget, "sensitive", G_BINDING_SYNC_CREATE);
       adw_preferences_group_add(ADW_PREFERENCES_GROUP(group), widget);
     }
     if (section.rows.front().kind == Row::kRestore) {

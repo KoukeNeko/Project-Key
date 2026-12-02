@@ -357,25 +357,23 @@ float Panel::fittingWidth() const {
   float result = content_->showsProof ? proofWidth(*content_) : 0;
   if (content_->rows.empty()) return result;
   if (!content_->pageLabel.empty()) {
-    float row = kRowLeft + content_->columns * (columnWidth_ + kCellGap);
+    float row = GridRight(columnWidth_, content_->columns);
     return std::max(result, row + tailWidth());
   }
   // A single page fits its candidates, the same from typing to choosing.
   for (const std::vector<int>& row : spans_) {
     int cells = 0;
     for (int span : row) cells += span;
-    if (cells > 0) result = std::max(result, kRowLeft + cells * columnWidth_ + (cells - 1) * kCellGap + kRowLeft);
+    if (cells > 0) result = std::max(result, GridRight(columnWidth_, cells) + kRowLeft);
   }
   return result;
 }
 
 // The first row's end: with more rows, the page label and a chevron, down while folded and
-// up while unfolded. Every row keeps room for them and for the widest label (999/999, or
-// wider for more rows), so the window keeps its width from typing to choosing, folded or not.
+// up while unfolded. Width reserves the widest label for the current page count (e.g. 99/99
+// for two-digit totals), so the window keeps its width across typing, choosing, folding and paging.
 float Panel::tailWidth() const {
-  std::string total = content_->pageLabel.substr(content_->pageLabel.find('/') + 1);
-  if (total.size() < 3) total = "999";
-  return kPageLeft + width(total + "/" + total, pageFont_) + kChevronGap + kChevronWidth + kChevronInset;
+  return kPageLeft + width(ReservedPageLabel(content_->pageLabel), pageFont_) + kChevronGap + kChevronWidth + kChevronInset;
 }
 
 Panel::Rect Panel::selectionRect() const {

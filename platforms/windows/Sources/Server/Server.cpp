@@ -516,7 +516,8 @@ void Serve(HANDLE pipe) {
           break;  // retired: leaving both unhandled tells older text services to stop asking
         case Protocol::Request::kToggleMode: controller->toggleMode(); break;
         case Protocol::Request::kToggleSimplified:
-          if (message.down && !gSettings.flag(Setting::kSimplifiedToggle)) break;  // the shortcut is off: the app's Ctrl+Shift+F
+          // The shortcut or 簡體中文 is off: the app's Ctrl+Shift+F.
+          if (message.down && !(gSettings.flag(Setting::kSimplified) && gSettings.flag(Setting::kSimplifiedToggle))) break;
           controller->toggleSimplified();
           recorder.reply.handled = true;
           break;
@@ -532,7 +533,8 @@ void Serve(HANDLE pipe) {
       }
       recorder.reply.englishMode = gEnvironment.englishMode;
       recorder.reply.fullWidth = gEnvironment.fullWidth;
-      recorder.reply.simplified = gSettings.flag(Setting::kSimplified);
+      recorder.reply.simplified = WritesSimplified(gSettings);
+      recorder.reply.simplifiedOffered = gSettings.flag(Setting::kSimplified);
       recorder.reply.appearance = gSettings.get(Setting::kAppearance);
       if (gSettings.flag(Setting::kCheckForUpdates)) {  // turning it off takes the menu item away at once
         std::lock_guard update(gUpdateLock);

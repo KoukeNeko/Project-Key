@@ -171,7 +171,7 @@ STDMETHODIMP LangBarButton::OnClick(TfLBIClick click, POINT point, const RECT*) 
     return S_OK;
   }
   HMENU menu = CreatePopupMenu();
-  AppendMenuW(menu, MF_STRING | (simplified_ ? MF_CHECKED : 0), kMenuSimplified, L"簡體中文");
+  if (simplifiedOffered_) AppendMenuW(menu, MF_STRING | (simplified_ ? MF_CHECKED : 0), kMenuSimplified, L"簡體中文");
   AppendMenuW(menu, MF_STRING | (fullWidth_ ? MF_CHECKED : 0), kMenuFullWidth, L"全形");
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   if (!update_.empty()) AppendMenuW(menu, MF_STRING, kMenuUpdate, update_.c_str());
@@ -186,7 +186,7 @@ STDMETHODIMP LangBarButton::OnClick(TfLBIClick click, POINT point, const RECT*) 
 }
 
 STDMETHODIMP LangBarButton::InitMenu(ITfMenu* menu) {
-  menu->AddMenuItem(kMenuSimplified, simplified_ ? TF_LBMENUF_CHECKED : 0, nullptr, nullptr, L"簡體中文", 4, nullptr);
+  if (simplifiedOffered_) menu->AddMenuItem(kMenuSimplified, simplified_ ? TF_LBMENUF_CHECKED : 0, nullptr, nullptr, L"簡體中文", 4, nullptr);
   menu->AddMenuItem(kMenuFullWidth, fullWidth_ ? TF_LBMENUF_CHECKED : 0, nullptr, nullptr, L"全形", 2, nullptr);
   menu->AddMenuItem(0, TF_LBMENUF_SEPARATOR, nullptr, nullptr, nullptr, 0, nullptr);
   if (!update_.empty()) {
@@ -236,10 +236,11 @@ STDMETHODIMP LangBarButton::UnadviseSink(DWORD cookie) {
   return S_OK;
 }
 
-void LangBarButton::update(bool englishMode, bool fullWidth, bool simplified, const std::string& release) {
+void LangBarButton::update(bool englishMode, bool fullWidth, bool simplified, bool simplifiedOffered, const std::string& release) {
   englishMode_ = englishMode;
   fullWidth_ = fullWidth;
   simplified_ = simplified;
+  simplifiedOffered_ = simplifiedOffered;
   update_ = release.empty() ? std::wstring() : L"更新到 " + Widen(release);
   if (sink_) sink_->OnUpdate(TF_LBI_ICON | TF_LBI_TEXT | TF_LBI_TOOLTIP);
 }

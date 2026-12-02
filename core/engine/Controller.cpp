@@ -129,6 +129,7 @@ int Settings::DefaultValue(Setting setting) {
     case Setting::kDictation:
     case Setting::kSimplified:
     case Setting::kSimplifiedToggle:
+    case Setting::kTraditional:
     case Setting::kProofPreviewLastOn:
     case Setting::kChoosingProofLastOn:
       return 0;
@@ -163,6 +164,7 @@ const char* Settings::Name(Setting setting) {
     case Setting::kSimplified: return "Simplified";
     case Setting::kSimplifiedToggle: return "SimplifiedToggle";
     case Setting::kCheckForUpdates: return "CheckForUpdates";
+    case Setting::kTraditional: return "Traditional";
   }
   return "";
 }
@@ -428,7 +430,7 @@ std::string ToSimplified(const std::unordered_map<char32_t, char32_t>& table, co
 }
 
 bool SimplifiedClient::on() const {
-  return env_.simplified && env_.settings && env_.settings->flag(Setting::kSimplified);
+  return env_.simplified && env_.settings && WritesSimplified(*env_.settings);
 }
 
 std::string SimplifiedClient::convert(const std::string& text) const {
@@ -710,8 +712,8 @@ void Controller::toggleFullWidth() {
 }
 
 void Controller::toggleSimplified() {
-  bool simplified = !env_.settings->flag(Setting::kSimplified);
-  env_.settings->set(Setting::kSimplified, simplified);
+  if (!env_.settings->flag(Setting::kSimplified)) return;
+  env_.settings->set(Setting::kTraditional, WritesSimplified(*env_.settings));
   client_.showIndicator(ModeLabel(env_));
   if (!composer_->isEmpty()) refresh();  // the composition shows in the other script
 }

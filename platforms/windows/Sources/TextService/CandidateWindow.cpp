@@ -299,12 +299,10 @@ float CandidateWindow::keyWidth(const PanelContent& c) const {
 }
 
 // The first row's end: with more rows, the page label and a chevron, down while folded and
-// up while unfolded. Every row keeps room for them and for the widest label (999/999, or
-// wider for more rows), so the window keeps its width from typing to choosing, folded or not.
+// up while unfolded. Width reserves the widest label for the current page count (e.g. 99/99
+// for two-digit totals), so the window keeps its width across typing, choosing, folding and paging.
 float CandidateWindow::tailWidth() const {
-  std::string total = content_->pageLabel.substr(content_->pageLabel.find('/') + 1);
-  if (total.size() < 3) total = "999";
-  float label = fonts_.widthOf(Widen(total + "/" + total), fonts_.page());
+  float label = fonts_.widthOf(Widen(ReservedPageLabel(content_->pageLabel)), fonts_.page());
   return kPageLeft + label + kChevronGap + kChevronWidth + kChevronInset;
 }
 
@@ -319,14 +317,14 @@ D2D1_SIZE_F CandidateWindow::fittingSize() const {
     width = std::max(width, kProofLeft + fonts_.widthOf(Widen(sentence), fonts_.proof()) + key + kProofRight);
   }
   if (!content_->rows.empty() && !content_->pageLabel.empty()) {
-    float row = kRowLeft + content_->columns * (fonts_.columnWidth() + kCellGap);
+    float row = GridRight(fonts_.columnWidth(), content_->columns);
     width = std::max(width, row + tailWidth());
   } else {
     // A single page fits its candidates, the same from typing to choosing.
     for (const std::vector<int>& row : spans_) {
       int cells = 0;
       for (int span : row) cells += span;
-      if (cells > 0) width = std::max(width, kRowLeft + cells * fonts_.columnWidth() + (cells - 1) * kCellGap + kRowLeft);
+      if (cells > 0) width = std::max(width, GridRight(fonts_.columnWidth(), cells) + kRowLeft);
     }
   }
   float separator = content_->showsProof && !content_->rows.empty() ? 1.f : 0.f;

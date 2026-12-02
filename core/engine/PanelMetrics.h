@@ -6,6 +6,8 @@
 
 #include <cmath>
 #include <cstdint>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace ProjectKey::Metrics {
@@ -21,7 +23,7 @@ constexpr float kKeyGap = 10, kKeyHeight = 20, kKeyPadding = 6, kKeyRadius = 5, 
 // Candidate row: padding 6 on the left, top and bottom; cells padding 5 11 6, 25px line, 5px label gap, 2px apart.
 constexpr float kRowTop = 6, kRowBottom = 6, kRowLeft = 6;
 constexpr float kCellTop = 5, kCellBottom = 6, kCellSide = 11, kCellLine = 25, kLabelGap = 5, kCellGap = 2;
-constexpr float kPageLeft = 12;  // after the grid's last column
+constexpr float kPageLeft = 6;  // after the grid's last column
 // A chevron at the first row's end: down while folded with more rows (instead of the page
 // label), up after the page label while unfolded. 10 x 5, 1.5px strokes, 8px after the label,
 // centered in the row and as far from the window's right edge as from the row's top and bottom.
@@ -57,6 +59,21 @@ inline float BreathAlpha(float elapsedMs) {
 constexpr int kSlideMs = 120, kResizeMs = 160, kBadgeFadeInMs = 120, kBadgeHoldMs = 800, kBadgeFadeOutMs = 250;
 constexpr int kWindowFadeMs = 120;
 
+// Right edge of the grid's last column, without a trailing inter-cell gap.
+constexpr float GridRight(float columnWidth, int gridColumns) {
+  return gridColumns > 0 ? kRowLeft + gridColumns * columnWidth + (gridColumns - 1) * kCellGap : kRowLeft;
+}
+
+// Widest page label for the current total page count (e.g. "1/26" -> "99/99", "1/6" -> "9/9"),
+// so window width stays fixed across typing/choosing, folding/unfolding, and paging within one list.
+inline std::string ReservedPageLabel(std::string_view pageLabel) {
+  size_t slash = pageLabel.find('/');
+  size_t digits = slash == std::string_view::npos ? 0 : pageLabel.size() - slash - 1;
+  if (digits == 0) digits = 1;
+  std::string widest(digits, '9');
+  return widest + "/" + widest;
+}
+
 // What a click on the candidate rows lands on.
 struct PanelHit {
   enum Kind { kNone, kCandidate, kChevron } kind = kNone;
@@ -71,7 +88,7 @@ inline PanelHit HitCandidates(const std::vector<std::vector<int>>& spans, bool h
   for (int r = 0; r < static_cast<int>(spans.size()); r++) {
     float top = kRowTop + r * (cell + kCellGap);
     if (y < top || y >= top + cell) continue;
-    if (r == 0 && hasChevron && x >= kRowLeft + gridColumns * (columnWidth + kCellGap)) return {PanelHit::kChevron, 0, 0};
+    if (r == 0 && hasChevron && x >= GridRight(columnWidth, gridColumns)) return {PanelHit::kChevron, 0, 0};
     int column = 0;
     for (int i = 0; i < static_cast<int>(spans[r].size()); i++) {
       float left = kRowLeft + column * (columnWidth + kCellGap);

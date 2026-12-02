@@ -505,14 +505,14 @@ int main(int argc, char** argv) {
   // Tapping Shift switches to English: keys pass through; tapping again switches back.
   client.indicator.clear();
   controller.showMode();  // focus only reports the mode
-  assert(client.indicator == "ㄅ半繁" && !controller.englishMode());
+  assert(client.indicator == "ㄅ半" && !controller.englishMode());
   TapShift(controller);
-  assert(controller.englishMode() && client.indicator == "Ａ半繁");
+  assert(controller.englishMode() && client.indicator == "Ａ半");
   controller.showMode();
-  assert(client.indicator == "Ａ半繁" && controller.englishMode());
+  assert(client.indicator == "Ａ半" && controller.englishMode());
   assert(!controller.handleKey(Press("r")));
   TapShift(controller);
-  assert(!controller.englishMode() && client.indicator == "ㄅ半繁");
+  assert(!controller.englishMode() && client.indicator == "ㄅ半");
   assert(controller.handleKey(Press("r")));
   EscapeAll(controller, client);
 
@@ -676,8 +676,15 @@ int main(int argc, char** argv) {
   client.committed.clear();
   controller.insertDictation("我們");
   assert(client.committed == "我們");  // off by default
+  // While off, the switch does nothing and the badge names no script.
+  client.indicator.clear();
   controller.toggleSimplified();
-  assert(settings.flag(Setting::kSimplified) && client.indicator == "ㄅ半簡");
+  assert(!settings.stored(Setting::kTraditional) && client.indicator.empty());
+  controller.showMode();
+  assert(client.indicator == "ㄅ半");
+  settings.set(Setting::kSimplified, 1);
+  controller.showMode();
+  assert(client.indicator == "ㄅ半簡");
   client.committed.clear();
   controller.insertDictation("我們");
   assert(client.committed == "我们");
@@ -685,10 +692,16 @@ int main(int argc, char** argv) {
   for (const std::string& cell : client.panel.rows[0]) assert(cell == ToSimplified(*env.simplified, cell));
   EscapeAll(controller, client);
   controller.toggleSimplified();
-  assert(!settings.flag(Setting::kSimplified) && client.indicator == "ㄅ半繁");
+  assert(settings.flag(Setting::kTraditional) && client.indicator == "ㄅ半繁");
+  client.committed.clear();
+  controller.insertDictation("我們");
+  assert(client.committed == "我們");
+  controller.toggleSimplified();
+  assert(!settings.flag(Setting::kTraditional) && client.indicator == "ㄅ半簡");
+  settings.set(Setting::kSimplified, 0);
   client.committed.clear();
   controller.toggleFullWidth();
-  assert(env.fullWidth && client.indicator == "ㄅ全繁");
+  assert(env.fullWidth && client.indicator == "ㄅ全");
   controller.toggleFullWidth();
   assert(!env.fullWidth);
 
@@ -1008,7 +1021,7 @@ int main(int argc, char** argv) {
   // in 英, are typed full-width until it is pressed again.
   KeyEvent shiftSpace = Special(ProjectKey::Key::kSpace);
   shiftSpace.shift = true;
-  assert(controller.handleKey(shiftSpace) && client.indicator == "ㄅ全繁");
+  assert(controller.handleKey(shiftSpace) && client.indicator == "ㄅ全");
   client.committed.clear();
   assert(controller.handleKey(Shifted("A")) && client.committed == "Ａ");
   assert(controller.handleKey(Special(ProjectKey::Key::kSpace)) && client.committed == "Ａ　");
@@ -1018,10 +1031,10 @@ int main(int argc, char** argv) {
   TapShift(controller);
   assert(controller.handleKey(Press("a")) && Contains(client.committed, "ａ"));
   TapShift(controller);
-  assert(controller.handleKey(shiftSpace) && client.indicator == "ㄅ半繁");
+  assert(controller.handleKey(shiftSpace) && client.indicator == "ㄅ半");
   assert(!controller.handleKey(Special(ProjectKey::Key::kSpace)));
   settings.set(Setting::kFullWidthToggle, 0);  // turned off, it is the plain space again
-  assert(!controller.handleKey(shiftSpace) && client.indicator == "ㄅ半繁");
+  assert(!controller.handleKey(shiftSpace) && client.indicator == "ㄅ半");
   settings.remove(Setting::kFullWidthToggle);
 
   // A word in exclude-phrases.txt, beside the user's words, is no longer offered; removing the
@@ -1467,6 +1480,31 @@ int main(int argc, char** argv) {
   assert(!ProjectKey::NewerRelease(R"({"tag_name": "v0.10.0"})", "0.10.0"));
   assert(!ProjectKey::NewerRelease(R"({"tag_name": "v0.11.0-beta"})", "0.10.0"));
   assert(!ProjectKey::NewerRelease(R"({"message": "API rate limit exceeded"})", "0.10.0"));
+
+  // Panel tail metrics: reserve width for the current total page count's digits, and end the grid
+  // flush with the last column (no trailing cell gap) so the page label sits tightly beside it.
+  {
+    assert(Metrics::kPageLeft == 6.0f);
+    assert(Metrics::ReservedPageLabel("1/6") == "9/9");
+    assert(Metrics::ReservedPageLabel("1/26") == "99/99");
+    assert(Metrics::ReservedPageLabel("26/26") == "99/99");
+    assert(Metrics::ReservedPageLabel("1/120") == "999/999");
+    assert(Metrics::ReservedPageLabel("") == "9/9");
+    assert(Metrics::ReservedPageLabel("1/") == "9/9");
+
+    constexpr float kColumnWidth = 75.0f;
+    constexpr int kColumns = 6;
+    float rightEdge = Metrics::GridRight(kColumnWidth, kColumns);
+    assert(rightEdge == Metrics::kRowLeft + kColumns * kColumnWidth + (kColumns - 1) * Metrics::kCellGap);
+    assert(Metrics::GridRight(kColumnWidth, 0) == Metrics::kRowLeft);
+
+    std::vector<std::vector<int>> spans = {{2, 1, 1, 1, 1}};
+    float rowMidY = Metrics::kRowTop + 10.0f;
+    Metrics::PanelHit lastCell = Metrics::HitCandidates(spans, true, rightEdge - 0.5f, rowMidY, kColumnWidth, kColumns);
+    assert(lastCell.kind == Metrics::PanelHit::kCandidate && lastCell.row == 0 && lastCell.index == 4);
+    Metrics::PanelHit chevron = Metrics::HitCandidates(spans, true, rightEdge, rowMidY, kColumnWidth, kColumns);
+    assert(chevron.kind == Metrics::PanelHit::kChevron);
+  }
 
   std::printf("ControllerTest passed\n");
   return 0;

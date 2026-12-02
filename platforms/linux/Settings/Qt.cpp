@@ -45,6 +45,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <map>
 #include <set>
 
 #include <fcitx-utils/key.h>
@@ -606,6 +607,7 @@ int main(int argc, char** argv) {
   QNetworkAccessManager network;
   QFormLayout* form = nullptr;
   QFormLayout* about = nullptr;
+  std::map<QString, QCheckBox*> toggles;  // by key, for the rows enabled with them (Row::enabledWith)
   auto addToggle = [&](QFormLayout* target, const Row& row) {
     QString key = row.key;
     auto* box = new QCheckBox(row.title);
@@ -622,6 +624,18 @@ int main(int argc, char** argv) {
       box->setChecked(Text(config.value(key)) == "True");
     });
     target->addRow(QString(), box);
+    toggles[key] = box;
+  };
+  // A row enabled only while the toggle it is enabled with is on: its field and label alike.
+  auto enableWith = [&](QFormLayout* target, const Row& row, QWidget* field) {
+    if (!row.enabledWith) return;
+    QCheckBox* toggle = toggles.at(row.enabledWith);
+    auto enable = [target, field, available](bool on) {
+      field->setEnabled(available && on);
+      if (QWidget* label = target->labelForField(field)) label->setEnabled(on);
+    };
+    enable(toggle->isChecked());
+    QObject::connect(toggle, &QCheckBox::toggled, field, enable);
   };
   for (const Group& section : Groups()) {
     if (section.rows.front().kind == Row::kRestore) {
@@ -645,6 +659,7 @@ int main(int argc, char** argv) {
       QString key = row.key;
       if (row.kind == Row::kToggle) {
         addToggle(form, row);
+        enableWith(form, row, toggles.at(key));
       } else if (row.kind == Row::kChoice) {
         QStringList values, shown;
         for (const char* value : row.values) values << value;
@@ -679,6 +694,7 @@ int main(int argc, char** argv) {
         button->setEnabled(available);
         showConfig.push_back([button, key](const QVariantMap& config) { button->show(Text(config.value(key))); });
         form->addRow(label(row.title), button);
+        enableWith(form, row, button);
       } else if (row.kind == Row::kEditPhrases) {
         auto* edit = new QPushButton("編輯…");
         QObject::connect(edit, &QPushButton::clicked, [edit, name = std::string(row.key)] {

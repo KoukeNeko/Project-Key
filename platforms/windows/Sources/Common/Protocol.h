@@ -46,8 +46,8 @@ enum class Request : uint8_t {
   // neither as handled: the key stays an Alt.
   kDictationKey = 17,
   kDictated = 18,
-  // 簡體中文 (Setting::kSimplified) switched: down from Ctrl+Shift+F, handled only while its shortcut is
-  // on (Setting::kSimplifiedToggle); else from the language bar's menu. A server without it leaves the key to the app.
+  // 繁/簡 switched (Controller::toggleSimplified): down from Ctrl+Shift+F, handled only while 簡體中文 and its
+  // shortcut are on (Setting::kSimplified, kSimplifiedToggle); else from the language bar's menu. A server without it leaves the key to the app.
   kToggleSimplified = 19,
   kToggleFullWidth = 20,  // the language bar's menu
 };
@@ -271,8 +271,9 @@ struct Reply {
   int appearance = 0;  // Setting::kAppearance
   int columns = kGridColumns;  // PanelContent::columns of every panel here; sent after the operations, so a text service without it still reads the reply
   bool fullWidth = false;      // sent last, likewise
-  bool simplified = false;     // Setting::kSimplified, after the excluding flag; absent from older servers
-  std::string update;          // a newer release for the language bar's menu (Setting::kCheckForUpdates), empty for none; last, likewise
+  bool simplified = false;     // what goes to the app is Simplified (WritesSimplified), after the excluding flag; absent from older servers
+  std::string update;          // a newer release for the language bar's menu (Setting::kCheckForUpdates), empty for none; likewise
+  bool simplifiedOffered = true;  // Setting::kSimplified: the menu offers 繁/簡; last, and absent from older servers, which always offered it
   std::vector<Operation> operations;
 };
 
@@ -301,6 +302,7 @@ inline std::string WriteReply(const Reply& reply) {
   w.boolean(std::any_of(reply.operations.begin(), reply.operations.end(), [](const Operation& o) { return o.panel.excluding; }));
   w.boolean(reply.simplified);
   w.str(reply.update);
+  w.boolean(reply.simplifiedOffered);
   return w.bytes();
 }
 
@@ -331,6 +333,7 @@ inline bool ReadReply(const std::string& bytes, Reply& reply) {
   for (Operation& o : reply.operations) o.panel.excluding = excluding;
   if (r.more()) reply.simplified = r.boolean();
   if (r.more()) reply.update = r.str();
+  if (r.more()) reply.simplifiedOffered = r.boolean();
   for (Operation& o : reply.operations) o.panel.columns = reply.columns;
   return r.ok();
 }
