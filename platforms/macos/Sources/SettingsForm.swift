@@ -8,7 +8,7 @@ struct SettingsForm: View {
   @AppStorage(PKAbbreviatedKey) private var abbreviated = false
   @AppStorage(PKFuzzySoundsKey) private var fuzzySounds = false
   @AppStorage(PKAssociatedPhrasesKey) private var associatedPhrases = false
-  @AppStorage(PKKeypadPicksKey) private var keypadPicks = false
+  @AppStorage(PKKeypadPicksKey) private var keypadPicks = true
   @AppStorage(PKRememberChoicesKey) private var rememberChoices = true
   @AppStorage(PKShiftToggleKey) private var shiftToggle = true
   @AppStorage(PKFullWidthToggleKey) private var fullWidthToggle = true

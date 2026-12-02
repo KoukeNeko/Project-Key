@@ -42,7 +42,7 @@ public sealed partial class MainWindow : Window {
     Bind(Abbreviated, "Abbreviated", false);
     Bind(FuzzySounds, "FuzzySounds", false);
     Bind(AssociatedPhrases, "AssociatedPhrases", false);
-    Bind(KeypadPicks, "KeypadPicks", false);
+    Bind(KeypadPicks, "KeypadPicks");
     Bind(RememberChoices, "RememberChoices");
     Bind(CapsLockToggle, "CapsLockToggle", false);
     Bind(ShiftToggle, "ShiftToggle");

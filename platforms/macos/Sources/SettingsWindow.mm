@@ -132,7 +132,7 @@ BOOL PKRemoveUserWords(void) {
     PKChoosingProofKey : @1,
     PKCandidatePositionKey : @1,  // before the cursor, as the system Zhuyin input does
     PKNextDoubtfulKey : @YES,
-    PKKeypadPicksKey : @NO,
+    PKKeypadPicksKey : @YES,
     PKGridColumnsKey : @0,
     PKKeyboardLayoutKey : @0,
     PKSimplifiedKeyboardLayoutKey : @-1,

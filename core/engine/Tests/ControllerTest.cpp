@@ -920,7 +920,7 @@ int main(int argc, char** argv) {
   Type(controller, "2");
   assert(client.marked == picked + "ㄉ");
   EscapeAll(controller, client);
-  settings.remove(Setting::kKeypadPicks);
+  settings.set(Setting::kKeypadPicks, 0);
   Type(controller, "su3");
   assert(controller.handleKey(keypad) && HasSuffix(client.marked, "ㄉ"));  // 妳ㄉ: the choice above is remembered
   EscapeAll(controller, client);
@@ -1447,7 +1447,7 @@ int main(int argc, char** argv) {
   keypadThree.numpad = true;
   settings.set(Setting::kKeypadPicks, 1);
   assert(controller.handleKey(keypadThree));
-  settings.remove(Setting::kKeypadPicks);
+  settings.set(Setting::kKeypadPicks, 0);
   assert(client.committed.substr(before) == "輸入" + following[2] && !client.panelVisible);
   // Escape closes the row; any other key closes it and goes on: Enter to the app, Zhuyin into a new composition.
   before = client.committed.size();

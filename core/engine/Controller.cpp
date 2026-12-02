@@ -134,7 +134,6 @@ int Settings::DefaultValue(Setting setting) {
     case Setting::kAbbreviated:
     case Setting::kOmitTones:
     case Setting::kFuzzySounds:
-    case Setting::kKeypadPicks:
     case Setting::kCandidatePosition:
     case Setting::kGridColumns:
     case Setting::kKeyboardLayout:
