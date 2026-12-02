@@ -73,6 +73,13 @@ char SingleCharacter(const KeyEvent& event) { return AsciiCharacter(event.charac
 // What the key types in the system's own layout, as the app would type it.
 const std::string& Typed(const KeyEvent& event) { return event.text.empty() ? event.characters : event.text; }
 
+// Whether text outside ASCII is a character, unlike a function key's, which macOS names in Unicode's private use area.
+bool IsTypedCharacter(const std::string& text) {
+  size_t i = 0;
+  char32_t cp = text.empty() ? 0 : NextCodePoint(text, i);
+  return cp >= 0xa0 && (cp < 0xe000 || cp > 0xf8ff);
+}
+
 // Whether `keys` hold a tone key, which plain words do not: Space for the first tone does not count.
 bool HasToneKey(const Composer& composer, const std::string& keys) {
   return std::any_of(keys.begin(), keys.end(), [&](char key) { return composer.isToneKey(key); });
@@ -1109,7 +1116,15 @@ bool Controller::handleComposing(const KeyEvent& event) {
   }
 
   char key = SingleCharacter(event);
-  if (key < 0x20 || key > 0x7e) return !empty;
+  if (key < 0x20 || key > 0x7e) {
+    if (empty || !IsTypedCharacter(Typed(event))) return !empty;
+    // A character outside ASCII, as German's ü, goes into the composition as itself, for Backspace to take back.
+    cursorMoved_ = false;
+    typed_ = true;
+    composer_->insertLiteral(Typed(event));
+    refresh();
+    return true;
+  }
   cursorMoved_ = false;
   typed_ = true;
   // The keypad's digits pick from the row shown while typing, as they say; typing goes on.

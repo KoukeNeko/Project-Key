@@ -1299,6 +1299,18 @@ int main(int argc, char** argv) {
   }
   assert(client.marked == xian && xian.starts_with("西"));  // ' ended xi
   EscapeAll(controller, client);
+  // A character outside ASCII, as German's ü, goes into the composition as itself, where Backspace takes it
+  // back; with nothing open the app types it. A Mac function key's private-use character does neither.
+  KeyEvent umlaut = typedAs("[", "ü");
+  assert(!controller.handleKey(umlaut));
+  client.committed.clear();
+  Type(controller, "ni3");
+  std::string ni = client.marked;
+  assert(controller.handleKey(Press("\uF704")) && client.marked == ni);
+  assert(controller.handleKey(umlaut) && client.marked == ni + "ü");
+  assert(controller.handleKey(Special(ProjectKey::Key::kBackspace)) && client.marked == ni);
+  assert(controller.handleKey(umlaut) && controller.handleKey(Special(ProjectKey::Key::kSpace)));
+  assert(client.committed == ni + "ü" && client.marked.empty());
   client.committed.clear();
   Type(controller, "ni3hao3");
   assert(controller.handleKey(Special(ProjectKey::Key::kDown)) && !controller.candidates().empty());

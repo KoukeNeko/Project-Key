@@ -131,6 +131,8 @@ class Composer {
   bool insertPunctuation(char key);
   // Inserts a reading of symbols, such as "_punctuation_list" for the list ` opens. False if unknown.
   bool insertSymbols(const std::string& reading);
+  // Inserts text no reading spells, such as German's ü, as its own word. False for none.
+  bool insertLiteral(const std::string& text);
   // Removes the last reading key, or the syllable before the cursor.
   bool backspace();
   // Removes the syllable after the cursor.
