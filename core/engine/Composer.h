@@ -17,6 +17,7 @@
 #include "SentenceModel.h"
 #include "UserChoices.h"
 #include "Mandarin/Mandarin.h"
+#include "Reading.h"
 #include "McBopomofoLM.h"
 #include "MemoryMappedFile.h"
 #include "ParselessPhraseDB.h"
@@ -96,7 +97,8 @@ class Composer {
                     std::shared_ptr<const PersonalModel> personal = nullptr, bool abbreviated = true, bool omitTones = false,
                     bool fuzzy = false,
                     const Formosa::Mandarin::BopomofoKeyboardLayout* layout =
-                        Formosa::Mandarin::BopomofoKeyboardLayout::StandardLayout());
+                        Formosa::Mandarin::BopomofoKeyboardLayout::StandardLayout(),
+                    Romanization romanization = Romanization::kNone);
 
   static constexpr double kContextWeight = 0.3, kTrigramWeight = 0.5;
   // How much the character model's log10 probability adds to a word's score (it only works with a Bigram).
@@ -206,7 +208,7 @@ class Composer {
   bool choose(const Segment& segment, const std::string& value, bool fromEnd = false);
 
  private:
-  KeyResult insertPendingSyllable(const Formosa::Mandarin::BopomofoReadingBuffer& untoned);
+  KeyResult insertPendingSyllable(const Reading& untoned);
   bool startsSyllable(char key) const;
   bool joinPrevious(const Formosa::Mandarin::BopomofoSyllable& toned);
   void showReading(bool ending = false);
@@ -240,7 +242,7 @@ class Composer {
   bool omitTones_;
   bool fuzzy_;
   Formosa::Gramambular2::ReadingGrid grid_;
-  Formosa::Mandarin::BopomofoReadingBuffer reading_;
+  Reading reading_;
   bool readingShown_ = false;  // the open syllable is in the grid, toneless, right before the cursor
   std::string hanBefore_;      // the Han characters right before the composition, at most kSentenceBeforeLength
   std::unordered_set<uint64_t> recurBigrams_;  // adjacent Han pairs in the last 64 Han chars before caret

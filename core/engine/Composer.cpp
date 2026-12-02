@@ -157,6 +157,37 @@ std::vector<std::string> FuzzyReadings(const std::string& reading) {
   return readings;
 }
 
+// The readings a grid reading with Reading::kOr in it stands for, each syllable's alternatives with
+// its tone (ㄐㄧㄥ/ㄑㄧㄥ* for ㄐㄧㄥ* and ㄑㄧㄥ*); only the first kMaxAlternatives of them.
+constexpr size_t kMaxAlternatives = 64;
+std::vector<std::string> Alternatives(const std::string& reading) {
+  std::vector<std::string> readings{""};
+  for (size_t start = 0;;) {
+    size_t end = reading.find(kSeparator, start);
+    std::string syllable = reading.substr(start, end - start);
+    // The tone (or kAnyTone) follows the last alternative and is all of theirs.
+    size_t tail = syllable.size();
+    if (tail > 0 && syllable[tail - 1] == Composer::kAnyTone) {
+      tail--;
+    } else if (tail >= 2 && static_cast<unsigned char>(syllable[tail - 2]) == 0xcb) {
+      tail -= 2;  // ˊ ˇ ˋ ˙ (U+02C7 to U+02D9) are two bytes, 0xcb first
+    }
+    std::string tone = syllable.substr(tail);
+    std::vector<std::string> next;
+    for (size_t from = 0; from <= tail;) {
+      size_t to = std::min(syllable.find(Reading::kOr, from), tail);
+      for (const std::string& prefix : readings) {
+        if (next.size() < kMaxAlternatives) next.push_back(prefix + (start ? std::string(1, kSeparator) : "") + syllable.substr(from, to - from) + tone);
+      }
+      from = to + 1;
+    }
+    readings = std::move(next);
+    if (end == std::string::npos) break;
+    start = end + 1;
+  }
+  return readings;
+}
+
 // The dictionary, reading a syllable that ends in Composer::kAnyTone as any of its tones,
 // and, when abbreviated, a lone symbol that ends in it as any syllable it begins.
 class TonelessModel : public LanguageModel {
@@ -165,6 +196,7 @@ class TonelessModel : public LanguageModel {
       : lm_(std::move(lm)), abbreviated_(abbreviated), fuzzy_(fuzzy) {}
 
   std::vector<Unigram> getUnigrams(const std::string& reading) override {
+    if (reading.find(Reading::kOr) != std::string::npos) return either(reading);
     if (!fuzzy_ || reading.empty() || reading[0] == '_') return lookup(reading);
     auto cached = fuzzyCache_.find(reading);
     if (cached != fuzzyCache_.end()) return cached->second;
@@ -212,11 +244,36 @@ class TonelessModel : public LanguageModel {
     return cache_.emplace(reading, std::move(unigrams)).first->second;
   }
 
+  // The words of every reading a reading with Reading::kOr in it stands for, best first.
+  std::vector<Unigram> either(const std::string& reading) {
+    auto cached = cache_.find(reading);
+    if (cached != cache_.end()) return cached->second;
+    std::vector<Unigram> unigrams;
+    for (const std::string& alternative : Alternatives(reading)) {
+      for (Unigram& unigram : getUnigrams(alternative)) unigrams.push_back(std::move(unigram));
+    }
+    std::stable_sort(unigrams.begin(), unigrams.end(), [](const Unigram& a, const Unigram& b) { return a.score() > b.score(); });
+    std::unordered_set<std::string> values;
+    std::erase_if(unigrams, [&](const Unigram& unigram) { return !values.insert(unigram.value()).second; });
+    if (cache_.size() >= kCacheSize) cache_.clear();
+    return cache_.emplace(reading, std::move(unigrams)).first->second;
+  }
+
   // Every dictionary word that a reading with kAnyTone in it matches, with the word's own
   // reading, best first.
   const std::vector<std::pair<std::string, Unigram>>& matches(const std::string& reading) {
     auto cached = matchCache_.find(reading);
     if (cached != matchCache_.end()) return cached->second;
+    if (reading.find(Reading::kOr) != std::string::npos) {
+      std::vector<std::pair<std::string, Unigram>> found;
+      for (const std::string& alternative : Alternatives(reading)) {
+        const auto& own = matches(alternative);
+        found.insert(found.end(), own.begin(), own.end());
+      }
+      std::stable_sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.second.score() > b.second.score(); });
+      if (matchCache_.size() >= kCacheSize) matchCache_.clear();
+      return matchCache_.emplace(reading, std::move(found)).first->second;
+    }
     std::vector<Typed> typed;
     for (size_t start = 0;;) {
       size_t end = reading.find(kSeparator, start);
@@ -246,7 +303,7 @@ class TonelessModel : public LanguageModel {
   }
 
   bool hasUnigrams(const std::string& reading) override {
-    if (!fuzzy_ && reading.find(Composer::kAnyTone) == std::string::npos) {
+    if (!fuzzy_ && reading.find(Composer::kAnyTone) == std::string::npos && reading.find(Reading::kOr) == std::string::npos) {
       if (lm_->hasUnigrams(reading)) return true;
       return userChoices_ && !reading.empty() && reading[0] != '_' && !userChoices_->newWordsFor(reading).empty();
     }
@@ -587,7 +644,7 @@ Composer::Composer(std::shared_ptr<Lexicon> lm, std::shared_ptr<const Bigram> bi
                    std::shared_ptr<McBopomofo::UserOverrideModel> userModel, double contextWeight,
                    double trigramWeight, std::shared_ptr<const CharModel> chars,
                    double charWeight, std::shared_ptr<const PersonalModel> personal, bool abbreviated, bool omitTones, bool fuzzy,
-                   const BopomofoKeyboardLayout* layout)
+                   const BopomofoKeyboardLayout* layout, Romanization romanization)
     : lm_(lm),
       dictionary_(std::make_shared<TonelessModel>(lm, abbreviated, fuzzy)),
       bigram_(bigram && bigram->isLoaded() ? std::move(bigram) : nullptr),
@@ -601,20 +658,33 @@ Composer::Composer(std::shared_ptr<Lexicon> lm, std::shared_ptr<const Bigram> bi
       omitTones_(omitTones),
       fuzzy_(fuzzy),
       grid_(dictionary_),
-      reading_(layout) {}
+      reading_(layout, romanization) {}
 
 Composer::KeyResult Composer::typeReadingKey(char key) {
   if (!reading_.isValidKey(key)) return KeyResult::kInvalid;
+  if (reading_.romanized() && key == '1') return completeWithFirstTone();
+  if (reading_.romanized() && key == '\'' && !reading_.continues(key)) {
+    // Ends the syllable without a tone, as a key that cannot go on spelling would (xi'an for 西安, not xian).
+    bool shown = readingShown_;
+    if (!shown) showReading(/*ending=*/true);
+    if (!readingShown_) return KeyResult::kInvalid;
+    endReading();
+    if (!shown) walk();
+    return KeyResult::kHandled;
+  }
   bool shown = readingShown_;
-  if ((readingShown_ || !abbreviated_) && !reading_.isEmpty() && startsSyllable(key)) {
+  // A romanization's letter that cannot go on spelling always begins the next syllable (nihao for 你好).
+  if ((readingShown_ || !abbreviated_ || reading_.romanized()) && !reading_.isEmpty() && startsSyllable(key)) {
     if (!readingShown_) showReading(/*ending=*/true);  // without abbreviated, the syllable goes in as its word now
+    if (!readingShown_ && reading_.romanized()) return KeyResult::kInvalid;  // letters that make no word yet stay
     shown = shown || readingShown_;
     endReading();
   }
-  Formosa::Mandarin::BopomofoReadingBuffer untoned = reading_;
+  Reading untoned = reading_;
   hideReading();
   reading_.combineKey(key);
-  if (reading_.hasToneMarker() && !reading_.hasToneMarkerOnly()) return insertPendingSyllable(untoned);
+  // A tone spelled in the letters (國語羅馬字's bar for ㄅㄚˊ) keeps the syllable open: barn goes on.
+  if (reading_.hasToneMarker() && !reading_.hasToneMarkerOnly() && !reading_.spelled()) return insertPendingSyllable(untoned);
   showReading();
   if (shown || readingShown_) walk();
   return KeyResult::kHandled;
@@ -622,7 +692,7 @@ Composer::KeyResult Composer::typeReadingKey(char key) {
 
 Composer::KeyResult Composer::completeWithFirstTone() {
   if (reading_.isEmpty()) return KeyResult::kInvalid;
-  Formosa::Mandarin::BopomofoReadingBuffer untoned = reading_;
+  Reading untoned = reading_;
   hideReading();
   return insertPendingSyllable(untoned);
 }
@@ -630,8 +700,8 @@ Composer::KeyResult Composer::completeWithFirstTone() {
 // `untoned` is the reading before its tone: when the dictionary lacks that tone, a whole
 // syllable or a lone symbol goes back as it was, still shown as its word; anything else is
 // dropped, except without abbreviated, where the symbols stay to be fixed.
-Composer::KeyResult Composer::insertPendingSyllable(const Formosa::Mandarin::BopomofoReadingBuffer& untoned) {
-  std::string syllable = reading_.syllable().composedString();
+Composer::KeyResult Composer::insertPendingSyllable(const Reading& untoned) {
+  std::string syllable = reading_.symbols();
   if (joinPrevious(reading_.syllable())) {
     reading_.clear();
     walk();
@@ -664,7 +734,7 @@ Composer::KeyResult Composer::insertPendingSyllable(const Formosa::Mandarin::Bop
 // join the toned one, if their symbols fill different places, together make a syllable with words, and
 // as typed make no word (ㄩㄌㄜˋ stays 娛樂). Not on each key, which would undo toneless typing (ㄖㄣㄨㄟ).
 bool Composer::joinPrevious(const BopomofoSyllable& toned) {
-  if (abbreviated_) return false;
+  if (abbreviated_ || reading_.romanized()) return false;  // a romanization's letters are in order
   auto hasWord = [this](const std::string& reading) {
     for (const auto& unigram : dictionary_->getUnigrams(reading)) {
       if (unigram.value() != reading) return true;  // the dictionary's lone symbols list themselves
@@ -698,6 +768,8 @@ bool Composer::joinPrevious(const BopomofoSyllable& toned) {
 // it goes before the symbol the syllable ends in (the order is consonant, medial, vowel), or
 // in its place if tones are omitted, or it makes a syllable the dictionary lacks.
 bool Composer::startsSyllable(char key) const {
+  // A romanization's letters end where a key cannot go on spelling (nih is no spelling: ni, then h).
+  if (reading_.romanized()) return !Reading::ToneOf(key) && !reading_.continues(key);
   // Without abbreviated, only once the open syllable is a whole one (ㄖㄣ, not ㄅ): until then
   // each key edits it (ㄅ then ㄆ is ㄆ).
   if (!abbreviated_ && !dictionary_->hasUnigrams(reading_.syllable().composedString() + kAnyTone)) return false;
@@ -719,8 +791,8 @@ bool Composer::startsSyllable(char key) const {
 // Without abbreviated only when `ending` it: until then it shows as its symbols, as the word
 // and its candidates would change with each key.
 void Composer::showReading(bool ending) {
-  if (reading_.isEmpty() || reading_.hasToneMarker() || (!abbreviated_ && !ending)) return;
-  std::string reading = reading_.syllable().composedString() + kAnyTone;
+  if (reading_.syllable().isEmpty() || (reading_.hasToneMarker() && !reading_.spelled()) || (!abbreviated_ && !ending)) return;
+  std::string reading = reading_.symbols() + (reading_.spelled() ? "" : std::string(1, kAnyTone));
   readingShown_ = dictionary_->hasUnigrams(reading) && grid_.insertReading(reading);
 }
 
@@ -783,6 +855,28 @@ bool Composer::isSyllableKeys(const std::string& keys) const {
   if (keys.empty()) return false;
   std::string typed = keys.back() == ' ' ? keys.substr(0, keys.size() - 1) : keys;
   if (typed.empty() || typed.find(' ') != std::string::npos) return false;
+  if (reading_.romanized()) {
+    // Letters that split into whole syllables as typing splits them (women is ㄨㄛ ㄇㄣ), then a
+    // tone digit, a space or neither for the last.
+    char last = typed.back();
+    bool toned = last == '1' || Reading::ToneOf(last);
+    if (toned && keys.back() == ' ') return false;
+    Reading probe(nullptr, reading_.romanization());
+    std::vector<std::string> readings;
+    for (char key : toned ? typed.substr(0, typed.size() - 1) : typed) {
+      if (!probe.isEmpty() && !probe.continues(key)) {
+        if (!probe.isWhole()) return false;
+        readings.push_back(probe.symbols() + (probe.spelled() ? "" : std::string(1, kAnyTone)));
+        probe.clear();
+      }
+      if (!probe.isValidKey(key) || Reading::ToneOf(key) || key == '1') return false;
+      probe.combineKey(key);
+    }
+    if (!probe.isWhole() || (toned && probe.spelled())) return false;
+    std::string tone = toned ? Reading::ToneMark(Reading::ToneOf(last)) : probe.spelled() || keys.back() == ' ' ? "" : std::string(1, kAnyTone);
+    readings.push_back(probe.symbols() + tone);
+    return std::all_of(readings.begin(), readings.end(), [&](const std::string& reading) { return dictionary_->hasUnigrams(reading); });
+  }
   const BopomofoKeyboardLayout* layout = reading_.keyboardLayout();
   BopomofoSyllable syllable = layout->syllableFromKeySequence(typed);
   bool hasTone = syllable.hasToneMarker(), space = keys.back() == ' ';
@@ -793,6 +887,7 @@ bool Composer::isSyllableKeys(const std::string& keys) const {
 }
 
 bool Composer::isToneKey(char key) const {
+  if (reading_.romanized()) return key >= '1' && key <= '5';
   std::vector<BopomofoSyllable::Component> components = reading_.keyboardLayout()->keyToComponents(key);
   return components.size() == 1 && BopomofoSyllable(components[0]).hasToneMarker();
 }
@@ -1624,8 +1719,12 @@ std::optional<std::pair<std::string, std::string>> Composer::wordIn(size_t from,
   if (from >= to || to > readings.size()) return std::nullopt;
   std::string word, reading;
   for (size_t i = from; i < to; i++) {
-    // Without a tone it stands for several; punctuation (_punctuation_…) is no part of a word.
-    if (readings[i].find(kAnyTone) != std::string::npos || readings[i][0] == '_') return std::nullopt;
+    // Without a tone, or as a spelling of several syllables, it stands for several; punctuation
+    // (_punctuation_…) is no part of a word.
+    if (readings[i].find(kAnyTone) != std::string::npos || readings[i].find(Reading::kOr) != std::string::npos ||
+        readings[i][0] == '_') {
+      return std::nullopt;
+    }
     reading += (i > from ? grid_.readingSeparator() : "") + readings[i];
   }
   for (const Segment& segment : segments_) {

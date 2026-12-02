@@ -273,7 +273,8 @@ struct Reply {
   bool fullWidth = false;      // sent last, likewise
   bool simplified = false;     // what goes to the app is Simplified (WritesSimplified), after the excluding flag; absent from older servers
   std::string update;          // a newer release for the language bar's menu (Setting::kCheckForUpdates), empty for none; likewise
-  bool simplifiedOffered = true;  // Setting::kSimplified: the menu offers 繁/簡; last, and absent from older servers, which always offered it
+  bool simplifiedOffered = true;  // Setting::kSimplified: the menu offers 繁/簡; absent from older servers, which always offered it
+  bool romanized = false;         // the layout in use (KeyboardLayoutInUse) is a romanization, so the icon shows 拼 for ㄅ; last, likewise
   std::vector<Operation> operations;
 };
 
@@ -303,6 +304,7 @@ inline std::string WriteReply(const Reply& reply) {
   w.boolean(reply.simplified);
   w.str(reply.update);
   w.boolean(reply.simplifiedOffered);
+  w.boolean(reply.romanized);
   return w.bytes();
 }
 
@@ -334,6 +336,7 @@ inline bool ReadReply(const std::string& bytes, Reply& reply) {
   if (r.more()) reply.simplified = r.boolean();
   if (r.more()) reply.update = r.str();
   if (r.more()) reply.simplifiedOffered = r.boolean();
+  if (r.more()) reply.romanized = r.boolean();
   for (Operation& o : reply.operations) o.panel.columns = reply.columns;
   return r.ok();
 }

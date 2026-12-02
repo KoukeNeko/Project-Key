@@ -37,6 +37,7 @@ targets:
       - path: ../../core/engine/Composer.cpp
       - path: ../../core/engine/Controller.cpp
       - path: ../../core/engine/Bigram.cpp
+      - path: ../../core/engine/Reading.cpp
       - path: ../../core/engine/CharModel.cpp
       - path: ../../core/engine/SentenceModel.cpp
       - path: ../../core/engine/PersonalModel.cpp

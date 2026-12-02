@@ -56,9 +56,6 @@
         <tk:SettingsCard Header="記住選過的字">
           <ToggleSwitch x:Name="RememberChoices" OffContent="關閉" OnContent="開啟" />
         </tk:SettingsCard>
-        <tk:SettingsCard Header="簡體中文">
-          <ToggleSwitch x:Name="Simplified" OffContent="關閉" OnContent="開啟" />
-        </tk:SettingsCard>
         <tk:SettingsCard Header="選字紀錄">
           <Button x:Name="ClearChoices" Click="OnClearChoices" Content="清除" />
         </tk:SettingsCard>
@@ -99,6 +96,7 @@
         </tk:SettingsCard>
       </StackPanel>
       <StackPanel x:Name="KeysPage" Spacing="4" Visibility="Collapsed">
+        <TextBlock Margin="0,0,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="繁體中文" />
         <tk:SettingsCard Header="鍵盤排列">
           <ComboBox x:Name="KeyboardLayout" MinWidth="160">
             <x:String>大千</x:String>
@@ -106,9 +104,39 @@
             <x:String>許氏</x:String>
             <x:String>倚天 26 鍵</x:String>
             <x:String>IBM</x:String>
+            <x:String>漢語拼音</x:String>
+            <x:String>注音二式</x:String>
+            <x:String>耶魯拼音</x:String>
+            <x:String>華羅拼音</x:String>
+            <x:String>通用拼音</x:String>
+            <x:String>威妥瑪拼音</x:String>
+            <x:String>國語羅馬字</x:String>
+            <x:String>拉丁化新文字</x:String>
+            <x:String>郵政式拼音</x:String>
+            <x:String>法式拼音</x:String>
+            <x:String>德式拼音</x:String>
+            <x:String>微軟雙拼</x:String>
+            <x:String>搜狗雙拼</x:String>
+            <x:String>小鶴雙拼</x:String>
+            <x:String>自然碼雙拼</x:String>
+            <x:String>紫光雙拼</x:String>
+            <x:String>智能 ABC 雙拼</x:String>
+            <x:String>拼音加加雙拼</x:String>
+            <x:String>國標雙拼</x:String>
           </ComboBox>
         </tk:SettingsCard>
-        <tk:SettingsCard Header="Caps Lock 切換中英" Description="開啟時大寫用 Shift；關閉時 Caps Lock 鎖定大寫">
+        <TextBlock Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="簡體中文" />
+        <tk:SettingsCard Header="啟用">
+          <ToggleSwitch x:Name="Simplified" OffContent="關閉" OnContent="開啟" />
+        </tk:SettingsCard>
+        <!-- Enabled while 簡體中文 is on; the choices are 與繁體相同 and KeyboardLayout's, added by MainWindow. -->
+        <tk:SettingsCard x:Name="SimplifiedKeyboardLayoutCard" Header="鍵盤排列">
+          <ComboBox x:Name="SimplifiedKeyboardLayout" MinWidth="160" />
+        </tk:SettingsCard>
+        <tk:SettingsCard x:Name="SimplifiedToggleCard" Header="Ctrl+Shift+F 切換繁簡">
+          <ToggleSwitch x:Name="SimplifiedToggle" OffContent="關閉" OnContent="開啟" />
+        </tk:SettingsCard>
+        <tk:SettingsCard Margin="0,22,0,0" Header="Caps Lock 切換中英" Description="開啟時大寫用 Shift；關閉時 Caps Lock 鎖定大寫">
           <ToggleSwitch x:Name="CapsLockToggle" OffContent="關閉" OnContent="開啟" />
         </tk:SettingsCard>
         <tk:SettingsCard Header="單按 Shift 切換中英">
@@ -122,10 +150,6 @@
         </tk:SettingsCard>
         <tk:SettingsCard Header="Tab 注音轉英文">
           <ToggleSwitch x:Name="ZhuyinToEnglish" OffContent="關閉" OnContent="開啟" />
-        </tk:SettingsCard>
-        <!-- Enabled while 簡體中文 is on. -->
-        <tk:SettingsCard x:Name="SimplifiedToggleCard" Header="Ctrl+Shift+F 切換繁簡">
-          <ToggleSwitch x:Name="SimplifiedToggle" OffContent="關閉" OnContent="開啟" />
         </tk:SettingsCard>
         <!-- These two shown when build.ps1 built the server with llama.cpp (ADVANCED_MODEL). -->
         <tk:SettingsCard x:Name="DictationCard" Header="語音輸入（Alpha）" Description="按住右 Alt 說話，放開後輸入；連按兩下則持續錄音，再按一次輸入" Visibility="Collapsed">
