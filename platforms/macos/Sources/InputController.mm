@@ -16,7 +16,6 @@
 #include "Controller.h"
 #include "DiagLog.h"
 #include "Models.h"
-#include "ScanCodes.h"
 #include "Update.h"
 
 using ProjectKey::Key;
@@ -435,9 +434,14 @@ ProjectKey::KeyEvent KeyEventFrom(NSEvent *event) {
   key.alt = flags & NSEventModifierFlagOption;
   key.win = flags & NSEventModifierFlagCommand;
   key.capsLock = flags & NSEventModifierFlagCapsLock;
-  key.text = event.characters.UTF8String ?: "";
-  key.characters = ProjectKey::UsCharacter(ProjectKey::ScanCodeOf(event.keyCode), key.shift, key.capsLock);
-  if (key.characters.empty()) key.characters = key.text;  // a key outside the main block, as the keypad's
+  key.characters = event.characters.UTF8String ?: "";
+  // A dead key brings no characters; the layout types them with the next key.
+  key.dead = key.key == Key::kCharacter && key.characters.empty();
+  static constexpr unsigned short kDigitKeys[] = {kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5,
+                                                  kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9};
+  for (int i = 0; i < 9; i++) {
+    if (event.keyCode == kDigitKeys[i]) key.digitKey = static_cast<char>('1' + i);
+  }
   key.isP = event.keyCode == kVK_ANSI_P;
   key.numpad = flags & NSEventModifierFlagNumericPad;  // the arrows carry it too; only digits look at it
   return key;

@@ -55,7 +55,6 @@
 #endif
 #include "Controller.h"
 #include "Update.h"
-#include "UsKeys.h"
 #include "Panel.h"
 #include "../Settings/Rows.h"
 
@@ -1002,10 +1001,10 @@ class Engine : public fcitx::InputMethodEngineV2 {
       case FcitxKey_Delete:
       case FcitxKey_KP_Delete: k.key = Key::kForwardDelete; break;
       default:
-        k.text = fcitx::Key::keySymToUTF8(sym);  // the layout has applied Shift and Caps Lock
-        // evdev's codes, 8 below X's, are the main block's scan codes.
-        if (key.code() > 8) k.characters = UsCharacter(key.code() - 8, k.shift, k.capsLock);
-        if (k.characters.empty()) k.characters = k.text;  // a key outside the main block, as the keypad's
+        k.characters = fcitx::Key::keySymToUTF8(sym);  // the layout has applied Shift and Caps Lock
+        k.dead = sym >= FcitxKey_dead_grave && sym <= FcitxKey_dead_longsolidusoverlay;
+        // evdev's KEY_1 to KEY_9 (2 to 10), 8 below X's codes.
+        if (key.code() >= 10 && key.code() <= 18) k.digitKey = static_cast<char>('1' + key.code() - 10);
         break;
     }
     if (controller.handleKey(k)) event.filterAndAccept();

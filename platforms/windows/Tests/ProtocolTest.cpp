@@ -89,13 +89,13 @@ int main() {
   bytes = Protocol::WriteMessage(message);
   Protocol::Message readMessage;
   assert(Protocol::ReadMessage(bytes, readMessage) && readMessage.type == Protocol::Request::kShift && readMessage.context == "abc");
-  // Without the key's text in the system's layout, or the click's row and index too, as text services from before
-  // them send it, and otherwise cut short.
-  size_t withoutText = bytes.size() - 4, withoutClick = withoutText - 8;
-  assert(Protocol::ReadMessage(bytes.substr(0, withoutText), readMessage) && readMessage.context == "abc");
+  // Without the digit key, or the click's row and index too, as text services from before them send it, and
+  // otherwise cut short.
+  size_t withoutDigit = bytes.size() - 1, withoutClick = withoutDigit - 8;
+  assert(Protocol::ReadMessage(bytes.substr(0, withoutDigit), readMessage) && readMessage.context == "abc");
   assert(Protocol::ReadMessage(bytes.substr(0, withoutClick), readMessage) && readMessage.context == "abc");
   for (size_t length = 0; length < bytes.size(); length++) {
-    if (length != withoutText && length != withoutClick) assert(!Protocol::ReadMessage(bytes.substr(0, length), readMessage));
+    if (length != withoutDigit && length != withoutClick) assert(!Protocol::ReadMessage(bytes.substr(0, length), readMessage));
   }
   Protocol::Message click{Protocol::Request::kClickCandidate};
   click.row = 2;
@@ -105,11 +105,12 @@ int main() {
   keypad.key.characters = "1";
   keypad.key.numpad = true;
   assert(Protocol::ReadMessage(Protocol::WriteMessage(keypad), readMessage) && readMessage.key.numpad && readMessage.key.characters == "1");
-  Protocol::Message azerty{Protocol::Request::kKeyDown, {}, false, ""};
-  azerty.key.characters = "q";
-  azerty.key.text = "a";
-  assert(Protocol::ReadMessage(Protocol::WriteMessage(azerty), readMessage) && readMessage.key.characters == "q" &&
-         readMessage.key.text == "a");
+  Protocol::Message german{Protocol::Request::kKeyDown, {}, false, ""};  // Shift+2, and a dead key's flag
+  german.key.characters = "\"";
+  german.key.digitKey = '2';
+  german.key.dead = true;
+  assert(Protocol::ReadMessage(Protocol::WriteMessage(german), readMessage) && readMessage.key.characters == "\"" &&
+         readMessage.key.digitKey == '2' && readMessage.key.dead);
 
   std::printf("ProtocolTest passed\n");
   return 0;

@@ -6,7 +6,6 @@
 #import <InputMethodKit/InputMethodKit.h>
 
 #import "../Sources/CandidatePanel.h"
-#include "../Sources/ScanCodes.h"
 
 #include <cassert>
 #include <cstdio>
@@ -59,18 +58,7 @@
 
 namespace {
 
-constexpr int kUsKey = -1;  // the key that types the characters on a US keyboard
-
-NSEvent *Key(NSString *characters, int keyCode = kUsKey, NSEventModifierFlags flags = 0) {
-  if (keyCode == kUsKey && [characters isEqualToString:@" "]) keyCode = kVK_Space;
-  for (unsigned short code = 0; keyCode == kUsKey; code++) {
-    assert(code < 0x80);
-    unsigned scanCode = ProjectKey::ScanCodeOf(code);
-    if (ProjectKey::UsCharacter(scanCode, false, false) == characters.UTF8String ||
-        ProjectKey::UsCharacter(scanCode, true, false) == characters.UTF8String) {
-      keyCode = code;
-    }
-  }
+NSEvent *Key(NSString *characters, unsigned short keyCode = 0, NSEventModifierFlags flags = 0) {
   return [NSEvent keyEventWithType:NSEventTypeKeyDown
                           location:NSZeroPoint
                      modifierFlags:flags
@@ -120,7 +108,8 @@ void PressCapsLock(PKInputController *controller, FakeClient *client, BOOL on) {
 void Type(PKInputController *controller, FakeClient *client, NSString *keys) {
   for (NSUInteger i = 0; i < keys.length; i++) {
     NSString *key = [keys substringWithRange:NSMakeRange(i, 1)];
-    assert([controller handleEvent:Key(key) client:client]);
+    NSEvent *event = [key isEqualToString:@" "] ? Key(key, kVK_Space) : Key(key);
+    assert([controller handleEvent:event client:client]);
   }
 }
 
@@ -160,7 +149,7 @@ int main() {
 
     // Tone 1 via space, shifted punctuation, Delete, Esc.
     Type(controller, client, @"rup wu0 ");
-    assert([controller handleEvent:Key(@"<", kUsKey, NSEventModifierFlagShift) client:client]);
+    assert([controller handleEvent:Key(@"<", 0, NSEventModifierFlagShift) client:client]);
     assert([client.marked isEqualToString:@"今天，"]);
     assert([controller handleEvent:Key(@"\x7f", kVK_Delete) client:client]);
     assert([client.marked isEqualToString:@"今天"]);
@@ -311,9 +300,9 @@ int main() {
     [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"CapsLockToggle"];
     PressCapsLock(controller, client, YES);
     NSUInteger beforeCaps = client.committed.length;
-    assert([controller handleEvent:Key(@"R", kUsKey, NSEventModifierFlagCapsLock) client:client]);
+    assert([controller handleEvent:Key(@"R", 0, NSEventModifierFlagCapsLock) client:client]);
     assert([client.committed hasSuffix:@"r"] && client.committed.length == beforeCaps + 1);
-    assert(![controller handleEvent:Key(@"R", kUsKey, NSEventModifierFlagCapsLock | NSEventModifierFlagShift) client:client]);
+    assert(![controller handleEvent:Key(@"R", 0, NSEventModifierFlagCapsLock | NSEventModifierFlagShift) client:client]);
     PressCapsLock(controller, client, NO);
     assert([controller handleEvent:Key(@"r") client:client] && client.marked.length);  // back in 中
     NSString *typedR = client.marked;
@@ -322,16 +311,12 @@ int main() {
     PressCapsLock(controller, client, YES);
     [controller handleEvent:Shift(YES) client:client];
     [controller handleEvent:Shift(NO) client:client];
-    assert([controller handleEvent:Key(@"R", kUsKey, NSEventModifierFlagCapsLock) client:client] && [client.marked isEqualToString:typedR]);
+    assert([controller handleEvent:Key(@"R", 0, NSEventModifierFlagCapsLock) client:client] && [client.marked isEqualToString:typedR]);
     while (client.marked.length) [controller handleEvent:Key(@"\x1b", kVK_Escape) client:client];
     PressCapsLock(controller, client, NO);
     [controller handleEvent:Shift(YES) client:client];
     [controller handleEvent:Shift(NO) client:client];  // leave it in 中
     [NSUserDefaults.standardUserDefaults removeObjectForKey:@"CapsLockToggle"];
-
-    // A key is Zhuyin by its place, whatever the system's layout types there: AZERTY's a is where US q is.
-    assert([controller handleEvent:Key(@"a", kVK_ANSI_Q) client:client] && [client.marked isEqualToString:@"ㄆ"]);
-    while (client.marked.length) [controller handleEvent:Key(@"\x1b", kVK_Escape) client:client];
 
     [NSUserDefaults.standardUserDefaults removeObjectForKey:@"CandidatePosition"];
     [NSUserDefaults.standardUserDefaults removeObjectForKey:@"Abbreviated"];

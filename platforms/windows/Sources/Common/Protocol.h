@@ -130,7 +130,7 @@ inline void WriteKey(Writer& w, const KeyEvent& e) {
   w.u8(static_cast<uint8_t>(e.key));
   w.str(e.characters);
   w.u8(static_cast<uint8_t>(int{e.shift} | int{e.control} << 1 | int{e.alt} << 2 | int{e.win} << 3 | int{e.capsLock} << 4 |
-                            int{e.isP} << 5 | int{e.numpad} << 6));
+                            int{e.isP} << 5 | int{e.numpad} << 6 | int{e.dead} << 7));
 }
 
 inline KeyEvent ReadKey(Reader& r) {
@@ -145,6 +145,7 @@ inline KeyEvent ReadKey(Reader& r) {
   e.capsLock = flags & 16;
   e.isP = flags & 32;
   e.numpad = flags & 64;
+  e.dead = flags & 128;
   return e;
 }
 
@@ -238,7 +239,7 @@ inline std::string WriteMessage(const Message& m) {
   w.str(m.context);
   w.i32(m.row);
   w.i32(m.index);
-  w.str(m.key.text);
+  w.u8(static_cast<uint8_t>(m.key.digitKey));
   return w.bytes();
 }
 
@@ -254,8 +255,8 @@ inline bool ReadMessage(const std::string& bytes, Message& m) {
     m.row = r.i32();
     m.index = r.i32();
   }
-  // Absent as well from those before the key's text in the system's layout, which goes without it as the US one's.
-  if (r.more()) m.key.text = r.str();
+  // Absent as well from those before the digit key, which pick nothing with Shift and a digit.
+  if (r.more()) m.key.digitKey = static_cast<char>(r.u8());
   return r.ok();
 }
 

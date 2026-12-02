@@ -63,15 +63,10 @@ std::string Lowercase(std::string s) {
   return s;
 }
 
-char AsciiCharacter(const std::string& text) {
-  return text.size() == 1 && static_cast<unsigned char>(text[0]) < 128 ? text[0] : 0;
+// The single ASCII character a key types, or 0.
+char SingleCharacter(const KeyEvent& event) {
+  return event.characters.size() == 1 && static_cast<unsigned char>(event.characters[0]) < 128 ? event.characters[0] : 0;
 }
-
-// The single ASCII character a key types in the US layout, or 0.
-char SingleCharacter(const KeyEvent& event) { return AsciiCharacter(event.characters); }
-
-// What the key types in the system's own layout, as the app would type it.
-const std::string& Typed(const KeyEvent& event) { return event.text.empty() ? event.characters : event.text; }
 
 // Whether text outside ASCII is a character, unlike a function key's, which macOS names in Unicode's private use area.
 bool IsTypedCharacter(const std::string& text) {
@@ -771,8 +766,17 @@ bool Controller::handleKeyEvent(const KeyEvent& original) {
       env_.englishMode = false;
     }
   }
-  // Zhuyin is by the key's place; a romanization spells what the system's layout types, as text would be typed.
-  if (romanized()) event.characters = Typed(event);
+  // A dead key types nothing itself; only the system's layout can join it to the next key, in the app.
+  if (event.dead) {
+    forgetEnglishRun();
+    commit();
+    return false;
+  }
+  // 全拼 types ü as v, which a keyboard with an ü key types with it too, within a syllable (lü: 綠).
+  if (romanized() && RomanizationOf(keyboardLayout_) < Romanization::kMicrosoft && event.characters == "ü" &&
+      composer_->hasPendingReading() && composer_->isReadingKey('v')) {
+    event.characters = "v";
+  }
   // With Caps Lock the switch, the lock it leaves on does not capitalize; and in 中 a lock left on
   // never does, or the layout's capitals would not be Zhuyin keys. The key acts as its lowercase
   // letter (Shift still capitalizes).
@@ -782,11 +786,13 @@ bool Controller::handleKeyEvent(const KeyEvent& original) {
   if (capsLetter) {
     event.capsLock = false;
     event.characters = lowered;
-    event.text = Lowercase(event.text);
   }
   if (!associated_.empty() && handleAssociated(event)) return true;
   // The Shift a layout takes for a digit or a mark, as AZERTY's tones and German's ', is part of the character.
-  if (char c = SingleCharacter(event); romanized() && event.key == Key::kCharacter && c && !std::isalpha(c)) event.shift = false;
+  if (char c = SingleCharacter(event); event.key == Key::kCharacter && c >= 0x20 && !std::isalpha(c) && !event.control &&
+                                       !event.alt && !event.win) {
+    event.shift = false;
+  }
 
   if (event.control || event.alt || event.win) {
     forgetEnglishRun();
@@ -807,11 +813,11 @@ bool Controller::handleKeyEvent(const KeyEvent& original) {
   bool plainTab = event.key == Key::kTab && !event.shift;
   if (env_.englishMode) {
     recentText_.clear();
-    if (typeFullWidth(AsciiCharacter(Typed(event)))) return true;
+    if (typeFullWidth(SingleCharacter(event))) return true;
     if (plainTab && convertEnglishRun()) return true;
     trackEnglish(event);
     // Passed through, the app would capitalize it; insert the lowercase letter instead.
-    if (capsLetter) client_.insertText(Typed(event));
+    if (capsLetter) client_.insertText(event.characters);
     showEnglishHint();
     return capsLetter;
   }
@@ -832,10 +838,10 @@ void Controller::forgetEnglishRun() {
 void Controller::trackEnglish(const KeyEvent& event) {
   char c = SingleCharacter(event);
   if (event.key == Key::kBackspace) {
-    englishRun_.pop();
+    if (!englishRun_.empty()) englishRun_.pop_back();
   } else if (!event.shift && (c == ' ' || (c >= 'a' && c <= 'z') || (c && (composer_->isReadingKey(c) || composer_->isToneKey(c))))) {
     // Any letter: with nothing open, a romanization's i or tone digit is no reading key, yet is in ni3.
-    englishRun_.add(c, Typed(event));
+    englishRun_ += c;
   } else {
     englishRun_.clear();
   }
@@ -844,7 +850,7 @@ void Controller::trackEnglish(const KeyEvent& event) {
 // The keys at the end of the English run that are whole Zhuyin syllables, and
 // how many spaces follow them; empty when none are.
 std::string Controller::zhuyinAtEnd(size_t* trailingSpaces) const {
-  const std::string& run = englishRun_.keys;
+  const std::string& run = englishRun_;
   size_t spaces = 0;
   while (spaces < run.size() && run[run.size() - 1 - spaces] == ' ') spaces++;
   if (trailingSpaces) *trailingSpaces = spaces;
@@ -879,10 +885,9 @@ void Controller::showEnglishHint() {
   std::string keys = env_.settings->flag(Setting::kEnglishToZhuyin) ? zhuyinAtEnd(&trailingSpaces) : "";
   // Tab replaces the keys only where the app shows them before the caret (convertEnglishRun); the
   // key just passed through may not have reached the app yet.
-  std::string typed = englishRun_.text(keys.size() + trailingSpaces);
+  std::string typed = keys + std::string(trailingSpaces, ' ');
   std::string before = client_.textBeforeCaret();
-  bool replaceable = !typed.empty() && (before.ends_with(typed) ||
-                                        before.ends_with(typed.substr(0, typed.size() - englishRun_.typed.back().size())));
+  bool replaceable = !typed.empty() && (before.ends_with(typed) || before.ends_with(typed.substr(0, typed.size() - 1)));
   if (!HasToneKey(*composer_, keys) || !replaceable) {
     if (panel_ && !panel_->keyHint.empty()) hidePanel();
     return;
@@ -931,7 +936,7 @@ void Controller::trackZhuyin(const KeyEvent& event) {
       browsing = choosing_;
       // A romanization's letters still being spelled come off as they went on.
       if (!choosing_ && romanized() && composer_->hasPendingReading() && !zhuyinKeys_.empty()) {
-        zhuyinKeys_.pop();
+        zhuyinKeys_.pop_back();
         browsing = true;
       }
       break;
@@ -942,7 +947,7 @@ void Controller::trackZhuyin(const KeyEvent& event) {
       break;
   }
   if (typing) {
-    zhuyinKeys_.add(c, Typed(event));
+    zhuyinKeys_ += c;
   } else if (!browsing) {
     zhuyinEdited_ = true;
   }
@@ -952,13 +957,11 @@ void Controller::trackZhuyin(const KeyEvent& event) {
 // not themselves Zhuyin syllables; empty otherwise.
 std::optional<std::string> Controller::englishTyped() const {
   if (zhuyinEdited_ || !env_.settings->flag(Setting::kZhuyinToEnglish)) return std::nullopt;
-  // The keys spell the syllables; what the system's layout typed with them is the English.
-  const std::string& keys = zhuyinKeys_.keys;
-  std::string english = zhuyinKeys_.text();
-  for (char c : english) {
+  const std::string& keys = zhuyinKeys_;
+  for (char c : keys) {
     if (c != ' ' && (c < 'a' || c > 'z')) return std::nullopt;
   }
-  size_t first = english.find_first_not_of(' '), last = english.find_last_not_of(' ');
+  size_t first = keys.find_first_not_of(' '), last = keys.find_last_not_of(' ');
   if (first == std::string::npos || last - first + 1 < 2) return std::nullopt;
   // "wu " (ㄊㄧ, first tone) or "su" (ㄋㄧ, no tone) is a syllable as well as a spelling the checker allows.
   bool syllables = true;
@@ -970,17 +973,17 @@ std::optional<std::string> Controller::englishTyped() const {
     start = end + 1;
   }
   if (syllables) return std::nullopt;
-  if (!env_.isEnglish || !env_.isEnglish(english)) {
+  if (!env_.isEnglish || !env_.isEnglish(keys)) {
     // Allow official brand/tech tokens (e.g. chatgpt -> ChatGPT, macos -> macOS) even if spellchecker misses them.
     if (env_.mixedWords) {
-      if (auto cased = env_.mixedWords->officialCase(english)) return cased;
+      if (auto cased = env_.mixedWords->officialCase(keys)) return cased;
     }
     return std::nullopt;
   }
   if (env_.mixedWords) {
-    if (auto cased = env_.mixedWords->officialCase(english)) return cased;
+    if (auto cased = env_.mixedWords->officialCase(keys)) return cased;
   }
-  return english;
+  return keys;
 }
 
 // Replaces a composition typed as English keys with that English and switches to 英.
@@ -1000,14 +1003,14 @@ bool Controller::convertZhuyinKeys() {
 bool Controller::convertEnglishRun() {
   size_t trailingSpaces = 0;
   std::string keys = env_.settings->flag(Setting::kEnglishToZhuyin) ? zhuyinAtEnd(&trailingSpaces) : "";
-  std::string typed = englishRun_.text(keys.size() + trailingSpaces);
+  std::string typed = keys + std::string(trailingSpaces, ' ');
   englishRun_.clear();
   // Only what the preview shows: after plain words like "so ", Tab is a Tab.
   if (!HasToneKey(*composer_, keys)) return false;
-  // What the keys typed must still be right before the caret: the app may have moved it.
+  // The keys must still be right before the caret: the app may have moved it.
   if (!client_.textBeforeCaret().ends_with(typed)) return false;
   // The composition takes the English's place.
-  replacing_ = Utf16Length(typed);
+  replacing_ = static_cast<uint32_t>(typed.size());
   typeKeys(keys);
   // The keys of an earlier composition, ended by a commit that kept them, are not behind this one.
   zhuyinKeys_.clear();
@@ -1056,8 +1059,8 @@ bool Controller::handleComposing(const KeyEvent& event) {
       if (selectAnchor_) return addSelectedWord();
       // A romanization's Return sends the letters as they were typed, as English; once a candidate was
       // picked or the composition edited otherwise, there are none, and it sends the text as Zhuyin's does.
-      if (romanized() && !zhuyinEdited_ && !zhuyinKeys_.keys.empty()) {
-        std::string letters = zhuyinKeys_.text();
+      if (romanized() && !zhuyinEdited_ && !zhuyinKeys_.empty()) {
+        std::string letters = zhuyinKeys_;
         client_.insertText(letters);  // takes the composition's place
         rememberCommitted(letters);
         composer_->clear();
@@ -1122,11 +1125,11 @@ bool Controller::handleComposing(const KeyEvent& event) {
 
   char key = SingleCharacter(event);
   if (key < 0x20 || key > 0x7e) {
-    if (empty || !IsTypedCharacter(Typed(event))) return !empty;
+    if (empty || !IsTypedCharacter(event.characters)) return !empty;
     // A character outside ASCII, as German's ü, goes into the composition as itself, for Backspace to take back.
     cursorMoved_ = false;
     typed_ = true;
-    composer_->insertLiteral(Typed(event));
+    composer_->insertLiteral(event.characters);
     refresh();
     return true;
   }
@@ -1156,15 +1159,14 @@ bool Controller::handleComposing(const KeyEvent& event) {
     refresh();
     return true;
   }
-  // Otherwise the key types itself, as the system's layout has it.
-  char typed = AsciiCharacter(Typed(event));
-  if (empty) return typeFullWidth(typed);
+  // Otherwise the key types itself.
+  if (empty) return typeFullWidth(key);
   // Commit, then type the character after it.
   commit();
   recentText_.clear();
-  if (typeFullWidth(typed)) return true;
+  if (typeFullWidth(key)) return true;
   if (env_.appTypesUnhandledKeys) return false;
-  client_.insertText(Typed(event));
+  client_.insertText(event.characters);
   return true;
 }
 
@@ -1902,14 +1904,14 @@ void Controller::commitWithAssociated(const std::string& text) {
 }
 
 bool Controller::handleAssociated(const KeyEvent& event) {
-  // Shift with a digit picks, as in McBopomofo: the digits alone are Zhuyin (大千's 1 is ㄅ).
-  static constexpr std::string_view kShiftedDigits = "!@#$%^&*(";
+  // Shift with a digit picks, as in McBopomofo: the digits alone are Zhuyin (大千's 1 is ㄅ). The digit
+  // is the key's, whatever the layout types with Shift there (German's Shift+2 is ").
   char c = SingleCharacter(event);
   size_t index = std::string::npos;
   if (event.numpad && c >= '1' && c <= '9' && env_.settings->flag(Setting::kKeypadPicks)) {
     index = c - '1';
-  } else if (event.shift && !event.control && !event.alt && !event.win && c) {
-    index = kShiftedDigits.find(c);
+  } else if (event.shift && !event.control && !event.alt && !event.win && event.digitKey) {
+    index = event.digitKey - '1';
   }
   if (index < associated_.size()) {
     pickAssociated(static_cast<int>(index));

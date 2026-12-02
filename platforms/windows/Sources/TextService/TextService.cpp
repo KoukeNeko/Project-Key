@@ -7,7 +7,6 @@
 #include "TextService/DisplayAttributes.h"
 #include "TextService/Globals.h"
 #include "TextService/LangBarButton.h"
-#include "UsKeys.h"
 
 namespace ProjectKey {
 
@@ -60,13 +59,15 @@ bool IsDown(int key) {
   return (GetKeyState(key) & 0x8000) != 0;
 }
 
-// What the system's layout types with the key, which the app gets when the key passes through.
-std::string LayoutText(WPARAM vk, UINT scanCode) {
+// What the system's layout types with the key, which the app gets when the key passes through;
+// `dead` for a dead key, which types with the next key instead.
+std::string LayoutText(WPARAM vk, UINT scanCode, bool* dead) {
   BYTE state[256];
   if (!GetKeyboardState(state)) return {};
   wchar_t text[8];
   // 4: leaves the keyboard state as it is, a dead key waiting in it among the rest.
   int length = ToUnicodeEx(static_cast<UINT>(vk), scanCode, state, text, 8, 4, GetKeyboardLayout(0));
+  *dead = length < 0;
   return length > 0 ? Narrow(std::wstring(text, length)) : std::string();
 }
 
@@ -303,6 +304,7 @@ KeyEvent TextService::keyEvent(WPARAM vk, LPARAM lParam) const {
   event.capsLock = (GetKeyState(VK_CAPITAL) & 1) != 0;
   event.isP = vk == 'P';
   event.numpad = vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9;
+  if (vk >= '1' && vk <= '9') event.digitKey = static_cast<char>(vk);  // the digit row's, AZERTY's too
   switch (vk) {
     case VK_SPACE: event.key = Key::kSpace; event.characters = " "; break;
     case VK_RETURN: event.key = Key::kReturn; break;
@@ -319,14 +321,10 @@ KeyEvent TextService::keyEvent(WPARAM vk, LPARAM lParam) const {
     case VK_NEXT: event.key = Key::kPageDown; break;
     case VK_DELETE: event.key = Key::kForwardDelete; break;
     default: {
-      // The virtual key follows the layout's legends; the scan code is the key's place, as every layout has it.
-      // An app sending keys by virtual key alone leaves it out.
+      // An app sending keys by virtual key alone leaves the scan code out.
       UINT scanCode = (lParam >> 16) & 0xFF;
       if (!scanCode) scanCode = MapVirtualKeyW(static_cast<UINT>(vk), MAPVK_VK_TO_VSC);
-      event.text = LayoutText(vk, scanCode);
-      bool extended = lParam & (1 << 24);  // the keypad's / is the main block's with it
-      if (!extended) event.characters = UsCharacter(scanCode, event.shift, event.capsLock);
-      if (event.characters.empty()) event.characters = event.text;  // a key outside the main block, as the keypad's
+      event.characters = LayoutText(vk, scanCode, &event.dead);
       break;
     }
   }

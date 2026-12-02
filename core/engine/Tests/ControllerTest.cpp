@@ -24,7 +24,6 @@
 #include "Models.h"
 #include "PanelMetrics.h"
 #include "Update.h"
-#include "UsKeys.h"
 
 using namespace ProjectKey;
 
@@ -175,10 +174,6 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "usage: %s <data.txt>\n", argv[0]);
     return 2;
   }
-  // Keys by their place: Shift takes the key's upper character, Caps Lock only a letter's; Shift and Space are none.
-  assert(UsCharacter(0x10, false, false) == "q" && UsCharacter(0x10, false, true) == "Q" && UsCharacter(0x10, true, true) == "q");
-  assert(UsCharacter(0x02, true, true) == "!" && UsCharacter(0x02, false, true) == "1" && UsCharacter(0x35, false, false) == "/");
-  assert(UsCharacter(0x2B, false, false) == "\\" && UsCharacter(0x2A, false, false).empty() && UsCharacter(0x39, false, false).empty());
   // UTF-16 positions to UTF-8 bytes: ASCII 1 byte, 國 3 bytes, an emoji 4 bytes and 2 units.
   const std::string mixed = "a國😀b";
   assert(Utf8Bytes(mixed, 0) == 0 && Utf8Bytes(mixed, 1) == 1 && Utf8Bytes(mixed, 2) == 4);
@@ -735,17 +730,22 @@ int main(int argc, char** argv) {
   assert(HasSuffix(client.committed, "hello ") && client.marked == "我好");
   assert(!client.panelVisible || client.panel.replacedText.empty());
   assert(controller.handleKey(Press("r")));  // back in 中
-  // The keys go by their place, and the English by what the system's layout typed: AZERTY's ji3 types ji".
+  // Keys go by their key caps: AZERTY's " key types " (no tone), and with Shift 3, the tone.
   EscapeAll(controller, client);
   TapShift(controller);
+  for (std::string key : {"j", "i", "\""}) {
+    assert(!controller.handleKey(Press(key)));
+    client.committed += key;
+  }
+  assert(!client.panelVisible || client.panel.replacedText.empty());
   for (std::string key : {"j", "i", "3"}) {
     KeyEvent event = Press(key);
-    event.text = key == "3" ? "\"" : key;
+    event.shift = key == "3";
     assert(!controller.handleKey(event));
-    client.committed += event.text;
+    client.committed += key;
   }
-  assert(client.panelVisible && client.panel.replacedText == "ji\"");
-  assert(controller.handleKey(Special(ProjectKey::Key::kTab)) && client.marked == "我" && !Contains(client.committed, "ji\""));
+  assert(client.panelVisible && client.panel.replacedText == "ji3");
+  assert(controller.handleKey(Special(ProjectKey::Key::kTab)) && client.marked == "我" && !Contains(client.committed, "ji3"));
 
   // The reverse: English typed in 中 shows what Tab turns it into,
   // and Tab puts the English in place of the composition and switches to 英.
@@ -1056,10 +1056,6 @@ int main(int argc, char** argv) {
   EscapeAll(controller, client);
   TapShift(controller);
   assert(controller.handleKey(Press("a")) && Contains(client.committed, "ａ"));
-  KeyEvent azertyA = Press("q");  // AZERTY's a is where US q is
-  azertyA.text = "a";
-  client.committed.clear();
-  assert(controller.handleKey(azertyA) && client.committed == "ａ");
   TapShift(controller);
   assert(controller.handleKey(shiftSpace) && client.indicator == "ㄅ半");
   assert(!controller.handleKey(Special(ProjectKey::Key::kSpace)));
@@ -1282,36 +1278,35 @@ int main(int argc, char** argv) {
   Type(controller, "nihaoo");
   assert(controller.handleKey(Special(ProjectKey::Key::kBackspace)));
   assert(controller.handleKey(Special(ProjectKey::Key::kReturn)) && client.committed == "nihao" && client.marked.empty());
-  // A romanization spells what the system's layout types, unlike Zhuyin: AZERTY's a is where US q is, and its
-  // digits take Shift, which a tone keeps; German's ' is Shift with the key where US \ is.
-  auto typedAs = [](std::string place, std::string typed, bool shift = false) {
-    KeyEvent event = Press(std::move(place));
-    event.text = std::move(typed);
+  // A layout's Shift for a digit or a mark is part of the character: AZERTY's digits take Shift, which a
+  // tone keeps; German's ' is Shift too.
+  auto typedAs = [](std::string typed, bool shift = false) {
+    KeyEvent event = Press(std::move(typed));
     event.shift = shift;
     return event;
   };
-  for (const KeyEvent& event : {typedAs("n", "n"), typedAs("i", "i"), typedAs("#", "3", true), typedAs("h", "h"),
-                                typedAs("q", "a"), typedAs("o", "o"), typedAs("#", "3", true)}) {
+  for (const KeyEvent& event : {typedAs("n"), typedAs("i"), typedAs("3", true), typedAs("h"),
+                                typedAs("a"), typedAs("o"), typedAs("3", true)}) {
     assert(controller.handleKey(event));
   }
   assert(client.marked == nihao);
   EscapeAll(controller, client);
   client.committed.clear();
-  for (const KeyEvent& event : {typedAs("n", "n"), typedAs("i", "i"), typedAs("h", "h"), typedAs("q", "a"), typedAs("o", "o")}) {
+  for (const KeyEvent& event : {typedAs("n"), typedAs("i"), typedAs("h"), typedAs("a"), typedAs("o")}) {
     assert(controller.handleKey(event));
   }
   assert(controller.handleKey(Special(ProjectKey::Key::kReturn)) && client.committed == "nihao");
   Type(controller, "xi'an");
   std::string xian = client.marked;
   EscapeAll(controller, client);
-  for (const KeyEvent& event : {typedAs("x", "x"), typedAs("i", "i"), typedAs("|", "'", true), typedAs("a", "a"), typedAs("n", "n")}) {
+  for (const KeyEvent& event : {typedAs("x"), typedAs("i"), typedAs("'", true), typedAs("a"), typedAs("n")}) {
     assert(controller.handleKey(event));
   }
   assert(client.marked == xian && xian.starts_with("西"));  // ' ended xi
   EscapeAll(controller, client);
   // A character outside ASCII, as German's ü, goes into the composition as itself, where Backspace takes it
   // back; with nothing open the app types it. A Mac function key's private-use character does neither.
-  KeyEvent umlaut = typedAs("[", "ü");
+  KeyEvent umlaut = typedAs("ü");
   assert(!controller.handleKey(umlaut));
   client.committed.clear();
   Type(controller, "ni3");
@@ -1326,12 +1321,40 @@ int main(int argc, char** argv) {
   assert(controller.handleKey(Special(ProjectKey::Key::kDown)) && !controller.candidates().empty());
   assert(controller.handleKey(Special(ProjectKey::Key::kSpace)) && client.committed.empty() && client.marked == nihao);
   EscapeAll(controller, client);
+  // An ü key types 全拼's v within a syllable: lü4 as lv4.
+  Type(controller, "lv4");
+  std::string lv = client.marked;
+  EscapeAll(controller, client);
+  for (const KeyEvent& event : {typedAs("l"), typedAs("ü"), typedAs("4")}) assert(controller.handleKey(event));
+  assert(client.marked == lv);
+  EscapeAll(controller, client);
+  // A dead key (German ^, where US ` is) goes to the app, which joins it to the next key, instead of opening
+  // the punctuation list; typed within a composition, the composition goes first.
+  KeyEvent dead = typedAs("");
+  dead.dead = true;
+  client.committed.clear();
+  assert(!controller.handleKey(dead) && !client.panelVisible && client.marked.empty());
+  Type(controller, "ni3");
+  assert(!controller.handleKey(dead) && client.committed == ni && client.marked.empty());
   // 微軟雙拼's ; spells ing after an initial (j; for jing) and is punctuation with nothing open.
   settings.set(Setting::kKeyboardLayout, 4 + static_cast<int>(ProjectKey::Romanization::kMicrosoft));
   Type(controller, "bzj;;");
   assert(client.marked == "北京；");
   EscapeAll(controller, client);
+  // German's ; is Shift with a key, which ; keeps.
+  Type(controller, "bzj;");
+  std::string jing = client.marked;
+  EscapeAll(controller, client);
+  for (const KeyEvent& event : {typedAs("b"), typedAs("z"), typedAs("j"), typedAs(";", true)}) {
+    assert(controller.handleKey(event));
+  }
+  assert(client.marked == jing);
+  EscapeAll(controller, client);
   settings.remove(Setting::kKeyboardLayout);
+  // In Zhuyin too, where it is on a Zhuyin key (大千's - is ㄦ).
+  KeyEvent deadZhuyin = Press("-");
+  deadZhuyin.dead = true;
+  assert(!controller.handleKey(deadZhuyin) && client.marked.empty() && !client.panelVisible);
   // 簡體中文's own layout, by default (-1) 繁體中文's, is the one typed with while Simplified is written.
   // Switching 繁/簡 switches the layout too, and what was typed in one goes to the app first; with the
   // same layout the composition stays and only its script changes.
@@ -1433,7 +1456,10 @@ int main(int argc, char** argv) {
   assert(client.committed.substr(before) == "輸入" && client.panelVisible && client.panel.selectedRow == -1);
   const std::vector<std::string> following = client.panel.rows[0];
   assert(following.size() > 2 && following[0] == "法");
-  assert(controller.handleKey(Shifted("!")) && !client.panelVisible && client.marked.empty());
+  // Shift with the digit key 1 picks the first, whatever the layout types with it (German's Shift+2 is ").
+  KeyEvent shiftedOne = Shifted("!");
+  shiftedOne.digitKey = '1';
+  assert(controller.handleKey(shiftedOne) && !client.panelVisible && client.marked.empty());
   assert(client.committed.substr(before) == "輸入法");
   before = client.committed.size();
   Type(controller, "gj bj4");
