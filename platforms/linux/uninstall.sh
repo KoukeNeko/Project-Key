@@ -68,7 +68,10 @@ fi
 # Restarted without the addon, Fcitx5 drops Project Key from its input methods and saves that.
 if pgrep -x fcitx5 >/dev/null && [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
   step "重新啟動 Fcitx5"
-  fcitx5 -r -d >/dev/null 2>&1 || true
+  # Through D-Bus, so Fcitx5 restarts where it runs: started from here, it joins this shell's
+  # systemd scope and is stopped with the terminal or agent that ran this script. D-Bus starts one not running.
+  gdbus call --session --dest org.fcitx.Fcitx5 --object-path /controller --method org.fcitx.Fcitx.Controller1.Restart >/dev/null 2>&1 ||
+    fcitx5 -r -d >/dev/null 2>&1 || true
 fi
 
 step "完成"

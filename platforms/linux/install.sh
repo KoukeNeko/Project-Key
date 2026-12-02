@@ -346,7 +346,10 @@ EOF
 fi
 # Started anew in the desktop, so it loads this version; outside one (over SSH), at the next login.
 if [ "$graphical" = true ]; then
-  fcitx5 -r -d >/dev/null 2>&1 || true
+  # Through D-Bus, so Fcitx5 restarts where it runs: started from here, it joins this shell's
+  # systemd scope and is stopped with the terminal or agent that ran this script. D-Bus starts one not running.
+  gdbus call --session --dest org.fcitx.Fcitx5 --object-path /controller --method org.fcitx.Fcitx.Controller1.Restart >/dev/null 2>&1 ||
+    fcitx5 -r -d >/dev/null 2>&1 || true
 fi
 
 relogin=false
