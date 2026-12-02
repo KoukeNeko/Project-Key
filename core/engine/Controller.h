@@ -305,7 +305,12 @@ enum class Key {
 
 struct KeyEvent {
   Key key = Key::kCharacter;
-  std::string characters;  // what the key types in a US layout with Shift and Caps Lock applied; empty for none
+  // What the key types in a US layout with Shift and Caps Lock applied, by its place on the keyboard
+  // (UsKeys.h) whatever the system's layout types there; empty for none.
+  std::string characters;
+  // What the system's own layout types there instead, which the app gets for the key: English and a
+  // romanization are typed with it. Empty for the same as characters.
+  std::string text;
   bool shift = false, control = false, alt = false, win = false, capsLock = false;
   bool isP = false;  // the P key, for ⌃⇧P whatever it types
   bool numpad = false;  // a digit key on the numeric keypad
@@ -520,12 +525,37 @@ class Controller {
   int keyboardLayout_ = 0;
   unsigned models_ = 0;                                // and Environment::models
   uint64_t userPhrasesVersion_ = 0;                    // and Environment::userPhrasesVersion
+  // Keys as the US layout has them (KeyEvent::characters), each beside what the system's layout typed.
+  struct KeyRun {
+    std::string keys;
+    std::vector<std::string> typed;
+    void add(char key, const std::string& text) {
+      keys += key;
+      typed.push_back(text);
+    }
+    void pop() {
+      if (keys.empty()) return;
+      keys.pop_back();
+      typed.pop_back();
+    }
+    void clear() {
+      keys.clear();
+      typed.clear();
+    }
+    bool empty() const { return keys.empty(); }
+    // What the last `count` keys typed; all of them by default.
+    std::string text(size_t count = SIZE_MAX) const {
+      std::string text;
+      for (size_t i = typed.size() - std::min(count, typed.size()); i < typed.size(); i++) text += typed[i];
+      return text;
+    }
+  };
   // What English mode let through since the last other key, so Tab
   // can turn Zhuyin typed in the wrong mode back into a composition.
-  std::string englishRun_;
+  KeyRun englishRun_;
   // The keys behind the composition while it is only typed syllables, so
   // Tab can turn English typed in the wrong mode back into English, and a romanization's Return send them.
-  std::string zhuyinKeys_;
+  KeyRun zhuyinKeys_;
   bool zhuyinEdited_ = false;  // another key changed the composition apart from zhuyinKeys_
   uint32_t replacing_ = 0;     // UTF-16 units before the caret the next composition replaces
   // Text recently committed by this session, used as context when the app does not expose textBeforeCaret().

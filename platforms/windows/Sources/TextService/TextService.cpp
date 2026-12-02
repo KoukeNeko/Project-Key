@@ -7,6 +7,7 @@
 #include "TextService/DisplayAttributes.h"
 #include "TextService/Globals.h"
 #include "TextService/LangBarButton.h"
+#include "UsKeys.h"
 
 namespace ProjectKey {
 
@@ -59,29 +60,14 @@ bool IsDown(int key) {
   return (GetKeyState(key) & 0x8000) != 0;
 }
 
-// What a key types in a US layout, which every Zhuyin layout is drawn on: letters, digits
-// and punctuation with Shift; Caps Lock capitalizes letters.
-std::string UsCharacter(WPARAM vk, bool shift, bool capsLock) {
-  if (vk >= 'A' && vk <= 'Z') {
-    char c = static_cast<char>(vk);
-    return std::string(1, shift != capsLock ? c : static_cast<char>(c - 'A' + 'a'));
-  }
-  if (vk >= '0' && vk <= '9') return std::string(1, shift ? ")!@#$%^&*("[vk - '0'] : static_cast<char>(vk));
-  if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) return std::string(1, static_cast<char>('0' + vk - VK_NUMPAD0));
-  struct Pair {
-    WPARAM vk;
-    char plain, shifted;
-  };
-  static constexpr Pair kKeys[] = {
-      {VK_OEM_1, ';', ':'},     {VK_OEM_PLUS, '=', '+'}, {VK_OEM_COMMA, ',', '<'}, {VK_OEM_MINUS, '-', '_'},
-      {VK_OEM_PERIOD, '.', '>'}, {VK_OEM_2, '/', '?'},    {VK_OEM_3, '`', '~'},     {VK_OEM_4, '[', '{'},
-      {VK_OEM_5, '\\', '|'},    {VK_OEM_6, ']', '}'},    {VK_OEM_7, '\'', '"'},    {VK_MULTIPLY, '*', '*'},
-      {VK_ADD, '+', '+'},       {VK_SUBTRACT, '-', '-'}, {VK_DECIMAL, '.', '.'},   {VK_DIVIDE, '/', '/'},
-  };
-  for (const Pair& key : kKeys) {
-    if (key.vk == vk) return std::string(1, shift ? key.shifted : key.plain);
-  }
-  return {};
+// What the system's layout types with the key, which the app gets when the key passes through.
+std::string LayoutText(WPARAM vk, UINT scanCode) {
+  BYTE state[256];
+  if (!GetKeyboardState(state)) return {};
+  wchar_t text[8];
+  // 4: leaves the keyboard state as it is, a dead key waiting in it among the rest.
+  int length = ToUnicodeEx(static_cast<UINT>(vk), scanCode, state, text, 8, 4, GetKeyboardLayout(0));
+  return length > 0 ? Narrow(std::wstring(text, length)) : std::string();
 }
 
 }  // namespace
@@ -308,7 +294,7 @@ bool TextService::keyboardDisabled(ITfContext* context) {
   return disabled;
 }
 
-KeyEvent TextService::keyEvent(WPARAM vk) const {
+KeyEvent TextService::keyEvent(WPARAM vk, LPARAM lParam) const {
   KeyEvent event;
   event.shift = IsDown(VK_SHIFT);
   event.control = IsDown(VK_CONTROL);
@@ -332,7 +318,17 @@ KeyEvent TextService::keyEvent(WPARAM vk) const {
     case VK_PRIOR: event.key = Key::kPageUp; break;
     case VK_NEXT: event.key = Key::kPageDown; break;
     case VK_DELETE: event.key = Key::kForwardDelete; break;
-    default: event.characters = UsCharacter(vk, event.shift, event.capsLock); break;
+    default: {
+      // The virtual key follows the layout's legends; the scan code is the key's place, as every layout has it.
+      // An app sending keys by virtual key alone leaves it out.
+      UINT scanCode = (lParam >> 16) & 0xFF;
+      if (!scanCode) scanCode = MapVirtualKeyW(static_cast<UINT>(vk), MAPVK_VK_TO_VSC);
+      event.text = LayoutText(vk, scanCode);
+      bool extended = lParam & (1 << 24);  // the keypad's / is the main block's with it
+      if (!extended) event.characters = UsCharacter(scanCode, event.shift, event.capsLock);
+      if (event.characters.empty()) event.characters = event.text;  // a key outside the main block, as the keypad's
+      break;
+    }
   }
   return event;
 }
@@ -429,7 +425,7 @@ void TextService::keyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOO
       if (!repeat) engine_.send({Protocol::Request::kOtherModifier});
       return;
   }
-  Protocol::Message message{Protocol::Request::kKeyDown, keyEvent(wParam)};
+  Protocol::Message message{Protocol::Request::kKeyDown, keyEvent(wParam, lParam)};
   // In 英, Tab may turn the Zhuyin just typed into a composition; the engine checks it is still there.
   // Apps reached through the IMM32 compatibility layer expose no text, so there Tab stays a Tab.
   // In 中, the key that may start a composition sends the text before the caret too: the

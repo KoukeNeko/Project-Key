@@ -55,6 +55,7 @@
 #endif
 #include "Controller.h"
 #include "Update.h"
+#include "UsKeys.h"
 #include "Panel.h"
 #include "../Settings/Rows.h"
 
@@ -1000,7 +1001,12 @@ class Engine : public fcitx::InputMethodEngineV2 {
       case FcitxKey_KP_Page_Down: k.key = Key::kPageDown; break;
       case FcitxKey_Delete:
       case FcitxKey_KP_Delete: k.key = Key::kForwardDelete; break;
-      default: k.characters = fcitx::Key::keySymToUTF8(sym); break;  // the layout has applied Shift and Caps Lock
+      default:
+        k.text = fcitx::Key::keySymToUTF8(sym);  // the layout has applied Shift and Caps Lock
+        // evdev's codes, 8 below X's, are the main block's scan codes.
+        if (key.code() > 8) k.characters = UsCharacter(key.code() - 8, k.shift, k.capsLock);
+        if (k.characters.empty()) k.characters = k.text;  // a key outside the main block, as the keypad's
+        break;
     }
     if (controller.handleKey(k)) event.filterAndAccept();
     if (environment_.fullWidth != fullWidthAction_.isChecked(nullptr)) syncMenu(event.inputContext());  // Shift+Space
