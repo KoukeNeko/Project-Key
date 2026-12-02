@@ -156,6 +156,10 @@ BOOL PKRemoveUserWords(void) {
                                              defer:YES];
     window.title = @"Project Key 設定";
     window.toolbarStyle = NSWindowToolbarStyleUnified;  // the sidebar runs up beside the traffic lights
+    // SwiftUI puts the split view's title in a toolbar only when the window has one. Icon only:
+    // the default leaves a row for labels under the items, 14pt taller than System Settings'.
+    window.toolbar = [[NSToolbar alloc] init];
+    window.toolbar.displayMode = NSToolbarDisplayModeIconOnly;
     window.releasedWhenClosed = NO;
     [window center];
   }
