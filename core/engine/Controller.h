@@ -95,7 +95,8 @@ enum class Setting {
   kNextDoubtful,        // picking a candidate moves on to the next doubtful word
   kKeypadPicks,         // the keypad's digits pick from the row shown while typing
   kGridColumns,         // candidates per row: 0 to 3 for 6 to 9 columns
-  kKeyboardLayout,      // 0 大千, 1 倚天, 2 許氏, 3 倚天 26 鍵, 4 IBM
+  kKeyboardLayout,      // 0 大千, 1 倚天, 2 許氏, 3 倚天 26 鍵, 4 IBM; from 5 the romanizations in Romanization's
+                        // order: 5 漢語拼音 to 15 德式拼音, then 16 微軟雙拼 to 23 國標雙拼
   kAssociatedPhrases,   // 聯想詞: after Enter or Tab commits, a row offers the phrases that commonly follow its last word
   kDictation,           // 語音輸入: holding the right Alt (Option) key records, and what was said is typed (SpeechModel.h)
   kSimplified,          // 簡體中文: the switch between 繁 and 簡 is offered, and what goes to the app is Simplified (SimplifiedClient) unless kTraditional
@@ -179,10 +180,16 @@ inline bool WritesSimplified(const Settings& settings) {
   return settings.flag(Setting::kSimplified) && !settings.flag(Setting::kTraditional);
 }
 
-// The badge's text: the language, the width and, with 簡體中文 on, the script: ㄅ半, Ａ全簡 or ㄅ半繁.
-// Ａ is full-width so both letters are as wide.
+// The romanization Setting::kKeyboardLayout names from 5 on; none for the Zhuyin layouts.
+inline Romanization RomanizationOf(int keyboardLayout) {
+  return keyboardLayout >= 5 && keyboardLayout <= 4 + kRomanizations ? static_cast<Romanization>(keyboardLayout - 4) : Romanization::kNone;
+}
+
+// The badge's text: the language, the width and, with 簡體中文 on, the script: ㄅ半, Ａ全簡, ㄅ半繁, or
+// 拼半 with a romanization. Ａ is full-width so both letters are as wide.
 inline std::string ModeLabel(const Environment& env) {
-  std::string label = std::string(env.englishMode ? "Ａ" : "ㄅ") + (env.fullWidth ? "全" : "半");
+  const char* chinese = RomanizationOf(env.settings->get(Setting::kKeyboardLayout)) == Romanization::kNone ? "ㄅ" : "拼";
+  std::string label = std::string(env.englishMode ? "Ａ" : chinese) + (env.fullWidth ? "全" : "半");
   if (env.settings->flag(Setting::kSimplified)) label += WritesSimplified(*env.settings) ? "簡" : "繁";
   return label;
 }

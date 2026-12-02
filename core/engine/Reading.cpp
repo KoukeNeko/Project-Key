@@ -1,0 +1,173 @@
+#include "Reading.h"
+
+#include <array>
+#include <sstream>
+#include <unordered_map>
+#include <unordered_set>
+
+namespace ProjectKey {
+
+using Formosa::Mandarin::BopomofoKeyboardLayout;
+using Formosa::Mandarin::BopomofoSyllable;
+
+namespace {
+
+constexpr const char* kTable =
+#include "RomanizationTable.inc"
+    ;
+
+struct Spellings {
+  std::unordered_map<std::string, std::vector<std::string>> whole;  // letters -> the syllables they spell
+  std::unordered_map<std::string, std::string> initials;            // letters -> initial, unshared
+  std::unordered_set<std::string> prefixes;                         // of every spelling, whole or initial
+};
+
+const std::array<Spellings, kRomanizations>& Tables() {
+  static const std::array<Spellings, kRomanizations> tables = [] {
+    std::array<Spellings, kRomanizations> made;
+    std::array<std::unordered_set<std::string>, kRomanizations> shared;
+    std::istringstream rows(kTable);
+    std::string row;
+    while (std::getline(rows, row)) {
+      std::istringstream fields(row);
+      std::string syllable;
+      if (!(fields >> syllable)) continue;
+      bool initial = syllable[0] == '*';
+      if (initial) syllable.erase(0, 1);
+      for (size_t system = 0; system < kRomanizations; system++) {
+        std::string column;
+        fields >> column;
+        if (column == "-") continue;
+        Spellings& spellings = made[system];
+        // 國語羅馬字's tones 1 to 4 split by |; tone 1 stands for any, as the others' spellings do.
+        std::istringstream tones(column);
+        std::string group;
+        for (int tone = 1; std::getline(tones, group, '|'); tone++) {
+          std::istringstream alternatives(group);
+          std::string letters;
+          while (std::getline(alternatives, letters, ',')) {
+            for (size_t length = 1; length <= letters.size(); length++) spellings.prefixes.insert(letters.substr(0, length));
+            if (!initial) {
+              spellings.whole[letters].push_back(syllable + Reading::ToneMark(tone));
+            } else if (!spellings.initials.emplace(letters, syllable).second) {
+              shared[system].insert(letters);  // 威妥瑪's ch is ㄐ and ㄓ: neither alone
+            }
+          }
+        }
+      }
+    }
+    for (size_t system = 0; system < kRomanizations; system++) {
+      for (const std::string& letters : shared[system]) made[system].initials.erase(letters);
+    }
+    return made;
+  }();
+  return tables;
+}
+
+const Spellings& SpellingsOf(Romanization romanization) { return Tables()[static_cast<size_t>(romanization) - 1]; }
+
+// Takes the tone mark off the end of composed symbols and returns it.
+std::string TakeTone(std::string& symbols) {
+  for (const std::string mark : {"ˊ", "ˇ", "ˋ", "˙"}) {
+    if (symbols.ends_with(mark)) {
+      symbols.erase(symbols.size() - mark.size());
+      return mark;
+    }
+  }
+  return "";
+}
+
+}  // namespace
+
+const char* Reading::ToneMark(int tone) {
+  static const char* const kMarks[] = {"", "", "ˊ", "ˇ", "ˋ", "˙"};
+  return tone >= 2 && tone <= 5 ? kMarks[tone] : "";
+}
+
+Reading::Reading(const BopomofoKeyboardLayout* layout, Romanization romanization)
+    // A romanization takes McBopomofo's Hanyu Pinyin layout for its name, which its punctuation goes by.
+    : BopomofoReadingBuffer(romanization == Romanization::kNone ? layout : BopomofoKeyboardLayout::HanyuPinyinLayout()),
+      romanization_(romanization) {}
+
+std::vector<BopomofoSyllable> Reading::Parse(Romanization romanization, const std::string& letters, bool* whole) {
+  const Spellings& spellings = SpellingsOf(romanization);
+  std::vector<BopomofoSyllable> found;
+  auto syllables = spellings.whole.find(letters);
+  if (syllables != spellings.whole.end()) {
+    for (const std::string& symbols : syllables->second) found.push_back(BopomofoSyllable::FromComposedString(symbols));
+  } else if (auto initial = spellings.initials.find(letters); initial != spellings.initials.end()) {
+    found.push_back(BopomofoSyllable::FromComposedString(initial->second));
+  }
+  if (whole) *whole = syllables != spellings.whole.end();
+  return found;
+}
+
+void Reading::parse() {
+  std::vector<BopomofoSyllable> found = Parse(romanization_, letters_);
+  syllable_ = found.empty() ? BopomofoSyllable() : found[0];
+  spelled_ = syllable_.hasToneMarker();
+  others_.clear();
+  for (size_t i = 1; i < found.size(); i++) {
+    std::string symbols = found[i].composedString();
+    TakeTone(symbols);
+    others_.push_back(symbols);
+  }
+}
+
+std::string Reading::symbols() const {
+  std::string first = syllable_.composedString();
+  std::string tone = TakeTone(first);
+  for (const std::string& other : others_) first += kOr + other;
+  return first + tone;
+}
+
+bool Reading::continues(char key) const {
+  return romanized() && SpellingsOf(romanization_).prefixes.count(letters_ + key);
+}
+
+bool Reading::isWhole() const {
+  bool whole = false;
+  return romanized() && !Parse(romanization_, letters_, &whole).empty() && whole;
+}
+
+bool Reading::isValidKey(char key) const {
+  if (!romanized()) return BopomofoReadingBuffer::isValidKey(key);
+  if (key == '1' || ToneOf(key)) return !syllable_.isEmpty() && !syllable_.hasToneMarker();
+  if (key == '\'' && !continues(key)) return !letters_.empty();  // ends the syllable: xi'an for 西安
+  // A key that cannot go on spelling begins the next syllable when the composer ends this one.
+  return continues(key) || SpellingsOf(romanization_).prefixes.count(std::string(1, key));
+}
+
+bool Reading::combineKey(char key) {
+  if (!romanized()) return BopomofoReadingBuffer::combineKey(key);
+  if (!isValidKey(key) || key == '1') return false;  // the first tone is the composer's, as Space
+  if (int tone = ToneOf(key)) {
+    syllable_ = BopomofoSyllable::FromComposedString(syllable_.composedString() + ToneMark(tone));
+    return true;
+  }
+  if (!continues(key)) letters_.clear();
+  letters_ += key;
+  parse();
+  return true;
+}
+
+void Reading::backspace() {
+  if (!romanized()) return BopomofoReadingBuffer::backspace();
+  if (!letters_.empty()) letters_.pop_back();
+  parse();
+}
+
+void Reading::clear() {
+  BopomofoReadingBuffer::clear();
+  letters_.clear();
+  others_.clear();
+  spelled_ = false;
+}
+
+bool Reading::isEmpty() const { return romanized() ? letters_.empty() : BopomofoReadingBuffer::isEmpty(); }
+
+std::string Reading::composedString() const {
+  return romanized() ? letters_ : BopomofoReadingBuffer::composedString();
+}
+
+}  // namespace ProjectKey

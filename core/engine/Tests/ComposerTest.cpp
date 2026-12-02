@@ -593,6 +593,113 @@ int main(int argc, char** argv) {
     lm->setMacroConverter([](const std::string& value) { return ProjectKey::ConvertMacro(value); });
   }
 
+  // Romanizations: each system's spelling of 中, and the initial alone unless two initials share it.
+  {
+    using ProjectKey::Reading;
+    using ProjectKey::Romanization;
+    auto parse = [](Romanization r, const std::string& letters) {
+      std::string all;
+      for (const auto& syllable : Reading::Parse(r, letters)) all += (all.empty() ? "" : "/") + syllable.composedString();
+      return all;
+    };
+    assert(parse(Romanization::kHanyu, "zhong") == "ㄓㄨㄥ" && parse(Romanization::kSecondary, "jung") == "ㄓㄨㄥ");
+    assert(parse(Romanization::kYale, "jung") == "ㄓㄨㄥ" && parse(Romanization::kHualuo, "jhong") == "ㄓㄨㄥ");
+    assert(parse(Romanization::kUniversal, "jhong") == "ㄓㄨㄥ" && parse(Romanization::kWadeGiles, "chung") == "ㄓㄨㄥ");
+    assert(parse(Romanization::kHanyu, "lv") == "ㄌㄩ" && parse(Romanization::kHanyu, "lu") == "ㄌㄨ");
+    assert(parse(Romanization::kUniversal, "syue") == "ㄒㄩㄝ" && parse(Romanization::kWadeGiles, "hsveh") == "ㄒㄩㄝ");
+    bool whole = true;
+    assert(Reading::Parse(Romanization::kHanyu, "zh", &whole).size() == 1 && parse(Romanization::kHanyu, "zh") == "ㄓ" && !whole);
+    assert(parse(Romanization::kWadeGiles, "ch").empty() && parse(Romanization::kHanyu, "zho").empty());
+    // 郵政式 spells several syllables alike; 國語羅馬字 spells tones 2 to 4, its first standing for any.
+    assert(parse(Romanization::kPostal, "king") == "ㄐㄧㄥ/ㄑㄧㄥ");
+    assert(parse(Romanization::kGwoyeu, "haur") == "ㄏㄠˊ" && parse(Romanization::kGwoyeu, "hau") == "ㄏㄠ");
+
+    auto pinyin = [&](Romanization r, bool abbreviated = true) {
+      return Composer(lm, nullptr, nullptr, Composer::kContextWeight, Composer::kTrigramWeight, nullptr, Composer::kCharWeight, nullptr,
+                      abbreviated, false, false, Formosa::Mandarin::BopomofoKeyboardLayout::StandardLayout(), r);
+    };
+    auto readings = [](const Composer& c) {
+      std::string all;
+      for (const Segment& segment : c.segments()) all += (all.empty() ? "" : "|") + segment.reading;
+      return all;
+    };
+    Composer hanyu = pinyin(Romanization::kHanyu);
+    type(hanyu, "wo3men5");
+    assert(hanyu.text() == "我們" && !hanyu.hasPendingReading());
+    // 1 or Space types the first tone; the letters show as typed until a tone ends them.
+    hanyu.clear();
+    hanyu.typeReadingKey('m');
+    hanyu.typeReadingKey('a');
+    assert(hanyu.shownReading() == "ma");
+    assert(hanyu.typeReadingKey('1') == Composer::KeyResult::kHandled && readings(hanyu) == "ㄇㄚ");
+    // Without tones a letter that cannot go on spelling begins the next syllable.
+    hanyu.clear();
+    type(hanyu, "nihao");
+    assert(hanyu.readingCount() == 2 && hanyu.text() == "你好");
+    // ' ends a syllable without a tone: xi'an is two, xian one.
+    hanyu.clear();
+    type(hanyu, "xi'an");
+    assert(hanyu.readingCount() == 2 && hanyu.text().starts_with("西"));
+    hanyu.clear();
+    type(hanyu, "xian");
+    assert(hanyu.readingCount() == 1);
+    hanyu.clear();
+    assert(!hanyu.isReadingKey('\''));  // with nothing open, ' is punctuation (、)
+    // Digits are tones only after letters; Shift and uppercase are not the composer's.
+    hanyu.clear();
+    assert(!hanyu.isReadingKey('3'));
+    assert(!hanyu.isReadingKey('A'));
+    assert(hanyu.isReadingKey('a'));
+    assert(hanyu.isToneKey('3') && hanyu.isSyllableKeys("ni3") && hanyu.isSyllableKeys("ma ") && !hanyu.isSyllableKeys("hello"));
+    // Keys that split into syllables are pinyin, though women is English too; hello leaves an l alone.
+    assert(hanyu.isSyllableKeys("women") && hanyu.isSyllableKeys("nihao3") && !hanyu.isSyllableKeys("ni3hao"));
+
+    // 威妥瑪's apostrophe is part of the spelling while it goes on one.
+    Composer wadeGiles = pinyin(Romanization::kWadeGiles);
+    type(wadeGiles, "ch'ing2");
+    assert(readings(wadeGiles) == "ㄑㄧㄥˊ");
+    assert(!wadeGiles.isReadingKey('\''));  // with nothing open, ' is punctuation
+
+    // Without 簡拼 an initial alone makes no word, so the next letter cannot end it.
+    Composer full = pinyin(Romanization::kHanyu, /*abbreviated=*/false);
+    assert(full.typeReadingKey('b') == Composer::KeyResult::kHandled);
+    assert(full.typeReadingKey('g') == Composer::KeyResult::kInvalid);
+
+    // 國語羅馬字's spelled tone keeps the syllable open (her for ㄏㄜˊ goes on to hern), and no digit follows it.
+    Composer gwoyeu = pinyin(Romanization::kGwoyeu);
+    type(gwoyeu, "her");
+    assert(readings(gwoyeu) == "ㄏㄜˊ" && !gwoyeu.isReadingKey('3'));
+    gwoyeu.typeReadingKey('n');
+    assert(readings(gwoyeu) == "ㄏㄣˊ");
+    gwoyeu.clear();
+    type(gwoyeu, "jonggwo");
+    assert(gwoyeu.text() == "中國");
+    assert(gwoyeu.isSyllableKeys("jonggwo") && !gwoyeu.isSyllableKeys("gwo2"));
+
+    // A spelling of several syllables offers the words of each: 郵政式 chungking for 重慶.
+    Composer postal = pinyin(Romanization::kPostal);
+    type(postal, "king");
+    assert(readings(postal) == "ㄐㄧㄥ/ㄑㄧㄥ*");
+    postal.clear();
+    type(postal, "chungking");
+    assert(postal.text() == "重慶");
+
+    // 雙拼: two keys a syllable, ; among them in 微軟's (j; for jing), punctuation with nothing open.
+    Composer xiaohe = pinyin(Romanization::kXiaohe);
+    type(xiaohe, "nihc");
+    assert(xiaohe.text() == "你好");
+    Composer microsoft = pinyin(Romanization::kMicrosoft);
+    assert(!microsoft.isReadingKey(';'));
+    type(microsoft, "bzj;");
+    assert(microsoft.text() == "北京");
+
+    Composer latinxua = pinyin(Romanization::kLatinxua), efeo = pinyin(Romanization::kEFEO), lessing = pinyin(Romanization::kLessing);
+    type(latinxua, "zhungguo");
+    type(efeo, "tchongkouo");
+    type(lessing, "dschungguo");
+    assert(latinxua.text() == "中國" && efeo.text() == "中國" && lessing.text() == "中國");
+  }
+
   std::printf("ComposerTest passed\n");
   return 0;
 }

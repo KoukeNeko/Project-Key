@@ -485,6 +485,7 @@ void Serve(HANDLE pipe) {
       recorder.reply.fullWidth = gEnvironment.fullWidth;
       recorder.reply.simplified = WritesSimplified(gSettings);
       recorder.reply.simplifiedOffered = gSettings.flag(Setting::kSimplified);
+      recorder.reply.romanized = RomanizationOf(gSettings.get(Setting::kKeyboardLayout)) != Romanization::kNone;
       recorder.reply.appearance = gSettings.get(Setting::kAppearance);
       if (gSettings.flag(Setting::kCheckForUpdates)) {  // turning it off takes the menu item away at once
         std::lock_guard update(gUpdateLock);

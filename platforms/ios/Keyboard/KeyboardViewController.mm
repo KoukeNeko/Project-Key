@@ -1,7 +1,7 @@
 // The iOS keyboard: Gboard's Zhuyin layout (Dachen keys in rows of ten, with
-// the tone keys on the number row) drawn in the system keyboard's colors over
-// its own background, driving the shared Controller. A key sends the Dachen
-// key it stands on, as a hardware keyboard would.
+// the tone keys on the number row), or the letters for a romanization, drawn
+// in the system keyboard's colors over its own background, driving the shared
+// Controller. A key sends the key it stands on, as a hardware keyboard would.
 #import <UIKit/UIKit.h>
 
 #import "GIFPanel.h"
@@ -243,6 +243,17 @@ NSArray<NSArray<NSString *> *> *EnglishRows() {
     @[ @"q", @"w", @"e", @"r", @"t", @"y", @"u", @"i", @"o", @"p" ],
     @[ @"a", @"s", @"d", @"f", @"g", @"h", @"j", @"k", @"l", @"'" ],
     @[ @"", @"z", @"x", @"c", @"v", @"b", @"n", @"m", @"?", @"!" ],
+  ];
+}
+
+// The pinyin page, in Zhuyin's place with a romanization (Setting::kKeyboardLayout): its keys go to
+// the engine as a hardware keyboard's would, the tones on the top row, ; for 雙拼 and ' to end a syllable.
+NSArray<NSArray<NSString *> *> *PinyinRows() {
+  return @[
+    @[ @"1", @"2", @"3", @"4", @"5", @"6", @"7", @"8", @"9", @"0" ],
+    @[ @"q", @"w", @"e", @"r", @"t", @"y", @"u", @"i", @"o", @"p" ],
+    @[ @"a", @"s", @"d", @"f", @"g", @"h", @"j", @"k", @"l", @";" ],
+    @[ @"'", @"z", @"x", @"c", @"v", @"b", @"n", @"m", @"?", @"!" ],
   ];
 }
 
@@ -666,9 +677,10 @@ static UIFont *SymbolFont(NSString *symbol) {
   size_t _barCount, _gridCount;
   CGFloat _barX, _gridX;
   int _gridRow, _gridColumn;
-  NSArray<NSArray<PKKeyButton *> *> *_zhuyinRows, *_englishRows, *_symbolRows;
+  NSArray<NSArray<PKKeyButton *> *> *_zhuyinRows, *_pinyinRows, *_englishRows, *_symbolRows;
   PKKeyButton *_pageKey, *_modeKey, *_commaKey, *_globeKey, *_spaceKey, *_erKey, *_deleteKey, *_returnKey, *_shiftKey;
   BOOL _english;  // the letters page in place of Zhuyin's
+  BOOL _romanized;  // the pinyin page in place of Zhuyin's, for a romanization
   BOOL _shift;    // the next letter is a capital
   BOOL _symbols;
   NSTimer *_deleteRepeat;
@@ -747,6 +759,22 @@ static UIFont *SymbolFont(NSString *symbol) {
   }
   _zhuyinRows = zhuyin;
 
+  NSMutableArray *pinyin = [NSMutableArray array];
+  for (NSArray<NSString *> *row in PinyinRows()) {
+    NSMutableArray *keys = [NSMutableArray array];
+    for (NSString *text in row) {
+      PKKeyButton *key = [PKKeyButton keyWithTitle:text symbol:nil function:NO];
+      key.keys = text;
+      key.previews = YES;
+      [key addTarget:self action:@selector(typeZhuyin:) forControlEvents:UIControlEventTouchUpInside];
+      key.hidden = YES;
+      [keys addObject:key];
+      [_keys addSubview:key];
+    }
+    [pinyin addObject:keys];
+  }
+  _pinyinRows = pinyin;
+
   NSMutableArray *symbols = [NSMutableArray array];
   for (NSArray<NSString *> *row in SymbolRows()) {
     NSMutableArray *keys = [NSMutableArray array];
@@ -817,7 +845,8 @@ static UIFont *SymbolFont(NSString *symbol) {
     [key addTarget:self action:@selector(click) forControlEvents:UIControlEventTouchDown];
     [_keys addSubview:key];
   }
-  for (NSArray<PKKeyButton *> *row in [[_zhuyinRows arrayByAddingObjectsFromArray:_englishRows] arrayByAddingObjectsFromArray:_symbolRows]) {
+  for (NSArray<PKKeyButton *> *row in
+       [[[_zhuyinRows arrayByAddingObjectsFromArray:_pinyinRows] arrayByAddingObjectsFromArray:_englishRows] arrayByAddingObjectsFromArray:_symbolRows]) {
     for (PKKeyButton *key in row) [key addTarget:self action:@selector(click) forControlEvents:UIControlEventTouchDown];
   }
 
@@ -934,6 +963,9 @@ static UIFont *SymbolFont(NSString *symbol) {
   gShowsPreview = [defaults objectForKey:kCharacterPreviewKey] ? [defaults boolForKey:kCharacterPreviewKey] : YES;
   [self applyHaptics:[defaults objectForKey:kHapticsKey] ? [defaults integerForKey:kHapticsKey] : 1];
   _customSymbols = Lines(kCustomSymbolsKey, kDefaultCustomSymbols);
+  _romanized = ProjectKey::RomanizationOf(SharedEnvironment().settings->get(ProjectKey::Setting::kKeyboardLayout)) !=
+               ProjectKey::Romanization::kNone;
+  [self updatePage];
   [self applyStyle];
   [self.view setNeedsLayout];
   [self reloadCandidates];
@@ -946,7 +978,7 @@ static KeyOdds &SharedKeyOdds() {
 }
 
 - (void)updateKeyOdds {
-  if (!self.viewIfLoaded.window) return;  // viewDidAppear reads them
+  if (!self.viewIfLoaded.window || _romanized) return;  // viewDidAppear reads them; the pinyin keys weigh no odds
   std::string reading = _controller->typingReading();
   std::string context = _client ? _client->textBeforeCaret() : "";
   if (_client && !_client->marked.empty()) context += _client->marked;
@@ -960,7 +992,7 @@ static KeyOdds &SharedKeyOdds() {
 
 - (TouchMap)touchMap {
   TouchMap map;
-  if (_english || _symbols || _keys.hidden) return map;
+  if (_english || _symbols || _romanized || _keys.hidden) return map;
   CGRect first = _zhuyinRows[0][0].frame, below = _zhuyinRows[1][0].frame;
   CGFloat width = CGRectGetWidth(first), height = CGRectGetHeight(first);
   CGFloat pitchY = CGRectGetMinY(below) - CGRectGetMinY(first);
@@ -1031,6 +1063,7 @@ static KeyOdds &SharedKeyOdds() {
     for (NSUInteger c = 0; c < 10; c++) {
       CGRect frame = CGRectMake(kSideInset + c * (unit + kKeyGap), y, unit, keyHeight);
       _zhuyinRows[r][c].frame = frame;
+      _pinyinRows[r][c].frame = frame;
       _englishRows[r][c].frame = frame;
       _symbolRows[r][c].frame = frame;
     }
@@ -1130,6 +1163,8 @@ static KeyOdds &SharedKeyOdds() {
 - (void)typeComma {
   if (_english) {
     [self typeText:@","];
+  } else if (_romanized) {
+    [self send:Press(",")];  // the pinyin punctuation's Shift+, is 〈
   } else {
     [self send:Press("<", Key::kCharacter, true)];
   }
@@ -1138,6 +1173,8 @@ static KeyOdds &SharedKeyOdds() {
 - (void)typeEr {
   if (_english) {
     [self typeText:@"."];
+  } else if (_romanized) {
+    [self send:Press(".")];  // 。
   } else {
     [self typeZhuyin:_erKey];
   }
@@ -1192,7 +1229,7 @@ static KeyOdds &SharedKeyOdds() {
   PKKeyButton *key = (PKKeyButton *)press.view;
   [key pressUp];
   if (key == _commaKey && !_english) {
-    [self send:Press(">", Key::kCharacter, true)];  // Shift+. is 。
+    [self send:_romanized ? Press(".") : Press(">", Key::kCharacter, true)];  // 。: Shift+. in Zhuyin's punctuation, . in pinyin's
     return;
   }
   [self typeText:key.hint];
@@ -1221,7 +1258,7 @@ static KeyOdds &SharedKeyOdds() {
   [self reloadCandidates];
 }
 
-// ABC and ㄅㄆㄇ switch between the letters and Zhuyin, from the symbols too.
+// ABC and ㄅㄆㄇ (拼音 for a romanization) switch between the letters and Chinese, from the symbols too.
 - (void)switchMode {
   _controller->deactivate();
   _english = !_english;
@@ -1231,7 +1268,8 @@ static KeyOdds &SharedKeyOdds() {
 }
 
 - (void)updatePage {
-  for (NSArray<PKKeyButton *> *row in _zhuyinRows) for (PKKeyButton *key in row) key.hidden = _symbols || _english;
+  for (NSArray<PKKeyButton *> *row in _zhuyinRows) for (PKKeyButton *key in row) key.hidden = _symbols || _english || _romanized;
+  for (NSArray<PKKeyButton *> *row in _pinyinRows) for (PKKeyButton *key in row) key.hidden = _symbols || _english || !_romanized;
   for (NSArray<PKKeyButton *> *row in _englishRows) {
     for (PKKeyButton *key in row) {
       key.hidden = _symbols || !_english;
@@ -1239,16 +1277,18 @@ static KeyOdds &SharedKeyOdds() {
     }
   }
   for (NSArray<PKKeyButton *> *row in _symbolRows) for (PKKeyButton *key in row) key.hidden = !_symbols;
-  _touchAreas.hidden = _symbols || _english;
+  _touchAreas.hidden = _symbols || _english || _romanized;
   UIImageSymbolConfiguration *style = [_shiftKey imageForState:UIControlStateNormal].symbolConfiguration;
   [_shiftKey setImage:[UIImage systemImageNamed:_shift ? @"shift.fill" : @"shift" withConfiguration:style] forState:UIControlStateNormal];
-  NSString *letters = _english ? @"ABC" : @"ㄅㄆㄇ";
+  NSString *chinese = _romanized ? @"拼音" : @"ㄅㄆㄇ";
+  NSString *letters = _english ? @"ABC" : chinese;
   [_pageKey setTitle:_symbols ? letters : @"?123" forState:UIControlStateNormal];
-  [_modeKey setTitle:_english ? @"ㄅㄆㄇ" : @"ABC" forState:UIControlStateNormal];
+  [_modeKey setTitle:_english ? chinese : @"ABC" forState:UIControlStateNormal];
+  [_panelBackKey setTitle:chinese forState:UIControlStateNormal];
   [_commaKey setTitle:_english ? @"," : @"，" forState:UIControlStateNormal];
   _commaKey.hint = _english ? @";" : @"。";
-  [_erKey setTitle:_english ? @"." : @"ㄦ" forState:UIControlStateNormal];
-  [_spaceKey setTitle:_english ? @"English" : @"注音" forState:UIControlStateNormal];
+  [_erKey setTitle:_english ? @"." : _romanized ? @"。" : @"ㄦ" forState:UIControlStateNormal];
+  [_spaceKey setTitle:_english ? @"English" : _romanized ? @"拼音" : @"注音" forState:UIControlStateNormal];
 }
 
 - (void)updateReturnKey {

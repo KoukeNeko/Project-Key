@@ -34,6 +34,7 @@ MCB_SRC="
 "
 CORE_SRC="
   ../../core/engine/Composer.cpp
+  ../../core/engine/Reading.cpp
   ../../core/engine/Bigram.cpp
   ../../core/engine/CharModel.cpp
   ../../core/engine/SentenceModel.cpp

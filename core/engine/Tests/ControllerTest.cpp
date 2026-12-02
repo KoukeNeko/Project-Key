@@ -1125,6 +1125,33 @@ int main(int argc, char** argv) {
   }
   settings.set(Setting::kAbbreviated, abbreviated);
 
+  // 漢語拼音: letters then a tone digit, and the layout's punctuation (, for ，). In English mode
+  // the tone digits keep the run, so Tab turns ni3hao3 into a composition as it does Zhuyin.
+  Type(controller, "su3cl3");  // the same Zhuyin in 大千
+  std::string nihao = client.marked;
+  EscapeAll(controller, client);
+  settings.set(Setting::kKeyboardLayout, 5);
+  controller.toggleFullWidth();
+  controller.toggleFullWidth();
+  assert(client.indicator == "拼半");  // the badge tells pinyin from Zhuyin
+  Type(controller, "ni3hao3,");
+  assert(client.marked == nihao + "，");
+  EscapeAll(controller, client);
+  TapShift(controller);
+  for (std::string key : {"n", "i", "3", "h", "a", "o", "3"}) {
+    assert(!controller.handleKey(Press(key)));
+    client.committed += key;
+  }
+  assert(client.panelVisible && Joined(client.panel.segments) == nihao && client.panel.replacedText == "ni3hao3");
+  assert(controller.handleKey(Special(ProjectKey::Key::kTab)) && client.marked == nihao);
+  EscapeAll(controller, client);
+  // 微軟雙拼's ; spells ing after an initial (j; for jing) and is punctuation with nothing open.
+  settings.set(Setting::kKeyboardLayout, 4 + static_cast<int>(ProjectKey::Romanization::kMicrosoft));
+  Type(controller, "bzj;;");
+  assert(client.marked == "北京；");
+  EscapeAll(controller, client);
+  settings.remove(Setting::kKeyboardLayout);
+
   // ` opens the list of symbols: a digit picks one, Escape takes the list out again, and a capital
   // letter swaps it for that letter's list.
   Type(controller, "`");

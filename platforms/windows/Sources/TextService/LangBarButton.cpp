@@ -209,7 +209,7 @@ STDMETHODIMP LangBarButton::OnMenuSelect(UINT id) {
 }
 
 STDMETHODIMP LangBarButton::GetIcon(HICON* icon) {
-  *icon = MakeIcon((std::wstring(englishMode_ ? L"Ａ" : L"ㄅ") + (fullWidth_ ? L"全" : L"半")).c_str());
+  *icon = MakeIcon((std::wstring(englishMode_ ? L"Ａ" : romanized_ ? L"拼" : L"ㄅ") + (fullWidth_ ? L"全" : L"半")).c_str());
   return *icon ? S_OK : E_FAIL;
 }
 
@@ -236,11 +236,12 @@ STDMETHODIMP LangBarButton::UnadviseSink(DWORD cookie) {
   return S_OK;
 }
 
-void LangBarButton::update(bool englishMode, bool fullWidth, bool simplified, bool simplifiedOffered, const std::string& release) {
+void LangBarButton::update(bool englishMode, bool fullWidth, bool simplified, bool simplifiedOffered, bool romanized, const std::string& release) {
   englishMode_ = englishMode;
   fullWidth_ = fullWidth;
   simplified_ = simplified;
   simplifiedOffered_ = simplifiedOffered;
+  romanized_ = romanized;
   update_ = release.empty() ? std::wstring() : L"更新到 " + Widen(release);
   if (sink_) sink_->OnUpdate(TF_LBI_ICON | TF_LBI_TEXT | TF_LBI_TOOLTIP);
 }

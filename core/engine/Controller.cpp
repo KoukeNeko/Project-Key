@@ -234,7 +234,7 @@ void Controller::makeComposer() {
   composer_ = std::make_unique<Composer>(env_.lm, env_.bigram, rememberChoices && personal_ ? env_.userModel : nullptr,
                                          Composer::kContextWeight, Composer::kTrigramWeight, env_.chars, Composer::kCharWeight,
                                          rememberChoices && personal_ ? env_.personal : nullptr, abbreviated, omitTones, fuzzy,
-                                         KeyboardLayout(keyboardLayout));
+                                         KeyboardLayout(keyboardLayout), RomanizationOf(keyboardLayout));
   composer_->setProfile(profile_);
   if (rememberChoices && personal_ && env_.userChoices) composer_->setUserChoices(env_.userChoices);
   if (env_.sentences) composer_->setSentenceModel(env_.sentences);
@@ -678,7 +678,8 @@ void Controller::trackEnglish(const KeyEvent& event) {
   char c = SingleCharacter(event);
   if (event.key == Key::kBackspace) {
     if (!englishRun_.empty()) englishRun_.pop_back();
-  } else if (!event.shift && (c == ' ' || (c && composer_->isReadingKey(c)))) {
+  } else if (!event.shift && (c == ' ' || (c >= 'a' && c <= 'z') || (c && (composer_->isReadingKey(c) || composer_->isToneKey(c))))) {
+    // Any letter: with nothing open, a romanization's i or tone digit is no reading key, yet is in ni3.
     englishRun_ += event.characters;
   } else {
     englishRun_.clear();
@@ -1256,7 +1257,10 @@ std::vector<std::string> Controller::choicesFor(const Segment& segment, int* rea
   // every column holds one candidate each (iOS) and it fits that column, otherwise right after
   // the first row, which keeps the candidates' digits and leaves no column empty.
   *readingIndex = -1;
-  if (candidates.empty() || segment.reading.rfind("_", 0) == 0) return candidates;  // punctuation readings start with _
+  // Punctuation readings start with _; one spelling of several syllables has no one Zhuyin.
+  if (candidates.empty() || segment.reading.rfind("_", 0) == 0 || segment.reading.find(Reading::kOr) != std::string::npos) {
+    return candidates;
+  }
   std::string zhuyin;
   for (char c : segment.reading) {
     if (c != '-' && c != Composer::kAnyTone) zhuyin += c;  // the grid's separator
@@ -1430,7 +1434,8 @@ void Controller::promoteSelected() {
   }
   // A reading typed without a tone stands for several; the file's lines have the whole one. Punctuation
   // (_punctuation_…) is no word.
-  if (reading.empty() || reading.find(Composer::kAnyTone) != std::string::npos || reading.find('_') != std::string::npos) {
+  if (reading.empty() || reading.find(Composer::kAnyTone) != std::string::npos || reading.find(Reading::kOr) != std::string::npos ||
+      reading.find('_') != std::string::npos) {
     client_.beep();
     return;
   }
@@ -1629,12 +1634,12 @@ void Controller::commitWithAssociated(const std::string& text) {
   if (env_.settings->flag(Setting::kAssociatedPhrases) && !segments.empty() && !segments.back().text.empty() &&
       segments.back().reading[0] != '_' && text.ends_with(segments.back().text)) {
     const Segment& last = segments.back();
-    // A syllable typed without a tone has no reading to look up, so then the phrases are those that
-    // start with the word's first character, in any reading.
+    // A syllable typed without a tone, or spelled as several, has no reading to look up, so then the
+    // phrases are those that start with the word's first character, in any reading.
     size_t first = 0;
     NextCodePoint(last.text, first);
     std::vector<McBopomofo::AssociatedPhrasesV2::Phrase> found =
-        last.reading.find(Composer::kAnyTone) == std::string::npos
+        last.reading.find(Composer::kAnyTone) == std::string::npos && last.reading.find(Reading::kOr) == std::string::npos
             ? env_.lm->findAssociatedPhrasesV2(last.text, McBopomofo::AssociatedPhrasesV2::SplitReadings(last.reading))
             : env_.lm->findAssociatedPhrasesV2(last.text.substr(0, first), {});
     std::unordered_set<std::string> seen;

@@ -138,6 +138,7 @@ class TextService : public ITfTextInputProcessorEx,
   bool fullWidth_ = false;
   bool simplified_ = false;
   bool simplifiedOffered_ = true;  // Reply::simplifiedOffered
+  bool romanized_ = false;         // Reply::romanized
   std::string update_;  // Reply::update
   int appearance_ = 0;
   // OnTestKeyDown already sent this key; OnKeyDown applies the reply.

@@ -334,7 +334,8 @@ inline const std::vector<Group>& Groups() {
        }},
       {"按鍵",
        {
-           {Row::kChoice, "KeyboardLayout", "鍵盤排列", nullptr, {"大千", "倚天", "許氏", "倚天 26 鍵", "IBM"}},
+           {Row::kChoice, "KeyboardLayout", "鍵盤排列", nullptr, {"大千", "倚天", "許氏", "倚天 26 鍵", "IBM", "漢語拼音", "注音二式", "耶魯拼音", "華羅拼音", "通用拼音", "威妥瑪拼音",
+                                                                     "國語羅馬字", "拉丁化新文字", "郵政式拼音", "法式拼音", "德式拼音", "微軟雙拼", "搜狗雙拼", "小鶴雙拼", "自然碼雙拼", "紫光雙拼", "智能 ABC 雙拼", "拼音加加雙拼", "國標雙拼"}},
            {Row::kToggle, "CapsLockToggle", "Caps Lock 切換中英", "開啟時大寫用 Shift；關閉時 Caps Lock 鎖定大寫"},
            {Row::kToggle, "ShiftToggle", "單按 Shift 切換中英"},
            {Row::kToggle, "FullWidthToggle", "Shift+Space 切換全形"},
