@@ -12,6 +12,7 @@ NSString *const PKRememberChoicesKey = @"RememberChoices";
 NSString *const PKEnglishModeKey = @"EnglishMode";
 NSString *const PKShiftToggleKey = @"ShiftToggle";
 NSString *const PKFullWidthToggleKey = @"FullWidthToggle";
+NSString *const PKModePerAppKey = @"ModePerApp";
 NSString *const PKCapsLockToggleKey = @"CapsLockToggle";
 NSString *const PKEnglishToZhuyinKey = @"EnglishToZhuyin";
 NSString *const PKZhuyinToEnglishKey = @"ZhuyinToEnglish";
@@ -122,6 +123,7 @@ BOOL PKRemoveUserWords(void) {
     PKEnglishModeKey : @YES,
     PKShiftToggleKey : @YES,
     PKFullWidthToggleKey : @YES,
+    PKModePerAppKey : @NO,
     PKCapsLockToggleKey : @NO,
     PKEnglishToZhuyinKey : @YES,
     PKZhuyinToEnglishKey : @YES,

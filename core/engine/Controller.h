@@ -124,6 +124,7 @@ enum class Setting {
   kTraditional,         // with 簡體中文 on, switched to Traditional by the shortcut or the input menu
   kSimplifiedKeyboardLayout,  // 簡體中文's keyboard layout, in kKeyboardLayout's values; -1, the default, for kKeyboardLayout's
   kEnglishMode,         // 英文模式: 英 can be switched to; off, kShiftToggle and kCapsLockToggle do nothing
+  kModePerApp,          // each app keeps its own 中/英 and full-width (Controller::showMode); off, one mode for all
 };
 
 class Settings {
@@ -196,6 +197,9 @@ struct Environment {
   DictationState dictation;
   bool englishMode = false;  // one switch for all sessions, like a keyboard's own layout toggle
   bool fullWidth = false;    // Shift+Space: letters, digits, symbols and spaces typed outside a composition are full-width
+  // With Setting::kModePerApp: the app englishMode and fullWidth are now for, and what each other app left them at.
+  std::string modeApp;
+  std::unordered_map<std::string, std::pair<bool, bool>> appModes;
   // Traditional characters to Simplified ones, for Setting::kSimplified; null when the table is missing.
   std::shared_ptr<const std::unordered_map<char32_t, char32_t>> simplified;
   std::string tabKeycap = "Tab";  // the key the conversion previews end with
@@ -372,8 +376,11 @@ class Controller {
   // App-aware decoding profile (chat apps vs formal writing).
   void setProfile(Composer::Profile profile);
   Composer::Profile profile() const { return profile_; }
-  // A field took focus: the badge shows the current mode without switching it.
-  void showMode() { client_.showIndicator(ModeLabel(env_)); }
+  // The app this controller's fields are in (bundle ID, program name), for Setting::kModePerApp.
+  void setApp(std::string app) { app_ = std::move(app); }
+  // A field took focus: the badge shows the current mode without switching it; with Setting::kModePerApp,
+  // that is the mode this app left, or 中 and half-width in an app not typed in before.
+  void showMode();
   // The app ended the composition itself: forget it without committing.
   void reset();
 
@@ -506,6 +513,7 @@ class Controller {
   Environment& env_;
   bool personal_;
   Composer::Profile profile_ = Composer::Profile::kDefault;
+  std::string app_;
   SimplifiedClient output_;
   Client& client_;  // output_
   std::unique_ptr<Composer> composer_;

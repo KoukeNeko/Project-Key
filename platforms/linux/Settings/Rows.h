@@ -380,6 +380,7 @@ inline const std::vector<Group>& Groups() {
            {Row::kToggle, "ShiftToggle", "單按 Shift 切換中英", nullptr, {}, {}, "EnglishMode"},
            {Row::kHeading, "", ""},
            {Row::kToggle, "FullWidthToggle", "Shift+Space 切換全形"},
+           {Row::kToggle, "ModePerApp", "各 App 分開記住中英與全形"},
            {Row::kToggle, "EnglishToZhuyin", "Tab 英文轉注音"},
            {Row::kToggle, "ZhuyinToEnglish", "Tab 注音轉英文"},
 #ifdef PROJECTKEY_ADVANCED_MODEL

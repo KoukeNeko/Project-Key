@@ -539,6 +539,32 @@ int main(int argc, char** argv) {
   controller.handleShift(false);
   assert(!controller.englishMode());
 
+  // With each app's own mode, a focus brings back what its app left: 英 in one, 中 and full-width in
+  // another, which starts in 中 and half-width.
+  {
+    settings.set(Setting::kModePerApp, 1);
+    FakeClient chatClient;
+    Controller chat(env, chatClient);
+    controller.setApp("com.example.notes");
+    chat.setApp("com.example.chat");
+    controller.showMode();  // just turned on: the mode as it is is this app's
+    TapShift(controller);
+    assert(controller.englishMode());
+    chat.showMode();
+    assert(!chat.englishMode() && chatClient.indicator == "ㄅ半");
+    chat.toggleFullWidth();
+    controller.showMode();
+    assert(controller.englishMode() && client.indicator == "Ａ半");
+    chat.showMode();
+    assert(!chat.englishMode() && chatClient.indicator == "ㄅ全");
+    // Turned off, the mode the last app left is every app's.
+    settings.remove(Setting::kModePerApp);
+    controller.showMode();
+    assert(!controller.englishMode() && client.indicator == "ㄅ全");
+    chat.toggleFullWidth();
+    controller.setApp({});
+  }
+
   // Dictation (Controller::dictationKey), whose key the platform takes while it is on: a hold records
   // until released, then transcribes.
   using std::chrono::milliseconds;

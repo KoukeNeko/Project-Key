@@ -595,6 +595,7 @@ static NSTimer *gDictationTimer;
   [self syncContextPolicy:sender];
   NSString *bundleId = [sender respondsToSelector:@selector(bundleIdentifier)] ? [sender bundleIdentifier] : nil;
   ProjectKey::DiagLog::Shared().record(ProjectKey::DiagEvent::kActivate, bundleId.UTF8String ?: "");
+  _controller->setApp(bundleId.UTF8String ?: "");
   _controller->showMode();
   // Dictation turned on or off in the settings since. The tests run without a bundle and must not load the user's model.
   if (NSBundle.mainBundle.bundleIdentifier) Dictation::Shared().turn(SharedEnvironment().settings->flag(ProjectKey::Setting::kDictation));

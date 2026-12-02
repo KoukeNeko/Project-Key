@@ -431,6 +431,7 @@ void Serve(HANDLE pipe) {
   {
     std::lock_guard lock(gLock);
     controller = std::make_unique<Controller>(gEnvironment, recorder, personal);
+    controller->setApp(Narrow(program));
     if (IsChat(program)) controller->setProfile(Composer::Profile::kChat);
   }
   std::shared_ptr<Dictation::Job> dictated;  // what it recorded, while it is transcribed

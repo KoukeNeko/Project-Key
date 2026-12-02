@@ -139,6 +139,7 @@ int Settings::DefaultValue(Setting setting) {
     case Setting::kTraditional:
     case Setting::kProofPreviewLastOn:
     case Setting::kChoosingProofLastOn:
+    case Setting::kModePerApp:
       return 0;
     case Setting::kSimplifiedKeyboardLayout:
       return -1;  // the same as 繁體中文's
@@ -176,6 +177,7 @@ const char* Settings::Name(Setting setting) {
     case Setting::kTraditional: return "Traditional";
     case Setting::kSimplifiedKeyboardLayout: return "SimplifiedKeyboardLayout";
     case Setting::kEnglishMode: return "EnglishMode";
+    case Setting::kModePerApp: return "ModePerApp";
   }
   return "";
 }
@@ -540,6 +542,20 @@ bool Controller::proofVisible() const {
 }
 
 // MARK: Keys
+
+void Controller::showMode() {
+  if (!env_.settings->flag(Setting::kModePerApp)) {
+    env_.modeApp.clear();  // turned off: the mode the last app left is everyone's
+  } else if (!app_.empty() && app_ != env_.modeApp) {  // an app that does not say which it is keeps the mode
+    // Just turned on, the mode as it is belongs to this app.
+    if (!env_.modeApp.empty()) {
+      env_.appModes[env_.modeApp] = {env_.englishMode, env_.fullWidth};
+      std::tie(env_.englishMode, env_.fullWidth) = env_.appModes[app_];
+    }
+    env_.modeApp = app_;
+  }
+  client_.showIndicator(ModeLabel(env_));
+}
 
 void Controller::switchMode(bool english) {
   env_.englishMode = english;

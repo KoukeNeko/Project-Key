@@ -13,6 +13,7 @@ struct SettingsForm: View {
   @AppStorage(PKEnglishModeKey) private var englishMode = true
   @AppStorage(PKShiftToggleKey) private var shiftToggle = true
   @AppStorage(PKFullWidthToggleKey) private var fullWidthToggle = true
+  @AppStorage(PKModePerAppKey) private var modePerApp = false
   @AppStorage(PKCapsLockToggleKey) private var capsLockToggle = false
   @AppStorage(PKEnglishToZhuyinKey) private var englishToZhuyin = true
   @AppStorage(PKZhuyinToEnglishKey) private var zhuyinToEnglish = true
@@ -194,6 +195,7 @@ struct SettingsForm: View {
           }
           Section {
             Toggle("⇧ Space 切換全形", isOn: $fullWidthToggle)
+            Toggle("各 App 分開記住中英與全形", isOn: $modePerApp)
             Toggle("⇥ 英文轉注音", isOn: $englishToZhuyin)
             Toggle("⇥ 注音轉英文", isOn: $zhuyinToEnglish)
             if speech.supported {

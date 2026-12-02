@@ -51,6 +51,7 @@ public sealed partial class MainWindow : Window {
     EnglishMode.Toggled += (_, _) => EnableEnglish();
     EnableEnglish();
     Bind(FullWidthToggle, "FullWidthToggle");
+    Bind(ModePerApp, "ModePerApp", false);
     Bind(EnglishToZhuyin, "EnglishToZhuyin");
     Bind(ZhuyinToEnglish, "ZhuyinToEnglish");
     Bind(Dictation, "Dictation", false);
