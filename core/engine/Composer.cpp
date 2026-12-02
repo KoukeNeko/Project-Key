@@ -793,9 +793,11 @@ bool Composer::startsSyllable(char key) const {
 
 // Puts the open syllable in the grid, toneless, when the dictionary has it, so its word shows.
 // Without abbreviated only when `ending` it: until then it shows as its symbols, as the word
-// and its candidates would change with each key.
+// and its candidates would change with each key. A romanization's whole syllable goes in anyway:
+// its letters show in the composition regardless, and it is mostly typed without tones.
 void Composer::showReading(bool ending) {
-  if (reading_.syllable().isEmpty() || (reading_.hasToneMarker() && !reading_.spelled()) || (!abbreviated_ && !ending)) return;
+  bool early = abbreviated_ || ending || (reading_.romanized() && reading_.isWhole());
+  if (reading_.syllable().isEmpty() || (reading_.hasToneMarker() && !reading_.spelled()) || !early) return;
   std::string reading = reading_.symbols() + (reading_.spelled() ? "" : std::string(1, kAnyTone));
   readingShown_ = dictionary_->hasUnigrams(reading) && grid_.insertReading(reading);
 }
