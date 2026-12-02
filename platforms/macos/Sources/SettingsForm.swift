@@ -10,6 +10,7 @@ struct SettingsForm: View {
   @AppStorage(PKAssociatedPhrasesKey) private var associatedPhrases = false
   @AppStorage(PKKeypadPicksKey) private var keypadPicks = true
   @AppStorage(PKRememberChoicesKey) private var rememberChoices = true
+  @AppStorage(PKEnglishModeKey) private var englishMode = true
   @AppStorage(PKShiftToggleKey) private var shiftToggle = true
   @AppStorage(PKFullWidthToggleKey) private var fullWidthToggle = true
   @AppStorage(PKCapsLockToggleKey) private var capsLockToggle = false
@@ -76,6 +77,7 @@ struct SettingsForm: View {
   }
 
   private var simplifiedLabel: Color { simplified ? .primary : Color(nsColor: .disabledControlTextColor) }
+  private var englishLabel: Color { englishMode ? .primary : Color(nsColor: .disabledControlTextColor) }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -178,12 +180,19 @@ struct SettingsForm: View {
             }
             .disabled(!simplified)
           }
-          Section {
+          Section("英文模式") {
+            Toggle("啟用", isOn: $englishMode)
             Toggle(isOn: $capsLockToggle) {
-              Text("⇪ 切換中英")
+              Text("⇪ 切換中英").foregroundStyle(englishLabel)
               Text("開啟時大寫用 ⇧；關閉時 ⇪ 鎖定大寫")
             }
-            Toggle("單按 ⇧ 切換中英", isOn: $shiftToggle)
+            .disabled(!englishMode)
+            Toggle(isOn: $shiftToggle) {
+              Text("單按 ⇧ 切換中英").foregroundStyle(englishLabel)
+            }
+            .disabled(!englishMode)
+          }
+          Section {
             Toggle("⇧ Space 切換全形", isOn: $fullWidthToggle)
             Toggle("⇥ 英文轉注音", isOn: $englishToZhuyin)
             Toggle("⇥ 注音轉英文", isOn: $zhuyinToEnglish)

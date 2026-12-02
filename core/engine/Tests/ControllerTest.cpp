@@ -822,6 +822,15 @@ int main(int argc, char** argv) {
   controller.handleCapsLock();
   TapShift(controller);  // leave it in 中
   assert(!controller.englishMode());
+  // With 英文模式 off, neither switch nor the menu's toggle leaves 中.
+  settings.set(Setting::kEnglishMode, 0);
+  TapShift(controller);
+  controller.handleCapsLock();
+  controller.toggleMode();
+  assert(!controller.englishMode());
+  assert(controller.handleKey(Press("r")) && controller.isTypingSyllable());
+  EscapeAll(controller, client);
+  settings.remove(Setting::kEnglishMode);
   settings.remove(Setting::kCapsLockToggle);
 
   // Losing focus commits; the app ending the composition drops it.

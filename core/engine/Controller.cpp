@@ -175,6 +175,7 @@ const char* Settings::Name(Setting setting) {
     case Setting::kCheckForUpdates: return "CheckForUpdates";
     case Setting::kTraditional: return "Traditional";
     case Setting::kSimplifiedKeyboardLayout: return "SimplifiedKeyboardLayout";
+    case Setting::kEnglishMode: return "EnglishMode";
   }
   return "";
 }
@@ -557,7 +558,7 @@ void Controller::handleCapsLock() {
   // Each Caps Lock press switches 中/英, like the system's own Caps Lock switch.
   shiftAlone_ = false;
   breakDictation();
-  if (!env_.settings->flag(Setting::kCapsLockToggle)) return;
+  if (!SwitchesMode(*env_.settings, Setting::kCapsLockToggle)) return;
   commit();
   forgetEnglishRun();
   switchMode(!env_.englishMode);
@@ -566,7 +567,7 @@ void Controller::handleCapsLock() {
 void Controller::handleShift(bool down) {
   if (down) breakDictation();
   // A Shift press and release with no key in between switches 中/英.
-  if (!env_.settings->flag(Setting::kShiftToggle)) {
+  if (!SwitchesMode(*env_.settings, Setting::kShiftToggle)) {
     shiftAlone_ = false;
   } else if (down) {
     shiftAlone_ = true;
@@ -736,6 +737,7 @@ void Controller::toggleSimplified() {
 }
 
 void Controller::toggleMode() {
+  if (!env_.settings->flag(Setting::kEnglishMode)) return;
   commit();
   forgetEnglishRun();
   switchMode(!env_.englishMode);
@@ -761,8 +763,9 @@ bool Controller::handleKeyEvent(const KeyEvent& original) {
   if (!choosing_) notice_.clear();
   if (composer_->isEmpty()) {
     makeComposer();
-    // With both switches turned off there is no way back to 中.
-    if (env_.englishMode && !env_.settings->flag(Setting::kShiftToggle) && !env_.settings->flag(Setting::kCapsLockToggle)) {
+    // With both switches turned off, or 英文模式, there is no way back to 中.
+    if (env_.englishMode && !SwitchesMode(*env_.settings, Setting::kShiftToggle) &&
+        !SwitchesMode(*env_.settings, Setting::kCapsLockToggle)) {
       env_.englishMode = false;
     }
   }
@@ -782,7 +785,7 @@ bool Controller::handleKeyEvent(const KeyEvent& original) {
   // letter (Shift still capitalizes).
   std::string lowered = Lowercase(event.characters);
   bool capsLetter = event.capsLock && !event.shift && lowered != event.characters &&
-                    (!env_.englishMode || env_.settings->flag(Setting::kCapsLockToggle));
+                    (!env_.englishMode || SwitchesMode(*env_.settings, Setting::kCapsLockToggle));
   if (capsLetter) {
     event.capsLock = false;
     event.characters = lowered;

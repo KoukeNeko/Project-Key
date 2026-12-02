@@ -9,6 +9,7 @@ NSString *const PKOmitTonesKey = @"OmitTones";
 NSString *const PKFuzzySoundsKey = @"FuzzySounds";
 NSString *const PKAssociatedPhrasesKey = @"AssociatedPhrases";
 NSString *const PKRememberChoicesKey = @"RememberChoices";
+NSString *const PKEnglishModeKey = @"EnglishMode";
 NSString *const PKShiftToggleKey = @"ShiftToggle";
 NSString *const PKFullWidthToggleKey = @"FullWidthToggle";
 NSString *const PKCapsLockToggleKey = @"CapsLockToggle";
@@ -118,6 +119,7 @@ BOOL PKRemoveUserWords(void) {
     PKFuzzySoundsKey : @NO,
     PKAssociatedPhrasesKey : @NO,
     PKRememberChoicesKey : @YES,
+    PKEnglishModeKey : @YES,
     PKShiftToggleKey : @YES,
     PKFullWidthToggleKey : @YES,
     PKCapsLockToggleKey : @NO,

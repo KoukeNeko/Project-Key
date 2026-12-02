@@ -14,6 +14,7 @@ FOUNDATION_EXPORT NSString *const PKOmitTonesKey;        // a key in the place a
 FOUNDATION_EXPORT NSString *const PKFuzzySoundsKey;       // 近似音: the words of a near sound are offered too
 FOUNDATION_EXPORT NSString *const PKAssociatedPhrasesKey;  // 聯想詞: after a commit, the phrases that follow it are offered
 FOUNDATION_EXPORT NSString *const PKRememberChoicesKey;  // the user override model
+FOUNDATION_EXPORT NSString *const PKEnglishModeKey;      // 英文模式: 英 can be switched to, by the two keys below
 FOUNDATION_EXPORT NSString *const PKShiftToggleKey;      // a lone Shift switches 中/英
 FOUNDATION_EXPORT NSString *const PKFullWidthToggleKey;  // ⇧ Space switches full-width
 FOUNDATION_EXPORT NSString *const PKCapsLockToggleKey;   // Caps Lock switches 中/英 and letters stay lowercase

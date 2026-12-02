@@ -127,6 +127,7 @@ FCITX_CONFIGURATION(
         this, "ChoosingProof", "選字時的整句預覽", static_cast<ProofMode>(Settings::DefaultValue(Setting::kChoosingProof))};
     fcitx::OptionWithAnnotation<KeyboardLayout, KeyboardLayoutI18NAnnotation> keyboardLayout{
         this, "KeyboardLayout", "鍵盤排列", static_cast<KeyboardLayout>(Settings::DefaultValue(Setting::kKeyboardLayout))};
+    fcitx::Option<bool> englishMode{this, "EnglishMode", "英文模式", DefaultFlag(Setting::kEnglishMode)};
     fcitx::Option<bool> capsLockToggle{this, "CapsLockToggle", "Caps Lock 切換中英", DefaultFlag(Setting::kCapsLockToggle)};
     fcitx::Option<bool> shiftToggle{this, "ShiftToggle", "單按 Shift 切換中英", DefaultFlag(Setting::kShiftToggle)};
     fcitx::Option<bool> fullWidthToggle{this, "FullWidthToggle", "Shift+Space 切換全形", DefaultFlag(Setting::kFullWidthToggle)};
@@ -168,6 +169,7 @@ class ConfigSettings : public Settings {
       case Setting::kAssociatedPhrases: return *config_.associatedPhrases;
       case Setting::kKeypadPicks: return *config_.keypadPicks;
       case Setting::kRememberChoices: return *config_.rememberChoices;
+      case Setting::kEnglishMode: return *config_.englishMode;
       case Setting::kShiftToggle: return *config_.shiftToggle;
       case Setting::kFullWidthToggle: return *config_.fullWidthToggle;
       case Setting::kCapsLockToggle: return *config_.capsLockToggle;
@@ -878,7 +880,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
           auto& event = static_cast<fcitx::KeyEvent&>(e);
           fcitx::KeySym sym = event.rawKey().sym();
           if ((sym != FcitxKey_Shift_L && sym != FcitxKey_Shift_R) || instance_->inputMethodEngine(event.inputContext()) != this ||
-              !settings_.flag(Setting::kShiftToggle)) {
+              !SwitchesMode(settings_, Setting::kShiftToggle)) {
             return;
           }
           Session* session = event.inputContext()->propertyFor(&factory_);

@@ -44,8 +44,12 @@ public sealed partial class MainWindow : Window {
     Bind(AssociatedPhrases, "AssociatedPhrases", false);
     Bind(KeypadPicks, "KeypadPicks");
     Bind(RememberChoices, "RememberChoices");
+    Bind(EnglishMode, "EnglishMode");
     Bind(CapsLockToggle, "CapsLockToggle", false);
     Bind(ShiftToggle, "ShiftToggle");
+    void EnableEnglish() => CapsLockToggleCard.IsEnabled = ShiftToggleCard.IsEnabled = EnglishMode.IsOn;
+    EnglishMode.Toggled += (_, _) => EnableEnglish();
+    EnableEnglish();
     Bind(FullWidthToggle, "FullWidthToggle");
     Bind(EnglishToZhuyin, "EnglishToZhuyin");
     Bind(ZhuyinToEnglish, "ZhuyinToEnglish");

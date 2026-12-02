@@ -123,6 +123,7 @@ enum class Setting {
   kCheckForUpdates,     // the input method asks GitHub for a newer release at start and daily, and its menu offers it
   kTraditional,         // with 簡體中文 on, switched to Traditional by the shortcut or the input menu
   kSimplifiedKeyboardLayout,  // 簡體中文's keyboard layout, in kKeyboardLayout's values; -1, the default, for kKeyboardLayout's
+  kEnglishMode,         // 英文模式: 英 can be switched to; off, kShiftToggle and kCapsLockToggle do nothing
 };
 
 class Settings {
@@ -215,6 +216,11 @@ struct Environment {
 // Whether what goes to the app is in Simplified Chinese: 簡體中文 on and not switched to Traditional.
 inline bool WritesSimplified(const Settings& settings) {
   return settings.flag(Setting::kSimplified) && !settings.flag(Setting::kTraditional);
+}
+
+// Whether a 中/英 switch, kShiftToggle or kCapsLockToggle, is on: itself on, with 英文模式.
+inline bool SwitchesMode(const Settings& settings, Setting toggle) {
+  return settings.flag(Setting::kEnglishMode) && settings.flag(toggle);
 }
 
 // The keyboard layout typed with: 簡體中文's own while Simplified is written, kKeyboardLayout otherwise.
