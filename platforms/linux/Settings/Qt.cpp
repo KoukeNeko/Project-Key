@@ -698,6 +698,56 @@ int main(int argc, char** argv) {
         });
         form->addRow(label(row.title), combo);
         enableWith(form, row, combo);
+      } else if (row.kind == Row::kInputMethod) {
+        const std::vector<InputMethod>& methods = *row.methods;  // Groups()'s, which outlive the window
+        auto* method = new QComboBox;
+        for (const InputMethod& choice : methods) method->addItem(choice.name);
+        auto* layout = new QComboBox;
+        form->addRow(label(row.title), method);
+        auto* layoutLabel = new QLabel;
+        form->addRow(layoutLabel, layout);
+        // The method and its layout, as saved; no layout row when the method has only one.
+        auto show = [&methods, method, layout, layoutLabel, label](size_t chosen, size_t selected) {
+          const InputMethod& shown = methods[chosen];
+          QSignalBlocker quietMethod(method), quietLayout(layout);
+          method->setCurrentIndex(static_cast<int>(chosen));
+          method->setProperty("saved", static_cast<int>(chosen));
+          layout->clear();
+          for (const char* name : shown.shown.empty() ? shown.values : shown.shown) layout->addItem(name);
+          layout->setCurrentIndex(static_cast<int>(selected));
+          layout->setProperty("saved", static_cast<int>(selected));
+          layoutLabel->setText(label(shown.layoutsTitle));
+          layoutLabel->setVisible(shown.values.size() > 1);
+          layout->setVisible(shown.values.size() > 1);
+        };
+        auto showSaved = [&methods, key, show](const QVariantMap& config) {
+          auto [chosen, selected] = FindLayout(methods, Text(config.value(key)).toStdString());
+          show(chosen, selected);
+        };
+        showSaved(config);
+        showConfig.push_back(showSaved);
+        method->setEnabled(available);
+        layout->setEnabled(available);
+        // Another method saves its first layout.
+        QObject::connect(method, qOverload<int>(&QComboBox::currentIndexChanged), [&controller, key, &methods, method, show](int index) {
+          if (index < 0) return;
+          if (WriteConfig(controller, key, methods[index].values.front())) return show(index, 0);
+          QSignalBlocker quiet(method);
+          method->setCurrentIndex(method->property("saved").toInt());
+          Unsaved(method);
+        });
+        QObject::connect(layout, qOverload<int>(&QComboBox::currentIndexChanged), [&controller, key, &methods, method, layout](int index) {
+          if (index < 0) return;
+          if (WriteConfig(controller, key, methods[method->currentIndex()].values[index])) {
+            layout->setProperty("saved", index);
+            return;
+          }
+          QSignalBlocker quiet(layout);
+          layout->setCurrentIndex(layout->property("saved").toInt());
+          Unsaved(layout);
+        });
+        enableWith(form, row, method);
+        enableWith(form, row, layout);
       } else if (row.kind == Row::kKey || row.kind == Row::kShortcut) {
         auto* button = new KeyButton(controller, key, row.kind == Row::kShortcut);
         button->show(Text(config.value(key)));

@@ -97,6 +97,55 @@ void ChoiceChanged(AdwComboRow* combo, GParamSpec*, gpointer data) {
   Unsaved(GTK_WIDGET(combo));
 }
 
+void LayoutChanged(AdwComboRow* layout, GParamSpec*, gpointer data);
+
+// A kInputMethod's layout row, with the method's layouts and the given one selected, both saved;
+// hidden when the method has only one.
+void ShowLayouts(AdwComboRow* method, guint chosen, guint selected, const Row* row) {
+  const InputMethod& shown = row->methods->at(chosen);
+  auto* layout = ADW_COMBO_ROW(g_object_get_data(G_OBJECT(method), "layout"));
+  std::vector<const char*> names = shown.shown.empty() ? shown.values : shown.shown;
+  names.push_back(nullptr);
+  GtkStringList* model = gtk_string_list_new(names.data());
+  g_signal_handlers_block_by_func(layout, reinterpret_cast<gpointer>(LayoutChanged), const_cast<Row*>(row));
+  adw_combo_row_set_model(layout, G_LIST_MODEL(model));
+  adw_combo_row_set_selected(layout, selected);
+  g_signal_handlers_unblock_by_func(layout, reinterpret_cast<gpointer>(LayoutChanged), const_cast<Row*>(row));
+  g_object_unref(model);
+  adw_preferences_row_set_title(ADW_PREFERENCES_ROW(layout), shown.layoutsTitle);
+  gtk_widget_set_visible(GTK_WIDGET(layout), shown.values.size() > 1);
+  g_object_set_data(G_OBJECT(method), "saved", GUINT_TO_POINTER(chosen));
+  g_object_set_data(G_OBJECT(layout), "saved", GUINT_TO_POINTER(selected));
+}
+
+// Another method saves its first layout.
+void MethodChanged(AdwComboRow* method, GParamSpec*, gpointer data) {
+  const Row* row = static_cast<const Row*>(data);
+  guint chosen = adw_combo_row_get_selected(method);
+  if (chosen >= row->methods->size()) return;
+  if (WriteConfig(row->key, row->methods->at(chosen).values.front())) return ShowLayouts(method, chosen, 0, row);
+  g_signal_handlers_block_by_func(method, reinterpret_cast<gpointer>(MethodChanged), data);
+  adw_combo_row_set_selected(method, GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(method), "saved")));
+  g_signal_handlers_unblock_by_func(method, reinterpret_cast<gpointer>(MethodChanged), data);
+  Unsaved(GTK_WIDGET(method));
+}
+
+void LayoutChanged(AdwComboRow* layout, GParamSpec*, gpointer data) {
+  const Row* row = static_cast<const Row*>(data);
+  auto* method = ADW_COMBO_ROW(g_object_get_data(G_OBJECT(layout), "method"));
+  const std::vector<const char*>& values = row->methods->at(adw_combo_row_get_selected(method)).values;
+  guint selected = adw_combo_row_get_selected(layout);
+  if (selected >= values.size()) return;
+  if (WriteConfig(row->key, values[selected])) {
+    g_object_set_data(G_OBJECT(layout), "saved", GUINT_TO_POINTER(selected));
+    return;
+  }
+  g_signal_handlers_block_by_func(layout, reinterpret_cast<gpointer>(LayoutChanged), data);
+  adw_combo_row_set_selected(layout, GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(layout), "saved")));
+  g_signal_handlers_unblock_by_func(layout, reinterpret_cast<gpointer>(LayoutChanged), data);
+  Unsaved(GTK_WIDGET(layout));
+}
+
 // A kKey or kShortcut row's button: once clicked, the next key pressed in the window that the row
 // takes (RecordedKey) becomes its key; Escape gives up.
 void RecordKey(GtkButton* button, gpointer data) {
@@ -523,6 +572,12 @@ void Activate(GtkApplication* app) {
       filled = false;
     };
     begin("");
+    auto add = [&groups, &filled, &toggles](GtkWidget* widget, const Row& row) {
+      if (row.detail) adw_action_row_set_subtitle(ADW_ACTION_ROW(widget), row.detail);
+      if (row.enabledWith) g_object_bind_property(toggles.at(row.enabledWith), "active", widget, "sensitive", G_BINDING_SYNC_CREATE);
+      adw_preferences_group_add(ADW_PREFERENCES_GROUP(groups.back()), widget);
+      filled = true;
+    };
     for (const Row& row : section.rows) {
       GtkWidget* widget = nullptr;
       if (row.kind == Row::kHeading) {
@@ -549,6 +604,25 @@ void Activate(GtkApplication* app) {
         }
         g_object_set_data(G_OBJECT(widget), "saved", GUINT_TO_POINTER(adw_combo_row_get_selected(ADW_COMBO_ROW(widget))));
         g_signal_connect(widget, "notify::selected", G_CALLBACK(ChoiceChanged), const_cast<Row*>(&row));
+      } else if (row.kind == Row::kInputMethod) {
+        widget = adw_combo_row_new();
+        std::vector<const char*> names;
+        for (const InputMethod& method : *row.methods) names.push_back(method.name);
+        names.push_back(nullptr);
+        GtkStringList* model = gtk_string_list_new(names.data());
+        adw_combo_row_set_model(ADW_COMBO_ROW(widget), G_LIST_MODEL(model));
+        g_object_unref(model);
+        GtkWidget* layout = adw_combo_row_new();
+        g_object_set_data(G_OBJECT(widget), "layout", layout);
+        g_object_set_data(G_OBJECT(layout), "method", widget);
+        auto [method, selected] = FindLayout(*row.methods, text(row.key));
+        adw_combo_row_set_selected(ADW_COMBO_ROW(widget), static_cast<guint>(method));
+        g_signal_connect(layout, "notify::selected", G_CALLBACK(LayoutChanged), const_cast<Row*>(&row));
+        ShowLayouts(ADW_COMBO_ROW(widget), static_cast<guint>(method), static_cast<guint>(selected), &row);
+        g_signal_connect(widget, "notify::selected", G_CALLBACK(MethodChanged), const_cast<Row*>(&row));
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(widget), row.title);
+        add(widget, row);
+        widget = layout;
       } else if (row.kind == Row::kKey || row.kind == Row::kShortcut) {
         widget = adw_action_row_new();
         GtkWidget* change = gtk_button_new_with_label(KeyLabel(text(row.key)).c_str());
@@ -626,11 +700,8 @@ void Activate(GtkApplication* app) {
                          nullptr);
         adw_action_row_add_suffix(ADW_ACTION_ROW(widget), clear);
       }
-      adw_preferences_row_set_title(ADW_PREFERENCES_ROW(widget), row.title);
-      if (row.detail) adw_action_row_set_subtitle(ADW_ACTION_ROW(widget), row.detail);
-      if (row.enabledWith) g_object_bind_property(toggles.at(row.enabledWith), "active", widget, "sensitive", G_BINDING_SYNC_CREATE);
-      adw_preferences_group_add(ADW_PREFERENCES_GROUP(groups.back()), widget);
-      filled = true;
+      if (row.kind != Row::kInputMethod) adw_preferences_row_set_title(ADW_PREFERENCES_ROW(widget), row.title);
+      add(widget, row);
     }
     if (section.rows.front().kind == Row::kRestore) {
       adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(groups.front()), section.title);

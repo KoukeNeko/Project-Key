@@ -41,34 +41,38 @@ struct SettingsForm: View {
   private enum Page: String, CaseIterable { case choose = "選字", appearance = "外觀", keys = "按鍵", about = "關於" }
   @State private var page = Page.choose
 
-  // Setting::kKeyboardLayout's choices, 繁體中文's and 簡體中文's alike.
-  @ViewBuilder private var keyboardLayouts: some View {
-    Text("大千").tag(0)
-    Text("倚天").tag(1)
-    Text("許氏").tag(2)
-    Text("倚天 26 鍵").tag(3)
-    Text("IBM").tag(4)
-    Divider()
-    Text("漢語拼音").tag(5)
-    Text("注音二式").tag(6)
-    Text("耶魯拼音").tag(7)
-    Text("華羅拼音").tag(8)
-    Text("通用拼音").tag(9)
-    Text("威妥瑪拼音").tag(10)
-    Text("國語羅馬字").tag(11)
-    Text("拉丁化新文字").tag(12)
-    Text("郵政式拼音").tag(13)
-    Text("法式拼音").tag(14)
-    Text("德式拼音").tag(15)
-    Divider()
-    Text("微軟雙拼").tag(16)
-    Text("搜狗雙拼").tag(17)
-    Text("小鶴雙拼").tag(18)
-    Text("自然碼雙拼").tag(19)
-    Text("紫光雙拼").tag(20)
-    Text("智能 ABC 雙拼").tag(21)
-    Text("拼音加加雙拼").tag(22)
-    Text("國標雙拼").tag(23)
+  // 按鍵's 輸入方式 and the 鍵盤排列 or 方案 under it, which make up Setting::kKeyboardLayout (#12):
+  // a method's layouts are the values from its first on.
+  private struct InputMethod {
+    let name: String
+    let layoutsTitle: String
+    let first: Int
+    let layouts: [String]
+  }
+  private static let inputMethods = [
+    InputMethod(name: "注音", layoutsTitle: "鍵盤排列", first: 0, layouts: ["大千", "倚天", "許氏", "倚天 26 鍵", "IBM"]),
+    InputMethod(name: "拼音", layoutsTitle: "方案", first: 5, layouts: ["漢語拼音", "注音二式", "耶魯拼音", "華羅拼音", "通用拼音", "威妥瑪拼音", "國語羅馬字", "拉丁化新文字", "郵政式拼音", "法式拼音", "德式拼音"]),
+    InputMethod(name: "雙拼", layoutsTitle: "方案", first: 16, layouts: ["微軟", "搜狗", "小鶴", "自然碼", "紫光", "智能 ABC", "拼音加加", "國標"]),
+  ]
+
+  // Nil for 簡體中文's -1, 與繁體相同.
+  private static func method(of layout: Int) -> InputMethod? { inputMethods.last { $0.first <= layout } }
+
+  // Another method saves its first layout; 與繁體相同 shows no row under it.
+  @ViewBuilder private func inputMethodRows(_ layout: Binding<Int>, label: Color = .primary, sameAsTraditional: Bool = false) -> some View {
+    Picker(selection: Binding(get: { Self.method(of: layout.wrappedValue)?.first ?? -1 }, set: { layout.wrappedValue = $0 })) {
+      if sameAsTraditional { Text("與繁體相同").tag(-1) }
+      ForEach(Self.inputMethods, id: \.first) { Text($0.name).tag($0.first) }
+    } label: {
+      Text("輸入方式").foregroundStyle(label)
+    }
+    if let method = Self.method(of: layout.wrappedValue) {
+      Picker(selection: layout) {
+        ForEach(method.layouts.indices, id: \.self) { Text(method.layouts[$0]).tag(method.first + $0) }
+      } label: {
+        Text(method.layoutsTitle).foregroundStyle(label)
+      }
+    }
   }
 
   private var simplifiedLabel: Color { simplified ? .primary : Color(nsColor: .disabledControlTextColor) }
@@ -162,19 +166,13 @@ struct SettingsForm: View {
           }
         case .keys:
           Section("繁體中文") {
-            Picker("鍵盤排列", selection: $keyboardLayout) { keyboardLayouts }
+            inputMethodRows($keyboardLayout)
           }
           // A Form's label keeps its color when disabled; these grey like their controls.
           Section("簡體中文") {
             Toggle("啟用", isOn: $simplified)
-            Picker(selection: $simplifiedKeyboardLayout) {
-              Text("與繁體相同").tag(-1)
-              Divider()
-              keyboardLayouts
-            } label: {
-              Text("鍵盤排列").foregroundStyle(simplifiedLabel)
-            }
-            .disabled(!simplified)
+            inputMethodRows($simplifiedKeyboardLayout, label: simplifiedLabel, sameAsTraditional: true)
+              .disabled(!simplified)
             Toggle(isOn: $simplifiedToggle) {
               Text("⌃⇧F 切換繁簡").foregroundStyle(simplifiedLabel)
             }

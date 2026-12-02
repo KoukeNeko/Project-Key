@@ -97,39 +97,21 @@
       </StackPanel>
       <StackPanel x:Name="KeysPage" Spacing="4" Visibility="Collapsed">
         <TextBlock Margin="0,0,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="繁體中文" />
-        <tk:SettingsCard Header="鍵盤排列">
-          <ComboBox x:Name="KeyboardLayout" MinWidth="160">
-            <x:String>大千</x:String>
-            <x:String>倚天</x:String>
-            <x:String>許氏</x:String>
-            <x:String>倚天 26 鍵</x:String>
-            <x:String>IBM</x:String>
-            <x:String>漢語拼音</x:String>
-            <x:String>注音二式</x:String>
-            <x:String>耶魯拼音</x:String>
-            <x:String>華羅拼音</x:String>
-            <x:String>通用拼音</x:String>
-            <x:String>威妥瑪拼音</x:String>
-            <x:String>國語羅馬字</x:String>
-            <x:String>拉丁化新文字</x:String>
-            <x:String>郵政式拼音</x:String>
-            <x:String>法式拼音</x:String>
-            <x:String>德式拼音</x:String>
-            <x:String>微軟雙拼</x:String>
-            <x:String>搜狗雙拼</x:String>
-            <x:String>小鶴雙拼</x:String>
-            <x:String>自然碼雙拼</x:String>
-            <x:String>紫光雙拼</x:String>
-            <x:String>智能 ABC 雙拼</x:String>
-            <x:String>拼音加加雙拼</x:String>
-            <x:String>國標雙拼</x:String>
-          </ComboBox>
+        <!-- 輸入方式 and the 鍵盤排列 or 方案 under it, filled by MainWindow (BindLayout). -->
+        <tk:SettingsCard Header="輸入方式">
+          <ComboBox x:Name="InputMethod" MinWidth="160" />
+        </tk:SettingsCard>
+        <tk:SettingsCard x:Name="KeyboardLayoutCard" Header="鍵盤排列">
+          <ComboBox x:Name="KeyboardLayout" MinWidth="160" />
         </tk:SettingsCard>
         <TextBlock Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="簡體中文" />
         <tk:SettingsCard Header="啟用">
           <ToggleSwitch x:Name="Simplified" OffContent="關閉" OnContent="開啟" />
         </tk:SettingsCard>
-        <!-- Enabled while 簡體中文 is on; the choices are 與繁體相同 and KeyboardLayout's, added by MainWindow. -->
+        <!-- Enabled while 簡體中文 is on; the choices are 與繁體相同 and 繁體中文's, added by MainWindow. -->
+        <tk:SettingsCard x:Name="SimplifiedInputMethodCard" Header="輸入方式">
+          <ComboBox x:Name="SimplifiedInputMethod" MinWidth="160" />
+        </tk:SettingsCard>
         <tk:SettingsCard x:Name="SimplifiedKeyboardLayoutCard" Header="鍵盤排列">
           <ComboBox x:Name="SimplifiedKeyboardLayout" MinWidth="160" />
         </tk:SettingsCard>

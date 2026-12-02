@@ -53,7 +53,8 @@ public sealed partial class MainWindow : Window {
     Bind(Simplified, "Simplified", false);
     Bind(SimplifiedToggle, "SimplifiedToggle", false);
     // 簡體中文's layout and switching 繁/簡 are offered only while 簡體中文 is on.
-    void EnableSimplified() => SimplifiedKeyboardLayoutCard.IsEnabled = SimplifiedToggleCard.IsEnabled = Simplified.IsOn;
+    void EnableSimplified() =>
+        SimplifiedInputMethodCard.IsEnabled = SimplifiedKeyboardLayoutCard.IsEnabled = SimplifiedToggleCard.IsEnabled = Simplified.IsOn;
     Simplified.Toggled += (_, _) => EnableSimplified();
     EnableSimplified();
     Bind(CheckForUpdates, "CheckForUpdates");
@@ -63,11 +64,9 @@ public sealed partial class MainWindow : Window {
     Bind(ChoosingProof, "ChoosingProof", 1);
     Bind(CandidatePosition, "CandidatePosition", 0);
     Bind(GridColumns, "GridColumns", 0);
-    Bind(KeyboardLayout, "KeyboardLayout", 0);
-    // -1 for 與繁體相同, then KeyboardLayout's values.
-    SimplifiedKeyboardLayout.Items.Add("與繁體相同");
-    foreach (object layout in KeyboardLayout.Items) SimplifiedKeyboardLayout.Items.Add(layout);
-    Bind(SimplifiedKeyboardLayout, "SimplifiedKeyboardLayout", -1, Enumerable.Range(-1, SimplifiedKeyboardLayout.Items.Count).ToArray());
+    BindLayout(InputMethod, KeyboardLayoutCard, KeyboardLayout, "KeyboardLayout", 0, InputMethods);
+    BindLayout(SimplifiedInputMethod, SimplifiedKeyboardLayoutCard, SimplifiedKeyboardLayout, "SimplifiedKeyboardLayout", -1,
+               [new("與繁體相同", "", -1, ["與繁體相同"]), .. InputMethods]);
     // The text service's version (ProjectKey.rc); build.ps1 puts this app in Settings\ beside it.
     Version.Text = FileVersionInfo.GetVersionInfo(Path.Combine(AppContext.BaseDirectory, "..", "ProjectKey.dll")).ProductVersion ?? "";
     CheckForReleases(ModelsReleases(Models));
@@ -335,6 +334,44 @@ public sealed partial class MainWindow : Window {
       if (!restoring) Write(name, values is null ? box.SelectedIndex : values[box.SelectedIndex]);
     };
     showDefaults.Add(() => box.SelectedIndex = IndexOf(fallback));
+  }
+
+  // 按鍵's 輸入方式 and the 鍵盤排列 or 方案 under it, which make up KeyboardLayout's one value (#12):
+  // a method's layouts are the values from its first on.
+  private sealed record InputMethodChoice(string Name, string LayoutsTitle, int First, string[] Layouts);
+  private static readonly InputMethodChoice[] InputMethods = [
+    new("注音", "鍵盤排列", 0, ["大千", "倚天", "許氏", "倚天 26 鍵", "IBM"]),
+    new("拼音", "方案", 5, ["漢語拼音", "注音二式", "耶魯拼音", "華羅拼音", "通用拼音", "威妥瑪拼音", "國語羅馬字", "拉丁化新文字", "郵政式拼音", "法式拼音", "德式拼音"]),
+    new("雙拼", "方案", 16, ["微軟", "搜狗", "小鶴", "自然碼", "紫光", "智能 ABC", "拼音加加", "國標"]),
+  ];
+
+  // The setting as a method and its layout; another method saves its first layout. A method with one
+  // layout, as 與繁體相同, collapses the card under it.
+  private void BindLayout(ComboBox method, CommunityToolkit.WinUI.Controls.SettingsCard layoutCard, ComboBox layout, string name,
+                          int fallback, InputMethodChoice[] methods) {
+    bool showing = false;
+    void Show(int value) {
+      InputMethodChoice chosen = methods.LastOrDefault(m => m.First <= value) ?? methods[0];
+      showing = true;
+      method.SelectedIndex = Array.IndexOf(methods, chosen);
+      layout.ItemsSource = chosen.Layouts;
+      layout.SelectedIndex = Math.Clamp(value - chosen.First, 0, chosen.Layouts.Length - 1);
+      showing = false;
+      layoutCard.Header = chosen.LayoutsTitle;
+      layoutCard.Visibility = chosen.Layouts.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
+    }
+    foreach (InputMethodChoice choice in methods) method.Items.Add(choice.Name);
+    Show(Read(name, fallback));
+    method.SelectionChanged += (_, _) => {
+      if (showing || method.SelectedIndex < 0) return;
+      int value = methods[method.SelectedIndex].First;
+      Show(value);
+      Write(name, value);
+    };
+    layout.SelectionChanged += (_, _) => {
+      if (!showing && layout.SelectedIndex >= 0) Write(name, methods[method.SelectedIndex].First + layout.SelectedIndex);
+    };
+    showDefaults.Add(() => Show(fallback));
   }
 
   // 恢復原廠設定: the settings go, so the engine server reads its defaults at the next composition;

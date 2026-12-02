@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Models.h"
@@ -256,15 +257,36 @@ inline bool RemoveUserData() {
   return removed;
 }
 
+// A choice of 按鍵's 輸入方式, and the 鍵盤排列 or 方案 under it that make up the config's one value
+// (#12). A method with one value, as 與繁體相同, shows no row under it.
+struct InputMethod {
+  const char* name;
+  const char* layoutsTitle;
+  std::vector<const char*> values;  // the config's names of its layouts
+  std::vector<const char*> shown = {};  // what the list says, when not the names
+};
+
+// The method and its layout the config's value names; the first ones when it names none.
+inline std::pair<size_t, size_t> FindLayout(const std::vector<InputMethod>& methods, const std::string& value) {
+  for (size_t method = 0; method < methods.size(); method++) {
+    for (size_t layout = 0; layout < methods[method].values.size(); layout++) {
+      if (value == methods[method].values[layout]) return {method, layout};
+    }
+  }
+  return {0, 0};
+}
+
 struct Row {
   // kHeading begins another group on the page, under its title; an empty title for none.
-  enum Kind { kToggle, kChoice, kKey, kShortcut, kClearChoices, kEditPhrases, kShowFolder, kRestore, kSpeechModel, kHeading } kind;
+  // kInputMethod is two rows: the 輸入方式 and, under it, the method's layouts.
+  enum Kind { kToggle, kChoice, kKey, kShortcut, kClearChoices, kEditPhrases, kShowFolder, kRestore, kSpeechModel, kHeading, kInputMethod } kind;
   const char* key;  // empty for kClearChoices, kShowFolder, kRestore and kHeading; the file's name for kEditPhrases
   const char* title;
   const char* detail = nullptr;              // a line under the row
   std::vector<const char*> values = {};      // kChoice: the config's names for its options
   std::vector<const char*> shown = {};       // kChoice: what the list says, when not the names
   const char* enabledWith = nullptr;         // the kToggle row's key that enables this row while on; null for always
+  const std::vector<InputMethod>* methods = nullptr;  // kInputMethod's
 };
 
 // A kKey or kShortcut row's key as it shows, from the config's form (Fcitx5's: modifiers and a
@@ -309,13 +331,15 @@ struct Group {
 
 inline const std::vector<Group>& Groups() {
   static const std::vector<const char*> proofModes = {"永遠", "有可疑字時", "關閉"};
-  static const std::vector<const char*> layouts = {"大千", "倚天", "許氏", "倚天 26 鍵", "IBM", "漢語拼音", "注音二式", "耶魯拼音",
-                                                   "華羅拼音", "通用拼音", "威妥瑪拼音", "國語羅馬字", "拉丁化新文字", "郵政式拼音", "法式拼音",
-                                                   "德式拼音", "微軟雙拼", "搜狗雙拼", "小鶴雙拼", "自然碼雙拼", "紫光雙拼", "智能 ABC 雙拼",
-                                                   "拼音加加雙拼", "國標雙拼"};
-  static const std::vector<const char*> simplifiedLayouts = [] {
-    std::vector<const char*> choices = {"與繁體相同"};
-    choices.insert(choices.end(), layouts.begin(), layouts.end());
+  static const std::vector<InputMethod> methods = {
+      {"注音", "鍵盤排列", {"大千", "倚天", "許氏", "倚天 26 鍵", "IBM"}},
+      {"拼音", "方案", {"漢語拼音", "注音二式", "耶魯拼音", "華羅拼音", "通用拼音", "威妥瑪拼音", "國語羅馬字", "拉丁化新文字", "郵政式拼音", "法式拼音", "德式拼音"}},
+      {"雙拼", "方案", {"微軟雙拼", "搜狗雙拼", "小鶴雙拼", "自然碼雙拼", "紫光雙拼", "智能 ABC 雙拼", "拼音加加雙拼", "國標雙拼"},
+       {"微軟", "搜狗", "小鶴", "自然碼", "紫光", "智能 ABC", "拼音加加", "國標"}},
+  };
+  static const std::vector<InputMethod> simplifiedMethods = [] {
+    std::vector<InputMethod> choices = {{"與繁體相同", "", {"與繁體相同"}}};
+    choices.insert(choices.end(), methods.begin(), methods.end());
     return choices;
   }();
   static const std::vector<Group> groups = {
@@ -344,10 +368,10 @@ inline const std::vector<Group>& Groups() {
       {"按鍵",
        {
            {Row::kHeading, "", "繁體中文"},
-           {Row::kChoice, "KeyboardLayout", "鍵盤排列", nullptr, layouts},
+           {Row::kInputMethod, "KeyboardLayout", "輸入方式", nullptr, {}, {}, nullptr, &methods},
            {Row::kHeading, "", "簡體中文"},
            {Row::kToggle, "Simplified", "啟用"},
-           {Row::kChoice, "SimplifiedKeyboardLayout", "鍵盤排列", nullptr, simplifiedLayouts, {}, "Simplified"},
+           {Row::kInputMethod, "SimplifiedKeyboardLayout", "輸入方式", nullptr, {}, {}, "Simplified", &simplifiedMethods},
            {Row::kToggle, "SimplifiedToggle", "快捷鍵切換繁簡", nullptr, {}, {}, "Simplified"},
            {Row::kShortcut, "SimplifiedKey", "繁簡切換鍵", nullptr, {}, {}, "Simplified"},
            {Row::kHeading, "", ""},

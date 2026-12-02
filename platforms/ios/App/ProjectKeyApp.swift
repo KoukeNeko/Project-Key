@@ -35,6 +35,20 @@ struct ContentView: View {
   @AppStorage("CustomSymbols", store: sharedDefaults) private var customSymbols =
     "(´・ω・`)\n(╯°□°)╯︵ ┻━┻\n¯\\_(ツ)_/¯\n(｡•̀ᴗ-)✧\nಠ_ಠ"
 
+  // 輸入方式 and the 方案 under it, which make up Setting::kKeyboardLayout (#12): a method's layouts
+  // are the values from its first on.
+  private struct InputMethod {
+    let name: String
+    let first: Int
+    let layouts: [String]
+  }
+  private static let inputMethods = [
+    InputMethod(name: "注音", first: 0, layouts: ["大千"]),
+    InputMethod(name: "拼音", first: 5, layouts: ["漢語拼音", "注音二式", "耶魯拼音", "華羅拼音", "通用拼音", "威妥瑪拼音", "國語羅馬字", "拉丁化新文字", "郵政式拼音", "法式拼音", "德式拼音"]),
+    InputMethod(name: "雙拼", first: 16, layouts: ["微軟", "搜狗", "小鶴", "自然碼", "紫光", "智能 ABC", "拼音加加", "國標"]),
+  ]
+  private static func method(of layout: Int) -> InputMethod { inputMethods.last { $0.first <= layout } ?? inputMethods[0] }
+
   var body: some View {
     NavigationStack {
       Form {
@@ -50,27 +64,15 @@ struct ContentView: View {
           Text("完整取用用來讀寫下列設定，以及從 GIPHY 載入 GIF；只有打開 GIF 面板時才會連網。")
         }
         Section {
-          Picker("鍵盤排列", selection: $keyboardLayout) {
-            Text("大千").tag(0)
-            Text("漢語拼音").tag(5)
-            Text("注音二式").tag(6)
-            Text("耶魯拼音").tag(7)
-            Text("華羅拼音").tag(8)
-            Text("通用拼音").tag(9)
-            Text("威妥瑪拼音").tag(10)
-            Text("國語羅馬字").tag(11)
-            Text("拉丁化新文字").tag(12)
-            Text("郵政式拼音").tag(13)
-            Text("法式拼音").tag(14)
-            Text("德式拼音").tag(15)
-            Text("微軟雙拼").tag(16)
-            Text("搜狗雙拼").tag(17)
-            Text("小鶴雙拼").tag(18)
-            Text("自然碼雙拼").tag(19)
-            Text("紫光雙拼").tag(20)
-            Text("智能 ABC 雙拼").tag(21)
-            Text("拼音加加雙拼").tag(22)
-            Text("國標雙拼").tag(23)
+          Picker("輸入方式", selection: Binding(get: { Self.method(of: keyboardLayout).first }, set: { keyboardLayout = $0 })) {
+            ForEach(Self.inputMethods, id: \.first) { Text($0.name).tag($0.first) }
+          }
+          // 注音 has only 大千, which needs no row.
+          let method = Self.method(of: keyboardLayout)
+          if method.layouts.count > 1 {
+            Picker("方案", selection: $keyboardLayout) {
+              ForEach(method.layouts.indices, id: \.self) { Text(method.layouts[$0]).tag(method.first + $0) }
+            }
           }
           Toggle(isOn: $omitTones) {
             Text("省略聲調")
