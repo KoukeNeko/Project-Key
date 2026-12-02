@@ -22,6 +22,7 @@
 
 #include "Controller.h"
 #include "Models.h"
+#include "PanelMetrics.h"
 #include "Update.h"
 
 using namespace ProjectKey;
@@ -75,6 +76,14 @@ class FakeClient : public Client {
   void showIndicator(const std::string& label) override { indicator = label; }
   void beep() override {}
   std::string textBeforeCaret() override { return committed; }
+  DictationView dictation;
+  std::vector<DictationStep> steps;
+  bool microphone = true;  // whether kRecord opens it
+  void showDictation(const DictationView& view) override { dictation = view; }
+  bool dictate(DictationStep step) override {
+    steps.push_back(step);
+    return step != DictationStep::kRecord || microphone;
+  }
 };
 
 bool HasSuffix(const std::string& s, const std::string& suffix) {
@@ -520,35 +529,125 @@ int main(int argc, char** argv) {
   controller.handleShift(false);
   assert(!controller.englishMode());
 
-  // Dictation: a hold of the right Alt records, a tap or a hold another key breaks does not.
+  // Dictation (Controller::dictationKey), whose key the platform takes while it is on: a hold records
+  // until released, then transcribes.
   using std::chrono::milliseconds;
+  using std::chrono::seconds;
+  using Step = DictationStep;
+  using Steps = std::vector<DictationStep>;
   auto pressed = std::chrono::steady_clock::now();
-  assert(!controller.dictationKey(true, pressed));  // off by default: an ordinary modifier
-  settings.set(Setting::kDictation, 1);
-  assert(controller.dictationKey(true, pressed) && client.indicator == "錄音中");
-  assert(!controller.dictationKey(true, pressed + milliseconds(100)));  // a repeat records on
-  assert(!controller.dictationKey(false, pressed + milliseconds(100)) && client.indicator == "ㄅ半繁");
-  assert(controller.dictationKey(true, pressed));
-  assert(controller.dictationKey(false, pressed + milliseconds(900)) && client.indicator == "辨識中");
-  assert(controller.dictationKey(true, pressed));
-  controller.handleOtherModifier();  // Alt+Control, say
-  assert(!controller.dictationKey(false, pressed + milliseconds(900)) && client.indicator == "ㄅ半繁");
-  assert(controller.dictationKey(true, pressed));
+  controller.dictationKey(true, pressed);
+  assert(client.steps == Steps{Step::kRecord} && client.dictation.state == DictationView::kRecording);
+  assert(client.dictation.bars.size() == Metrics::kVoiceBars && client.dictation.label.empty());
+  controller.dictationKey(true, pressed + milliseconds(100));  // the key repeating
+  controller.dictationKey(false, pressed + milliseconds(900));
+  assert((client.steps == Steps{Step::kRecord, Step::kTranscribe}));
+  assert(client.dictation.state == DictationView::kTranscribing && client.dictation.label == "辨識中");
+  controller.dictationKey(true, pressed + seconds(1));  // one at a time
+  controller.dictationKey(false, pressed + seconds(2));
+  assert(client.steps.size() == 2);
+  // Escape cancels the transcription; then it is the app's again.
+  assert(controller.handleKey(Special(ProjectKey::Key::kEscape)));
+  assert(client.steps.back() == Step::kCancel && client.dictation.state == DictationView::kHidden);
+  assert(!controller.handleKey(Special(ProjectKey::Key::kEscape)));
+  // A tap records nothing; a press soon after it records hands-free, its release and keys going on,
+  // until the key is pressed again.
+  client.steps.clear();
+  auto tap = pressed + seconds(10);
+  controller.dictationKey(true, tap);
+  controller.dictationKey(false, tap + milliseconds(100));
+  assert((client.steps == Steps{Step::kRecord, Step::kCancel}) && client.dictation.state == DictationView::kHidden);
+  controller.dictationKey(true, tap + milliseconds(300));
+  controller.dictationKey(false, tap + milliseconds(400));
+  controller.handleOtherModifier();
+  controller.reset();
+  assert(controller.handleKey(Press("a")) && client.marked == "ㄇ");  // typing goes on
+  EscapeAll(controller, client);
+  assert(client.steps.size() == 3 && client.steps.back() == Step::kRecord && client.dictation.state == DictationView::kRecording);
+  controller.dictationKey(true, tap + seconds(3));
+  assert(client.steps.back() == Step::kTranscribe);
+  controller.insertDictation("");  // nothing recognized
+  assert(client.indicator == "未辨識到語音" && client.dictation.state == DictationView::kHidden);
+  // Pressed again within kDictationUndo of going hands-free, the key cancels instead.
+  client.steps.clear();
+  tap += seconds(10);
+  controller.dictationKey(true, tap);
+  controller.dictationKey(false, tap + milliseconds(100));
+  controller.dictationKey(true, tap + milliseconds(300));
+  controller.dictationKey(false, tap + milliseconds(350));
+  controller.dictationKey(true, tap + milliseconds(500));
+  assert((client.steps == Steps{Step::kRecord, Step::kCancel, Step::kRecord, Step::kCancel}));
+  controller.dictationKey(false, tap + milliseconds(550));
+  // Another key or modifier while the key is held drops the recording: Alt+Control, Alt+F.
+  client.steps.clear();
+  tap += seconds(10);
+  controller.dictationKey(true, tap);
+  controller.handleOtherModifier();
+  controller.dictationKey(false, tap + seconds(1));
+  assert((client.steps == Steps{Step::kRecord, Step::kCancel}));
+  controller.dictationKey(true, tap + seconds(2));
   KeyEvent altF = Press("f");
   altF.alt = true;
-  controller.handleKey(altF);  // Alt+F, whatever it does
-  assert(!controller.dictationKey(false, pressed + milliseconds(900)));
-  EscapeAll(controller, client);
-  // What was said follows the composition, which is committed first, without its fillers.
+  controller.handleKey(altF);
+  controller.dictationKey(false, tap + seconds(3));
+  assert(client.steps.back() == Step::kCancel && client.dictation.state == DictationView::kHidden);
+  // While recording: the bars rise with the voice; a microphone that hears nothing says so, and the
+  // last seconds count down to the limit, which transcribes.
+  client.steps.clear();
+  tap += seconds(10);
+  controller.dictationKey(true, tap);
+  controller.dictationTick(0, tap + milliseconds(500));
+  assert(client.dictation.label.empty() && client.dictation.bars[2] == 0);
+  controller.dictationTick(0, tap + milliseconds(1600));
+  assert(client.dictation.label == "未偵測到聲音");
+  controller.dictationTick(0.1f, tap + milliseconds(1700));
+  assert(client.dictation.label.empty() && client.dictation.bars[2] > 0.5f && client.dictation.bars[0] < client.dictation.bars[2]);
+  float loud = client.dictation.bars[2];
+  controller.dictationTick(0, tap + milliseconds(1730));
+  assert(client.dictation.bars[2] > 0 && client.dictation.bars[2] < loud);  // falls slowly
+  controller.dictationTick(0.1f, tap + seconds(51));
+  assert(client.dictation.label == "0:09");
+  controller.dictationTick(0.1f, tap + seconds(60));
+  assert(client.steps.back() == Step::kTranscribe && client.dictation.state == DictationView::kTranscribing);
+  controller.dictationKey(false, tap + seconds(61));  // released after the limit: nothing more
+  assert(client.steps.size() == 2);
+  // What was said waits while a composition is being typed, and follows it once committed, without its fillers.
   client.committed.clear();
   Type(controller, "rup ");
   std::string composed = client.marked;
   controller.insertDictation("嗯，今天天氣很好。");
-  assert(client.committed == composed + "今天天氣很好。" && client.marked.empty() && client.indicator == "ㄅ半繁");
-  client.committed.clear();
-  Type(controller, "rup ");
-  controller.insertDictation("");  // nothing recognized: the composition goes on
-  assert(client.committed.empty() && client.marked == composed);
+  assert(client.committed.empty() && client.marked == composed && client.dictation.state == DictationView::kHidden);
+  assert(controller.handleKey(Special(ProjectKey::Key::kReturn)));
+  assert(client.committed == composed + "今天天氣很好。" && client.marked.empty());
+  // Escape in a long hands-free recording asks for a second one.
+  client.steps.clear();
+  auto longAgo = std::chrono::steady_clock::now() - seconds(40);
+  controller.dictationKey(true, longAgo - milliseconds(400));
+  controller.dictationKey(false, longAgo - milliseconds(300));
+  controller.dictationKey(true, longAgo);
+  assert(controller.handleKey(Special(ProjectKey::Key::kEscape)) && client.dictation.label == "再按一次 Esc 取消");
+  assert(client.steps.back() == Step::kRecord);
+  assert(controller.handleKey(Special(ProjectKey::Key::kEscape)) && client.steps.back() == Step::kCancel);
+  // No microphone, no model.
+  client.microphone = false;
+  controller.dictationKey(true, tap + seconds(100));
+  assert(client.indicator == "無法使用麥克風" && client.dictation.state == DictationView::kHidden);
+  controller.dictationKey(false, tap + seconds(101));
+  client.microphone = true;
+  controller.dictationUnavailable(true);
+  assert(client.indicator == "語音模型載入中");
+  controller.dictationUnavailable(false);
+  assert(client.indicator == "未下載語音模型");
+  {
+    std::vector<float> silent(16000, 0.001f), voice(3200, 0.2f), recording;
+    recording.insert(recording.end(), silent.begin(), silent.end());
+    recording.insert(recording.end(), voice.begin(), voice.end());
+    recording.insert(recording.end(), silent.begin(), silent.end());
+    std::vector<float> trimmed = TrimSilence(recording, 16000);
+    assert(trimmed.size() == 3200 + 3200 + 4800);  // 200 ms before, 300 ms after
+    assert(TrimSilence(silent, 16000).empty() && TrimSilence({}, 16000).empty());
+    assert(TrimSilence(voice, 16000).size() == voice.size());
+  }
   EscapeAll(controller, client);
   settings.set(Setting::kDictation, 0);
   assert(CleanDictation("呃我想說，嗯嗯，明天見。") == "我想說，明天見。");

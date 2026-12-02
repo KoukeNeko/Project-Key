@@ -4,6 +4,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -13,9 +14,9 @@
 
 namespace ProjectKey::Protocol {
 
-// 2: kShowHint, kHideHint. 3: PanelContent::expanded, KeyEvent::numpad. A text service and server of different versions refuse
-// each other's messages rather than misread them.
-constexpr uint32_t kVersion = 3;
+// 2: kShowHint, kHideHint. 3: PanelContent::expanded, KeyEvent::numpad. 4: kDictation. A text service and server of
+// different versions refuse each other's messages rather than misread them.
+constexpr uint32_t kVersion = 4;
 
 enum class Request : uint8_t {
   kKeyDown = 1,       // KeyEvent
@@ -38,10 +39,11 @@ enum class Request : uint8_t {
   // without them answers neither as handled, so a text service stops asking.
   kPause = 15,
   kRanked = 16,
-  // Dictation (Controller::dictationKey): the right Alt pressed or released (down), handled when the
-  // server takes it, so the app never sees it. Released, handled when it is transcribing what was
-  // recorded; then each kDictated brings what was said once it has it, and is handled while it is
-  // still transcribing. A server without them answers neither as handled: the key stays an Alt.
+  // Dictation (Controller::dictationKey): the right Alt pressed or released (down), handled while
+  // dictation is on, so the app never sees it. While a reply's kDictation shows it, each kDictated
+  // (about 30 a second) brings the microphone's level to the bars and, once transcribed, what was
+  // said; it is handled while this text service is still dictating. A server without them answers
+  // neither as handled: the key stays an Alt.
   kDictationKey = 17,
   kDictated = 18,
   // 簡體中文 (Setting::kSimplified) switched: down from Ctrl+Shift+F, handled only while its shortcut is
@@ -60,6 +62,7 @@ enum class Op : uint8_t {
   kBeep = 6,
   kShowHint = 7,  // the Tab hint's own window, beside the candidate window
   kHideHint = 8,
+  kDictation = 9,  // DictationView, in the badge's place
 };
 
 class Writer {
@@ -163,6 +166,22 @@ inline Composition ReadComposition(Reader& r) {
   return c;
 }
 
+inline void WriteDictation(Writer& w, const DictationView& d) {
+  w.u8(static_cast<uint8_t>(d.state));
+  w.u32(static_cast<uint32_t>(d.bars.size()));
+  for (float bar : d.bars) w.u32(static_cast<uint32_t>(std::lround(std::clamp(bar, 0.f, 1.f) * 1000)));
+  w.str(d.label);
+}
+
+inline DictationView ReadDictation(Reader& r) {
+  DictationView d;
+  d.state = static_cast<DictationView::State>(std::min<uint8_t>(r.u8(), DictationView::kTranscribing));
+  uint32_t n = std::min<uint32_t>(r.u32(), 64);
+  for (uint32_t i = 0; i < n && r.ok(); i++) d.bars.push_back(std::min(r.u32(), 1000u) / 1000.f);
+  d.label = r.str();
+  return d;
+}
+
 inline void WritePanel(Writer& w, const PanelContent& p) {
   w.strings(p.segments);
   w.u32(static_cast<uint32_t>(p.doubtful.size()));
@@ -242,6 +261,7 @@ struct Operation {
   std::string text;          // kInsertText, kIndicator
   Composition composition;   // kSetComposition
   PanelContent panel;        // kShowPanel, kShowHint
+  DictationView dictation;   // kDictation
 };
 
 // Whether the key was taken, the state the text service shows, and what to do.
@@ -271,6 +291,7 @@ inline std::string WriteReply(const Reply& reply) {
       case Op::kSetComposition: WriteComposition(w, o.composition); break;
       case Op::kShowPanel:
       case Op::kShowHint: WritePanel(w, o.panel); break;
+      case Op::kDictation: WriteDictation(w, o.dictation); break;
       default: break;
     }
   }
@@ -299,6 +320,7 @@ inline bool ReadReply(const std::string& bytes, Reply& reply) {
       case Op::kSetComposition: o.composition = ReadComposition(r); break;
       case Op::kShowPanel:
       case Op::kShowHint: o.panel = ReadPanel(r); break;
+      case Op::kDictation: o.dictation = ReadDictation(r); break;
       default: break;
     }
     reply.operations.push_back(std::move(o));

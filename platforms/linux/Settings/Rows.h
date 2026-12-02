@@ -257,7 +257,7 @@ inline bool RemoveUserData() {
 }
 
 struct Row {
-  enum Kind { kToggle, kChoice, kKey, kShortcut, kClearChoices, kEditPhrases, kShowFolder, kRestore } kind;
+  enum Kind { kToggle, kChoice, kKey, kShortcut, kClearChoices, kEditPhrases, kShowFolder, kRestore, kSpeechModel } kind;
   const char* key;  // empty for kClearChoices, kShowFolder and kRestore; the file's name for kEditPhrases
   const char* title;
   const char* detail = nullptr;              // a line under the row
@@ -342,8 +342,9 @@ inline const std::vector<Group>& Groups() {
            {Row::kToggle, "SimplifiedToggle", "快捷鍵切換繁簡"},
            {Row::kShortcut, "SimplifiedKey", "繁簡切換鍵"},
 #ifdef PROJECTKEY_ADVANCED_MODEL
-           {Row::kToggle, "Dictation", "語音輸入（Alpha）", "按住語音輸入鍵說話，放開後輸入；需下載「關於」的語音模型"},
+           {Row::kToggle, "Dictation", "語音輸入（Alpha）", "按住語音輸入鍵說話，放開後輸入；連按兩下則持續錄音，再按一次輸入"},
            {Row::kKey, "DictationKey", "語音輸入鍵"},
+           {Row::kSpeechModel, "", kSpeech.title},  // AddOnRow: its version, or a download
 #endif
        }},
       {"重設", {{Row::kRestore, "", "恢復原廠設定"}}},

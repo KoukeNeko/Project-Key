@@ -558,6 +558,10 @@ void Activate(GtkApplication* app) {
                          })),
                          const_cast<Row*>(&row));
         adw_action_row_add_suffix(ADW_ACTION_ROW(widget), edit);
+#ifdef PROJECTKEY_ADVANCED_MODEL
+      } else if (row.kind == Row::kSpeechModel) {
+        widget = AddOnRow(kSpeech);
+#endif
       } else if (row.kind == Row::kShowFolder) {
         widget = adw_action_row_new();
         GtkWidget* show = gtk_button_new_with_label("顯示");
@@ -635,9 +639,6 @@ void Activate(GtkApplication* app) {
   adw_preferences_group_add(ADW_PREFERENCES_GROUP(about), InfoRow("選字模型", &value, InstalledModelsText().c_str()));
   gtk_label_set_selectable(GTK_LABEL(value), false);  // it may become a link
   CheckForModels(GTK_LABEL(value));
-#ifdef PROJECTKEY_ADVANCED_MODEL
-  adw_preferences_group_add(ADW_PREFERENCES_GROUP(about), AddOnRow(kSpeech));
-#endif
   adw_preferences_group_add(ADW_PREFERENCES_GROUP(about), InfoRow("授權", &value, "MIT"));
   GtkWidget* engine = adw_action_row_new();
   adw_preferences_row_set_title(ADW_PREFERENCES_ROW(engine), "引擎與詞庫");

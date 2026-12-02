@@ -103,6 +103,12 @@ class ModeBadge {
   ~ModeBadge();
   // appearance is the candidate window's (Setting::kAppearance), so the two match.
   void show(const std::wstring& label, const RECT& anchor, HWND owner, const RECT* avoid, int appearance);
+  // Dictation (DictationView) in its place: the bars (none while transcribing), then the label. It
+  // stays, changing with each call, until hideDictation fades it out.
+  void showDictation(const std::vector<float>& bars, const std::wstring& label, const RECT& anchor, HWND owner, const RECT* avoid,
+                     int appearance);
+  void hideDictation();
+  bool dictating() const { return dictating_ && !leaving_ && visible(); }
   // Moves a showing badge out of `rect`, the candidate window's frame.
   void avoid(const RECT& rect);
   // Moves a showing badge to a new anchor without restarting its fade.
@@ -114,6 +120,11 @@ class ModeBadge {
  private:
   static LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
   bool ensureWindow(int material, bool light);
+  void open(const RECT& anchor, HWND owner, const RECT* avoid, int appearance);
+  float contentWidth() const;
+  void drawContent(ID2D1RenderTarget* target, float width, ID2D1Brush* text) const;
+  // Dictation transcribing (no bars), its label breathing (BreathAlpha) unless windows do not animate.
+  bool breathes() const;
   void place(const RECT& anchor, const RECT* avoid);
   void render();
   void present(BYTE alpha);
@@ -136,6 +147,10 @@ class ModeBadge {
   float scale_ = 1;
   SIZE size_{};
   std::wstring label_;
+  std::vector<float> bars_;
+  bool dictating_ = false;  // showing dictation, which stays until hideDictation
+  bool leaving_ = false;    // dictation fading out
+  ULONGLONG breathStart_ = 0;  // when it began transcribing
   ULONGLONG start_ = 0;
 };
 

@@ -63,6 +63,18 @@ int main() {
                  length == bytes.size() - 10;
     if (!whole) assert(!Protocol::ReadReply(bytes.substr(0, length), partial));
   }
+  // Dictation's bars and label.
+  Protocol::Reply dictating;
+  Protocol::Operation dictation;
+  dictation.op = Protocol::Op::kDictation;
+  dictation.dictation = {DictationView::kRecording, {0, 0.5f, 1, 2}, "0:09"};
+  dictating.operations = {dictation};
+  Protocol::Reply readDictating;
+  assert(Protocol::ReadReply(Protocol::WriteReply(dictating), readDictating) && readDictating.operations.size() == 1);
+  const DictationView& view = readDictating.operations[0].dictation;
+  assert(view.state == DictationView::kRecording && view.label == "0:09");
+  assert((view.bars == std::vector<float>{0, 0.5f, 1, 1}));  // within 0 to 1
+
   Protocol::Message message{Protocol::Request::kShift, {}, true, "abc"};
   bytes = Protocol::WriteMessage(message);
   Protocol::Message readMessage;

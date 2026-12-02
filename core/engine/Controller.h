@@ -44,6 +44,21 @@ struct PanelContent {
   bool excluding = false;       // the selection is drawn in Colors::kDanger: Delete again excludes it
 };
 
+// What dictation (Setting::kDictation) shows in the badge's place under the caret, which stays
+// until the next one instead of fading (Client::showDictation).
+struct DictationView {
+  enum State { kHidden, kRecording, kTranscribing } state = kHidden;
+  std::vector<float> bars;  // while recording, Metrics::kVoiceBars of them: each bar's height, 0 to 1
+  std::string label;        // after the bars, or alone: the seconds left, 未偵測到聲音, 辨識中; empty for none
+};
+
+// What the platform does with the microphone and the speech model (Client::dictate).
+enum class DictationStep {
+  kRecord,      // start recording
+  kTranscribe,  // stop, and transcribe what was recorded; the text goes to Controller::insertDictation
+  kCancel,      // stop and drop the recording, or the transcription under way
+};
+
 // The marked text in the document.
 struct Composition {
   std::string text;             // empty ends the composition
@@ -71,6 +86,10 @@ class Client {
   // Environment::hintWindow; elsewhere the hint takes the panel's proof row.
   virtual void showHint(const PanelContent&) {}
   virtual void hideHint() {}
+  // Dictation in the badge's place; kHidden lets it fade.
+  virtual void showDictation(const DictationView&) {}
+  // Carries out a step of dictation; false when kRecord cannot open the microphone.
+  virtual bool dictate(DictationStep) { return false; }
 };
 
 // Settings, stored by the platform (the registry on Windows). Same names as
@@ -120,6 +139,22 @@ inline std::shared_ptr<McBopomofo::UserOverrideModel> NewUserModel() {
   return std::make_shared<McBopomofo::UserOverrideModel>(500, 5400.0);
 }
 
+// Dictation under way, shared by the sessions as the one microphone and speech model are
+// (Controller::dictationKey).
+struct DictationState {
+  enum Phase {
+    kIdle,
+    kHolding,       // recording while the key is held
+    kHandsFree,     // recording after a double tap, until the key is pressed again
+    kTranscribing,  // until Controller::insertDictation
+  } phase = kIdle;
+  std::chrono::steady_clock::time_point since;   // recording started
+  std::chrono::steady_clock::time_point tapped;  // a tap ended: a press soon after records hands-free
+  float level = 0;          // the bars', smoothed from the microphone's
+  bool heard = false;       // the microphone rose above kSilentLevel since recording started
+  bool confirming = false;  // Escape once in a long hands-free recording: a second cancels it
+};
+
 // What every session shares: the models, settings and the 中/英 switch.
 struct Environment {
   std::shared_ptr<Lexicon> lm;
@@ -154,6 +189,7 @@ struct Environment {
   std::function<bool(const std::string&)> isEnglish;
   // Grid columns a candidate takes, 1 to kMaxGridColumns.
   std::function<int(const std::string&)> columnsSpannedBy;
+  DictationState dictation;
   bool englishMode = false;  // one switch for all sessions, like a keyboard's own layout toggle
   bool fullWidth = false;    // Shift+Space: letters, digits, symbols and spaces typed outside a composition are full-width
   // Traditional characters to Simplified ones, for Setting::kSimplified; null when the table is missing.
@@ -193,6 +229,14 @@ std::vector<std::string> DictationWords(const Environment& env);
 // one that is nothing but a filler stays as it is.
 std::string CleanDictation(const std::string& text);
 
+// The longest recording: dictation stops and transcribes at it.
+constexpr std::chrono::seconds kDictationLimit{60};
+// The microphone's RMS level (Microphone::level) below which nothing is being said.
+constexpr float kSilentLevel = 0.006f;  // about -44 dBFS
+// A recording without its silence at either end (kSilentLevel, in 20 ms frames), keeping a little
+// around what was said; empty when it is silent throughout.
+std::vector<float> TrimSilence(const std::vector<float>& samples, int sampleRate);
+
 // OpenCC's table of Traditional characters to Simplified ones (core/data/TSCharacters.txt), each to
 // its first: one-to-one, and only where the UTF-16 length stays, so a composition's caret and
 // ranges hold as they are. Null when the file cannot be read.
@@ -214,6 +258,8 @@ class SimplifiedClient final : public Client {
   bool knowsTextBeforeCaret() const override { return app_.knowsTextBeforeCaret(); }
   void showHint(const PanelContent& content) override { app_.showHint(convert(content)); }
   void hideHint() override { app_.hideHint(); }
+  void showDictation(const DictationView& view) override { app_.showDictation(view); }
+  bool dictate(DictationStep step) override { return app_.dictate(step); }
 
  private:
   bool on() const;
@@ -257,15 +303,27 @@ class Controller {
   void handleCapsLock();
   // Another modifier (Control, Alt, Windows) pressed; it ends a lone Shift.
   void handleOtherModifier();
-  // The dictation key (right Alt, or right Option on macOS) pressed or released, while
-  // Setting::kDictation is on; otherwise it is an ordinary modifier. Pressed: true when the
-  // platform should record. Released: true when the platform should transcribe what it recorded
-  // and give it to insertDictation; false for a tap shorter than kDictationHold or a hold that
-  // another key broke, whose recording is dropped.
-  bool dictationKey(bool down, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
-  // What was said: commits the composition, then types the text cleaned of fillers; nothing for empty text.
+  // The dictation key (right Alt, or right Option on macOS) pressed or released, which the platform
+  // takes while Setting::kDictation is on and its model is loaded; Client::dictate carries out
+  // each step. Held for kDictationHold or longer, it records until released; a shorter tap
+  // records nothing, and a second press within kDictationDoubleTap of it records hands-free until
+  // the key is pressed again (within kDictationUndo of the start, that cancels). Another key or a
+  // reset while the key is held drops the recording; hands-free goes on through them. Escape, once
+  // nothing is being composed, cancels a recording or a transcription, twice for a hands-free
+  // recording past kDictationConfirm.
+  void dictationKey(bool down, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+  // The dictation key while Setting::kDictation is on but its model is not loaded: still loading
+  // (loading), or never downloaded.
+  void dictationUnavailable(bool loading);
+  // While recording, about 30 times a second: the microphone's RMS level (Microphone::level) for
+  // the bars. Stops and transcribes at kDictationLimit.
+  void dictationTick(float level, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+  // What was said, cleaned of fillers: typed now, or once the composition being typed is committed.
+  // Empty text shows that nothing was recognized.
   void insertDictation(const std::string& text);
-  static constexpr std::chrono::milliseconds kDictationHold{250};
+  static constexpr std::chrono::milliseconds kDictationHold{250}, kDictationDoubleTap{400}, kDictationUndo{500},
+      kDictationSilent{1500};
+  static constexpr std::chrono::seconds kDictationConfirm{30}, kDictationCountdown{10};
   // The 中/英 button in the taskbar: commits and switches modes.
   void toggleMode();
   // Shift+Space, or the input menu: switches full-width.
@@ -328,6 +386,16 @@ class Controller {
   void switchMode(bool english);
   // A key, a modifier or a reset while the dictation key is held: what it recorded is dropped.
   void breakDictation();
+  void startDictation(DictationState::Phase phase, std::chrono::steady_clock::time_point now);
+  void transcribeDictation();
+  void cancelDictation();
+  // Escape while dictating: true when it was dictation's.
+  bool escapeDictation(std::chrono::steady_clock::time_point now);
+  void showDictation(std::chrono::steady_clock::time_point now);
+  // Types what was said while a composition was being typed, once it is no longer.
+  void flushDictation();
+  std::string dictated_;
+  bool handleKeyEvent(const KeyEvent& event);
   // The selected candidate is never offered again: it goes in exclude-phrases.txt.
   void excludeSelected();
   // Forgets persistent learned records for the selected candidate (Option+Backspace).
@@ -418,8 +486,6 @@ class Controller {
   bool expanded_ = false;  // several rows shown; collapsed shows only the selection's row
   int firstRow_ = 0;       // first grid row on screen
   bool shiftAlone_ = false;
-  // While the dictation key is held: when it was pressed, until a key breaks the hold.
-  std::optional<std::chrono::steady_clock::time_point> dictationSince_;
   bool cursorMoved_ = false;  // arrows moved the cursor since the last typed key
   bool typed_ = false;        // this key typed or deleted at the cursor
   std::optional<size_t> rowSegment_;  // the segment whose words the row shown while typing offers

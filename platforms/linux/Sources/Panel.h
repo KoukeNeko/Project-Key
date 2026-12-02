@@ -49,6 +49,9 @@ class Panel {
   void follow(fcitx::InputContext& ic, const fcitx::Rect& anchor);
   void showBadge(fcitx::InputContext& ic, const std::string& label, const fcitx::Rect& anchor);
   void hideBadge();
+  // Dictation in the badge's place, which stays and changes with it instead of fading; kHidden
+  // fades it out.
+  void showDictation(fcitx::InputContext& ic, const DictationView& view, const fcitx::Rect& anchor);
   // The Tab hint in a window of its own beside the candidate window, away from
   // the text (Environment::hintWindow); after show, which it is placed from.
   void showHint(fcitx::InputContext& ic, const PanelContent& hint);
@@ -114,10 +117,15 @@ class Panel {
   void paintHint();
 
   // Badge.
+  void openBadge(fcitx::InputContext& ic, const fcitx::Rect& anchor);
+  float badgeContentWidth() const;
+  void unmapBadge();
   void placeBadge(const fcitx::Rect& caret);  // as Screen::caret gives it
   void avoidPanel();
   void paintBadge();
   bool tickBadge();
+  // Transcribing, with a compositor to show the label's alpha.
+  bool breathes() const { return dictation_ && !dictationLeaving_ && dictation_->state == DictationView::kTranscribing && badgeFades_; }
 
   float width(const std::string& text, PangoFontDescription* font) const;
   PangoLayout* layout(const std::string& text, PangoFontDescription* font) const;
@@ -166,10 +174,13 @@ class Panel {
 
   std::unique_ptr<Window> badge_;
   std::string badgeLabel_;
+  std::optional<DictationView> dictation_;  // shown instead of badgeLabel_
+  bool dictationLeaving_ = false;  // dictation_ fading out
   fcitx::Rect badgeCaret_;
   float badgeAlpha_ = 1;
   bool badgeFades_ = false;  // a compositor shows its alpha
   uint64_t badgeStart_ = 0;
+  uint64_t breathStart_ = 0;  // when dictation_ began transcribing
   std::unique_ptr<fcitx::EventSourceTime> badgeTimer_;
 };
 
