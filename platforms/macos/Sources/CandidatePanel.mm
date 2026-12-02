@@ -285,14 +285,17 @@ CGFloat TextTop(NSFont *font, CGFloat top, CGFloat lineHeight) {
     width = MAX(width, kProofLeft + [self widthOf:sentence font:_proofFont] + key + kProofRight);
   }
   if (self.content.rows && self.content.pageLabel) {
-    CGFloat row = kRowLeft + self.content.columns * (ColumnWidth() + kCellGap) + self.tailWidth;
+    CGFloat row = GridRight(ColumnWidth(), static_cast<int>(self.content.columns)) + self.tailWidth;
     width = MAX(width, row);
   } else {
     // A single page fits its candidates, the same from typing to choosing.
     for (NSArray<NSString *> *row in self.content.rows) {
       NSInteger cells = 0;
       for (NSString *word in row) cells += Span(word);
-      if (cells > 0) width = MAX(width, kRowLeft + cells * ColumnWidth() + (cells - 1) * kCellGap + kRowLeft);
+      if (cells > 0) {
+        CGFloat rowWidth = GridRight(ColumnWidth(), static_cast<int>(cells)) + kRowLeft;
+        width = MAX(width, rowWidth);
+      }
     }
   }
   CGFloat separator = self.content.showsProof && self.content.rows ? 1 : 0;
@@ -308,12 +311,12 @@ CGFloat TextTop(NSFont *font, CGFloat top, CGFloat lineHeight) {
 }
 
 // The first row's end: with more rows, the page label and a chevron, down while folded and
-// up while unfolded. Every row keeps room for them and for the widest label (999/999, or
-// wider for more rows), so the window keeps its width from typing to choosing, folded or not.
+// up while unfolded. Width reserves the widest label for the current page count (e.g. 99/99
+// for two-digit totals), so the window keeps its width across typing, choosing, folding and paging.
 - (CGFloat)tailWidth {
-  NSString *total = [self.content.pageLabel componentsSeparatedByString:@"/"].lastObject;
-  if (total.length < 3) total = @"999";
-  CGFloat label = [self widthOf:[NSString stringWithFormat:@"%@/%@", total, total] font:_pageFont];
+  std::string reserved = ReservedPageLabel(self.content.pageLabel.UTF8String ?: "");
+  NSString *widest = [NSString stringWithUTF8String:reserved.c_str()];
+  CGFloat label = [self widthOf:widest font:_pageFont];
   return kPageLeft + label + kChevronGap + kChevronWidth + kChevronInset;
 }
 

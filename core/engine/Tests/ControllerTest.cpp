@@ -22,6 +22,7 @@
 
 #include "Controller.h"
 #include "Models.h"
+#include "PanelMetrics.h"
 #include "Update.h"
 
 using namespace ProjectKey;
@@ -1352,6 +1353,31 @@ int main(int argc, char** argv) {
   assert(!ProjectKey::NewerRelease(R"({"tag_name": "v0.10.0"})", "0.10.0"));
   assert(!ProjectKey::NewerRelease(R"({"tag_name": "v0.11.0-beta"})", "0.10.0"));
   assert(!ProjectKey::NewerRelease(R"({"message": "API rate limit exceeded"})", "0.10.0"));
+
+  // Panel tail metrics: reserve width for the current total page count's digits, and end the grid
+  // flush with the last column (no trailing cell gap) so the page label sits tightly beside it.
+  {
+    assert(Metrics::kPageLeft == 6.0f);
+    assert(Metrics::ReservedPageLabel("1/6") == "9/9");
+    assert(Metrics::ReservedPageLabel("1/26") == "99/99");
+    assert(Metrics::ReservedPageLabel("26/26") == "99/99");
+    assert(Metrics::ReservedPageLabel("1/120") == "999/999");
+    assert(Metrics::ReservedPageLabel("") == "9/9");
+    assert(Metrics::ReservedPageLabel("1/") == "9/9");
+
+    constexpr float kColumnWidth = 75.0f;
+    constexpr int kColumns = 6;
+    float rightEdge = Metrics::GridRight(kColumnWidth, kColumns);
+    assert(rightEdge == Metrics::kRowLeft + kColumns * kColumnWidth + (kColumns - 1) * Metrics::kCellGap);
+    assert(Metrics::GridRight(kColumnWidth, 0) == Metrics::kRowLeft);
+
+    std::vector<std::vector<int>> spans = {{2, 1, 1, 1, 1}};
+    float rowMidY = Metrics::kRowTop + 10.0f;
+    Metrics::PanelHit lastCell = Metrics::HitCandidates(spans, true, rightEdge - 0.5f, rowMidY, kColumnWidth, kColumns);
+    assert(lastCell.kind == Metrics::PanelHit::kCandidate && lastCell.row == 0 && lastCell.index == 4);
+    Metrics::PanelHit chevron = Metrics::HitCandidates(spans, true, rightEdge, rowMidY, kColumnWidth, kColumns);
+    assert(chevron.kind == Metrics::PanelHit::kChevron);
+  }
 
   std::printf("ControllerTest passed\n");
   return 0;
