@@ -278,7 +278,9 @@ struct Reply {
   bool simplified = false;     // what goes to the app is Simplified (WritesSimplified), after the excluding flag; absent from older servers
   std::string update;          // a newer release for the language bar's menu (Setting::kCheckForUpdates), empty for none; likewise
   bool simplifiedOffered = true;  // Setting::kSimplified: the menu offers 繁/簡; absent from older servers, which always offered it
-  bool romanized = false;         // the layout in use (KeyboardLayoutInUse) is a romanization, so the icon shows 拼 for ㄅ; last, likewise
+  bool romanized = false;         // the layout in use (KeyboardLayoutInUse) is a romanization, so the icon shows 拼 for ㄅ; likewise
+  int themeColor = 0;                  // Setting::kThemeColor, resolved by the text service (ThemeOf); last, likewise
+  uint32_t customThemeColor = 0x14806f;  // Setting::kCustomThemeColor, with it
   std::vector<Operation> operations;
 };
 
@@ -309,6 +311,8 @@ inline std::string WriteReply(const Reply& reply) {
   w.str(reply.update);
   w.boolean(reply.simplifiedOffered);
   w.boolean(reply.romanized);
+  w.i32(reply.themeColor);
+  w.u32(reply.customThemeColor);
   return w.bytes();
 }
 
@@ -341,6 +345,10 @@ inline bool ReadReply(const std::string& bytes, Reply& reply) {
   if (r.more()) reply.update = r.str();
   if (r.more()) reply.simplifiedOffered = r.boolean();
   if (r.more()) reply.romanized = r.boolean();
+  if (r.more()) {
+    reply.themeColor = r.i32();
+    reply.customThemeColor = r.u32();
+  }
   for (Operation& o : reply.operations) o.panel.columns = reply.columns;
   return r.ok();
 }

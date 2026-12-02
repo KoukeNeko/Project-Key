@@ -1678,6 +1678,21 @@ int main(int argc, char** argv) {
   assert(!ProjectKey::NewerRelease(R"({"tag_name": "v0.11.0-beta"})", "0.10.0"));
   assert(!ProjectKey::NewerRelease(R"({"message": "API rate limit exceeded"})", "0.10.0"));
 
+  // 主題色: the presets as they are; a system's or the user's own color made readable on both windows.
+  {
+    using namespace Metrics::Colors;
+    assert(ThemeOf(kTeal) == (Theme{kAccent, kAccentSoft, Light::kAccentSoft}));
+    assert(ThemeOf(kBlue).accent == 0x1f6fd1 && ThemeOf(99) == ThemeOf(kTeal));
+    assert(ThemeOf(kSystemTheme) == ThemeOf(kTeal) && ThemeOf(kCustomTheme, 0x123456) == ThemeOf(kTeal));
+    assert(ThemeOf(kSystemTheme, 0x0a6fe0).accent == 0x0a6fe0);  // dark enough already
+    for (uint32_t own : {0xffffffu, 0xd4a017u, 0x007affu, 0x000000u, 0xff2d55u}) {
+      Theme theme = ThemeOf(kCustomTheme, kNoColor, own);
+      assert(ContrastRatio(theme.accent, 0xffffff) >= 4.5 && ContrastRatio(theme.accent, Light::kBackground) >= 4.5);
+      assert(ContrastRatio(theme.accentSoft, kBackground) >= 4.5 && theme.lightAccentSoft == theme.accent);
+    }
+    assert(ThemeOf(kCustomTheme, kNoColor, 0xff123456) == ThemeOf(kCustomTheme, kNoColor, 0x123456));
+  }
+
   // Panel tail metrics: reserve width for the current total page count's digits, and end the grid
   // flush with the last column (no trailing cell gap) so the page label sits tightly beside it.
   {

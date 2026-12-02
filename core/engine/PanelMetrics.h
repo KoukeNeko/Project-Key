@@ -4,10 +4,12 @@
 // font sizes and corner radii, which follow the system's look.
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace ProjectKey::Metrics {
@@ -115,6 +117,61 @@ constexpr float kHoverAlpha = 0.07f;
 namespace Light {
 constexpr uint32_t kBackground = 0xf7f8f9, kLine = 0xdde2e6, kText = 0x1d2226, kMuted = 0x66717a, kAccentSoft = 0x14806f;
 }  // namespace Light
+
+// Setting::kThemeColor: 主題色. The presets, kTeal (the colors above) first, then the system's
+// accent color and Setting::kCustomThemeColor.
+enum ThemeColor { kTeal, kBlue, kPurple, kPink, kOrange, kGreen, kGraphite, kSystemTheme, kCustomTheme };
+constexpr uint32_t kNoColor = 0xffffffff;  // a system without an accent color
+
+// The accent under white text, and the soft accent of the dark and light windows.
+struct Theme {
+  uint32_t accent, accentSoft, lightAccentSoft;
+  bool operator==(const Theme&) const = default;
+};
+
+inline double ContrastRatio(uint32_t a, uint32_t b) {
+  auto luminance = [](uint32_t color) {
+    double sum = 0;
+    for (auto [shift, weight] : {std::pair{16, 0.2126}, {8, 0.7152}, {0, 0.0722}}) {
+      double c = ((color >> shift) & 0xff) / 255.0;
+      sum += weight * (c <= 0.03928 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4));
+    }
+    return sum;
+  };
+  double x = luminance(a), y = luminance(b);
+  return (std::max(x, y) + 0.05) / (std::min(x, y) + 0.05);
+}
+
+inline uint32_t Mix(uint32_t color, uint32_t to, double t) {
+  uint32_t mixed = 0;
+  for (int shift : {16, 8, 0}) {
+    double c = (color >> shift) & 0xff, d = (to >> shift) & 0xff;
+    mixed |= static_cast<uint32_t>(std::lround(c + (d - c) * t)) << shift;
+  }
+  return mixed;
+}
+
+// The theme of a choice; the system's or the user's own color, darkened until the light window's
+// text contrast (4.5:1) is met, which white on it then exceeds, and lightened for the dark window.
+inline Theme ThemeOf(int choice, uint32_t system = kNoColor, uint32_t custom = kNoColor) {
+  static constexpr Theme kPresets[] = {
+      {kAccent, kAccentSoft, Light::kAccentSoft},
+      {0x1f6fd1, 0x5ea8f7, 0x1f6fd1},
+      {0x7a4fc9, 0xad90f2, 0x7a4fc9},
+      {0xb8336f, 0xf27fae, 0xb8336f},  // no red: kDanger marks the word Delete is about to exclude
+      {0xb35509, 0xf39c4c, 0xb35509},
+      {0x2e7d32, 0x6cc070, 0x2e7d32},
+      {0x5b6670, 0xa7b1b9, 0x5b6670},
+  };
+  uint32_t own = choice == kSystemTheme ? system : choice == kCustomTheme ? custom : kNoColor;
+  if (own == kNoColor) return kPresets[choice >= 0 && choice < kSystemTheme ? choice : kTeal];
+  own &= 0xffffff;
+  uint32_t accent = own;
+  for (double t = 0.02; ContrastRatio(accent, Light::kBackground) < 4.5 && t <= 1; t += 0.02) accent = Mix(own, 0, t);
+  double t = 0.3;
+  while (t < 1 && ContrastRatio(Mix(accent, 0xffffff, t), kBackground) < 4.5) t += 0.02;
+  return {accent, Mix(accent, 0xffffff, t), accent};
+}
 }  // namespace Colors
 
 }  // namespace ProjectKey::Metrics

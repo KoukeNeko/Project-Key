@@ -6,6 +6,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -14,6 +15,7 @@
 #include <vector>
 
 #include "Models.h"
+#include "PanelMetrics.h"
 
 namespace ProjectKey::SettingsRows {
 
@@ -279,7 +281,10 @@ inline std::pair<size_t, size_t> FindLayout(const std::vector<InputMethod>& meth
 struct Row {
   // kHeading begins another group on the page, under its title; an empty title for none.
   // kInputMethod is two rows: the 輸入方式 and, under it, the method's layouts.
-  enum Kind { kToggle, kChoice, kKey, kShortcut, kClearChoices, kEditPhrases, kShowFolder, kRestore, kSpeechModel, kHeading, kInputMethod } kind;
+  enum Kind {
+    kToggle, kChoice, kKey, kShortcut, kClearChoices, kEditPhrases, kShowFolder, kRestore, kSpeechModel, kHeading, kInputMethod,
+    kThemeColor,  // a swatch for each of values, then the color CustomThemeColor keeps (ThemeSwatches)
+  } kind;
   const char* key;  // empty for kClearChoices, kShowFolder, kRestore and kHeading; the file's name for kEditPhrases
   const char* title;
   const char* detail = nullptr;              // a line under the row
@@ -322,6 +327,26 @@ inline std::string RecordedKey(bool shortcut, const std::string& name, bool modi
 }
 
 // On 關於, under 更新, rather than in a group of its own (Setting::kCheckForUpdates).
+// The order of kThemeColor's swatches, by Metrics::Colors::ThemeColor (its values' order), as macOS and
+// Windows show them: the system's accent first, the user's own last.
+inline const std::vector<int> kThemeSwatches = {Metrics::Colors::kSystemTheme, 0, 1, 2, 3, 4, 5, 6, Metrics::Colors::kCustomTheme};
+
+// CustomThemeColor's config value (Fcitx5's #rrggbbaa) as 0xRRGGBB; the default, teal, when it is not one.
+inline uint32_t CustomThemeColor(const std::string& value) {
+  if (value.size() < 7 || value[0] != '#') return Metrics::Colors::kAccent;
+  char* end = nullptr;
+  unsigned long rgb = std::strtoul(value.substr(1, 6).c_str(), &end, 16);
+  return *end ? Metrics::Colors::kAccent : static_cast<uint32_t>(rgb);
+}
+
+// What the kThemeColor row says under its swatches: the choice's name, or 自訂 and its #RRGGBB.
+inline std::string ThemeColorName(const char* name, int choice, uint32_t custom) {
+  if (choice != Metrics::Colors::kCustomTheme) return name;
+  char hex[8];
+  std::snprintf(hex, sizeof hex, "#%06X", custom & 0xffffff);
+  return std::string(name) + " " + hex;
+}
+
 inline const Row kCheckForUpdatesRow{Row::kToggle, "CheckForUpdates", "自動檢查更新"};
 
 struct Group {
@@ -362,6 +387,7 @@ inline const std::vector<Group>& Groups() {
       {"外觀",
        {
            {Row::kChoice, "Appearance", "候選視窗", "模糊需要 KDE、GNOME、niri，或開了輸入法模糊的 Hyprland。", {"自動", "淺色", "深色", "模糊"}},
+           {Row::kThemeColor, "ThemeColor", "主題色", nullptr, {"青綠", "藍", "紫", "粉", "橘", "綠", "石墨", "跟隨系統", "自訂"}},
            {Row::kChoice, "ProofPreview", "輸入時的整句預覽", nullptr, proofModes},
            {Row::kChoice, "ChoosingProof", "選字時的整句預覽", nullptr, proofModes},
        }},

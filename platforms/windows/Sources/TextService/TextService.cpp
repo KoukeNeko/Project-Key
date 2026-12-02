@@ -71,6 +71,22 @@ std::string LayoutText(WPARAM vk, UINT scanCode, bool* dead) {
   return length > 0 ? Narrow(std::wstring(text, length)) : std::string();
 }
 
+// 設定 → 個人化 → 色彩's 輔色 (ABGR), or kNoColor before Windows has one; read at each reply, so a
+// change of it takes effect with the next key.
+uint32_t SystemAccent() {
+  DWORD abgr = 0, size = sizeof(abgr);
+  if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent", L"AccentColorMenu",
+                   RRF_RT_REG_DWORD, nullptr, &abgr, &size) != ERROR_SUCCESS) {
+    return Metrics::Colors::kNoColor;
+  }
+  return (abgr & 0xff) << 16 | (abgr & 0xff00) | (abgr >> 16 & 0xff);
+}
+
+void UseTheme(const Protocol::Reply& reply) {
+  bool system = reply.themeColor == Metrics::Colors::kSystemTheme;
+  gTheme = Metrics::Colors::ThemeOf(reply.themeColor, system ? SystemAccent() : Metrics::Colors::kNoColor, reply.customThemeColor);
+}
+
 }  // namespace
 
 TextService::TextService() {
@@ -173,6 +189,7 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* threadMgr, TfClientId clientI
     romanized_ = reply->romanized;
     update_ = reply->update;
     appearance_ = reply->appearance;
+    UseTheme(*reply);
   }
   updateLangBar();
   return S_OK;
@@ -561,6 +578,7 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply) {
     updateLangBar();
   }
   appearance_ = reply.appearance;
+  UseTheme(reply);
   // The reply came from a new server session (the server restarted, or a request
   // timed out): it knows nothing of the composition in the document, so that
   // text stays as typed instead of being replaced by the new session's.

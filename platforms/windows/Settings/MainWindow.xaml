@@ -80,6 +80,28 @@
             <x:String>Mica Alt</x:String>
           </ComboBox>
         </tk:SettingsCard>
+        <!-- The swatches, filled by MainWindow (BindThemeColor), and the chosen one's name under them. -->
+        <tk:SettingsCard Header="主題色">
+          <StackPanel Spacing="2">
+            <StackPanel x:Name="ThemeColors" Orientation="Horizontal" Spacing="2">
+              <StackPanel.Resources>
+                <!-- A bare swatch; the ring BindThemeColor draws around it marks the chosen one. -->
+                <Style TargetType="ToggleButton">
+                  <Setter Property="UseSystemFocusVisuals" Value="True" />
+                  <Setter Property="Template">
+                    <Setter.Value>
+                      <ControlTemplate TargetType="ToggleButton">
+                        <ContentPresenter Background="Transparent" Content="{TemplateBinding Content}" />
+                      </ControlTemplate>
+                    </Setter.Value>
+                  </Setter>
+                </Style>
+              </StackPanel.Resources>
+            </StackPanel>
+            <TextBlock x:Name="ThemeColorName" HorizontalAlignment="Right" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       Style="{StaticResource CaptionTextBlockStyle}" />
+          </StackPanel>
+        </tk:SettingsCard>
         <tk:SettingsCard Header="輸入時的整句預覽">
           <ComboBox x:Name="ProofPreview" MinWidth="160">
             <x:String>永遠</x:String>

@@ -156,6 +156,7 @@ struct SettingsForm: View {
               Text("深色").tag(0)
               if PKGlassAvailable() { Text("Liquid Glass").tag(1) }
             }
+            ThemeColors()
             Picker("輸入時的整句預覽", selection: $proofPreview) {
               Text("永遠").tag(0)
               Text("有可疑字時").tag(1)
@@ -290,6 +291,93 @@ private enum UpdateState {
 }
 
 // The newest GitHub release, which brew and scoop install from. A newer one is offered as an update.
+// 主題色's swatches: 跟隨系統, the presets (PanelMetrics.h's), and 自訂, which opens the color panel.
+private struct ThemeColors: View {
+  @AppStorage(PKThemeColorKey) private var choice = 0
+  @AppStorage(PKCustomThemeColorKey) private var custom = -1  // none chosen yet
+  @State private var target = ColorPanelTarget()
+  private static let names = ["青綠", "藍", "紫", "粉", "橘", "綠", "石墨"]
+  private static let system = 7, own = 8
+
+  private var name: String {
+    switch choice {
+    case Self.system: return "跟隨系統"
+    case Self.own: return String(format: "自訂 #%06X", custom)
+    default: return Self.names.indices.contains(choice) ? Self.names[choice] : Self.names[0]
+    }
+  }
+
+  var body: some View {
+    LabeledContent("主題色") {
+      VStack(alignment: .trailing, spacing: 4) {
+        HStack(spacing: 7) {
+          swatch(Self.system, "跟隨系統", AnyShapeStyle(AngularGradient(colors: [.red, .yellow, .green, .blue, .purple, .red], center: .center)))
+          ForEach(Self.names.indices, id: \.self) { i in
+            swatch(i, Self.names[i], AnyShapeStyle(Color(nsColor: PKThemePresetColor(i))))
+          }
+          Button(action: pickOwn) {
+            ZStack {
+              if custom >= 0 {
+                Circle().fill(Color(nsColor: Self.color(custom)))
+              } else {
+                Circle().strokeBorder(.secondary, lineWidth: 1.5)
+                Image(systemName: "plus").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
+              }
+            }
+            .frame(width: 16, height: 16)
+            .padding(3)
+            .overlay(Circle().strokeBorder(choice == Self.own ? Color.secondary : .clear, lineWidth: 1.5))
+          }
+          .buttonStyle(.plain)
+          .help("自訂")
+          .accessibilityLabel("自訂")
+          .accessibilityAddTraits(choice == Self.own ? .isSelected : [])
+        }
+        Text(name).font(.caption).foregroundStyle(.secondary)
+      }
+    }
+  }
+
+  private func swatch(_ value: Int, _ label: String, _ fill: AnyShapeStyle) -> some View {
+    Button { choice = value } label: {
+      Circle().fill(fill)
+        .overlay(Circle().strokeBorder(.black.opacity(0.12)))
+        .frame(width: 16, height: 16)
+        .padding(3)
+        .overlay(Circle().strokeBorder(choice == value ? (value == Self.system ? AnyShapeStyle(.secondary) : fill) : AnyShapeStyle(.clear), lineWidth: 1.5))
+    }
+    .buttonStyle(.plain)
+    .help(label)
+    .accessibilityLabel(label)
+    .accessibilityAddTraits(choice == value ? .isSelected : [])
+  }
+
+  private static func color(_ rgb: Int) -> NSColor {
+    NSColor(srgbRed: CGFloat((rgb >> 16) & 0xff) / 255, green: CGFloat((rgb >> 8) & 0xff) / 255, blue: CGFloat(rgb & 0xff) / 255, alpha: 1)
+  }
+
+  // Each color the panel takes becomes 自訂 at once, as every setting applies when changed.
+  private func pickOwn() {
+    let panel = NSColorPanel.shared
+    panel.showsAlpha = false
+    if custom >= 0 { panel.color = Self.color(custom) }
+    target.changed = { color in
+      guard let srgb = color.usingColorSpace(.sRGB) else { return }
+      custom = Int((srgb.redComponent * 255).rounded()) << 16 | Int((srgb.greenComponent * 255).rounded()) << 8 | Int((srgb.blueComponent * 255).rounded())
+      choice = Self.own
+    }
+    panel.setTarget(target)
+    panel.setAction(#selector(ColorPanelTarget.colorChanged(_:)))
+    panel.orderFront(nil)
+    if custom >= 0 { choice = Self.own }
+  }
+}
+
+private final class ColorPanelTarget: NSObject {
+  var changed: (NSColor) -> Void = { _ in }
+  @objc func colorChanged(_ panel: NSColorPanel) { changed(panel.color) }
+}
+
 private func checkForUpdate() async -> UpdateState {
   struct Release: Decodable {
     let tag_name: String

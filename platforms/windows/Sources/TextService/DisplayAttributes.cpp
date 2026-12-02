@@ -13,7 +13,7 @@ TF_DISPLAYATTRIBUTE AttributeFor(REFGUID guid) {
   attribute.crBk.type = TF_CT_NONE;  // a background would clash with dark documents
   attribute.crLine.type = TF_CT_NONE;
   if (guid == kAttributeActive) {
-    uint32_t accent = Layout::kAccent;
+    uint32_t accent = gTheme.load().accent;  // as when the app asks; it may keep it
     attribute.lsStyle = TF_LS_SOLID;
     attribute.fBoldLine = TRUE;
     attribute.crLine.type = TF_CT_COLORREF;

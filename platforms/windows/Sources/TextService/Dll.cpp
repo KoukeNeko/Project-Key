@@ -13,6 +13,7 @@
 namespace ProjectKey {
 
 HINSTANCE gInstance = nullptr;
+std::atomic<Metrics::Colors::Theme> gTheme{Metrics::Colors::ThemeOf(Metrics::Colors::kTeal)};
 namespace {
 LONG gDllRefs = 0;
 }

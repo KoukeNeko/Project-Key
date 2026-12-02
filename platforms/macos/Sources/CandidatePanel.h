@@ -9,6 +9,11 @@ NS_ASSUME_NONNULL_BEGIN
 // 3 light or dark as the system is (the default).
 FOUNDATION_EXPORT NSString *const PKAppearanceKey;
 FOUNDATION_EXPORT BOOL PKGlassAvailable(void);  // C linkage, for SettingsForm.swift
+// 主題色 (Setting::kThemeColor): 0 青綠 to 6 石墨, 7 the system's accent color, 8 PKCustomThemeColorKey's.
+FOUNDATION_EXPORT NSString *const PKThemeColorKey;
+FOUNDATION_EXPORT NSString *const PKCustomThemeColorKey;  // 0xRRGGBB
+// A preset's accent, for the settings' swatches.
+FOUNDATION_EXPORT NSColor *PKThemePresetColor(NSInteger choice);
 
 @interface PKPanelContent : NSObject
 @property(nonatomic, copy) NSArray<NSString *> *segments;

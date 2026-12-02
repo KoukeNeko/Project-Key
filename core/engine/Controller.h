@@ -123,6 +123,8 @@ enum class Setting {
   kCheckForUpdates,     // the input method asks GitHub for a newer release at start and daily, and its menu offers it
   kTraditional,         // with 簡體中文 on, switched to Traditional by the shortcut or the input menu
   kSimplifiedKeyboardLayout,  // 簡體中文's keyboard layout, in kKeyboardLayout's values; -1, the default, for kKeyboardLayout's
+  kThemeColor,          // 主題色, Metrics::Colors::ThemeColor: 0 青綠 to 6 石墨, 7 the system's accent, 8 kCustomThemeColor
+  kCustomThemeColor,    // the user's own 主題色, 0xRRGGBB
   kEnglishMode,         // 英文模式: 英 can be switched to; off, kShiftToggle and kCapsLockToggle do nothing
   kModePerApp,          // each app keeps its own 中/英 and full-width (Controller::showMode); off, one mode for all
 };

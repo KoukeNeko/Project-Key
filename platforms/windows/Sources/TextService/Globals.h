@@ -4,6 +4,10 @@
 #include <windows.h>
 #include <msctf.h>
 
+#include <atomic>
+
+#include "PanelMetrics.h"
+
 namespace ProjectKey {
 
 // {A11BBC41-85CF-449F-96B0-F1C5DBDB2213}
@@ -19,6 +23,9 @@ constexpr LANGID kLangId = MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_TRADITIONAL)
 constexpr const wchar_t* kDisplayName = L"Project Key";
 
 extern HINSTANCE gInstance;
+// 主題色 (Setting::kThemeColor) as the last reply had it: every thread's text service in the app
+// sets it, and the candidate windows and the composition's underline draw in it.
+extern std::atomic<Metrics::Colors::Theme> gTheme;
 
 // Objects alive in the DLL, for DllCanUnloadNow.
 void AddRefDll();

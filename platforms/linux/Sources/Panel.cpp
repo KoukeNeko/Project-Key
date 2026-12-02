@@ -32,13 +32,14 @@ constexpr char kReplacedArrow[] = " → ";
 // KWin's blur adds no tint of its own, so over a white page 0.6 dark reads as light gray.
 constexpr float kAcrylicTint = 0.85f;
 
-// The colors on the dark or the light fill; the accent and danger are the same on both.
+// The colors on the dark or the light fill; the accent and danger are the same on both, and the
+// soft accent is the theme's (Panel::theme_).
 struct Palette {
-  uint32_t background, line, text, muted, accentSoft;
+  uint32_t background, line, text, muted;
   float lip, edge;  // black at these alphas: the keycap's lip, and the badge's edge
 };
-constexpr Palette kDarkPalette{kBackground, kLine, kText, kMuted, kAccentSoft, 0.35f, 0.5f};
-constexpr Palette kLightPalette{Light::kBackground, Light::kLine, Light::kText, Light::kMuted, Light::kAccentSoft, 0.15f, 0.12f};
+constexpr Palette kDarkPalette{kBackground, kLine, kText, kMuted, 0.35f, 0.5f};
+constexpr Palette kLightPalette{Light::kBackground, Light::kLine, Light::kText, Light::kMuted, 0.15f, 0.12f};
 
 const Palette& PaletteOf(bool light) {
   return light ? kLightPalette : kDarkPalette;
@@ -49,14 +50,33 @@ constexpr char kPortal[] = "org.freedesktop.portal.Desktop", kPortalPath[] = "/o
 constexpr char kPortalSettings[] = "org.freedesktop.portal.Settings", kAppearanceNamespace[] = "org.freedesktop.appearance";
 constexpr uint64_t kPortalTimeoutUs = 5'000'000;  // the portal may start on the first call, at login
 
-// The color-scheme at the message's read position, in `variants` variants: one in the signal,
-// two from Read. (Message::peekType cannot tell: on a plain value it throws.)
-std::optional<uint32_t> ColorScheme(fcitx::dbus::Message& message, int variants) {
+// The setting of the given signature at the message's read position, in `variants` variants: one
+// in the signal, two from Read. (Message::peekType cannot tell: on a plain value it throws.)
+template <typename T>
+std::optional<T> PortalValue(fcitx::dbus::Message& message, int variants, const char* signature) {
   using fcitx::dbus::Container;
   for (int i = 1; i < variants; i++) message >> Container(Container::Type::Variant, fcitx::dbus::Signature("v"));
-  uint32_t scheme = 0;
-  message >> Container(Container::Type::Variant, fcitx::dbus::Signature("u")) >> scheme;
-  return message ? std::optional<uint32_t>(scheme) : std::nullopt;
+  T value{};
+  message >> Container(Container::Type::Variant, fcitx::dbus::Signature(signature)) >> value;
+  return message ? std::optional<T>(value) : std::nullopt;
+}
+
+std::optional<uint32_t> ColorScheme(fcitx::dbus::Message& message, int variants) {
+  return PortalValue<uint32_t>(message, variants, "u");
+}
+
+// The accent-color, red, green and blue from 0 to 1 (GNOME 47 and KDE give one); a value outside
+// that range means none, as the portal's documentation says.
+std::optional<uint32_t> AccentColor(fcitx::dbus::Message& message, int variants) {
+  auto rgb = PortalValue<fcitx::dbus::DBusStruct<double, double, double>>(message, variants, "(ddd)");
+  if (!rgb) return std::nullopt;
+  auto [red, green, blue] = rgb->data();
+  uint32_t color = 0;
+  for (double c : {red, green, blue}) {
+    if (!(c >= 0 && c <= 1)) return kNoColor;
+    color = color << 8 | static_cast<uint32_t>(std::lround(c * 255));
+  }
+  return color;
 }
 
 // GNOME's own setting, for a GNOME without the portal: true unless it prefers dark, false
@@ -183,7 +203,7 @@ Panel::Panel(fcitx::Instance* instance, const Settings& settings) : settings_(se
   badgeFont_ = Font(kTextFont, kBadgeSize, PANGO_WEIGHT_MEDIUM);
   // Every column fits a two-character word.
   columnWidth_ = kCellSide + width("6", labelFont_) + kLabelGap + width("國國", candidateFont_) + kCellSide;
-  watchColorScheme(instance);
+  watchAppearance(instance);
 }
 
 Panel::~Panel() {
@@ -268,17 +288,20 @@ bool Panel::light() const {
 }
 
 // Asks the portal once, without waiting, and follows its changes.
-void Panel::watchColorScheme(fcitx::Instance* instance) {
+void Panel::watchAppearance(fcitx::Instance* instance) {
   fcitx::AddonInstance* dbus = instance->addonManager().addon("dbus");
   fcitx::dbus::Bus* bus = dbus ? dbus->call<fcitx::IDBusModule::bus>() : nullptr;
   if (!bus) return;
-  colorSchemeChanged_ = bus->addMatch(
-      fcitx::dbus::MatchRule(kPortal, kPortalPath, kPortalSettings, "SettingChanged", {kAppearanceNamespace, "color-scheme"}),
+  appearanceChanged_ = bus->addMatch(
+      fcitx::dbus::MatchRule(kPortal, kPortalPath, kPortalSettings, "SettingChanged", {kAppearanceNamespace}),
       [this](fcitx::dbus::Message& message) {
         std::string ns, key;
         message >> ns >> key;
-        if (ns == kAppearanceNamespace && key == "color-scheme") {
+        if (ns != kAppearanceNamespace) return true;
+        if (key == "color-scheme") {
           if (std::optional<uint32_t> scheme = ColorScheme(message, 1)) colorScheme_ = scheme;
+        } else if (key == "accent-color") {
+          if (std::optional<uint32_t> accent = AccentColor(message, 1)) accentColor_ = accent;
         }
         return true;
       });
@@ -286,6 +309,12 @@ void Panel::watchColorScheme(fcitx::Instance* instance) {
   call << std::string(kAppearanceNamespace) << std::string("color-scheme");
   colorSchemeRead_ = call.callAsync(kPortalTimeoutUs, [this](fcitx::dbus::Message& reply) {
     if (!reply.isError() && !colorScheme_) colorScheme_ = ColorScheme(reply, 2);  // a change may have come first
+    return true;
+  });
+  call = bus->createMethodCall(kPortal, kPortalPath, kPortalSettings, "Read");
+  call << std::string(kAppearanceNamespace) << std::string("accent-color");
+  accentColorRead_ = call.callAsync(kPortalTimeoutUs, [this](fcitx::dbus::Message& reply) {
+    if (!reply.isError() && !accentColor_) accentColor_ = AccentColor(reply, 2);
     return true;
   });
 }
@@ -416,6 +445,7 @@ void Panel::show(fcitx::InputContext& ic, const PanelContent& content, const fci
   use(ic);
   scale_ = screen_->scale();  // GNOME's extension reports it after Project Key loads
   light_ = light();
+  theme_ = ThemeOf(settings_.get(Setting::kThemeColor), accentColor_.value_or(kNoColor), settings_.get(Setting::kCustomThemeColor));
   if (!panel_) {
     // On Wayland the compositor can move the window above the text once it sees its size.
     panel_ = screen_->createWindow([this] { paintPanel(); },
@@ -734,6 +764,7 @@ void Panel::drawProof(cairo_t* cr, const PanelContent& c, float top, float windo
   float lineTop = top + kProofPad;
   float markTop = lineTop + kProofLine + kMarkGap;
   const Palette& colors = PaletteOf(light_);
+  const uint32_t accentSoft = light_ ? theme_.lightAccentSoft : theme_.accentSoft;
   if (!c.keyHint.empty()) {
     float w = keyWidth(c);
     float right = windowWidth - kProofRight;
@@ -778,7 +809,7 @@ void Panel::drawProof(cairo_t* cr, const PanelContent& c, float top, float windo
       line.draw(cr, at, lineTop, kProofLine);
       at += line.width;
     } else if (c.caret < length && c.activeSegment < 0) {
-      SetColor(cr, colors.accentSoft);
+      SetColor(cr, accentSoft);
       cairo_rectangle(cr, at, lineTop + 1, 1, kProofLine - 2);
       cairo_fill(cr);
     }
@@ -790,7 +821,7 @@ void Panel::drawProof(cairo_t* cr, const PanelContent& c, float top, float windo
     uint32_t segmentLength = Utf16Length(segment);
     bool active = static_cast<int>(i) == c.activeSegment;
     // A conversion preview shows its result in full text color.
-    uint32_t color = active ? colors.accentSoft : hint ? colors.text : colors.muted;
+    uint32_t color = active ? accentSoft : hint ? colors.text : colors.muted;
     float left = x;
     uint32_t split = c.caret > start && c.caret < start + segmentLength ? c.caret - start : 0;
     auto drawText = [&](const std::string& text) {
@@ -809,7 +840,7 @@ void Panel::drawProof(cairo_t* cr, const PanelContent& c, float top, float windo
     }
     bool doubtful = i < c.doubtful.size() && c.doubtful[i];
     if (active || doubtful) {
-      SetColor(cr, colors.accentSoft, active ? 1 : kDoubtMarkAlpha);
+      SetColor(cr, accentSoft, active ? 1 : kDoubtMarkAlpha);
       RoundedRect(cr, left + kMarkInset, markTop, x - kMarkInset, markTop + kMarkHeight, 1);
       cairo_fill(cr);
     }
@@ -826,7 +857,7 @@ void Panel::drawCandidates(cairo_t* cr, float top, float windowWidth) {
   const Palette& colors = PaletteOf(light_);
   if (!pill.empty()) {
     if (content_->selectedRow >= 0) {
-      SetColor(cr, content_->excluding ? kDanger : kAccent);
+      SetColor(cr, content_->excluding ? kDanger : theme_.accent);
     } else {
       SetColor(cr, colors.text, kGuessAlpha);
     }

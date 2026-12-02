@@ -7,6 +7,8 @@
 #include "PanelMetrics.h"
 
 NSString *const PKAppearanceKey = @"Appearance";
+NSString *const PKThemeColorKey = @"ThemeColor";
+NSString *const PKCustomThemeColorKey = @"CustomThemeColor";
 const NSInteger PKMaxGridColumns = 9;
 
 BOOL PKGlassAvailable(void) {
@@ -32,15 +34,12 @@ NSColor *const kBackground = Hex(Colors::kBackground);
 NSColor *const kLine = Hex(Colors::kLine);
 NSColor *const kText = Hex(Colors::kText);
 NSColor *const kMuted = Hex(Colors::kMuted);
-NSColor *const kAccent = Hex(Colors::kAccent);
-NSColor *const kAccentSoft = Hex(Colors::kAccentSoft);
 NSColor *const kDanger = Hex(Colors::kDanger);
 NSColor *const kEdge = Hex(0x000000, 0.5);
 NSColor *const kLightBackground = Hex(Colors::Light::kBackground);
 NSColor *const kLightLine = Hex(Colors::Light::kLine);
 NSColor *const kLightText = Hex(Colors::Light::kText);
 NSColor *const kLightMuted = Hex(Colors::Light::kMuted);
-NSColor *const kLightAccentSoft = Hex(Colors::Light::kAccentSoft);
 NSColor *const kLightEdge = Hex(0x000000, 0.12);
 
 // macOS corners; the other metrics are PanelMetrics.h's, shared with Windows and Linux.
@@ -56,6 +55,22 @@ BOOL ReducesMotion() {
 // Ease-out cubic.
 CGFloat Ease(CGFloat t) {
   return 1 - pow(1 - t, 3);
+}
+
+// 主題色, read at each show as the appearance is; 跟隨系統 takes the system's accent color.
+Colors::Theme CurrentTheme() {
+  NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+  NSInteger choice = [defaults integerForKey:PKThemeColorKey];
+  uint32_t system = Colors::kNoColor, custom = Colors::kNoColor;
+  if (choice == Colors::kSystemTheme) {
+    NSColor *accent = [NSColor.controlAccentColor colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+    if (accent) {
+      system = static_cast<uint32_t>(lround(accent.redComponent * 255)) << 16 |
+               static_cast<uint32_t>(lround(accent.greenComponent * 255)) << 8 | static_cast<uint32_t>(lround(accent.blueComponent * 255));
+    }
+  }
+  if ([defaults objectForKey:PKCustomThemeColorKey]) custom = static_cast<uint32_t>([defaults integerForKey:PKCustomThemeColorKey]);
+  return Colors::ThemeOf(static_cast<int>(choice), system, custom);
 }
 
 BOOL UsesGlass() {
@@ -136,11 +151,16 @@ CGFloat TextTop(NSFont *font, CGFloat top, CGFloat lineHeight) {
 
 }  // namespace
 
+NSColor *PKThemePresetColor(NSInteger choice) {
+  return Hex(Colors::ThemeOf(static_cast<int>(choice)).accent);
+}
+
 @interface PKCandidateView : NSView
 @property(nonatomic, strong) PKPanelContent *content;
 @property(nonatomic) BOOL proofBelow;  // window above the text: proof row last, next to the text
 @property(nonatomic) BOOL glass;  // on Liquid Glass: no fill, system label colors
 @property(nonatomic) BOOL light;  // the light fill and colors (淺色)
+@property(nonatomic) Colors::Theme theme;  // 主題色
 - (NSSize)fittingSize;
 // Moves the selection highlight to the content's selection, sliding there when animated.
 - (void)moveSelectionAnimated:(BOOL)animated;
@@ -273,7 +293,7 @@ CGFloat TextTop(NSFont *font, CGFloat top, CGFloat lineHeight) {
 }
 
 - (NSColor *)accentSoftColor {
-  return self.light ? kLightAccentSoft : kAccentSoft;
+  return Hex(self.light ? self.theme.lightAccentSoft : self.theme.accentSoft);
 }
 
 - (NSSize)fittingSize {
@@ -530,7 +550,7 @@ CGFloat TextTop(NSFont *font, CGFloat top, CGFloat lineHeight) {
   NSRect pill = NSOffsetRect(self.shownSelectionRect, 0, top);
   if (!NSIsEmptyRect(pill)) {
     BOOL chosen = self.content.selectedRow >= 0;
-    [(chosen ? (self.content.excluding ? kDanger : kAccent) : [self.textColor colorWithAlphaComponent:Colors::kGuessAlpha]) setFill];
+    [(chosen ? (self.content.excluding ? kDanger : Hex(self.theme.accent)) : [self.textColor colorWithAlphaComponent:Colors::kGuessAlpha]) setFill];
     [[NSBezierPath bezierPathWithRoundedRect:pill xRadius:kPillRadius yRadius:kPillRadius] fill];
   }
   for (NSUInteger r = 0; r < self.content.rows.count; r++) {
@@ -665,8 +685,10 @@ CGFloat TextTop(NSFont *font, CGFloat top, CGFloat lineHeight) {
 - (void)useCurrentAppearanceFor:(PKPanelContent *)content {
   BOOL glass = UsesGlass(), light = !glass && UsesLight();
   CGFloat scale = ScaleFor(content);
-  if (light != _view.light) {
+  Colors::Theme theme = CurrentTheme();
+  if (light != _view.light || theme != _view.theme) {
     _view.light = light;
+    _view.theme = theme;
     _view.needsDisplay = YES;
   }
   if (glass != _view.glass || scale != _scale) {
@@ -825,6 +847,7 @@ CGFloat TextTop(NSFont *font, CGFloat top, CGFloat lineHeight) {
   view.content = content;
   view.proofBelow = proofBelow;
   view.light = UsesLight();  // Liquid Glass needs a window; a picture of it is drawn dark
+  view.theme = CurrentTheme();
   [view moveSelectionAnimated:NO];
   NSSize size = [view fittingSize];
   view.frame = NSMakeRect(0, 0, size.width, size.height);

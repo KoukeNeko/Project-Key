@@ -143,6 +143,10 @@ int Settings::DefaultValue(Setting setting) {
       return 0;
     case Setting::kSimplifiedKeyboardLayout:
       return -1;  // the same as 繁體中文's
+    case Setting::kThemeColor:
+      return 0;  // 青綠
+    case Setting::kCustomThemeColor:
+      return 0x14806f;
     default:
       return 1;  // every switch is on by default
   }
@@ -176,6 +180,8 @@ const char* Settings::Name(Setting setting) {
     case Setting::kCheckForUpdates: return "CheckForUpdates";
     case Setting::kTraditional: return "Traditional";
     case Setting::kSimplifiedKeyboardLayout: return "SimplifiedKeyboardLayout";
+    case Setting::kThemeColor: return "ThemeColor";
+    case Setting::kCustomThemeColor: return "CustomThemeColor";
     case Setting::kEnglishMode: return "EnglishMode";
     case Setting::kModePerApp: return "ModePerApp";
   }

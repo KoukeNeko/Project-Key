@@ -538,6 +538,8 @@ void Serve(HANDLE pipe) {
       recorder.reply.simplifiedOffered = gSettings.flag(Setting::kSimplified);
       recorder.reply.romanized = RomanizationOf(KeyboardLayoutInUse(gSettings)) != Romanization::kNone;
       recorder.reply.appearance = gSettings.get(Setting::kAppearance);
+      recorder.reply.themeColor = gSettings.get(Setting::kThemeColor);
+      recorder.reply.customThemeColor = static_cast<uint32_t>(gSettings.get(Setting::kCustomThemeColor));
       if (gSettings.flag(Setting::kCheckForUpdates)) {  // turning it off takes the menu item away at once
         std::lock_guard update(gUpdateLock);
         recorder.reply.update = gUpdate;

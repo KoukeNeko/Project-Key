@@ -13,10 +13,14 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.Win32;
 using Windows.Foundation;
 using Windows.Graphics;
+using Ellipse = Microsoft.UI.Xaml.Shapes.Ellipse;  // the Shapes namespace has a Path of its own, which System.IO.Path would clash with
 
 namespace ProjectKey.Settings;
 
@@ -65,6 +69,7 @@ public sealed partial class MainWindow : Window {
     Bind(CheckForUpdates, "CheckForUpdates");
     // 自動, 淺色, 深色, Acrylic, Mica, Mica Alt: 淺色 and 自動 came after the others, which keep their values.
     Bind(Appearance, "Appearance", 5, [5, 4, 0, 1, 2, 3]);
+    BindThemeColor();
     Bind(ProofPreview, "ProofPreview", 1);
     Bind(ChoosingProof, "ChoosingProof", 1);
     Bind(CandidatePosition, "CandidatePosition", 0);
@@ -339,6 +344,95 @@ public sealed partial class MainWindow : Window {
       if (!restoring) Write(name, values is null ? box.SelectedIndex : values[box.SelectedIndex]);
     };
     showDefaults.Add(() => box.SelectedIndex = IndexOf(fallback));
+  }
+
+  // 主題色 (ThemeColor): the presets of Metrics::Colors::ThemeOf in core/engine/PanelMetrics.h, shown in
+  // their accents, after 跟隨系統 (7) as in the design, then 自訂 (8), the color picker's CustomThemeColor.
+  private static readonly (string Name, int Value, int Color)[] ThemeColorChoices = [
+    ("跟隨系統", 7, 0), ("青綠", 0, 0x14806f), ("藍", 1, 0x1f6fd1), ("紫", 2, 0x7a4fc9), ("粉", 3, 0xb8336f),
+    ("橘", 4, 0xb35509), ("綠", 5, 0x2e7d32), ("石墨", 6, 0x5b6670), ("自訂", 8, 0),
+  ];
+
+  private static Windows.UI.Color ColorOf(int rgb) => Windows.UI.Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+
+  private void BindThemeColor() {
+    const int fallback = 0, custom = 8, customFallback = 0x14806f;
+    int current = Read("ThemeColor", fallback);
+    int customColor = Read("CustomThemeColor", customFallback);
+    bool customSet = Read("CustomThemeColor", -1) != -1;  // until then 自訂 is a + that opens the picker
+    var secondary = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+    var swatches = new List<(ToggleButton Button, Ellipse Ring, Ellipse Fill)>();
+    var plus = new TextBlock { Text = "+", Foreground = secondary, HorizontalAlignment = HorizontalAlignment.Center,
+                               VerticalAlignment = VerticalAlignment.Center };
+    void Show() {
+      // A value the list does not have draws as 青綠, as ThemeOf does.
+      int index = Array.FindIndex(ThemeColorChoices, c => c.Value == current) is int found and >= 0 ? found : 1;
+      var (_, customRing, customFill) = swatches[^1];
+      customFill.Fill = customSet ? new SolidColorBrush(ColorOf(customColor)) : null;
+      customFill.Stroke = customSet ? null : secondary;
+      customRing.Stroke = customSet ? customFill.Fill : secondary;
+      plus.Visibility = customSet ? Visibility.Collapsed : Visibility.Visible;
+      for (int i = 0; i < swatches.Count; i++) {
+        swatches[i].Button.IsChecked = i == index;
+        swatches[i].Ring.Opacity = i == index ? 1 : 0;
+      }
+      ThemeColorName.Text = current == custom ? $"自訂 #{customColor:X6}" : ThemeColorChoices[index].Name;
+    }
+    void Choose(int value) {
+      current = value;
+      Write("ThemeColor", value);
+      Show();
+    }
+    var picker = new ColorPicker { IsAlphaEnabled = false, Color = ColorOf(customColor) };
+    picker.ColorChanged += (_, args) => {
+      if (restoring) return;
+      customColor = args.NewColor.R << 16 | args.NewColor.G << 8 | args.NewColor.B;
+      customSet = true;
+      Write("CustomThemeColor", customColor);
+      Choose(custom);
+    };
+    var flyout = new Flyout { Content = picker };
+    foreach (var choice in ThemeColorChoices) {
+      var ring = new Ellipse { Width = 22, Height = 22, StrokeThickness = 1.5, Opacity = 0 };
+      var fill = new Ellipse { Width = 16, Height = 16, StrokeThickness = 1.5 };
+      if (choice.Value == 7) {
+        // Many colors, for whichever 輔色 Windows has.
+        var spectrum = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
+        int[] stops = [0xff5f57, 0xfebc2e, 0x28c840, 0x0a84ff, 0xbf5af2];
+        for (int i = 0; i < stops.Length; i++) spectrum.GradientStops.Add(new GradientStop { Color = ColorOf(stops[i]), Offset = i / 4.0 });
+        fill.Fill = spectrum;
+        ring.Stroke = secondary;
+      } else if (choice.Value != custom) {
+        fill.Fill = ring.Stroke = new SolidColorBrush(ColorOf(choice.Color));
+      }
+      var swatch = new Grid { Width = 22, Height = 22 };
+      swatch.Children.Add(ring);
+      swatch.Children.Add(fill);
+      if (choice.Value == custom) swatch.Children.Add(plus);
+      var button = new ToggleButton { Content = swatch };
+      ToolTipService.SetToolTip(button, choice.Name);
+      AutomationProperties.SetName(button, choice.Name);
+      int value = choice.Value;
+      button.Click += (_, _) => {
+        if (value != custom) {
+          Choose(value);
+          return;
+        }
+        if (customSet) Choose(custom);
+        Show();  // the click toggled the button itself
+        flyout.ShowAt(button);
+      };
+      ThemeColors.Children.Add(button);
+      swatches.Add((button, ring, fill));
+    }
+    Show();
+    showDefaults.Add(() => {
+      current = fallback;
+      customColor = customFallback;
+      customSet = false;
+      picker.Color = ColorOf(customFallback);
+      Show();
+    });
   }
 
   // 按鍵's 輸入方式 and the 鍵盤排列 or 方案 under it, which make up KeyboardLayout's one value (#12):

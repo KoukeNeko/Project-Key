@@ -26,6 +26,8 @@ int main() {
   reply.update = "0.10.1";
   reply.simplifiedOffered = false;
   reply.romanized = true;
+  reply.themeColor = 8;
+  reply.customThemeColor = 0xd4a017;
   Protocol::Operation compose;
   compose.op = Protocol::Op::kSetComposition;
   compose.composition.text = "我們好";
@@ -45,32 +47,36 @@ int main() {
   assert(read.operations[2].panel.expanded && read.operations[2].panel.columns == 9);
   assert(read.operations[3].op == Protocol::Op::kShowHint && read.operations[3].panel.replacedText == "我ㄇ");
   assert(read.operations[4].op == Protocol::Op::kHideHint && read.simplified && read.update == "0.10.1" &&
-         !read.simplifiedOffered && read.romanized);
-  // As a server from before the columns (19 bytes less), before full-width (15 less), before the
-  // question of excluding (14 less), before 簡體中文 (13 less), before the update check (12 less:
-  // the version and its length), before 簡體中文 became a switch of its own (2 less) or before the
-  // romanizations (1 less) replies, and otherwise cut short.
+         !read.simplifiedOffered && read.romanized && read.themeColor == 8 && read.customThemeColor == 0xd4a017);
+  // As a server from before the columns (27 bytes less), before full-width (23 less), before the
+  // question of excluding (22 less), before 簡體中文 (21 less), before the update check (20 less:
+  // the version and its length), before 簡體中文 became a switch of its own (10 less), before the
+  // romanizations (9 less) or before 主題色 (8 less) replies, and otherwise cut short.
   Protocol::Reply withoutColumns;
-  assert(Protocol::ReadReply(bytes.substr(0, bytes.size() - 19), withoutColumns) && withoutColumns.columns == ProjectKey::kGridColumns &&
+  assert(Protocol::ReadReply(bytes.substr(0, bytes.size() - 27), withoutColumns) && withoutColumns.columns == ProjectKey::kGridColumns &&
          withoutColumns.operations[2].panel.columns == ProjectKey::kGridColumns);
   Protocol::Reply withoutFullWidth;
-  assert(Protocol::ReadReply(bytes.substr(0, bytes.size() - 15), withoutFullWidth) && withoutFullWidth.columns == 9 && !withoutFullWidth.fullWidth);
+  assert(Protocol::ReadReply(bytes.substr(0, bytes.size() - 23), withoutFullWidth) && withoutFullWidth.columns == 9 && !withoutFullWidth.fullWidth);
   Protocol::Reply withoutExcluding;
-  assert(Protocol::ReadReply(bytes.substr(0, bytes.size() - 14), withoutExcluding) && !withoutExcluding.operations[2].panel.excluding);
+  assert(Protocol::ReadReply(bytes.substr(0, bytes.size() - 22), withoutExcluding) && !withoutExcluding.operations[2].panel.excluding);
   Protocol::Reply withoutSimplified;
-  assert(Protocol::ReadReply(bytes.substr(0, bytes.size() - 13), withoutSimplified) && !withoutSimplified.simplified);
+  assert(Protocol::ReadReply(bytes.substr(0, bytes.size() - 21), withoutSimplified) && !withoutSimplified.simplified);
   Protocol::Reply withoutUpdate;
-  assert(Protocol::ReadReply(bytes.substr(0, bytes.size() - 12), withoutUpdate) && withoutUpdate.simplified && withoutUpdate.update.empty());
+  assert(Protocol::ReadReply(bytes.substr(0, bytes.size() - 20), withoutUpdate) && withoutUpdate.simplified && withoutUpdate.update.empty());
   Protocol::Reply withoutOffered;
-  assert(Protocol::ReadReply(bytes.substr(0, bytes.size() - 2), withoutOffered) && withoutOffered.update == "0.10.1" &&
+  assert(Protocol::ReadReply(bytes.substr(0, bytes.size() - 10), withoutOffered) && withoutOffered.update == "0.10.1" &&
          withoutOffered.simplifiedOffered);
   Protocol::Reply withoutRomanized;
-  assert(Protocol::ReadReply(bytes.substr(0, bytes.size() - 1), withoutRomanized) && !withoutRomanized.simplifiedOffered &&
+  assert(Protocol::ReadReply(bytes.substr(0, bytes.size() - 9), withoutRomanized) && !withoutRomanized.simplifiedOffered &&
          !withoutRomanized.romanized);
+  Protocol::Reply withoutTheme;
+  assert(Protocol::ReadReply(bytes.substr(0, bytes.size() - 8), withoutTheme) && withoutTheme.romanized && withoutTheme.themeColor == 0 &&
+         withoutTheme.customThemeColor == 0x14806f);
   for (size_t length = 0; length < bytes.size(); length++) {
     Protocol::Reply partial;
-    bool whole = length == bytes.size() - 19 || length == bytes.size() - 15 || length == bytes.size() - 14 || length == bytes.size() - 13 ||
-                 length == bytes.size() - 12 || length == bytes.size() - 2 || length == bytes.size() - 1;
+    bool whole = length == bytes.size() - 27 || length == bytes.size() - 23 || length == bytes.size() - 22 || length == bytes.size() - 21 ||
+                 length == bytes.size() - 20 || length == bytes.size() - 10 || length == bytes.size() - 9 ||
+                 length == bytes.size() - 8;
     if (!whole) assert(!Protocol::ReadReply(bytes.substr(0, length), partial));
   }
   // Dictation's bars and label.

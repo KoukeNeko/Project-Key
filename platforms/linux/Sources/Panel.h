@@ -75,7 +75,7 @@ class Panel {
   bool blurs();
   // Whether the windows are drawn light: 淺色, or 自動 and 模糊 while the desktop is light.
   bool light() const;
-  void watchColorScheme(fcitx::Instance* instance);
+  void watchAppearance(fcitx::Instance* instance);
   void setFontOptions(bool blurred);
   void startTimer(std::unique_ptr<fcitx::EventSourceTime>& timer, bool (Panel::*tick)());
   // A window fading in or out, between two opacities; start is 0 when it is not.
@@ -136,10 +136,13 @@ class Panel {
   Screen* screen_ = nullptr;  // the one of screens_ the windows are on
   float scale_ = 1;
   bool light_ = false;  // light() as the windows last showed
+  // Setting::kThemeColor's colors as the candidate window last showed.
+  Metrics::Colors::Theme theme_ = Metrics::Colors::ThemeOf(Metrics::Colors::kTeal);
   // The desktop portal's org.freedesktop.appearance color-scheme (1 dark, 2 light, 0 no
-  // preference), kept current by its SettingChanged signal; unset until it answers.
-  std::optional<uint32_t> colorScheme_;
-  std::unique_ptr<fcitx::dbus::Slot> colorSchemeRead_, colorSchemeChanged_;
+  // preference) and accent-color (0xRRGGBB, or kNoColor for none), kept current by its
+  // SettingChanged signal; unset until it answers.
+  std::optional<uint32_t> colorScheme_, accentColor_;
+  std::unique_ptr<fcitx::dbus::Slot> colorSchemeRead_, accentColorRead_, appearanceChanged_;
 
   PangoContext* context_ = nullptr;
   PangoFontDescription *proofFont_ = nullptr, *candidateFont_ = nullptr, *labelFont_ = nullptr, *pageFont_ = nullptr,

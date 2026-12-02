@@ -12,6 +12,7 @@
 #include <fcitx-utils/dbus/objectvtable.h>
 #include <fcitx-utils/eventdispatcher.h>
 #include <fcitx-utils/i18n.h>
+#include <fcitx-utils/color.h>
 #include <fcitx-utils/log.h>
 #include <fcitx-utils/misc.h>
 #include <fcitx-utils/utf8.h>
@@ -93,10 +94,18 @@ FCITX_CONFIG_ENUM_NAME_WITH_I18N(CandidatePosition, N_("游標後"), N_("游標�
 // the light window, and light or dark as the desktop is. The config keeps the names.
 enum class Appearance { Dark, Blur, Light, Auto };
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(Appearance, N_("深色"), N_("模糊"), N_("淺色"), N_("自動"));
+// Setting::kThemeColor, in Metrics::Colors::ThemeColor's order.
+enum class ThemeColor { Teal, Blue, Purple, Pink, Orange, Green, Graphite, System, Custom };
+FCITX_CONFIG_ENUM_NAME_WITH_I18N(ThemeColor, N_("青綠"), N_("藍"), N_("紫"), N_("粉"), N_("橘"), N_("綠"), N_("石墨"), N_("跟隨系統"), N_("自訂"));
 
 // Switches to the newest of the installed models and those the settings windows downloaded.
 bool UseNewestModels(Environment& env) {
   return UseNewestModels(env, PROJECTKEY_DATA_DIR, SettingsRows::DownloadedModels().string());
+}
+
+fcitx::Color RgbColor(int rgb) {
+  return fcitx::Color(static_cast<unsigned short>((rgb >> 16) & 0xff), static_cast<unsigned short>((rgb >> 8) & 0xff),
+                      static_cast<unsigned short>(rgb & 0xff));
 }
 
 bool DefaultFlag(Setting setting) {
@@ -114,6 +123,9 @@ FCITX_CONFIGURATION(
         this, "GridColumns", "每列欄數", static_cast<GridColumns>(Settings::DefaultValue(Setting::kGridColumns))};
     fcitx::OptionWithAnnotation<Appearance, AppearanceI18NAnnotation> appearance{
         this, "Appearance", "候選視窗外觀", static_cast<Appearance>(Settings::DefaultValue(Setting::kAppearance))};
+    fcitx::OptionWithAnnotation<ThemeColor, ThemeColorI18NAnnotation> themeColor{
+        this, "ThemeColor", "主題色", static_cast<ThemeColor>(Settings::DefaultValue(Setting::kThemeColor))};
+    fcitx::Option<fcitx::Color> customThemeColor{this, "CustomThemeColor", "自訂主題色", RgbColor(Settings::DefaultValue(Setting::kCustomThemeColor))};
     fcitx::Option<bool> nextDoubtful{this, "NextDoubtful", "選完跳到下一個可疑處", DefaultFlag(Setting::kNextDoubtful)};
     fcitx::Option<bool> omitTones{this, "OmitTones", "省略聲調", DefaultFlag(Setting::kOmitTones)};
     fcitx::Option<bool> abbreviated{this, "Abbreviated", "簡拼", DefaultFlag(Setting::kAbbreviated)};
@@ -188,6 +200,13 @@ class ConfigSettings : public Settings {
       case Setting::kCheckForUpdates: return *config_.checkForUpdates;
       case Setting::kTraditional: return *config_.traditional;
       case Setting::kSimplifiedKeyboardLayout: return static_cast<int>(*config_.simplifiedKeyboardLayout) - 1;
+      case Setting::kThemeColor: return static_cast<int>(*config_.themeColor);
+      case Setting::kCustomThemeColor: {
+        const fcitx::Color& color = *config_.customThemeColor;
+        int rgb = 0;
+        for (float c : {color.redF(), color.greenF(), color.blueF()}) rgb = rgb << 8 | static_cast<int>(std::lround(c * 255));
+        return rgb;
+      }
     }
     return std::nullopt;
   }

@@ -104,13 +104,13 @@ bool LightOf(int appearance) {
   return light != 0;
 }
 
-// The colors on the dark or the light fill; the accent and danger are the same on both.
+// The colors on the dark or the light fill; the accent (gTheme) and danger are the same on both.
 struct Palette {
-  uint32_t background, line, text, muted, accentSoft;
+  uint32_t background, line, text, muted;
   float lip, edge;  // black at these alphas: the keycap's lip, and the edge of the badge without a material
 };
-constexpr Palette kDarkPalette{kBackground, kLine, kText, kMuted, kAccentSoft, 0.35f, 0.5f};
-constexpr Palette kLightPalette{Light::kBackground, Light::kLine, Light::kText, Light::kMuted, Light::kAccentSoft, 0.15f, 0.12f};
+constexpr Palette kDarkPalette{kBackground, kLine, kText, kMuted, 0.35f, 0.5f};
+constexpr Palette kLightPalette{Light::kBackground, Light::kLine, Light::kText, Light::kMuted, 0.15f, 0.12f};
 
 const Palette& PaletteOf(bool light) {
   return light ? kLightPalette : kDarkPalette;
@@ -659,8 +659,10 @@ void CandidateWindow::drawProof(ID2D1RenderTarget* target, const PanelContent& c
   float markTop = lineTop + kProofLine + kMarkGap;
   const Palette& colors = PaletteOf(light_);
   auto muted = Brush(target, Color(colors.muted));
-  auto accentSoft = Brush(target, Color(colors.accentSoft));
-  auto doubtMark = Brush(target, Color(colors.accentSoft, kDoubtMarkAlpha));
+  Metrics::Colors::Theme theme = gTheme;
+  uint32_t soft = light_ ? theme.lightAccentSoft : theme.accentSoft;
+  auto accentSoft = Brush(target, Color(soft));
+  auto doubtMark = Brush(target, Color(soft, kDoubtMarkAlpha));
   if (!c.keyHint.empty()) {
     float w = keyWidth(c);
     float right = static_cast<float>(target->GetSize().width) - kProofRight;
@@ -741,7 +743,7 @@ void CandidateWindow::drawCandidates(ID2D1RenderTarget* target, float top, float
   pill.bottom += top;
   const Palette& colors = PaletteOf(light_);
   if (!IsEmpty(pill)) {
-    auto fill = Brush(target, content_->selectedRow >= 0 ? Color(content_->excluding ? kDanger : kAccent) : Color(colors.text, kGuessAlpha));
+    auto fill = Brush(target, content_->selectedRow >= 0 ? Color(content_->excluding ? kDanger : gTheme.load().accent) : Color(colors.text, kGuessAlpha));
     target->FillRoundedRectangle(D2D1::RoundedRect(pill, kPillRadius, kPillRadius), fill.Get());
   }
   auto text = Brush(target, Color(colors.text));
