@@ -26,6 +26,7 @@ FOUNDATION_EXPORT NSString *const PKGridColumnsKey;        // candidates per row
 FOUNDATION_EXPORT NSString *const PKKeyboardLayoutKey;     // 0 大千, 1 倚天, 2 許氏, 3 倚天 26 鍵, 4 IBM, 5 to 23 the romanizations
 FOUNDATION_EXPORT NSString *const PKSimplifiedKey;         // 簡體中文: Simplified goes to the app, and 繁/簡 can be switched
 FOUNDATION_EXPORT NSString *const PKSimplifiedToggleKey;   // ⌃⇧F switches 繁/簡
+FOUNDATION_EXPORT NSString *const PKSimplifiedKeyboardLayoutKey;  // 簡體中文's, as PKKeyboardLayoutKey's; -1 for the same
 FOUNDATION_EXPORT NSString *const PKDictationKey;          // 語音輸入: holding the right ⌥ records, and what was said is typed
 FOUNDATION_EXPORT NSString *const PKCheckForUpdatesKey;    // the input method asks GitHub for a newer release daily, offered in its menu
 

@@ -26,6 +26,7 @@ struct SettingsForm: View {
   @AppStorage(PKNextDoubtfulKey) private var nextDoubtful = true
   @AppStorage(PKGridColumnsKey) private var gridColumns = 0
   @AppStorage(PKKeyboardLayoutKey) private var keyboardLayout = 0
+  @AppStorage(PKSimplifiedKeyboardLayoutKey) private var simplifiedKeyboardLayout = -1
   @State private var cleared = false
   @State private var restoring = false
   @State private var removeFailed = false
@@ -39,6 +40,38 @@ struct SettingsForm: View {
   // The sections as pages, switched between above them as on the other platforms.
   private enum Page: String, CaseIterable { case choose = "選字", appearance = "外觀", keys = "按鍵", about = "關於" }
   @State private var page = Page.choose
+
+  // Setting::kKeyboardLayout's choices, 繁體中文's and 簡體中文's alike.
+  @ViewBuilder private var keyboardLayouts: some View {
+    Text("大千").tag(0)
+    Text("倚天").tag(1)
+    Text("許氏").tag(2)
+    Text("倚天 26 鍵").tag(3)
+    Text("IBM").tag(4)
+    Divider()
+    Text("漢語拼音").tag(5)
+    Text("注音二式").tag(6)
+    Text("耶魯拼音").tag(7)
+    Text("華羅拼音").tag(8)
+    Text("通用拼音").tag(9)
+    Text("威妥瑪拼音").tag(10)
+    Text("國語羅馬字").tag(11)
+    Text("拉丁化新文字").tag(12)
+    Text("郵政式拼音").tag(13)
+    Text("法式拼音").tag(14)
+    Text("德式拼音").tag(15)
+    Divider()
+    Text("微軟雙拼").tag(16)
+    Text("搜狗雙拼").tag(17)
+    Text("小鶴雙拼").tag(18)
+    Text("自然碼雙拼").tag(19)
+    Text("紫光雙拼").tag(20)
+    Text("智能 ABC 雙拼").tag(21)
+    Text("拼音加加雙拼").tag(22)
+    Text("國標雙拼").tag(23)
+  }
+
+  private var simplifiedLabel: Color { simplified ? .primary : Color(nsColor: .disabledControlTextColor) }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -82,7 +115,6 @@ struct SettingsForm: View {
               Text("開啟時數字鍵盤直接選字；主鍵盤的數字仍是注音")
             }
             Toggle("記住選過的字", isOn: $rememberChoices)
-            Toggle("簡體中文", isOn: $simplified)
             LabeledContent("選字紀錄") {
               Button("清除") {
                 clearChoices()
@@ -129,35 +161,26 @@ struct SettingsForm: View {
             }
           }
         case .keys:
-          Section {
-            Picker("鍵盤排列", selection: $keyboardLayout) {
-              Text("大千").tag(0)
-              Text("倚天").tag(1)
-              Text("許氏").tag(2)
-              Text("倚天 26 鍵").tag(3)
-              Text("IBM").tag(4)
+          Section("繁體中文") {
+            Picker("鍵盤排列", selection: $keyboardLayout) { keyboardLayouts }
+          }
+          // A Form's label keeps its color when disabled; these grey like their controls.
+          Section("簡體中文") {
+            Toggle("啟用", isOn: $simplified)
+            Picker(selection: $simplifiedKeyboardLayout) {
+              Text("與繁體相同").tag(-1)
               Divider()
-              Text("漢語拼音").tag(5)
-              Text("注音二式").tag(6)
-              Text("耶魯拼音").tag(7)
-              Text("華羅拼音").tag(8)
-              Text("通用拼音").tag(9)
-              Text("威妥瑪拼音").tag(10)
-              Text("國語羅馬字").tag(11)
-              Text("拉丁化新文字").tag(12)
-              Text("郵政式拼音").tag(13)
-              Text("法式拼音").tag(14)
-              Text("德式拼音").tag(15)
-              Divider()
-              Text("微軟雙拼").tag(16)
-              Text("搜狗雙拼").tag(17)
-              Text("小鶴雙拼").tag(18)
-              Text("自然碼雙拼").tag(19)
-              Text("紫光雙拼").tag(20)
-              Text("智能 ABC 雙拼").tag(21)
-              Text("拼音加加雙拼").tag(22)
-              Text("國標雙拼").tag(23)
+              keyboardLayouts
+            } label: {
+              Text("鍵盤排列").foregroundStyle(simplifiedLabel)
             }
+            .disabled(!simplified)
+            Toggle(isOn: $simplifiedToggle) {
+              Text("⌃⇧F 切換繁簡").foregroundStyle(simplifiedLabel)
+            }
+            .disabled(!simplified)
+          }
+          Section {
             Toggle(isOn: $capsLockToggle) {
               Text("⇪ 切換中英")
               Text("開啟時大寫用 ⇧；關閉時 ⇪ 鎖定大寫")
@@ -166,11 +189,6 @@ struct SettingsForm: View {
             Toggle("⇧ Space 切換全形", isOn: $fullWidthToggle)
             Toggle("⇥ 英文轉注音", isOn: $englishToZhuyin)
             Toggle("⇥ 注音轉英文", isOn: $zhuyinToEnglish)
-            // A Form's label keeps its color when disabled; it greys like the switch.
-            Toggle(isOn: $simplifiedToggle) {
-              Text("⌃⇧F 切換繁簡").foregroundStyle(simplified ? Color.primary : Color(nsColor: .disabledControlTextColor))
-            }
-            .disabled(!simplified)
             if speech.supported {
               Toggle(isOn: $dictation) {
                 Text("語音輸入（Alpha）")

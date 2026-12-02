@@ -254,7 +254,7 @@ struct Reply {
   bool simplified = false;     // what goes to the app is Simplified (WritesSimplified), after the excluding flag; absent from older servers
   std::string update;          // a newer release for the language bar's menu (Setting::kCheckForUpdates), empty for none; likewise
   bool simplifiedOffered = true;  // Setting::kSimplified: the menu offers 繁/簡; absent from older servers, which always offered it
-  bool romanized = false;         // Setting::kKeyboardLayout is a romanization, so the icon shows 拼 for ㄅ; last, likewise
+  bool romanized = false;         // the layout in use (KeyboardLayoutInUse) is a romanization, so the icon shows 拼 for ㄅ; last, likewise
   std::vector<Operation> operations;
 };
 

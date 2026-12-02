@@ -257,8 +257,9 @@ inline bool RemoveUserData() {
 }
 
 struct Row {
-  enum Kind { kToggle, kChoice, kKey, kShortcut, kClearChoices, kEditPhrases, kShowFolder, kRestore } kind;
-  const char* key;  // empty for kClearChoices, kShowFolder and kRestore; the file's name for kEditPhrases
+  // kHeading begins another group on the page, under its title; an empty title for none.
+  enum Kind { kToggle, kChoice, kKey, kShortcut, kClearChoices, kEditPhrases, kShowFolder, kRestore, kHeading } kind;
+  const char* key;  // empty for kClearChoices, kShowFolder, kRestore and kHeading; the file's name for kEditPhrases
   const char* title;
   const char* detail = nullptr;              // a line under the row
   std::vector<const char*> values = {};      // kChoice: the config's names for its options
@@ -308,6 +309,15 @@ struct Group {
 
 inline const std::vector<Group>& Groups() {
   static const std::vector<const char*> proofModes = {"永遠", "有可疑字時", "關閉"};
+  static const std::vector<const char*> layouts = {"大千", "倚天", "許氏", "倚天 26 鍵", "IBM", "漢語拼音", "注音二式", "耶魯拼音",
+                                                   "華羅拼音", "通用拼音", "威妥瑪拼音", "國語羅馬字", "拉丁化新文字", "郵政式拼音", "法式拼音",
+                                                   "德式拼音", "微軟雙拼", "搜狗雙拼", "小鶴雙拼", "自然碼雙拼", "紫光雙拼", "智能 ABC 雙拼",
+                                                   "拼音加加雙拼", "國標雙拼"};
+  static const std::vector<const char*> simplifiedLayouts = [] {
+    std::vector<const char*> choices = {"與繁體相同"};
+    choices.insert(choices.end(), layouts.begin(), layouts.end());
+    return choices;
+  }();
   static const std::vector<Group> groups = {
       {"選字",
        {
@@ -320,7 +330,6 @@ inline const std::vector<Group>& Groups() {
            {Row::kToggle, "AssociatedPhrases", "聯想詞", "開啟時，送出後列出常接在後面的詞，如「輸入」之後的「法」，按 Shift+數字鍵選取"},
            {Row::kToggle, "KeypadPicks", "數字鍵盤選字", "開啟時數字鍵盤直接選字；主鍵盤的數字仍是注音"},
            {Row::kToggle, "RememberChoices", "記住選過的字"},
-           {Row::kToggle, "Simplified", "簡體中文"},
            {Row::kClearChoices, "", "選字紀錄"},
            {Row::kEditPhrases, "phrases.txt", "自訂詞", "每行一個詞和注音，如 小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ"},
            {Row::kEditPhrases, "exclude-phrases.txt", "排除詞", "不再出現的詞，格式同自訂詞；選字時按 Delete 也會加入"},
@@ -334,15 +343,19 @@ inline const std::vector<Group>& Groups() {
        }},
       {"按鍵",
        {
-           {Row::kChoice, "KeyboardLayout", "鍵盤排列", nullptr, {"大千", "倚天", "許氏", "倚天 26 鍵", "IBM", "漢語拼音", "注音二式", "耶魯拼音", "華羅拼音", "通用拼音", "威妥瑪拼音",
-                                                                     "國語羅馬字", "拉丁化新文字", "郵政式拼音", "法式拼音", "德式拼音", "微軟雙拼", "搜狗雙拼", "小鶴雙拼", "自然碼雙拼", "紫光雙拼", "智能 ABC 雙拼", "拼音加加雙拼", "國標雙拼"}},
+           {Row::kHeading, "", "繁體中文"},
+           {Row::kChoice, "KeyboardLayout", "鍵盤排列", nullptr, layouts},
+           {Row::kHeading, "", "簡體中文"},
+           {Row::kToggle, "Simplified", "啟用"},
+           {Row::kChoice, "SimplifiedKeyboardLayout", "鍵盤排列", nullptr, simplifiedLayouts, {}, "Simplified"},
+           {Row::kToggle, "SimplifiedToggle", "快捷鍵切換繁簡", nullptr, {}, {}, "Simplified"},
+           {Row::kShortcut, "SimplifiedKey", "繁簡切換鍵", nullptr, {}, {}, "Simplified"},
+           {Row::kHeading, "", ""},
            {Row::kToggle, "CapsLockToggle", "Caps Lock 切換中英", "開啟時大寫用 Shift；關閉時 Caps Lock 鎖定大寫"},
            {Row::kToggle, "ShiftToggle", "單按 Shift 切換中英"},
            {Row::kToggle, "FullWidthToggle", "Shift+Space 切換全形"},
            {Row::kToggle, "EnglishToZhuyin", "Tab 英文轉注音"},
            {Row::kToggle, "ZhuyinToEnglish", "Tab 注音轉英文"},
-           {Row::kToggle, "SimplifiedToggle", "快捷鍵切換繁簡", nullptr, {}, {}, "Simplified"},
-           {Row::kShortcut, "SimplifiedKey", "繁簡切換鍵", nullptr, {}, {}, "Simplified"},
 #ifdef PROJECTKEY_ADVANCED_MODEL
            {Row::kToggle, "Dictation", "語音輸入（Alpha）", "按住語音輸入鍵說話，放開後輸入；需下載「關於」的語音模型"},
            {Row::kKey, "DictationKey", "語音輸入鍵"},

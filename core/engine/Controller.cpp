@@ -132,6 +132,8 @@ int Settings::DefaultValue(Setting setting) {
     case Setting::kProofPreviewLastOn:
     case Setting::kChoosingProofLastOn:
       return 0;
+    case Setting::kSimplifiedKeyboardLayout:
+      return -1;  // the same as 繁體中文's
     default:
       return 1;  // every switch is on by default
   }
@@ -164,6 +166,7 @@ const char* Settings::Name(Setting setting) {
     case Setting::kSimplifiedToggle: return "SimplifiedToggle";
     case Setting::kCheckForUpdates: return "CheckForUpdates";
     case Setting::kTraditional: return "Traditional";
+    case Setting::kSimplifiedKeyboardLayout: return "SimplifiedKeyboardLayout";
   }
   return "";
 }
@@ -215,7 +218,7 @@ void Controller::makeComposer() {
   bool omitTones = env_.settings->flag(Setting::kOmitTones);
   bool fuzzy = env_.settings->flag(Setting::kFuzzySounds);
   bool rememberChoices = env_.settings->flag(Setting::kRememberChoices);
-  int keyboardLayout = env_.settings->get(Setting::kKeyboardLayout);
+  int keyboardLayout = KeyboardLayoutInUse(*env_.settings);
   if (!env_.settings->flag(Setting::kFullWidthToggle)) env_.fullWidth = false;  // turned off while it was on
   ReloadUserPhrases(env_);
   // The composer keeps the words it looked up, so new user phrases need a new one.
@@ -596,6 +599,13 @@ void Controller::toggleFullWidth() {
 
 void Controller::toggleSimplified() {
   if (!env_.settings->flag(Setting::kSimplified)) return;
+  int own = env_.settings->get(Setting::kSimplifiedKeyboardLayout);
+  bool layoutChanges = own >= 0 && own != env_.settings->get(Setting::kKeyboardLayout);
+  if (layoutChanges) {
+    // Keys typed in one layout mean other syllables in the next: what they made goes to the app as it is.
+    commit();
+    forgetEnglishRun();
+  }
   env_.settings->set(Setting::kTraditional, WritesSimplified(*env_.settings));
   client_.showIndicator(ModeLabel(env_));
   if (!composer_->isEmpty()) refresh();  // the composition shows in the other script

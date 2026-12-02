@@ -1151,6 +1151,32 @@ int main(int argc, char** argv) {
   assert(client.marked == "北京；");
   EscapeAll(controller, client);
   settings.remove(Setting::kKeyboardLayout);
+  // 簡體中文's own layout, by default (-1) 繁體中文's, is the one typed with while Simplified is written.
+  // Switching 繁/簡 switches the layout too, and what was typed in one goes to the app first; with the
+  // same layout the composition stays and only its script changes.
+  assert(settings.get(Setting::kSimplifiedKeyboardLayout) == -1);
+  settings.set(Setting::kSimplified, 1);
+  settings.set(Setting::kSimplifiedKeyboardLayout, 5);
+  controller.showMode();
+  assert(client.indicator == "拼半簡");
+  client.committed.clear();
+  Type(controller, "ni3hao3");
+  std::string simplifiedNihao = ToSimplified(*env.simplified, nihao);
+  assert(client.marked == simplifiedNihao);
+  controller.toggleSimplified();
+  assert(client.committed == simplifiedNihao && client.marked.empty() && client.indicator == "ㄅ半繁");
+  Type(controller, "su3cl3");
+  assert(client.marked == nihao);
+  controller.toggleSimplified();
+  assert(client.committed == simplifiedNihao + nihao && client.marked.empty() && client.indicator == "拼半簡");
+  settings.set(Setting::kSimplifiedKeyboardLayout, 0);
+  Type(controller, "su3cl3");
+  controller.toggleSimplified();
+  assert(client.marked == nihao && client.indicator == "ㄅ半繁");
+  EscapeAll(controller, client);
+  settings.remove(Setting::kSimplifiedKeyboardLayout);
+  settings.remove(Setting::kTraditional);
+  settings.set(Setting::kSimplified, 0);
 
   // ` opens the list of symbols: a digit picks one, Escape takes the list out again, and a capital
   // letter swaps it for that letter's list.

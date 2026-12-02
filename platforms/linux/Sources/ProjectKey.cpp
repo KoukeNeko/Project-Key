@@ -69,13 +69,17 @@ enum class ProofMode { Always, WhenDoubtful, Off };
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(ProofMode, N_("永遠"), N_("有可疑字時"), N_("關閉"));
 enum class GridColumns { Six, Seven, Eight, Nine };  // Setting::kGridColumns: 6 to 9 columns
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(GridColumns, N_("6"), N_("7"), N_("8"), N_("9"));
-enum class KeyboardLayout { Standard, ETen, Hsu, ETen26, IBM, Hanyu, Secondary, Yale, Hualuo, Universal, WadeGiles,
-                            Gwoyeu, Latinxua, Postal, EFEO, Lessing, Microsoft, Sogou, Xiaohe, Ziranma, Ziguang, ZhinengABC,
-                            PinyinJiajia, Guobiao };  // Setting::kKeyboardLayout
-FCITX_CONFIG_ENUM_NAME_WITH_I18N(KeyboardLayout, N_("大千"), N_("倚天"), N_("許氏"), N_("倚天 26 鍵"), N_("IBM"),
-                                 N_("漢語拼音"), N_("注音二式"), N_("耶魯拼音"), N_("華羅拼音"), N_("通用拼音"), N_("威妥瑪拼音"),
-                                 N_("國語羅馬字"), N_("拉丁化新文字"), N_("郵政式拼音"), N_("法式拼音"), N_("德式拼音"), N_("微軟雙拼"), N_("搜狗雙拼"),
-                                 N_("小鶴雙拼"), N_("自然碼雙拼"), N_("紫光雙拼"), N_("智能 ABC 雙拼"), N_("拼音加加雙拼"), N_("國標雙拼"));
+#define PROJECTKEY_LAYOUTS Standard, ETen, Hsu, ETen26, IBM, Hanyu, Secondary, Yale, Hualuo, Universal, WadeGiles, Gwoyeu, \
+    Latinxua, Postal, EFEO, Lessing, Microsoft, Sogou, Xiaohe, Ziranma, Ziguang, ZhinengABC, PinyinJiajia, Guobiao
+#define PROJECTKEY_LAYOUT_NAMES N_("大千"), N_("倚天"), N_("許氏"), N_("倚天 26 鍵"), N_("IBM"), N_("漢語拼音"), N_("注音二式"), \
+    N_("耶魯拼音"), N_("華羅拼音"), N_("通用拼音"), N_("威妥瑪拼音"), N_("國語羅馬字"), N_("拉丁化新文字"), N_("郵政式拼音"), \
+    N_("法式拼音"), N_("德式拼音"), N_("微軟雙拼"), N_("搜狗雙拼"), N_("小鶴雙拼"), N_("自然碼雙拼"), N_("紫光雙拼"), \
+    N_("智能 ABC 雙拼"), N_("拼音加加雙拼"), N_("國標雙拼")
+enum class KeyboardLayout { PROJECTKEY_LAYOUTS };  // Setting::kKeyboardLayout
+FCITX_CONFIG_ENUM_NAME_WITH_I18N(KeyboardLayout, PROJECTKEY_LAYOUT_NAMES);
+// Setting::kSimplifiedKeyboardLayout, one more than its value: Same for -1.
+enum class SimplifiedKeyboardLayout { Same, PROJECTKEY_LAYOUTS };
+FCITX_CONFIG_ENUM_NAME_WITH_I18N(SimplifiedKeyboardLayout, N_("與繁體相同"), PROJECTKEY_LAYOUT_NAMES);
 enum class CandidatePosition { AfterCursor, BeforeCursor };
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(CandidatePosition, N_("游標後"), N_("游標前"));
 // Setting::kAppearance, macOS's numbers: the dark window, a tint over the blurred windows behind it,
@@ -122,6 +126,9 @@ FCITX_CONFIGURATION(
     fcitx::Option<bool> englishToZhuyin{this, "EnglishToZhuyin", "Tab 英文轉注音", DefaultFlag(Setting::kEnglishToZhuyin)};
     fcitx::Option<bool> zhuyinToEnglish{this, "ZhuyinToEnglish", "Tab 注音轉英文", DefaultFlag(Setting::kZhuyinToEnglish)};
     fcitx::Option<bool> simplified{this, "Simplified", "簡體中文", DefaultFlag(Setting::kSimplified)};
+    fcitx::OptionWithAnnotation<SimplifiedKeyboardLayout, SimplifiedKeyboardLayoutI18NAnnotation> simplifiedKeyboardLayout{
+        this, "SimplifiedKeyboardLayout", "簡體中文的鍵盤排列",
+        static_cast<SimplifiedKeyboardLayout>(Settings::DefaultValue(Setting::kSimplifiedKeyboardLayout) + 1)};
     fcitx::Option<bool> simplifiedToggle{this, "SimplifiedToggle", "快捷鍵切換繁簡", DefaultFlag(Setting::kSimplifiedToggle)};
     // Ctrl+Shift+F, as Fcitx5's own switch (chttrans) has it.
     fcitx::Option<fcitx::Key, fcitx::KeyConstrain> simplifiedKey{
@@ -169,6 +176,7 @@ class ConfigSettings : public Settings {
       case Setting::kSimplifiedToggle: return *config_.simplifiedToggle;
       case Setting::kCheckForUpdates: return *config_.checkForUpdates;
       case Setting::kTraditional: return *config_.traditional;
+      case Setting::kSimplifiedKeyboardLayout: return static_cast<int>(*config_.simplifiedKeyboardLayout) - 1;
     }
     return std::nullopt;
   }

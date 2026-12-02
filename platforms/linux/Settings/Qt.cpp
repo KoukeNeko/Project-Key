@@ -600,6 +600,13 @@ int main(int argc, char** argv) {
     return form;
   };
   auto label = [](const char* title) { return QString(title) + "："; };
+  auto bold = [](const char* title) {
+    auto* heading = new QLabel(title);
+    QFont font = heading->font();
+    font.setBold(true);
+    heading->setFont(font);
+    return heading;
+  };
   auto note = DimLabel;
   // Each setting's control shows the config again, after 恢復原廠設定.
   std::vector<std::function<void(const QVariantMap&)>> showConfig;
@@ -647,17 +654,19 @@ int main(int argc, char** argv) {
       line->setFrameShadow(QFrame::Sunken);
       column->addWidget(line);
       form = newForm(column);
-      auto* heading = new QLabel(section.title);
-      QFont font = heading->font();
-      font.setBold(true);
-      heading->setFont(font);
-      form->addRow(heading);
+      form->addRow(bold(section.title));
     } else {
       form = newForm(page(section.title));
     }
     for (const Row& row : section.rows) {
       QString key = row.key;
-      if (row.kind == Row::kToggle) {
+      if (row.kind == Row::kHeading) {
+        // One form keeps the page's controls in one column: the heading is a row of it, a line's
+        // height below the rows before it.
+        QLabel* heading = bold(row.title);
+        if (form->rowCount() > 0) heading->setContentsMargins(0, heading->fontMetrics().height(), 0, 0);
+        form->addRow(heading);
+      } else if (row.kind == Row::kToggle) {
         addToggle(form, row);
         enableWith(form, row, toggles.at(key));
       } else if (row.kind == Row::kChoice) {
@@ -688,6 +697,7 @@ int main(int argc, char** argv) {
           Unsaved(combo);
         });
         form->addRow(label(row.title), combo);
+        enableWith(form, row, combo);
       } else if (row.kind == Row::kKey || row.kind == Row::kShortcut) {
         auto* button = new KeyButton(controller, key, row.kind == Row::kShortcut);
         button->show(Text(config.value(key)));

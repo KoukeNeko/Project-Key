@@ -52,9 +52,10 @@ public sealed partial class MainWindow : Window {
     Bind(Dictation, "Dictation", false);
     Bind(Simplified, "Simplified", false);
     Bind(SimplifiedToggle, "SimplifiedToggle", false);
-    // Switching 繁/簡 is offered only while 簡體中文 is on.
-    Simplified.Toggled += (_, _) => SimplifiedToggleCard.IsEnabled = Simplified.IsOn;
-    SimplifiedToggleCard.IsEnabled = Simplified.IsOn;
+    // 簡體中文's layout and switching 繁/簡 are offered only while 簡體中文 is on.
+    void EnableSimplified() => SimplifiedKeyboardLayoutCard.IsEnabled = SimplifiedToggleCard.IsEnabled = Simplified.IsOn;
+    Simplified.Toggled += (_, _) => EnableSimplified();
+    EnableSimplified();
     Bind(CheckForUpdates, "CheckForUpdates");
     // 自動, 淺色, 深色, Acrylic, Mica, Mica Alt: 淺色 and 自動 came after the others, which keep their values.
     Bind(Appearance, "Appearance", 5, [5, 4, 0, 1, 2, 3]);
@@ -63,6 +64,10 @@ public sealed partial class MainWindow : Window {
     Bind(CandidatePosition, "CandidatePosition", 0);
     Bind(GridColumns, "GridColumns", 0);
     Bind(KeyboardLayout, "KeyboardLayout", 0);
+    // -1 for 與繁體相同, then KeyboardLayout's values.
+    SimplifiedKeyboardLayout.Items.Add("與繁體相同");
+    foreach (object layout in KeyboardLayout.Items) SimplifiedKeyboardLayout.Items.Add(layout);
+    Bind(SimplifiedKeyboardLayout, "SimplifiedKeyboardLayout", -1, Enumerable.Range(-1, SimplifiedKeyboardLayout.Items.Count).ToArray());
     // The text service's version (ProjectKey.rc); build.ps1 puts this app in Settings\ beside it.
     Version.Text = FileVersionInfo.GetVersionInfo(Path.Combine(AppContext.BaseDirectory, "..", "ProjectKey.dll")).ProductVersion ?? "";
     CheckForReleases(ModelsReleases(Models));

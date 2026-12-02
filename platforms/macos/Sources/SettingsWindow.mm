@@ -16,6 +16,7 @@ NSString *const PKEnglishToZhuyinKey = @"EnglishToZhuyin";
 NSString *const PKZhuyinToEnglishKey = @"ZhuyinToEnglish";
 NSString *const PKSimplifiedKey = @"Simplified";
 NSString *const PKSimplifiedToggleKey = @"SimplifiedToggle";
+NSString *const PKSimplifiedKeyboardLayoutKey = @"SimplifiedKeyboardLayout";
 NSString *const PKDictationKey = @"Dictation";
 NSString *const PKCheckForUpdatesKey = @"CheckForUpdates";
 NSString *const PKCandidatePositionKey = @"CandidatePosition";
@@ -134,6 +135,7 @@ BOOL PKRemoveUserWords(void) {
     PKKeypadPicksKey : @NO,
     PKGridColumnsKey : @0,
     PKKeyboardLayoutKey : @0,
+    PKSimplifiedKeyboardLayoutKey : @-1,
   }];
 }
 

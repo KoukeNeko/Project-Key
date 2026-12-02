@@ -963,7 +963,7 @@ static UIFont *SymbolFont(NSString *symbol) {
   gShowsPreview = [defaults objectForKey:kCharacterPreviewKey] ? [defaults boolForKey:kCharacterPreviewKey] : YES;
   [self applyHaptics:[defaults objectForKey:kHapticsKey] ? [defaults integerForKey:kHapticsKey] : 1];
   _customSymbols = Lines(kCustomSymbolsKey, kDefaultCustomSymbols);
-  _romanized = ProjectKey::RomanizationOf(SharedEnvironment().settings->get(ProjectKey::Setting::kKeyboardLayout)) !=
+  _romanized = ProjectKey::RomanizationOf(ProjectKey::KeyboardLayoutInUse(*SharedEnvironment().settings)) !=
                ProjectKey::Romanization::kNone;
   [self updatePage];
   [self applyStyle];

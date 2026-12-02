@@ -103,6 +103,7 @@ enum class Setting {
   kSimplifiedToggle,    // the platform's shortcut switches kTraditional
   kCheckForUpdates,     // the input method asks GitHub for a newer release at start and daily, and its menu offers it
   kTraditional,         // with 簡體中文 on, switched to Traditional by the shortcut or the input menu
+  kSimplifiedKeyboardLayout,  // 簡體中文's keyboard layout, in kKeyboardLayout's values; -1, the default, for kKeyboardLayout's
 };
 
 class Settings {
@@ -180,6 +181,12 @@ inline bool WritesSimplified(const Settings& settings) {
   return settings.flag(Setting::kSimplified) && !settings.flag(Setting::kTraditional);
 }
 
+// The keyboard layout typed with: 簡體中文's own while Simplified is written, kKeyboardLayout otherwise.
+inline int KeyboardLayoutInUse(const Settings& settings) {
+  int simplified = settings.get(Setting::kSimplifiedKeyboardLayout);
+  return WritesSimplified(settings) && simplified >= 0 ? simplified : settings.get(Setting::kKeyboardLayout);
+}
+
 // The romanization Setting::kKeyboardLayout names from 5 on; none for the Zhuyin layouts.
 inline Romanization RomanizationOf(int keyboardLayout) {
   return keyboardLayout >= 5 && keyboardLayout <= 4 + kRomanizations ? static_cast<Romanization>(keyboardLayout - 4) : Romanization::kNone;
@@ -188,7 +195,7 @@ inline Romanization RomanizationOf(int keyboardLayout) {
 // The badge's text: the language, the width and, with 簡體中文 on, the script: ㄅ半, Ａ全簡, ㄅ半繁, or
 // 拼半 with a romanization. Ａ is full-width so both letters are as wide.
 inline std::string ModeLabel(const Environment& env) {
-  const char* chinese = RomanizationOf(env.settings->get(Setting::kKeyboardLayout)) == Romanization::kNone ? "ㄅ" : "拼";
+  const char* chinese = RomanizationOf(KeyboardLayoutInUse(*env.settings)) == Romanization::kNone ? "ㄅ" : "拼";
   std::string label = std::string(env.englishMode ? "Ａ" : chinese) + (env.fullWidth ? "全" : "半");
   if (env.settings->flag(Setting::kSimplified)) label += WritesSimplified(*env.settings) ? "簡" : "繁";
   return label;
@@ -286,7 +293,8 @@ class Controller {
   // Shift+Space, or the input menu: switches full-width.
   void toggleFullWidth();
   // The platform's shortcut, or the input menu: switches between 繁 and 簡 (Setting::kTraditional), the
-  // composition too; nothing while 簡體中文 is off.
+  // composition too, or commits it first when the keyboard layout changes with the script; nothing while
+  // 簡體中文 is off.
   void toggleSimplified();
   // Focus left the document: commit what is composed.
   void deactivate();
