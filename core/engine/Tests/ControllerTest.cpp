@@ -794,6 +794,14 @@ int main(int argc, char** argv) {
   assert(controller.handleKey(Special(ProjectKey::Key::kTab)) && client.marked.empty());
   EscapeAll(controller, client);
   settings.remove(Setting::kZhuyinToEnglish);
+  // A capital typed with Shift begins the word: H then "ello" is Hello, and Tab adds the rest.
+  assert(!controller.handleKey(Shifted("H")));
+  client.committed += "H";  // what the app does with a key passed through
+  Type(controller, "ello");
+  assert(client.panelVisible && client.panel.segments[0] == "Hello");
+  assert(controller.handleKey(Special(ProjectKey::Key::kTab)));
+  assert(HasSuffix(client.committed, "Hello") && !HasSuffix(client.committed, "HHello") && client.marked.empty());
+  TapShift(controller);  // back to 中
   // Real Zhuyin is left alone, even when it spells something: "su " is ㄋㄧ as well as "su".
   Type(controller, "su ");
   assert(!client.panelVisible || client.panel.replacedText.empty());

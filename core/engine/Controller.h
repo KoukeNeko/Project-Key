@@ -547,6 +547,7 @@ class Controller {
   // Tab can turn English typed in the wrong mode back into English, and a romanization's Return send them.
   std::string zhuyinKeys_;
   bool zhuyinEdited_ = false;  // another key changed the composition apart from zhuyinKeys_
+  char capital_ = 0;  // a capital the app typed right before zhuyinKeys_ (Shift+P, then "roject")
   uint32_t replacing_ = 0;     // UTF-16 units before the caret the next composition replaces
   // Text recently committed by this session, used as context when the app does not expose textBeforeCaret().
   std::string recentText_;

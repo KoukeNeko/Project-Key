@@ -504,6 +504,7 @@ void Controller::reset() {
   composer_->clear();
   choosing_ = false;
   zhuyinKeys_.clear();
+  capital_ = 0;
   replacing_ = 0;
   recentText_.clear();
   hidePanel();
@@ -565,6 +566,7 @@ void Controller::showMode() {
 
 void Controller::switchMode(bool english) {
   env_.englishMode = english;
+  capital_ = 0;
   if (english) recentText_.clear();
   client_.showIndicator(ModeLabel(env_));
 }
@@ -933,13 +935,21 @@ void Controller::showEnglishHint() {
 // MARK: Zhuyin that is English
 
 void Controller::trackZhuyin(const KeyEvent& event) {
-  if (composer_->isEmpty()) {
-    zhuyinKeys_.clear();
-    zhuyinEdited_ = false;
-  }
   char c = SingleCharacter(event);
   bool typing = !choosing_ && !event.shift &&
                 (event.key == Key::kSpace ? composer_->hasPendingReading() : c && composer_->isReadingKey(c));
+  // Shift+letter commits and the app types the capital, which may begin the word the keys go on to spell.
+  if (!choosing_ && event.shift && c >= 'A' && c <= 'Z' && !env_.fullWidth) {
+    capital_ = c;
+    zhuyinKeys_.clear();
+    zhuyinEdited_ = false;
+    return;
+  }
+  if (composer_->isEmpty()) {
+    if (!typing || !zhuyinKeys_.empty()) capital_ = 0;
+    zhuyinKeys_.clear();
+    zhuyinEdited_ = false;
+  }
   // Opening the candidates and moving among them changes nothing; any other key
   // (Backspace, arrows in the text, picking) edits the composition apart from the keys.
   bool browsing = false;
@@ -982,7 +992,7 @@ void Controller::trackZhuyin(const KeyEvent& event) {
 // not themselves Zhuyin syllables; empty otherwise.
 std::optional<std::string> Controller::englishTyped() const {
   if (zhuyinEdited_ || !env_.settings->flag(Setting::kZhuyinToEnglish)) return std::nullopt;
-  const std::string& keys = zhuyinKeys_;
+  std::string keys = capital_ ? static_cast<char>(capital_ - 'A' + 'a') + zhuyinKeys_ : zhuyinKeys_;
   for (char c : keys) {
     if (c != ' ' && (c < 'a' || c > 'z')) return std::nullopt;
   }
@@ -998,24 +1008,20 @@ std::optional<std::string> Controller::englishTyped() const {
     start = end + 1;
   }
   if (syllables) return std::nullopt;
-  if (!env_.isEnglish || !env_.isEnglish(keys)) {
-    // Allow official brand/tech tokens (e.g. chatgpt -> ChatGPT, macos -> macOS) even if spellchecker misses them.
-    if (env_.mixedWords) {
-      if (auto cased = env_.mixedWords->officialCase(keys)) return cased;
-    }
-    return std::nullopt;
-  }
-  if (env_.mixedWords) {
-    if (auto cased = env_.mixedWords->officialCase(keys)) return cased;
-  }
-  return keys;
+  std::optional<std::string> english;
+  if (env_.mixedWords) english = env_.mixedWords->officialCase(keys);
+  // Allow official brand/tech tokens (e.g. chatgpt -> ChatGPT, macos -> macOS) even if spellchecker misses them.
+  if (!english && env_.isEnglish && env_.isEnglish(keys)) english = keys;
+  // The capital is in the app already and stays as typed.
+  if (english && capital_) (*english)[0] = capital_;
+  return english;
 }
 
 // Replaces a composition typed as English keys with that English and switches to 英.
 bool Controller::convertZhuyinKeys() {
   std::optional<std::string> english = composer_->isEmpty() || choosing_ ? std::nullopt : englishTyped();
   if (!english) return false;
-  client_.insertText(*english);  // takes the composition's place
+  client_.insertText(english->substr(capital_ ? 1 : 0));  // takes the composition's place
   composer_->clear();
   zhuyinKeys_.clear();
   hidePanel();
