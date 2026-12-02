@@ -129,7 +129,9 @@ FCITX_CONFIGURATION(
         fcitx::KeyConstrain({fcitx::KeyConstrainFlag::AllowModifierLess, fcitx::KeyConstrainFlag::AllowModifierOnly})};
     // The proof mode Ctrl+Shift+P turns back on; -1 until it is first toggled.
     fcitx::HiddenOption<int> proofPreviewLastOn{this, "ProofPreviewLastOn", "", -1};
-    fcitx::HiddenOption<int> choosingProofLastOn{this, "ChoosingProofLastOn", "", -1};);
+    fcitx::HiddenOption<int> choosingProofLastOn{this, "ChoosingProofLastOn", "", -1};
+    // With 簡體中文 on, switched to Traditional by the menu or the key (Setting::kTraditional).
+    fcitx::HiddenOption<bool> traditional{this, "Traditional", "", DefaultFlag(Setting::kTraditional)};);
 
 class ConfigSettings : public Settings {
  public:
@@ -161,14 +163,15 @@ class ConfigSettings : public Settings {
       case Setting::kSimplified: return *config_.simplified;
       case Setting::kSimplifiedToggle: return *config_.simplifiedToggle;
       case Setting::kCheckForUpdates: return *config_.checkForUpdates;
+      case Setting::kTraditional: return *config_.traditional;
     }
     return std::nullopt;
   }
 
-  // The engine sets only the proof modes, from Ctrl+Shift+P, and 簡體中文 from its switch.
+  // The engine sets only the proof modes, from Ctrl+Shift+P, and 繁/簡 from its switch.
   void set(Setting setting, int value) override {
     switch (setting) {
-      case Setting::kSimplified: config_.simplified.setValue(value != 0); break;
+      case Setting::kTraditional: config_.traditional.setValue(value != 0); break;
       case Setting::kProofPreview: config_.proofPreview.setValue(static_cast<ProofMode>(value)); break;
       case Setting::kChoosingProof: config_.choosingProof.setValue(static_cast<ProofMode>(value)); break;
       case Setting::kProofPreviewLastOn: config_.proofPreviewLastOn.setValue(value); break;
@@ -857,7 +860,8 @@ class Engine : public fcitx::InputMethodEngineV2 {
     Controller& controller = session->controller;
     fcitx::Key key = event.rawKey();
     fcitx::KeySym sym = key.sym();
-    if (!event.isRelease() && settings_.flag(Setting::kSimplifiedToggle) && event.key().check(*config_.simplifiedKey)) {
+    if (!event.isRelease() && settings_.flag(Setting::kSimplified) && settings_.flag(Setting::kSimplifiedToggle) &&
+        event.key().check(*config_.simplifiedKey)) {
       controller.toggleSimplified();
       syncMenu(event.inputContext());
       event.filterAndAccept();
@@ -953,7 +957,8 @@ class Engine : public fcitx::InputMethodEngineV2 {
     if (!newerRelease_.empty() && settings_.flag(Setting::kCheckForUpdates)) {
       event.inputContext()->statusArea().addAction(fcitx::StatusGroup::InputMethod, &updateAction_);
     }
-    event.inputContext()->statusArea().addAction(fcitx::StatusGroup::InputMethod, &simplifiedAction_);
+    // The switch is offered only while 簡體中文 is on.
+    if (settings_.flag(Setting::kSimplified)) event.inputContext()->statusArea().addAction(fcitx::StatusGroup::InputMethod, &simplifiedAction_);
     event.inputContext()->statusArea().addAction(fcitx::StatusGroup::InputMethod, &fullWidthAction_);
     event.inputContext()->statusArea().addAction(fcitx::StatusGroup::InputMethod, &settingsAction_);
     event.inputContext()->statusArea().addAction(fcitx::StatusGroup::InputMethod, &checkAction_);
@@ -987,7 +992,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
 
  private:
   void syncMenu(fcitx::InputContext* ic) {
-    simplifiedAction_.setChecked(settings_.flag(Setting::kSimplified));
+    simplifiedAction_.setChecked(WritesSimplified(settings_));
     fullWidthAction_.setChecked(environment_.fullWidth);
     simplifiedAction_.update(ic);
     fullWidthAction_.update(ic);

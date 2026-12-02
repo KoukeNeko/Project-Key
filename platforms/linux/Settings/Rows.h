@@ -263,6 +263,7 @@ struct Row {
   const char* detail = nullptr;              // a line under the row
   std::vector<const char*> values = {};      // kChoice: the config's names for its options
   std::vector<const char*> shown = {};       // kChoice: what the list says, when not the names
+  const char* enabledWith = nullptr;         // the kToggle row's key that enables this row while on; null for always
 };
 
 // A kKey or kShortcut row's key as it shows, from the config's form (Fcitx5's: modifiers and a
@@ -339,8 +340,8 @@ inline const std::vector<Group>& Groups() {
            {Row::kToggle, "FullWidthToggle", "Shift+Space 切換全形"},
            {Row::kToggle, "EnglishToZhuyin", "Tab 英文轉注音"},
            {Row::kToggle, "ZhuyinToEnglish", "Tab 注音轉英文"},
-           {Row::kToggle, "SimplifiedToggle", "快捷鍵切換繁簡"},
-           {Row::kShortcut, "SimplifiedKey", "繁簡切換鍵"},
+           {Row::kToggle, "SimplifiedToggle", "快捷鍵切換繁簡", nullptr, {}, {}, "Simplified"},
+           {Row::kShortcut, "SimplifiedKey", "繁簡切換鍵", nullptr, {}, {}, "Simplified"},
 #ifdef PROJECTKEY_ADVANCED_MODEL
            {Row::kToggle, "Dictation", "語音輸入（Alpha）", "按住語音輸入鍵說話，放開後輸入；需下載「關於」的語音模型"},
            {Row::kKey, "DictationKey", "語音輸入鍵"},

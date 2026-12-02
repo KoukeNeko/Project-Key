@@ -37,7 +37,7 @@ class LangBarButton : public ITfLangBarItemButton, public ITfSource {
   STDMETHODIMP AdviseSink(REFIID riid, IUnknown* sink, DWORD* cookie) override;
   STDMETHODIMP UnadviseSink(DWORD cookie) override;
 
-  void update(bool englishMode, bool fullWidth, bool simplified, const std::string& release);
+  void update(bool englishMode, bool fullWidth, bool simplified, bool simplifiedOffered, const std::string& release);
   void detach() { service_ = nullptr; }
 
  private:
@@ -48,6 +48,7 @@ class LangBarButton : public ITfLangBarItemButton, public ITfSource {
   bool englishMode_ = false;
   bool fullWidth_ = false;
   bool simplified_ = false;
+  bool simplifiedOffered_ = true;  // 簡體中文 is on in the settings: the menu offers 繁/簡
   std::wstring update_;  // 更新到 the newer release, which opens the settings; empty for none
 };
 

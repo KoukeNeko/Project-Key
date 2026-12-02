@@ -98,9 +98,10 @@ enum class Setting {
   kKeyboardLayout,      // 0 大千, 1 倚天, 2 許氏, 3 倚天 26 鍵, 4 IBM
   kAssociatedPhrases,   // 聯想詞: after Enter or Tab commits, a row offers the phrases that commonly follow its last word
   kDictation,           // 語音輸入: holding the right Alt (Option) key records, and what was said is typed (SpeechModel.h)
-  kSimplified,          // 簡體中文: what goes to the app is in Simplified Chinese (SimplifiedClient)
-  kSimplifiedToggle,    // the platform's shortcut switches kSimplified
+  kSimplified,          // 簡體中文: the switch between 繁 and 簡 is offered, and what goes to the app is Simplified (SimplifiedClient) unless kTraditional
+  kSimplifiedToggle,    // the platform's shortcut switches kTraditional
   kCheckForUpdates,     // the input method asks GitHub for a newer release at start and daily, and its menu offers it
+  kTraditional,         // with 簡體中文 on, switched to Traditional by the shortcut or the input menu
 };
 
 class Settings {
@@ -173,10 +174,17 @@ struct Environment {
   bool candidatesAlwaysOpen = false;
 };
 
-// The badge's text: the language, the width and the script, ㄅ半繁 or Ａ全簡. Ａ is full-width so both letters are as wide.
+// Whether what goes to the app is in Simplified Chinese: 簡體中文 on and not switched to Traditional.
+inline bool WritesSimplified(const Settings& settings) {
+  return settings.flag(Setting::kSimplified) && !settings.flag(Setting::kTraditional);
+}
+
+// The badge's text: the language, the width and, with 簡體中文 on, the script: ㄅ半, Ａ全簡 or ㄅ半繁.
+// Ａ is full-width so both letters are as wide.
 inline std::string ModeLabel(const Environment& env) {
-  return std::string(env.englishMode ? "Ａ" : "ㄅ") + (env.fullWidth ? "全" : "半") +
-         (env.settings->flag(Setting::kSimplified) ? "簡" : "繁");
+  std::string label = std::string(env.englishMode ? "Ａ" : "ㄅ") + (env.fullWidth ? "全" : "半");
+  if (env.settings->flag(Setting::kSimplified)) label += WritesSimplified(*env.settings) ? "簡" : "繁";
+  return label;
 }
 
 // Forgets what the user chose and typed, in memory and in the saved file.
@@ -270,7 +278,8 @@ class Controller {
   void toggleMode();
   // Shift+Space, or the input menu: switches full-width.
   void toggleFullWidth();
-  // The platform's shortcut, or the input menu: switches Setting::kSimplified, the composition too.
+  // The platform's shortcut, or the input menu: switches between 繁 and 簡 (Setting::kTraditional), the
+  // composition too; nothing while 簡體中文 is off.
   void toggleSimplified();
   // Focus left the document: commit what is composed.
   void deactivate();

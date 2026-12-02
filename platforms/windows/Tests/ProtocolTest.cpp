@@ -24,6 +24,7 @@ int main() {
   reply.columns = 9;
   reply.simplified = true;
   reply.update = "0.10.1";
+  reply.simplifiedOffered = false;
   Protocol::Operation compose;
   compose.op = Protocol::Op::kSetComposition;
   compose.composition.text = "我們好";
@@ -42,25 +43,30 @@ int main() {
   assert(read.operations[2].panel.rows == show.panel.rows && read.operations[2].panel.doubtful == show.panel.doubtful);
   assert(read.operations[2].panel.expanded && read.operations[2].panel.columns == 9);
   assert(read.operations[3].op == Protocol::Op::kShowHint && read.operations[3].panel.replacedText == "我ㄇ");
-  assert(read.operations[4].op == Protocol::Op::kHideHint && read.simplified && read.update == "0.10.1");
-  // As a server from before the columns (17 bytes less), before full-width (13 less), before the
-  // question of excluding (12 less), before 簡體中文 (11 less) or before the update check (10 less:
-  // the version and its length) replies, and otherwise cut short.
+  assert(read.operations[4].op == Protocol::Op::kHideHint && read.simplified && read.update == "0.10.1" &&
+         !read.simplifiedOffered);
+  // As a server from before the columns (18 bytes less), before full-width (14 less), before the
+  // question of excluding (13 less), before 簡體中文 (12 less), before the update check (11 less:
+  // the version and its length) or before 簡體中文 became a switch of its own (1 less) replies, and
+  // otherwise cut short.
   Protocol::Reply withoutColumns;
-  assert(Protocol::ReadReply(bytes.substr(0, bytes.size() - 17), withoutColumns) && withoutColumns.columns == ProjectKey::kGridColumns &&
+  assert(Protocol::ReadReply(bytes.substr(0, bytes.size() - 18), withoutColumns) && withoutColumns.columns == ProjectKey::kGridColumns &&
          withoutColumns.operations[2].panel.columns == ProjectKey::kGridColumns);
   Protocol::Reply withoutFullWidth;
-  assert(Protocol::ReadReply(bytes.substr(0, bytes.size() - 13), withoutFullWidth) && withoutFullWidth.columns == 9 && !withoutFullWidth.fullWidth);
+  assert(Protocol::ReadReply(bytes.substr(0, bytes.size() - 14), withoutFullWidth) && withoutFullWidth.columns == 9 && !withoutFullWidth.fullWidth);
   Protocol::Reply withoutExcluding;
-  assert(Protocol::ReadReply(bytes.substr(0, bytes.size() - 12), withoutExcluding) && !withoutExcluding.operations[2].panel.excluding);
+  assert(Protocol::ReadReply(bytes.substr(0, bytes.size() - 13), withoutExcluding) && !withoutExcluding.operations[2].panel.excluding);
   Protocol::Reply withoutSimplified;
-  assert(Protocol::ReadReply(bytes.substr(0, bytes.size() - 11), withoutSimplified) && !withoutSimplified.simplified);
+  assert(Protocol::ReadReply(bytes.substr(0, bytes.size() - 12), withoutSimplified) && !withoutSimplified.simplified);
   Protocol::Reply withoutUpdate;
-  assert(Protocol::ReadReply(bytes.substr(0, bytes.size() - 10), withoutUpdate) && withoutUpdate.simplified && withoutUpdate.update.empty());
+  assert(Protocol::ReadReply(bytes.substr(0, bytes.size() - 11), withoutUpdate) && withoutUpdate.simplified && withoutUpdate.update.empty());
+  Protocol::Reply withoutOffered;
+  assert(Protocol::ReadReply(bytes.substr(0, bytes.size() - 1), withoutOffered) && withoutOffered.update == "0.10.1" &&
+         withoutOffered.simplifiedOffered);
   for (size_t length = 0; length < bytes.size(); length++) {
     Protocol::Reply partial;
-    bool whole = length == bytes.size() - 17 || length == bytes.size() - 13 || length == bytes.size() - 12 || length == bytes.size() - 11 ||
-                 length == bytes.size() - 10;
+    bool whole = length == bytes.size() - 18 || length == bytes.size() - 14 || length == bytes.size() - 13 || length == bytes.size() - 12 ||
+                 length == bytes.size() - 11 || length == bytes.size() - 1;
     if (!whole) assert(!Protocol::ReadReply(bytes.substr(0, length), partial));
   }
   Protocol::Message message{Protocol::Request::kShift, {}, true, "abc"};

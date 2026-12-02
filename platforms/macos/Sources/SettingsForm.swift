@@ -145,7 +145,11 @@ struct SettingsForm: View {
             Toggle("⇧ Space 切換全形", isOn: $fullWidthToggle)
             Toggle("⇥ 英文轉注音", isOn: $englishToZhuyin)
             Toggle("⇥ 注音轉英文", isOn: $zhuyinToEnglish)
-            Toggle("⌃⇧F 切換繁簡", isOn: $simplifiedToggle)
+            // A Form's label keeps its color when disabled; it greys like the switch.
+            Toggle(isOn: $simplifiedToggle) {
+              Text("⌃⇧F 切換繁簡").foregroundStyle(simplified ? Color.primary : Color(nsColor: .disabledControlTextColor))
+            }
+            .disabled(!simplified)
             if speech.supported {
               Toggle(isOn: $dictation) {
                 Text("語音輸入（Alpha）")

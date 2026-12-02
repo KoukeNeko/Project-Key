@@ -52,6 +52,9 @@ public sealed partial class MainWindow : Window {
     Bind(Dictation, "Dictation", false);
     Bind(Simplified, "Simplified", false);
     Bind(SimplifiedToggle, "SimplifiedToggle", false);
+    // Switching 繁/簡 is offered only while 簡體中文 is on.
+    Simplified.Toggled += (_, _) => SimplifiedToggleCard.IsEnabled = Simplified.IsOn;
+    SimplifiedToggleCard.IsEnabled = Simplified.IsOn;
     Bind(CheckForUpdates, "CheckForUpdates");
     // 自動, 淺色, 深色, Acrylic, Mica, Mica Alt: 淺色 and 自動 came after the others, which keep their values.
     Bind(Appearance, "Appearance", 5, [5, 4, 0, 1, 2, 3]);
