@@ -643,6 +643,29 @@ int main(int argc, char** argv) {
     hanyu.clear();
     type(hanyu, "xian");
     assert(hanyu.readingCount() == 1);
+    // Without a tone it also stands for its split (yu'e, xi'an), whose words come next to its own best;
+    // one chosen takes the syllable's place as two, the cursor after them.
+    {
+      std::vector<std::string> words = hanyu.candidates(hanyu.segments().back());
+      auto at = [&](const char* word) { return std::find(words.begin(), words.end(), word) - words.begin(); };
+      assert(at("西安") > 0 && at("西安") < at("先"));
+    }
+    hanyu.clear();
+    type(hanyu, "yue");
+    {
+      Segment yue = hanyu.segments().back();
+      std::vector<std::string> words = hanyu.candidates(yue);
+      auto at = [&](const char* word) { return std::find(words.begin(), words.end(), word) - words.begin(); };
+      assert(at("餘額") > 0 && at("餘額") < at("約"));
+      assert(hanyu.choose(yue, "餘額") && hanyu.text() == "餘額" && readings(hanyu) == "ㄩˊ-ㄜˊ");
+      assert(hanyu.readingCount() == 2 && hanyu.cursor() == 2);
+    }
+    hanyu.clear();
+    type(hanyu, "yue4");
+    {
+      std::vector<std::string> words = hanyu.candidates(hanyu.segments().back());
+      assert(std::find(words.begin(), words.end(), "餘額") == words.end());  // a tone says it is one syllable
+    }
     hanyu.clear();
     assert(!hanyu.isReadingKey('\''));  // with nothing open, ' is punctuation (、)
     // Digits are tones only after letters; Shift and uppercase are not the composer's.

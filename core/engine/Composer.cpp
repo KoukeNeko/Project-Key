@@ -1617,7 +1617,21 @@ std::vector<std::pair<size_t, ReadingGrid::Candidate>> Composer::choices(const S
     std::vector<size_t> byRank(own.size());
     for (size_t k = 0; k < own.size(); k++) byRank[k] = k;
     std::stable_sort(byRank.begin(), byRank.end(), [&](size_t a, size_t b) { return ranks[a] < ranks[b]; });
-    for (size_t k : byRank) found.emplace_back(from, own[k]);
+    // A syllable typed without a tone that also splits in two offers the split's words next to its
+    // own best (餘額 beside 月 for yue), as ' would have typed them.
+    auto addSplits = [&] {
+      if (to != from + 1) return;
+      for (const std::string& reading : splitsOf(typed)) {
+        for (const auto& [toned, unigram] : static_cast<TonelessModel&>(*dictionary_).matches(reading)) {
+          found.emplace_back(from, ReadingGrid::Candidate(toned, unigram.value(), unigram.rawValue()));
+        }
+      }
+    };
+    if (byRank.empty()) addSplits();
+    for (size_t k = 0; k < byRank.size(); k++) {
+      found.emplace_back(from, own[byRank[k]]);
+      if (k == 0) addSplits();
+    }
     std::string anyTone = AnyTone(typed);
     if (typed.find('_') != std::string::npos || anyTone == typed) return;  // punctuation, or already in any tone
     for (const auto& [reading, unigram] : static_cast<TonelessModel&>(*dictionary_).matches(anyTone)) {
@@ -1702,6 +1716,7 @@ void Composer::replaceReadings(size_t start, size_t length, const std::string& r
   size_t cursor = grid_.cursor();
   grid_.setCursor(start + length);
   for (size_t i = 0; i < length; i++) grid_.deleteReadingBeforeCursor();
+  size_t before = grid_.length();
   const std::string& separator = grid_.readingSeparator();
   for (size_t from = 0;;) {
     size_t to = reading.find(separator, from);
@@ -1709,7 +1724,21 @@ void Composer::replaceReadings(size_t start, size_t length, const std::string& r
     if (to == std::string::npos) break;
     from = to + separator.size();
   }
+  // A cursor after them moves with the readings after them, which a split syllable has one more of.
+  if (cursor >= start + length) cursor = cursor - length + (grid_.length() - before);
   grid_.setCursor(std::min(cursor, grid_.length()));  // a syllable with no words of its own does not go in
+}
+
+std::vector<std::string> Composer::splitsOf(const std::string& reading) const {
+  std::vector<std::string> readings;
+  if (!reading_.romanized() || reading.size() < 2 || reading.back() != kAnyTone || reading.find(kSeparator) != std::string::npos ||
+      reading.find(Reading::kOr) != std::string::npos || reading[0] == '_') {
+    return readings;
+  }
+  for (const auto& [first, second] : Reading::Splits(reading_.romanization(), reading.substr(0, reading.size() - 1))) {
+    readings.push_back(first + kAnyTone + kSeparator + second + kAnyTone);
+  }
+  return readings;
 }
 
 std::vector<std::string> Composer::candidates(const Segment& segment, bool fromEnd) {
@@ -1800,9 +1829,12 @@ bool Composer::choose(const Segment& segment, const std::string& value, bool fro
   for (const auto& [start, candidate] : choices(segment, fromEnd)) {
     if (candidate.value != value) continue;
     size_t length = std::count(candidate.reading.begin(), candidate.reading.end(), kSeparator) + 1;
+    // A word of a syllable split in two (餘額 for yue) takes that one syllable's place.
+    std::vector<std::string> splits = splitsOf(grid_.readings()[start]);
+    size_t typedLength = std::find(splits.begin(), splits.end(), AnyTone(candidate.reading)) != splits.end() ? 1 : length;
     std::string typed = grid_.readings()[start];
-    for (size_t i = start + 1; i < start + length; i++) typed += grid_.readingSeparator() + grid_.readings()[i];
-    if (typed != candidate.reading) replaceReadings(start, length, candidate.reading);
+    for (size_t i = start + 1; i < start + typedLength; i++) typed += grid_.readingSeparator() + grid_.readings()[i];
+    if (typed != candidate.reading) replaceReadings(start, typedLength, candidate.reading);
     if (grid_.overrideCandidate(start, candidate)) {
       endReading();  // a word chosen ends the syllable being typed
       walk();

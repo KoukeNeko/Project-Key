@@ -217,6 +217,8 @@ class Composer {
   void hideReading();
   void endReading();
   void replaceReadings(size_t start, size_t length, const std::string& reading);
+  // The two-syllable readings a toneless romanized grid reading also splits into ("ㄩ*-ㄜ*" for yue).
+  std::vector<std::string> splitsOf(const std::string& reading) const;
   // candidates() with where each one starts, in its order.
   std::vector<std::pair<size_t, Formosa::Gramambular2::ReadingGrid::Candidate>> choices(const Segment& segment, bool fromEnd);
   void walk();

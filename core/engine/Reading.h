@@ -2,6 +2,7 @@
 #pragma once
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Mandarin/Mandarin.h"
@@ -71,6 +72,9 @@ class Reading : public Formosa::Mandarin::BopomofoReadingBuffer {
   // (簡拼) unless two initials share that spelling; none for neither. `whole` tells which.
   static std::vector<Formosa::Mandarin::BopomofoSyllable> Parse(Romanization romanization, const std::string& letters,
                                                                 bool* whole = nullptr);
+  // The pairs of syllables the spellings of the toneless `symbols` also split into, toneless: yue
+  // (ㄩㄝ) as yu and e (ㄩ, ㄜ), xian as xi and an. None for 雙拼 and 國語羅馬字.
+  static std::vector<std::pair<std::string, std::string>> Splits(Romanization romanization, const std::string& symbols);
   // The tone a digit types after the letters: 2 to 5; 0 for any other key.
   static int ToneOf(char key) { return key >= '2' && key <= '5' ? key - '0' : 0; }
   // The mark of tone 2 to 5 (ˊ, ˇ, ˋ, ˙); empty for the first.

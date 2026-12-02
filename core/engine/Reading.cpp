@@ -1,5 +1,6 @@
 #include "Reading.h"
 
+#include <algorithm>
 #include <array>
 #include <sstream>
 #include <unordered_map>
@@ -20,6 +21,7 @@ struct Spellings {
   std::unordered_map<std::string, std::vector<std::string>> whole;  // letters -> the syllables they spell
   std::unordered_map<std::string, std::string> initials;            // letters -> initial, unshared
   std::unordered_set<std::string> prefixes;                         // of every spelling, whole or initial
+  std::unordered_map<std::string, std::vector<std::string>> spelledBy;  // a syllable -> its spellings, toneless
 };
 
 const std::array<Spellings, kRomanizations>& Tables() {
@@ -49,6 +51,7 @@ const std::array<Spellings, kRomanizations>& Tables() {
             for (size_t length = 1; length <= letters.size(); length++) spellings.prefixes.insert(letters.substr(0, length));
             if (!initial) {
               spellings.whole[letters].push_back(syllable + Reading::ToneMark(tone));
+              if (tone == 1) spellings.spelledBy[syllable].push_back(letters);
             } else if (!spellings.initials.emplace(letters, syllable).second) {
               shared[system].insert(letters);  // 威妥瑪's ch is ㄐ and ㄓ: neither alone
             }
@@ -99,6 +102,28 @@ std::vector<BopomofoSyllable> Reading::Parse(Romanization romanization, const st
     found.push_back(BopomofoSyllable::FromComposedString(initial->second));
   }
   if (whole) *whole = syllables != spellings.whole.end();
+  return found;
+}
+
+std::vector<std::pair<std::string, std::string>> Reading::Splits(Romanization romanization, const std::string& symbols) {
+  std::vector<std::pair<std::string, std::string>> found;
+  if (romanization == Romanization::kNone || romanization == Romanization::kGwoyeu || romanization >= Romanization::kMicrosoft) {
+    return found;
+  }
+  const Spellings& spellings = SpellingsOf(romanization);
+  auto spelled = spellings.spelledBy.find(symbols);
+  if (spelled == spellings.spelledBy.end()) return found;
+  for (const std::string& letters : spelled->second) {
+    for (size_t cut = 1; cut < letters.size(); cut++) {
+      auto first = spellings.whole.find(letters.substr(0, cut)), second = spellings.whole.find(letters.substr(cut));
+      if (first == spellings.whole.end() || second == spellings.whole.end()) continue;
+      for (const std::string& a : first->second) {
+        for (const std::string& b : second->second) {
+          if (std::find(found.begin(), found.end(), std::make_pair(a, b)) == found.end()) found.emplace_back(a, b);
+        }
+      }
+    }
+  }
   return found;
 }
 
