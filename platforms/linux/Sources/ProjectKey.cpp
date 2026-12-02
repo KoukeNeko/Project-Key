@@ -331,7 +331,10 @@ class Session : public fcitx::InputContextProperty, public Client {
     preedit.append(text.substr(0, activeStart), normal);
     if (activeEnd > activeStart) preedit.append(text.substr(activeStart, activeEnd - activeStart), fcitx::TextFormatFlag::HighLight);
     preedit.append(text.substr(activeEnd), normal);
-    preedit.setCursor(static_cast<int>(Utf8Bytes(text, composition.caret)));
+    // On Wayland the compositor puts the window at the app's caret, so while choosing the caret goes to the
+    // segment's start: Fcitx5 sends the highlight after it as the preedit's selection, and the window sits under it.
+    bool choosingOnWayland = activeEnd > activeStart && std::string_view(ic_.frontend()).starts_with("wayland");
+    preedit.setCursor(static_cast<int>(choosingOnWayland ? activeStart : Utf8Bytes(text, composition.caret)));
     if (inApp) {
       ic_.inputPanel().setClientPreedit(preedit);
     } else {

@@ -192,7 +192,8 @@ class WaylandScreen final : public Screen {
 
   mutable fcitx::AddonInstance* waylandim_;  // dropped once it turns out not to offer the call
   // Smithay sends the caret in the app's window, not in the popup as wlroots, Hyprland and KWin
-  // do, and leaves the popup's corner at the caret's top-left (COSMIC, Nekoland), never above it.
+  // do, and leaves the popup's corner at the caret's top-left (COSMIC), never above it. Nekoland places
+  // it as wlroots does.
   // niri, on smithay too, moves the popup below the caret itself.
   // shortcut: niri told by XDG_CURRENT_DESKTOP; add any other smithay compositor that moves its popups.
   bool placesBelow_ = false;
