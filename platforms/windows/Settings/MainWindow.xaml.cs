@@ -29,7 +29,7 @@ namespace ProjectKey.Settings;
 // Changes are written at once, as on macOS; there is no Apply button.
 public sealed partial class MainWindow : Window {
   private const string Key = @"Software\ProjectKey";
-  private const double Width = 560;
+  private const double Width = 760;  // the pane's 200 and the page's 560
 
   public MainWindow() {
     InitializeComponent();
@@ -81,8 +81,7 @@ public sealed partial class MainWindow : Window {
     Version.Text = FileVersionInfo.GetVersionInfo(Path.Combine(AppContext.BaseDirectory, "..", "ProjectKey.dll")).ProductVersion ?? "";
     CheckForReleases(ModelsReleases(Models));
 #if ADVANCED_MODEL
-    DictationCard.Visibility = Visibility.Visible;
-    Speech.Visibility = Visibility.Visible;
+    VoiceItem.Visibility = Visibility.Visible;
     CheckForReleases(AddOnReleases(Speech, SpeechModel));
 #endif
     CheckForUpdate();
@@ -91,22 +90,22 @@ public sealed partial class MainWindow : Window {
     WindowFit.Follow(this, Root, Width);
   }
 
-  private StackPanel[] AllPages => [ChoosePage, AppearancePage, KeysPage, AboutPage];
+  private StackPanel[] AllPages => [MethodPage, ModePage, TypingPage, VoicePage, WindowPage, ChoosePage, WordsPage, AboutPage];
 
-  // Shows the page the selector bar's item names, in the order of the items.
-  private void OnPage(SelectorBar sender, SelectorBarSelectionChangedEventArgs args) {
-    int selected = sender.Items.IndexOf(sender.SelectedItem);
-    StackPanel[] pages = AllPages;
-    for (int i = 0; i < pages.Length; i++) pages[i].Visibility = i == selected ? Visibility.Visible : Visibility.Collapsed;
+  // Shows the page the pane's item names by its Tag, under the item's name.
+  private void OnPage(NavigationView sender, NavigationViewSelectionChangedEventArgs args) {
+    if (args.SelectedItem is not NavigationViewItem item) return;
+    foreach (StackPanel page in AllPages) page.Visibility = page.Name == (string)item.Tag ? Visibility.Visible : Visibility.Collapsed;
+    sender.Header = item.Content;
   }
 
   // Measures every page at the window's fixed width and holds the page area at the tallest, so the
-  // window keeps one height whichever tab is open. Not at the width it has: at Loaded the window has
+  // window keeps one height whichever page is open. Not at the width it has: at Loaded the window has
   // not yet narrowed to Width, and its wider lines would measure the pages short.
   private void PinPageHeight() {
     StackPanel[] pages = AllPages;
     Visibility[] before = pages.Select(p => p.Visibility).ToArray();
-    var available = new Size(Width - PageHost.Padding.Left - PageHost.Padding.Right, double.PositiveInfinity);
+    var available = new Size(Width - Pages.OpenPaneLength - PageHost.Padding.Left - PageHost.Padding.Right, double.PositiveInfinity);
     double tallest = 0;
     foreach (StackPanel page in pages) {
       page.Visibility = Visibility.Visible;

@@ -662,10 +662,16 @@ void Activate(GtkApplication* app) {
     return it == config.end() ? std::string() : it->second;
   };
 
-  // A page for each section, as the other platforms' windows switch between them; the page's name
-  // in the switcher is the section's title.
-  GtkWidget* stack = adw_view_stack_new();
+  // A page for each section, listed in a sidebar as the other platforms' windows list them.
+  struct Listed {
+    const char* title;
+    const char* icon;
+    bool startsRun;
+  };
+  std::vector<Listed> listed;
+  GtkWidget* stack = gtk_stack_new();
   GtkWidget* reset = nullptr;  // 重設, which goes under 關於
+  const Group* resetSection = nullptr;
   std::map<std::string, GtkWidget*> toggles;  // by key, for the rows enabled with them (Row::enabledWith)
   for (const Group& section : Groups()) {
     std::vector<GtkWidget*> groups;  // the page's, from its headings (Row::kHeading)
@@ -813,11 +819,13 @@ void Activate(GtkApplication* app) {
     if (section.rows.front().kind == Row::kRestore) {
       adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(groups.front()), section.title);
       reset = groups.front();
+      resetSection = &section;
       continue;
     }
     GtkWidget* page = adw_preferences_page_new();
     for (GtkWidget* group : groups) adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(group));
-    adw_view_stack_add_titled(ADW_VIEW_STACK(stack), page, section.title, section.title);
+    gtk_stack_add_named(GTK_STACK(stack), page, section.title);
+    listed.push_back({section.title, section.icon, section.startsRun});
   }
 
   GtkWidget* about = adw_preferences_group_new();
@@ -845,38 +853,68 @@ void Activate(GtkApplication* app) {
   GtkWidget* page = adw_preferences_page_new();
   adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(about));
   if (reset) adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(reset));
-  adw_view_stack_add_titled(ADW_VIEW_STACK(stack), page, "關於", "關於");
+  gtk_stack_add_named(GTK_STACK(stack), page, "關於");
+  listed.push_back({"關於", resetSection ? resetSection->icon : "help-about-symbolic", true});
 
+  // The page, under a header bar that names it.
   GtkWidget* view = adw_toolbar_view_new();
-  GtkWidget* bar = adw_header_bar_new();
-  adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(view), bar);
+  adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(view), adw_header_bar_new());
   if (!available) {
     GtkWidget* missing = adw_banner_new("讀不到設定：Fcitx5 沒有在執行，或沒有安裝 Project Key。");
     adw_banner_set_revealed(ADW_BANNER(missing), true);
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(view), missing);
   }
-#if ADW_CHECK_VERSION(1, 7, 0)
-  GtkWidget* switcher = adw_inline_view_switcher_new();
-  adw_inline_view_switcher_set_stack(ADW_INLINE_VIEW_SWITCHER(switcher), ADW_VIEW_STACK(stack));
-  gtk_widget_set_halign(switcher, GTK_ALIGN_CENTER);
-  for (auto margin : {gtk_widget_set_margin_top, gtk_widget_set_margin_bottom}) margin(switcher, 6);
-  GtkWidget* content = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-  gtk_box_append(GTK_BOX(content), switcher);
-  gtk_widget_set_vexpand(stack, true);
-  gtk_box_append(GTK_BOX(content), stack);
-  adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(view), content);
-#else
-  // AdwInlineViewSwitcher came in libadwaita 1.7, after Ubuntu 24.04's 1.5: the header bar's switcher there.
-  GtkWidget* switcher = adw_view_switcher_new();
-  adw_view_switcher_set_policy(ADW_VIEW_SWITCHER(switcher), ADW_VIEW_SWITCHER_POLICY_WIDE);
-  adw_view_switcher_set_stack(ADW_VIEW_SWITCHER(switcher), ADW_VIEW_STACK(stack));
-  adw_header_bar_set_title_widget(ADW_HEADER_BAR(bar), switcher);
   adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(view), stack);
-#endif
+  AdwNavigationPage* content = adw_navigation_page_new(view, listed.front().title);
+
+  // The sidebar: a row for each page, a line above each run but the first.
+  GtkWidget* list = gtk_list_box_new();
+  gtk_widget_add_css_class(list, "navigation-sidebar");
+  for (const Listed& item : listed) {
+    GtkWidget* box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+    gtk_box_append(GTK_BOX(box), gtk_image_new_from_icon_name(item.icon));
+    gtk_box_append(GTK_BOX(box), gtk_label_new(item.title));
+    GtkWidget* row = gtk_list_box_row_new();
+    gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), box);
+    g_object_set_data(G_OBJECT(row), "page", const_cast<char*>(item.title));
+    g_object_set_data(G_OBJECT(row), "startsRun", GINT_TO_POINTER(item.startsRun));
+    gtk_list_box_append(GTK_LIST_BOX(list), row);
+  }
+  // A list box keeps only the headers its header function sets.
+  gtk_list_box_set_header_func(GTK_LIST_BOX(list), +[](GtkListBoxRow* row, GtkListBoxRow*, gpointer) {
+    if (!g_object_get_data(G_OBJECT(row), "startsRun") || gtk_list_box_row_get_header(row)) return;
+    GtkWidget* line = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
+    for (auto margin : {gtk_widget_set_margin_top, gtk_widget_set_margin_bottom}) margin(line, 6);
+    gtk_list_box_row_set_header(row, line);
+  }, nullptr, nullptr);
+  g_object_set_data(G_OBJECT(list), "stack", stack);
+  g_object_set_data(G_OBJECT(list), "content", content);
+  g_signal_connect(list, "row-selected", G_CALLBACK((+[](GtkListBox* list, GtkListBoxRow* row, gpointer) {
+                     if (!row) return;
+                     auto* page = static_cast<const char*>(g_object_get_data(G_OBJECT(row), "page"));
+                     gtk_stack_set_visible_child_name(GTK_STACK(g_object_get_data(G_OBJECT(list), "stack")), page);
+                     adw_navigation_page_set_title(ADW_NAVIGATION_PAGE(g_object_get_data(G_OBJECT(list), "content")), page);
+                   })),
+                   nullptr);
+  gtk_list_box_select_row(GTK_LIST_BOX(list), gtk_list_box_get_row_at_index(GTK_LIST_BOX(list), 0));
+  GtkWidget* scroll = gtk_scrolled_window_new();
+  gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+  gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), list);
+  GtkWidget* sidebarView = adw_toolbar_view_new();
+  GtkWidget* sidebarBar = adw_header_bar_new();
+  adw_header_bar_set_title_widget(ADW_HEADER_BAR(sidebarBar), adw_window_title_new("Project Key 設定", ""));
+  adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(sidebarView), sidebarBar);
+  adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(sidebarView), scroll);
+
+  GtkWidget* split = adw_navigation_split_view_new();
+  adw_navigation_split_view_set_sidebar(ADW_NAVIGATION_SPLIT_VIEW(split), adw_navigation_page_new(sidebarView, "Project Key 設定"));
+  adw_navigation_split_view_set_content(ADW_NAVIGATION_SPLIT_VIEW(split), content);
+  adw_navigation_split_view_set_min_sidebar_width(ADW_NAVIGATION_SPLIT_VIEW(split), 200);
+  adw_navigation_split_view_set_max_sidebar_width(ADW_NAVIGATION_SPLIT_VIEW(split), 200);
   GtkWidget* window = adw_application_window_new(app);
   gtk_window_set_title(GTK_WINDOW(window), "Project Key 設定");
   gtk_window_set_icon_name(GTK_WINDOW(window), "fcitx-projectkey");
-  // As tall as the tallest page and the bars, but no taller than the screen (a 768-pixel laptop
+  // As tall as the tallest page and the bar, but no taller than the screen (a 768-pixel laptop
   // with GNOME's top bar): then the page scrolls.
   int height = 0;
   gtk_widget_measure(view, GTK_ORIENTATION_VERTICAL, 520, nullptr, &height, nullptr, nullptr);
@@ -887,8 +925,8 @@ void Activate(GtkApplication* app) {
     height = std::min(height, area.height - 100);
     g_object_unref(monitor);
   }
-  gtk_window_set_default_size(GTK_WINDOW(window), 520, height);
-  adw_application_window_set_content(ADW_APPLICATION_WINDOW(window), view);
+  gtk_window_set_default_size(GTK_WINDOW(window), 200 + 520, height);
+  adw_application_window_set_content(ADW_APPLICATION_WINDOW(window), split);
   gtk_window_present(GTK_WINDOW(window));
 }
 

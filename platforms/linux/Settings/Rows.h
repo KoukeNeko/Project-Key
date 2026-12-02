@@ -349,9 +349,12 @@ inline std::string ThemeColorName(const char* name, int choice, uint32_t custom)
 
 inline const Row kCheckForUpdatesRow{Row::kToggle, "CheckForUpdates", "自動檢查更新"};
 
+// A page of the settings window, listed in its sidebar under its icon (a theme's icon name).
 struct Group {
   const char* title;
+  const char* icon;
   std::vector<Row> rows;
+  bool startsRun = false;  // set apart from the pages above it, as the runs are on macOS
 };
 
 inline const std::vector<Group>& Groups() {
@@ -368,30 +371,7 @@ inline const std::vector<Group>& Groups() {
     return choices;
   }();
   static const std::vector<Group> groups = {
-      {"選字",
-       {
-           {Row::kChoice, "CandidatePosition", "選字位置", nullptr, {"游標後", "游標前"}, {"游標後（Windows）", "游標前（macOS）"}},
-           {Row::kChoice, "GridColumns", "每列欄數", nullptr, {"6", "7", "8", "9"}},
-           {Row::kToggle, "NextDoubtful", "選完跳到下一個可疑處"},
-           {Row::kToggle, "OmitTones", "省略聲調", "開啟時拼完整音節可直接打下一個，ㄕㄉㄜ 為「是的」；關閉時按到已有注音的位置會換掉它，ㄋㄧ 再按 ㄨ 為 ㄋㄨ"},
-           {Row::kToggle, "Abbreviated", "簡拼", "開啟時 ㄨㄇ 為「我們」，可省略聲調連打；關閉時同一般注音"},
-           {Row::kToggle, "FuzzySounds", "近似音", "開啟時，ㄓ/ㄗ、ㄔ/ㄘ、ㄕ/ㄙ、ㄣ/ㄥ、ㄢ/ㄤ 的字也會列出，排在原音之後"},
-           {Row::kToggle, "AssociatedPhrases", "聯想詞", "開啟時，送出後列出常接在後面的詞，如「輸入」之後的「法」，按 Shift+數字鍵選取"},
-           {Row::kToggle, "KeypadPicks", "數字鍵盤選字", "開啟時數字鍵盤直接選字；主鍵盤的數字仍是注音"},
-           {Row::kToggle, "RememberChoices", "記住選過的字"},
-           {Row::kClearChoices, "", "選字紀錄"},
-           {Row::kEditPhrases, "phrases.txt", "自訂詞", "每行一個詞和注音，如 小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ"},
-           {Row::kEditPhrases, "exclude-phrases.txt", "排除詞", "不再出現的詞，格式同自訂詞；選字時按 Delete 也會加入"},
-           {Row::kShowFolder, "", "資料夾", "自訂詞、排除詞與學到的字串，複製檔案即可備份"},
-       }},
-      {"外觀",
-       {
-           {Row::kChoice, "Appearance", "候選視窗", "模糊需要 KDE、GNOME、niri，或開了輸入法模糊的 Hyprland。", {"自動", "淺色", "深色", "模糊"}},
-           {Row::kThemeColor, "ThemeColor", "主題色", nullptr, {"青綠", "藍", "紫", "粉", "橘", "綠", "石墨", "跟隨系統", "自訂"}},
-           {Row::kChoice, "ProofPreview", "輸入時的整句預覽", nullptr, proofModes},
-           {Row::kChoice, "ChoosingProof", "選字時的整句預覽", nullptr, proofModes},
-       }},
-      {"按鍵",
+      {"輸入方式", "input-keyboard-symbolic",
        {
            {Row::kHeading, "", "繁體中文"},
            {Row::kInputMethod, "KeyboardLayout", "輸入方式", nullptr, {}, {}, nullptr, &methods},
@@ -400,22 +380,62 @@ inline const std::vector<Group>& Groups() {
            {Row::kInputMethod, "SimplifiedKeyboardLayout", "輸入方式", nullptr, {}, {}, "Simplified", &simplifiedMethods},
            {Row::kToggle, "SimplifiedToggle", "快捷鍵切換繁簡", nullptr, {}, {}, "Simplified"},
            {Row::kShortcut, "SimplifiedKey", "繁簡切換鍵", nullptr, {}, {}, "Simplified"},
+       }},
+      {"中英與全形", "preferences-desktop-locale-symbolic",
+       {
            {Row::kHeading, "", "英文模式"},
            {Row::kToggle, "EnglishMode", "啟用"},
-           {Row::kToggle, "CapsLockToggle", "Caps Lock 切換中英", "開啟時大寫用 Shift；關閉時 Caps Lock 鎖定大寫", {}, {}, "EnglishMode"},
+           {Row::kToggle, "CapsLockToggle", "Caps Lock 切換中英", "開啟時大寫用 Shift", {}, {}, "EnglishMode"},
            {Row::kToggle, "ShiftToggle", "單按 Shift 切換中英", nullptr, {}, {}, "EnglishMode"},
            {Row::kHeading, "", ""},
            {Row::kToggle, "FullWidthToggle", "Shift+Space 切換全形"},
            {Row::kToggle, "ModePerApp", "各 App 分開記住中英與全形"},
-           {Row::kToggle, "EnglishToZhuyin", "Tab 英文轉注音"},
-           {Row::kToggle, "ZhuyinToEnglish", "Tab 注音轉英文"},
+           {Row::kHeading, "", "Tab 轉換"},
+           {Row::kToggle, "EnglishToZhuyin", "英文轉注音"},
+           {Row::kToggle, "ZhuyinToEnglish", "注音轉英文"},
+       }},
+      {"打字", "document-edit-symbolic",
+       {
+           {Row::kToggle, "OmitTones", "省略聲調", "ㄕㄉㄜ 直接成「是的」"},
+           {Row::kToggle, "Abbreviated", "簡拼", "ㄨㄇ 成「我們」"},
+           {Row::kToggle, "FuzzySounds", "近似音", "ㄓ/ㄗ、ㄣ/ㄥ 等的字也列出"},
+       }},
 #ifdef PROJECTKEY_ADVANCED_MODEL
-           {Row::kToggle, "Dictation", "語音輸入（Alpha）", "按住語音輸入鍵說話，放開後輸入；連按兩下則持續錄音，再按一次輸入"},
+      {"語音輸入", "audio-input-microphone-symbolic",
+       {
+           {Row::kToggle, "Dictation", "語音輸入（Alpha）", "按住語音輸入鍵說話，放開後輸入；連按兩下則持續錄音"},
            {Row::kKey, "DictationKey", "語音輸入鍵"},
            {Row::kSpeechModel, "", kSpeech.title},  // AddOnRow: its version, or a download
-#endif
        }},
-      {"重設", {{Row::kRestore, "", "恢復原廠設定"}}},
+#endif
+      {"候選視窗", "view-grid-symbolic",
+       {
+           {Row::kChoice, "CandidatePosition", "位置", nullptr, {"游標後", "游標前"}, {"游標後（Windows）", "游標前（macOS）"}},
+           {Row::kChoice, "GridColumns", "每列欄數", nullptr, {"6", "7", "8", "9"}},
+           {Row::kChoice, "Appearance", "外觀", "模糊需要 KDE、GNOME、niri，或開了輸入法模糊的 Hyprland。", {"自動", "淺色", "深色", "模糊"}},
+           {Row::kThemeColor, "ThemeColor", "主題色", nullptr, {"青綠", "藍", "紫", "粉", "橘", "綠", "石墨", "跟隨系統", "自訂"}},
+           {Row::kHeading, "", "整句預覽"},
+           {Row::kChoice, "ProofPreview", "輸入時", nullptr, proofModes},
+           {Row::kChoice, "ChoosingProof", "選字時", nullptr, proofModes},
+       },
+       true},
+      {"選字", "view-list-ordered-symbolic",
+       {
+           {Row::kToggle, "NextDoubtful", "選完跳到下一個可疑處"},
+           {Row::kToggle, "AssociatedPhrases", "聯想詞", "送出後列出常接的詞，Shift 加數字選取"},
+           {Row::kToggle, "KeypadPicks", "數字鍵盤選字"},
+       }},
+      {"詞庫", "accessories-dictionary-symbolic",
+       {
+           {Row::kToggle, "RememberChoices", "記住選過的字"},
+           {Row::kClearChoices, "", "選字紀錄"},
+           {Row::kHeading, "", ""},
+           {Row::kEditPhrases, "phrases.txt", "自訂詞", "每行一個詞和注音，如 小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ"},
+           {Row::kEditPhrases, "exclude-phrases.txt", "排除詞", "選字時按 Delete 也會加入"},
+           {Row::kShowFolder, "", "資料夾"},
+       }},
+      // Shown under 關於, the page the window adds last; the icon is that page's.
+      {"重設", "help-about-symbolic", {{Row::kRestore, "", "恢復原廠設定"}}, true},
   };
   return groups;
 }

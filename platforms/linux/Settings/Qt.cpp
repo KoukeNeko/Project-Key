@@ -32,11 +32,12 @@
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollArea>
+#include <QStackedWidget>
+#include <QListWidget>
 #include <QScrollBar>
 #include <QSettings>
 #include <QMessageBox>
 #include <QSignalBlocker>
-#include <QTabWidget>
 #include <QStandardPaths>
 #include <QProcess>
 #include <QTimer>
@@ -664,7 +665,7 @@ int main(int argc, char** argv) {
   const QVariantMap config = ReadConfig(controller);
   const bool available = !config.isEmpty();
 
-  // A tab for each section, as the other platforms' windows switch between them.
+  // A page for each section, listed in a sidebar as the other platforms' windows list them.
   QWidget window;
   window.setWindowTitle("Project Key 設定");
   auto* layout = new QVBoxLayout(&window);
@@ -673,10 +674,24 @@ int main(int argc, char** argv) {
     message->setWordWrap(true);
     layout->addWidget(message);
   }
-  auto* tabs = new QTabWidget;
-  layout->addWidget(tabs);
+  auto* split = new QHBoxLayout;
+  layout->addLayout(split);
+  auto* sidebar = new QListWidget;
+  sidebar->setFixedWidth(180);
+  sidebar->setIconSize(QSize(16, 16));
+  split->addWidget(sidebar);
+  auto* stack = new QStackedWidget;
+  split->addWidget(stack);
   std::vector<QScrollArea*> pages;
-  auto page = [tabs, &pages](const QString& title) {
+  auto page = [sidebar, stack, &pages](const char* title, const char* icon, bool startsRun) {
+    if (startsRun) {
+      // A gap above each run but the first, as on the other platforms.
+      auto* gap = new QListWidgetItem(sidebar);
+      gap->setFlags(Qt::NoItemFlags);
+      gap->setSizeHint(QSize(0, 10));
+    }
+    auto* item = new QListWidgetItem(QIcon::fromTheme(icon), title, sidebar);
+    item->setData(Qt::UserRole, stack->count());
     auto* scroll = new QScrollArea;
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setWidgetResizable(true);
@@ -685,11 +700,14 @@ int main(int argc, char** argv) {
     auto* column = new QVBoxLayout(content);
     column->setAlignment(Qt::AlignTop);
     scroll->setWidget(content);
-    tabs->addTab(scroll, title);
+    stack->addWidget(scroll);
     pages.push_back(scroll);
     return column;
   };
-  // A form on each tab, as KDE's own settings pages lay theirs out: labels ending in 「：」 to
+  QObject::connect(sidebar, &QListWidget::currentItemChanged, [stack](QListWidgetItem* item) {
+    if (item) stack->setCurrentIndex(item->data(Qt::UserRole).toInt());
+  });
+  // A form on each page, as KDE's own settings pages lay theirs out: labels ending in 「：」 to
   // the left of their controls and check boxes in the controls' column.
   auto newForm = [](QVBoxLayout* column) {
     auto* form = new QFormLayout;
@@ -746,7 +764,7 @@ int main(int argc, char** argv) {
   for (const Group& section : Groups()) {
     if (section.rows.front().kind == Row::kRestore) {
       // 重設 goes under 關於, below a line and a bold heading.
-      QVBoxLayout* column = page("關於");
+      QVBoxLayout* column = page("關於", section.icon, section.startsRun);
       about = newForm(column);
       auto* line = new QFrame;
       line->setFrameShape(QFrame::HLine);
@@ -755,7 +773,7 @@ int main(int argc, char** argv) {
       form = newForm(column);
       form->addRow(bold(section.title));
     } else {
-      form = newForm(page(section.title));
+      form = newForm(page(section.title, section.icon, section.startsRun));
     }
     for (const Row& row : section.rows) {
       QString key = row.key;
@@ -935,13 +953,14 @@ int main(int argc, char** argv) {
   CheckForModels(network, models);
   // Each tab as tall as its rows, but no taller than the screen leaves (a 768-pixel laptop with
   // GNOME's larger font): then it scrolls.
-  int room = window.screen()->availableGeometry().height() - 160;  // the title bar, the tabs and the margins
+  int room = window.screen()->availableGeometry().height() - 120;  // the title bar and the margins
   for (QScrollArea* scroll : pages) {
     scroll->widget()->setMinimumWidth(460);
     QSize size = scroll->widget()->sizeHint();
     int bar = size.height() > room ? scroll->verticalScrollBar()->sizeHint().width() : 0;
     scroll->setMinimumSize(size.width() + bar, std::min(size.height(), room));
   }
+  sidebar->setCurrentRow(0);
   window.adjustSize();
   window.show();
   return QApplication::exec();

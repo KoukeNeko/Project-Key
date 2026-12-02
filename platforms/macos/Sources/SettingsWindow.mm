@@ -150,10 +150,12 @@ BOOL PKRemoveUserWords(void) {
   NSView *form = [PKSettingsForm makeViewWithClearChoices:clearChoices models:models];
   if (!window) {
     window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, form.fittingSize.width, form.fittingSize.height)
-                                         styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
+                                         styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
+                                                   NSWindowStyleMaskFullSizeContentView
                                            backing:NSBackingStoreBuffered
                                              defer:YES];
     window.title = @"Project Key 設定";
+    window.toolbarStyle = NSWindowToolbarStyleUnified;  // the sidebar runs up beside the traffic lights
     window.releasedWhenClosed = NO;
     [window center];
   }

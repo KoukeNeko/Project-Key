@@ -39,11 +39,41 @@ struct SettingsForm: View {
   @ObservedObject var speech: ModelsUpdater
   let clearChoices: () -> Void
 
-  // The sections as pages, switched between above them as on the other platforms.
-  private enum Page: String, CaseIterable { case choose = "選字", appearance = "外觀", keys = "按鍵", about = "關於" }
-  @State private var page = Page.choose
+  // The pages, listed in a sidebar as on the other platforms; 語音輸入 only where it is supported.
+  private enum Page: String, CaseIterable {
+    case method = "輸入方式", mode = "中英與全形", typing = "打字", voice = "語音輸入"
+    case window = "候選視窗", choose = "選字", words = "詞庫"
+    case about = "關於"
+    static let runs: [[Page]] = [[.method, .mode, .typing, .voice], [.window, .choose, .words], [.about]]
 
-  // 按鍵's 輸入方式 and the 鍵盤排列 or 方案 under it, which make up Setting::kKeyboardLayout (#12):
+    var symbol: String {
+      switch self {
+      case .method: "keyboard.fill"
+      case .mode: "globe"
+      case .typing: "wand.and.stars"
+      case .voice: "mic.fill"
+      case .window: "rectangle.split.3x1.fill"
+      case .choose: "checklist"
+      case .words: "books.vertical.fill"
+      case .about: "info.circle.fill"
+      }
+    }
+    var color: Color {
+      switch self {
+      case .method: .blue
+      case .mode: .indigo
+      case .typing: .purple
+      case .voice: .red
+      case .window: Color(red: 0.08, green: 0.5, blue: 0.44)  // 青綠, the candidate window's own
+      case .choose: .orange
+      case .words: .brown
+      case .about: .gray
+      }
+    }
+  }
+  @State private var page = Page.method
+
+  // 輸入方式's 輸入方式 and the 鍵盤排列 or 方案 under it, which make up Setting::kKeyboardLayout (#12):
   // a method's layouts are the values from its first on.
   private struct InputMethod {
     let name: String
@@ -81,202 +111,241 @@ struct SettingsForm: View {
   private var englishLabel: Color { englishMode ? .primary : Color(nsColor: .disabledControlTextColor) }
 
   var body: some View {
-    VStack(spacing: 0) {
-      Picker("", selection: $page) {
-        ForEach(Page.allCases, id: \.self) { Text($0.rawValue) }
-      }
-      .pickerStyle(.segmented)
-      .labelsHidden()
-      .fixedSize()
-      .padding(.top, 12)
-      Form {
-        switch page {
-        case .choose:
+    NavigationSplitView {
+      List(selection: Binding<Page?>(get: { page }, set: { if let chosen = $0 { page = chosen } })) {
+        // The pages fall in three runs, set apart as System Settings sets its own.
+        ForEach(Page.runs, id: \.self) { run in
           Section {
-            Picker("選字位置", selection: $candidatePosition) {
-              Text("游標後（Windows）").tag(0)
-              Text("游標前（macOS）").tag(1)
-            }
-            Picker("每列欄數", selection: $gridColumns) {
-              ForEach(0..<4) { Text("\($0 + 6)").tag($0) }
-            }
-            Toggle("選完跳到下一個可疑處", isOn: $nextDoubtful)
-            Toggle(isOn: $omitTones) {
-              Text("省略聲調")
-              Text("開啟時拼完整音節可直接打下一個，ㄕㄉㄜ 為「是的」；關閉時按到已有注音的位置會換掉它，ㄋㄧ 再按 ㄨ 為 ㄋㄨ")
-            }
-            Toggle(isOn: $abbreviated) {
-              Text("簡拼")
-              Text("開啟時 ㄨㄇ 為「我們」，可省略聲調連打；關閉時同一般注音")
-            }
-            Toggle(isOn: $fuzzySounds) {
-              Text("近似音")
-              Text("開啟時，ㄓ/ㄗ、ㄔ/ㄘ、ㄕ/ㄙ、ㄣ/ㄥ、ㄢ/ㄤ 的字也會列出，排在原音之後")
-            }
-            Toggle(isOn: $associatedPhrases) {
-              Text("聯想詞")
-              Text("開啟時，送出後列出常接在後面的詞，如「輸入」之後的「法」，按 ⇧ 與數字鍵選取")
-            }
-            Toggle(isOn: $keypadPicks) {
-              Text("數字鍵盤選字")
-              Text("開啟時數字鍵盤直接選字；主鍵盤的數字仍是注音")
-            }
-            Toggle("記住選過的字", isOn: $rememberChoices)
-            LabeledContent("選字紀錄") {
-              Button("清除") {
-                clearChoices()
-                cleared = true
+            ForEach(run.filter { $0 != .voice || speech.supported }, id: \.self) { page in
+              Label {
+                Text(page.rawValue)
+              } icon: {
+                // A tile as System Settings draws its own: a gradient, the symbol white over it.
+                Image(systemName: page.symbol)
+                  .font(.system(size: 11, weight: .medium))
+                  .foregroundStyle(.white)
+                  .shadow(color: .black.opacity(0.2), radius: 0.5, y: 0.5)
+                  .frame(width: 22, height: 22)
+                  .background(page.color.gradient, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
               }
-              .disabled(cleared)
-            }
-            LabeledContent {
-              Button("編輯…") { PKEditUserPhrases() }
-            } label: {
-              Text("自訂詞")
-              Text("每行一個詞和注音，如 小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ")
-            }
-            LabeledContent {
-              Button("編輯…") { PKEditExcludedPhrases() }
-            } label: {
-              Text("排除詞")
-              Text("不再出現的詞，格式同自訂詞；選字時按 ⌦ 也會加入")
-            }
-            LabeledContent {
-              Button("顯示") { PKShowDataFolder() }
-            } label: {
-              Text("資料夾")
-              Text("自訂詞、排除詞與學到的字串，複製檔案即可備份")
-            }
-          }
-        case .appearance:
-          Section {
-            Picker("候選視窗", selection: $appearance) {
-              Text("自動").tag(3)
-              Text("淺色").tag(2)
-              Text("深色").tag(0)
-              if PKGlassAvailable() { Text("Liquid Glass").tag(1) }
-            }
-            ThemeColors()
-            Picker("輸入時的整句預覽", selection: $proofPreview) {
-              Text("永遠").tag(0)
-              Text("有可疑字時").tag(1)
-              Text("關閉").tag(2)
-            }
-            Picker("選字時的整句預覽", selection: $choosingProof) {
-              Text("永遠").tag(0)
-              Text("有可疑字時").tag(1)
-              Text("關閉").tag(2)
-            }
-          }
-        case .keys:
-          Section("繁體中文") {
-            inputMethodRows($keyboardLayout)
-          }
-          // A Form's label keeps its color when disabled; these grey like their controls.
-          Section("簡體中文") {
-            Toggle("啟用", isOn: $simplified)
-            inputMethodRows($simplifiedKeyboardLayout, label: simplifiedLabel, sameAsTraditional: true)
-              .disabled(!simplified)
-            Toggle(isOn: $simplifiedToggle) {
-              Text("⌃⇧F 切換繁簡").foregroundStyle(simplifiedLabel)
-            }
-            .disabled(!simplified)
-          }
-          Section("英文模式") {
-            Toggle("啟用", isOn: $englishMode)
-            Toggle(isOn: $capsLockToggle) {
-              Text("⇪ 切換中英").foregroundStyle(englishLabel)
-              Text("開啟時大寫用 ⇧；關閉時 ⇪ 鎖定大寫")
-            }
-            .disabled(!englishMode)
-            Toggle(isOn: $shiftToggle) {
-              Text("單按 ⇧ 切換中英").foregroundStyle(englishLabel)
-            }
-            .disabled(!englishMode)
-          }
-          Section {
-            Toggle("⇧ Space 切換全形", isOn: $fullWidthToggle)
-            Toggle("各 App 分開記住中英與全形", isOn: $modePerApp)
-            Toggle("⇥ 英文轉注音", isOn: $englishToZhuyin)
-            Toggle("⇥ 注音轉英文", isOn: $zhuyinToEnglish)
-            if speech.supported {
-              Toggle(isOn: $dictation) {
-                Text("語音輸入（Alpha）")
-                Text("按住右 ⌥ 說話，放開後輸入；連按兩下則持續錄音，再按一次輸入")
-              }
-              LabeledContent("語音模型") {
-                HStack {
-                  ModelsState(updater: speech, current: speechRemoveFailed ? "無法移除" : nil)
-                  if speech.removable { Button("移除") { removingSpeech = true } }
-                }
-              }
-              .alert("移除語音模型？", isPresented: $removingSpeech) {
-                Button("移除", role: .destructive) { Task { speechRemoveFailed = !(await speech.remove()) } }
-                Button("取消", role: .cancel) {}
-              } message: {
-                Text("按住右 ⌥ 不再錄音輸入。")
-              }
-            }
-          }
-        case .about:
-          Section {
-            LabeledContent("版本", value: currentVersion)
-            LabeledContent("更新") {
-              switch update {
-              case .checking: Text("檢查中…")
-              case .current: Text("已是最新版本")
-              case .available(let version, let page): Link("下載 \(version)", destination: page)
-              case .installable(let version, let file):
-                Button("更新到 \(version)") {
-                  update = .installing(0)
-                  Task { update = await installUpdate(file, progress: { update = .installing($0) }) ? .current : .installFailed }
-                }
-              case .installing(let fraction): Text(fraction < 1 ? "下載中 \(Int(fraction * 100))%" : "安裝中…")
-              case .installFailed: Text("無法更新")
-              case .failed: Text("無法檢查")
-              }
-            }
-            Toggle("自動檢查更新", isOn: $checkForUpdates)
-            LabeledContent("選字模型") { ModelsState(updater: models) }
-            LabeledContent("歡迎視窗") {
-              Button("開啟") { WelcomeWindow.show(models: models) }
-            }
-            LabeledContent("授權", value: "MIT")
-            LabeledContent("引擎與詞庫") {
-              Link("McBopomofo", destination: URL(string: "https://github.com/openvanilla/McBopomofo")!)
-            }
-          }
-          Section("重設") {
-            LabeledContent("恢復原廠設定") {
-              if removeFailed {
-                Text("無法刪除資料")
-              } else {
-                Button("恢復…") { restoring = true }
-              }
-            }
-            .alert("恢復原廠設定？", isPresented: $restoring) {
-              Button("恢復設定") { PKRestoreSettings() }
-              Button("一併刪除資料", role: .destructive) {
-                PKRestoreSettings()
-                removeFailed = !PKRemoveUserWords()
-                clearChoices()  // personal.txt, and the choices the input method holds in memory
-                cleared = true
-              }
-              Button("取消", role: .cancel) {}
-            } message: {
-              Text("設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞與選字紀錄，無法復原；下載的選字模型保留。")
+              .tag(page as Page?)
             }
           }
         }
       }
-      .formStyle(.grouped)
-      .scrollDisabled(true)
+      .navigationSplitViewColumnWidth(190)
+      .modifier(FixedSidebar())
+    } detail: {
+      Form { pageContent }
+        .formStyle(.grouped)
+        .navigationTitle(page.rawValue)
     }
-    .frame(width: 440)
-    .fixedSize(horizontal: false, vertical: true)
+    .frame(width: 700, height: 500)
     .task { update = await checkForUpdate() }
     .task { await models.check() }
     .task { if speech.supported { await speech.check() } }
+  }
+
+  @ViewBuilder private var pageContent: some View {
+    switch page {
+    case .method:
+      Section("繁體中文") {
+        inputMethodRows($keyboardLayout)
+      }
+      // A Form's label keeps its color when disabled; these grey like their controls.
+      Section("簡體中文") {
+        Toggle("啟用", isOn: $simplified)
+        inputMethodRows($simplifiedKeyboardLayout, label: simplifiedLabel, sameAsTraditional: true)
+          .disabled(!simplified)
+        Toggle(isOn: $simplifiedToggle) {
+          Text("⌃⇧F 切換繁簡").foregroundStyle(simplifiedLabel)
+        }
+        .disabled(!simplified)
+      }
+    case .mode:
+      Section("英文模式") {
+        Toggle("啟用", isOn: $englishMode)
+        Toggle(isOn: $capsLockToggle) {
+          Text("⇪ 切換中英").foregroundStyle(englishLabel)
+          Text("開啟時大寫用 ⇧")
+        }
+        .disabled(!englishMode)
+        Toggle(isOn: $shiftToggle) {
+          Text("單按 ⇧ 切換中英").foregroundStyle(englishLabel)
+        }
+        .disabled(!englishMode)
+      }
+      Section {
+        Toggle("⇧ Space 切換全形", isOn: $fullWidthToggle)
+        Toggle("各 App 分開記住中英與全形", isOn: $modePerApp)
+      }
+      Section("⇥ 轉換") {
+        Toggle("英文轉注音", isOn: $englishToZhuyin)
+        Toggle("注音轉英文", isOn: $zhuyinToEnglish)
+      }
+    case .typing:
+      Section {
+        Toggle(isOn: $omitTones) {
+          Text("省略聲調")
+          Text("ㄕㄉㄜ 直接成「是的」")
+        }
+        Toggle(isOn: $abbreviated) {
+          Text("簡拼")
+          Text("ㄨㄇ 成「我們」")
+        }
+        Toggle(isOn: $fuzzySounds) {
+          Text("近似音")
+          Text("ㄓ/ㄗ、ㄣ/ㄥ 等的字也列出")
+        }
+      }
+    case .voice:
+      Section {
+        Toggle(isOn: $dictation) {
+          Text("語音輸入（Alpha）")
+          Text("按住右 ⌥ 說話，放開後輸入；連按兩下則持續錄音")
+        }
+        LabeledContent("語音模型") {
+          HStack {
+            ModelsState(updater: speech, current: speechRemoveFailed ? "無法移除" : nil)
+            if speech.removable { Button("移除") { removingSpeech = true } }
+          }
+        }
+        .alert("移除語音模型？", isPresented: $removingSpeech) {
+          Button("移除", role: .destructive) { Task { speechRemoveFailed = !(await speech.remove()) } }
+          Button("取消", role: .cancel) {}
+        } message: {
+          Text("按住右 ⌥ 不再錄音輸入。")
+        }
+      }
+    case .window:
+      Section {
+        Picker("位置", selection: $candidatePosition) {
+          Text("游標後（Windows）").tag(0)
+          Text("游標前（macOS）").tag(1)
+        }
+        Picker("每列欄數", selection: $gridColumns) {
+          ForEach(0..<4) { Text("\($0 + 6)").tag($0) }
+        }
+        Picker("外觀", selection: $appearance) {
+          Text("自動").tag(3)
+          Text("淺色").tag(2)
+          Text("深色").tag(0)
+          if PKGlassAvailable() { Text("Liquid Glass").tag(1) }
+        }
+        ThemeColors()
+      }
+      Section("整句預覽") {
+        Picker("輸入時", selection: $proofPreview) {
+          Text("永遠").tag(0)
+          Text("有可疑字時").tag(1)
+          Text("關閉").tag(2)
+        }
+        Picker("選字時", selection: $choosingProof) {
+          Text("永遠").tag(0)
+          Text("有可疑字時").tag(1)
+          Text("關閉").tag(2)
+        }
+      }
+    case .choose:
+      Section {
+        Toggle("選完跳到下一個可疑處", isOn: $nextDoubtful)
+        Toggle(isOn: $associatedPhrases) {
+          Text("聯想詞")
+          Text("送出後列出常接的詞，⇧ 加數字選取")
+        }
+        Toggle("數字鍵盤選字", isOn: $keypadPicks)
+      }
+    case .words:
+      Section {
+        LabeledContent("記住選過的字") {
+          HStack {
+            Button("清除紀錄") {
+              clearChoices()
+              cleared = true
+            }
+            .disabled(cleared)
+            Toggle("記住選過的字", isOn: $rememberChoices).labelsHidden().toggleStyle(.switch)
+          }
+        }
+      }
+      Section {
+        LabeledContent {
+          Button("編輯…") { PKEditUserPhrases() }
+        } label: {
+          Text("自訂詞")
+          Text("每行一個詞和注音，如 小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ")
+        }
+        LabeledContent {
+          Button("編輯…") { PKEditExcludedPhrases() }
+        } label: {
+          Text("排除詞")
+          Text("選字時按 ⌦ 也會加入")
+        }
+        LabeledContent("資料夾") {
+          Button("顯示") { PKShowDataFolder() }
+        }
+      }
+    case .about:
+      Section {
+        LabeledContent("版本", value: currentVersion)
+        LabeledContent("更新") {
+          switch update {
+          case .checking: Text("檢查中…")
+          case .current: Text("已是最新版本")
+          case .available(let version, let page): Link("下載 \(version)", destination: page)
+          case .installable(let version, let file):
+            Button("更新到 \(version)") {
+              update = .installing(0)
+              Task { update = await installUpdate(file, progress: { update = .installing($0) }) ? .current : .installFailed }
+            }
+          case .installing(let fraction): Text(fraction < 1 ? "下載中 \(Int(fraction * 100))%" : "安裝中…")
+          case .installFailed: Text("無法更新")
+          case .failed: Text("無法檢查")
+          }
+        }
+        Toggle("自動檢查更新", isOn: $checkForUpdates)
+        LabeledContent("選字模型") { ModelsState(updater: models) }
+        LabeledContent("歡迎視窗") {
+          Button("開啟") { WelcomeWindow.show(models: models) }
+        }
+        LabeledContent("授權", value: "MIT")
+        LabeledContent("引擎與詞庫") {
+          Link("McBopomofo", destination: URL(string: "https://github.com/openvanilla/McBopomofo")!)
+        }
+      }
+      Section("重設") {
+        LabeledContent("恢復原廠設定") {
+          if removeFailed {
+            Text("無法刪除資料")
+          } else {
+            Button("恢復…") { restoring = true }
+          }
+        }
+        .alert("恢復原廠設定？", isPresented: $restoring) {
+          Button("恢復設定") { PKRestoreSettings() }
+          Button("一併刪除資料", role: .destructive) {
+            PKRestoreSettings()
+            removeFailed = !PKRemoveUserWords()
+            clearChoices()  // personal.txt, and the choices the input method holds in memory
+            cleared = true
+          }
+          Button("取消", role: .cancel) {}
+        } message: {
+          Text("設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞與選字紀錄，無法復原；下載的選字模型保留。")
+        }
+      }
+    }
+  }
+}
+
+// The sidebar stays: the window is too small to want it hidden.
+private struct FixedSidebar: ViewModifier {
+  func body(content: Content) -> some View {
+    if #available(macOS 14, *) {
+      content.toolbar(removing: .sidebarToggle)
+    } else {
+      content
+    }
   }
 }
 
@@ -677,7 +746,10 @@ private func sha256(of file: URL) throws -> String {
 final class SettingsFormFactory: NSObject {
   @MainActor @objc static func makeView(clearChoices: @escaping () -> Void, models: PKModels) -> NSView {
     let updater = ModelsUpdater.shared(for: models)
-    return NSHostingView(rootView: SettingsForm(models: updater, speech: ModelsUpdater.speech(for: models),
-                                                clearChoices: clearChoices).defaultAppStorage(PKDefaults()))
+    let view = NSHostingView(rootView: SettingsForm(models: updater, speech: ModelsUpdater.speech(for: models),
+                                                    clearChoices: clearChoices).defaultAppStorage(PKDefaults()))
+    // The window takes its toolbar and title from the split view, as a SwiftUI window would.
+    if #available(macOS 14, *) { view.sceneBridgingOptions = [.toolbars, .title] }
+    return view
   }
 }
