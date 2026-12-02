@@ -405,6 +405,8 @@ class Controller {
   void showEnglishHint();
   void trackZhuyin(const KeyEvent& event);
   std::optional<std::string> englishTyped() const;
+  // The composer spells syllables in a romanization: Space commits, Return sends the letters.
+  bool romanized() const { return RomanizationOf(keyboardLayout_) != Romanization::kNone; }
   bool convertZhuyinKeys();
   bool convertEnglishRun();
   void switchMode(bool english);
@@ -522,7 +524,7 @@ class Controller {
   // can turn Zhuyin typed in the wrong mode back into a composition.
   std::string englishRun_;
   // The keys behind the composition while it is only typed syllables, so
-  // Tab can turn English typed in the wrong mode back into English.
+  // Tab can turn English typed in the wrong mode back into English, and a romanization's Return send them.
   std::string zhuyinKeys_;
   bool zhuyinEdited_ = false;  // another key changed the composition apart from zhuyinKeys_
   uint32_t replacing_ = 0;     // UTF-16 units before the caret the next composition replaces

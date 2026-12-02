@@ -907,8 +907,18 @@ void Controller::trackZhuyin(const KeyEvent& event) {
     case Key::kPageUp:
     case Key::kPageDown:
     case Key::kEscape:
+      browsing = choosing_;
+      break;
     case Key::kBackspace:  // while choosing it only closes the candidates, as Escape does
       browsing = choosing_;
+      // A romanization's letters still being spelled come off as they went on.
+      if (!choosing_ && romanized() && composer_->hasPendingReading() && !zhuyinKeys_.empty()) {
+        zhuyinKeys_.pop_back();
+        browsing = true;
+      }
+      break;
+    case Key::kReturn:  // commits, or picks, which counts as an edit itself
+      browsing = !selectAnchor_;
       break;
     default:
       break;
@@ -995,6 +1005,12 @@ bool Controller::handleComposing(const KeyEvent& event) {
   if (!extending && event.key != Key::kReturn) selectAnchor_.reset();
   switch (event.key) {
     case Key::kSpace:
+      // A romanization's Space commits the sentence as Tab does; its first tone is 1, and Down opens the candidates.
+      if (romanized() && !empty) {
+        composer_->endOpenSyllable();
+        commitWithAssociated(composer_->text() + composer_->pendingReading());
+        return true;
+      }
       if (composer_->hasPendingReading()) {
         if (composer_->completeWithFirstTone() == Composer::KeyResult::kInvalid) client_.beep();
         typed_ = true;
@@ -1019,6 +1035,17 @@ bool Controller::handleComposing(const KeyEvent& event) {
     case Key::kReturn:
       if (empty) return false;
       if (selectAnchor_) return addSelectedWord();
+      // A romanization's Return sends the letters as they were typed, as English; once a candidate was
+      // picked or the composition edited otherwise, there are none, and it sends the text as Zhuyin's does.
+      if (romanized() && !zhuyinEdited_ && !zhuyinKeys_.empty()) {
+        std::string keys = zhuyinKeys_;
+        client_.insertText(keys);  // takes the composition's place
+        rememberCommitted(keys);
+        composer_->clear();
+        zhuyinKeys_.clear();
+        hidePanel();
+        return true;
+      }
       // The text as shown, except that a syllable still open without a tone goes as its
       // Zhuyin, which is a candidate of its own; Zhuyin that is no word yet goes as it is.
       composer_->showSymbols();
@@ -1219,6 +1246,11 @@ bool Controller::handleChoosing(const KeyEvent& event) {
       }
       break;
     case Key::kSpace:
+      if (romanized()) {  // picks, as Return does: a romanization's Space commits
+        pick(selection_);
+        return true;
+      }
+      [[fallthrough]];
     case Key::kPageDown:
       if (expanded_) {
         selection_ = indexInRow(std::min(rows - 1, row + kExpandedRows), column);

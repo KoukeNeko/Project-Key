@@ -1243,6 +1243,20 @@ int main(int argc, char** argv) {
   assert(client.panelVisible && Joined(client.panel.segments) == nihao && client.panel.replacedText == "ni3hao3");
   assert(controller.handleKey(Special(ProjectKey::Key::kTab)) && client.marked == nihao);
   EscapeAll(controller, client);
+  // Space commits the sentence; Return sends the letters as typed, one taken back with Backspace
+  // included; Down opens the candidates, where Space picks as Return does.
+  client.committed.clear();
+  Type(controller, "ni3hao3");
+  assert(controller.handleKey(Special(ProjectKey::Key::kSpace)) && client.committed == nihao && client.marked.empty());
+  client.committed.clear();
+  Type(controller, "nihaoo");
+  assert(controller.handleKey(Special(ProjectKey::Key::kBackspace)));
+  assert(controller.handleKey(Special(ProjectKey::Key::kReturn)) && client.committed == "nihao" && client.marked.empty());
+  client.committed.clear();
+  Type(controller, "ni3hao3");
+  assert(controller.handleKey(Special(ProjectKey::Key::kDown)) && !controller.candidates().empty());
+  assert(controller.handleKey(Special(ProjectKey::Key::kSpace)) && client.committed.empty() && client.marked == nihao);
+  EscapeAll(controller, client);
   // 微軟雙拼's ; spells ing after an initial (j; for jing) and is punctuation with nothing open.
   settings.set(Setting::kKeyboardLayout, 4 + static_cast<int>(ProjectKey::Romanization::kMicrosoft));
   Type(controller, "bzj;;");
