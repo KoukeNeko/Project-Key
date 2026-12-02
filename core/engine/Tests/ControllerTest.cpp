@@ -1315,6 +1315,18 @@ int main(int argc, char** argv) {
   Type(controller, "nihaozh");
   assert(client.marked == "ni hao zh" && client.caret == 9);
   EscapeAll(controller, client);
+  // Backspace takes a letter off, a tone first, as the letters are what shows; a picked word goes whole.
+  Type(controller, "ni3hao3");
+  assert(controller.handleKey(Special(ProjectKey::Key::kBackspace)) && client.marked == "ni3 hao");
+  assert(controller.handleKey(Special(ProjectKey::Key::kBackspace)) && client.marked == "ni3 ha");
+  assert(controller.handleKey(Special(ProjectKey::Key::kBackspace)) && client.marked == "ni3 h");
+  assert(controller.handleKey(Special(ProjectKey::Key::kBackspace)) && client.marked == "ni3");
+  assert(controller.handleKey(Special(ProjectKey::Key::kBackspace)) && client.marked == "ni");
+  Type(controller, "hao");
+  assert(controller.handleKey(Special(ProjectKey::Key::kDown)) && controller.handleKey(Special(ProjectKey::Key::kSpace)));
+  assert(client.marked == "你好");
+  assert(controller.handleKey(Special(ProjectKey::Key::kBackspace)) && client.marked == "ni");  // the word is gone with 好
+  EscapeAll(controller, client);
   // 國語羅馬字 spells the tone: nii for ㄋㄧˇ.
   settings.set(Setting::kKeyboardLayout, 4 + static_cast<int>(ProjectKey::Romanization::kGwoyeu));
   Type(controller, "niihao");

@@ -908,7 +908,22 @@ bool Composer::backspace() {
     return true;
   }
   if (grid_.length() == 0) return false;
+  // A romanization's syllable, shown as its letters, loses its last one: hao3 becomes hao, then ha.
+  // A word picked from the candidates, shown as itself, goes whole.
+  std::string letters;
+  size_t before = grid_.cursor() - 1;
+  if (reading_.romanized() && before < grid_.readings().size()) {
+    auto segment = std::find_if(segments_.begin(), segments_.end(),
+                                [&](const Segment& s) { return before >= s.start && before < s.start + s.length; });
+    if (segment != segments_.end() && !segment->chosen && segment->reading[0] != '_') {
+      letters = Reading::Spell(reading_.romanization(), grid_.readings()[before]);
+    }
+  }
   grid_.deleteReadingBeforeCursor();
+  if (!letters.empty()) {
+    letters.pop_back();
+    for (char key : letters) typeReadingKey(key);  // spelled again, open
+  }
   walk();
   return true;
 }
