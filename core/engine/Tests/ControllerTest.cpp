@@ -358,6 +358,16 @@ int main(int argc, char** argv) {
   assert(Utf16Length(client.panel.rows[0][0]) == 1);
   EscapeAll(controller, client);
 
+  // Right, with nothing after the cursor, opens the candidates on the first one, as Down does;
+  // before the end it moves the cursor.
+  Type(controller, "rup wu0 ");
+  assert(controller.handleKey(Special(ProjectKey::Key::kRight)));
+  assert(client.panel.selectedRow == 0 && client.panel.selection == 0);
+  assert(controller.handleKey(Special(ProjectKey::Key::kEscape)) && controller.handleKey(Special(ProjectKey::Key::kLeft)));
+  assert(controller.handleKey(Special(ProjectKey::Key::kRight)));
+  assert(client.panel.caret == 2 && (!client.panelVisible || client.panel.selectedRow == -1));
+  EscapeAll(controller, client);
+
   // Set to the word before the cursor (macOS), the same cursor (今|天) offers the part of 今天
   // before it, 今, and at the end the whole 今天.
   settings.set(Setting::kCandidatePosition, 1);

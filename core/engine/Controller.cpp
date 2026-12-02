@@ -1083,8 +1083,14 @@ bool Controller::handleComposing(const KeyEvent& event) {
       composer_->hasPendingReading() ? composer_->clearPendingReading() : composer_->clear();
       refresh();
       return true;
-    case Key::kLeft:
     case Key::kRight:
+      // At the end, where the cursor has nowhere to go, Right opens the candidates as Down does.
+      if (!empty && !extending && composer_->pendingReading().empty() && composer_->cursor() == composer_->readingCount()) {
+        startChoosingAt(openSegment().value_or(defaultSegment()));
+        return true;
+      }
+      [[fallthrough]];
+    case Key::kLeft:
     case Key::kHome:
     case Key::kEnd:
       if (empty) return false;
