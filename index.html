@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Project Key：整句選字的注音輸入法｜macOS、Windows、Linux</title>
-<meta name="description" content="免費、開源的注音輸入法，支援 macOS、Windows 與 Linux（Fcitx5）。整句打完再一起選字，依上下文排序並標出可能選錯的詞；支援大千、倚天、許氏等鍵盤排列。">
+<title>Project Key：整句選字的注音與拼音輸入法｜macOS、Windows、Linux</title>
+<meta name="description" content="免費、開源的注音與拼音輸入法，支援 macOS、Windows、Linux（Fcitx5）與 iOS。整句打完再一起選字，依上下文排序並標出可能選錯的詞；支援大千、倚天、許氏、漢語拼音、雙拼共 24 種排列，並可選配本機離線語音輸入。">
 <meta name="google-site-verification" content="wUlDky6BYiaTRt3bYhsLmSqYRRPMu_xpuxBMCK92nz4">
 <link rel="canonical" href="https://koukeneko.github.io/Project-Key/">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -13,8 +13,8 @@
 <meta property="og:site_name" content="Project Key">
 <meta property="og:locale" content="zh_TW">
 <meta property="og:url" content="https://koukeneko.github.io/Project-Key/">
-<meta property="og:title" content="Project Key：整句選字的注音輸入法">
-<meta property="og:description" content="免費、開源的注音輸入法，支援 macOS、Windows 與 Linux（Fcitx5）。整句打完再一起選字，依上下文排序並標出可能選錯的詞；支援大千、倚天、許氏等鍵盤排列。">
+<meta property="og:title" content="Project Key：整句選字的注音與拼音輸入法">
+<meta property="og:description" content="免費、開源的注音與拼音輸入法，支援 macOS、Windows、Linux（Fcitx5）與 iOS。整句打完再一起選字，依上下文排序並標出可能選錯的詞；支援大千、倚天、許氏、漢語拼音、雙拼共 24 種排列，並可選配本機離線語音輸入。">
 <meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
@@ -25,19 +25,19 @@
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Project Key",
-  "alternateName": "Project Key 注音輸入法",
-  "description": "免費、開源的注音輸入法，支援 macOS、Windows 與 Linux（Fcitx5）。整句打完再一起選字，依上下文排序並標出可能選錯的詞；支援大千、倚天、許氏等鍵盤排列。",
+  "alternateName": "Project Key 注音與拼音輸入法",
+  "description": "免費、開源的注音與拼音輸入法，支援 macOS、Windows、Linux（Fcitx5）與 iOS。整句打完再一起選字，依上下文排序並標出可能選錯的詞；支援大千、倚天、許氏、漢語拼音、雙拼共 24 種排列，並可選配本機離線語音輸入。",
   "url": "https://koukeneko.github.io/Project-Key/",
   "image": "https://koukeneko.github.io/Project-Key/og.png",
   "applicationCategory": "UtilitiesApplication",
-  "operatingSystem": "macOS 13+, Windows 11, Linux (Fcitx5)",
+  "operatingSystem": "macOS 13+, Windows 11, Linux (Fcitx5), iOS 17+",
   "inLanguage": "zh-Hant-TW",
   "isAccessibleForFree": true,
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "TWD" },
   "downloadUrl": "https://github.com/KoukeNeko/Project-Key/releases/latest",
   "license": "https://opensource.org/licenses/MIT",
   "author": { "@type": "Person", "name": "KoukeNeko", "url": "https://github.com/KoukeNeko" },
-  "sameAs": ["https://github.com/KoukeNeko/Project-Key"]
+  "sameAs": ["https://github.com/KoukeNeko/Project-Key", "https://github.com/KoukeNeko/Project-Key/wiki"]
 }
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -226,7 +226,7 @@
   /* 功能：按下的鍵 → 得到的字 */
   .features { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: max(56px, 6rem) max(24px, 3rem); align-items: start; }
   .feat { display: grid; gap: 1.1rem; align-content: start; grid-column: span 4; }
-  .feat:nth-child(7) { grid-column: span 8; }
+  .feat:nth-child(7), .feat:nth-child(8) { grid-column: span 6; }
   .keys { display: flex; gap: 6px; flex-wrap: wrap; }
   .k {
     font-family: "IBM Plex Mono", "Noto Sans TC", monospace; font-size: max(16px, 1.15rem); line-height: 1;
@@ -369,6 +369,7 @@
       <a href="#features">功能</a>
       <a href="#keys" class="hide-s">按鍵</a>
       <a href="#download">下載</a>
+      <a href="https://github.com/KoukeNeko/Project-Key/wiki" class="hide-s">Wiki ↗</a>
       <a href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a>
     </nav>
   </header>
@@ -382,7 +383,7 @@
           <p><span class="nowrap">macOS・Windows</span><br><span class="sep">・</span><span class="nowrap">Linux（Fcitx5）</span></p>
         </div>
         <div class="under" id="heroUnder">
-          <p>開源注音輸入法。依上下文排序，<br>標出可能選錯的地方。</p>
+          <p>開源注音與拼音輸入法。依上下文排序，<br>標出可能選錯的地方。</p>
           <div class="window" id="heroWindow" aria-label="候選視窗">
             <div class="proof">我們把舊的<b id="heroProof">程式</b>重構成模組</div>
             <div class="row" id="heroRow">
@@ -457,9 +458,9 @@
           <div><h3>中英互轉</h3><p>英文模式下打成注音、中文模式下打成英文時，按 Tab 轉回來。</p></div>
         </div>
         <div class="feat">
-          <div class="keys"><span class="k">大千</span><span class="k">倚天</span><span class="k">許氏</span><span class="k">IBM</span></div>
-          <div class="result">五種</div>
-          <div><h3>鍵盤排列<span class="tag">設定中切換</span></h3><p>大千、倚天、許氏、倚天 26 鍵與 IBM；許氏與倚天 26 鍵的聲調鍵兼作聲母。</p></div>
+          <div class="keys"><span class="k">大千</span><span class="k">倚天</span><span class="k">許氏</span><span class="k">拼音</span><span class="k">雙拼</span></div>
+          <div class="result">24 種</div>
+          <div><h3>注音、拼音與雙拼<span class="tag">設定中切換</span></h3><p>5 種注音排列、漢語拼音、威妥瑪與 17 種雙拼；亦支援非美式鍵盤配置。</p></div>
         </div>
         <div class="feat">
           <div class="keys"><span class="k">輸入</span><span class="k wide">Enter</span></div>
@@ -469,12 +470,17 @@
         <div class="feat">
           <div class="keys"><span class="k">小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ</span></div>
           <div class="result">小鍵</div>
-          <div><h3>自訂詞</h3><p>在設定裡編輯 phrases.txt，存檔後下一句就用得到。</p></div>
+          <div><h3>自訂詞</h3><p>在設定裡編輯 phrases.txt，或組字時按 + 直接加詞，存檔後下一句就用得到。</p></div>
         </div>
         <div class="feat">
           <div class="keys"><span class="k">選過一次</span></div>
-          <div class="result">下次先列出來</div>
-          <div><h3>記住選過的字</h3><p>同樣的上下文會直接選它，常打的說法也會往前排。</p></div>
+          <div class="result">下次優先</div>
+          <div><h3>記住選過的字</h3><p>同樣的上下文會直接選它，重開機後仍會保留；密碼管理器中自動暫停學習。</p></div>
+        </div>
+        <div class="feat">
+          <div class="keys"><span class="k">按住說話</span></div>
+          <div class="result">離線辨識</div>
+          <div><h3>本機語音輸入<span class="tag">選配功能</span></h3><p>可下載本機語音模型，按住快捷鍵即可離線語音轉文字，支援繁體中文與英文。</p></div>
         </div>
       </div>
     </section>
@@ -485,21 +491,22 @@
         <div class="ktgroup">
           <h3>組字中</h3>
           <div class="ktrow"><span><span class="k wide">Space</span></span><p>結束一聲音節；沒有未打完的注音時開啟候選</p></div>
-          <div class="ktrow"><span><span class="k">↓</span></span><p>開啟候選</p></div>
+          <div class="ktrow"><span><span class="k">↓</span> / <span class="k">→</span></span><p>開啟候選（句尾按 → 亦可）</p></div>
           <div class="ktrow"><span><span class="k wide">Tab</span></span><p>依整句預覽送出整句</p></div>
           <div class="ktrow"><span><span class="k wide">Enter</span></span><p>送出整句</p></div>
         </div>
         <div class="ktgroup">
           <h3>選字中與任何時候</h3>
-          <div class="ktrow"><span><span class="k">1</span> – <span class="k">6</span></span><p>選取這一列的字</p></div>
+          <div class="ktrow"><span><span class="k">1</span> – <span class="k">9</span></span><p>選取這一列的字（預設 6 欄）</p></div>
           <div class="ktrow"><span><span class="k wide">Tab</span></span><p>跳到下一個可疑處</p></div>
           <div class="ktrow"><span><span class="k wide">Shift</span></span><p>單按一下，切換中／英</p></div>
+          <div class="ktrow"><span><span class="k wide">Alt</span> + <span class="k">⌫</span></span><p>忘記學習紀錄（<a href="https://github.com/KoukeNeko/Project-Key/wiki/Keybindings" style="color:var(--accent-soft);text-decoration:none">完整按鍵表 ↗</a>）</p></div>
         </div>
       </div>
     </section>
 
     <section class="block" id="download">
-      <h2>Project Key <span class="mono" data-version>0.9.0</span></h2>
+      <h2>Project Key <span class="mono" data-version>0.13.0</span></h2>
       <div class="download">
         <div>
           <div class="seg" role="tablist" aria-label="平台" id="seg">
@@ -514,6 +521,7 @@
           <dl>
             <dt>授權</dt><dd>MIT；詞庫與上下文模型另有授權</dd>
             <dt>引擎與詞庫</dt><dd>McBopomofo</dd>
+            <dt>文件</dt><dd><a href="https://github.com/KoukeNeko/Project-Key/wiki" style="color:var(--accent-soft);text-decoration:none">Wiki 使用手冊 ↗</a></dd>
             <dt>更新</dt><dd>在設定的「關於」一鍵更新</dd>
           </dl>
           <a class="btn" href="https://github.com/KoukeNeko/Project-Key/releases/latest">所有發行版本 ↗</a>
@@ -522,13 +530,13 @@
     </section>
 
     <div class="privacy">
-      <p>學到的字只存在本機裝置。<span>組字與選字皆離線完成。</span></p>
+      <p>學到的字只存在本機裝置。<span>組字、選字與語音辨識皆離線完成。</span></p>
     </div>
   </main>
 
   <footer class="end">
     <span>Project Key・MIT License</span>
-    <a href="https://github.com/KoukeNeko/Project-Key">github.com/KoukeNeko/Project-Key ↗</a>
+    <span><a href="https://github.com/KoukeNeko/Project-Key/wiki" style="margin-right:1.5rem">Wiki ↗</a><a href="https://github.com/KoukeNeko/Project-Key">github.com/KoukeNeko/Project-Key ↗</a></span>
   </footer>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -538,7 +546,7 @@
   <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js"></script>
   <script>
   // 版本：頁面內建的，或本機記住的較新版本；載入後再向 GitHub 查最新版，查不到時沿用這個。
-  const BUILT_IN_VERSION = '0.9.0', VERSION_KEY = 'project-key-latest-version';
+  const BUILT_IN_VERSION = '0.13.0', VERSION_KEY = 'project-key-latest-version';
   const isVersion = v => /^\d+\.\d+\.\d+$/.test(v);
   let cachedVersion = null;
   try { cachedVersion = localStorage.getItem(VERSION_KEY); } catch (_) { /* 瀏覽器不讓用儲存空間時，只用內建版本 */ }
@@ -577,7 +585,7 @@
   const PLATFORMS = {
     mac: { req: 'Apple 晶片，macOS 13 以上；以 Homebrew 安裝', cmds: ['brew install --cask koukeneko/tap/project-key'],
            note: '安裝後的歡迎視窗裡按「加入」，就能開始使用。' },
-    win: { req: 'Windows 11 x64；以 Scoop 安裝', cmds: ['scoop bucket add koukeneko https://github.com/KoukeNeko/scoop-bucket', 'scoop install koukeneko/project-key'],
+    win: { req: 'Windows 11（x64 / ARM64）；以 Scoop 安裝', cmds: ['scoop bucket add koukeneko https://github.com/KoukeNeko/scoop-bucket', 'scoop install koukeneko/project-key'],
            alt: () => `沒有 Scoop：<a class="btn" href="https://github.com/KoukeNeko/Project-Key/releases/download/v${version}/ProjectKey-${version}-windows-x64.zip">下載 ProjectKey-${version}-windows-x64.zip</a>解壓縮後在該資料夾的 PowerShell 執行：`,
            altCmd: 'powershell -ExecutionPolicy Bypass -File .\\install.ps1 -Source .',
            note: '安裝時會請求一次系統管理員權限。裝好後的歡迎視窗裡按「加入」，切換過去就能開始打字；開始功能表裡有 Project Key 的設定。' },
