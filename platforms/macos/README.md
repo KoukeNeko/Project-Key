@@ -10,7 +10,7 @@
 brew install --cask koukeneko/tap/project-key
 ```
 
-亦可自 GitHub 發行版下載 `ProjectKey-<版本>-macos.pkg`，安裝至 `~/Library/Input Methods` 與 `~/Applications`，無須管理員密碼。發行版已以 Developer ID 簽章並經公證；自行建置為 ad-hoc 簽章。`platforms/macos/package.sh` 於 `build.sh` 之後產生 `.pkg`。
+亦可自 GitHub 發行版下載 `ProjectKey-<版本>-macos.pkg`，安裝至 `~/Library/Input Methods` 與 `~/Applications`，無須管理員密碼。下載 `ProjectKey-<版本>-macos.zip` 者，解壓後打開 `ProjectKey.app` 即詢問是否安裝，與 `.pkg` 同樣裝至 `~/Library/Input Methods` 與 `~/Applications`。發行版已以 Developer ID 簽章並經公證；自行建置為 ad-hoc 簽章。`platforms/macos/package.sh` 於 `build.sh` 之後產生 `.pkg`。
 
 自行建置須具備 Xcode（或 Command Line Tools）與 CMake，系統須為 macOS 13 以上：
 

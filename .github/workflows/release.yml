@@ -324,9 +324,19 @@ jobs:
               system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", app]
               system_command "#{app}/Contents/MacOS/ProjectKey", args: ["--register"]
               system_command "/usr/bin/open", args: ["-g", app]
+              # The settings app it carries, in ~/Applications as the pkg puts it.
+              helper = "#{app}/Contents/Helpers/Project Key 設定.app"
+              settings = "#{Dir.home}/Applications/Project Key 設定.app"
+              if File.directory?(helper)
+                FileUtils.mkdir_p File.dirname(settings)
+                FileUtils.rm_rf settings
+                FileUtils.cp_r helper, settings
+                system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", settings]
+              end
             end
 
-            uninstall quit: "org.projectkey.inputmethod.ProjectKey"
+            uninstall quit:   ["org.projectkey.inputmethod.ProjectKey", "org.projectkey.Settings"],
+                      delete: "~/Applications/Project Key 設定.app"
 
             caveats "Add Project Key in System Settings > Keyboard > Input Sources."
           end

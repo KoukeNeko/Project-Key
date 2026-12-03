@@ -88,9 +88,6 @@ if [ -f "$TRAINED/models-version.txt" ]; then cp "$TRAINED/models-version.txt" "
 if [ -f "$TRAINED/data.txt" ] || [ -f "$TRAINED/bigram.bin" ]; then
   cp ../../tools/bigram-trainer/MODELS-NOTICE.txt ../../tools/bigram-trainer/LICENSE-LGPL-2.1.txt "$APP/Contents/Resources/"
 fi
-# shellcheck disable=SC2086
-codesign --force $SIGN --entitlements Resources/ProjectKey.entitlements "$APP"
-echo "built $APP"
 
 # The settings app (Sources/SettingsApp): the same settings window, opened without the input menu.
 SETTINGS="$BUILD/Project Key 設定.app"
@@ -107,3 +104,11 @@ cp Resources/AppIcon.icns ../linux/fcitx-projectkey.svg "$SETTINGS/Contents/Reso
 # shellcheck disable=SC2086
 codesign --force $SIGN "$SETTINGS"
 echo "built $SETTINGS"
+
+# A copy inside the input method, which installs it beside itself when opened from a release zip
+# (InstallFromOutside in Sources/main.mm). Nested code is signed before the bundle that holds it.
+mkdir -p "$APP/Contents/Helpers"
+cp -R "$SETTINGS" "$APP/Contents/Helpers/"
+# shellcheck disable=SC2086
+codesign --force $SIGN --entitlements Resources/ProjectKey.entitlements "$APP"
+echo "built $APP"

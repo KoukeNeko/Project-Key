@@ -526,6 +526,7 @@ private func installUpdate(_ zip: ModelsUpdater.File, progress: @escaping @MainA
     // Ad-hoc signed and not notarized: Gatekeeper refuses it while quarantined (as the cask's postflight says).
     try? await run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", app.path])
     _ = try fileManager.replaceItemAt(bundle, withItemAt: app)
+    updateSettingsApp(from: bundle, work: work)
     try await run(bundle.appendingPathComponent("Contents/MacOS/ProjectKey").path, ["--register"])
     try? fileManager.removeItem(at: work)  // exit(0) below does not run the defer
   } catch {
@@ -540,6 +541,29 @@ private func installUpdate(_ zip: ModelsUpdater.File, progress: @escaping @MainA
   // The settings app: the input method quits as install.sh stops it, and this window stays.
   for app in NSRunningApplication.runningApplications(withBundleIdentifier: PKInputMethodBundleID) { app.terminate() }
   return true
+}
+
+// The settings app the input method carries (Contents/Helpers) in place of the one in ~/Applications,
+// where the pkg and install.sh put it. The input method is already replaced, so a failure here is
+// only logged: the old settings app still opens it.
+private func updateSettingsApp(from bundle: URL, work: URL) {
+  let fileManager = FileManager.default
+  let helper = bundle.appendingPathComponent("Contents/Helpers/Project Key 設定.app", isDirectory: true)
+  guard fileManager.fileExists(atPath: helper.path) else { return }
+  let applications = fileManager.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true)
+  let settings = applications.appendingPathComponent(helper.lastPathComponent, isDirectory: true)
+  let copy = work.appendingPathComponent(helper.lastPathComponent, isDirectory: true)
+  do {
+    try fileManager.copyItem(at: helper, to: copy)
+    try fileManager.createDirectory(at: applications, withIntermediateDirectories: true)
+    if fileManager.fileExists(atPath: settings.path) {
+      _ = try fileManager.replaceItemAt(settings, withItemAt: copy)
+    } else {
+      try fileManager.moveItem(at: copy, to: settings)
+    }
+  } catch {
+    NSLog("Project Key: cannot update %@: %@", settings.path, error.localizedDescription)
+  }
 }
 
 // Runs a program to its end; throws when it fails.

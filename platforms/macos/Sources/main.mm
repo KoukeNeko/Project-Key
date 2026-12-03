@@ -56,6 +56,58 @@
 }
 @end
 
+// Opened from where its zip was unpacked (Downloads, or the read-only copy Gatekeeper runs it
+// from), the input method installs itself and the settings app it carries in Contents/Helpers as
+// the pkg and install.sh do: an input method runs only from an Input Methods folder. True when it
+// was outside one, and this process is done.
+static bool InstallFromOutside(NSBundle *bundle) {
+  NSString *path = bundle.bundleURL.URLByStandardizingPath.path;
+  NSString *home = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Input Methods/"];
+  if ([path hasPrefix:home] || [path hasPrefix:@"/Library/Input Methods/"]) return false;
+  [NSApplication sharedApplication];
+  [NSApp activateIgnoringOtherApps:YES];
+  NSAlert *ask = [[NSAlert alloc] init];
+  ask.messageText = @"將 Project Key 安裝到輸入法資料夾？";
+  [ask addButtonWithTitle:@"安裝"];
+  [ask addButtonWithTitle:@"取消"];
+  if ([ask runModal] != NSAlertFirstButtonReturn) return true;
+
+  NSFileManager *files = NSFileManager.defaultManager;
+  NSURL *settings = [bundle.bundleURL URLByAppendingPathComponent:@"Contents/Helpers/Project Key 設定.app" isDirectory:YES];
+  NSString *settingsID = [NSBundle bundleWithURL:settings].bundleIdentifier;
+  // A running copy keeps the old binary loaded, as install.sh's pkill says.
+  for (NSString *identifier in @[ bundle.bundleIdentifier, settingsID ?: @"" ]) {
+    for (NSRunningApplication *app in [NSRunningApplication runningApplicationsWithBundleIdentifier:identifier]) {
+      if (app.processIdentifier != getpid()) kill(app.processIdentifier, SIGTERM);
+    }
+  }
+  NSString *applications = [NSHomeDirectory() stringByAppendingPathComponent:@"Applications"];
+  NSURL *dest = [NSURL fileURLWithPath:[home stringByAppendingPathComponent:@"ProjectKey.app"] isDirectory:YES];
+  NSURL *settingsDest = [NSURL fileURLWithPath:[applications stringByAppendingPathComponent:settings.lastPathComponent] isDirectory:YES];
+  NSError *error = nil;
+  [files removeItemAtURL:dest error:nil];  // none there yet, or the old copy
+  [files removeItemAtURL:settingsDest error:nil];
+  bool copied = [files createDirectoryAtPath:home withIntermediateDirectories:YES attributes:nil error:&error] &&
+                [files copyItemAtURL:bundle.bundleURL toURL:dest error:&error] &&
+                (!settingsID || ([files createDirectoryAtPath:applications withIntermediateDirectories:YES attributes:nil error:&error] &&
+                                 [files copyItemAtURL:settings toURL:settingsDest error:&error]));
+  OSStatus status = copied ? TISRegisterInputSource((__bridge CFURLRef)dest) : noErr;
+  if (!copied || status != noErr) {
+    NSAlert *failed = [[NSAlert alloc] init];
+    failed.messageText = @"無法安裝";
+    failed.informativeText = copied ? [NSString stringWithFormat:@"無法註冊輸入法（%d）", (int)status] : error.localizedDescription;
+    [failed runModal];
+    return true;
+  }
+  // As the Homebrew cask does: the system starts an input method only once it is out of quarantine.
+  NSTask *unquarantine = [NSTask launchedTaskWithLaunchPath:@"/usr/bin/xattr"
+                                                  arguments:@[ @"-dr", @"com.apple.quarantine", dest.path, settingsDest.path ]];
+  [unquarantine waitUntilExit];
+  NSTask *open = [NSTask launchedTaskWithLaunchPath:@"/usr/bin/open" arguments:@[ @"-g", dest.path ]];
+  [open waitUntilExit];
+  return true;
+}
+
 int main(int argc, const char *argv[]) {
   @autoreleasepool {
     NSBundle *bundle = NSBundle.mainBundle;
@@ -219,6 +271,7 @@ int main(int argc, const char *argv[]) {
       [PKWelcome previewInto:dir models:[[PKPreviewModels alloc] init]];
       return 0;
     }
+    if (InstallFromOutside(bundle)) return 0;
     NSString *connection = bundle.infoDictionary[@"InputMethodConnectionName"];
     IMKServer *server = [[IMKServer alloc] initWithName:connection bundleIdentifier:bundle.bundleIdentifier];
     if (!server) {
