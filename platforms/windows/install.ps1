@@ -87,7 +87,8 @@ Start-Process $settings '--welcome'
 Write-Host "installed $Dest"
 
 # A loaded DLL cannot be replaced: apps keep the version they loaded until they
-# restart. Builds are deterministic, so the PE header stamp tells versions apart.
+# restart, and type with the new server meanwhile (Protocol.h keeps versions
+# compatible). Builds are deterministic, so the PE header stamp tells versions apart.
 Add-Type -Namespace ProjectKeyInstall -Name Native -MemberDefinition @'
 [DllImport("kernel32.dll")] public static extern System.IntPtr OpenProcess(uint access, bool inherit, int pid);
 [DllImport("kernel32.dll")] public static extern bool ReadProcessMemory(System.IntPtr process, System.IntPtr address, byte[] buffer, int size, out int read);
@@ -107,4 +108,4 @@ $stale = Get-Process | ForEach-Object {
   }
   [void][ProjectKeyInstall.Native]::CloseHandle($handle)
 } | Sort-Object -Unique
-if ($stale) { Write-Warning "restart these apps (or sign out) to use the new version: $($stale -join ', ')" }
+if ($stale) { Write-Host "these apps load the new text service when they restart: $($stale -join ', ')" }

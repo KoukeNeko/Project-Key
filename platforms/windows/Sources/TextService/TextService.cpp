@@ -71,17 +71,7 @@ std::string LayoutText(WPARAM vk, UINT scanCode, bool* dead) {
   return length > 0 ? Narrow(std::wstring(text, length)) : std::string();
 }
 
-// 設定 → 個人化 → 色彩's 輔色 (ABGR), or kNoColor before Windows has one; read at each reply, so a
-// change of it takes effect with the next key.
-uint32_t SystemAccent() {
-  DWORD abgr = 0, size = sizeof(abgr);
-  if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent", L"AccentColorMenu",
-                   RRF_RT_REG_DWORD, nullptr, &abgr, &size) != ERROR_SUCCESS) {
-    return Metrics::Colors::kNoColor;
-  }
-  return (abgr & 0xff) << 16 | (abgr & 0xff00) | (abgr >> 16 & 0xff);
-}
-
+// The composition's underline (DisplayAttributes) draws in 主題色.
 void UseTheme(const Protocol::Reply& reply) {
   bool system = reply.themeColor == Metrics::Colors::kSystemTheme;
   gTheme = Metrics::Colors::ThemeOf(reply.themeColor, system ? SystemAccent() : Metrics::Colors::kNoColor, reply.customThemeColor);
@@ -167,7 +157,18 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* threadMgr, TfClientId clientI
     items->AddItem(langBar_);
     items->Release();
   }
-  candidates_.clicked = [this](const Metrics::PanelHit& hit) { candidateClicked(hit); };
+  static const UINT clickMessage = RegisterWindowMessageW(Protocol::kClickMessage);
+  WNDCLASSEXW wc{sizeof(wc)};
+  wc.lpfnWndProc = ClickProc;
+  wc.hInstance = gInstance;
+  wc.lpszClassName = L"ProjectKeyClicks";
+  RegisterClassExW(&wc);  // fails harmlessly once registered
+  clickWindow_ = CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, gInstance, nullptr);
+  if (clickWindow_) {
+    SetWindowLongPtrW(clickWindow_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
+    // From the server, which runs at medium integrity: an elevated app lets its message in.
+    ChangeWindowMessageFilterEx(clickWindow_, clickMessage, MSGFLT_ALLOW, nullptr);
+  }
   candidateList_ = new CandidateList;
   candidateList_->picked = [this](int row, int index) { candidateClicked({Metrics::PanelHit::kCandidate, row, index}); };
   candidateList_->aborted = [this] {
@@ -176,9 +177,7 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* threadMgr, TfClientId clientI
     if (compositionContext_) request(compositionContext_, {Protocol::Request::kKeyDown, escape});
   };
   candidateList_->shownChanged = [this](bool shown) {
-    if (shown) return;  // shown again with the next update, which knows where
-    candidates_.hide();
-    hint_.hide();
+    if (!shown) hideWindows();  // shown again with the next update, which knows where
   };
   // Starts the server if needed and learns the mode for the language bar.
   if (std::optional<Protocol::Reply> reply = engine_.send({Protocol::Request::kState})) {
@@ -188,7 +187,6 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* threadMgr, TfClientId clientI
     simplifiedOffered_ = reply->simplifiedOffered;
     romanized_ = reply->romanized;
     update_ = reply->update;
-    appearance_ = reply->appearance;
     UseTheme(*reply);
   }
   updateLangBar();
@@ -200,11 +198,13 @@ STDMETHODIMP TextService::Deactivate() {
   dictationTimer_ = 0;
   SafeRelease(dictationContext_);
   if (composition_) request(compositionContext_, {Protocol::Request::kDeactivate});
+  hideWindows();
   // Destroyed here, on the app's thread, not when TSF lets go of this object, which may be later
-  // or on another thread, where DestroyWindow fails and the windows stay in the app.
-  candidates_.close();
-  hint_.close();
-  badge_.close();
+  // or on another thread, where DestroyWindow fails.
+  if (clickWindow_) DestroyWindow(clickWindow_);
+  clickWindow_ = nullptr;
+  // Fails while another thread's text service keeps one; else a newer DLL loaded later registers its own.
+  UnregisterClassW(L"ProjectKeyClicks", gInstance);
   ITfSource* source = nullptr;
   if (threadMgr_ && SUCCEEDED(threadMgr_->QueryInterface(IID_ITfSource, reinterpret_cast<void**>(&source)))) {
     source->UnadviseSink(threadMgrCookie_);
@@ -247,9 +247,8 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
   if (composition_) {
     request(compositionContext_, {Protocol::Request::kDeactivate});
   } else {
-    candidates_.hide();
     if (candidateList_) candidateList_->end(threadMgr_);
-    hint_.hide();
+    hideWindows();
   }
   // The badge tells which mode the field starts in.
   ITfContext* context = nullptr;
@@ -263,10 +262,8 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
 // The app lost focus to another app.
 STDMETHODIMP TextService::OnKillThreadFocus() {
   if (composition_) request(compositionContext_, {Protocol::Request::kDeactivate});
-  candidates_.hide();
   if (candidateList_) candidateList_->end(threadMgr_);
-  hint_.hide();
-  badge_.hide();
+  hideWindows();
   return S_OK;
 }
 
@@ -286,9 +283,8 @@ STDMETHODIMP TextService::OnCompositionTerminated(TfEditCookie cookie, ITfCompos
     SafeRelease(compositionContext_);
   }
   engine_.send({Protocol::Request::kReset});
-  candidates_.hide();
   if (candidateList_) candidateList_->end(threadMgr_);
-  hint_.hide();
+  hideWindows();
   return S_OK;
 }
 
@@ -504,7 +500,21 @@ void CALLBACK TextService::OnDictationTimer(HWND, UINT, UINT_PTR, DWORD) {
   KillTimer(nullptr, self->dictationTimer_);
   self->dictationTimer_ = 0;
   SafeRelease(self->dictationContext_);
-  self->badge_.hideDictation();  // ended by another app, or the server went away
+  self->dictationShown_ = false;  // ended by another app, or the server went away
+}
+
+LRESULT CALLBACK TextService::ClickProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
+  static const UINT clickMessage = RegisterWindowMessageW(Protocol::kClickMessage);
+  auto* self = reinterpret_cast<TextService*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+  if (message == clickMessage && self) {
+    Metrics::PanelHit hit;
+    hit.kind = wParam == Metrics::PanelHit::kChevron ? Metrics::PanelHit::kChevron : Metrics::PanelHit::kCandidate;
+    hit.row = HIWORD(lParam);
+    hit.index = LOWORD(lParam);
+    self->candidateClicked(hit);
+    return 0;
+  }
+  return DefWindowProcW(hwnd, message, wParam, lParam);
 }
 
 void TextService::candidateClicked(const Metrics::PanelHit& hit) {
@@ -577,7 +587,6 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply) {
     update_ = reply.update;
     updateLangBar();
   }
-  appearance_ = reply.appearance;
   UseTheme(reply);
   // The reply came from a new server session (the server restarted, or a request
   // timed out): it knows nothing of the composition in the document, so that
@@ -587,65 +596,20 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply) {
   for (const Protocol::Operation& o : reply.operations) {
     needsDocument |= o.op == Protocol::Op::kInsertText || o.op == Protocol::Op::kSetComposition || o.op == Protocol::Op::kShowPanel ||
                      o.op == Protocol::Op::kIndicator;
+    if (o.op == Protocol::Op::kBeep) MessageBeep(MB_OK);
     // Dictation is placed when it starts; its ticks redraw it where it is.
     bool dictating = o.op == Protocol::Op::kDictation && o.dictation.state != DictationView::kHidden;
-    needsDocument |= dictating && !badge_.dictating();
+    needsDocument |= dictating && !dictationShown_;
     if (dictating) pollDictation(context);
   }
-  // The windows follow the composition, so they update after the document does.
-  auto showWindows = [this, reply, context](const RECT* anchor, HWND window) {
-    const Protocol::Operation* panel = nullptr;
-    const Protocol::Operation* hint = nullptr;
-    const Protocol::Operation* indicator = nullptr;
-    const Protocol::Operation* dictation = nullptr;
-    for (const Protocol::Operation& o : reply.operations) {
-      if (o.op == Protocol::Op::kShowPanel || o.op == Protocol::Op::kHidePanel) panel = &o;
-      if (o.op == Protocol::Op::kShowHint || o.op == Protocol::Op::kHideHint) hint = &o;
-      if (o.op == Protocol::Op::kIndicator) indicator = &o;
-      if (o.op == Protocol::Op::kDictation) dictation = &o;
-      if (o.op == Protocol::Op::kBeep) MessageBeep(MB_OK);
-    }
-    HWND owner = window ? GetAncestor(window, GA_ROOT) : GetForegroundWindow();
-    // An app that draws the candidates itself (CandidateList) keeps the window hidden.
-    bool drawn = panel && panel->op == Protocol::Op::kShowPanel && anchor &&
-                 (!candidateList_ || candidateList_->present(threadMgr_, composition_ ? compositionContext_ : context, &panel->panel));
-    if (drawn) {
-      candidates_.show(panel->panel, *anchor, owner, appearance_);
-    } else if (panel) {
-      if (candidateList_ && panel->op == Protocol::Op::kHidePanel) candidateList_->end(threadMgr_);
-      candidates_.hide();
-      hint_.hide();
-    }
-    // Placed from the candidate window, so after it.
-    if (hint && hint->op == Protocol::Op::kShowHint && candidates_.visible()) {
-      hint_.showBeside(hint->panel, candidates_, owner, appearance_);
-    } else if (hint) {
-      hint_.hide();
-    }
-    if (indicator && anchor) {
-      RECT frame = candidates_.frame();
-      badge_.show(Widen(indicator->text), *anchor, owner, candidates_.visible() ? &frame : nullptr, appearance_);
-    }
-    if (dictation && dictation->dictation.state == DictationView::kHidden) {
-      badge_.hideDictation();
-    } else if (dictation && (anchor || badge_.dictating())) {
-      if (anchor) {
-        dictationAnchor_ = *anchor;
-        dictationOwner_ = owner;
-      }
-      RECT frame = candidates_.frame();
-      badge_.showDictation(dictation->dictation.bars, Widen(dictation->dictation.label), dictationAnchor_, dictationOwner_,
-                           candidates_.visible() ? &frame : nullptr, appearance_);
-    }
-  };
   if (!needsDocument || !context) {
-    showWindows(nullptr, nullptr);
+    placeReply(reply, context, nullptr, nullptr);
     return;
   }
   // An app may run the session later, once the caller has let go of the context.
   context->AddRef();
   std::shared_ptr<ITfContext> held(context, [](ITfContext* c) { c->Release(); });
-  editSession(composition_ ? compositionContext_ : context, TF_ES_READWRITE, [this, held, reply, showWindows, orphaned](TfEditCookie cookie) {
+  editSession(composition_ ? compositionContext_ : context, TF_ES_READWRITE, [this, held, reply, orphaned](TfEditCookie cookie) {
     // An app may run the session later, after Deactivate let go of the composition and sinks.
     if (!threadMgr_) return;
     if (orphaned && composition_) keepComposition(cookie);
@@ -659,11 +623,61 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply) {
         setComposition(cookie, target, o.composition);
       }
     }
+    // The windows follow the composition, so they are placed after the document changed.
     HWND window = nullptr;
     RECT anchor = anchorRect(cookie, target, &window);
-    showWindows(&anchor, window);
+    placeReply(reply, target, &anchor, window);
     target->Release();
   });
+}
+
+void TextService::placeReply(const Protocol::Reply& reply, ITfContext* context, const RECT* anchor, HWND window) {
+  const Protocol::Operation* panel = nullptr;
+  bool hasWindows = false;
+  for (const Protocol::Operation& o : reply.operations) {
+    if (o.op == Protocol::Op::kShowPanel || o.op == Protocol::Op::kHidePanel) panel = &o;
+    bool shows = o.op == Protocol::Op::kShowPanel || o.op == Protocol::Op::kIndicator ||
+                 (o.op == Protocol::Op::kDictation && o.dictation.state != DictationView::kHidden);
+    hasWindows |= shows || o.op == Protocol::Op::kHidePanel || o.op == Protocol::Op::kShowHint || o.op == Protocol::Op::kHideHint ||
+                  o.op == Protocol::Op::kDictation;
+    windowsShown_ |= shows;
+    if (o.op == Protocol::Op::kDictation) dictationShown_ = o.dictation.state != DictationView::kHidden && (anchor || dictationShown_);
+  }
+  // An app that draws the candidates itself (CandidateList) keeps the window hidden.
+  bool appDraws = false;
+  if (panel && panel->op == Protocol::Op::kShowPanel && anchor && candidateList_) {
+    appDraws = !candidateList_->present(threadMgr_, composition_ ? compositionContext_ : context, &panel->panel);
+  } else if (panel && panel->op == Protocol::Op::kHidePanel && candidateList_) {
+    candidateList_->end(threadMgr_);
+  }
+  if (hasWindows) place(anchor, window, appDraws);
+}
+
+void TextService::place(const RECT* anchor, HWND window, bool appDraws) {
+  Protocol::Message message{Protocol::Request::kPlace};
+  HWND owner = window ? GetAncestor(window, GA_ROOT) : GetForegroundWindow();
+  message.place.window = reinterpret_cast<uintptr_t>(owner);
+  message.place.appDraws = appDraws;
+  message.place.clicks = reinterpret_cast<uintptr_t>(clickWindow_);
+  if (anchor && anchor->bottom > anchor->top) {
+    // The server draws at physical pixels; an app that is not per-monitor DPI aware measures in its own.
+    POINT corners[2] = {{anchor->left, anchor->top}, {anchor->right, anchor->bottom}};
+    if (owner) {
+      for (POINT& corner : corners) LogicalToPhysicalPointForPerMonitorDPI(owner, &corner);
+    }
+    message.place.anchored = true;
+    message.place.left = corners[0].x;
+    message.place.top = corners[0].y;
+    message.place.right = corners[1].x;
+    message.place.bottom = corners[1].y;
+  }
+  engine_.send(message);
+}
+
+void TextService::hideWindows() {
+  if (!windowsShown_ && !dictationShown_) return;
+  windowsShown_ = false;
+  engine_.send({Protocol::Request::kHideWindows});
 }
 
 void TextService::watchLayout(ITfContext* context) {
@@ -690,24 +704,13 @@ STDMETHODIMP TextService::OnLayoutChange(ITfContext* context, TfLayoutCode code,
     if (context == layoutContext_) watchLayout(nullptr);  // let go of the closed view's document
     return S_OK;
   }
-  if (!context || (!candidates_.visible() && !badge_.visible())) return S_OK;
+  if (!context || (!windowsShown_ && !dictationShown_)) return S_OK;
   context->AddRef();
   std::shared_ptr<ITfContext> held(context, [](ITfContext* c) { c->Release(); });  // the session may run after this returns
   editSession(context, TF_ES_READ, [this, held](TfEditCookie cookie) {
     HWND window = nullptr;
     RECT anchor = anchorRect(cookie, held.get(), &window);
-    if (anchor.bottom <= anchor.top) return;
-    HWND owner = window ? GetAncestor(window, GA_ROOT) : GetForegroundWindow();
-    if (candidates_.visible() && candidates_.content()) {
-      PanelContent content = *candidates_.content();  // show() replaces it
-      candidates_.show(content, anchor, owner, appearance_);
-    }
-    if (hint_.visible() && hint_.content()) {
-      PanelContent content = *hint_.content();
-      hint_.showBeside(content, candidates_, owner, appearance_);
-    }
-    RECT frame = candidates_.frame();
-    badge_.follow(anchor, candidates_.visible() ? &frame : nullptr);
+    if (anchor.bottom > anchor.top) place(&anchor, window, false);  // no operations: the windows shown move
   });
   return S_OK;
 }

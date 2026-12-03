@@ -2,7 +2,10 @@
 
 #include <sddl.h>
 
+#include <cstdint>
 #include <memory>
+
+#include "PanelMetrics.h"
 
 namespace ProjectKey {
 
@@ -50,6 +53,15 @@ bool LaunchSettings(const std::wstring& directory) {
   CloseHandle(process.hThread);
   CloseHandle(process.hProcess);
   return true;
+}
+
+uint32_t SystemAccent() {
+  DWORD abgr = 0, size = sizeof(abgr);
+  if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent", L"AccentColorMenu",
+                   RRF_RT_REG_DWORD, nullptr, &abgr, &size) != ERROR_SUCCESS) {
+    return Metrics::Colors::kNoColor;
+  }
+  return (abgr & 0xff) << 16 | (abgr & 0xff00) | (abgr >> 16 & 0xff);
 }
 
 }  // namespace ProjectKey

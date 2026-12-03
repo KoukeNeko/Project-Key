@@ -153,8 +153,9 @@ $SystemLibs = @('ole32.lib', 'oleaut32.lib', 'uuid.lib', 'advapi32.lib', 'user32
   'dwmapi.lib')
 
 # The engine server.
-$serverObjects = @(Compile 'server' @("$PSScriptRoot\Sources\Server\Server.cpp"))
-Invoke-Native link.exe @LinkFlags /SUBSYSTEM:WINDOWS /MANIFEST:EMBED "/MANIFESTINPUT:$PSScriptRoot\Sources\Server\ProjectKeyServer.manifest" "/OUT:$Out\ProjectKeyServer.exe" @serverObjects @commonObjects "$Obj\engine.lib" @LlamaLibs @SystemLibs winhttp.lib version.lib
+$serverObjects = @(Compile 'server' @("$PSScriptRoot\Sources\Server\Server.cpp", "$PSScriptRoot\Sources\Server\Panels.cpp",
+  "$PSScriptRoot\Sources\Server\CandidateWindow.cpp"))
+Invoke-Native link.exe @LinkFlags /SUBSYSTEM:WINDOWS /MANIFEST:EMBED "/MANIFESTINPUT:$PSScriptRoot\Sources\Server\ProjectKeyServer.manifest" "/OUT:$Out\ProjectKeyServer.exe" @serverObjects @commonObjects "$Obj\engine.lib" @LlamaLibs @SystemLibs winhttp.lib version.lib uiautomationcore.lib
 
 # The text service DLL, with the icon the input switcher shows: ㄅ on the accent color.
 $Icon = Join-Path $Obj 'ProjectKey.ico'
@@ -192,11 +193,11 @@ if (-not (Test-Path $Icon)) {
   [IO.File]::WriteAllBytes($Icon, $ico.ToArray())
 }
 Invoke-Native rc.exe /nologo /c65001 /i $Obj "/fo$Obj\ProjectKey.res" "$PSScriptRoot\Sources\TextService\ProjectKey.rc"
-$dllSources = 'Dll', 'TextService', 'EngineClient', 'CandidateWindow', 'CandidateList', 'DisplayAttributes', 'LangBarButton' |
+$dllSources = 'Dll', 'TextService', 'EngineClient', 'CandidateList', 'DisplayAttributes', 'LangBarButton' |
   ForEach-Object { "$PSScriptRoot\Sources\TextService\$_.cpp" }
 $dllObjects = @(Compile 'textservice' $dllSources)
 Invoke-Native link.exe @LinkFlags /DLL "/DEF:$PSScriptRoot\Sources\TextService\ProjectKey.def" "/OUT:$Out\ProjectKey.dll" `
-  @dllObjects @commonObjects "$Obj\ProjectKey.res" @SystemLibs uiautomationcore.lib
+  @dllObjects @commonObjects "$Obj\ProjectKey.res" @SystemLibs
 
 # The settings window (WinUI 3, .NET), into Settings\ beside the text service.
 $dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source

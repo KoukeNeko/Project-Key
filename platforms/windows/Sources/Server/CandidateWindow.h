@@ -1,12 +1,15 @@
 // The Direction A candidate window and the 中／英 badge, ported from the macOS
 // PKCandidatePanel and PKModeIndicator (platforms/macos/Sources/CandidatePanel.mm).
-// Both live on the app's UI thread, owned by its window, and never take focus.
+// The server draws them on its window thread (Panels.cpp), topmost and never taking focus, so
+// a new version shows in every app at once instead of waiting for each to load a new DLL.
+// `owner` is the app's window, for its DPI only: a window of another process is never made the owner.
 #pragma once
 
 #include <d2d1.h>
 #include <windows.h>
 #include <wrl/client.h>
 
+#include <atomic>
 #include <functional>
 #include <optional>
 #include <string>
@@ -15,6 +18,10 @@
 #include "Controller.h"
 
 namespace ProjectKey {
+
+extern HINSTANCE gInstance;
+// 主題色 (Setting::kThemeColor), as the server's settings have it now.
+extern std::atomic<Metrics::Colors::Theme> gTheme;
 
 class ModeBadge;
 

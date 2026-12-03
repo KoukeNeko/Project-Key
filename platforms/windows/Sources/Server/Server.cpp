@@ -23,10 +23,13 @@
 #include <mutex>
 #include <system_error>
 #include <thread>
+#include <utility>
+#include <vector>
 
 #include "Common/Layout.h"
 #include "Common/Protocol.h"
 #include "Common/Win.h"
+#include "Server/Panels.h"
 #ifdef PROJECTKEY_ADVANCED_MODEL
 #include "Microphone.h"
 #include "SpeechModel.h"
@@ -458,6 +461,13 @@ void Serve(HANDLE pipe) {
     }
     return false;
   };
+  // Text services of version 5 on leave the windows to the server (Panels): what a reply shows waits
+  // here for the kPlace that says where.
+  static std::atomic<uint64_t> nextConnection{1};
+  uint64_t connection = nextConnection++;
+  std::vector<Protocol::Operation> unplaced;
+  ULONG clientProcess = 0;
+  GetNamedPipeClientProcessId(pipe, &clientProcess);
   std::string bytes;
   while (ReadMessage(pipe, bytes)) {
     Protocol::Message message;
@@ -534,6 +544,21 @@ void Serve(HANDLE pipe) {
           break;
         case Protocol::Request::kShowSettings: showSettings = true; break;  // after the lock, which every app's keys wait on
         case Protocol::Request::kState: break;
+        case Protocol::Request::kPlace: {
+          // Clicks go only to a window of the app at the other end of the pipe.
+          DWORD owner = 0;
+          HWND clicks = reinterpret_cast<HWND>(static_cast<uintptr_t>(message.place.clicks));
+          if (clicks && (!GetWindowThreadProcessId(clicks, &owner) || owner != clientProcess)) message.place.clicks = 0;
+          Panels::Place(connection, std::exchange(unplaced, {}), message.place, gSettings.get(Setting::kAppearance),
+                        gSettings.get(Setting::kThemeColor), static_cast<uint32_t>(gSettings.get(Setting::kCustomThemeColor)));
+          break;
+        }
+        case Protocol::Request::kHideWindows: Panels::Hide(connection); break;
+      }
+      if (message.version >= Protocol::kFirstFramed) {
+        for (const Protocol::Operation& o : recorder.reply.operations) {
+          if (Panels::IsWindowOperation(o.op)) unplaced.push_back(o);
+        }
       }
       recorder.reply.englishMode = gEnvironment.englishMode;
       recorder.reply.fullWidth = gEnvironment.fullWidth;
@@ -547,7 +572,7 @@ void Serve(HANDLE pipe) {
         std::lock_guard update(gUpdateLock);
         recorder.reply.update = gUpdate;
       }
-      reply = Protocol::WriteReply(recorder.reply);
+      reply = Protocol::WriteReply(recorder.reply, message.version);
     }
     if (showSettings) {
       auto now = std::chrono::steady_clock::now().time_since_epoch().count();
@@ -568,6 +593,7 @@ void Serve(HANDLE pipe) {
     }
     controller.reset();
   }
+  Panels::Hide(connection);
   DisconnectNamedPipe(pipe);
   CloseHandle(pipe);
   CoUninitialize();
@@ -660,6 +686,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
     spelling->CreateSpellChecker(L"en-US", &gSpellChecker);
   }
   std::thread(CheckForUpdates).detach();
+  Panels::Start();
 
   std::wstring name = PipeName();
   DWORD first = FILE_FLAG_FIRST_PIPE_INSTANCE;  // no one else may own the name

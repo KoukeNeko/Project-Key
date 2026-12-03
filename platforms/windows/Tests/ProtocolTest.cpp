@@ -79,6 +79,22 @@ int main() {
                  length == bytes.size() - 8;
     if (!whole) assert(!Protocol::ReadReply(bytes.substr(0, length), partial));
   }
+  // A text service of version 4 reads operations without lengths, and refuses any other version; one of
+  // version 5 on refuses a server that draws nothing for it, from before 5.
+  std::string old = Protocol::WriteReply(reply, 4);
+  assert(old.size() + 4 * reply.operations.size() == bytes.size() && old[0] == 4);
+  assert(!Protocol::ReadReply(old, read));
+  // A newer server: its version, and an operation this one does not know, skipped by its length.
+  Protocol::Reply newer = reply;
+  Protocol::Operation unknown;
+  unknown.op = static_cast<Protocol::Op>(99);
+  newer.operations.insert(newer.operations.begin() + 1, unknown);
+  std::string newerBytes = Protocol::WriteReply(newer);
+  newerBytes[0] = 6;
+  Protocol::Reply readNewer;
+  assert(Protocol::ReadReply(newerBytes, readNewer) && readNewer.operations.size() == 5 &&
+         readNewer.operations[1].composition.text == "我們好");
+
   // Dictation's bars and label.
   Protocol::Reply dictating;
   Protocol::Operation dictation;
@@ -95,14 +111,33 @@ int main() {
   bytes = Protocol::WriteMessage(message);
   Protocol::Message readMessage;
   assert(Protocol::ReadMessage(bytes, readMessage) && readMessage.type == Protocol::Request::kShift && readMessage.context == "abc");
-  // Without the digit key, or the click's row and index too, as text services from before them send it, and
-  // otherwise cut short.
-  size_t withoutDigit = bytes.size() - 1, withoutClick = withoutDigit - 8;
+  // Without the place, the digit key, or the click's row and index too, as text services from before them send
+  // it, and otherwise cut short.
+  size_t withoutPlace = bytes.size() - 34, withoutDigit = withoutPlace - 1, withoutClick = withoutDigit - 8;
+  assert(Protocol::ReadMessage(bytes.substr(0, withoutPlace), readMessage) && readMessage.context == "abc" && !readMessage.place.anchored);
   assert(Protocol::ReadMessage(bytes.substr(0, withoutDigit), readMessage) && readMessage.context == "abc");
   assert(Protocol::ReadMessage(bytes.substr(0, withoutClick), readMessage) && readMessage.context == "abc");
   for (size_t length = 0; length < bytes.size(); length++) {
-    if (length != withoutDigit && length != withoutClick) assert(!Protocol::ReadMessage(bytes.substr(0, length), readMessage));
+    if (length != withoutPlace && length != withoutDigit && length != withoutClick) {
+      assert(!Protocol::ReadMessage(bytes.substr(0, length), readMessage));
+    }
   }
+  // The version it was written in: 4 from text services that draw the windows themselves, newer ones
+  // read as far as this one knows; none before 4.
+  assert(readMessage.version == Protocol::kVersion);
+  std::string versioned = bytes;
+  versioned[0] = 4;
+  assert(Protocol::ReadMessage(versioned, readMessage) && readMessage.version == 4);
+  versioned[0] = 9;
+  assert(Protocol::ReadMessage(versioned + "later", readMessage) && readMessage.version == 9 && readMessage.context == "abc");
+  versioned[0] = 3;
+  assert(!Protocol::ReadMessage(versioned, readMessage));
+  Protocol::Message place{Protocol::Request::kPlace};
+  place.place = {true, -10, 20, 30, 44, 0x1234567890abcdefull, true, 0xfedcba0987654321ull};
+  assert(Protocol::ReadMessage(Protocol::WriteMessage(place), readMessage) && readMessage.type == Protocol::Request::kPlace);
+  assert(readMessage.place.anchored && readMessage.place.left == -10 && readMessage.place.top == 20 && readMessage.place.right == 30 &&
+         readMessage.place.bottom == 44 && readMessage.place.window == 0x1234567890abcdefull && readMessage.place.appDraws &&
+         readMessage.place.clicks == 0xfedcba0987654321ull);
   Protocol::Message click{Protocol::Request::kClickCandidate};
   click.row = 2;
   click.index = 3;

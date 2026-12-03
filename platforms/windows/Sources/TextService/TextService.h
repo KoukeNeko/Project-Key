@@ -1,6 +1,8 @@
 // The TSF text input processor: forwards keys to the engine server, applies
-// what it answers to the document, and shows the candidate window. One
-// instance per UI thread that activates the input method.
+// what it answers to the document, and tells the server where its windows go
+// (Protocol::Request::kPlace); the server draws them. As little as can be lives
+// here, since an app keeps the DLL it loaded until it restarts. One instance per
+// UI thread that activates the input method.
 #pragma once
 
 #include <windows.h>
@@ -12,8 +14,8 @@
 #include <optional>
 
 #include "Common/Protocol.h"
+#include "PanelMetrics.h"
 #include "TextService/CandidateList.h"
-#include "TextService/CandidateWindow.h"
 #include "TextService/EngineClient.h"
 
 namespace ProjectKey {
@@ -107,6 +109,15 @@ class TextService : public ITfTextInputProcessorEx,
   void keyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOOL* eaten, bool testing);
   void keyUp(ITfContext* context, WPARAM wParam, LPARAM lParam, BOOL* eaten);
   void candidateClicked(const Metrics::PanelHit& hit);
+  // Tells the server where the windows of the last reply go: `anchor` in the app's coordinates, or
+  // none when the document gave no position. Without operations, moves the windows shown.
+  void place(const RECT* anchor, HWND window, bool appDraws);
+  // After a reply was applied: where its windows go, for the server, and the candidates for an app that draws them.
+  void placeReply(const Protocol::Reply& reply, ITfContext* context, const RECT* anchor, HWND window);
+  void hideWindows();
+  // Takes the server's clicks on the candidates (Protocol::kClickMessage) on this thread.
+  static LRESULT CALLBACK ClickProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
+  HWND clickWindow_ = nullptr;
   void updateLangBar();
   // A request from the language bar, for the document in focus, or for the server alone without one.
   void requestForFocus(const Protocol::Message& message);
@@ -120,8 +131,7 @@ class TextService : public ITfTextInputProcessorEx,
   bool dictationUpEaten_ = false;  // and its release, which OnKeyUp eats too after OnTestKeyUp
   UINT_PTR dictationTimer_ = 0;
   ITfContext* dictationContext_ = nullptr;  // the document it was said in
-  RECT dictationAnchor_{};                  // where dictation showed when it started
-  HWND dictationOwner_ = nullptr;
+  bool dictationShown_ = false;             // the server shows it, placed where it started
 
   LONG refs_ = 1;
   ITfThreadMgr* threadMgr_ = nullptr;
@@ -132,9 +142,7 @@ class TextService : public ITfTextInputProcessorEx,
   ITfContext* compositionContext_ = nullptr;
   TfGuidAtom inputAtom_ = TF_INVALID_GUIDATOM, activeAtom_ = TF_INVALID_GUIDATOM;
   EngineClient engine_;
-  ModeBadge badge_;
-  CandidateWindow candidates_{badge_};
-  CandidateWindow hint_{badge_};  // the Tab hint, beside the candidates (Op::kShowHint)
+  bool windowsShown_ = false;  // the server may show windows for this document, which its layout changes move
   CandidateList* candidateList_ = nullptr;  // the candidates for apps that draw them themselves
   LangBarButton* langBar_ = nullptr;
   bool englishMode_ = false;
@@ -143,7 +151,6 @@ class TextService : public ITfTextInputProcessorEx,
   bool simplifiedOffered_ = true;  // Reply::simplifiedOffered
   bool romanized_ = false;         // Reply::romanized
   std::string update_;  // Reply::update
-  int appearance_ = 0;
   // OnTestKeyDown already sent this key; OnKeyDown applies the reply.
   std::optional<Protocol::Reply> pending_;
   WPARAM pendingKey_ = 0;

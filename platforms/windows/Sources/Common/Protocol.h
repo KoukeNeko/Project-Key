@@ -14,9 +14,16 @@
 
 namespace ProjectKey::Protocol {
 
-// 2: kShowHint, kHideHint. 3: PanelContent::expanded, KeyEvent::numpad. 4: kDictation. A text service and server of
-// different versions refuse each other's messages rather than misread them.
-constexpr uint32_t kVersion = 4;
+// 2: kShowHint, kHideHint. 3: PanelContent::expanded, KeyEvent::numpad. 4: kDictation. 5: the server draws the
+// windows (kPlace, kHideWindows), and each reply operation carries its length.
+//
+// From 5 on, versions only add: a message or reply gets new fields at its end and new operations, which
+// a reader of an older version skips by their length, so an app that keeps an older text service loaded
+// after an update goes on typing with the new server. A reply is written in the version the text service
+// wrote its message in: version 4 text services refuse any other, and read operations without lengths.
+constexpr uint32_t kVersion = 5;
+constexpr uint32_t kOldestVersion = 4;
+constexpr uint32_t kFirstFramed = 5;
 
 enum class Request : uint8_t {
   kKeyDown = 1,       // KeyEvent
@@ -50,7 +57,24 @@ enum class Request : uint8_t {
   // shortcut are on (Setting::kSimplified, kSimplifiedToggle); else from the language bar's menu. A server without it leaves the key to the app.
   kToggleSimplified = 19,
   kToggleFullWidth = 20,  // the language bar's menu
+  // Version 5: the server draws the windows. After a reply with window operations (kShowPanel to
+  // kDictation) the text service applies it to the document and sends where they go: Message::place.
+  // A layout change sends it again, to move them. Its reply carries no operations.
+  kPlace = 21,
+  kHideWindows = 22,  // the app lost the focus
 };
+
+// Where the windows go (Request::kPlace), in physical screen pixels.
+struct Place {
+  bool anchored = false;   // false: the document gave no position; the windows stay or hide
+  int32_t left = 0, top = 0, right = 0, bottom = 0;  // the composition's first line, or the caret
+  uint64_t window = 0;     // the app's top-level window, for its monitor's DPI
+  bool appDraws = false;   // the app draws the candidates itself (CandidateList): the window stays hidden
+  uint64_t clicks = 0;     // the text service's window that takes clicks on the candidates (kClickMessage)
+};
+
+// Posted to Place::clicks: wParam the PanelHit kind, lParam its row (high word) and index (low word).
+constexpr const wchar_t* kClickMessage = L"ProjectKeyCandidateClick";
 
 // What the text service does with the document and windows, in order.
 enum class Op : uint8_t {
@@ -81,6 +105,7 @@ class Writer {
     u32(static_cast<uint32_t>(v.size()));
     for (const std::string& s : v) str(s);
   }
+  void raw(const std::string& s) { bytes_ += s; }
   const std::string& bytes() const { return bytes_; }
 
  private:
@@ -228,6 +253,8 @@ struct Message {
   bool down = false;    // kShift, kDictationKey, kToggleSimplified
   std::string context;  // kKeyDown: text before the caret, for Tab in 英 and for a composition the key may start in 中
   int row = 0, index = 0;  // kClickCandidate
+  Place place;             // kPlace
+  uint32_t version = kVersion;  // as read: the version the text service wrote it in
 };
 
 inline std::string WriteMessage(const Message& m) {
@@ -240,12 +267,23 @@ inline std::string WriteMessage(const Message& m) {
   w.i32(m.row);
   w.i32(m.index);
   w.u8(static_cast<uint8_t>(m.key.digitKey));
+  w.boolean(m.place.anchored);
+  w.i32(m.place.left);
+  w.i32(m.place.top);
+  w.i32(m.place.right);
+  w.i32(m.place.bottom);
+  w.u32(static_cast<uint32_t>(m.place.window));
+  w.u32(static_cast<uint32_t>(m.place.window >> 32));
+  w.boolean(m.place.appDraws);
+  w.u32(static_cast<uint32_t>(m.place.clicks));
+  w.u32(static_cast<uint32_t>(m.place.clicks >> 32));
   return w.bytes();
 }
 
 inline bool ReadMessage(const std::string& bytes, Message& m) {
   Reader r(bytes.data(), bytes.size());
-  if (r.u32() != kVersion) return false;
+  m.version = r.u32();
+  if (m.version < kOldestVersion) return false;
   m.type = static_cast<Request>(r.u8());
   m.key = ReadKey(r);
   m.down = r.boolean();
@@ -257,6 +295,18 @@ inline bool ReadMessage(const std::string& bytes, Message& m) {
   }
   // Absent as well from those before the digit key, which pick nothing with Shift and a digit.
   if (r.more()) m.key.digitKey = static_cast<char>(r.u8());
+  if (r.more()) {
+    m.place.anchored = r.boolean();
+    m.place.left = r.i32();
+    m.place.top = r.i32();
+    m.place.right = r.i32();
+    m.place.bottom = r.i32();
+    m.place.window = r.u32();
+    m.place.window |= static_cast<uint64_t>(r.u32()) << 32;
+    m.place.appDraws = r.boolean();
+    m.place.clicks = r.u32();
+    m.place.clicks |= static_cast<uint64_t>(r.u32()) << 32;
+  }
   return r.ok();
 }
 
@@ -284,23 +334,31 @@ struct Reply {
   std::vector<Operation> operations;
 };
 
-inline std::string WriteReply(const Reply& reply) {
+// In `version`, the one the text service wrote its message in, or kVersion if newer.
+inline std::string WriteReply(const Reply& reply, uint32_t version = kVersion) {
+  version = std::min(version, kVersion);
   Writer w;
-  w.u32(kVersion);
+  w.u32(version);
   w.boolean(reply.handled);
   w.boolean(reply.englishMode);
   w.i32(reply.appearance);
   w.u32(static_cast<uint32_t>(reply.operations.size()));
   for (const Operation& o : reply.operations) {
     w.u8(static_cast<uint8_t>(o.op));
+    Writer payload;
     switch (o.op) {
       case Op::kInsertText:
-      case Op::kIndicator: w.str(o.text); break;
-      case Op::kSetComposition: WriteComposition(w, o.composition); break;
+      case Op::kIndicator: payload.str(o.text); break;
+      case Op::kSetComposition: WriteComposition(payload, o.composition); break;
       case Op::kShowPanel:
-      case Op::kShowHint: WritePanel(w, o.panel); break;
-      case Op::kDictation: WriteDictation(w, o.dictation); break;
+      case Op::kShowHint: WritePanel(payload, o.panel); break;
+      case Op::kDictation: WriteDictation(payload, o.dictation); break;
       default: break;
+    }
+    if (version >= kFirstFramed) {
+      w.str(payload.bytes());
+    } else {
+      w.raw(payload.bytes());
     }
   }
   w.i32(reply.columns);
@@ -318,7 +376,8 @@ inline std::string WriteReply(const Reply& reply) {
 
 inline bool ReadReply(const std::string& bytes, Reply& reply) {
   Reader r(bytes.data(), bytes.size());
-  if (r.u32() != kVersion) return false;
+  uint32_t version = r.u32();
+  if (version < kFirstFramed) return false;  // a server from before 5, which draws the windows itself
   reply.handled = r.boolean();
   reply.englishMode = r.boolean();
   reply.appearance = r.i32();
@@ -326,15 +385,21 @@ inline bool ReadReply(const std::string& bytes, Reply& reply) {
   for (uint32_t i = 0; i < n && r.ok(); i++) {
     Operation o;
     o.op = static_cast<Op>(r.u8());
+    std::string payload = r.str();
+    Reader p(payload.data(), payload.size());
     switch (o.op) {
       case Op::kInsertText:
-      case Op::kIndicator: o.text = r.str(); break;
-      case Op::kSetComposition: o.composition = ReadComposition(r); break;
+      case Op::kIndicator: o.text = p.str(); break;
+      case Op::kSetComposition: o.composition = ReadComposition(p); break;
       case Op::kShowPanel:
-      case Op::kShowHint: o.panel = ReadPanel(r); break;
-      case Op::kDictation: o.dictation = ReadDictation(r); break;
-      default: break;
+      case Op::kShowHint: o.panel = ReadPanel(p); break;
+      case Op::kDictation: o.dictation = ReadDictation(p); break;
+      case Op::kHidePanel:
+      case Op::kBeep:
+      case Op::kHideHint: break;
+      default: continue;  // from a newer server: skipped
     }
+    if (!p.ok()) return false;
     reply.operations.push_back(std::move(o));
   }
   if (r.more()) reply.columns = r.i32();  // absent from a server from before 9 columns

@@ -1,4 +1,4 @@
-#include "TextService/CandidateWindow.h"
+#include "Server/CandidateWindow.h"
 
 #include <dwmapi.h>
 #include <uiautomation.h>
@@ -9,7 +9,6 @@
 #include <vector>
 
 #include "Common/Win.h"
-#include "TextService/Globals.h"
 
 using Microsoft::WRL::ComPtr;
 
@@ -226,7 +225,6 @@ LRESULT CALLBACK CandidateWindow::WindowProc(HWND hwnd, UINT message, WPARAM wPa
     case WM_MOUSEACTIVATE:
       return MA_NOACTIVATE;
     case WM_NCDESTROY:
-      // Also when the app destroys the owner, which takes its owned windows along.
       if (self) {
         self->hwnd_ = nullptr;
         self->target_.Reset();
@@ -416,7 +414,6 @@ void CandidateWindow::show(const PanelContent& content, const RECT& anchor, HWND
   }
   pillTo_ = to;
 
-  SetWindowLongPtrW(hwnd_, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(owner));
   RECT current = this->frame();
   bool moved = !EqualRect(&current, &frame);
   resizing_ = animate && (moved || oldRowTop != rowTop() || old->showsProof != content_->showsProof || oldProofBelow != proofBelow_);
@@ -493,7 +490,6 @@ void CandidateWindow::showBeside(const PanelContent& content, const CandidateWin
   placed_.top = panel.proofBelow_ ? next.top - gap - height : next.bottom + gap;
   placed_.right = placed_.left + width;
   placed_.bottom = placed_.top + height;
-  SetWindowLongPtrW(hwnd_, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(owner));
   SetWindowPos(hwnd_, HWND_TOPMOST, placed_.left, placed_.top, width, height, SWP_NOACTIVATE);
   if (!wasVisible) prepareToAppear();
   InvalidateRect(hwnd_, nullptr, FALSE);
@@ -976,7 +972,6 @@ void ModeBadge::open(const RECT& anchor, HWND owner, const RECT* avoid, int appe
   float width = std::max(kBadgeSide, contentWidth() + 2 * kBadgePadding);
   size_ = {static_cast<LONG>(std::ceil(width * scale_)), static_cast<LONG>(std::ceil(kBadgeSide * scale_))};
   place(anchor, avoid);
-  SetWindowLongPtrW(hwnd_, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(owner));
   start_ = GetTickCount64();
   if (material_ == 0) {
     render();

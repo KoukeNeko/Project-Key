@@ -24,7 +24,7 @@ Add-Type -Namespace PK -Name Native -MemberDefinition @'
 [DllImport("user32.dll")] static extern bool IsWindowVisible(System.IntPtr hwnd);
 [DllImport("user32.dll")] public static extern System.IntPtr GetShellWindow();
 [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(System.IntPtr hwnd, int attribute, out int value, int size);
-// Whether the process's mode badge is on screen (it stays mapped, cloaked, between uses).
+// Whether the server's mode badge is on screen (it stays mapped, cloaked, between uses).
 public static bool BadgeShown(uint process) {
   System.IntPtr at = System.IntPtr.Zero;
   while ((at = FindWindowExW(System.IntPtr.Zero, at, "ProjectKeyModeBadge", null)) != System.IntPtr.Zero) {
@@ -36,7 +36,7 @@ public static bool BadgeShown(uint process) {
 }
 public struct RECT { public int Left, Top, Right, Bottom; }
 public struct POINT { public int X, Y; }
-// The candidate window of one process: every app that has typed keeps its own, cloaked.
+// The candidate window of the process that draws it: the server, for every app.
 public static System.IntPtr CandidateWindow(uint process) {
   System.IntPtr at = System.IntPtr.Zero;
   while ((at = FindWindowExW(System.IntPtr.Zero, at, "IME_Candidate_Window", null)) != System.IntPtr.Zero) {
@@ -202,7 +202,7 @@ try {
   $guess = (Text)
   Type-Keys 'rup '
   Start-Sleep -Milliseconds 300
-  $candidate = [PK.Native]::CandidateWindow([uint32]$host_.Id)
+  $candidate = [PK.Native]::CandidateWindow((Get-Process ProjectKeyServer | Select-Object -First 1).Id)
   if ($candidate -eq 0) { throw 'no candidate window to click' }
   $r = [PK.Native+RECT]::new(); [void][PK.Native]::GetWindowRect($candidate, [ref]$r)
   $scale = [PK.Native]::GetDpiForWindow($candidate) / 96
@@ -222,11 +222,11 @@ try {
   [PK.Native]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [PK.Native]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
   [void][PK.Native]::SetForegroundWindow([PK.Native]::GetShellWindow())
   Start-Sleep -Milliseconds 500
-  if ([PK.Native]::BadgeShown([uint32]$host_.Id)) { throw 'the badge stayed after the focus left' }
+  if ([PK.Native]::BadgeShown((Get-Process ProjectKeyServer | Select-Object -First 1).Id)) { throw 'the badge stayed after the focus left' }
   [PK.Native]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [PK.Native]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
   [void][PK.Native]::SetForegroundWindow($hwnd)
   $shown = $false
-  for ($i = 0; $i -lt 20 -and -not $shown; $i++) { Start-Sleep -Milliseconds 50; $shown = [PK.Native]::BadgeShown([uint32]$host_.Id) }
+  for ($i = 0; $i -lt 20 -and -not $shown; $i++) { Start-Sleep -Milliseconds 50; $shown = [PK.Native]::BadgeShown((Get-Process ProjectKeyServer | Select-Object -First 1).Id) }
   if ($shown) { Shot 'badge-focus' } else { throw 'no badge when the focus returned to the field' }
   'TypingTest passed'
 } finally {

@@ -6,8 +6,8 @@
 
 | 元件 | 位置 | 職責 |
 |---|---|---|
-| `ProjectKey.dll` | 載入至每個 App | TSF 文字服務：傳送按鍵、改寫組字區、繪製候選視窗與中／英標記、提供工作列中／英按鈕 |
-| `ProjectKeyServer.exe` | 每位使用者一個行程 | 持有詞庫、上下文模型、選字紀錄、語音辨識與中／英狀態；讀寫登錄檔設定 |
+| `ProjectKey.dll` | 載入至每個 App | TSF 文字服務：傳送按鍵、改寫組字區、回報游標位置、提供工作列中／英按鈕 |
+| `ProjectKeyServer.exe` | 每位使用者一個行程 | 持有詞庫、上下文模型、選字紀錄、語音辨識與中／英狀態；繪製候選視窗與中／英標記；讀寫登錄檔設定 |
 | `Settings\ProjectKeySettings.exe` | 由輸入法或開始選單開啟 | WinUI 3 設定視窗 |
 
 文字服務與伺服器透過 named pipe `\\.\pipe\ProjectKey-<使用者 SID>` 溝通，ACL 開放予 AppContainer 與低完整性層級以支援 Store App 與沙盒 App；伺服器僅對一般（非沙盒）App 啟用個人化學習與語音輸入。
@@ -33,7 +33,7 @@ platforms\windows\install.ps1    # 安裝到 C:\Program Files\Project Key 並註
 - 移除方式：執行 `platforms\windows\uninstall.ps1`（設定保留於 `HKCU\Software\ProjectKey`）。
 - 若啟用「智慧型應用程式控制」（Smart App Control），未簽章的本機建置可能遭到封鎖，`build.ps1` 會提示而不視為測試失敗。
 
-安裝後開啟歡迎視窗按「加入」即可加入鍵盤清單，以 `Win+Space` 切換；更新後已開啟的 App 須重新開啟才會載入新版 DLL。
+安裝後開啟歡迎視窗按「加入」即可加入鍵盤清單，以 `Win+Space` 切換；更新後已開啟的 App 不必重新開啟：選字、排序與視窗外觀隨伺服器立即更新，新版 DLL 於 App 下次開啟時載入。
 
 ## 測試
 

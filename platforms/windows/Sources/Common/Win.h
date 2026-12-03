@@ -3,6 +3,7 @@
 
 #include <windows.h>
 
+#include <cstdint>
 #include <string>
 
 namespace ProjectKey {
@@ -51,5 +52,9 @@ constexpr const wchar_t* kSettingsExe = L"Settings\\ProjectKeySettings.exe";
 
 // Starts the settings window installed in `directory` (with a trailing backslash).
 bool LaunchSettings(const std::wstring& directory);
+
+// 設定 → 個人化 → 色彩's 輔色 as 0xRRGGBB, or Metrics::Colors::kNoColor before Windows has one; read
+// each time, so a change of it takes effect with the next key.
+uint32_t SystemAccent();
 
 }  // namespace ProjectKey
