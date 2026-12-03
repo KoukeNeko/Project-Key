@@ -7,6 +7,7 @@
 #include "PanelMetrics.h"
 
 NSString *const PKAppearanceKey = @"Appearance";
+NSString *const PKCandidateSizeKey = @"CandidateSize";
 NSString *const PKThemeColorKey = @"ThemeColor";
 NSString *const PKCustomThemeColorKey = @"CustomThemeColor";
 const NSInteger PKMaxGridColumns = 9;
@@ -77,9 +78,12 @@ BOOL UsesGlass() {
   return PKGlassAvailable() && [NSUserDefaults.standardUserDefaults integerForKey:PKAppearanceKey] == 1;
 }
 
-// The whole window is drawn at the shared metrics and scaled to the text being typed into, so it
-// keeps its proportions: 14 pt text, common on web pages, keeps the metrics as designed.
+// The whole window is drawn at the shared metrics and scaled, so it keeps its proportions: to the
+// size the settings give, or, as 自動, to the text being typed into (14 pt text, common on web
+// pages, keeps the metrics as designed).
 CGFloat ScaleFor(PKPanelContent *content) {
+  NSInteger percent = [NSUserDefaults.standardUserDefaults integerForKey:PKCandidateSizeKey];
+  if (percent > 0) return percent / 100.0;
   if (content.textSize <= 0) return 1;
   return std::clamp<CGFloat>(content.textSize / 14, 0.8, 1.25);
 }

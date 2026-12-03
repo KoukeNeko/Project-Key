@@ -28,6 +28,7 @@ struct SettingsForm: View {
   @AppStorage(PKNextDoubtfulKey) private var nextDoubtful = true
   @AppStorage(PKGridColumnsKey) private var gridColumns = 0
   @AppStorage(PKRowWidthKey) private var rowWidth = 0
+  @AppStorage(PKCandidateSizeKey) private var candidateSize = 0
   @AppStorage(PKKeyboardLayoutKey) private var keyboardLayout = 0
   @AppStorage(PKSimplifiedKeyboardLayoutKey) private var simplifiedKeyboardLayout = -1
   @State private var cleared = false
@@ -248,6 +249,18 @@ struct SettingsForm: View {
         Picker("候選列寬度", selection: $rowWidth) {
           Text("自動").tag(0)
           Text("固定").tag(1)
+        }
+        Picker("大小", selection: Binding(get: { candidateSize > 0 }, set: { candidateSize = $0 ? 100 : 0 })) {
+          Text("自動").tag(false)
+          Text("自訂").tag(true)
+        }
+        if candidateSize > 0 {
+          LabeledContent("比例") {
+            HStack {
+              Slider(value: Binding(get: { Double(candidateSize) }, set: { candidateSize = Int($0) }), in: 70...150, step: 10)
+              Text("\(candidateSize)%").monospacedDigit().frame(width: 44, alignment: .trailing)
+            }
+          }
         }
         Picker("外觀", selection: $appearance) {
           Text("自動").tag(3)

@@ -140,6 +140,7 @@ BOOL PKRemoveUserWords(void) {
     PKNextDoubtfulKey : @YES,
     PKKeypadPicksKey : @YES,
     PKGridColumnsKey : @0,
+    PKCandidateSizeKey : @0,
     PKRowWidthKey : @0,
     PKKeyboardLayoutKey : @0,
     PKSimplifiedKeyboardLayoutKey : @-1,
