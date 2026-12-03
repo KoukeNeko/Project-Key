@@ -14,7 +14,7 @@ mkdir -p "$HOME/Library/Input Methods"
 rm -rf "$DEST"
 cp -R "$APP" "$DEST"
 "$DEST/Contents/MacOS/ProjectKey" --register
-open -g "$DEST"
+open "$DEST"
 echo "installed $DEST"
 
 # The settings app, for Launchpad and Spotlight. It has its own bundle identifier, so the system

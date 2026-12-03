@@ -8,12 +8,14 @@ if [ "$(id -u)" = 0 ]; then
   user="$(stat -f %Su "$2")"
   uid="$(id -u "$user")" || exit 0
   pkill -u "$uid" -x ProjectKey || true
+  pkill -u "$uid" -x ProjectKeySettings || true
   launchctl asuser "$uid" sudo -u "$user" "$app/Contents/MacOS/ProjectKey" --register || true
-  launchctl asuser "$uid" sudo -u "$user" open -g "$app" || true
+  launchctl asuser "$uid" sudo -u "$user" open "$app" || true
 else
   pkill -u "$(id -u)" -x ProjectKey || true
+  pkill -u "$(id -u)" -x ProjectKeySettings || true
   "$app/Contents/MacOS/ProjectKey" --register || true
-  open -g "$app" || true
+  open "$app" || true
 fi
 # A failure to start it leaves it to be added in System Settings; the files are in place.
 exit 0

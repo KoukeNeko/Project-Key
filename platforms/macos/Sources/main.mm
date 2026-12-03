@@ -47,9 +47,16 @@
 // shortcut: a first launch from Spotlight looks like the system's own and shows only the
 // welcome window; the system starts the input method with the session, so that is rare.
 @interface PKAppDelegate : NSObject <NSApplicationDelegate>
+@property (nonatomic) BOOL forceWelcome;
 @end
 
 @implementation PKAppDelegate
+- (void)applicationDidFinishLaunching:(NSNotification *)notification {
+  // Show the welcome window after AppKit finishes launching; activating before [NSApp run]
+  // can be ignored by WindowServer, leaving the window hidden behind Installer or Terminal.
+  [PKWelcome showIfNeededWithModels:PKInputMethodModels() force:self.forceWelcome];
+}
+
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)visible {
   PKShowSettings();
   return NO;
@@ -225,10 +232,14 @@ int main(int argc, const char *argv[]) {
       NSLog(@"Project Key: cannot start the input method server %@", connection);
       return 1;
     }
+    BOOL forceWelcome = NO;
+    for (int i = 1; i < argc; i++) {
+      if (strcmp(argv[i], "--welcome") == 0) forceWelcome = YES;
+    }
     [NSApplication sharedApplication];
     PKAppDelegate *delegate = [[PKAppDelegate alloc] init];  // NSApp holds its delegate weakly
+    delegate.forceWelcome = forceWelcome;
     NSApp.delegate = delegate;
-    [PKWelcome showIfNeededWithModels:PKInputMethodModels()];
     [NSApp run];
   }
   return 0;

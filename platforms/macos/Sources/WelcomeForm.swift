@@ -282,17 +282,33 @@ private struct Hint: View {
 final class WelcomeWindow: NSObject {
   @MainActor private static var window: NSWindow?
 
-  // After installing (Homebrew opens the app), while Project Key is not an enabled input source.
-  @MainActor @objc static func showIfNeeded(models: PKModels) {
-    if InputSourceState().enabled { return }
+  // After installing (Homebrew or pkg opens the app), while Project Key is not an enabled input source
+  // (or unconditionally when launched with --welcome).
+  @MainActor @objc(showIfNeededWithModels:force:)
+  static func showIfNeeded(models: PKModels, force: Bool) {
+    if !force && InputSourceState().enabled { return }
     show(models: ModelsUpdater.shared(for: models))
+  }
+
+  // Background input methods (LSUIElement) lose foreground races against Installer or Terminal on
+  // macOS 14+; moving to the active Space and briefly lifting to floating keeps the window visible.
+  @MainActor private static func bringToFront(_ window: NSWindow) {
+    window.collectionBehavior.insert(.moveToActiveSpace)
+    window.level = .floating
+    NSApp.activate(ignoringOtherApps: true)
+    window.orderFrontRegardless()
+    window.makeKeyAndOrderFront(nil)
+    Task { @MainActor [weak window] in
+      try? await Task.sleep(nanoseconds: 300_000_000)
+      guard let window, window.isVisible else { return }
+      window.level = .normal
+    }
   }
 
   // From the settings window's 關於, whatever the state.
   @MainActor static func show(models: ModelsUpdater) {
     if let window {
-      NSApp.activate(ignoringOtherApps: true)
-      window.makeKeyAndOrderFront(nil)
+      bringToFront(window)
       return
     }
     let inputSource = InputSourceState()
@@ -307,9 +323,7 @@ final class WelcomeWindow: NSObject {
     window.setContentSize(window.contentView!.fittingSize)
     window.center()
     self.window = window
-    // The input method is a background app; it has to come forward for the window to take keys.
-    NSApp.activate(ignoringOtherApps: true)
-    window.makeKeyAndOrderFront(nil)
+    bringToFront(window)
   }
 
   // The window's states as PNGs, for `ProjectKey --preview`.

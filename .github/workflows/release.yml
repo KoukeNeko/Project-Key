@@ -323,7 +323,7 @@ jobs:
               # Ad-hoc signed and not notarized: Gatekeeper refuses it while quarantined.
               system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", app]
               system_command "#{app}/Contents/MacOS/ProjectKey", args: ["--register"]
-              system_command "/usr/bin/open", args: ["-g", app]
+              system_command "/usr/bin/open", args: [app]
             end
 
             uninstall quit: "org.projectkey.inputmethod.ProjectKey"
