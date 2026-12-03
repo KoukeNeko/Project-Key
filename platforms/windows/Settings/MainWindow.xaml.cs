@@ -245,11 +245,14 @@ public sealed partial class MainWindow : Window {
       foreach (JsonElement release in releases.RootElement.EnumerateArray()) {
         string tag = release.GetProperty("tag_name").GetString()!;
         if (!tag.StartsWith(releasesOf.Prefix) || release.GetProperty("draft").GetBoolean() || string.CompareOrdinal(tag, newestTag) <= 0) continue;
+        // The metadata is fetched: the date and file names become paths, so they must stay inside the folder.
+        if (!System.Text.RegularExpressions.Regex.IsMatch(tag[releasesOf.Prefix.Length..], @"^\d{4}-\d{2}-\d{2}$")) continue;
         var files = new List<ModelsFile>();
         foreach (JsonElement asset in release.GetProperty("assets").EnumerateArray()) {
           if (asset.TryGetProperty("digest", out JsonElement digest) && digest.ValueKind == JsonValueKind.String) {
-            files.Add(new ModelsFile(asset.GetProperty("name").GetString()!, asset.GetProperty("size").GetInt64(), digest.GetString()!,
-                                     asset.GetProperty("browser_download_url").GetString()!));
+            string name = asset.GetProperty("name").GetString()!, url = asset.GetProperty("browser_download_url").GetString()!;
+            if (name.IndexOfAny(['/', '\\']) >= 0 || name.Contains("..") || !url.StartsWith("https://")) continue;
+            files.Add(new ModelsFile(name, asset.GetProperty("size").GetInt64(), digest.GetString()!, url));
           }
         }
         if (releasesOf.Required.All(name => files.Any(file => file.Name == name))) {
@@ -275,7 +278,7 @@ public sealed partial class MainWindow : Window {
   private static async void DownloadRelease(Releases releasesOf, string date, List<ModelsFile> files) {
     var status = new TextBlock { Text = "下載中 0%" };
     releasesOf.Card.Content = status;
-    long total = files.Sum(file => file.Size);
+    long total = Math.Max(1, files.Sum(file => file.Size));  // a file without a size must not divide by zero
     var progress = new Progress<long>(done => status.Text = $"下載中 {done * 100 / total}%");
     string partial = Path.Combine(releasesOf.Folder, date + ".partial");
     try {
@@ -301,7 +304,7 @@ public sealed partial class MainWindow : Window {
   private static async Task Download(List<ModelsFile> files, string partial, IProgress<long> progress) {
     Directory.CreateDirectory(partial);
     using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-    long total = files.Sum(file => file.Size), done = 0;
+    long total = Math.Max(1, files.Sum(file => file.Size)), done = 0;
     var buffer = new byte[1 << 20];
     foreach (ModelsFile file in files) {
       using HttpResponseMessage response = await client.GetAsync(file.Url, HttpCompletionOption.ResponseHeadersRead);
@@ -493,7 +496,7 @@ public sealed partial class MainWindow : Window {
     restoring = false;
     if (result != ContentDialogResult.Secondary) return;
     try {
-      foreach (string name in new[] { "phrases.txt", "exclude-phrases.txt", "personal.txt" }) {
+      foreach (string name in new[] { "phrases.txt", "exclude-phrases.txt", "personal.txt", "choices.txt" }) {
         // File.Delete does nothing for a file that is not there, but throws for a folder that is not.
         if (Directory.Exists(UserDataFolder())) File.Delete(Path.Combine(UserDataFolder(), name));
       }
@@ -630,11 +633,11 @@ public sealed partial class MainWindow : Window {
       using var pipe = new NamedPipeClientStream(".", "ProjectKey-" + sid, PipeDirection.InOut);
       pipe.Connect(1000);
       pipe.ReadMode = PipeTransmissionMode.Message;
-      // Protocol.h: kVersion (3), the request, an empty key event, no context. A server of another
+      // Protocol.h: kVersion (4), the request, an empty key event, no context. A server of another
       // version drops the message, so this follows kVersion.
       var message = new MemoryStream();
       var writer = new BinaryWriter(message);
-      writer.Write(3u);
+      writer.Write(4u);
       writer.Write(request);
       writer.Write((byte)0);
       writer.Write(0u);

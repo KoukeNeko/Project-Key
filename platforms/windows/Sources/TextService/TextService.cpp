@@ -642,11 +642,14 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply) {
     showWindows(nullptr, nullptr);
     return;
   }
-  editSession(composition_ ? compositionContext_ : context, TF_ES_READWRITE, [this, context, reply, showWindows, orphaned](TfEditCookie cookie) {
+  // An app may run the session later, once the caller has let go of the context.
+  context->AddRef();
+  std::shared_ptr<ITfContext> held(context, [](ITfContext* c) { c->Release(); });
+  editSession(composition_ ? compositionContext_ : context, TF_ES_READWRITE, [this, held, reply, showWindows, orphaned](TfEditCookie cookie) {
     // An app may run the session later, after Deactivate let go of the composition and sinks.
     if (!threadMgr_) return;
     if (orphaned && composition_) keepComposition(cookie);
-    ITfContext* target = composition_ ? compositionContext_ : context;
+    ITfContext* target = composition_ ? compositionContext_ : held.get();
     target->AddRef();
     watchLayout(target);
     for (const Protocol::Operation& o : reply.operations) {
@@ -688,9 +691,11 @@ STDMETHODIMP TextService::OnLayoutChange(ITfContext* context, TfLayoutCode code,
     return S_OK;
   }
   if (!context || (!candidates_.visible() && !badge_.visible())) return S_OK;
-  editSession(context, TF_ES_READ, [this, context](TfEditCookie cookie) {
+  context->AddRef();
+  std::shared_ptr<ITfContext> held(context, [](ITfContext* c) { c->Release(); });  // the session may run after this returns
+  editSession(context, TF_ES_READ, [this, held](TfEditCookie cookie) {
     HWND window = nullptr;
-    RECT anchor = anchorRect(cookie, context, &window);
+    RECT anchor = anchorRect(cookie, held.get(), &window);
     if (anchor.bottom <= anchor.top) return;
     HWND owner = window ? GetAncestor(window, GA_ROOT) : GetForegroundWindow();
     if (candidates_.visible() && candidates_.content()) {

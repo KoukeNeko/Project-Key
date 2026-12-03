@@ -310,6 +310,7 @@ class Dictation {
         bool on = on_;
         unsigned served = requests_;
         lock.unlock();
+        sampleRate_ = 0;  // not loaded while the model is being replaced or dropped
         sampleRate_ = load(on);
         served_ = served;
         continue;
@@ -343,7 +344,7 @@ class Dictation {
     model_ = std::move(model);
     std::error_code error;
     for (const auto& entry : std::filesystem::directory_iterator(folder, error)) {
-      if (entry.path() != dir && entry.path().extension() != L".partial") std::filesystem::remove_all(entry.path(), error);
+      if (entry.path().filename() < dir.filename() && entry.path().extension() != L".partial") std::filesystem::remove_all(entry.path(), error);
     }
     return model_->sampleRate();
 #else
@@ -426,7 +427,8 @@ void Serve(HANDLE pipe) {
   CoInitializeEx(nullptr, COINIT_MULTITHREADED);
   Recorder recorder;
   std::wstring program = ClientProgram(pipe);
-  bool personal = FromPlainApp(pipe) && !HoldsSecrets(program);
+  bool plainApp = FromPlainApp(pipe);
+  bool personal = plainApp && !HoldsSecrets(program);
   std::unique_ptr<Controller> controller;
   {
     std::lock_guard lock(gLock);
@@ -482,7 +484,8 @@ void Serve(HANDLE pipe) {
           Dictation::Shared().reload();  // after the speech model was downloaded or removed too
           break;
         case Protocol::Request::kDictationKey:
-          if (!kDictates || !gSettings.flag(Setting::kDictation)) {
+          // A sandboxed app has no microphone permission of its own, so it cannot have the server record for it.
+          if (!kDictates || !plainApp || !gSettings.flag(Setting::kDictation)) {
             if (message.down) controller->handleOtherModifier();  // an ordinary Alt
             break;
           }
