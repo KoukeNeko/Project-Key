@@ -62,11 +62,13 @@ void Post(NSString *name) {
 
 void PKShowSettings(void) {
   [PKSettingsWindow showWithClearChoices:^{
-    NSURL *personal = [PKSupportDirectory() URLByAppendingPathComponent:@"personal.txt"];
-    NSError *error = nil;
-    if (![NSFileManager.defaultManager removeItemAtURL:personal error:&error] && !(error.domain == NSCocoaErrorDomain && error.code == NSFileNoSuchFileError)) {
-      NSLog(@"Project Key: cannot remove %@: %@", personal.path, error);
-      return;
+    for (NSString *name in @[ @"personal.txt", @"choices.txt" ]) {
+      NSURL *file = [PKSupportDirectory() URLByAppendingPathComponent:name];
+      NSError *error = nil;
+      if (![NSFileManager.defaultManager removeItemAtURL:file error:&error] && !(error.domain == NSCocoaErrorDomain && error.code == NSFileNoSuchFileError)) {
+        NSLog(@"Project Key: cannot remove %@: %@", file.path, error);
+        return;
+      }
     }
     Post(PKClearChoicesNotification);  // the input method also forgets the choices it holds in memory
   } models:[[PKInstalledModels alloc] init]];

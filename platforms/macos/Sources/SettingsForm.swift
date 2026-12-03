@@ -527,6 +527,7 @@ private func installUpdate(_ zip: ModelsUpdater.File, progress: @escaping @MainA
     try? await run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", app.path])
     _ = try fileManager.replaceItemAt(bundle, withItemAt: app)
     try await run(bundle.appendingPathComponent("Contents/MacOS/ProjectKey").path, ["--register"])
+    try? fileManager.removeItem(at: work)  // exit(0) below does not run the defer
   } catch {
     return false
   }
@@ -655,13 +656,18 @@ final class ModelsUpdater: ObservableObject {
           let releases = try? JSONDecoder().decode([GitHubRelease].self, from: data) else {
       return  // the 更新 row already says when GitHub cannot be reached
     }
+    // The metadata is fetched: the date and file names become paths, so they must stay inside the folder.
+    func isSafe(_ file: File) -> Bool {
+      !file.name.contains("/") && !file.name.contains("..") && file.browser_download_url.scheme == "https"
+    }
     let complete = releases.filter { release in
       release.tag_name.hasPrefix(prefix) && !release.draft
-          && required.allSatisfy { name in release.assets.contains { $0.name == name && $0.digest != nil } }
+          && String(release.tag_name.dropFirst(prefix.count)).range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil
+          && required.allSatisfy { name in release.assets.contains { $0.name == name && $0.digest != nil && isSafe($0) } }
     }
     guard let newest = complete.max(by: { $0.tag_name < $1.tag_name }) else { return }
     let date = String(newest.tag_name.dropFirst(prefix.count))
-    state = date > version ? .available(Release(date: date, files: newest.assets)) : .current
+    state = date > version ? .available(Release(date: date, files: newest.assets.filter(isSafe))) : .current
   }
 
   // Removes every advanced or speech model downloaded and has the input method drop it, then offers the
@@ -687,7 +693,7 @@ final class ModelsUpdater: ObservableObject {
           try fileManager.removeItem(at: left)  // a download cut short
         }
         try fileManager.createDirectory(at: partial, withIntermediateDirectories: true)
-        let total = Double(release.files.reduce(0) { $0 + $1.size })
+        let total = Double(max(release.files.reduce(0) { $0 + $1.size }, 1))  // a file without a size must not divide by zero
         var done: Int64 = 0
         for file in release.files {
           let target = partial.appendingPathComponent(file.name)

@@ -112,10 +112,11 @@ class Dictation {
   void reload() {
     bool on = on_;
     unsigned request = ++requests_;
+    sampleRate_ = 0;  // not loaded while the model is being replaced or dropped
     dispatch_async(queue_, ^{
       int rate = load(on);
       dispatch_async(dispatch_get_main_queue(), ^{
-        sampleRate_ = rate;
+        if (request == requests_) sampleRate_ = rate;  // a newer reload is under way otherwise
         served_ = request;
       });
     });
@@ -181,8 +182,9 @@ class Dictation {
     }
     model_ = std::move(model);
     std::error_code error;
+    // Only older downloads: a newer one may have finished while this loaded.
     for (const auto &entry : std::filesystem::directory_iterator(folder, error)) {
-      if (entry.path() != dir && entry.path().extension() != ".partial") std::filesystem::remove_all(entry.path(), error);
+      if (entry.path().filename() < dir.filename() && entry.path().extension() != ".partial") std::filesystem::remove_all(entry.path(), error);
     }
     return model_->sampleRate();
 #else
@@ -452,7 +454,7 @@ ProjectKey::KeyEvent KeyEventFrom(NSEvent *event) {
 bool IsSensitiveContext(id client) {
   if (IsSecureEventInputEnabled()) return true;
   NSString *bundleId = [client respondsToSelector:@selector(bundleIdentifier)] ? [client bundleIdentifier] : nil;
-  if (!bundleId.length) return false;
+  if (!bundleId.length) return true;  // fail closed: an app that cannot be told is not trusted with personal learning
   static NSSet<NSString *> *denylist = [NSSet setWithArray:@[
     @"com.1password.1password",
     @"com.agilebits.onepassword7",
@@ -604,6 +606,7 @@ static NSTimer *gDictationTimer;
 - (void)deactivateServer:(id)sender {
   if (gFocused == self) gFocused = nil;
   _client->client = sender;
+  [self syncContextPolicy:sender];  // what is committed now is learned only if this field is not sensitive
   _controller->deactivate();
   ProjectKey::DiagLog::Shared().record(ProjectKey::DiagEvent::kDeactivate);
   [super deactivateServer:sender];
@@ -611,6 +614,7 @@ static NSTimer *gDictationTimer;
 
 - (void)commitComposition:(id)sender {
   _client->client = sender;
+  [self syncContextPolicy:sender];
   _controller->deactivate();
 }
 
@@ -745,6 +749,7 @@ static NSTimer *gDictationTimer;
       dictation.transcribe(ProjectKey::DictationWords(SharedEnvironment()), [](const std::string &text) {
         PKInputController *target = gFocused ?: gDictating;
         if (target) {
+          [target syncContextPolicy:target->_client->client];
           target->_controller->insertDictation(text);
         } else {
           SharedEnvironment().dictation = {};  // no context of Project Key's to type it in
