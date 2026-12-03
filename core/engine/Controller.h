@@ -322,7 +322,7 @@ struct KeyEvent {
   std::string characters;
   bool shift = false, control = false, alt = false, win = false, capsLock = false;
   bool isP = false;  // the P key, for ⌃⇧P whatever it types
-  bool numpad = false;  // a digit key on the numeric keypad
+  bool numpad = false;  // a key on the numeric keypad
   char digitKey = 0;    // '1' to '9' for the digit row's keys, whatever the layout types with them
   bool dead = false;    // the system's layout types nothing with it alone, but with the key after it (^ then e: ê)
 };

@@ -953,9 +953,14 @@ int main(int argc, char** argv) {
   assert(!client.panelVisible || client.panel.rows.empty());
   EscapeAll(controller, client);
   // When set, the keypad's 1-6 pick from the row shown while typing, and typing goes on;
-  // otherwise, and on the main row, they are Zhuyin keys (2 is ㄉ).
-  KeyEvent keypad = Press("2");
-  keypad.numpad = true;
+  // on the main row they are Zhuyin keys (2 is ㄉ), and when not picking, the keypad types
+  // digits and operators directly instead of Zhuyin or punctuation.
+  auto Numpad = [](std::string characters) {
+    KeyEvent event = Press(std::move(characters));
+    event.numpad = true;
+    return event;
+  };
+  KeyEvent keypad = Numpad("2");
   settings.set(Setting::kKeypadPicks, 1);
   Type(controller, "su3");
   std::string picked = client.panel.rows[0][1];
@@ -964,10 +969,63 @@ int main(int argc, char** argv) {
   Type(controller, "2");
   assert(client.marked == picked + "ㄉ");
   EscapeAll(controller, client);
+  // With KeypadPicks off, numpad 2 commits and types "2" instead of ㄉ.
   settings.set(Setting::kKeypadPicks, 0);
   Type(controller, "su3");
-  assert(controller.handleKey(keypad) && HasSuffix(client.marked, "ㄉ"));  // 妳ㄉ: the choice above is remembered
-  EscapeAll(controller, client);
+  before = client.committed.size();
+  assert(controller.handleKey(keypad) && client.marked.empty());
+  assert(client.committed.substr(before) == picked + "2");  // the choice above is remembered
+  // Idle in Chinese mode: numpad digits and operators pass through in half-width, or type full-width.
+  for (std::string key : {"0", "1", "2", "3", "5", "8", "9", "+", "-", "*", "/", "."}) {
+    assert(!controller.handleKey(Numpad(key)) && client.marked.empty());
+  }
+  controller.toggleFullWidth();
+  before = client.committed.size();
+  assert(controller.handleKey(Numpad("1")) && controller.handleKey(Numpad("-")) && controller.handleKey(Numpad(".")));
+  assert(client.committed.substr(before) == "１－．" && client.marked.empty());
+  controller.toggleFullWidth();
+  // With KeypadPicks on: keys outside the typing row (0, operators), or without a typing row, commit and type themselves.
+  settings.set(Setting::kKeypadPicks, 1);
+  Type(controller, "su3");
+  before = client.committed.size();
+  assert(controller.handleKey(Numpad("0")) && client.marked.empty());
+  assert(client.committed.substr(before) == picked + "0");
+  Type(controller, "su3");
+  assert(controller.handleKey(Special(ProjectKey::Key::kLeft)));
+  before = client.committed.size();
+  assert(controller.handleKey(Numpad("2")) && client.marked.empty());
+  assert(client.committed.substr(before) == picked + "2");
+  // While choosing, numpad 0 leaves choosing, commits, and types "0" instead of ㄢ.
+  Type(controller, "su3");
+  assert(controller.handleKey(Special(ProjectKey::Key::kDown)));
+  before = client.committed.size();
+  assert(controller.handleKey(Numpad("0")) && client.marked.empty());
+  assert(client.committed.substr(before) == picked + "0");
+  // When the app types unhandled keys (macOS / Linux), numpad commits and returns false so the app types it.
+  env.appTypesUnhandledKeys = true;
+  Type(controller, "su3");
+  before = client.committed.size();
+  assert(!controller.handleKey(Numpad("-")) && client.marked.empty());
+  assert(client.committed.substr(before) == picked);
+  env.appTypesUnhandledKeys = false;
+  // In Pinyin mode, numpad digits type numbers instead of tone keys.
+  settings.set(Setting::kKeyboardLayout, 5);
+  assert(!controller.handleKey(Numpad("3")) && client.marked.empty());
+  settings.set(Setting::kKeypadPicks, 0);
+  Type(controller, "ni");
+  assert(controller.isTypingSyllable());
+  before = client.committed.size();
+  assert(controller.handleKey(Numpad("3")) && client.marked.empty() && !controller.isTypingSyllable());
+  assert(HasSuffix(client.committed.substr(before), "3"));
+  // The open composition is committed as the Space key would commit it (the sentence, not the letters shown), then the digit.
+  before = client.committed.size();
+  Type(controller, "ni3 ");
+  std::string sentence = client.committed.substr(before);
+  Type(controller, "ni3");
+  before = client.committed.size();
+  assert(controller.handleKey(Numpad("1")) && client.marked.empty());
+  assert(client.committed.substr(before) == sentence + "1");
+  settings.set(Setting::kKeyboardLayout, 0);
 
   // Choosing the word before the cursor, as macOS does, the shorter candidates end at the cursor:
   // 打字 offers 自 for its ㄗˋ, which replaces that syllable alone.

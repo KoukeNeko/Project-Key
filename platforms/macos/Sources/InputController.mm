@@ -443,7 +443,7 @@ ProjectKey::KeyEvent KeyEventFrom(NSEvent *event) {
     if (event.keyCode == kDigitKeys[i]) key.digitKey = static_cast<char>('1' + i);
   }
   key.isP = event.keyCode == kVK_ANSI_P;
-  key.numpad = flags & NSEventModifierFlagNumericPad;  // the arrows carry it too; only digits look at it
+  key.numpad = flags & NSEventModifierFlagNumericPad;  // arrows carry it too; handleComposing handles them before characters
   return key;
 }
 

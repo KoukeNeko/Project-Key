@@ -999,7 +999,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
     k.win = states.test(fcitx::KeyState::Super);
     k.capsLock = states.test(fcitx::KeyState::CapsLock);
     k.isP = sym == FcitxKey_p || sym == FcitxKey_P;
-    k.numpad = sym >= FcitxKey_KP_0 && sym <= FcitxKey_KP_9;
+    k.numpad = (sym >= FcitxKey_KP_Multiply && sym <= FcitxKey_KP_9) || sym == FcitxKey_KP_Equal;
     switch (sym) {
       case FcitxKey_space: k.key = Key::kSpace; k.characters = " "; break;
       case FcitxKey_Return:

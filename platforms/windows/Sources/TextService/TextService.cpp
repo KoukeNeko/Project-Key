@@ -320,7 +320,7 @@ KeyEvent TextService::keyEvent(WPARAM vk, LPARAM lParam) const {
   event.win = IsDown(VK_LWIN) || IsDown(VK_RWIN);
   event.capsLock = (GetKeyState(VK_CAPITAL) & 1) != 0;
   event.isP = vk == 'P';
-  event.numpad = vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9;
+  event.numpad = vk >= VK_NUMPAD0 && vk <= VK_DIVIDE;
   if (vk >= '1' && vk <= '9') event.digitKey = static_cast<char>(vk);  // the digit row's, AZERTY's too
   switch (vk) {
     case VK_SPACE: event.key = Key::kSpace; event.characters = " "; break;

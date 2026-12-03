@@ -868,7 +868,8 @@ void Controller::trackEnglish(const KeyEvent& event) {
   char c = SingleCharacter(event);
   if (event.key == Key::kBackspace) {
     if (!englishRun_.empty()) englishRun_.pop_back();
-  } else if (!event.shift && (c == ' ' || (c >= 'a' && c <= 'z') || (c && (composer_->isReadingKey(c) || composer_->isToneKey(c))))) {
+  } else if (!event.shift && !event.numpad &&
+             (c == ' ' || (c >= 'a' && c <= 'z') || (c && (composer_->isReadingKey(c) || composer_->isToneKey(c))))) {
     // Any letter: with nothing open, a romanization's i or tone digit is no reading key, yet is in ni3.
     englishRun_ += c;
   } else {
@@ -938,7 +939,7 @@ void Controller::showEnglishHint() {
 
 void Controller::trackZhuyin(const KeyEvent& event) {
   char c = SingleCharacter(event);
-  bool typing = !choosing_ && !event.shift &&
+  bool typing = !choosing_ && !event.shift && !event.numpad &&
                 (event.key == Key::kSpace ? composer_->hasPendingReading() : c && composer_->isReadingKey(c));
   // Shift+letter commits and the app types the capital, which may begin the word the keys go on to spell.
   if (!choosing_ && event.shift && c >= 'A' && c <= 'Z' && !env_.fullWidth) {
@@ -1181,24 +1182,27 @@ bool Controller::handleComposing(const KeyEvent& event) {
     pickFromTypingRow(key - '1');
     return true;
   }
-  if (!event.shift && composer_->isReadingKey(key)) {
-    if (empty) {
-      std::string before = client_.textBeforeCaret();
-      if (before.empty() && !client_.knowsTextBeforeCaret()) before = recentText_;
-      composer_->setTextBefore(before);
+  // Any other key on the numeric keypad types itself rather than Zhuyin or punctuation.
+  if (!event.numpad) {
+    if (!event.shift && composer_->isReadingKey(key)) {
+      if (empty) {
+        std::string before = client_.textBeforeCaret();
+        if (before.empty() && !client_.knowsTextBeforeCaret()) before = recentText_;
+        composer_->setTextBefore(before);
+      }
+      if (composer_->typeReadingKey(key) == Composer::KeyResult::kInvalid) client_.beep();
+      refresh();
+      return true;
     }
-    if (composer_->typeReadingKey(key) == Composer::KeyResult::kInvalid) client_.beep();
-    refresh();
-    return true;
-  }
-  if (!composer_->hasPendingReading() && ((key == '`' && openSymbolList("_punctuation_list")) || (key == '~' && openSymbolList("_emoji_groups")))) {
-    return true;
-  }
-  // Apple's Zhuyin keyboard prints 、 on the \ key; McBopomofo's table has it on ', where ' is no Zhuyin.
-  if (key == '\\' && !event.shift && !composer_->isReadingKey('\'')) key = '\'';
-  if (composer_->insertPunctuation(key)) {
-    refresh();
-    return true;
+    if (!composer_->hasPendingReading() && ((key == '`' && openSymbolList("_punctuation_list")) || (key == '~' && openSymbolList("_emoji_groups")))) {
+      return true;
+    }
+    // Apple's Zhuyin keyboard prints 、 on the \ key; McBopomofo's table has it on ', where ' is no Zhuyin.
+    if (key == '\\' && !event.shift && !composer_->isReadingKey('\'')) key = '\'';
+    if (composer_->insertPunctuation(key)) {
+      refresh();
+      return true;
+    }
   }
   // Otherwise the key types itself.
   if (empty) return typeFullWidth(key);
@@ -1398,7 +1402,7 @@ bool Controller::handleChoosing(const KeyEvent& event) {
         bool symbols = symbolReading_.rfind("_punctuation_list", 0) == 0;
         composer_->backspace();
         symbolReading_.clear();
-        if (symbols && c && openSymbolList("_punctuation_list_" + std::string(1, c))) return true;
+        if (!event.numpad && symbols && c && openSymbolList("_punctuation_list_" + std::string(1, c))) return true;
       }
       // Any other typing leaves the choice as it is and keeps composing.
       choosing_ = false;
@@ -1851,6 +1855,7 @@ void Controller::showPanel(const PanelContent& content) {
 
 void Controller::hidePanel() {
   associated_.clear();
+  rowSegment_.reset();
   client_.hideHint();
   if (!panel_) return;
   panel_.reset();
