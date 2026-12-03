@@ -247,9 +247,13 @@ std::vector<std::string> Panel::problems() const {
   return problems;
 }
 
+// A cell's natural width: side padding, label, gap, text, side padding.
+float Panel::cellWidth(const std::string& candidate) const {
+  return kCellSide + width("6", labelFont_) + kLabelGap + width(candidate, candidateFont_) + kCellSide;
+}
+
 int Panel::span(const std::string& candidate) const {
-  float cell = kCellSide + width("6", labelFont_) + kLabelGap + width(candidate, candidateFont_) + kCellSide;
-  int span = static_cast<int>(std::ceil((cell + kCellGap) / (columnWidth_ + kCellGap)));
+  int span = static_cast<int>(std::ceil((cellWidth(candidate) + kCellGap) / (columnWidth_ + kCellGap)));
   return std::clamp(span, 1, kMaxGridColumns);
 }
 
@@ -385,22 +389,17 @@ float Panel::proofWidth(const PanelContent& c) const {
 float Panel::fittingWidth() const {
   float result = content_->showsProof ? proofWidth(*content_) : 0;
   if (content_->rows.empty()) return result;
-  if (!content_->pageLabel.empty()) {
-    float row = GridRight(columnWidth_, content_->columns);
-    return std::max(result, row + tailWidth());
-  }
-  // A single page fits its candidates, the same from typing to choosing.
-  for (const std::vector<int>& row : spans_) {
-    int cells = 0;
-    for (int span : row) cells += span;
-    if (cells > 0) result = std::max(result, GridRight(columnWidth_, cells) + kRowLeft);
-  }
-  return result;
+  // The same from typing to choosing: a row is as wide as its cells, and a page label and chevron follow.
+  return std::max(result, cellsRight() + (content_->pageLabel.empty() ? kRowLeft : tailWidth()));
+}
+
+float Panel::cellsRight() const {
+  return CellsRight(cells_, !content_->pageLabel.empty(), content_->expanded, columnWidth_, content_->columns);
 }
 
 // The first row's end: with more rows, the page label and a chevron, down while folded and
 // up while unfolded. Width reserves the widest label for the current page count (e.g. 99/99
-// for two-digit totals), so the window keeps its width across typing, choosing, folding and paging.
+// for two-digit totals), so the tail does not change as the page does.
 float Panel::tailWidth() const {
   return kPageLeft + width(ReservedPageLabel(content_->pageLabel), pageFont_) + kChevronGap + kChevronWidth + kChevronInset;
 }
@@ -415,12 +414,9 @@ Panel::Rect Panel::selectionRect() const {
   const auto& row = rows[labeledRow];
   if (content_->selection < 0 || content_->selection >= static_cast<int>(row.size())) return {};
   float cellHeight = kCellTop + kCellLine + kCellBottom;
-  int column = 0;
-  for (int i = 0; i < content_->selection; i++) column += span(row[i]);
-  int cells = span(row[content_->selection]);
-  float left = kRowLeft + column * (columnWidth_ + kCellGap);
+  CellBox box = cells_[labeledRow][content_->selection];
   float top = kRowTop + labeledRow * (cellHeight + kCellGap);
-  return {left, top, left + cells * columnWidth_ + (cells - 1) * kCellGap, top + cellHeight};
+  return {box.left, top, box.left + box.width, top + cellHeight};
 }
 
 float Panel::shownRowTop() const {
@@ -469,10 +465,15 @@ void Panel::show(fcitx::InputContext& ic, const PanelContent& content, const fci
   anchor_ = anchor;
   content_ = content;
   // Measured once here, not on each pointer move: Pango lays out every candidate.
-  spans_.clear();
+  cells_.clear();
   for (const auto& row : content_->rows) {
-    spans_.emplace_back();
-    for (const std::string& word : row) spans_.back().push_back(span(word));
+    std::vector<int> spans;
+    std::vector<float> naturalWidths;
+    for (const std::string& word : row) {
+      spans.push_back(span(word));
+      naturalWidths.push_back(cellWidth(word));
+    }
+    cells_.push_back(RowCells(spans, naturalWidths, columnWidth_, content_->expanded));
   }
   hover_ = {};  // the rows may have moved under a pointer that has not
   if (!wasVisible) {
@@ -535,7 +536,7 @@ void Panel::show(fcitx::InputContext& ic, const PanelContent& content, const fci
 
 PanelHit Panel::hitPanel(int x, int y) const {
   if (!clicked || !owner_ || !content_ || panelFade_.hiding() || x < 0) return {};
-  return HitCandidates(spans_, !content_->pageLabel.empty(), x / scale_, y / scale_ - shownRowTop(), columnWidth_, content_->columns);
+  return HitCandidates(cells_, !content_->pageLabel.empty(), cellsRight(), x / scale_, y / scale_ - shownRowTop());
 }
 
 void Panel::clickPanel(int x, int y) {
@@ -868,16 +869,13 @@ void Panel::drawCandidates(cairo_t* cr, float top, float windowWidth) {
   for (size_t r = 0; r < content_->rows.size(); r++) {
     float cellTop = top + kRowTop + r * (cellHeight + kCellGap);
     bool labeled = static_cast<int>(r) == std::max(0, content_->selectedRow);  // as selectionRect says
-    int column = 0;
     const auto& row = content_->rows[r];
     for (size_t i = 0; i < row.size(); i++) {
-      float x = kRowLeft + column * (columnWidth_ + kCellGap);
-      int cells = span(row[i]);
-      column += cells;
+      float x = cells_[r][i].left;
       bool on = labeled && content_->selectedRow >= 0 && static_cast<int>(i) == content_->selection;  // on the accent
       if (!on && hover_.kind == PanelHit::kCandidate && hover_.row == static_cast<int>(r) && hover_.index == static_cast<int>(i)) {
         SetColor(cr, colors.text, kHoverAlpha);
-        RoundedRect(cr, x, cellTop, x + cells * columnWidth_ + (cells - 1) * kCellGap, cellTop + cellHeight, kPillRadius);
+        RoundedRect(cr, x, cellTop, x + cells_[r][i].width, cellTop + cellHeight, kPillRadius);
         cairo_fill(cr);
       }
       Line word(layout(row[i], candidateFont_));

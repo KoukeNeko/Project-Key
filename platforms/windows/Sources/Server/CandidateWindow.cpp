@@ -249,8 +249,7 @@ void CandidateWindow::hoverAt(POINT client) {
 
 PanelHit CandidateWindow::hitAt(POINT client) const {
   if (!clicked || !content_ || hiding_) return {};
-  return HitCandidates(spans_, !content_->pageLabel.empty(), client.x / scale_, client.y / scale_ - shownRowTop(), fonts_.columnWidth(),
-                       content_->columns);
+  return HitCandidates(cells_, !content_->pageLabel.empty(), cellsRight(), client.x / scale_, client.y / scale_ - shownRowTop());
 }
 
 bool CandidateWindow::ensureWindow() {
@@ -298,7 +297,11 @@ float CandidateWindow::keyWidth(const PanelContent& c) const {
 
 // The first row's end: with more rows, the page label and a chevron, down while folded and
 // up while unfolded. Width reserves the widest label for the current page count (e.g. 99/99
-// for two-digit totals), so the window keeps its width across typing, choosing, folding and paging.
+// for two-digit totals), so the tail does not change as the page does.
+float CandidateWindow::cellsRight() const {
+  return CellsRight(cells_, !content_->pageLabel.empty(), content_->expanded, fonts_.columnWidth(), content_->columns);
+}
+
 float CandidateWindow::tailWidth() const {
   float label = fonts_.widthOf(Widen(ReservedPageLabel(content_->pageLabel)), fonts_.page());
   return kPageLeft + label + kChevronGap + kChevronWidth + kChevronInset;
@@ -314,16 +317,9 @@ D2D1_SIZE_F CandidateWindow::fittingSize() const {
     if (!content_->replacedText.empty()) key += fonts_.widthOf(Widen(content_->replacedText) + kReplacedArrow, fonts_.proof());
     width = std::max(width, kProofLeft + fonts_.widthOf(Widen(sentence), fonts_.proof()) + key + kProofRight);
   }
-  if (!content_->rows.empty() && !content_->pageLabel.empty()) {
-    float row = GridRight(fonts_.columnWidth(), content_->columns);
-    width = std::max(width, row + tailWidth());
-  } else {
-    // A single page fits its candidates, the same from typing to choosing.
-    for (const std::vector<int>& row : spans_) {
-      int cells = 0;
-      for (int span : row) cells += span;
-      if (cells > 0) width = std::max(width, GridRight(fonts_.columnWidth(), cells) + kRowLeft);
-    }
+  if (!content_->rows.empty()) {
+    // The same from typing to choosing: a row is as wide as its cells, and a page label and chevron follow.
+    width = std::max(width, cellsRight() + (content_->pageLabel.empty() ? kRowLeft : tailWidth()));
   }
   float separator = content_->showsProof && !content_->rows.empty() ? 1.f : 0.f;
   return D2D1::SizeF(width, proofHeight() + separator + rowHeight());
@@ -344,12 +340,9 @@ D2D1_RECT_F CandidateWindow::selectionRect() const {
   const auto& row = rows[labeledRow];
   if (content_->selection < 0 || content_->selection >= static_cast<int>(row.size())) return {};
   float cellHeight = kCellTop + kCellLine + kCellBottom;
-  int column = 0;
-  for (int i = 0; i < content_->selection; i++) column += fonts_.span(Widen(row[i]));
-  int span = fonts_.span(Widen(row[content_->selection]));
-  float left = kRowLeft + column * (fonts_.columnWidth() + kCellGap);
+  CellBox box = cells_[labeledRow][content_->selection];
   float top = kRowTop + labeledRow * (cellHeight + kCellGap);
-  return D2D1::RectF(left, top, left + span * fonts_.columnWidth() + (span - 1) * kCellGap, top + cellHeight);
+  return D2D1::RectF(box.left, top, box.left + box.width, top + cellHeight);
 }
 
 float CandidateWindow::shownRowTop() const {
@@ -383,10 +376,15 @@ void CandidateWindow::show(const PanelContent& content, const RECT& anchor, HWND
   float oldRowTop = content_ ? shownRowTop() : 0;
   content_ = content;
   // Measured once here, not on each mouse move: DirectWrite lays out every candidate.
-  spans_.clear();
+  cells_.clear();
   for (const auto& row : content_->rows) {
-    spans_.emplace_back();
-    for (const std::string& word : row) spans_.back().push_back(fonts_.span(Widen(word)));
+    std::vector<int> spans;
+    std::vector<float> naturalWidths;
+    for (const std::string& word : row) {
+      spans.push_back(fonts_.span(Widen(word)));
+      naturalWidths.push_back(fonts_.cellWidth(Widen(word)));
+    }
+    cells_.push_back(RowCells(spans, naturalWidths, fonts_.columnWidth(), content_->expanded));
   }
 
   D2D1_SIZE_F size = fittingSize();
@@ -750,17 +748,14 @@ void CandidateWindow::drawCandidates(ID2D1RenderTarget* target, float top, float
   for (size_t r = 0; r < content_->rows.size(); r++) {
     float cellTop = top + kRowTop + r * (cellHeight + kCellGap);
     bool labeled = static_cast<int>(r) == std::max(0, content_->selectedRow);  // as selectionRect says
-    int column = 0;
     const auto& row = content_->rows[r];
     for (size_t i = 0; i < row.size(); i++) {
       std::wstring candidate = Widen(row[i]);
-      int span = fonts_.span(candidate);
-      float x = kRowLeft + column * (fonts_.columnWidth() + kCellGap);
-      column += span;
+      float x = cells_[r][i].left;
       bool on = labeled && content_->selectedRow >= 0 && static_cast<int>(i) == content_->selection;  // on the accent
       if (!on && hover_.kind == PanelHit::kCandidate && hover_.row == static_cast<int>(r) && hover_.index == static_cast<int>(i)) {
         auto hover = Brush(target, Color(colors.text, kHoverAlpha));
-        D2D1_RECT_F cell = D2D1::RectF(x, cellTop, x + span * fonts_.columnWidth() + (span - 1) * kCellGap, cellTop + cellHeight);
+        D2D1_RECT_F cell = D2D1::RectF(x, cellTop, x + cells_[r][i].width, cellTop + cellHeight);
         target->FillRoundedRectangle(D2D1::RoundedRect(cell, kPillRadius, kPillRadius), hover.Get());
       }
       Line word = Measure(fonts_, candidate, fonts_.candidate());

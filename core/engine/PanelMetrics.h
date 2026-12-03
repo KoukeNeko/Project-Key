@@ -66,8 +66,36 @@ constexpr float GridRight(float columnWidth, int gridColumns) {
   return gridColumns > 0 ? kRowLeft + gridColumns * columnWidth + (gridColumns - 1) * kCellGap : kRowLeft;
 }
 
+// Where a row's cells sit. Unfolded they take their grid columns (a span of columnWidth), so the
+// rows below line up; folded, the one row shown packs each cell at its own natural width, with no
+// slack inside a cell for the grid's sake.
+struct CellBox {
+  float left, width;
+};
+inline std::vector<CellBox> RowCells(const std::vector<int>& spans, const std::vector<float>& naturalWidths, float columnWidth, bool onGrid) {
+  std::vector<CellBox> cells;
+  float left = kRowLeft;
+  for (size_t i = 0; i < spans.size(); i++) {
+    float width = onGrid ? spans[i] * columnWidth + (spans[i] - 1) * kCellGap : naturalWidths[i];
+    cells.push_back({left, width});
+    left += width + kCellGap;
+  }
+  return cells;
+}
+
+// Right edge of the cells: unfolded with a page label, the whole grid, as wide as its rows below
+// need; otherwise the widest row shown, without a trailing inter-cell gap.
+inline float CellsRight(const std::vector<std::vector<CellBox>>& rows, bool paged, bool expanded, float columnWidth, int gridColumns) {
+  if (paged && expanded) return GridRight(columnWidth, gridColumns);
+  float right = kRowLeft;
+  for (const std::vector<CellBox>& row : rows) {
+    if (!row.empty()) right = std::max(right, row.back().left + row.back().width);
+  }
+  return right;
+}
+
 // Widest page label for the current total page count (e.g. "1/26" -> "99/99", "1/6" -> "9/9"),
-// so window width stays fixed across typing/choosing, folding/unfolding, and paging within one list.
+// so the tail does not change as the page does within one list.
 inline std::string ReservedPageLabel(std::string_view pageLabel) {
   size_t slash = pageLabel.find('/');
   size_t digits = slash == std::string_view::npos ? 0 : pageLabel.size() - slash - 1;
@@ -82,20 +110,16 @@ struct PanelHit {
   int row = 0, index = 0;  // kCandidate: in PanelContent::rows
 };
 
-// spans: the grid columns each shown candidate takes. x is from the window's left, y from the
-// top of the rows. The chevron's target is all of the first row past the grid, page label included.
-inline PanelHit HitCandidates(const std::vector<std::vector<int>>& spans, bool hasChevron, float x, float y, float columnWidth,
-                              int gridColumns) {
+// rows: where each shown candidate sits. x is from the window's left, y from the top of the rows.
+// The chevron's target is all of the first row from chevronLeft (CellsRight), page label included.
+inline PanelHit HitCandidates(const std::vector<std::vector<CellBox>>& rows, bool hasChevron, float chevronLeft, float x, float y) {
   float cell = kCellTop + kCellLine + kCellBottom;
-  for (int r = 0; r < static_cast<int>(spans.size()); r++) {
+  for (int r = 0; r < static_cast<int>(rows.size()); r++) {
     float top = kRowTop + r * (cell + kCellGap);
     if (y < top || y >= top + cell) continue;
-    if (r == 0 && hasChevron && x >= GridRight(columnWidth, gridColumns)) return {PanelHit::kChevron, 0, 0};
-    int column = 0;
-    for (int i = 0; i < static_cast<int>(spans[r].size()); i++) {
-      float left = kRowLeft + column * (columnWidth + kCellGap);
-      if (x >= left && x < left + spans[r][i] * columnWidth + (spans[r][i] - 1) * kCellGap) return {PanelHit::kCandidate, r, i};
-      column += spans[r][i];
+    if (r == 0 && hasChevron && x >= chevronLeft) return {PanelHit::kChevron, 0, 0};
+    for (int i = 0; i < static_cast<int>(rows[r].size()); i++) {
+      if (x >= rows[r][i].left && x < rows[r][i].left + rows[r][i].width) return {PanelHit::kCandidate, r, i};
     }
   }
   return {};

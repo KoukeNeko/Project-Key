@@ -40,6 +40,7 @@ class Panel {
   std::vector<std::string> problems() const;
   // Grid columns a candidate takes, measured as the window draws it.
   int span(const std::string& candidate) const;
+  float cellWidth(const std::string& candidate) const;
 
   // anchor is the caret in ic's coordinates. ic is the context showing the panel,
   // so one context hiding does not hide another's.
@@ -103,6 +104,7 @@ class Panel {
   float proofWidth(const PanelContent& content) const;
   float fittingWidth() const;
   float tailWidth() const;
+  float cellsRight() const;
   Rect selectionRect() const;  // relative to the rows
   Rect shownSelectionRect() const;
   float shownRowTop() const;  // where the rows start, as drawn now
@@ -163,7 +165,7 @@ class Panel {
   // or changes sides fades from its place in oldContent_ to its new one.
   bool sliding_ = false, resizing_ = false;
   Metrics::PanelHit hover_;  // the candidate under the pointer
-  std::vector<std::vector<int>> spans_;  // grid columns of content_'s candidates, for hitPanel
+  std::vector<std::vector<Metrics::CellBox>> cells_;  // where content_'s candidates sit, for drawing and hitPanel
   std::optional<PanelContent> oldContent_;
   bool oldProofBelow_ = false;
   float oldRowTop_ = 0, progress_ = 1;

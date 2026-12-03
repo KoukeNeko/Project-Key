@@ -60,6 +60,7 @@ class CandidateWindow {
   D2D1_SIZE_F fittingSize() const;
   float proofHeight() const;
   float rowHeight() const;
+  float cellsRight() const;
   float tailWidth() const;
   float rowTop() const;
   D2D1_RECT_F selectionRect() const;  // relative to the rows
@@ -101,7 +102,7 @@ class CandidateWindow {
   ULONGLONG fadeStart_ = 0;
   Metrics::PanelHit pressed_;  // what the left button went down on
   Metrics::PanelHit hover_;
-  std::vector<std::vector<int>> spans_;  // grid columns of content_'s candidates, for hitAt
+  std::vector<std::vector<Metrics::CellBox>> cells_;  // where content_'s candidates sit, for drawing and hitAt
   std::wstring announced_;  // what screen readers last heard of the selection; empty while typing or hidden
 };
 

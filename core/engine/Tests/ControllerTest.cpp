@@ -1846,12 +1846,20 @@ int main(int argc, char** argv) {
     assert(rightEdge == Metrics::kRowLeft + kColumns * kColumnWidth + (kColumns - 1) * Metrics::kCellGap);
     assert(Metrics::GridRight(kColumnWidth, 0) == Metrics::kRowLeft);
 
-    std::vector<std::vector<int>> spans = {{2, 1, 1, 1, 1}};
+    std::vector<std::vector<Metrics::CellBox>> grid = {Metrics::RowCells({2, 1, 1, 1, 1}, {}, kColumnWidth, true)};
+    assert(Metrics::CellsRight(grid, true, true, kColumnWidth, kColumns) == rightEdge);
     float rowMidY = Metrics::kRowTop + 10.0f;
-    Metrics::PanelHit lastCell = Metrics::HitCandidates(spans, true, rightEdge - 0.5f, rowMidY, kColumnWidth, kColumns);
+    Metrics::PanelHit lastCell = Metrics::HitCandidates(grid, true, rightEdge, rightEdge - 0.5f, rowMidY);
     assert(lastCell.kind == Metrics::PanelHit::kCandidate && lastCell.row == 0 && lastCell.index == 4);
-    Metrics::PanelHit chevron = Metrics::HitCandidates(spans, true, rightEdge, rowMidY, kColumnWidth, kColumns);
+    Metrics::PanelHit chevron = Metrics::HitCandidates(grid, true, rightEdge, rightEdge, rowMidY);
     assert(chevron.kind == Metrics::PanelHit::kChevron);
+
+    // Folded, cells pack at their own widths, so the row ends where its last cell does.
+    std::vector<std::vector<Metrics::CellBox>> packed = {Metrics::RowCells({2, 1}, {100.0f, 60.0f}, kColumnWidth, false)};
+    assert(packed[0][0].left == Metrics::kRowLeft && packed[0][0].width == 100.0f);
+    assert(packed[0][1].left == Metrics::kRowLeft + 100.0f + Metrics::kCellGap);
+    float packedRight = Metrics::CellsRight(packed, true, false, kColumnWidth, kColumns);
+    assert(packedRight == packed[0][1].left + 60.0f && packedRight < rightEdge);
   }
 
   std::printf("ControllerTest passed\n");

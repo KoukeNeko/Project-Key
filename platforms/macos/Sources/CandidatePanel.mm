@@ -250,14 +250,29 @@ NSColor *PKThemePresetColor(NSInteger choice) {
   return _oldRowTop + (self.rowTop - _oldRowTop) * _progress;
 }
 
+- (std::vector<std::vector<CellBox>>)cells {
+  std::vector<std::vector<CellBox>> rows;
+  for (NSArray<NSString *> *row in self.content.rows) {
+    std::vector<int> spans;
+    std::vector<float> naturalWidths;
+    for (NSString *word in row) {
+      spans.push_back(static_cast<int>(Span(word)));
+      naturalWidths.push_back(static_cast<float>(CellWidth(word)));
+    }
+    rows.push_back(RowCells(spans, naturalWidths, static_cast<float>(ColumnWidth()), self.content.expanded));
+  }
+  return rows;
+}
+
+- (CGFloat)cellsRight:(const std::vector<std::vector<CellBox>> &)cells {
+  return CellsRight(cells, self.content.pageLabel != nil, self.content.expanded, static_cast<float>(ColumnWidth()),
+                    static_cast<int>(self.content.columns));
+}
+
 - (PanelHit)hitAt:(NSPoint)location {
   NSPoint point = [self convertPoint:location fromView:nil];
-  std::vector<std::vector<int>> spans;
-  for (NSArray<NSString *> *row in self.content.rows) {
-    spans.emplace_back();
-    for (NSString *word in row) spans.back().push_back(static_cast<int>(Span(word)));
-  }
-  return HitCandidates(spans, self.content.pageLabel != nil, point.x, point.y - self.shownRowTop, ColumnWidth(), static_cast<int>(self.content.columns));
+  std::vector<std::vector<CellBox>> cells = self.cells;
+  return HitCandidates(cells, self.content.pageLabel != nil, static_cast<float>([self cellsRight:cells]), point.x, point.y - self.shownRowTop);
 }
 
 // Whether the proof row fades between two places rather than staying where it is.
@@ -304,19 +319,9 @@ NSColor *PKThemePresetColor(NSInteger choice) {
     if (self.content.replacedText) key += [self widthOf:[self.content.replacedText stringByAppendingString:kReplacedArrow] font:_proofFont];
     width = MAX(width, kProofLeft + [self widthOf:sentence font:_proofFont] + key + kProofRight);
   }
-  if (self.content.rows && self.content.pageLabel) {
-    CGFloat row = GridRight(ColumnWidth(), static_cast<int>(self.content.columns)) + self.tailWidth;
-    width = MAX(width, row);
-  } else {
-    // A single page fits its candidates, the same from typing to choosing.
-    for (NSArray<NSString *> *row in self.content.rows) {
-      NSInteger cells = 0;
-      for (NSString *word in row) cells += Span(word);
-      if (cells > 0) {
-        CGFloat rowWidth = GridRight(ColumnWidth(), static_cast<int>(cells)) + kRowLeft;
-        width = MAX(width, rowWidth);
-      }
-    }
+  if (self.content.rows.count) {
+    // The same from typing to choosing: a row is as wide as its cells, and a page label and chevron follow.
+    width = MAX(width, [self cellsRight:self.cells] + (self.content.pageLabel ? self.tailWidth : kRowLeft));
   }
   CGFloat separator = self.content.showsProof && self.content.rows ? 1 : 0;
   CGFloat scale = ScaleFor(self.content);
@@ -332,7 +337,7 @@ NSColor *PKThemePresetColor(NSInteger choice) {
 
 // The first row's end: with more rows, the page label and a chevron, down while folded and
 // up while unfolded. Width reserves the widest label for the current page count (e.g. 99/99
-// for two-digit totals), so the window keeps its width across typing, choosing, folding and paging.
+// for two-digit totals), so the tail does not change as the page does.
 - (CGFloat)tailWidth {
   std::string reserved = ReservedPageLabel(self.content.pageLabel.UTF8String ?: "");
   NSString *widest = [NSString stringWithUTF8String:reserved.c_str()];
@@ -357,11 +362,8 @@ NSColor *PKThemePresetColor(NSInteger choice) {
   NSArray<NSString *> *row = rows[self.labeledRow];
   if (self.content.selection < 0 || self.content.selection >= (NSInteger)row.count) return NSZeroRect;
   CGFloat cellHeight = kCellTop + kCellLine + kCellBottom;
-  NSInteger column = 0;
-  for (NSInteger i = 0; i < self.content.selection; i++) column += Span(row[i]);
-  NSInteger span = Span(row[self.content.selection]);
-  return NSMakeRect(kRowLeft + column * (ColumnWidth() + kCellGap), kRowTop + self.labeledRow * (cellHeight + kCellGap),
-                    span * ColumnWidth() + (span - 1) * kCellGap, cellHeight);
+  CellBox box = self.cells[self.labeledRow][self.content.selection];
+  return NSMakeRect(box.left, kRowTop + self.labeledRow * (cellHeight + kCellGap), box.width, cellHeight);
 }
 
 - (NSRect)shownSelectionRect {
@@ -553,21 +555,19 @@ NSColor *PKThemePresetColor(NSInteger choice) {
     [(chosen ? (self.content.excluding ? kDanger : Hex(self.theme.accent)) : [self.textColor colorWithAlphaComponent:Colors::kGuessAlpha]) setFill];
     [[NSBezierPath bezierPathWithRoundedRect:pill xRadius:kPillRadius yRadius:kPillRadius] fill];
   }
+  std::vector<std::vector<CellBox>> cells = self.cells;
   for (NSUInteger r = 0; r < self.content.rows.count; r++) {
     CGFloat cellTop = top + kRowTop + r * (cellHeight + kCellGap);
     CGFloat textTop = TextTop(_candidateFont, cellTop + kCellTop, kCellLine);
     CGFloat labelTop = textTop + _candidateFont.ascender - _labelFont.ascender;  // share the baseline
     BOOL labeled = (NSInteger)r == self.labeledRow;
-    NSInteger column = 0;
     NSArray<NSString *> *row = self.content.rows[r];
     for (NSUInteger i = 0; i < row.count; i++) {
-      NSInteger span = Span(row[i]);
-      CGFloat x = kRowLeft + column * (ColumnWidth() + kCellGap);
-      column += span;
+      CGFloat x = cells[r][i].left;
       BOOL on = labeled && self.content.selectedRow >= 0 && (NSInteger)i == self.content.selection;  // on the accent
       if (!on && _hover.kind == PanelHit::kCandidate && _hover.row == (int)r && _hover.index == (int)i) {
         [[self.textColor colorWithAlphaComponent:Colors::kHoverAlpha] setFill];
-        NSRect cell = NSMakeRect(x, cellTop, span * ColumnWidth() + (span - 1) * kCellGap, cellHeight);
+        NSRect cell = NSMakeRect(x, cellTop, cells[r][i].width, cellHeight);
         [[NSBezierPath bezierPathWithRoundedRect:cell xRadius:kPillRadius yRadius:kPillRadius] fill];
       }
       NSString *label = [NSString stringWithFormat:@"%lu", i + 1];
