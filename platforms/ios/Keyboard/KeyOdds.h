@@ -20,7 +20,6 @@ class KeyOdds {
   // Context-aware next-key probability combining dictionary syllable weights with CharModel/Bigram
   // probabilities conditioned on trailing Han characters in `hanBefore`.
   std::unordered_map<std::string, double> after(const std::string& reading, const std::string& hanBefore,
-                                                const ProjectKey::Bigram* bigram,
                                                 const ProjectKey::CharModel* chars) const;
 
  private:

@@ -339,7 +339,7 @@ void TestContextAwareKeyOdds(std::shared_ptr<Lexicon> lm) {
 
   KeyOdds odds(*lm);
   auto base = odds.after("");
-  auto afterJin = odds.after("", "今", nullptr, &chars);
+  auto afterJin = odds.after("", "今", &chars);
   // With CharModel strongly predicting 天 (ㄊㄧㄢ) after 今, ㄊ must jump dramatically.
   assert(afterJin["ㄊ"] > base["ㄊ"] * 2.0);
   std::remove(charsPath.c_str());

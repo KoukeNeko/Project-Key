@@ -67,11 +67,10 @@ std::vector<uint32_t> KeyOdds::ExtractTrailingHan(const std::string& text, size_
 }
 
 std::unordered_map<std::string, double> KeyOdds::after(const std::string& reading) const {
-  return after(reading, "", nullptr, nullptr);
+  return after(reading, "", nullptr);
 }
 
 std::unordered_map<std::string, double> KeyOdds::after(const std::string& reading, const std::string& hanBefore,
-                                                       const ProjectKey::Bigram* bigram,
                                                        const ProjectKey::CharModel* chars) const {
   std::string typed[3];
   int last = -1;  // the last place typed
@@ -89,7 +88,6 @@ std::unordered_map<std::string, double> KeyOdds::after(const std::string& readin
   bool useCharCtx = chars && chars->isLoaded() && !ctxHan.empty();
   uint32_t ctxFirst = ctxHan.size() >= 2 ? ctxHan[0] : ProjectKey::CharModel::kBoundary;
   uint32_t ctxSecond = !ctxHan.empty() ? ctxHan.back() : ProjectKey::CharModel::kBoundary;
-  (void)bigram;  // reserved for future word-level key biasing
 
   std::unordered_map<std::string, double> odds;
   double next = 0, starts = 0, ctxStarts = 0;

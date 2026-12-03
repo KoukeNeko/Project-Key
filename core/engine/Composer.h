@@ -162,7 +162,6 @@ class Composer {
   // App-aware decoding profile (chat apps vs formal writing).
   enum class Profile { kDefault, kChat, kFormal };
   void setProfile(Profile profile) { profile_ = profile; }
-  Profile profile() const { return profile_; }
   // How much the sentence model's log10 P(sentence) adds to a path's score, and how many paths
   // it reranks: 0.5 and 10 put 229 of the 240 corpus sentences right instead of 224, and 1448 of
   // 2000 held-out Wikipedia sentences instead of 1353 (20 paths do no better, 5 slightly worse).

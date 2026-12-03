@@ -26,10 +26,6 @@ class SentenceModel {
   bool load(const std::string& path);
   bool isLoaded() const { return layers_ > 0; }
   int context() const { return context_; }
-  int vocab() const { return vocab_; }
-  int layers() const { return layers_; }
-  int heads() const { return heads_; }
-  int embd() const { return embd_; }
   uint32_t formatVersion() const { return formatVersion_; }
   uint32_t flags() const { return flags_; }
   // Advises the OS to drop read-only mapped weight pages between compositions.

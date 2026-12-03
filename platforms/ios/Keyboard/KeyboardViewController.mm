@@ -986,7 +986,7 @@ static KeyOdds &SharedKeyOdds() {
   _oddsReading = reading;
   _oddsContext = context;
   ProjectKey::Environment &env = SharedEnvironment();
-  _keyOdds = SharedKeyOdds().after(reading, context, env.bigram.get(), env.chars.get());
+  _keyOdds = SharedKeyOdds().after(reading, context, env.chars.get());
   [_touchAreas setNeedsDisplay];
 }
 
