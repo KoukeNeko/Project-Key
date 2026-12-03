@@ -491,7 +491,7 @@ class Controller {
   std::optional<Segment> activeSegment() const;
   // words packed into grid rows: where each row starts, and the column each word starts at.
   void pack(const std::vector<std::string>& words, std::vector<int>* rowStarts, std::vector<int>* columns) const;
-  void startChoosingAt(size_t start);
+  void startChoosingAt(size_t start, bool render = true);
   // moveOn: then to the next doubtful segment, as Setting::kNextDoubtful says.
   void pick(int index, bool moveOn = true);
   void pickFromTypingRow(int index);  // typing goes on
@@ -538,6 +538,17 @@ class Controller {
   bool cursorMoved_ = false;  // arrows moved the cursor since the last typed key
   bool typed_ = false;        // this key typed or deleted at the cursor
   std::optional<size_t> rowSegment_;  // the segment whose words the row shown while typing offers
+  // First-row order frozen for the current segment while picking from it, so picking
+  // candidate 2 slides the selection box to 2 instead of swapping 1 and 2.
+  struct PinnedRow {
+    size_t start = 0;
+    size_t length = 0;
+    int columns = 0;
+    std::string reading;
+    std::vector<std::string> words;
+    std::string page;
+  };
+  std::optional<PinnedRow> pinnedRow_;
   std::string shown_;  // the composition as last shown, pending reading included
   bool composerPersonal_ = true;  // personal_ when composer_ was made
   bool abbreviated_ = false, omitTones_ = false, fuzzy_ = false, rememberChoices_ = false;  // the settings composer_ was made with

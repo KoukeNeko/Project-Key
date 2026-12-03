@@ -1558,7 +1558,7 @@ std::optional<Segment> Controller::activeSegment() const {
                  segment->start, length, false};
 }
 
-void Controller::startChoosingAt(size_t start) {
+void Controller::startChoosingAt(size_t start, bool render) {
   symbolReading_.clear();
   excludeConfirm_ = false;
   notice_.clear();
@@ -1574,6 +1574,24 @@ void Controller::startChoosingAt(size_t start) {
   if (!segment) return;
   std::vector<std::string> candidates = choicesFor(*segment, &readingIndex_);
   if (candidates.empty()) return;
+  if (!env_.candidatesAlwaysOpen && pinnedRow_ && pinnedRow_->start == segment->start &&
+      pinnedRow_->length == segment->length && pinnedRow_->columns == columns() &&
+      pinnedRow_->reading == segment->reading) {
+    std::string readingWord = readingIndex_ >= 0 ? candidates[readingIndex_] : "";
+    std::vector<std::string> ordered;
+    ordered.reserve(candidates.size());
+    for (const std::string& word : pinnedRow_->words) {
+      if (std::find(candidates.begin(), candidates.end(), word) != candidates.end()) ordered.push_back(word);
+    }
+    for (const std::string& word : candidates) {
+      if (std::find(ordered.begin(), ordered.end(), word) == ordered.end()) ordered.push_back(word);
+    }
+    candidates = std::move(ordered);
+    if (!readingWord.empty()) {
+      auto at = std::find(candidates.begin(), candidates.end(), readingWord);
+      readingIndex_ = at != candidates.end() ? static_cast<int>(at - candidates.begin()) : -1;
+    }
+  }
   choosing_ = true;
   expanded_ = false;
   firstRow_ = 0;
@@ -1582,7 +1600,7 @@ void Controller::startChoosingAt(size_t start) {
   auto current = std::find(candidates_.begin(), candidates_.end(), segment->text);
   // Always open, choosing starts at the first candidate, which is the text as shown (choicesFor).
   selection_ = current == candidates_.end() || env_.candidatesAlwaysOpen ? 0 : static_cast<int>(current - candidates_.begin());
-  refresh();
+  if (render) refresh();
 }
 
 void Controller::choose(int index) {
@@ -1665,6 +1683,7 @@ void Controller::excludeSelected() {
   int place = selection_;
   bool wasExpanded = expanded_;
   choosing_ = false;
+  pinnedRow_.reset();
   startChoosingAt(activeStart_);
   if (choosing_) {
     selection_ = std::min(place, static_cast<int>(candidates_.size()) - 1);
@@ -1707,6 +1726,7 @@ void Controller::promoteSelected() {
   composer_->reloadWords();
   bool wasExpanded = expanded_;
   choosing_ = false;
+  pinnedRow_.reset();
   startChoosingAt(activeStart_);
   if (choosing_) {  // the selection follows the word, which now comes first
     auto first = std::find(candidates_.begin(), candidates_.end(), word);
@@ -1738,6 +1758,7 @@ void Controller::undoLastLine(const std::string& path, const std::string& line) 
   composer_->reloadWords();
   std::string word = line.substr(0, line.find(' '));
   choosing_ = false;
+  pinnedRow_.reset();
   startChoosingAt(activeStart_);
   if (choosing_) {
     auto back = std::find(candidates_.begin(), candidates_.end(), word);
@@ -1748,8 +1769,8 @@ void Controller::undoLastLine(const std::string& path, const std::string& line) 
 }
 
 void Controller::pickFromTypingRow(int index) {
-  startChoosingAt(*rowSegment_);
-  if (choosing_ && index < rowEnd(0)) {
+  startChoosingAt(*rowSegment_, /*render=*/false);
+  if (choosing_ && index >= 0 && index < rowEnd(0)) {
     pick(index, /*moveOn=*/false);
   } else {
     client_.beep();
@@ -1856,6 +1877,7 @@ void Controller::showPanel(const PanelContent& content) {
 void Controller::hidePanel() {
   associated_.clear();
   rowSegment_.reset();
+  pinnedRow_.reset();
   client_.hideHint();
   if (!panel_) return;
   panel_.reset();
@@ -2140,17 +2162,34 @@ void Controller::refresh() {
   if (typing) {
     std::optional<Segment> segment = composer_->segmentFrom(*typing);
     if (segment && segment->reading[0] != '_') {  // punctuation keeps the proof row alone
-      // The grid's first row, as choosing shows it, so a digit means the same word in both.
-      int readingIndex;
-      std::vector<std::string> all = choicesFor(*segment, &readingIndex);
-      guesses.assign(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(firstRowSize(all)));
-      std::vector<int> rowStarts, columns;
-      pack(all, &rowStarts, &columns);
-      // Folded as when choosing: with more rows, the page label, drawn with a down chevron.
-      if (rowStarts.size() > 1) guessPage = "1/" + std::to_string(rowStarts.size());
+      bool keepPinned = !env_.candidatesAlwaysOpen && pinnedRow_ && pinnedRow_->start == segment->start &&
+                        pinnedRow_->length == segment->length && pinnedRow_->columns == columns() &&
+                        pinnedRow_->reading == segment->reading &&
+                        std::find(pinnedRow_->words.begin(), pinnedRow_->words.end(), segment->text) != pinnedRow_->words.end();
+      if (keepPinned) {
+        guesses = pinnedRow_->words;
+        guessPage = pinnedRow_->page;
+      } else {
+        pinnedRow_.reset();
+        // The grid's first row, as choosing shows it, so a digit means the same word in both.
+        int readingIndex;
+        std::vector<std::string> all = choicesFor(*segment, &readingIndex);
+        guesses.assign(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(firstRowSize(all)));
+        std::vector<int> rowStarts, columns;
+        pack(all, &rowStarts, &columns);
+        // Folded as when choosing: with more rows, the page label, drawn with a down chevron.
+        if (rowStarts.size() > 1) guessPage = "1/" + std::to_string(rowStarts.size());
+      }
       auto at = std::find(guesses.begin(), guesses.end(), segment->text);
       if (at != guesses.end()) guessAt = static_cast<int>(at - guesses.begin());
+      if (!env_.candidatesAlwaysOpen && !keepPinned && !guesses.empty()) {
+        pinnedRow_ = PinnedRow{segment->start, segment->length, columns(), segment->reading, guesses, guessPage};
+      }
+    } else {
+      pinnedRow_.reset();
     }
+  } else if (!choosing_) {
+    pinnedRow_.reset();
   }
   rowSegment_ = guesses.empty() ? std::nullopt : typing;
   auto showRow = [&](PanelContent& panel) {

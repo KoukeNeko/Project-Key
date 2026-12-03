@@ -973,9 +973,23 @@ int main(int argc, char** argv) {
   KeyEvent keypad = Numpad("2");
   settings.set(Setting::kKeypadPicks, 1);
   Type(controller, "su3");
-  std::string picked = client.panel.rows[0][1];
-  assert(picked != "你" && controller.handleKey(keypad));
+  std::vector<std::string> firstRow = client.panel.rows[0];
+  std::string picked = firstRow[1];
+  assert(picked != "你" && client.panel.selection == 0 && controller.handleKey(keypad));
+  // Picking candidate 2 keeps the typing row's order instead of swapping 1 and 2,
+  // and slides the highlight box to index 1.
   assert(client.marked == picked && client.panelVisible && client.panel.selectedRow == -1);
+  assert(client.panel.rows[0] == firstRow && client.panel.selection == 1);
+  // Pressing numpad 1 picks the original candidate 1 back and slides the box back to 0;
+  // pressing numpad 2 again re-selects candidate 2, and opening choosing keeps the same order.
+  assert(controller.handleKey(Numpad("1")));
+  assert(client.marked == firstRow[0] && client.panel.rows[0] == firstRow && client.panel.selection == 0);
+  assert(controller.handleKey(keypad));
+  assert(client.marked == picked && client.panel.rows[0] == firstRow && client.panel.selection == 1);
+  assert(controller.handleKey(Special(ProjectKey::Key::kDown)));
+  assert(client.panel.selectedRow == 0 && client.panel.selection == 1 && client.panel.rows[0] == firstRow);
+  assert(controller.handleKey(Special(ProjectKey::Key::kEscape)));
+  assert(client.marked == picked && (!client.panelVisible || client.panel.selectedRow == -1));
   Type(controller, "2");
   assert(client.marked == picked + "ㄉ");
   EscapeAll(controller, client);
