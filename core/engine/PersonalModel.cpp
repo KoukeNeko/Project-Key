@@ -121,6 +121,7 @@ bool PersonalModel::load(const std::string& path) {
   std::ifstream in(Path(path));
   std::string line;
   while (std::getline(in, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
     size_t tab = line.find('\t');
     if (tab == std::string::npos) continue;
     if (line[0] == '#') {

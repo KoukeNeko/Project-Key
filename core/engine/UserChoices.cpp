@@ -98,10 +98,13 @@ void UserChoices::clear() {
 }
 
 bool UserChoices::load(const std::string& path) {
+  std::ifstream file(Path(path));
+  std::error_code error;
+  // A file that exists but cannot be read (locked, no permission) keeps the entries, so the next save does not wipe it.
+  if (!file && std::filesystem::exists(Path(path), error)) return false;
   entries_.clear();
   version_++;
-  std::ifstream file(Path(path));
-  if (!file) return true;  // missing file starts empty cleanly
+  if (!file) return true;  // a missing file starts empty
   std::string line;
   while (std::getline(file, line)) {
     if (!line.empty() && line.back() == '\r') line.pop_back();

@@ -539,6 +539,7 @@ class Controller {
   bool typed_ = false;        // this key typed or deleted at the cursor
   std::optional<size_t> rowSegment_;  // the segment whose words the row shown while typing offers
   std::string shown_;  // the composition as last shown, pending reading included
+  bool composerPersonal_ = true;  // personal_ when composer_ was made
   bool abbreviated_ = false, omitTones_ = false, fuzzy_ = false, rememberChoices_ = false;  // the settings composer_ was made with
   int keyboardLayout_ = 0;
   unsigned models_ = 0;                                // and Environment::models

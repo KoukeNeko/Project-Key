@@ -702,6 +702,13 @@ int main(int argc, char** argv) {
     assert(DictationWords(Environment{}).empty());
   }
 
+  // Escape while transcribing cancels it: the text that arrives afterwards is not typed.
+  env.dictation.phase = DictationState::kTranscribing;
+  assert(controller.handleKey(Special(ProjectKey::Key::kEscape)) && env.dictation.phase == DictationState::kIdle);
+  client.committed.clear();
+  controller.insertDictation("遲到");
+  assert(client.committed.empty() && client.marked.empty());
+
   // 簡體中文: the table OpenCC writes, and what goes to the app converted while the setting is on.
   {
     auto table = LoadSimplified((std::filesystem::path(__FILE__).parent_path() / "../../data/TSCharacters.txt").string());
@@ -711,6 +718,7 @@ int main(int argc, char** argv) {
     env.simplified = table;
   }
   client.committed.clear();
+  env.dictation.phase = DictationState::kTranscribing;  // as after Controller::transcribeDictation
   controller.insertDictation("我們");
   assert(client.committed == "我們");  // off by default
   // While off, the switch does nothing and the badge names no script.
@@ -723,6 +731,7 @@ int main(int argc, char** argv) {
   controller.showMode();
   assert(client.indicator == "ㄅ半簡");
   client.committed.clear();
+  env.dictation.phase = DictationState::kTranscribing;  // as after Controller::transcribeDictation
   controller.insertDictation("我們");
   assert(client.committed == "我们");
   Type(controller, "rup ");
@@ -731,6 +740,7 @@ int main(int argc, char** argv) {
   controller.toggleSimplified();
   assert(settings.flag(Setting::kTraditional) && client.indicator == "ㄅ半繁");
   client.committed.clear();
+  env.dictation.phase = DictationState::kTranscribing;  // as after Controller::transcribeDictation
   controller.insertDictation("我們");
   assert(client.committed == "我們");
   controller.toggleSimplified();

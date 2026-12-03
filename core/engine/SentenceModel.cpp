@@ -10,6 +10,8 @@
 #include <mutex>
 #include <thread>
 
+#include "Utf8.h"
+
 #ifndef _WIN32
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -243,7 +245,7 @@ bool SentenceModel::MappedFile::open(const std::string& path) {
     return true;
   }
 #endif
-  std::ifstream in(path, std::ios::binary | std::ios::ate);
+  std::ifstream in(Path(path), std::ios::binary | std::ios::ate);
   if (!in) return false;
   std::streamoff end = in.tellg();
   if (end <= 0) return false;

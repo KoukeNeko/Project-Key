@@ -241,7 +241,7 @@ void Controller::makeComposer() {
   ReloadUserPhrases(env_);
   // The composer keeps the words it looked up, so new user phrases need a new one.
   if (composer_ && abbreviated == abbreviated_ && omitTones == omitTones_ && fuzzy == fuzzy_ && rememberChoices == rememberChoices_ && keyboardLayout == keyboardLayout_ && env_.models == models_ &&
-      env_.userPhrasesVersion == userPhrasesVersion_) {
+      env_.userPhrasesVersion == userPhrasesVersion_ && personal_ == composerPersonal_) {
     return;
   }
   userPhrasesVersion_ = env_.userPhrasesVersion;
@@ -251,6 +251,7 @@ void Controller::makeComposer() {
   rememberChoices_ = rememberChoices;
   keyboardLayout_ = keyboardLayout;
   models_ = env_.models;
+  composerPersonal_ = personal_;
   // An app that is not trusted with what was typed elsewhere neither reads nor teaches the choices either.
   composer_ = std::make_unique<Composer>(env_.lm, env_.bigram, rememberChoices && personal_ ? env_.userModel : nullptr,
                                          Composer::kContextWeight, Composer::kTrigramWeight, env_.chars, Composer::kCharWeight,
@@ -720,10 +721,9 @@ void Controller::showDictation(std::chrono::steady_clock::time_point now) {
 }
 
 void Controller::insertDictation(const std::string& text) {
-  if (env_.dictation.phase == DictationState::kTranscribing) {
-    env_.dictation = {};
-    client_.showDictation({});
-  }
+  if (env_.dictation.phase != DictationState::kTranscribing) return;  // cancelled (Esc) while it was transcribing
+  env_.dictation = {};
+  client_.showDictation({});
   std::string cleaned = CleanDictation(text);
   if (cleaned.empty()) {
     client_.showIndicator("未辨識到語音");
