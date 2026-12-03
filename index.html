@@ -585,6 +585,7 @@
   // 平台：安裝指令與需求（取自 README）。
   const PLATFORMS = {
     mac: { req: 'Apple 晶片，macOS 13 以上；以 Homebrew 安裝', cmds: ['brew install --cask koukeneko/tap/project-key'],
+           alt: () => `沒有 Homebrew：<a class="btn" href="https://github.com/KoukeNeko/Project-Key/releases/download/v${version}/ProjectKey-${version}-macos.pkg">下載 ProjectKey-${version}-macos.pkg</a>雙擊安裝，免管理員密碼。`,
            note: '安裝後的歡迎視窗裡按「加入」，就能開始使用。' },
     win: { req: 'Windows 11（x64 / ARM64）；以 Scoop 安裝', cmds: ['scoop bucket add koukeneko https://github.com/KoukeNeko/scoop-bucket', 'scoop install koukeneko/project-key'],
            alt: () => `沒有 Scoop：<a class="btn" href="https://github.com/KoukeNeko/Project-Key/releases/download/v${version}/ProjectKey-${version}-windows-x64.zip">下載 ProjectKey-${version}-windows-x64.zip</a>解壓縮後在該資料夾的 PowerShell 執行：`,
@@ -609,7 +610,7 @@
     const p = PLATFORMS[key];
     const cmd = c => `<div class="cmd"><code>${c}</code><button class="btn" type="button" data-copy="${c}">複製</button></div>`;
     const cmds = p.cmds.map(cmd).join('');
-    panel.innerHTML = `<p class="req">${p.req}</p>${cmds ? `<div class="cmds">${cmds}</div>` : ''}${p.alt ? `<p class="alt">${p.alt()}</p><div class="cmds">${cmd(p.altCmd)}</div>` : ''}<p class="note">${p.note}</p>`;
+    panel.innerHTML = `<p class="req">${p.req}</p>${cmds ? `<div class="cmds">${cmds}</div>` : ''}${p.alt ? `<p class="alt">${p.alt()}</p>${p.altCmd ? `<div class="cmds">${cmd(p.altCmd)}</div>` : ''}` : ''}<p class="note">${p.note}</p>`;
   }
   function selectPlatform(b) {
     seg.querySelectorAll('button').forEach(x => x.setAttribute('aria-selected', x === b));
