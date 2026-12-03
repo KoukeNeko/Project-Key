@@ -16,6 +16,11 @@
     <NavigationView x:Name="Pages" PaneDisplayMode="Left" OpenPaneLength="200" IsBackButtonVisible="Collapsed"
                     IsPaneToggleButtonVisible="False" IsSettingsVisible="False" AlwaysShowHeader="True" Header="輸入方式"
                     SelectionChanged="OnPage">
+      <NavigationView.Resources>
+        <!-- Align the page title with PageHost's 24px horizontal padding and give breathing room above the first card. -->
+        <Thickness x:Key="NavigationViewHeaderMargin">24,24,24,16</Thickness>
+        <Thickness x:Key="NavigationViewMinimalHeaderMargin">24,24,24,16</Thickness>
+      </NavigationView.Resources>
       <NavigationView.MenuItems>
         <NavigationViewItem Content="輸入方式" Tag="MethodPage" IsSelected="True">
           <NavigationViewItem.Icon><FontIcon Glyph="&#xE765;" /></NavigationViewItem.Icon>
