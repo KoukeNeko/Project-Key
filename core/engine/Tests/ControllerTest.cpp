@@ -354,10 +354,12 @@ int main(int argc, char** argv) {
   assert(Utf16Length(client.panel.rows[0][0]) == 1);
   EscapeAll(controller, client);
 
-  // Right, with nothing after the cursor, opens the candidates on the first one, as Down does;
-  // before the end it moves the cursor.
+  // Right, with nothing after the cursor, opens the candidates on the second one (the first, the
+  // guess, is highlighted while typing), where Down opens them on the first; before the end it moves the cursor.
   Type(controller, "rup wu0 ");
   assert(controller.handleKey(Special(ProjectKey::Key::kRight)));
+  assert(client.panel.selectedRow == 0 && client.panel.selection == 1);
+  assert(controller.handleKey(Special(ProjectKey::Key::kEscape)) && controller.handleKey(Special(ProjectKey::Key::kDown)));
   assert(client.panel.selectedRow == 0 && client.panel.selection == 0);
   assert(controller.handleKey(Special(ProjectKey::Key::kEscape)) && controller.handleKey(Special(ProjectKey::Key::kLeft)));
   assert(controller.handleKey(Special(ProjectKey::Key::kRight)));

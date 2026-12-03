@@ -97,7 +97,8 @@ curl -fsSL https://github.com/KoukeNeko/Project-Key/releases/latest/download/ins
 | 狀態 | 按鍵 | 動作 |
 |---|---|---|
 | 組字中 | `Space` | 注音：結束一聲音節，無未完成注音時開啟候選；拼音：送出整句 |
-| | `↓` 或句尾 `→` | 開啟候選 |
+| | `↓` | 開啟候選 |
+| | 句尾 `→` | 開啟候選並移到第 2 個 |
 | | `Tab` / `Enter` | 依整句預覽送出整句（或轉換中英文）／送出組字 |
 | | `Shift+←`、`Shift+→` | 選取音節，按 `Enter` 加入自訂詞 |
 | | `` ` ``、`~` | 開啟符號表、表情符號表 |

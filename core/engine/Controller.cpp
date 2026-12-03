@@ -1130,9 +1130,14 @@ bool Controller::handleComposing(const KeyEvent& event) {
       refresh();
       return true;
     case Key::kRight:
-      // At the end, where the cursor has nowhere to go, Right opens the candidates as Down does.
+      // At the end, where the cursor has nowhere to go, Right opens the candidates and moves on to the
+      // next one, as the highlighted guess in the row shown while typing is the one it moves on from.
       if (!empty && !extending && composer_->pendingReading().empty() && composer_->cursor() == composer_->readingCount()) {
-        startChoosingAt(openSegment().value_or(defaultSegment()));
+        startChoosingAt(openSegment().value_or(defaultSegment()), /*render=*/false);
+        if (choosing_) {
+          selection_ = std::min(static_cast<int>(candidates_.size()) - 1, selection_ + 1);
+          refresh();
+        }
         return true;
       }
       [[fallthrough]];
