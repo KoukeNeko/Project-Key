@@ -394,7 +394,7 @@ float Panel::fittingWidth() const {
 }
 
 float Panel::cellsRight() const {
-  return CellsRight(cells_, !content_->pageLabel.empty(), content_->expanded, columnWidth_, content_->columns);
+  return CellsRight(cells_, !content_->pageLabel.empty(), content_->gridAligned, columnWidth_, content_->columns);
 }
 
 // The first row's end: with more rows, the page label and a chevron, down while folded and
@@ -473,7 +473,7 @@ void Panel::show(fcitx::InputContext& ic, const PanelContent& content, const fci
       spans.push_back(span(word));
       naturalWidths.push_back(cellWidth(word));
     }
-    cells_.push_back(RowCells(spans, naturalWidths, columnWidth_, content_->expanded));
+    cells_.push_back(RowCells(spans, naturalWidths, columnWidth_, content_->gridAligned));
   }
   hover_ = {};  // the rows may have moved under a pointer that has not
   if (!wasVisible) {

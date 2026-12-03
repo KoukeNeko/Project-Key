@@ -33,6 +33,7 @@ FOUNDATION_EXPORT NSColor *PKThemePresetColor(NSInteger choice);
 @property(nonatomic) NSInteger selection;    // index within the selected row
 @property(nonatomic, copy, nullable) NSString *pageLabel;               // "1/3", nil for a single page
 @property(nonatomic) BOOL expanded;  // several rows unfold; otherwise a page label means ↓ unfolds them
+@property(nonatomic) BOOL gridAligned;  // candidates sit on the grid's columns, the window as wide as the grid: expanded, or 固定 row width
 @property(nonatomic) BOOL excluding;  // the selection is drawn as a warning: Delete again excludes it
 @end
 

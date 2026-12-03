@@ -299,7 +299,7 @@ float CandidateWindow::keyWidth(const PanelContent& c) const {
 // up while unfolded. Width reserves the widest label for the current page count (e.g. 99/99
 // for two-digit totals), so the tail does not change as the page does.
 float CandidateWindow::cellsRight() const {
-  return CellsRight(cells_, !content_->pageLabel.empty(), content_->expanded, fonts_.columnWidth(), content_->columns);
+  return CellsRight(cells_, !content_->pageLabel.empty(), content_->gridAligned, fonts_.columnWidth(), content_->columns);
 }
 
 float CandidateWindow::tailWidth() const {
@@ -384,7 +384,7 @@ void CandidateWindow::show(const PanelContent& content, const RECT& anchor, HWND
       spans.push_back(fonts_.span(Widen(word)));
       naturalWidths.push_back(fonts_.cellWidth(Widen(word)));
     }
-    cells_.push_back(RowCells(spans, naturalWidths, fonts_.columnWidth(), content_->expanded));
+    cells_.push_back(RowCells(spans, naturalWidths, fonts_.columnWidth(), content_->gridAligned));
   }
 
   D2D1_SIZE_F size = fittingSize();

@@ -259,13 +259,13 @@ NSColor *PKThemePresetColor(NSInteger choice) {
       spans.push_back(static_cast<int>(Span(word)));
       naturalWidths.push_back(static_cast<float>(CellWidth(word)));
     }
-    rows.push_back(RowCells(spans, naturalWidths, static_cast<float>(ColumnWidth()), self.content.expanded));
+    rows.push_back(RowCells(spans, naturalWidths, static_cast<float>(ColumnWidth()), self.content.gridAligned));
   }
   return rows;
 }
 
 - (CGFloat)cellsRight:(const std::vector<std::vector<CellBox>> &)cells {
-  return CellsRight(cells, self.content.pageLabel != nil, self.content.expanded, static_cast<float>(ColumnWidth()),
+  return CellsRight(cells, self.content.pageLabel != nil, self.content.gridAligned, static_cast<float>(ColumnWidth()),
                     static_cast<int>(self.content.columns));
 }
 

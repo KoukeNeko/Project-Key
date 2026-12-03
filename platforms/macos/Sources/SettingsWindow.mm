@@ -25,6 +25,7 @@ NSString *const PKCandidatePositionKey = @"CandidatePosition";
 NSString *const PKNextDoubtfulKey = @"NextDoubtful";
 NSString *const PKKeypadPicksKey = @"KeypadPicks";
 NSString *const PKGridColumnsKey = @"GridColumns";
+NSString *const PKRowWidthKey = @"RowWidth";
 NSString *const PKKeyboardLayoutKey = @"KeyboardLayout";
 NSString *const PKInputMethodBundleID = @"org.projectkey.inputmethod.ProjectKey";
 NSString *const PKClearChoicesNotification = @"org.projectkey.inputmethod.ProjectKey.ClearChoices";
@@ -139,6 +140,7 @@ BOOL PKRemoveUserWords(void) {
     PKNextDoubtfulKey : @YES,
     PKKeypadPicksKey : @YES,
     PKGridColumnsKey : @0,
+    PKRowWidthKey : @0,
     PKKeyboardLayoutKey : @0,
     PKSimplifiedKeyboardLayoutKey : @-1,
   }];

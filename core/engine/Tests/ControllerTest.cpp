@@ -451,6 +451,7 @@ int main(int argc, char** argv) {
   Type(controller, "rup wu0 ");
   assert(controller.handleKey(Special(ProjectKey::Key::kSpace)));
   assert(client.panel.rows.size() == 1 && !client.panel.pageLabel.empty() && !client.panel.expanded);
+  assert(!client.panel.gridAligned);  // 候選列寬度 自動: the folded row packs its candidates
   for (const auto& row : client.panel.rows) {
     int columns = 0;
     for (const std::string& candidate : row) columns += Span(candidate);
@@ -458,11 +459,13 @@ int main(int argc, char** argv) {
   }
   assert(controller.handleKey(Special(ProjectKey::Key::kDown)));
   assert(client.panel.rows.size() > 1 && client.panel.selectedRow == 1 && client.panel.pageLabel.rfind("2/", 0) == 0);
-  assert(client.panel.expanded);
+  assert(client.panel.expanded && client.panel.gridAligned);
   assert(controller.handleKey(Special(ProjectKey::Key::kUp)));
   assert(client.panel.rows.size() > 1 && client.panel.selectedRow == 0);
+  settings.set(Setting::kRowWidth, 1);  // 固定: the grid's width, folded as well
   assert(controller.handleKey(Special(ProjectKey::Key::kUp)));
-  assert(client.panel.rows.size() == 1 && !client.panel.expanded);
+  assert(client.panel.rows.size() == 1 && !client.panel.expanded && client.panel.gridAligned);
+  settings.remove(Setting::kRowWidth);
   assert(controller.handleKey(Special(ProjectKey::Key::kUp)));
   assert((!client.panelVisible || client.panel.rows.empty()) && client.marked == "今天");
 

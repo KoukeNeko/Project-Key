@@ -132,6 +132,7 @@ int Settings::DefaultValue(Setting setting) {
     case Setting::kFuzzySounds:
     case Setting::kCandidatePosition:
     case Setting::kGridColumns:
+    case Setting::kRowWidth:
     case Setting::kKeyboardLayout:
     case Setting::kAssociatedPhrases:
     case Setting::kDictation:
@@ -173,6 +174,7 @@ const char* Settings::Name(Setting setting) {
     case Setting::kNextDoubtful: return "NextDoubtful";
     case Setting::kKeypadPicks: return "KeypadPicks";
     case Setting::kGridColumns: return "GridColumns";
+    case Setting::kRowWidth: return "RowWidth";
     case Setting::kKeyboardLayout: return "KeyboardLayout";
     case Setting::kAssociatedPhrases: return "AssociatedPhrases";
     case Setting::kDictation: return "Dictation";
@@ -1869,7 +1871,8 @@ void Controller::pick(int index, bool moveOn) {
 
 // MARK: Output
 
-void Controller::showPanel(const PanelContent& content) {
+void Controller::showPanel(PanelContent content) {
+  content.gridAligned = content.expanded || env_.settings->flag(Setting::kRowWidth);
   panel_ = content;
   client_.showPanel(content);
 }

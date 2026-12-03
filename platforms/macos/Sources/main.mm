@@ -214,9 +214,11 @@ int main(int argc, const char *argv[]) {
       content.selection = 1;
       content.pageLabel = @"2/9";
       content.expanded = YES;
+      content.gridAligned = YES;
       [[PKCandidatePanel pngForContent:content proofBelow:NO] writeToFile:[dir stringByAppendingPathComponent:@"expanded.png"] atomically:YES];
       content.rows = nil;
       content.expanded = NO;
+      content.gridAligned = NO;
       content.activeSegment = -1;
       content.segments = @[ @"我們", @"把", @"舊的", @"程式", @"重構", @"成" ];
       content.pendingReading = @"ㄇㄛˊ";

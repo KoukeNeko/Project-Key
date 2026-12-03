@@ -41,6 +41,7 @@ struct PanelContent {
   int selection = 0;            // index within the selected row; while typing, the guess in row 0 (-1 for none)
   std::string pageLabel;        // "1/3", empty for a single page
   bool expanded = false;        // several rows unfold; otherwise a page label means ↓ unfolds them
+  bool gridAligned = false;     // candidates sit on the grid's columns, and the window is as wide as the grid: expanded, or Setting::kRowWidth 固定
   bool excluding = false;       // the selection is drawn in Colors::kDanger: Delete again excludes it
 };
 
@@ -114,6 +115,7 @@ enum class Setting {
   kNextDoubtful,        // picking a candidate moves on to the next doubtful word
   kKeypadPicks,         // the keypad's digits pick from the row shown while typing
   kGridColumns,         // candidates per row: 0 to 3 for 6 to 9 columns
+  kRowWidth,            // 候選列寬度: 0 自動, the row shown folded packs its candidates at their own width; 1 固定, always on the grid's
   kKeyboardLayout,      // 0 大千, 1 倚天, 2 許氏, 3 倚天 26 鍵, 4 IBM; from 5 the romanizations in Romanization's
                         // order: 5 漢語拼音 to 15 德式拼音, then 16 微軟雙拼 to 23 國標雙拼
   kAssociatedPhrases,   // 聯想詞: after Enter or Tab commits, a row offers the phrases that commonly follow its last word
@@ -512,7 +514,7 @@ class Controller {
   // A romanization's composition: the syllables as their letters, spaced apart, but the words
   // picked from the candidates and punctuation as they are; the proof row has the sentence.
   void spell(Composition& composition) const;
-  void showPanel(const PanelContent& content);
+  void showPanel(PanelContent content);
   void hidePanel();
 
   Environment& env_;

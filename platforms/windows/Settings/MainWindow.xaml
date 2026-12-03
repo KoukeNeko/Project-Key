@@ -133,6 +133,12 @@
               <x:String>9</x:String>
             </ComboBox>
           </tk:SettingsCard>
+          <tk:SettingsCard Header="候選列寬度">
+            <ComboBox x:Name="RowWidth" MinWidth="160">
+              <x:String>自動</x:String>
+              <x:String>固定</x:String>
+            </ComboBox>
+          </tk:SettingsCard>
           <tk:SettingsCard Header="外觀">
             <ComboBox x:Name="Appearance" MinWidth="160">
               <x:String>自動</x:String>

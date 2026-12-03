@@ -429,6 +429,7 @@ inline const std::vector<Group>& Groups() {
        {
            {Row::kChoice, "CandidatePosition", "位置", nullptr, {"游標後", "游標前"}, {"游標後（Windows）", "游標前（macOS）"}},
            {Row::kChoice, "GridColumns", "每列欄數", nullptr, {"6", "7", "8", "9"}},
+           {Row::kChoice, "RowWidth", "候選列寬度", nullptr, {"自動", "固定"}},
            {Row::kChoice, "Appearance", "外觀", "模糊需要 KDE、GNOME、niri，或開了輸入法模糊的 Hyprland。", {"自動", "淺色", "深色", "模糊"}},
            {Row::kThemeColor, "ThemeColor", "主題色", nullptr, {"青綠", "藍", "紫", "粉", "橘", "綠", "石墨", "跟隨系統", "自訂"}},
            {Row::kHeading, "", "整句預覽"},

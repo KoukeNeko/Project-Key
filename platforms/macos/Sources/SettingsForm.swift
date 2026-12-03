@@ -27,6 +27,7 @@ struct SettingsForm: View {
   @AppStorage(PKCandidatePositionKey) private var candidatePosition = 1
   @AppStorage(PKNextDoubtfulKey) private var nextDoubtful = true
   @AppStorage(PKGridColumnsKey) private var gridColumns = 0
+  @AppStorage(PKRowWidthKey) private var rowWidth = 0
   @AppStorage(PKKeyboardLayoutKey) private var keyboardLayout = 0
   @AppStorage(PKSimplifiedKeyboardLayoutKey) private var simplifiedKeyboardLayout = -1
   @State private var cleared = false
@@ -243,6 +244,10 @@ struct SettingsForm: View {
         }
         Picker("每列欄數", selection: $gridColumns) {
           ForEach(0..<4) { Text("\($0 + 6)").tag($0) }
+        }
+        Picker("候選列寬度", selection: $rowWidth) {
+          Text("自動").tag(0)
+          Text("固定").tag(1)
         }
         Picker("外觀", selection: $appearance) {
           Text("自動").tag(3)

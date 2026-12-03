@@ -88,6 +88,8 @@ FCITX_CONFIG_ENUM_NAME_WITH_I18N(KeyboardLayout, PROJECTKEY_LAYOUT_NAMES);
 // Setting::kSimplifiedKeyboardLayout, one more than its value: Same for -1.
 enum class SimplifiedKeyboardLayout { Same, PROJECTKEY_LAYOUTS };
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(SimplifiedKeyboardLayout, N_("與繁體相同"), PROJECTKEY_LAYOUT_NAMES);
+enum class RowWidth { Auto, Fixed };  // Setting::kRowWidth
+FCITX_CONFIG_ENUM_NAME_WITH_I18N(RowWidth, N_("自動"), N_("固定"));
 enum class CandidatePosition { AfterCursor, BeforeCursor };
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(CandidatePosition, N_("游標後"), N_("游標前"));
 // Setting::kAppearance, macOS's numbers: the dark window, a tint over the blurred windows behind it,
@@ -121,6 +123,8 @@ FCITX_CONFIGURATION(
         static_cast<CandidatePosition>(Settings::DefaultValue(Setting::kCandidatePosition))};
     fcitx::OptionWithAnnotation<GridColumns, GridColumnsI18NAnnotation> gridColumns{
         this, "GridColumns", "每列欄數", static_cast<GridColumns>(Settings::DefaultValue(Setting::kGridColumns))};
+    fcitx::OptionWithAnnotation<RowWidth, RowWidthI18NAnnotation> rowWidth{
+        this, "RowWidth", "候選列寬度", static_cast<RowWidth>(Settings::DefaultValue(Setting::kRowWidth))};
     fcitx::OptionWithAnnotation<Appearance, AppearanceI18NAnnotation> appearance{
         this, "Appearance", "候選視窗外觀", static_cast<Appearance>(Settings::DefaultValue(Setting::kAppearance))};
     fcitx::OptionWithAnnotation<ThemeColor, ThemeColorI18NAnnotation> themeColor{
@@ -193,6 +197,7 @@ class ConfigSettings : public Settings {
       case Setting::kNextDoubtful: return *config_.nextDoubtful;
       case Setting::kAppearance: return static_cast<int>(*config_.appearance);
       case Setting::kGridColumns: return static_cast<int>(*config_.gridColumns);
+      case Setting::kRowWidth: return static_cast<int>(*config_.rowWidth);
       case Setting::kKeyboardLayout: return static_cast<int>(*config_.keyboardLayout);
       case Setting::kDictation: return *config_.dictation;
       case Setting::kSimplified: return *config_.simplified;

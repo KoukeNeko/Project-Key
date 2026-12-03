@@ -65,6 +65,7 @@ PKPanelContent *Content(const ProjectKey::PanelContent &panel) {
   content.selection = panel.selection;
   content.pageLabel = OptionalString(panel.pageLabel);
   content.expanded = panel.expanded;
+  content.gridAligned = panel.gridAligned;
   content.excluding = panel.excluding;
   return content;
 }
