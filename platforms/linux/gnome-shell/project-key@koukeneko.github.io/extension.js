@@ -17,6 +17,8 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 const NAME = 'org.projectkey.Panel';
 // How far the blur spreads, in logical pixels: about what KWin's blur gives on KDE.
 const BLUR_RADIUS = 30;
+// The largest frame Show takes on a side, in pixels: far past any screen.
+const MAX_FRAME_SIDE = 16384;
 // Version 3 has Geometry carry the stage's width while an X11 window is focused, which turns its
 // caret into stage units; version 2 carried the scale and the window's place as doubles, for
 // fractional scales (125%).
@@ -90,6 +92,8 @@ export default class ProjectKeyExtension extends Extension {
         // Only Project Key's own frames: this must not show any other file of the user's.
         if (!pixels.startsWith(`${GLib.get_user_runtime_dir()}/project-key-`) || pixels.includes('/..'))
             return;
+        if (!(width > 0 && height > 0 && width <= MAX_FRAME_SIDE && height <= MAX_FRAME_SIDE))
+            return;
         let actor = this._windows.get(id);
         if (!actor) {
             actor = new St.Widget({reactive: this._reactive.has(id), can_focus: false, track_hover: false, opacity: this._opacity.get(id) ?? 255});
@@ -109,7 +113,11 @@ export default class ProjectKeyExtension extends Extension {
         try {
             // GLib.Bytes straight from the file, not a JS array copied into one: each frame is
             // megabytes, and on the JS heap every one of them pushes gjs toward a garbage collection.
-            [bytes] = Gio.File.new_for_path(pixels).load_bytes(null);
+            const file = Gio.File.new_for_path(pixels);
+            // Not a link to some other file of the user's.
+            if (file.query_file_type(Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null) !== Gio.FileType.REGULAR)
+                return;
+            [bytes] = file.load_bytes(null);
         } catch {
             return;  // gone already: a newer frame is on its way
         }
@@ -264,6 +272,8 @@ export default class ProjectKeyExtension extends Extension {
         const window = this._window;
         const origin = window ? window.get_buffer_rect() : {x: 0, y: 0};
         const monitor = window ? window.get_monitor() : global.display.get_primary_monitor();
+        if (monitor < 0)
+            return;  // the window is between monitors
         const area = Main.layoutManager.getWorkAreaForMonitor(monitor);
         this._monitor = monitor;
         this._scale = this._monitorScale(monitor);

@@ -247,7 +247,7 @@ struct ModelsDownload : QObject {
     };
     QObject::connect(reply, &QNetworkReply::readyRead, this, save);
     QObject::connect(reply, &QNetworkReply::downloadProgress, this, [this](qint64 received, qint64) {
-      label->setText(QString("下載中 %1%").arg((done + received) * 100 / models.bytes()));
+      label->setText(QString("下載中 %1%").arg((done + received) * 100 / std::max(1LL, models.bytes())));
     });
     QObject::connect(reply, &QNetworkReply::finished, this, [this, reply, out, hash, save, file] {
       reply->deleteLater();

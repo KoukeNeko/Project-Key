@@ -122,6 +122,20 @@ struct NewerModels {
   }
 };
 
+// The release metadata is fetched, so what it names must stay inside the download folder and come over TLS.
+inline bool SafeDate(const std::string& date) {
+  if (date.size() != 10) return false;
+  for (size_t i = 0; i < date.size(); i++) {
+    if (!(i == 4 || i == 7 ? date[i] == '-' : std::isdigit(static_cast<unsigned char>(date[i])))) return false;
+  }
+  return true;
+}
+
+inline bool SafeFile(const ModelsFile& file) {
+  return !file.name.empty() && file.name.find_first_of("/\\") == std::string::npos && file.name.find("..") == std::string::npos &&
+         file.url.rfind("https://", 0) == 0;
+}
+
 // The newest <prefix>YYYY-MM-DD release with all the files named, when newer than inUse.
 inline NewerModels FindNewer(const std::vector<ModelsRelease>& releases, const std::string& prefix,
                              const std::vector<std::string>& required, const std::string& inUse) {
@@ -129,12 +143,15 @@ inline NewerModels FindNewer(const std::vector<ModelsRelease>& releases, const s
   std::string newestTag;
   for (const ModelsRelease& release : releases) {
     auto has = [&](const std::string& name) {
-      return std::any_of(release.files.begin(), release.files.end(), [&](const ModelsFile& file) { return file.name == name; });
+      return std::any_of(release.files.begin(), release.files.end(), [&](const ModelsFile& file) { return file.name == name && SafeFile(file); });
     };
     if (release.tag.rfind(prefix, 0) != 0 || release.draft || release.tag <= newestTag) continue;
-    if (!std::all_of(required.begin(), required.end(), has)) continue;
+    if (!SafeDate(release.tag.substr(prefix.size())) || !std::all_of(required.begin(), required.end(), has)) continue;
     newestTag = release.tag;
-    newest.files = release.files;
+    newest.files.clear();
+    for (const ModelsFile& file : release.files) {
+      if (SafeFile(file)) newest.files.push_back(file);
+    }
   }
   newest.date = newestTag.empty() ? "" : newestTag.substr(prefix.size());
   if (newest.date <= inUse) return {};

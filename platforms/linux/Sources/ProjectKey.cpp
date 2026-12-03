@@ -760,7 +760,7 @@ class Dictation {
     model_ = std::move(model);
     std::error_code error;
     for (const auto& entry : std::filesystem::directory_iterator(SettingsRows::DownloadedSpeech(), error)) {
-      if (entry.path() != dir && entry.path().extension() != ".partial") std::filesystem::remove_all(entry.path(), error);
+      if (entry.path().filename() < dir.filename() && entry.path().extension() != ".partial") std::filesystem::remove_all(entry.path(), error);
     }
     return model_->sampleRate();
 #else

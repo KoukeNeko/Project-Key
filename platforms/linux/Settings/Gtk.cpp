@@ -266,7 +266,7 @@ void CheckForUpdate(GtkLabel* label) {
           JsonNode* root = json_parser_load_from_data(parser, data, static_cast<gssize>(size), nullptr) ? json_parser_get_root(parser) : nullptr;
           if (root && JSON_NODE_HOLDS_OBJECT(root)) {
             JsonObject* release = json_node_get_object(root);
-            if (json_object_has_member(release, "tag_name")) latest = json_object_get_string_member(release, "tag_name");
+            if (json_object_has_member(release, "tag_name")) latest = json_object_get_string_member_with_default(release, "tag_name", "");
           }
           g_object_unref(parser);
         }
@@ -314,7 +314,9 @@ void EndModelsDownload(ModelsDownload* download, bool done) {
   if (!done) AbandonModels(download->models.date, FolderOf(download->label));
   gtk_label_set_text(download->label, done ? InstalledText(download->label).c_str() : "無法下載");
   // An add-on row's 移除, now that there is one to remove.
-  if (auto* remove = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(download->label), "remove")); remove && done) {
+  // The window may have been closed meanwhile, which frees the button but not the label this holds.
+  if (auto* remove = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(download->label), "remove"));
+      remove && done && gtk_widget_get_parent(GTK_WIDGET(download->label))) {
     gtk_widget_set_visible(remove, true);
   }
   if (download->in) g_object_unref(download->in);
@@ -336,9 +338,10 @@ void ReadModelsFile(ModelsDownload* download) {
         if (read > 0) {
           download->out.write(download->buffer, read);
           g_checksum_update(download->hash, reinterpret_cast<const guchar*>(download->buffer), read);
-          long long before = download->done * 100 / download->models.bytes();
+          long long total = std::max(1LL, download->models.bytes());  // a file without a size must not divide by zero
+          long long before = download->done * 100 / total;
           download->done += read;
-          long long percent = download->done * 100 / download->models.bytes();
+          long long percent = download->done * 100 / total;
           if (percent != before) gtk_label_set_text(download->label, ("下載中 " + std::to_string(percent) + "%").c_str());
           return ReadModelsFile(download);
         }
@@ -367,7 +370,10 @@ void NextModelsFile(ModelsDownload* download) {
   const ModelsFile& file = download->models.files[download->index];
   download->out.open(download->partial / file.name, std::ios::binary);
   SoupMessage* message = soup_message_new("GET", file.url.c_str());
-  if (!download->out || !message) return EndModelsDownload(download, false);
+  if (!download->out || !message) {
+    if (message) g_object_unref(message);
+    return EndModelsDownload(download, false);
+  }
   download->hash = g_checksum_new(G_CHECKSUM_SHA256);
   soup_session_send_async(
       download->session, message, G_PRIORITY_DEFAULT, nullptr,
@@ -420,7 +426,7 @@ void CheckForModels(GtkLabel* label) {
           for (guint i = 0; array && i < json_array_get_length(array); i++) {
             JsonObject* release = json_array_get_object_element(array, i);
             if (!release || !json_object_has_member(release, "tag_name") || !json_object_has_member(release, "assets")) continue;
-            ModelsRelease parsed{json_object_get_string_member(release, "tag_name"),
+            ModelsRelease parsed{json_object_get_string_member_with_default(release, "tag_name", ""),
                                  json_object_get_boolean_member_with_default(release, "draft", false), {}};
             JsonArray* assets = json_object_get_array_member(release, "assets");
             for (guint j = 0; assets && j < json_array_get_length(assets); j++) {
