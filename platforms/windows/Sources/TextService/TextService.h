@@ -119,6 +119,7 @@ class TextService : public ITfTextInputProcessorEx,
   static LRESULT CALLBACK ClickProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
   HWND clickWindow_ = nullptr;
   void updateLangBar();
+  void syncCapsLock(bool leaving);
   // A request from the language bar, for the document in focus, or for the server alone without one.
   void requestForFocus(const Protocol::Message& message);
   // Dictation (Protocol::Request::kDictationKey, kDictated): the server takes the right Alt, the app
@@ -150,6 +151,9 @@ class TextService : public ITfTextInputProcessorEx,
   bool simplified_ = false;
   bool simplifiedOffered_ = true;  // Reply::simplifiedOffered
   bool romanized_ = false;         // Reply::romanized
+  bool capsLockSwitch_ = false;    // Reply::capsLockSwitch
+  bool capsLockPressed_ = false;   // the reply is to a Caps Lock press, which set the lock itself
+  int capsLockEchoes_ = 0;         // Caps Lock presses syncCapsLock sent that have yet to come back
   std::string update_;  // Reply::update
   // OnTestKeyDown already sent this key; OnKeyDown applies the reply.
   std::optional<Protocol::Reply> pending_;

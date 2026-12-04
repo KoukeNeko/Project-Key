@@ -1,4 +1,6 @@
 #import <Carbon/Carbon.h>
+#import <IOKit/hidsystem/IOHIDLib.h>
+#import <IOKit/hidsystem/IOHIDParameter.h>
 #import <InputMethodKit/InputMethodKit.h>
 
 #include <algorithm>
@@ -233,6 +235,23 @@ void CheckForUpdate(const ProjectKey::Settings &settings) {
   }] resume];
 }
 
+// Turns the Caps Lock lock, and its light, on or off; false when the system does not let it.
+bool SetCapsLock(bool on) {
+  io_service_t service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching(kIOHIDSystemClass));
+  if (!service) return false;
+  io_connect_t connect;
+  kern_return_t result = IOServiceOpen(service, mach_task_self(), kIOHIDParamConnectType, &connect);
+  IOObjectRelease(service);
+  if (result != KERN_SUCCESS) return false;
+  bool current = false;
+  result = IOHIDGetModifierLockState(connect, kIOHIDCapsLockState, &current);
+  if (result == KERN_SUCCESS && current != on) result = IOHIDSetModifierLockState(connect, kIOHIDCapsLockState, on);
+  IOServiceClose(connect);
+  return result == KERN_SUCCESS;
+}
+
+bool gCapsLockShowsMode = false;  // the lock was last set to the mode, on for 英: a change that leaves it so is that echo
+
 // The models, settings and 中/英 switch every input session shares.
 ProjectKey::Environment &SharedEnvironment() {
   static ProjectKey::Environment *environment = [] {
@@ -292,6 +311,16 @@ ProjectKey::Environment &SharedEnvironment() {
     return env;
   }();
   return *environment;
+}
+
+// With Caps Lock the 中/英 switch, its light shows 英, as the system's own switch lights it for ABC,
+// and goes out when the input method is left, or the next one would type capitals. The tests,
+// run without a bundle, leave the keyboard alone.
+void SyncCapsLock(bool leaving) {
+  const ProjectKey::Environment &env = SharedEnvironment();
+  gCapsLockShowsMode = false;
+  if (!NSBundle.mainBundle.bundleIdentifier || !ProjectKey::SwitchesMode(*env.settings, ProjectKey::Setting::kCapsLockToggle)) return;
+  gCapsLockShowsMode = SetCapsLock(!leaving && ProjectKey::EnglishModeActive(env)) && !leaving;
 }
 
 // Carries out what the shared Controller does on the IMK client of the current event.
@@ -355,7 +384,10 @@ class ClientAdapter : public ProjectKey::Client {
   }
   void hideHint() override { [PKCandidatePanel.hint hide]; }
 
-  void showIndicator(const std::string &label) override { [PKModeIndicator.shared show:String(label) below:lineRect()]; }
+  void showIndicator(const std::string &label) override {
+    [PKModeIndicator.shared show:String(label) below:lineRect()];
+    SyncCapsLock(/*leaving=*/false);
+  }
 
   void showDictation(const ProjectKey::DictationView &view) override {
     if (view.state == ProjectKey::DictationView::kHidden) return [PKModeIndicator.shared hideDictation];
@@ -609,6 +641,7 @@ static NSTimer *gDictationTimer;
   _client->client = sender;
   [self syncContextPolicy:sender];  // what is committed now is learned only if this field is not sensitive
   _controller->deactivate();
+  SyncCapsLock(/*leaving=*/true);
   ProjectKey::DiagLog::Shared().record(ProjectKey::DiagEvent::kDeactivate);
   [super deactivateServer:sender];
 }
@@ -686,7 +719,9 @@ static NSTimer *gDictationTimer;
         BOOL repeat = lastAt >= 0 && lock == lastLock && event.timestamp - lastAt < 0.1;
         lastLock = lock;
         lastAt = event.timestamp;
-        if (!repeat) _controller->handleCapsLock();
+        // A press leaves the lock unlike the mode its light shows; the lock set to the mode does not.
+        BOOL echo = gCapsLockShowsMode && (lock != 0) == ProjectKey::EnglishModeActive(SharedEnvironment());
+        if (!repeat && !echo) _controller->handleCapsLock();
         break;
       }
       case kVK_Shift:

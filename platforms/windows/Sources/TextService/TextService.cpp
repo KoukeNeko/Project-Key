@@ -182,6 +182,7 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* threadMgr, TfClientId clientI
   // Starts the server if needed and learns the mode for the language bar.
   if (std::optional<Protocol::Reply> reply = engine_.send({Protocol::Request::kState})) {
     englishMode_ = reply->englishMode;
+    capsLockSwitch_ = reply->capsLockSwitch;
     fullWidth_ = reply->fullWidth;
     simplified_ = reply->simplified;
     simplifiedOffered_ = reply->simplifiedOffered;
@@ -190,6 +191,7 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* threadMgr, TfClientId clientI
     UseTheme(*reply);
   }
   updateLangBar();
+  syncCapsLock(/*leaving=*/false);
   return S_OK;
 }
 
@@ -199,6 +201,8 @@ STDMETHODIMP TextService::Deactivate() {
   SafeRelease(dictationContext_);
   if (composition_) request(compositionContext_, {Protocol::Request::kDeactivate});
   hideWindows();
+  syncCapsLock(/*leaving=*/true);
+  capsLockEchoes_ = 0;
   // Destroyed here, on the app's thread, not when TSF lets go of this object, which may be later
   // or on another thread, where DestroyWindow fails.
   if (clickWindow_) DestroyWindow(clickWindow_);
@@ -401,7 +405,15 @@ void TextService::keyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOO
       if (!repeat) request(context, {Protocol::Request::kShift, {}, true});
       return;
     case VK_CAPITAL:
-      if (!repeat) request(context, {Protocol::Request::kCapsLock});
+      if (capsLockEchoes_ > 0) {  // sent by syncCapsLock, not pressed
+        if (!repeat) capsLockEchoes_--;
+        return;
+      }
+      if (!repeat) {
+        capsLockPressed_ = true;
+        request(context, {Protocol::Request::kCapsLock});
+        capsLockPressed_ = false;
+      }
       return;
     case 'F':
       // Ctrl+Shift+F switches 簡體中文 while its shortcut is on (the server decides); else it is the app's.
@@ -547,12 +559,14 @@ void TextService::requestForFocus(const Protocol::Message& message) {
   std::optional<Protocol::Reply> reply = context ? request(context, message) : engine_.send(message);
   if (!context && reply) {
     englishMode_ = reply->englishMode;
+    capsLockSwitch_ = reply->capsLockSwitch;
     fullWidth_ = reply->fullWidth;
     simplified_ = reply->simplified;
     simplifiedOffered_ = reply->simplifiedOffered;
     romanized_ = reply->romanized;
     update_ = reply->update;
     updateLangBar();
+    syncCapsLock(/*leaving=*/false);
   }
   SafeRelease(context);
 }
@@ -588,6 +602,9 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply) {
     updateLangBar();
   }
   UseTheme(reply);
+  capsLockSwitch_ = reply.capsLockSwitch;
+  // A press already set the lock unlike the mode it left, which the server has just switched to.
+  if (!capsLockPressed_) syncCapsLock(/*leaving=*/false);
   // The reply came from a new server session (the server restarted, or a request
   // timed out): it knows nothing of the composition in the document, so that
   // text stays as typed instead of being replaced by the new session's.
@@ -935,6 +952,21 @@ void TextService::showSettings() {
 
 void TextService::updateLangBar() {
   if (langBar_) langBar_->update(englishMode_, fullWidth_, simplified_, simplifiedOffered_, romanized_, update_);
+}
+
+// With Caps Lock the 中/英 switch, its light shows 英, as the lock it sets on each press would only
+// by chance; and goes out when the text service is left, or the next one would type capitals. The
+// press it sends to set it comes back to keyDown, which leaves it alone; until it has, the key state
+// still shows the lock as it was, so nothing more is sent.
+void TextService::syncCapsLock(bool leaving) {
+  if (!capsLockSwitch_ || capsLockEchoes_ > 0) return;
+  bool on = !leaving && englishMode_;
+  if (((GetKeyState(VK_CAPITAL) & 1) != 0) == on) return;
+  INPUT keys[2] = {};
+  keys[0].type = keys[1].type = INPUT_KEYBOARD;
+  keys[0].ki.wVk = keys[1].ki.wVk = VK_CAPITAL;
+  keys[1].ki.dwFlags = KEYEVENTF_KEYUP;
+  if (SendInput(2, keys, sizeof(INPUT)) == 2 && !leaving) capsLockEchoes_++;
 }
 
 }  // namespace ProjectKey

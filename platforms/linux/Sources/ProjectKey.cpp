@@ -31,6 +31,9 @@
 #include <fcitx/userinterfacemanager.h>
 #include <notifications_public.h>
 #include <unistd.h>
+#define explicit xkb_explicit  // xkb.h names a field explicit, a keyword in C++
+#include <xcb/xkb.h>
+#undef explicit
 
 #include <algorithm>
 #include <chrono>
@@ -300,6 +303,27 @@ std::string TakeAnnouncement(InputPanel& panel) {
   }
 }
 
+// With Caps Lock the 中/英 switch, its light shows 英, as on the other platforms, and goes out when
+// Project Key is left, or the next input method would type capitals. A press sets the lock unlike the
+// mode it leaves, which the engine then switches to, so only the other switches change it here.
+// shortcut: X11 only; under Wayland the compositor owns the lock and offers an input method no way to set it.
+void SyncCapsLock(const Environment& env, bool leaving) {
+  if (!SwitchesMode(*env.settings, Setting::kCapsLockToggle) || std::getenv("WAYLAND_DISPLAY") || !std::getenv("DISPLAY")) return;
+  static xcb_connection_t* x11 = nullptr;
+  if (!x11 || xcb_connection_has_error(x11)) {
+    if (x11) xcb_disconnect(x11);
+    x11 = xcb_connect(nullptr, nullptr);
+    xcb_xkb_use_extension_reply_t* xkb =
+        xcb_xkb_use_extension_reply(x11, xcb_xkb_use_extension(x11, XCB_XKB_MAJOR_VERSION, XCB_XKB_MINOR_VERSION), nullptr);
+    bool supported = xkb && xkb->supported;
+    free(xkb);
+    if (!supported) return;
+  }
+  uint8_t lock = !leaving && EnglishModeActive(env) ? XCB_MOD_MASK_LOCK : 0;
+  xcb_xkb_latch_lock_state(x11, XCB_XKB_ID_USE_CORE_KBD, XCB_MOD_MASK_LOCK, lock, 0, 0, 0, 0, 0);
+  xcb_flush(x11);
+}
+
 }  // namespace
 
 class Session;
@@ -321,7 +345,7 @@ class Session : public fcitx::InputContextProperty, public Client {
  public:
   using Dictate = std::function<bool(DictationStep, fcitx::InputContext&)>;
   Session(Environment& environment, fcitx::Instance* instance, Panel& panel, fcitx::InputContext& ic, const Dictate& dictate)
-      : instance_(instance), panel_(panel), ic_(ic), dictate_(dictate), controller(environment, *this) {}
+      : instance_(instance), panel_(panel), ic_(ic), dictate_(dictate), environment_(environment), controller(environment, *this) {}
   ~Session() override { panel_.hide(ic_); }
 
   bool ownPanel() const { return panel_.shows(ic_); }
@@ -497,6 +521,7 @@ class Session : public fcitx::InputContextProperty, public Client {
   // Without Project Key's window, Fcitx5's own input method popup stands in
   // for the badge; it shows the engine's subMode, which reads the same mode.
   void showIndicator(const std::string& label) override {
+    SyncCapsLock(environment_, /*leaving=*/false);
     if (ownPanel()) {
       panel_.showBadge(ic_, label, anchor());
       return;
@@ -596,6 +621,7 @@ class Session : public fcitx::InputContextProperty, public Client {
   Panel& panel_;
   fcitx::InputContext& ic_;
   const Dictate& dictate_;
+  const Environment& environment_;
   std::string dictationText_;  // in Fcitx5's panel
   std::optional<PanelContent> shown_;  // in Fcitx5's panel, for a hint to join
   std::optional<fcitx::Rect> start_;  // the caret when the composition began
@@ -1055,6 +1081,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
       session->clearPreedit();
     } else {
       session->controller.deactivate();
+      SyncCapsLock(environment_, /*leaving=*/true);
     }
   }
 

@@ -331,6 +331,7 @@ struct Reply {
   bool romanized = false;         // the layout in use (KeyboardLayoutInUse) is a romanization, so the icon shows 拼 for ㄅ; likewise
   int themeColor = 0;                  // Setting::kThemeColor, resolved by the text service (ThemeOf); last, likewise
   uint32_t customThemeColor = 0x14806f;  // Setting::kCustomThemeColor, with it
+  bool capsLockSwitch = false;  // Caps Lock switches 中/英 (SwitchesMode), so its light shows 英; last, likewise
   std::vector<Operation> operations;
 };
 
@@ -371,6 +372,7 @@ inline std::string WriteReply(const Reply& reply, uint32_t version = kVersion) {
   w.boolean(reply.romanized);
   w.i32(reply.themeColor);
   w.u32(reply.customThemeColor);
+  w.boolean(reply.capsLockSwitch);
   return w.bytes();
 }
 
@@ -414,6 +416,7 @@ inline bool ReadReply(const std::string& bytes, Reply& reply) {
     reply.themeColor = r.i32();
     reply.customThemeColor = r.u32();
   }
+  if (r.more()) reply.capsLockSwitch = r.boolean();
   for (Operation& o : reply.operations) o.panel.columns = reply.columns;
   return r.ok();
 }

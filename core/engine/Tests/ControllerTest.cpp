@@ -850,8 +850,12 @@ int main(int argc, char** argv) {
   // Off by default, Caps Lock leaves 中/英 alone.
   controller.handleCapsLock();
   assert(!controller.englishMode());
-  // A lock left on does not turn 中 into English: the layout's capital is still the Zhuyin key.
-  assert(controller.handleKey(Caps("R")) && controller.isTypingSyllable());
+  // The lock is then the user's: its capitals type themselves in 中, after what is being typed.
+  assert(!controller.handleKey(Caps("R")) && !controller.isTypingSyllable());
+  Type(controller, "su3");
+  size_t beforeCapital = client.committed.size();
+  assert(controller.handleKey(Caps("R")) && client.marked.empty() && client.committed.size() > beforeCapital);
+  assert(HasSuffix(client.committed, "R"));
   EscapeAll(controller, client);
   // With its setting on, Caps Lock switches 中/英 on each press; the lock it leaves on does
   // not capitalize.
@@ -878,6 +882,7 @@ int main(int argc, char** argv) {
   controller.handleCapsLock();
   controller.toggleMode();
   assert(!controller.englishMode());
+  assert(!controller.handleKey(Caps("R")) && !controller.isTypingSyllable());  // the lock, still the user's, capitalizes
   assert(controller.handleKey(Press("r")) && controller.isTypingSyllable());
   EscapeAll(controller, client);
   settings.remove(Setting::kEnglishMode);

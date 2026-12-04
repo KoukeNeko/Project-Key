@@ -59,7 +59,7 @@ done
 ln -sf "$PWD/$MCB/Source/Data/data.txt" $BUILD/data.txt
 # shellcheck disable=SC2086
 c++ $CXXFLAGS -fobjc-arc $ENGINE Sources/CandidatePanel.mm Sources/SettingsWindow.mm Sources/InputController.mm Tests/IMKControllerTest.mm $LIBS $SWIFT_LINK \
-  -framework Cocoa -framework QuartzCore -framework InputMethodKit -framework Carbon -framework Accelerate -o $BUILD/IMKControllerTest
+  -framework Cocoa -framework QuartzCore -framework InputMethodKit -framework Carbon -framework Accelerate -framework IOKit -o $BUILD/IMKControllerTest
 if ! out=$($BUILD/IMKControllerTest 2>&1); then echo "$out" >&2; exit 1; fi
 echo "$out" | grep -v 'Keyboard Layouts\|TISFileInterrogator' || true  # system noise from loading input sources
 
@@ -67,7 +67,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 # shellcheck disable=SC2086
 c++ $CXXFLAGS -fobjc-arc $ENGINE Sources/*.mm $LIBS $SWIFT_LINK \
-  -framework Cocoa -framework QuartzCore -framework InputMethodKit -framework Carbon -framework Accelerate \
+  -framework Cocoa -framework QuartzCore -framework InputMethodKit -framework Carbon -framework Accelerate -framework IOKit \
   -o "$APP/Contents/MacOS/ProjectKey"
 cp Resources/Info.plist "$APP/Contents/"
 cp Resources/icon.tiff Resources/AppIcon.icns "$MCB/Source/Data/data.txt" "$MCB/Source/Data/associated-phrases-v2.txt" "$APP/Contents/Resources/"

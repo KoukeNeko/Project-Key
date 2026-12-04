@@ -825,12 +825,12 @@ bool Controller::handleKeyEvent(const KeyEvent& original) {
       composer_->hasPendingReading() && composer_->isReadingKey('v')) {
     event.characters = "v";
   }
-  // With Caps Lock the switch, the lock it leaves on does not capitalize; and in 中 a lock left on
-  // never does, or the layout's capitals would not be Zhuyin keys. The key acts as its lowercase
-  // letter (Shift still capitalizes).
+  // With Caps Lock the switch, the lock it leaves on does not capitalize: the key acts as its
+  // lowercase letter (Shift still capitalizes). Otherwise the lock is the user's, and in 中 too its
+  // capitals type themselves, as the system's Zhuyin does.
   std::string lowered = Lowercase(event.characters);
   bool capsLetter = event.capsLock && !event.shift && lowered != event.characters &&
-                    (!env_.englishMode || SwitchesMode(*env_.settings, Setting::kCapsLockToggle));
+                    SwitchesMode(*env_.settings, Setting::kCapsLockToggle);
   if (capsLetter) {
     event.capsLock = false;
     event.characters = lowered;
