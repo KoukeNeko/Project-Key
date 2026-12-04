@@ -881,6 +881,58 @@ int main(int argc, char** argv) {
   assert(controller.handleKey(Press("r")) && controller.isTypingSyllable());
   EscapeAll(controller, client);
   settings.remove(Setting::kEnglishMode);
+
+  // Turning 英文模式 off while already in 英 immediately resets the mode and badge to ㄅ,
+  // including when showing mode, toggling full-width/simplified, or switching apps under kModePerApp.
+  TapShift(controller);
+  assert(controller.englishMode() && client.indicator == "Ａ半");
+  settings.set(Setting::kEnglishMode, 0);
+  assert(!controller.englishMode() && ProjectKey::ModeLabel(env) == "ㄅ半");
+  controller.showMode();
+  assert(!controller.englishMode() && client.indicator == "ㄅ半");
+  controller.toggleFullWidth();
+  assert(!controller.englishMode() && client.indicator == "ㄅ全");
+  controller.toggleFullWidth();
+  assert(!controller.englishMode() && client.indicator == "ㄅ半");
+  settings.set(Setting::kSimplified, 1);
+  controller.toggleSimplified();
+  assert(!controller.englishMode() && client.indicator == "ㄅ半繁");
+  settings.remove(Setting::kSimplified);
+  settings.remove(Setting::kTraditional);
+  settings.remove(Setting::kEnglishMode);
+  {
+    settings.set(Setting::kModePerApp, 1);
+    FakeClient otherClient;
+    Controller other(env, otherClient);
+    controller.setApp("com.example.english");
+    other.setApp("com.example.chinese");
+    controller.showMode();
+    TapShift(controller);
+    assert(controller.englishMode() && client.indicator == "Ａ半");
+    other.showMode();
+    assert(!other.englishMode() && otherClient.indicator == "ㄅ半");
+    settings.set(Setting::kEnglishMode, 0);
+    controller.showMode();
+    assert(!controller.englishMode() && client.indicator == "ㄅ半");
+    settings.remove(Setting::kEnglishMode);
+    settings.remove(Setting::kModePerApp);
+    controller.showMode();
+    controller.setApp({});
+  }
+  // With 英文模式 off, 注音轉英文 (Tab) converts the word without switching to 英 or showing Ａ.
+  settings.set(Setting::kEnglishMode, 0);
+  client.indicator.clear();
+  Type(controller, "hello");
+  assert(controller.handleKey(Special(Key::kTab)));
+  assert(HasSuffix(client.committed, "hello") && !controller.englishMode() && client.indicator.empty());
+  assert(controller.handleKey(Press("r")) && controller.isTypingSyllable());
+  EscapeAll(controller, client);
+  settings.remove(Setting::kEnglishMode);
+  // Turning 英文模式 back on restores switching to 英 and back.
+  TapShift(controller);
+  assert(controller.englishMode() && client.indicator == "Ａ半");
+  TapShift(controller);
+  assert(!controller.englishMode() && client.indicator == "ㄅ半");
   settings.remove(Setting::kCapsLockToggle);
 
   // Losing focus commits; the app ending the composition drops it.

@@ -93,7 +93,8 @@
             <ToggleSwitch x:Name="ModePerApp" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
           <TextBlock Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Tab 轉換" />
-          <tk:SettingsCard Header="英文轉注音" Description="英文模式打的 ji3 按 Tab 成「我」">
+          <!-- Enabled while 英文模式 is on. -->
+          <tk:SettingsCard x:Name="EnglishToZhuyinCard" Header="英文轉注音" Description="英文模式打的 ji3 按 Tab 成「我」">
             <ToggleSwitch x:Name="EnglishToZhuyin" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
           <tk:SettingsCard Header="注音轉英文" Description="中文模式打的 hello 按 Tab 成英文">

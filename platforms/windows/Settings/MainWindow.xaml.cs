@@ -51,12 +51,13 @@ public sealed partial class MainWindow : Window {
     Bind(EnglishMode, "EnglishMode");
     Bind(CapsLockToggle, "CapsLockToggle", false);
     Bind(ShiftToggle, "ShiftToggle");
-    void EnableEnglish() => CapsLockToggleCard.IsEnabled = ShiftToggleCard.IsEnabled = EnglishMode.IsOn;
-    EnglishMode.Toggled += (_, _) => EnableEnglish();
-    EnableEnglish();
     Bind(FullWidthToggle, "FullWidthToggle");
     Bind(ModePerApp, "ModePerApp", false);
     Bind(EnglishToZhuyin, "EnglishToZhuyin");
+    void EnableEnglish() =>
+        CapsLockToggleCard.IsEnabled = ShiftToggleCard.IsEnabled = EnglishToZhuyinCard.IsEnabled = EnglishMode.IsOn;
+    EnglishMode.Toggled += (_, _) => EnableEnglish();
+    EnableEnglish();
     Bind(ZhuyinToEnglish, "ZhuyinToEnglish");
     Bind(Dictation, "Dictation", false);
     Bind(Simplified, "Simplified", false);

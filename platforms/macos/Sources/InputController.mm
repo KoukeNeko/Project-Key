@@ -331,7 +331,7 @@ class ClientAdapter : public ProjectKey::Client {
 
   void showPanel(const ProjectKey::PanelContent &panel) override {
     // The English-to-Zhuyin offer, where it could not be carried out.
-    if (!panel.keyHint.empty() && SharedEnvironment().englishMode && !replacesBeforeCaret()) {
+    if (!panel.keyHint.empty() && ProjectKey::EnglishModeActive(SharedEnvironment()) && !replacesBeforeCaret()) {
       hidePanel();
       return;
     }

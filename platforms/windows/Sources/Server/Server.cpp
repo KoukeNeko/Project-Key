@@ -560,7 +560,8 @@ void Serve(HANDLE pipe) {
           if (Panels::IsWindowOperation(o.op)) unplaced.push_back(o);
         }
       }
-      recorder.reply.englishMode = gEnvironment.englishMode;
+      if (!gSettings.flag(Setting::kEnglishMode)) gEnvironment.englishMode = false;
+      recorder.reply.englishMode = EnglishModeActive(gEnvironment);
       recorder.reply.fullWidth = gEnvironment.fullWidth;
       recorder.reply.simplified = WritesSimplified(gSettings);
       recorder.reply.simplifiedOffered = gSettings.flag(Setting::kSimplified);

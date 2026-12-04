@@ -196,9 +196,10 @@ struct SettingsForm: View {
       }
       Section("⇥ 轉換") {
         Toggle(isOn: $englishToZhuyin) {
-          Text("英文轉注音")
+          Text("英文轉注音").foregroundStyle(englishLabel)
           Text("英文模式打的 ji3 按 ⇥ 成「我」")
         }
+        .disabled(!englishMode)
         Toggle(isOn: $zhuyinToEnglish) {
           Text("注音轉英文")
           Text("中文模式打的 hello 按 ⇥ 成英文")

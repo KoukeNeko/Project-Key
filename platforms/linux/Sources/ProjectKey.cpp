@@ -1087,7 +1087,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
   }
 
   std::string subMode(const fcitx::InputMethodEntry&, fcitx::InputContext&) override {
-    return environment_.englishMode ? "英" : "中";
+    return ProjectKey::EnglishModeActive(environment_) ? "英" : "中";
   }
   std::string subModeLabelImpl(const fcitx::InputMethodEntry&, fcitx::InputContext&) override {
     return ProjectKey::ModeLabel(environment_);
@@ -1097,7 +1097,11 @@ class Engine : public fcitx::InputMethodEngineV2 {
   void setConfig(const fcitx::RawConfig& raw) override {
     config_.load(raw, true);
     fcitx::safeSaveAsIni(config_, kConfigPath);
+    if (!settings_.flag(Setting::kEnglishMode)) environment_.englishMode = false;
     dictation_.turn(settings_.flag(Setting::kDictation));  // the settings windows' toggle
+    if (fcitx::InputContext* ic = instance_->mostRecentInputContext(); ic && instance_->inputMethodEngine(ic) == this) {
+      ic->updateUserInterface(fcitx::UserInterfaceComponent::StatusArea);
+    }
   }
   void reloadConfig() override { fcitx::readAsIni(config_, kConfigPath); }
 

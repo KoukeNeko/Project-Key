@@ -558,6 +558,13 @@ bool Controller::proofVisible() const {
 
 // MARK: Keys
 
+void Controller::syncEnglishMode() {
+  if (env_.englishMode && !env_.settings->flag(Setting::kEnglishMode)) {
+    env_.englishMode = false;
+    forgetEnglishRun();
+  }
+}
+
 void Controller::showMode() {
   if (!env_.settings->flag(Setting::kModePerApp)) {
     env_.modeApp.clear();  // turned off: the mode the last app left is everyone's
@@ -569,13 +576,14 @@ void Controller::showMode() {
     }
     env_.modeApp = app_;
   }
+  syncEnglishMode();
   client_.showIndicator(ModeLabel(env_));
 }
 
 void Controller::switchMode(bool english) {
-  env_.englishMode = english;
+  env_.englishMode = english && env_.settings->flag(Setting::kEnglishMode);
   capital_ = 0;
-  if (english) recentText_.clear();
+  if (env_.englishMode) recentText_.clear();
   client_.showIndicator(ModeLabel(env_));
 }
 
@@ -749,6 +757,7 @@ void Controller::flushDictation() {
 void Controller::toggleFullWidth() {
   commit();
   forgetEnglishRun();
+  syncEnglishMode();
   env_.fullWidth = !env_.fullWidth;
   client_.showIndicator(ModeLabel(env_));
 }
@@ -762,13 +771,17 @@ void Controller::toggleSimplified() {
     commit();
     forgetEnglishRun();
   }
+  syncEnglishMode();
   env_.settings->set(Setting::kTraditional, WritesSimplified(*env_.settings));
   client_.showIndicator(ModeLabel(env_));
   if (!composer_->isEmpty()) refresh();  // the composition shows in the other script
 }
 
 void Controller::toggleMode() {
-  if (!env_.settings->flag(Setting::kEnglishMode)) return;
+  if (!env_.settings->flag(Setting::kEnglishMode)) {
+    syncEnglishMode();
+    return;
+  }
   commit();
   forgetEnglishRun();
   switchMode(!env_.englishMode);
@@ -794,7 +807,8 @@ bool Controller::handleKeyEvent(const KeyEvent& original) {
   if (!choosing_) notice_.clear();
   if (composer_->isEmpty()) {
     makeComposer();
-    // With both switches turned off, or 英文模式, there is no way back to 中.
+    syncEnglishMode();
+    // With both switches turned off, there is no way back to 中.
     if (env_.englishMode && !SwitchesMode(*env_.settings, Setting::kShiftToggle) &&
         !SwitchesMode(*env_.settings, Setting::kCapsLockToggle)) {
       env_.englishMode = false;
@@ -1025,7 +1039,7 @@ std::optional<std::string> Controller::englishTyped() const {
   return english;
 }
 
-// Replaces a composition typed as English keys with that English and switches to 英.
+// Replaces a composition typed as English keys with that English and switches to 英 when 英文模式 is on.
 bool Controller::convertZhuyinKeys() {
   std::optional<std::string> english = composer_->isEmpty() || choosing_ ? std::nullopt : englishTyped();
   if (!english) return false;
@@ -1033,7 +1047,12 @@ bool Controller::convertZhuyinKeys() {
   composer_->clear();
   zhuyinKeys_.clear();
   hidePanel();
-  switchMode(true);
+  if (env_.settings->flag(Setting::kEnglishMode)) {
+    switchMode(true);
+  } else {
+    capital_ = 0;
+    recentText_.clear();
+  }
   return true;
 }
 

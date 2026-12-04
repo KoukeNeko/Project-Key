@@ -232,6 +232,11 @@ inline bool SwitchesMode(const Settings& settings, Setting toggle) {
   return settings.flag(Setting::kEnglishMode) && settings.flag(toggle);
 }
 
+// Whether 英文模式 is currently active: enabled in settings and switched to 英.
+inline bool EnglishModeActive(const Environment& env) {
+  return env.englishMode && env.settings && env.settings->flag(Setting::kEnglishMode);
+}
+
 // The keyboard layout typed with: 簡體中文's own while Simplified is written, kKeyboardLayout otherwise.
 inline int KeyboardLayoutInUse(const Settings& settings) {
   int simplified = settings.get(Setting::kSimplifiedKeyboardLayout);
@@ -247,7 +252,7 @@ inline Romanization RomanizationOf(int keyboardLayout) {
 // 拼半 with a romanization. Ａ is full-width so both letters are as wide.
 inline std::string ModeLabel(const Environment& env) {
   const char* chinese = RomanizationOf(KeyboardLayoutInUse(*env.settings)) == Romanization::kNone ? "ㄅ" : "拼";
-  std::string label = std::string(env.englishMode ? "Ａ" : chinese) + (env.fullWidth ? "全" : "半");
+  std::string label = std::string(EnglishModeActive(env) ? "Ａ" : chinese) + (env.fullWidth ? "全" : "半");
   if (env.settings->flag(Setting::kSimplified)) label += WritesSimplified(*env.settings) ? "簡" : "繁";
   return label;
 }
@@ -394,7 +399,7 @@ class Controller {
   bool isTypingSyllable() const { return composer_->hasPendingReading(); }
   // The syllable being typed, its Zhuyin without a tone; empty when none is.
   std::string typingReading() const { return composer_->pendingReading() + composer_->shownReading(); }
-  bool englishMode() const { return env_.englishMode; }
+  bool englishMode() const { return EnglishModeActive(env_); }
   // The candidate window's last content, if shown; for tests.
   const std::optional<PanelContent>& panel() const { return panel_; }
   // While choosing, every candidate, and picking one by its index there: for a
@@ -468,6 +473,8 @@ class Controller {
   bool addSelectedWord();
   // Types the full-width form of a printable ASCII character, when full-width is on.
   bool typeFullWidth(char c);
+  // Forces 中 when 英文模式 is turned off in settings so neither typing nor the mode UI shows Ａ.
+  void syncEnglishMode();
 
   bool handleComposing(const KeyEvent& event);
   bool handleChoosing(const KeyEvent& event);
