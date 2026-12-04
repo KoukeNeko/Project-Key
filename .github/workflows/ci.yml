@@ -89,7 +89,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - run: sudo apt-get update && sudo apt-get install -y ninja-build libfcitx5core-dev libfcitx5config-dev libfcitx5utils-dev fcitx5-modules-dev libenchant-2-dev libxcb1-dev libcairo2-dev libpango1.0-dev qt6-base-dev libadwaita-1-dev libsoup-3.0-dev libjson-glib-dev
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build libfcitx5core-dev libfcitx5config-dev libfcitx5utils-dev fcitx5-modules-dev libenchant-2-dev libxcb1-dev libxcb-xkb-dev libcairo2-dev libpango1.0-dev qt6-base-dev libadwaita-1-dev libsoup-3.0-dev libjson-glib-dev
       - run: tools/bigram-trainer/fetch-models.sh
       # llama.cpp for the advanced model (core/engine/AdvancedModel.h), at LLAMA_RELEASE.
       - run: tools/fetch-llama.sh llama.cpp
@@ -117,7 +117,7 @@ jobs:
       - run: |
           apt-get update
           apt-get install -y --no-install-recommends ca-certificates git curl build-essential cmake ninja-build python3 pkg-config \
-            libfcitx5core-dev libfcitx5config-dev libfcitx5utils-dev fcitx5-modules-dev libenchant-2-dev libxcb1-dev libcairo2-dev \
+            libfcitx5core-dev libfcitx5config-dev libfcitx5utils-dev fcitx5-modules-dev libenchant-2-dev libxcb1-dev libxcb-xkb-dev libcairo2-dev \
             libpango1.0-dev libwayland-dev qt6-base-dev libadwaita-1-dev libsoup-3.0-dev libjson-glib-dev
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: tools/bigram-trainer/fetch-models.sh

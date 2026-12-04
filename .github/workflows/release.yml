@@ -181,7 +181,7 @@ jobs:
       - run: |
           apt-get update
           apt-get install -y --no-install-recommends ca-certificates git curl make build-essential dpkg-dev debhelper fakeroot cmake ninja-build g++ python3 pkg-config \
-            libfcitx5core-dev libfcitx5config-dev libfcitx5utils-dev fcitx5-modules-dev libenchant-2-dev libxcb1-dev libcairo2-dev libpango1.0-dev \
+            libfcitx5core-dev libfcitx5config-dev libfcitx5utils-dev fcitx5-modules-dev libenchant-2-dev libxcb1-dev libxcb-xkb-dev libcairo2-dev libpango1.0-dev \
             libwayland-dev qt6-base-dev libadwaita-1-dev libsoup-3.0-dev libjson-glib-dev
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: sh platforms/linux/package-deb.sh
@@ -436,7 +436,7 @@ jobs:
             def caveats
               <<~EOS
                 Built against the system's Fcitx5. On Debian or Ubuntu first install:
-                  sudo apt install g++ python3 pkg-config libfcitx5core-dev libfcitx5config-dev libfcitx5utils-dev fcitx5-modules-dev libenchant-2-dev libxcb1-dev libcairo2-dev libpango1.0-dev libwayland-dev qt6-base-dev libadwaita-1-dev libsoup-3.0-dev libjson-glib-dev hunspell-en-us fonts-noto-cjk
+                  sudo apt install g++ python3 pkg-config libfcitx5core-dev libfcitx5config-dev libfcitx5utils-dev fcitx5-modules-dev libenchant-2-dev libxcb1-dev libxcb-xkb-dev libcairo2-dev libpango1.0-dev libwayland-dev qt6-base-dev libadwaita-1-dev libsoup-3.0-dev libjson-glib-dev hunspell-en-us fonts-noto-cjk
                 (on Plasma 5, qtbase5-dev too).
 
                 Then run projectkey-link once: it links the files Fcitx5 and GNOME read into ~/.local/share.

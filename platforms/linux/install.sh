@@ -164,7 +164,7 @@ build_deb() {
     '"$apt_update"'
     apt-get install -y --no-install-recommends ca-certificates git curl make build-essential dpkg-dev debhelper \
       fakeroot cmake ninja-build g++ python3 pkg-config libfcitx5core-dev libfcitx5config-dev libfcitx5utils-dev \
-      fcitx5-modules-dev libenchant-2-dev libxcb1-dev libcairo2-dev libpango1.0-dev libwayland-dev qt6-base-dev \
+      fcitx5-modules-dev libenchant-2-dev libxcb1-dev libxcb-xkb-dev libcairo2-dev libpango1.0-dev libwayland-dev qt6-base-dev \
       libadwaita-1-dev libsoup-3.0-dev libjson-glib-dev '"$qt5"
   fetch_source
   step "建置套件（下載詞庫與模型，需要數分鐘）"
