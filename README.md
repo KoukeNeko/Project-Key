@@ -31,7 +31,7 @@
 </p>
 
 <p align="center">
-  <img alt="候選視窗：上方整句預覽標出可疑的「程式」，下方為候選列" src=".github/assets/candidate-window.png" width="780">
+  <img alt="整句「我們把舊的程式重構成模組」，可能選錯的「程式」以底線標出，下方為候選列" src=".github/assets/hero.png" width="780">
 </p>
 
 ## 安裝
