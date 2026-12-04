@@ -26,6 +26,7 @@ NSString *const PKNextDoubtfulKey = @"NextDoubtful";
 NSString *const PKKeypadPicksKey = @"KeypadPicks";
 NSString *const PKGridColumnsKey = @"GridColumns";
 NSString *const PKRowWidthKey = @"RowWidth";
+NSString *const PKInputWindowKey = @"InputWindow";
 NSString *const PKKeyboardLayoutKey = @"KeyboardLayout";
 NSString *const PKInputMethodBundleID = @"org.projectkey.inputmethod.ProjectKey";
 NSString *const PKClearChoicesNotification = @"org.projectkey.inputmethod.ProjectKey.ClearChoices";
@@ -136,6 +137,7 @@ BOOL PKRemoveUserWords(void) {
     PKThemeColorKey : @0,  // 青綠
     PKProofPreviewKey : @1,
     PKChoosingProofKey : @1,
+    PKInputWindowKey : @NO,
     PKCandidatePositionKey : @1,  // before the cursor, as the system Zhuyin input does
     PKNextDoubtfulKey : @YES,
     PKKeypadPicksKey : @YES,

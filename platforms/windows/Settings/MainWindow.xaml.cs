@@ -72,6 +72,7 @@ public sealed partial class MainWindow : Window {
     BindThemeColor();
     Bind(ProofPreview, "ProofPreview", 1);
     Bind(ChoosingProof, "ChoosingProof", 1);
+    Bind(InputWindow, "InputWindow", false);
     Bind(CandidatePosition, "CandidatePosition", 0);
     Bind(GridColumns, "GridColumns", 0);
     Bind(RowWidth, "RowWidth", 0);

@@ -148,6 +148,7 @@ FCITX_CONFIGURATION(
     fcitx::Option<bool> shiftToggle{this, "ShiftToggle", "單按 Shift 切換中英", DefaultFlag(Setting::kShiftToggle)};
     fcitx::Option<bool> fullWidthToggle{this, "FullWidthToggle", "Shift+Space 切換全形", DefaultFlag(Setting::kFullWidthToggle)};
     fcitx::Option<bool> modePerApp{this, "ModePerApp", "各 App 分開記住中英與全形", DefaultFlag(Setting::kModePerApp)};
+    fcitx::Option<bool> inputWindow{this, "InputWindow", "獨立輸入視窗", DefaultFlag(Setting::kInputWindow)};
     fcitx::Option<bool> englishToZhuyin{this, "EnglishToZhuyin", "Tab 英文轉注音", DefaultFlag(Setting::kEnglishToZhuyin)};
     fcitx::Option<bool> zhuyinToEnglish{this, "ZhuyinToEnglish", "Tab 注音轉英文", DefaultFlag(Setting::kZhuyinToEnglish)};
     fcitx::Option<bool> simplified{this, "Simplified", "簡體中文", DefaultFlag(Setting::kSimplified)};
@@ -190,6 +191,7 @@ class ConfigSettings : public Settings {
       case Setting::kShiftToggle: return *config_.shiftToggle;
       case Setting::kFullWidthToggle: return *config_.fullWidthToggle;
       case Setting::kModePerApp: return *config_.modePerApp;
+      case Setting::kInputWindow: return *config_.inputWindow;
       case Setting::kCapsLockToggle: return *config_.capsLockToggle;
       case Setting::kEnglishToZhuyin: return *config_.englishToZhuyin;
       case Setting::kZhuyinToEnglish: return *config_.zhuyinToEnglish;

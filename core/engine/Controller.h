@@ -129,6 +129,7 @@ enum class Setting {
   kCustomThemeColor,    // the user's own 主題色, 0xRRGGBB
   kEnglishMode,         // 英文模式: 英 can be switched to; off, kShiftToggle and kCapsLockToggle do nothing
   kModePerApp,          // each app keeps its own 中/英 and full-width (Controller::showMode); off, one mode for all
+  kInputWindow,         // 獨立輸入視窗: the sentence shows only in the panel's proof row, and the app a placeholder (Controller::refresh)
 };
 
 class Settings {

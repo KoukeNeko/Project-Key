@@ -142,6 +142,7 @@ int Settings::DefaultValue(Setting setting) {
     case Setting::kProofPreviewLastOn:
     case Setting::kChoosingProofLastOn:
     case Setting::kModePerApp:
+    case Setting::kInputWindow:
       return 0;
     case Setting::kSimplifiedKeyboardLayout:
       return -1;  // the same as 繁體中文's
@@ -187,6 +188,7 @@ const char* Settings::Name(Setting setting) {
     case Setting::kCustomThemeColor: return "CustomThemeColor";
     case Setting::kEnglishMode: return "EnglishMode";
     case Setting::kModePerApp: return "ModePerApp";
+    case Setting::kInputWindow: return "InputWindow";
   }
   return "";
 }
@@ -538,6 +540,7 @@ void Controller::toggleProof() {
 
 bool Controller::proofVisible() const {
   if (composer_->isEmpty()) return false;
+  if (env_.settings->flag(Setting::kInputWindow)) return true;  // the composition is a placeholder
   if (romanized() && !choosing_) return true;  // the composition shows letters, so the sentence shows here
   switch (proofMode()) {
     case kProofAlways:
@@ -2162,7 +2165,13 @@ void Controller::refresh() {
   }
   Composition composition{markedText, caret, activeStart, hasActive ? activeLength : 0, replacing_};
   if (romanized()) spell(composition);
-  client_.setComposition(composition);
+  if (env_.settings->flag(Setting::kInputWindow)) {
+    // As Rime's windows without inline preedit: a full-width space holds the place, so the app
+    // has a caret to put the panel at, and the text shows only in the proof row.
+    client_.setComposition(Composition{"\u3000", 0, 0, 0, composition.replaceBefore});
+  } else {
+    client_.setComposition(composition);
+  }
   replacing_ = 0;
 
   // The words there in a row without digits (selectedRow -1): those keys still type

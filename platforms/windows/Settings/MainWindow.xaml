@@ -186,6 +186,9 @@
               <x:String>關閉</x:String>
             </ComboBox>
           </tk:SettingsCard>
+          <tk:SettingsCard Header="獨立輸入視窗" Description="整句只顯示在候選視窗，App 內先放一個空白">
+            <ToggleSwitch x:Name="InputWindow" OffContent="關閉" OnContent="開啟" />
+          </tk:SettingsCard>
         </StackPanel>
         <StackPanel x:Name="ChoosePage" Spacing="4" Visibility="Collapsed">
           <tk:SettingsCard Header="選完跳到下一個可疑處" Description="選字後移到下一個可能選錯的字">

@@ -1385,6 +1385,19 @@ int main(int argc, char** argv) {
   Type(controller, "su3cl3");  // the same Zhuyin in 大千
   std::string nihao = client.marked;
   EscapeAll(controller, client);
+  // 獨立輸入視窗: the app holds a full-width space, and the sentence shows in the proof row, choosing too;
+  // Enter sends the sentence in the space's place.
+  settings.set(Setting::kInputWindow, 1);
+  Type(controller, "su3cl3");
+  assert(client.marked == "\u3000" && client.caret == 0 && client.panelVisible && client.panel.showsProof);
+  assert(Joined(client.panel.segments) == nihao);
+  assert(controller.handleKey(Special(ProjectKey::Key::kDown)) && client.marked == "\u3000" && client.panel.showsProof);
+  EscapeAll(controller, client);
+  Type(controller, "su3cl3");
+  std::string committedBefore = client.committed;
+  assert(controller.handleKey(Special(ProjectKey::Key::kReturn)) && client.committed == committedBefore + nihao && client.marked.empty());
+  client.committed = committedBefore;
+  settings.remove(Setting::kInputWindow);
   settings.set(Setting::kKeyboardLayout, 5);
   controller.toggleFullWidth();
   controller.toggleFullWidth();

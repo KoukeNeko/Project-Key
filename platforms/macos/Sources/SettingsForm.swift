@@ -24,6 +24,7 @@ struct SettingsForm: View {
   @AppStorage(PKAppearanceKey) private var appearance = 3
   @AppStorage(PKProofPreviewKey) private var proofPreview = 1
   @AppStorage(PKChoosingProofKey) private var choosingProof = 1
+  @AppStorage(PKInputWindowKey) private var inputWindow = false
   @AppStorage(PKCandidatePositionKey) private var candidatePosition = 1
   @AppStorage(PKNextDoubtfulKey) private var nextDoubtful = true
   @AppStorage(PKGridColumnsKey) private var gridColumns = 0
@@ -283,6 +284,10 @@ struct SettingsForm: View {
           Text("永遠").tag(0)
           Text("有可疑字時").tag(1)
           Text("關閉").tag(2)
+        }
+        Toggle(isOn: $inputWindow) {
+          Text("獨立輸入視窗")
+          Text("整句只顯示在候選視窗，App 內先放一個空白")
         }
       }
     case .choose:
