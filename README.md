@@ -1,8 +1,6 @@
 <p align="center">
-  <img src="platforms/linux/fcitx-projectkey.svg" alt="Project Key" width="128">
+  <img alt="Project Key：整句「我們把舊的程式重構成模組」，可能選錯的「程式」以底線標出，下方為候選列" src=".github/assets/hero.png" width="780">
 </p>
-
-<h1 align="center">Project Key</h1>
 
 <p align="center">
   <strong>整句輸入、依上下文選字的注音與拼音輸入法。</strong><br>
@@ -28,10 +26,6 @@
   · <a href="#更新與移除">更新與移除</a>
   · <a href="#從原始碼建置">從原始碼建置</a>
   · <a href="https://github.com/KoukeNeko/Project-Key/wiki"><strong>Wiki 文件</strong></a>
-</p>
-
-<p align="center">
-  <img alt="整句「我們把舊的程式重構成模組」，可能選錯的「程式」以底線標出，下方為候選列" src=".github/assets/hero.png" width="780">
 </p>
 
 ## 安裝
