@@ -401,7 +401,7 @@ inline const std::vector<Group>& Groups() {
       {"中英與全形", "preferences-desktop-locale-symbolic",
        {
            {Row::kHeading, "", "英文模式"},
-           {Row::kToggle, "EnglishMode", "啟用", "關閉時只打中文"},
+           {Row::kToggle, "EnglishMode", "啟用", "關閉時只打中文（Beta）"},
            {Row::kToggle, "CapsLockToggle", "Caps Lock 切換中英", "開啟時大寫用 Shift", {}, {}, "EnglishMode"},
            {Row::kToggle, "ShiftToggle", "單按 Shift 切換中英", nullptr, {}, {}, "EnglishMode"},
            {Row::kHeading, "", ""},

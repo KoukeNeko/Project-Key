@@ -76,7 +76,7 @@
         </StackPanel>
         <StackPanel x:Name="ModePage" Spacing="4" Visibility="Collapsed">
           <TextBlock Margin="0,0,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="英文模式" />
-          <tk:SettingsCard Header="啟用" Description="關閉時只打中文">
+          <tk:SettingsCard Header="啟用" Description="關閉時只打中文（Beta）">
             <ToggleSwitch x:Name="EnglishMode" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
           <!-- Enabled while 英文模式 is on. -->

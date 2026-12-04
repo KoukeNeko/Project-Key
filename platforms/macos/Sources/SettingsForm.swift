@@ -172,7 +172,7 @@ struct SettingsForm: View {
       Section("英文模式") {
         Toggle(isOn: $englishMode) {
           Text("啟用")
-          Text("關閉時只打中文")
+          Text("關閉時只打中文（Beta）")
         }
         Toggle(isOn: $capsLockToggle) {
           Text("⇪ 切換中英").foregroundStyle(englishLabel)
