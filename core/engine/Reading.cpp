@@ -111,6 +111,20 @@ std::vector<BopomofoSyllable> Reading::Parse(Romanization romanization, const st
   return found;
 }
 
+std::string Reading::Completions(Romanization romanization, const std::string& letters) {
+  if (romanization == Romanization::kNone || letters.empty()) return "";
+  std::vector<std::string> found;
+  for (const auto& [symbols, spellings] : SpellingsOf(romanization).spelledBy) {
+    if (std::any_of(spellings.begin(), spellings.end(), [&](const std::string& spelling) { return spelling.starts_with(letters); })) {
+      found.push_back(symbols);
+    }
+  }
+  std::sort(found.begin(), found.end());  // the table's map has no order of its own
+  std::string joined;
+  for (const std::string& symbols : found) joined += (joined.empty() ? "" : std::string(1, kOr)) + symbols;
+  return joined;
+}
+
 std::vector<std::pair<std::string, std::string>> Reading::Splits(Romanization romanization, const std::string& symbols) {
   std::vector<std::pair<std::string, std::string>> found;
   if (romanization == Romanization::kNone || romanization == Romanization::kGwoyeu || romanization >= Romanization::kMicrosoft) {

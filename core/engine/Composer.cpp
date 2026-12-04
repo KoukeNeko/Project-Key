@@ -189,11 +189,12 @@ std::vector<std::string> Alternatives(const std::string& reading) {
 }
 
 // The dictionary, reading a syllable that ends in Composer::kAnyTone as any of its tones,
-// and, when abbreviated, a lone symbol that ends in it as any syllable it begins.
+// and, when abbreviated, a lone symbol that ends in it as any syllable it begins. A romanization
+// spells a lone vowel or medial as a whole syllable (wu, e), which stands for no other.
 class TonelessModel : public LanguageModel {
  public:
-  TonelessModel(std::shared_ptr<Lexicon> lm, bool abbreviated, bool fuzzy)
-      : lm_(std::move(lm)), abbreviated_(abbreviated), fuzzy_(fuzzy) {}
+  TonelessModel(std::shared_ptr<Lexicon> lm, bool abbreviated, bool fuzzy, bool romanized)
+      : lm_(std::move(lm)), abbreviated_(abbreviated), fuzzy_(fuzzy), romanized_(romanized) {}
 
   std::vector<Unigram> getUnigrams(const std::string& reading) override {
     if (reading.find(Reading::kOr) != std::string::npos) return either(reading);
@@ -277,7 +278,7 @@ class TonelessModel : public LanguageModel {
     std::vector<Typed> typed;
     for (size_t start = 0;;) {
       size_t end = reading.find(kSeparator, start);
-      typed.push_back(Typed::Of(reading.substr(start, end - start), abbreviated_));
+      typed.push_back(Typed::Of(reading.substr(start, end - start), abbreviated_, romanized_));
       if (end == std::string::npos) break;
       start = end + 1;
     }
@@ -331,12 +332,13 @@ class TonelessModel : public LanguageModel {
     std::string symbols;
     bool anyTone = false, anySyllable = false;
 
-    static Typed Of(const std::string& syllable, bool abbreviated) {
+    static Typed Of(const std::string& syllable, bool abbreviated, bool romanized) {
       if (syllable.empty() || syllable.back() != Composer::kAnyTone) return {syllable};
       std::string symbols = syllable.substr(0, syllable.size() - 1);
       BopomofoSyllable parsed = BopomofoSyllable::FromComposedString(symbols);
       int parts = !!parsed.consonantComponent() + !!parsed.middleVowelComponent() + !!parsed.vowelComponent();
-      return {symbols, true, abbreviated && parts == 1};
+      bool initial = parts == 1 && (!romanized || parsed.consonantComponent());
+      return {symbols, true, abbreviated && initial};
     }
 
     bool matches(std::string_view syllable) const {
@@ -362,7 +364,7 @@ class TonelessModel : public LanguageModel {
 
   std::shared_ptr<Lexicon> lm_;
   std::shared_ptr<UserChoices> userChoices_;
-  bool abbreviated_, fuzzy_;
+  bool abbreviated_, fuzzy_, romanized_;
   std::unordered_map<std::string, std::vector<Unigram>> fuzzyCache_;
   std::unordered_map<std::string, std::vector<Unigram>> cache_;
   std::unordered_map<std::string, std::vector<std::pair<std::string, Unigram>>> matchCache_;
@@ -650,7 +652,7 @@ Composer::Composer(std::shared_ptr<Lexicon> lm, std::shared_ptr<const Bigram> bi
                    double charWeight, std::shared_ptr<const PersonalModel> personal, bool abbreviated, bool omitTones, bool fuzzy,
                    const BopomofoKeyboardLayout* layout, Romanization romanization)
     : lm_(lm),
-      dictionary_(std::make_shared<TonelessModel>(lm, abbreviated, fuzzy)),
+      dictionary_(std::make_shared<TonelessModel>(lm, abbreviated, fuzzy, romanization != Romanization::kNone)),
       bigram_(bigram && bigram->isLoaded() ? std::move(bigram) : nullptr),
       contextWeight_(contextWeight),
       trigramWeight_(trigramWeight),
@@ -712,16 +714,20 @@ Composer::KeyResult Composer::insertPendingSyllable(const Reading& untoned) {
     return KeyResult::kHandled;
   }
   reading_.clear();
-  bool inserted = grid_.insertReading(syllable);
+  std::string letters = lettersOf(untoned);  // and the digit of a tone typed after them
+  for (int digit = 2; !letters.empty() && !untoned.spelled() && digit <= 5; digit++) {
+    if (syllable.ends_with(Reading::ToneMark(digit))) letters += static_cast<char>('0' + digit);
+  }
+  bool inserted = insertReading(syllable, letters);
   if (!inserted && syllable.ends_with("ˊ")) {
     // Tone-3 sandhi typed as tone-2 when that tone-2 syllable has no dictionary entry (e.g. ㄨㄛˊ -> ㄨㄛˇ).
     std::string tone3 = std::string(StripToneMarker(syllable)) + "ˇ";
-    inserted = grid_.insertReading(tone3);
+    inserted = insertReading(tone3, letters);
   }
   if (!inserted && syllable.ends_with("˙") && grid_.cursor() > 0) {
     // Colloquial neutral tone after a preceding syllable: fall back to base syllable in any tone.
     std::string anyBase = std::string(StripToneMarker(syllable)) + kAnyTone;
-    inserted = grid_.insertReading(anyBase);
+    inserted = insertReading(anyBase, letters);
   }
   if (!inserted) {
     reading_ = untoned;
@@ -762,8 +768,8 @@ bool Composer::joinPrevious(const BopomofoSyllable& toned) {
       typed = previous + kSeparator + typed;
     }
     if (!fits || hasWord(typed) || !hasWord(joined.composedString())) continue;
-    for (size_t i = 0; i < count; i++) grid_.deleteReadingBeforeCursor();
-    return grid_.insertReading(joined.composedString());
+    for (size_t i = 0; i < count; i++) deleteReadingBeforeCursor();
+    return insertReading(joined.composedString());
   }
   return false;
 }
@@ -793,18 +799,49 @@ bool Composer::startsSyllable(char key) const {
 
 // Puts the open syllable in the grid, toneless, when the dictionary has it, so its word shows.
 // Without abbreviated only when `ending` it: until then it shows as its symbols, as the word
-// and its candidates would change with each key. A romanization's whole syllable goes in anyway:
-// its letters show in the composition regardless, and it is mostly typed without tones.
+// and its candidates would change with each key. A romanization's goes in anyway: its letters show
+// in the composition regardless, and it is mostly typed without tones.
 void Composer::showReading(bool ending) {
-  bool early = abbreviated_ || ending || (reading_.romanized() && reading_.isWhole());
-  if (reading_.syllable().isEmpty() || (reading_.hasToneMarker() && !reading_.spelled()) || !early) return;
-  std::string reading = reading_.symbols() + (reading_.spelled() ? "" : std::string(1, kAnyTone));
-  readingShown_ = dictionary_->hasUnigrams(reading) && grid_.insertReading(reading);
+  bool early = abbreviated_ || ending || reading_.romanized();
+  if ((reading_.hasToneMarker() && !reading_.spelled()) || !early) return;
+  std::string reading;
+  if (!reading_.syllable().isEmpty()) reading = reading_.symbols() + (reading_.spelled() ? "" : std::string(1, kAnyTone));
+  // Letters that spell no syllable yet (tia), or an initial alone that abbreviated does not stand for,
+  // stand for the syllables they begin, as Rime completes them: the word and the candidates stay
+  // rather than going back to letters until the next key.
+  if (reading_.romanized() && !reading_.isWhole() && !(abbreviated_ && !reading.empty() && dictionary_->hasUnigrams(reading))) {
+    std::string completions = Reading::Completions(reading_.romanization(), reading_.composedString());
+    reading = completions.empty() ? "" : completions + kAnyTone;
+  }
+  readingShown_ = !reading.empty() && dictionary_->hasUnigrams(reading) && insertReading(reading, lettersOf(reading_));
+}
+
+bool Composer::insertReading(const std::string& reading, const std::string& letters) {
+  size_t at = grid_.cursor();
+  if (!grid_.insertReading(reading)) return false;
+  typed_.insert(typed_.begin() + static_cast<std::ptrdiff_t>(at), letters);
+  return true;
+}
+
+void Composer::deleteReadingBeforeCursor() {
+  size_t at = grid_.cursor();
+  if (grid_.deleteReadingBeforeCursor()) typed_.erase(typed_.begin() + static_cast<std::ptrdiff_t>(at - 1));
+}
+
+bool Composer::deleteReadingAfterCursor() {
+  size_t at = grid_.cursor();
+  if (!grid_.deleteReadingAfterCursor()) return false;
+  typed_.erase(typed_.begin() + static_cast<std::ptrdiff_t>(at));
+  return true;
+}
+
+std::string Composer::lettersOf(const Reading& reading) const {
+  return reading.romanized() && reading.romanization() < Romanization::kMicrosoft ? reading.composedString() : "";
 }
 
 // Takes the open syllable out of the grid, to change it.
 void Composer::hideReading() {
-  if (readingShown_) grid_.deleteReadingBeforeCursor();
+  if (readingShown_) deleteReadingBeforeCursor();
   readingShown_ = false;
 }
 
@@ -854,7 +891,7 @@ bool Composer::insertSymbols(const std::string& reading) {
   if (!lm_->hasUnigrams(reading)) return false;
   if (!readingShown_) showReading(/*ending=*/true);  // the open syllable goes in as its word
   endReading();
-  grid_.insertReading(reading);
+  insertReading(reading);
   walk();
   return true;
 }
@@ -918,10 +955,10 @@ bool Composer::backspace() {
     auto segment = std::find_if(segments_.begin(), segments_.end(),
                                 [&](const Segment& s) { return before >= s.start && before < s.start + s.length; });
     if (segment != segments_.end() && !segment->chosen && segment->reading[0] != '_') {
-      letters = Reading::Spell(reading_.romanization(), grid_.readings()[before]);
+      letters = typed_[before].empty() ? Reading::Spell(reading_.romanization(), grid_.readings()[before]) : typed_[before];
     }
   }
-  grid_.deleteReadingBeforeCursor();
+  deleteReadingBeforeCursor();
   if (!letters.empty()) {
     letters.pop_back();
     for (char key : letters) typeReadingKey(key);  // spelled again, open
@@ -931,7 +968,7 @@ bool Composer::backspace() {
 }
 
 bool Composer::deleteForward() {
-  if (!grid_.deleteReadingAfterCursor()) return false;
+  if (!deleteReadingAfterCursor()) return false;
   walk();
   return true;
 }
@@ -970,6 +1007,7 @@ void Composer::clear() {
   recentSinglePicks_.clear();
   endReading();
   grid_.clear();
+  typed_.clear();
   segments_.clear();
   segmentWords_.clear();
   sentenceAlternatives_.clear();
@@ -1732,12 +1770,12 @@ std::vector<std::pair<size_t, ReadingGrid::Candidate>> Composer::choices(const S
 void Composer::replaceReadings(size_t start, size_t length, const std::string& reading) {
   size_t cursor = grid_.cursor();
   grid_.setCursor(start + length);
-  for (size_t i = 0; i < length; i++) grid_.deleteReadingBeforeCursor();
+  for (size_t i = 0; i < length; i++) deleteReadingBeforeCursor();
   size_t before = grid_.length();
   const std::string& separator = grid_.readingSeparator();
   for (size_t from = 0;;) {
     size_t to = reading.find(separator, from);
-    grid_.insertReading(reading.substr(from, to - from));
+    insertReading(reading.substr(from, to - from));
     if (to == std::string::npos) break;
     from = to + separator.size();
   }
@@ -1818,14 +1856,16 @@ void Composer::reloadWords() {
   std::vector<std::string> readings = grid_.readings();
   size_t cursor = grid_.cursor();
   // A new dictionary, as the old one keeps the words it looked up.
-  auto toneless = std::make_shared<TonelessModel>(std::static_pointer_cast<Lexicon>(lm_), abbreviated_, fuzzy_);
+  auto toneless = std::make_shared<TonelessModel>(std::static_pointer_cast<Lexicon>(lm_), abbreviated_, fuzzy_, reading_.romanized());
   toneless->setUserChoices(userChoices_);
   dictionary_ = std::move(toneless);
   grid_ = Formosa::Gramambular2::ReadingGrid(dictionary_);
+  std::vector<std::string> typed = std::move(typed_);
+  typed_.clear();
   // A syllable whose every word was just excluded does not go back in, so the cursor counts those that do.
   size_t kept = 0;
   for (size_t i = 0; i < readings.size(); i++) {
-    if (grid_.insertReading(readings[i]) && i < cursor) kept++;
+    if (insertReading(readings[i], typed[i]) && i < cursor) kept++;
   }
   grid_.setCursor(kept);
   walk();

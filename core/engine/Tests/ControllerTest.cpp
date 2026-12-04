@@ -1403,7 +1403,8 @@ int main(int argc, char** argv) {
   assert(client.marked == "ni hao zh" && client.caret == 9);
   EscapeAll(controller, client);
   // Without 簡拼 too, a whole syllable goes into the sentence as it is spelled, so the cursor moves
-  // and Down opens the candidates without a tone; letters that are no syllable yet still wait.
+  // and Down opens the candidates without a tone; letters that are no syllable yet stand for those
+  // they begin, so the sentence keeps a word for them.
   int abbreviatedBefore = settings.get(Setting::kAbbreviated);
   settings.set(Setting::kAbbreviated, 0);
   Type(controller, "nihao");
@@ -1412,7 +1413,7 @@ int main(int argc, char** argv) {
   assert(controller.handleKey(Special(ProjectKey::Key::kDown)) && !controller.candidates().empty());
   EscapeAll(controller, client);
   Type(controller, "nizh");
-  assert(client.marked == "ni zh" && client.panel.pendingReading == "zh");
+  assert(client.marked == "ni zh" && client.panel.pendingReading.empty());
   EscapeAll(controller, client);
   settings.set(Setting::kAbbreviated, abbreviatedBefore);
   // Backspace takes a letter off, a tone first, as the letters are what shows; a picked word goes whole.

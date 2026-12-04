@@ -2015,9 +2015,12 @@ void Controller::spell(Composition& composition) const {
   for (const Segment& segment : composer_->segments()) {
     std::vector<std::string> letters;
     if (!segment.chosen && segment.reading[0] != '_') {
+      // As typed (r, not the ri it went in as), or as spelled when not typed so.
       std::istringstream syllables(segment.reading);
-      for (std::string syllable; std::getline(syllables, syllable, '-');) {
-        letters.push_back(Reading::Spell(romanization, syllable));
+      size_t at = segment.start;
+      for (std::string syllable; std::getline(syllables, syllable, '-'); at++) {
+        std::string typed = composer_->typedLetters(at);
+        letters.push_back(typed.empty() ? Reading::Spell(romanization, syllable) : typed);
       }
     }
     if (letters.size() == segment.length && !open.empty() && cursor > segment.start && cursor <= segment.start + segment.length) {

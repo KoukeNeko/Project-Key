@@ -185,6 +185,9 @@ class Composer {
   // The open syllable's symbols while its word is in the text, just before the cursor.
   std::string shownReading() const { return readingShown_ ? reading_.composedString() : ""; }
   std::string text() const;
+  // The letters a romanization's syllable at `index` was typed as: r for the ㄖ it went in as, tia for
+  // the syllables it begins. Empty for one typed otherwise (雙拼 shows 漢語拼音), picked or punctuation.
+  std::string typedLetters(size_t index) const { return index < typed_.size() ? typed_[index] : ""; }
 
   // The word the syllables from..to hold and their reading ("小鍵", "ㄒㄧㄠˇ-ㄐㄧㄢˋ"), to add to the user's
   // words; none when a syllable was typed without a tone, or the characters do not stand one to a syllable.
@@ -217,6 +220,12 @@ class Composer {
   void hideReading();
   void endReading();
   void replaceReadings(size_t start, size_t length, const std::string& reading);
+  // The grid's own, keeping typed_ in step with its readings: every change to them goes through these.
+  bool insertReading(const std::string& reading, const std::string& letters = "");
+  void deleteReadingBeforeCursor();
+  bool deleteReadingAfterCursor();
+  // A romanization's letters as typedLetters() keeps them.
+  std::string lettersOf(const Reading& reading) const;
   // The two-syllable readings a toneless romanized grid reading also splits into ("ㄩ*-ㄜ*" for yue).
   std::vector<std::string> splitsOf(const std::string& reading) const;
   // candidates() with where each one starts, in its order.
@@ -246,6 +255,7 @@ class Composer {
   bool omitTones_;
   bool fuzzy_;
   Formosa::Gramambular2::ReadingGrid grid_;
+  std::vector<std::string> typed_;  // typedLetters() of each of grid_'s readings
   Reading reading_;
   bool readingShown_ = false;  // the open syllable is in the grid, toneless, right before the cursor
   std::string hanBefore_;      // the Han characters right before the composition, at most kSentenceBeforeLength

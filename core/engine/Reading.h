@@ -72,6 +72,9 @@ class Reading : public Formosa::Mandarin::BopomofoReadingBuffer {
   // (簡拼) unless two initials share that spelling; none for neither. `whole` tells which.
   static std::vector<Formosa::Mandarin::BopomofoSyllable> Parse(Romanization romanization, const std::string& letters,
                                                                 bool* whole = nullptr);
+  // The syllables whose spelling `letters` begin, toneless and split by kOr (tia: ㄊㄧㄠ/ㄊㄧㄢ), as Rime
+  // completes them, so letters that spell no syllable yet still stand for some; empty for none.
+  static std::string Completions(Romanization romanization, const std::string& letters);
   // The pairs of syllables the spellings of the toneless `symbols` also split into, toneless: yue
   // (ㄩㄝ) as yu and e (ㄩ, ㄜ), xian as xi and an. None for 雙拼 and 國語羅馬字.
   static std::vector<std::pair<std::string, std::string>> Splits(Romanization romanization, const std::string& symbols);

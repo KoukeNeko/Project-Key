@@ -683,10 +683,23 @@ int main(int argc, char** argv) {
     assert(readings(wadeGiles) == "ㄑㄧㄥˊ");
     assert(!wadeGiles.isReadingKey('\''));  // with nothing open, ' is punctuation
 
-    // Without 簡拼 an initial alone makes no word, so the next letter cannot end it.
+    // Without 簡拼 letters that spell no syllable yet stand for those they begin, as Rime completes them,
+    // so no letter is lost: tia keeps 天's row, an initial the next letter ends stays, hello keeps both l.
     Composer full = pinyin(Romanization::kHanyu, /*abbreviated=*/false);
     assert(full.typeReadingKey('b') == Composer::KeyResult::kHandled);
-    assert(full.typeReadingKey('g') == Composer::KeyResult::kInvalid);
+    assert(full.typeReadingKey('g') == Composer::KeyResult::kHandled && full.readingCount() == 2);
+    full.clear();
+    type(full, "tia");
+    assert(full.readingCount() == 1 && !full.candidates(full.segments().back()).empty());
+    full.clear();
+    type(full, "hell");
+    assert(full.readingCount() == 3 && full.typedLetters(1) == "l" && full.typedLetters(2) == "l");
+    full.clear();
+    type(full, "wu");  // a lone vowel spells its syllable, not any it begins
+    assert(readings(full) == "ㄨ*");
+    Composer abbreviatedWu = pinyin(Romanization::kHanyu);
+    type(abbreviatedWu, "wu");
+    assert(abbreviatedWu.text() != "我");
 
     // 國語羅馬字's spelled tone keeps the syllable open (her for ㄏㄜˊ goes on to hern), and no digit follows it.
     Composer gwoyeu = pinyin(Romanization::kGwoyeu);
