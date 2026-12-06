@@ -7,8 +7,9 @@
 # where everyday Taiwanese text and McBopomofo's dictionary use 布 台 帳, so
 # those are mapped back. Gazette texts from fetch_gazette.py (Legislative Yuan,
 # Open Government Data License v1) add conversational Taiwanese Mandarin when
-# .cache/gazette exists; they are already Taiwan Traditional. Local prototype data:
-# the shipping training source is not decided yet.
+# .cache/gazette exists; they are already Taiwan Traditional. This script
+# builds a lightweight local prototype; published release models use the full
+# multi-source Taiwan Traditional Chinese corpus documented in MODELS-NOTICE.txt.
 # Usage: train.sh [max characters, default 200000000] [min pair count, default 3]
 set -eu
 cd "$(dirname "$0")"
