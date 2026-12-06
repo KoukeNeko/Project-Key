@@ -29,6 +29,7 @@ NSString *const PKNextDoubtfulKey = @"NextDoubtful";
 NSString *const PKKeypadPicksKey = @"KeypadPicks";
 NSString *const PKGridColumnsKey = @"GridColumns";
 NSString *const PKRowWidthKey = @"RowWidth";
+NSString *const PKVerticalKey = @"Vertical";
 NSString *const PKInputWindowKey = @"InputWindow";
 NSString *const PKKeyboardLayoutKey = @"KeyboardLayout";
 NSString *const PKInputMethodBundleID = @"org.projectkey.inputmethod.ProjectKey";
@@ -216,6 +217,7 @@ void PKRevealInputMethodInFinder(void) {
     PKGridColumnsKey : @0,
     PKCandidateSizeKey : @0,
     PKRowWidthKey : @0,
+    PKVerticalKey : @0,
     PKKeyboardLayoutKey : @0,
     PKSimplifiedKeyboardLayoutKey : @-1,
   }];

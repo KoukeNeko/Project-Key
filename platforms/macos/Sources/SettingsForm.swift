@@ -30,6 +30,7 @@ struct SettingsForm: View {
   @AppStorage(PKNextDoubtfulKey) private var nextDoubtful = true
   @AppStorage(PKGridColumnsKey) private var gridColumns = 0
   @AppStorage(PKRowWidthKey) private var rowWidth = 0
+  @AppStorage(PKVerticalKey) private var vertical = 0
   @AppStorage(PKCandidateSizeKey) private var candidateSize = 0
   @AppStorage(PKKeyboardLayoutKey) private var keyboardLayout = 0
   @AppStorage(PKSimplifiedKeyboardLayoutKey) private var simplifiedKeyboardLayout = -1
@@ -298,6 +299,11 @@ struct SettingsForm: View {
           Text("游標後（Windows）").tag(0)
           Text("游標前（macOS）").tag(1)
         }
+        Picker("候選字排列", selection: $vertical) {
+          Text("橫式").tag(0)
+          Text("直式").tag(1)
+        }
+        .help("直式一行一個候選字，↑↓ 選字，←→ 換頁")
         Picker("每列欄數", selection: $gridColumns) {
           ForEach(0..<4) { Text("\($0 + 6)").tag($0) }
         }

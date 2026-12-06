@@ -368,9 +368,7 @@ float Panel::proofHeight() const {
 }
 
 float Panel::rowHeight() const {
-  size_t rows = content_ ? content_->rows.size() : 0;
-  if (!rows) return 0;
-  return kRowTop + rows * (kCellTop + kCellLine + kCellBottom) + (rows - 1) * kCellGap + kRowBottom;
+  return content_ ? RowsHeight(cells_) : 0;
 }
 
 float Panel::rowTop() const {
@@ -420,7 +418,7 @@ Panel::Rect Panel::selectionRect() const {
   if (content_->selection < 0 || content_->selection >= static_cast<int>(row.size())) return {};
   float cellHeight = kCellTop + kCellLine + kCellBottom;
   CellBox box = cells_[labeledRow][content_->selection];
-  float top = kRowTop + labeledRow * (cellHeight + kCellGap);
+  float top = kRowTop + labeledRow * (cellHeight + kCellGap) + box.top;
   return {box.left, top, box.left + box.width, top + cellHeight};
 }
 
@@ -478,7 +476,7 @@ void Panel::show(fcitx::InputContext& ic, const PanelContent& content, const fci
       spans.push_back(span(word));
       naturalWidths.push_back(cellWidth(word));
     }
-    cells_.push_back(RowCells(spans, naturalWidths, columnWidth_, content_->gridAligned));
+    cells_.push_back(content_->vertical ? ColumnCells(naturalWidths) : RowCells(spans, naturalWidths, columnWidth_, content_->gridAligned));
   }
   hover_ = {};  // the rows may have moved under a pointer that has not
   if (!wasVisible) {
@@ -541,7 +539,7 @@ void Panel::show(fcitx::InputContext& ic, const PanelContent& content, const fci
 
 PanelHit Panel::hitPanel(int x, int y) const {
   if (!clicked || !owner_ || !content_ || panelFade_.hiding() || x < 0) return {};
-  return HitCandidates(cells_, !content_->pageLabel.empty(), cellsRight(), x / scale_, y / scale_ - shownRowTop());
+  return HitCandidates(cells_, !content_->pageLabel.empty() && !content_->vertical, cellsRight(), x / scale_, y / scale_ - shownRowTop());
 }
 
 void Panel::clickPanel(int x, int y) {
@@ -877,11 +875,11 @@ void Panel::drawCandidates(cairo_t* cr, float top, float windowWidth) {
   }
   float labelWidth = width("6", labelFont_);
   for (size_t r = 0; r < content_->rows.size(); r++) {
-    float cellTop = top + kRowTop + r * (cellHeight + kCellGap);
+    float rowTop = top + kRowTop + r * (cellHeight + kCellGap);
     bool labeled = static_cast<int>(r) == std::max(0, content_->selectedRow);  // as selectionRect says
     const auto& row = content_->rows[r];
     for (size_t i = 0; i < row.size(); i++) {
-      float x = cells_[r][i].left;
+      float x = cells_[r][i].left, cellTop = rowTop + cells_[r][i].top;
       bool on = labeled && content_->selectedRow >= 0 && static_cast<int>(i) == content_->selection;  // on the accent
       if (!on && hover_.kind == PanelHit::kCandidate && hover_.row == static_cast<int>(r) && hover_.index == static_cast<int>(i)) {
         SetColor(cr, colors.text, kHoverAlpha);
@@ -910,6 +908,12 @@ void Panel::drawCandidates(cairo_t* cr, float top, float windowWidth) {
   }
   if (!content_->pageLabel.empty()) {  // the chevron and page label sit on the first row
     float x = windowWidth - kChevronInset - kChevronWidth, middle = top + kChevronMiddle;
+    if (content_->vertical) {  // no grid to unfold: ←→ turn the pages, so the label alone
+      SetColor(cr, colors.muted);
+      Line page(layout(content_->pageLabel, pageFont_));
+      page.draw(cr, x + kChevronWidth - page.width, top + kRowTop + kCellTop, kCellLine);
+      return;
+    }
     float tip = content_->expanded ? -kChevronHeight / 2 : kChevronHeight / 2;  // up or down
     SetColor(cr, colors.muted);
     cairo_save(cr);

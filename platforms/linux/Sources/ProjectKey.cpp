@@ -93,6 +93,8 @@ enum class SimplifiedKeyboardLayout { Same, PROJECTKEY_LAYOUTS };
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(SimplifiedKeyboardLayout, N_("與繁體相同"), PROJECTKEY_LAYOUT_NAMES);
 enum class RowWidth { Auto, Fixed };  // Setting::kRowWidth
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(RowWidth, N_("自動"), N_("固定"));
+enum class Arrangement { Horizontal, Vertical };  // Setting::kVertical
+FCITX_CONFIG_ENUM_NAME_WITH_I18N(Arrangement, N_("橫式"), N_("直式"));
 enum class CandidatePosition { AfterCursor, BeforeCursor };
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(CandidatePosition, N_("游標後"), N_("游標前"));
 // Setting::kAppearance, macOS's numbers: the dark window, a tint over the blurred windows behind it,
@@ -128,6 +130,8 @@ FCITX_CONFIGURATION(
     fcitx::OptionWithAnnotation<CandidatePosition, CandidatePositionI18NAnnotation> candidatePosition{
         this, "CandidatePosition", "選字位置",
         static_cast<CandidatePosition>(Settings::DefaultValue(Setting::kCandidatePosition))};
+    fcitx::OptionWithAnnotation<Arrangement, ArrangementI18NAnnotation> vertical{
+        this, "Vertical", "候選字排列", static_cast<Arrangement>(Settings::DefaultValue(Setting::kVertical))};
     fcitx::OptionWithAnnotation<GridColumns, GridColumnsI18NAnnotation> gridColumns{
         this, "GridColumns", "每列欄數", static_cast<GridColumns>(Settings::DefaultValue(Setting::kGridColumns))};
     fcitx::OptionWithAnnotation<RowWidth, RowWidthI18NAnnotation> rowWidth{
@@ -226,7 +230,7 @@ class ConfigSettings : public Settings {
         for (float c : {color.redF(), color.greenF(), color.blueF()}) rgb = rgb << 8 | static_cast<int>(std::lround(c * 255));
         return rgb;
       }
-      case Setting::kVertical: return std::nullopt;  // shortcut: the Linux panel draws rows only; add an option when it draws a column
+      case Setting::kVertical: return static_cast<int>(*config_.vertical);
     }
     return std::nullopt;
   }
@@ -505,7 +509,7 @@ class Session : public fcitx::InputContextProperty, public Client {
       bool typing = content.selectedRow < 0;
       const std::vector<std::string>& row = content.rows[typing ? 0 : content.selectedRow];
       auto list = std::make_unique<fcitx::CommonCandidateList>();
-      list->setLayoutHint(fcitx::CandidateLayoutHint::Horizontal);
+      list->setLayoutHint(content.vertical ? fcitx::CandidateLayoutHint::Vertical : fcitx::CandidateLayoutHint::Horizontal);
       list->setPageSize(static_cast<int>(row.size()));
       std::vector<std::string> labels;
       for (size_t i = 0; i < row.size(); i++) {

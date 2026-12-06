@@ -271,7 +271,8 @@ NSColor *PKThemePresetColor(NSInteger choice) {
       spans.push_back(static_cast<int>(Span(word)));
       naturalWidths.push_back(static_cast<float>(CellWidth(word)));
     }
-    rows.push_back(RowCells(spans, naturalWidths, static_cast<float>(ColumnWidth()), self.content.gridAligned));
+    rows.push_back(self.content.vertical ? ColumnCells(naturalWidths)
+                                         : RowCells(spans, naturalWidths, static_cast<float>(ColumnWidth()), self.content.gridAligned));
   }
   return rows;
 }
@@ -284,7 +285,7 @@ NSColor *PKThemePresetColor(NSInteger choice) {
 - (PanelHit)hitAt:(NSPoint)location {
   NSPoint point = [self convertPoint:location fromView:nil];
   std::vector<std::vector<CellBox>> cells = self.cells;
-  return HitCandidates(cells, self.content.pageLabel != nil, static_cast<float>([self cellsRight:cells]), point.x, point.y - self.shownRowTop);
+  return HitCandidates(cells, self.content.pageLabel != nil && !self.content.vertical, static_cast<float>([self cellsRight:cells]), point.x, point.y - self.shownRowTop);
 }
 
 // Whether the proof row fades between two places rather than staying where it is.
@@ -306,10 +307,7 @@ static CGFloat ProofRowHeight(PKPanelContent *content) {
 }
 
 - (CGFloat)rowHeight {
-  NSInteger rows = self.content.rows.count;
-  if (!rows) return 0;
-  CGFloat cell = kCellTop + kCellLine + kCellBottom;
-  return kRowTop + rows * cell + (rows - 1) * kCellGap + kRowBottom;
+  return RowsHeight(self.cells);
 }
 
 - (CGFloat)widthOf:(NSString *)string font:(NSFont *)font {
@@ -381,7 +379,7 @@ static CGFloat ProofRowHeight(PKPanelContent *content) {
   if (self.content.selection < 0 || self.content.selection >= (NSInteger)row.count) return NSZeroRect;
   CGFloat cellHeight = kCellTop + kCellLine + kCellBottom;
   CellBox box = self.cells[self.labeledRow][self.content.selection];
-  return NSMakeRect(box.left, kRowTop + self.labeledRow * (cellHeight + kCellGap), box.width, cellHeight);
+  return NSMakeRect(box.left, kRowTop + self.labeledRow * (cellHeight + kCellGap) + box.top, box.width, cellHeight);
 }
 
 - (NSRect)shownSelectionRect {
@@ -579,13 +577,13 @@ static CGFloat ProofRowHeight(PKPanelContent *content) {
   }
   std::vector<std::vector<CellBox>> cells = self.cells;
   for (NSUInteger r = 0; r < self.content.rows.count; r++) {
-    CGFloat cellTop = top + kRowTop + r * (cellHeight + kCellGap);
-    CGFloat textTop = TextTop(_candidateFont, cellTop + kCellTop, kCellLine);
-    CGFloat labelTop = textTop + _candidateFont.ascender - _labelFont.ascender;  // share the baseline
+    CGFloat rowTop = top + kRowTop + r * (cellHeight + kCellGap);
     BOOL labeled = (NSInteger)r == self.labeledRow;
     NSArray<NSString *> *row = self.content.rows[r];
     for (NSUInteger i = 0; i < row.count; i++) {
-      CGFloat x = cells[r][i].left;
+      CGFloat x = cells[r][i].left, cellTop = rowTop + cells[r][i].top;
+      CGFloat textTop = TextTop(_candidateFont, cellTop + kCellTop, kCellLine);
+      CGFloat labelTop = textTop + _candidateFont.ascender - _labelFont.ascender;  // share the baseline
       BOOL on = labeled && self.content.selectedRow >= 0 && (NSInteger)i == self.content.selection;  // on the accent
       if (!on && _hover.kind == PanelHit::kCandidate && _hover.row == (int)r && _hover.index == (int)i) {
         [[self.textColor colorWithAlphaComponent:Colors::kHoverAlpha] setFill];
@@ -603,7 +601,11 @@ static CGFloat ProofRowHeight(PKPanelContent *content) {
     }
   }
   CGFloat cellTop = top + kRowTop;  // the chevron and page label sit on the first row
-  if (self.content.pageLabel) {
+  if (self.content.pageLabel && self.content.vertical) {  // no grid to unfold: ←→ turn the pages, so the label alone
+    CGFloat right = width - kChevronInset, labelWidth = [self widthOf:self.content.pageLabel font:_pageFont];
+    [self.content.pageLabel drawAtPoint:NSMakePoint(right - labelWidth, TextTop(_pageFont, cellTop + kCellTop, kCellLine))
+                         withAttributes:Attributes(_pageFont, self.mutedColor)];
+  } else if (self.content.pageLabel) {
     CGFloat x = width - kChevronInset - kChevronWidth, middle = top + kChevronMiddle;
     CGFloat tip = self.content.expanded ? -kChevronHeight / 2 : kChevronHeight / 2;  // up or down
     NSBezierPath *chevron = [NSBezierPath bezierPath];

@@ -40,6 +40,7 @@ FOUNDATION_EXPORT NSColor *PKThemePresetColor(NSInteger choice);
 @property(nonatomic) BOOL expanded;  // several rows unfold; otherwise a page label means ↓ unfolds them
 @property(nonatomic) BOOL gridAligned;  // candidates sit on the grid's columns, the window as wide as the grid: expanded, or 固定 row width
 @property(nonatomic) BOOL excluding;  // the selection is drawn as a warning: Delete again excludes it
+@property(nonatomic) BOOL vertical;   // 直式: the one row shown stands as a column, a candidate per line
 @end
 
 extern const NSInteger PKMaxGridColumns;

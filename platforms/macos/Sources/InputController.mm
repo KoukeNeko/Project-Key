@@ -76,6 +76,7 @@ PKPanelContent *Content(const ProjectKey::PanelContent &panel) {
   content.expanded = panel.expanded;
   content.gridAligned = panel.gridAligned;
   content.excluding = panel.excluding;
+  content.vertical = panel.vertical;
   return content;
 }
 

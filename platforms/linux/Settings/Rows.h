@@ -440,6 +440,7 @@ inline const std::vector<Group>& Groups() {
       {"候選視窗", "view-grid-symbolic",
        {
            {Row::kChoice, "CandidatePosition", "位置", nullptr, {"游標後", "游標前"}, {"游標後（Windows）", "游標前（macOS）"}},
+           {Row::kChoice, "Vertical", "候選字排列", "直式一行一個候選字，↑↓ 選字，←→ 換頁", {"橫式", "直式"}},
            {Row::kChoice, "GridColumns", "每列欄數", nullptr, {"6", "7", "8", "9"}},
            {Row::kChoice, "RowWidth", "候選列寬度", nullptr, {"自動", "固定"}},
            {Row::kChoice, "Appearance", "外觀", "模糊需要 KDE、GNOME、niri，或開了輸入法模糊的 Hyprland。", {"自動", "淺色", "深色", "模糊"}},
