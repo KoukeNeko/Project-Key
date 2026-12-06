@@ -261,16 +261,31 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           merge-multiple: true
-      - run: sha256sum ProjectKey-*.zip ProjectKey-*.pkg *.pkg.tar.zst > SHA256SUMS
+      - run: sha256sum ProjectKey-*.pkg ProjectKey-*.zip *.pkg.tar.zst > SHA256SUMS
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # The notes written for this version (distribution/README.md), or notes generated from the commits.
+          # The notes written for this version (distribution/README.md), or notes generated from the commits,
+          # followed by a table of the downloads and their checksums.
           notes="distribution/release-notes/$TAG.md"
-          if [ -f "$notes" ]; then from=(--notes-file "$notes"); else from=(--generate-notes); fi
+          if [ -f "$notes" ]; then cat "$notes" > notes.md; from=(--notes-file notes.md); else : > notes.md; from=(--notes-file notes.md --generate-notes); fi
+          {
+            printf '\n---\n\n## Files · 檔案\n\n| File | Target | SHA-256 |\n| --- | --- | --- |\n'
+            while read -r sum file; do
+              case "$file" in
+                *-macos.pkg) target='macOS 13 or later · installer' ;;
+                *-macos.zip) target='macOS 13 or later · app' ;;
+                *-windows-x64.zip) target='Windows 11 x64' ;;
+                *-windows-arm64.zip) target='Windows 11 ARM64' ;;
+                *.pkg.tar.zst) target='Arch Linux x86_64 · Fcitx 5' ;;
+                *) echo "::error::no target for $file" >&2; exit 1 ;;
+              esac
+              printf '| [`%s`](https://github.com/%s/releases/download/%s/%s) | %s | `%s` |\n' "$file" "$GITHUB_REPOSITORY" "$TAG" "$file" "$target" "$sum"
+            done < SHA256SUMS
+          } >> notes.md
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" ProjectKey-*.zip ProjectKey-*.pkg *.pkg.tar.zst SHA256SUMS platforms/linux/install.sh --clobber
-            if [ -f "$notes" ]; then gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$notes"; fi
+            if [ -f "$notes" ]; then gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md; fi
           else
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Project Key ${{ needs.version.outputs.version }}" \
               "${from[@]}" ProjectKey-*.zip ProjectKey-*.pkg *.pkg.tar.zst SHA256SUMS platforms/linux/install.sh
