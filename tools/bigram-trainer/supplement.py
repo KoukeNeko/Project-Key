@@ -5,6 +5,11 @@ Usage:
   supplement.py mined <data.txt> <candidates.tsv> words mine.cpp found
   supplement.py places <data.txt> <roads.csv>     road and district names data.txt lacks
   supplement.py merge <data.txt> <lines>...        data.txt with the lines added
+  supplement.py rebase <new> <old> <trained>      trained (old's lines and the words added to it) on new instead
+
+rebase carries McBopomofo's fixes into a published dictionary between training runs: the
+added words stay, except those new now has (it keeps its readings); words new dropped stay out.
+The context models keep their own word lists, so they need no retraining for it.
 
 Scores are put on data.txt's scale by fitting its scores of the words both
 sources have against their counts, separately for 2, 3 and 4 or more characters.
@@ -151,17 +156,62 @@ def places(data_path, roads_path):
             print(line(reading, name, quartiles[bucket(name)]))
 
 
-def merge(data_path, extra_paths):
-    lines = []
-    for path in [data_path, *extra_paths]:
-        with open(path, encoding="utf-8") as f:
-            lines += [l.rstrip("\n") for l in f if not l.startswith("#") and l.strip()]
+def write(lines):
+    """data.txt of the lines, sorted, where each syllable a word has is typed alone too.
+
+    A syllable only words have, as 鬧嚷嚷's ㄖㄤ, is rejected as it is typed (McBopomofo #601):
+    the word's own character gets it at the floor, or, with no character to give it (㏍), the row goes.
+    """
+    singles = {l.split(" ", 1)[0] for l in lines if "-" not in l.split(" ", 1)[0]}
+    kept, added = [], set()
+    for l in lines:
+        reading, word = l.split()[:2]
+        syllables = reading.split("-")
+        lone = [i for i, s in enumerate(syllables) if s not in singles]
+        if reading[0] != "_" and lone:
+            if len(syllables) != len(word) or not is_han(word):
+                print(f"dropped {l}: {syllables[lone[0]]} has no character", file=sys.stderr)
+                continue
+            added |= {line(syllables[i], word[i], FLOOR) for i in lone}
+        kept.append(l)
+    if added:
+        print(f"added {len(added)} characters for syllables only words had", file=sys.stderr)
+    lines = kept + sorted(added)
     # ParselessPhraseDB binary-searches lines sorted by the bytes of their key.
     lines.sort(key=lambda l: l.split(" ", 1)[0].encode())
     sys.stdout.write(HEADER + "\n".join(lines) + "\n")
 
 
+def merge(data_path, extra_paths):
+    lines = []
+    for path in [data_path, *extra_paths]:
+        with open(path, encoding="utf-8") as f:
+            lines += [l.rstrip("\n") for l in f if not l.startswith("#") and l.strip()]
+    write(lines)
+
+
+def rebase(new_path, old_path, trained_path):
+    new_words = read_data(new_path).keys()
+    with open(old_path, encoding="utf-8") as f:
+        old_keys = {tuple(l.split()[:2]) for l in f}
+    added = []
+    with open(trained_path, encoding="utf-8") as f:
+        for l in f:
+            l = l.rstrip("\n")
+            if l.startswith("#") or not l.strip() or tuple(l.split()[:2]) in old_keys:
+                continue
+            if l.split()[1] not in new_words:
+                added.append(l)
+    assert added, "the trained dictionary adds nothing to the old one: wrong files?"
+    print(f"{len(added)} added lines kept", file=sys.stderr)
+    with open(new_path, encoding="utf-8") as f:
+        lines = [l.rstrip("\n") for l in f if not l.startswith("#") and l.strip()]
+    write(lines + added)
+
+
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")  # the engine reads LF lines, also from Windows
+    sys.stderr.reconfigure(encoding="utf-8")
     command, data, *rest = sys.argv[1:]
     if command == "chewing":
         chewing(data, *rest)
@@ -171,5 +221,7 @@ if __name__ == "__main__":
         places(data, *rest)
     elif command == "merge":
         merge(data, rest)
+    elif command == "rebase":
+        rebase(data, *rest)
     else:
         sys.exit(__doc__)

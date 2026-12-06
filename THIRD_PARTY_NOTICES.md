@@ -15,7 +15,7 @@ Project Key 本體以 **MIT License**（`SPDX: MIT`）授權發布，詳見 [`LI
 
 | 元件／資料集 | 鎖定版本／識別碼 | SPDX 授權 | 散布與使用範圍 | 隨附授權文件 |
 |---|---|---|---|---|
-| **McBopomofo** | `257da536` | `MIT` | 建置時下載並靜態連結（引擎與基礎詞庫） | `McBopomofo-LICENSE.txt` |
+| **McBopomofo** | `d2ab27f4` | `MIT` | 建置時下載並靜態連結（引擎與基礎詞庫） | `McBopomofo-LICENSE.txt` |
 | **llama.cpp** | `b12283` | `MIT` | 建置時選用靜態連結（`PROJECTKEY_LLAMA`） | 上游 `LICENSE` |
 | **miniaudio** | 隨 llama.cpp `b12283` 附帶 | `Unlicense OR MIT-0` | 隨 llama.cpp 建置並連結（語音錄音） | 上游 `LICENSE` |
 | **OpenCC 繁簡轉換表** | `ver. 1.4.2` | `Apache-2.0` | 隨專案與發行版散布（`core/data/TSCharacters.txt`） | [`OPENCC-LICENSE.txt`](core/data/OPENCC-LICENSE.txt) |
@@ -33,7 +33,7 @@ Project Key 本體以 **MIT License**（`SPDX: MIT`）授權發布，詳見 [`LI
 ### 1.1 McBopomofo
 
 - **上游來源**：<https://github.com/openvanilla/McBopomofo>
-- **鎖定版本**：commit [`257da536ddaf590aae0e74e6adb9b415988344f6`](MCBOPOMOFO_COMMIT)
+- **鎖定版本**：commit [`d2ab27f4cb637307ec19cb0ac0ec04c8869f5439`](MCBOPOMOFO_COMMIT)
 - **著作權聲明**：`Copyright (c) 2011-2026 Mengjuei Hsieh et al.`
 - **授權條款**：`MIT`
 - **使用與建置變更說明**：

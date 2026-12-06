@@ -58,6 +58,7 @@ python3 -I supplement.py merge "$CACHE/data-chewing.txt" "$CACHE/mined.txt" > "$
 python3 -I supplement.py places "$CACHE/data-mined.txt" "$CACHE/roads.csv" > "$CACHE/places.txt"
 python3 -I supplement.py merge "$CACHE/data-mined.txt" "$CACHE/places.txt" > "$CACHE/data.txt"
 wc -l "$CACHE/chewing.txt" "$CACHE/mined.txt" "$CACHE/places.txt"
+python3 -I ../check-dictionary.py "$CACHE/data.txt"
 "$CACHE/train" "$CACHE/data.txt" "$MIN_COUNT" "$CACHE/bigram.bin" < "$TEXT"
 "$CACHE/chars" "$CHAR_MIN_COUNT" "$CACHE/chars.bin" < "$TEXT"
 date +%F > "$CACHE/models-version.txt"  # what the settings window shows, as fetch-models.sh records a release

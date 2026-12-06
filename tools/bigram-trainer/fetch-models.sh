@@ -3,7 +3,9 @@
 # where the platform builds pick them up, checks them against models.sha256, and records
 # the tag's date in .cache/models-version.txt.
 # They are published once per training run as the GitHub release $TAG. To ship newly trained ones:
-# 1. Run train.sh.
+# 1. Run train.sh. Or, to carry only McBopomofo's newer dictionary into the published one, without
+#    retraining: supplement.py rebase <McBopomofo's new data.txt> <its old one> .cache/data.txt
+#    (the old one: the data.txt fetch-mcbopomofo.sh builds at the MCBOPOMOFO_COMMIT the release was trained on).
 # 2. Publish them as a pre-release under a new date tag, so the settings window's update check
 #    (GitHub's latest release) never finds it:
 #    gh release create models-YYYY-MM-DD --prerelease --latest=false --title "Models YYYY-MM-DD" \
