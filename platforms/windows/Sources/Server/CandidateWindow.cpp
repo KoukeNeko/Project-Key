@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -117,10 +118,10 @@ const Palette& PaletteOf(bool light) {
 
 // Windows 11 draws the rounded corners, the 1px border and the shadow; the
 // materials (Acrylic, Mica, Mica Alt) show behind transparent content, tinted
-// light or dark as the window is.
-void ApplyAppearance(HWND hwnd, int material, bool light) {
+// light or dark as the window is. Flyouts (CandidateWindow) use DWMWCP_ROUND (8px,
+// OverlayCornerRadius); small tooltips/badges (ModeBadge) use DWMWCP_ROUNDSMALL (4px, ControlCornerRadius).
+void ApplyAppearance(HWND hwnd, int material, bool light, DWM_WINDOW_CORNER_PREFERENCE corners = DWMWCP_ROUND) {
   static constexpr DWM_SYSTEMBACKDROP_TYPE kBackdrops[] = {DWMSBT_NONE, DWMSBT_TRANSIENTWINDOW, DWMSBT_MAINWINDOW, DWMSBT_TABBEDWINDOW};
-  DWM_WINDOW_CORNER_PREFERENCE corners = DWMWCP_ROUND;
   DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corners, sizeof(corners));
   BOOL dark = !light;
   DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
@@ -661,10 +662,10 @@ void CandidateWindow::drawProof(ID2D1RenderTarget* target, const PanelContent& c
     float w = keyWidth(c);
     float right = static_cast<float>(target->GetSize().width) - kProofRight;
     D2D1_RECT_F cap = D2D1::RectF(right - w, lineTop + (kProofLine - kKeyHeight) / 2, right, lineTop + (kProofLine + kKeyHeight) / 2);
-    // A key: a face with a hairline edge, raised on a darker lip along its bottom.
-    D2D1_ROUNDED_RECT face = D2D1::RoundedRect(D2D1::RectF(cap.left + 0.25f, cap.top + 0.25f, cap.right - 0.25f, cap.bottom - 0.25f), kKeyRadius, kKeyRadius);
+    // A key: a face with a hairline edge, raised on a darker lip along its bottom (4px Win11 ControlCornerRadius).
+    D2D1_ROUNDED_RECT face = D2D1::RoundedRect(D2D1::RectF(cap.left + 0.25f, cap.top + 0.25f, cap.right - 0.25f, cap.bottom - 0.25f), kPillRadius, kPillRadius);
     auto lip = Brush(target, D2D1::ColorF(0, 0, 0, colors.lip));
-    target->DrawLine(D2D1::Point2F(cap.left + kKeyRadius, cap.bottom + kKeyLip / 2), D2D1::Point2F(cap.right - kKeyRadius, cap.bottom + kKeyLip / 2), lip.Get(), kKeyLip);
+    target->DrawLine(D2D1::Point2F(cap.left + kPillRadius, cap.bottom + kKeyLip / 2), D2D1::Point2F(cap.right - kPillRadius, cap.bottom + kKeyLip / 2), lip.Get(), kKeyLip);
     auto faceFill = Brush(target, Color(colors.muted, 0.16f));
     target->FillRoundedRectangle(face, faceFill.Get());
     auto edge = Brush(target, Color(colors.muted, 0.35f));
@@ -860,6 +861,29 @@ bool Animates() {
   return !SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animates, 0) || animates;
 }
 
+struct ModeBadgeGlyph {
+  wchar_t glyph;
+  bool fullWidth;
+};
+
+// Matches Controller's ModeLabel ("ㄅ半", "ㄅ全", "ㄅ半簡", "ㄅ半繁", "拼半", "Ａ半", ...),
+// leaving dictation and status messages (e.g. "無法使用麥克風") to plain text.
+std::optional<ModeBadgeGlyph> ParseModeLabel(const std::wstring& label) {
+  if (label.size() != 2 && label.size() != 3) return std::nullopt;
+  wchar_t mode = label[0], width = label[1];
+  if (mode != L'Ａ' && mode != L'ㄅ' && mode != L'拼') return std::nullopt;
+  if (width != L'半' && width != L'全') return std::nullopt;
+  bool simplified = false;
+  if (label.size() == 3) {
+    if (label[2] == L'簡') {
+      simplified = true;
+    } else if (label[2] != L'繁') {
+      return std::nullopt;
+    }
+  }
+  return ModeBadgeGlyph{mode == L'Ａ' ? L'A' : simplified ? L'簡' : L'繁', width == L'全'};
+}
+
 }  // namespace
 
 // Layered either way, but drawn differently: the badge without a material is one bitmap
@@ -880,7 +904,7 @@ bool ModeBadge::ensureWindow(int material, bool light) {
     cloaked_ = false;
   }
   if ((material != material_ || light != light_) && material != 0) {
-    ApplyAppearance(hwnd_, material, light);
+    ApplyAppearance(hwnd_, material, light, DWMWCP_ROUNDSMALL);
     target_.Reset();
     settling_ = true;
   }
@@ -959,12 +983,87 @@ void ModeBadge::drawContent(ID2D1RenderTarget* target, float width, ID2D1Brush* 
   if (!label_.empty()) DrawLine(target, line, x, 0, kBadgeSide, text);
 }
 
+// Draws 繁, 簡 or A as a true complement of the theme color and window surface:
+// on the filled side (left half for 半形, whole badge for 全形) the glyph is knocked out so the
+// Acrylic/Mica/solid backdrop shows through; on the unfilled side the glyph is drawn in the theme color.
+void ModeBadge::drawMode(ID2D1RenderTarget* target, float width, wchar_t glyph, bool fullWidth, ID2D1Geometry* clip) const {
+  D2D1_SIZE_U pxSize = target->GetPixelSize();
+  int pxW = static_cast<int>(pxSize.width), pxH = static_cast<int>(pxSize.height);
+  if (pxW <= 0 || pxH <= 0) return;
+  float dpiX = 96, dpiY = 96;
+  target->GetDpi(&dpiX, &dpiY);
+  BITMAPINFO bi{};
+  bi.bmiHeader = {sizeof(BITMAPINFOHEADER), pxW, -pxH, 1, 32, BI_RGB};
+  void* bits = nullptr;
+  HBITMAP dib = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+  if (!dib || !bits) {
+    if (dib) DeleteObject(dib);
+    return;
+  }
+  HDC dc = CreateCompatibleDC(nullptr);
+  HGDIOBJ old = SelectObject(dc, dib);
+  ComPtr<ID2D1DCRenderTarget> glyphTarget;
+  D2D1_RENDER_TARGET_PROPERTIES props = D2D1::RenderTargetProperties(
+      D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+  RECT bounds{0, 0, pxW, pxH};
+  ComPtr<IDWriteTextFormat> format;
+  bool ascii = glyph < 128;
+  if (SUCCEEDED(factory_->CreateDCRenderTarget(&props, &glyphTarget)) && SUCCEEDED(glyphTarget->BindDC(dc, &bounds)) &&
+      SUCCEEDED(fonts_.factory()->CreateTextFormat(kTextFont, nullptr, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_NORMAL,
+                                                   DWRITE_FONT_STRETCH_NORMAL, ascii ? 18.f : 17.5f, L"zh-TW", &format))) {
+    glyphTarget->SetDpi(dpiX, dpiY);
+    glyphTarget->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+    format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+    format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    auto white = Brush(glyphTarget.Get(), D2D1::ColorF(1, 1, 1, 1));
+    glyphTarget->BeginDraw();
+    glyphTarget->Clear(D2D1::ColorF(0, 0, 0, 0));
+    glyphTarget->DrawTextW(&glyph, 1, format.Get(), D2D1::RectF(0, 0, width, kBadgeSide), white.Get());
+    glyphTarget->EndDraw();
+  }
+  SelectObject(dc, old);
+  DeleteDC(dc);
+
+  Metrics::Colors::Theme theme = gTheme.load();
+  uint32_t themeRgb = light_ ? theme.lightAccentSoft : theme.accentSoft;
+  uint8_t tr = static_cast<uint8_t>((themeRgb >> 16) & 0xff);
+  uint8_t tg = static_cast<uint8_t>((themeRgb >> 8) & 0xff);
+  uint8_t tb = static_cast<uint8_t>(themeRgb & 0xff);
+  int split = pxW / 2;
+  auto* px = static_cast<uint32_t*>(bits);
+  for (int y = 0; y < pxH; y++) {
+    for (int x = 0; x < pxW; x++) {
+      uint8_t fg = static_cast<uint8_t>(px[y * pxW + x] >> 24);
+      bool inFill = fullWidth || x < split;
+      uint8_t a = inFill ? static_cast<uint8_t>(255 - fg) : fg;
+      uint8_t r = static_cast<uint8_t>((tr * a + 127) / 255);
+      uint8_t g = static_cast<uint8_t>((tg * a + 127) / 255);
+      uint8_t b = static_cast<uint8_t>((tb * a + 127) / 255);
+      px[y * pxW + x] = (static_cast<uint32_t>(a) << 24) | (static_cast<uint32_t>(r) << 16) | (static_cast<uint32_t>(g) << 8) | b;
+    }
+  }
+  ComPtr<ID2D1Bitmap> bmp;
+  HRESULT hr = target->CreateBitmap(
+      pxSize, bits, pxW * 4,
+      D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)), &bmp);
+  DeleteObject(dib);
+  if (FAILED(hr) || !bmp) return;
+
+  ComPtr<ID2D1Layer> layer;
+  if (clip && SUCCEEDED(target->CreateLayer(&layer))) {
+    target->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), clip), layer.Get());
+  }
+  target->DrawBitmap(bmp.Get(), D2D1::RectF(0, 0, width, kBadgeSide), 1.f, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
+  if (layer) target->PopLayer();
+}
+
 void ModeBadge::open(const RECT& anchor, HWND owner, const RECT* avoid, int appearance) {
   if (!fonts_.ok()) return;
   if (!factory_ && FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, factory_.GetAddressOf()))) return;
   if (!ensureWindow(MaterialOf(appearance), LightOf(appearance))) return;
   scale_ = DpiOf(owner) / 96.f;
-  float width = std::max(kBadgeSide, contentWidth() + 2 * kBadgePadding);
+  bool mode = !dictating_ && ParseModeLabel(label_).has_value();
+  float width = mode ? kBadgeSide : std::max(kBadgeSide, contentWidth() + 2 * kBadgePadding);
   size_ = {static_cast<LONG>(std::ceil(width * scale_)), static_cast<LONG>(std::ceil(kBadgeSide * scale_))};
   place(anchor, avoid);
   start_ = GetTickCount64();
@@ -1007,8 +1106,13 @@ void ModeBadge::paint() {
   target_->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
   target_->BeginDraw();
   target_->Clear(Fill(material_, light_));
-  auto text = Brush(target_.Get(), Color(PaletteOf(light_).text));
-  drawContent(target_.Get(), client.right / scale_, text.Get());
+  float width = client.right / scale_;
+  if (std::optional<ModeBadgeGlyph> mode = !dictating_ ? ParseModeLabel(label_) : std::nullopt) {
+    drawMode(target_.Get(), width, mode->glyph, mode->fullWidth, nullptr);
+  } else {
+    auto text = Brush(target_.Get(), Color(PaletteOf(light_).text));
+    drawContent(target_.Get(), width, text.Get());
+  }
   if (target_->EndDraw() == D2DERR_RECREATE_TARGET) target_.Reset();
 }
 
@@ -1104,14 +1208,20 @@ void ModeBadge::render() {
   float width = size_.cx / scale;
   target->BeginDraw();
   target->Clear(D2D1::ColorF(0, 0, 0, 0));
-  D2D1_ROUNDED_RECT shape = D2D1::RoundedRect(D2D1::RectF(0.25f, 0.25f, width - 0.25f, kBadgeSide - 0.25f), 8, 8);
+  D2D1_ROUNDED_RECT shape = D2D1::RoundedRect(D2D1::RectF(0.25f, 0.25f, width - 0.25f, kBadgeSide - 0.25f), kPillRadius, kPillRadius);
   const Palette& colors = PaletteOf(light_);
   auto fill = Brush(target.Get(), Color(colors.background));
   target->FillRoundedRectangle(shape, fill.Get());
+  if (std::optional<ModeBadgeGlyph> mode = !dictating_ ? ParseModeLabel(label_) : std::nullopt) {
+    ComPtr<ID2D1RoundedRectangleGeometry> clip;
+    factory_->CreateRoundedRectangleGeometry(shape, &clip);
+    drawMode(target.Get(), width, mode->glyph, mode->fullWidth, clip.Get());
+  } else {
+    auto text = Brush(target.Get(), Color(colors.text));
+    drawContent(target.Get(), width, text.Get());
+  }
   auto edge = Brush(target.Get(), D2D1::ColorF(0, 0, 0, colors.edge));
   target->DrawRoundedRectangle(shape, edge.Get(), 0.5f);
-  auto text = Brush(target.Get(), Color(colors.text));
-  drawContent(target.Get(), width, text.Get());
   target->EndDraw();
 }
 

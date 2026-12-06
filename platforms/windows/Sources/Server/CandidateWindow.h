@@ -131,6 +131,7 @@ class ModeBadge {
   void open(const RECT& anchor, HWND owner, const RECT* avoid, int appearance);
   float contentWidth() const;
   void drawContent(ID2D1RenderTarget* target, float width, ID2D1Brush* text) const;
+  void drawMode(ID2D1RenderTarget* target, float width, wchar_t glyph, bool fullWidth, ID2D1Geometry* clip) const;
   // Dictation transcribing (no bars), its label breathing (BreathAlpha) unless windows do not animate.
   bool breathes() const;
   void place(const RECT& anchor, const RECT* avoid);
