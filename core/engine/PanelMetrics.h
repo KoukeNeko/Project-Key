@@ -84,19 +84,28 @@ inline std::vector<CellBox> RowCells(const std::vector<int>& spans, const std::v
   return cells;
 }
 
-// 直式 (PanelContent::vertical): the row's cells one under another, all as wide as the widest.
-inline std::vector<CellBox> ColumnCells(const std::vector<float>& naturalWidths) {
-  float width = naturalWidths.empty() ? 0 : *std::max_element(naturalWidths.begin(), naturalWidths.end());
+// 直式 (PanelContent::vertical): the row's cells one under another, all as wide as the widest and
+// at least minWidth, the page line's (PageLineWidth), so the column fills the window.
+inline std::vector<CellBox> ColumnCells(const std::vector<float>& naturalWidths, float minWidth = 0) {
+  float width = std::max(minWidth, naturalWidths.empty() ? 0 : *std::max_element(naturalWidths.begin(), naturalWidths.end()));
   std::vector<CellBox> cells;
   for (size_t i = 0; i < naturalWidths.size(); i++) cells.push_back({kRowLeft, width, i * (kCellTop + kCellLine + kCellBottom + kCellGap)});
   return cells;
 }
 
-// Height of the rows shown: each row's line, or a column's lines, apart by kCellGap, and the padding.
-inline float RowsHeight(const std::vector<std::vector<CellBox>>& rows) {
+// 直式's page label, with no grid to unfold and no chevron: on a line of its own under the column,
+// its right edge as far in as the cells' text (kCellSide).
+constexpr float kPageLine = 18;
+inline float PageLineWidth(float labelWidth) {
+  return kCellSide + labelWidth + kCellSide;
+}
+
+// Height of the rows shown: each row's line, or a column's lines, apart by kCellGap, and the padding;
+// with pageLine, 直式's page line after them (its top is RowsHeight(rows) - kRowBottom).
+inline float RowsHeight(const std::vector<std::vector<CellBox>>& rows, bool pageLine = false) {
   if (rows.empty()) return 0;
   float cell = kCellTop + kCellLine + kCellBottom, last = rows.back().empty() ? 0 : rows.back().back().top;
-  return kRowTop + (rows.size() - 1) * (cell + kCellGap) + last + cell + kRowBottom;
+  return kRowTop + (rows.size() - 1) * (cell + kCellGap) + last + cell + (pageLine ? kPageLine : 0) + kRowBottom;
 }
 
 // Right edge of the cells: unfolded with a page label, the whole grid, as wide as its rows below

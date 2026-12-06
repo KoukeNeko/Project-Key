@@ -271,7 +271,7 @@ NSColor *PKThemePresetColor(NSInteger choice) {
       spans.push_back(static_cast<int>(Span(word)));
       naturalWidths.push_back(static_cast<float>(CellWidth(word)));
     }
-    rows.push_back(self.content.vertical ? ColumnCells(naturalWidths)
+    rows.push_back(self.content.vertical ? ColumnCells(naturalWidths, self.content.pageLabel ? PageLineWidth(self.reservedPageWidth) : 0)
                                          : RowCells(spans, naturalWidths, static_cast<float>(ColumnWidth()), self.content.gridAligned));
   }
   return rows;
@@ -307,7 +307,7 @@ static CGFloat ProofRowHeight(PKPanelContent *content) {
 }
 
 - (CGFloat)rowHeight {
-  return RowsHeight(self.cells);
+  return RowsHeight(self.cells, self.content.vertical && self.content.pageLabel);
 }
 
 - (CGFloat)widthOf:(NSString *)string font:(NSFont *)font {
@@ -336,8 +336,10 @@ static CGFloat ProofRowHeight(PKPanelContent *content) {
     if (self.content.spelling) width = MAX(width, kProofLeft + [self widthOf:self.content.spelling font:_proofFont] + kProofRight);
   }
   if (self.content.rows.count) {
-    // The same from typing to choosing: a row is as wide as its cells, and a page label and chevron follow.
-    width = MAX(width, [self cellsRight:self.cells] + (self.content.pageLabel ? self.tailWidth : kRowLeft));
+    // The same from typing to choosing: a row is as wide as its cells, and a page label and chevron follow;
+    // 直式's page label is under the column.
+    BOOL tail = self.content.pageLabel && !self.content.vertical;
+    width = MAX(width, [self cellsRight:self.cells] + (tail ? self.tailWidth : kRowLeft));
   }
   CGFloat separator = self.content.showsProof && self.content.rows ? 1 : 0;
   CGFloat scale = ScaleFor(self.content);
@@ -355,10 +357,12 @@ static CGFloat ProofRowHeight(PKPanelContent *content) {
 // up while unfolded. Width reserves the widest label for the current page count (e.g. 99/99
 // for two-digit totals), so the tail does not change as the page does.
 - (CGFloat)tailWidth {
+  return kPageLeft + self.reservedPageWidth + kChevronGap + kChevronWidth + kChevronInset;
+}
+
+- (CGFloat)reservedPageWidth {
   std::string reserved = ReservedPageLabel(self.content.pageLabel.UTF8String ?: "");
-  NSString *widest = [NSString stringWithUTF8String:reserved.c_str()];
-  CGFloat label = [self widthOf:widest font:_pageFont];
-  return kPageLeft + label + kChevronGap + kChevronWidth + kChevronInset;
+  return [self widthOf:[NSString stringWithUTF8String:reserved.c_str()] font:_pageFont];
 }
 
 - (CGFloat)rowTop {
@@ -601,9 +605,10 @@ static CGFloat ProofRowHeight(PKPanelContent *content) {
     }
   }
   CGFloat cellTop = top + kRowTop;  // the chevron and page label sit on the first row
-  if (self.content.pageLabel && self.content.vertical) {  // no grid to unfold: ←→ turn the pages, so the label alone
-    CGFloat right = width - kChevronInset, labelWidth = [self widthOf:self.content.pageLabel font:_pageFont];
-    [self.content.pageLabel drawAtPoint:NSMakePoint(right - labelWidth, TextTop(_pageFont, cellTop + kCellTop, kCellLine))
+  if (self.content.pageLabel && self.content.vertical) {  // no grid to unfold: ←→ turn the pages, so the label alone, under the column
+    const CellBox &first = cells[0][0];
+    CGFloat right = first.left + first.width - kCellSide, labelWidth = [self widthOf:self.content.pageLabel font:_pageFont];
+    [self.content.pageLabel drawAtPoint:NSMakePoint(right - labelWidth, TextTop(_pageFont, top + RowsHeight(cells) - kRowBottom, kPageLine))
                          withAttributes:Attributes(_pageFont, self.mutedColor)];
   } else if (self.content.pageLabel) {
     CGFloat x = width - kChevronInset - kChevronWidth, middle = top + kChevronMiddle;

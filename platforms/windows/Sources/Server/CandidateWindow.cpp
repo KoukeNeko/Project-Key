@@ -291,7 +291,7 @@ float CandidateWindow::proofHeight() const {
 }
 
 float CandidateWindow::rowHeight() const {
-  return content_ ? RowsHeight(cells_) : 0;
+  return content_ ? RowsHeight(cells_, content_->vertical && !content_->pageLabel.empty()) : 0;
 }
 
 float CandidateWindow::keyWidth(const PanelContent& c) const {
@@ -322,8 +322,10 @@ D2D1_SIZE_F CandidateWindow::fittingSize() const {
     width = std::max(width, kProofLeft + fonts_.widthOf(Widen(content_->spelling), fonts_.proof()) + kProofRight);
   }
   if (!content_->rows.empty()) {
-    // The same from typing to choosing: a row is as wide as its cells, and a page label and chevron follow.
-    width = std::max(width, cellsRight() + (content_->pageLabel.empty() ? kRowLeft : tailWidth()));
+    // The same from typing to choosing: a row is as wide as its cells, and a page label and chevron follow;
+    // 直式's page label is under the column.
+    bool tail = !content_->pageLabel.empty() && !content_->vertical;
+    width = std::max(width, cellsRight() + (tail ? tailWidth() : kRowLeft));
   }
   float separator = content_->showsProof && !content_->rows.empty() ? 1.f : 0.f;
   return D2D1::SizeF(width, proofHeight() + separator + rowHeight());
@@ -388,7 +390,8 @@ void CandidateWindow::show(const PanelContent& content, const RECT& anchor, HWND
       spans.push_back(fonts_.span(Widen(word)));
       naturalWidths.push_back(fonts_.cellWidth(Widen(word)));
     }
-    cells_.push_back(content_->vertical ? ColumnCells(naturalWidths)
+    float pageLine = content_->pageLabel.empty() ? 0 : PageLineWidth(fonts_.widthOf(Widen(ReservedPageLabel(content_->pageLabel)), fonts_.page()));
+    cells_.push_back(content_->vertical ? ColumnCells(naturalWidths, pageLine)
                                         : RowCells(spans, naturalWidths, fonts_.columnWidth(), content_->gridAligned));
   }
 
@@ -785,9 +788,10 @@ void CandidateWindow::drawCandidates(ID2D1RenderTarget* target, float top, float
   }
   if (!content_->pageLabel.empty()) {  // the chevron and page label sit on the first row
     float x = width - kChevronInset - kChevronWidth, middle = top + kChevronMiddle;
-    if (content_->vertical) {  // no grid to unfold: ←→ turn the pages, so the label alone
+    if (content_->vertical) {  // no grid to unfold: ←→ turn the pages, so the label alone, under the column
       Line page = Measure(fonts_, Widen(content_->pageLabel), fonts_.page());
-      DrawLine(target, page, x + kChevronWidth - page.width, top + kRowTop + kCellTop, kCellLine, muted.Get());
+      const CellBox& first = cells_[0][0];
+      DrawLine(target, page, first.left + first.width - kCellSide - page.width, top + RowsHeight(cells_) - kRowBottom, kPageLine, muted.Get());
       return;
     }
     float tip = content_->expanded ? -kChevronHeight / 2 : kChevronHeight / 2;  // up or down

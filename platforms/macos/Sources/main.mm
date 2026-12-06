@@ -207,6 +207,13 @@ int main(int argc, const char *argv[]) {
       [[PKCandidatePanel pngForContent:content proofBelow:YES] writeToFile:[dir stringByAppendingPathComponent:@"flip.png"] atomically:YES];
       content.showsProof = NO;
       [[PKCandidatePanel pngForContent:content proofBelow:NO] writeToFile:[dir stringByAppendingPathComponent:@"proof-off.png"] atomically:YES];
+      content.vertical = YES;
+      content.selection = 2;
+      content.pageLabel = @"4/30";
+      [[PKCandidatePanel pngForContent:content proofBelow:NO] writeToFile:[dir stringByAppendingPathComponent:@"vertical.png"] atomically:YES];
+      content.vertical = NO;
+      content.selection = 0;
+      content.pageLabel = @"1/9";
       content.showsProof = YES;
       content.rows = @[ @[ @"程式", @"城市", @"成事", @"乘勢", @"呈示", @"程" ], @[ @"程式設計", @"城市", @"成事", @"乘", @"承" ],
                         @[ @"程式語言設計", @"城", @"成", @"乘" ], @[ @"誠", @"呈", @"盛", @"橙", @"懲", @"澄" ] ];

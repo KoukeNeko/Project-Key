@@ -368,7 +368,7 @@ float Panel::proofHeight() const {
 }
 
 float Panel::rowHeight() const {
-  return content_ ? RowsHeight(cells_) : 0;
+  return content_ ? RowsHeight(cells_, content_->vertical && !content_->pageLabel.empty()) : 0;
 }
 
 float Panel::rowTop() const {
@@ -392,8 +392,10 @@ float Panel::proofWidth(const PanelContent& c) const {
 float Panel::fittingWidth() const {
   float result = content_->showsProof ? proofWidth(*content_) : 0;
   if (content_->rows.empty()) return result;
-  // The same from typing to choosing: a row is as wide as its cells, and a page label and chevron follow.
-  return std::max(result, cellsRight() + (content_->pageLabel.empty() ? kRowLeft : tailWidth()));
+  // The same from typing to choosing: a row is as wide as its cells, and a page label and chevron follow;
+  // 直式's page label is under the column.
+  bool tail = !content_->pageLabel.empty() && !content_->vertical;
+  return std::max(result, cellsRight() + (tail ? tailWidth() : kRowLeft));
 }
 
 float Panel::cellsRight() const {
@@ -476,7 +478,8 @@ void Panel::show(fcitx::InputContext& ic, const PanelContent& content, const fci
       spans.push_back(span(word));
       naturalWidths.push_back(cellWidth(word));
     }
-    cells_.push_back(content_->vertical ? ColumnCells(naturalWidths) : RowCells(spans, naturalWidths, columnWidth_, content_->gridAligned));
+    float pageLine = content_->pageLabel.empty() ? 0 : PageLineWidth(width(ReservedPageLabel(content_->pageLabel), pageFont_));
+    cells_.push_back(content_->vertical ? ColumnCells(naturalWidths, pageLine) : RowCells(spans, naturalWidths, columnWidth_, content_->gridAligned));
   }
   hover_ = {};  // the rows may have moved under a pointer that has not
   if (!wasVisible) {
@@ -908,10 +911,11 @@ void Panel::drawCandidates(cairo_t* cr, float top, float windowWidth) {
   }
   if (!content_->pageLabel.empty()) {  // the chevron and page label sit on the first row
     float x = windowWidth - kChevronInset - kChevronWidth, middle = top + kChevronMiddle;
-    if (content_->vertical) {  // no grid to unfold: ←→ turn the pages, so the label alone
+    if (content_->vertical) {  // no grid to unfold: ←→ turn the pages, so the label alone, under the column
       SetColor(cr, colors.muted);
       Line page(layout(content_->pageLabel, pageFont_));
-      page.draw(cr, x + kChevronWidth - page.width, top + kRowTop + kCellTop, kCellLine);
+      const CellBox& first = cells_[0][0];
+      page.draw(cr, first.left + first.width - kCellSide - page.width, top + RowsHeight(cells_) - kRowBottom, kPageLine);
       return;
     }
     float tip = content_->expanded ? -kChevronHeight / 2 : kChevronHeight / 2;  // up or down
