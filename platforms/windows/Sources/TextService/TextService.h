@@ -150,7 +150,6 @@ class TextService : public ITfTextInputProcessorEx,
   bool fullWidth_ = false;
   bool simplified_ = false;
   bool simplifiedOffered_ = true;  // Reply::simplifiedOffered
-  bool romanized_ = false;         // Reply::romanized
   bool capsLockSwitch_ = false;    // Reply::capsLockSwitch
   bool capsLockPressed_ = false;   // the reply is to a Caps Lock press, which set the lock itself
   int capsLockEchoes_ = 0;         // Caps Lock presses syncCapsLock sent that have yet to come back

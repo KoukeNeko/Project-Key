@@ -1,5 +1,7 @@
 #include "TextService/LangBarButton.h"
 
+#include <algorithm>
+#include <cstdint>
 #include <d2d1.h>
 #include <olectl.h>
 #include <shellapi.h>
@@ -68,9 +70,12 @@ bool LightTaskbar() {
   return light != 0;
 }
 
-// The label drawn as a small-icon-sized HICON.
-HICON MakeIcon(const wchar_t* label) {
-  int side = GetSystemMetrics(SM_CXSMICON);
+// The label (繁, 簡 or A) drawn with difference blending over a pixel-snapped square whose fill
+// covers the left half (半形) or the whole interior (全形), sized for the taskbar's DPI.
+HICON MakeIcon(const wchar_t* label, bool fullWidth) {
+  HWND taskbar = FindWindowW(L"Shell_TrayWnd", nullptr);
+  UINT dpi = taskbar ? GetDpiForWindow(taskbar) : 0;
+  int side = dpi ? GetSystemMetricsForDpi(SM_CXSMICON, dpi) : GetSystemMetrics(SM_CXSMICON);
   BITMAPINFO info{};
   info.bmiHeader = {sizeof(BITMAPINFOHEADER), side, -side, 1, 32, BI_RGB};
   void* bits = nullptr;
@@ -84,25 +89,43 @@ HICON MakeIcon(const wchar_t* label) {
   D2D1_RENDER_TARGET_PROPERTIES properties = D2D1::RenderTargetProperties(
       D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96);
   RECT bounds{0, 0, side, side};
+  float s = static_cast<float>(side);
+  bool ascii = label[0] < 128;
   if (SUCCEEDED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, factory.GetAddressOf())) &&
       SUCCEEDED(factory->CreateDCRenderTarget(&properties, &target)) && SUCCEEDED(target->BindDC(dc, &bounds)) &&
       SUCCEEDED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(dwrite.GetAddressOf()))) &&
       SUCCEEDED(dwrite->CreateTextFormat(Layout::kTextFont, nullptr, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_NORMAL,
-                                         DWRITE_FONT_STRETCH_NORMAL, side * (wcslen(label) > 1 ? 0.5f : 0.8f), L"zh-TW", &format))) {
+                                         DWRITE_FONT_STRETCH_NORMAL, s * (ascii ? 0.76f : 0.74f), L"zh-TW", &format))) {
     format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
     format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     ComPtr<ID2D1SolidColorBrush> brush;
-    float level = LightTaskbar() ? 0.f : 1.f;
-    target->CreateSolidColorBrush(D2D1::ColorF(level, level, level, 1), &brush);
+    target->CreateSolidColorBrush(D2D1::ColorF(1.f, 1.f, 1.f, 1.f), &brush);
     target->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
     target->BeginDraw();
     target->Clear(D2D1::ColorF(0, 0, 0, 0));
-    target->DrawTextW(label, static_cast<UINT32>(wcslen(label)), format.Get(), D2D1::RectF(0, 0, static_cast<float>(side), static_cast<float>(side)),
-                      brush.Get());
+    target->DrawTextW(label, static_cast<UINT32>(wcslen(label)), format.Get(), D2D1::RectF(0, 0, s, s), brush.Get());
     target->EndDraw();
   }
   SelectObject(dc, old);
   DeleteDC(dc);
+  if (bits) {
+    bool light = LightTaskbar();
+    int stroke = std::max(1, side / 16);
+    int split = side / 2;
+    auto* pixels = static_cast<uint32_t*>(bits);
+    for (int y = 0; y < side; y++) {
+      for (int x = 0; x < side; x++) {
+        uint8_t fg = static_cast<uint8_t>(pixels[y * side + x] >> 24);
+        bool onBorder = x < stroke || x >= side - stroke || y < stroke || y >= side - stroke;
+        bool inFill = fullWidth || x < split;
+        uint8_t bg = (inFill || onBorder) ? 255 : 0;
+        uint8_t a = bg > fg ? static_cast<uint8_t>(bg - fg) : static_cast<uint8_t>(fg - bg);
+        uint8_t c = light ? 0 : a;
+        pixels[y * side + x] =
+            (static_cast<uint32_t>(a) << 24) | (static_cast<uint32_t>(c) << 16) | (static_cast<uint32_t>(c) << 8) | c;
+      }
+    }
+  }
   HBITMAP mask = CreateBitmap(side, side, 1, 1, nullptr);
   ICONINFO iconInfo{TRUE, 0, 0, mask, color};
   HICON icon = CreateIconIndirect(&iconInfo);
@@ -161,7 +184,9 @@ STDMETHODIMP LangBarButton::GetStatus(DWORD* status) {
 }
 
 STDMETHODIMP LangBarButton::GetTooltipString(BSTR* tooltip) {
-  *tooltip = SysAllocString((std::wstring(englishMode_ ? L"英文" : L"中文") + (fullWidth_ ? L"，全形" : L"，半形") + L"（按 Shift 切換）").c_str());
+  *tooltip = SysAllocString(
+      (std::wstring(englishMode_ ? L"英文" : simplified_ ? L"簡體中文" : L"繁體中文") + (fullWidth_ ? L"，全形" : L"，半形") + L"（按 Shift 切換）")
+          .c_str());
   return *tooltip ? S_OK : E_OUTOFMEMORY;
 }
 
@@ -209,7 +234,7 @@ STDMETHODIMP LangBarButton::OnMenuSelect(UINT id) {
 }
 
 STDMETHODIMP LangBarButton::GetIcon(HICON* icon) {
-  *icon = MakeIcon((std::wstring(englishMode_ ? L"Ａ" : romanized_ ? L"拼" : L"ㄅ") + (fullWidth_ ? L"全" : L"半")).c_str());
+  *icon = MakeIcon(englishMode_ ? L"A" : simplified_ ? L"簡" : L"繁", fullWidth_);
   return *icon ? S_OK : E_FAIL;
 }
 
@@ -236,12 +261,11 @@ STDMETHODIMP LangBarButton::UnadviseSink(DWORD cookie) {
   return S_OK;
 }
 
-void LangBarButton::update(bool englishMode, bool fullWidth, bool simplified, bool simplifiedOffered, bool romanized, const std::string& release) {
+void LangBarButton::update(bool englishMode, bool fullWidth, bool simplified, bool simplifiedOffered, const std::string& release) {
   englishMode_ = englishMode;
   fullWidth_ = fullWidth;
   simplified_ = simplified;
   simplifiedOffered_ = simplifiedOffered;
-  romanized_ = romanized;
   update_ = release.empty() ? std::wstring() : L"更新到 " + Widen(release);
   if (sink_) sink_->OnUpdate(TF_LBI_ICON | TF_LBI_TEXT | TF_LBI_TOOLTIP);
 }
