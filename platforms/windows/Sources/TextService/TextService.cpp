@@ -77,6 +77,17 @@ void UseTheme(const Protocol::Reply& reply) {
   gTheme = Metrics::Colors::ThemeOf(reply.themeColor, system ? SystemAccent() : Metrics::Colors::kNoColor, reply.customThemeColor);
 }
 
+// Whether this is Windows Subsystem for Android's window host.
+bool InWsa() {
+  static const bool wsa = [] {
+    wchar_t path[MAX_PATH];
+    DWORD n = GetModuleFileNameW(nullptr, path, MAX_PATH);
+    const wchar_t* name = n ? wcsrchr(path, L'\\') : nullptr;
+    return name && !_wcsicmp(name + 1, L"WsaClient.exe");
+  }();
+  return wsa;
+}
+
 }  // namespace
 
 TextService::TextService() {
@@ -878,6 +889,17 @@ RECT TextService::anchorRect(TfEditCookie cookie, ITfContext* context, HWND* win
     if (range) {
       BOOL clipped = FALSE;
       if (FAILED(view->GetTextExt(cookie, range, &rect, &clipped))) rect = {};
+      // WSA (Android apps) adds its window's position to an Android text field's caret a second
+      // time; its screen extent is then that same point. Its own composition popup, used when no
+      // field takes the text, reports true coordinates with the window as the extent.
+      if (field.right == field.left && *window && InWsa()) {
+        RECT frame{};
+        if (GetWindowRect(GetAncestor(*window, GA_ROOT), &frame)) {
+          OffsetRect(&rect, -frame.left, -frame.top);
+          // Before any composition the caret is a point on the line's bottom; (0,0) means it knows none.
+          if (rect.bottom == rect.top && (rect.left || rect.top)) rect.top--;
+        }
+      }
       if (caretAfter) rect.left = rect.right;
       range->Release();
     }
