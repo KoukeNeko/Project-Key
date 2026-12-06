@@ -7,12 +7,17 @@ APP=build/ProjectKey.app
 DEST="$HOME/Library/Input Methods/ProjectKey.app"
 [ -d "$APP" ] || { echo "run ./build.sh first" >&2; exit 1; }
 
+# Copied beside the destination first, then swapped in: the system can relaunch a killed input method
+# at once, and one started from a half-copied bundle breaks the copy of its resources.
+STAGE="$HOME/Library/Input Methods/.ProjectKey.app.staging"
+mkdir -p "$HOME/Library/Input Methods"
+rm -rf "$STAGE"
+cp -R "$APP" "$STAGE"
 # A running copy keeps the old binary loaded. The system does not always
 # relaunch a killed input method, so the new copy is started below.
 pkill -x ProjectKey || true
-mkdir -p "$HOME/Library/Input Methods"
 rm -rf "$DEST"
-cp -R "$APP" "$DEST"
+mv "$STAGE" "$DEST"
 "$DEST/Contents/MacOS/ProjectKey" --register
 open -g "$DEST"
 echo "installed $DEST"
