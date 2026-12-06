@@ -211,6 +211,7 @@ Panel::~Panel() {
   badgeTimer_.reset();
   panel_.reset();
   hint_.reset();
+  proof_.reset();
   badge_.reset();
   for (PangoFontDescription* font : {proofFont_, candidateFont_, labelFont_, pageFont_, keyFont_, badgeFont_}) {
     if (font) pango_font_description_free(font);
@@ -275,6 +276,7 @@ void Panel::use(const fcitx::InputContext& ic) {
   badgeTimer_.reset();
   panel_.reset();
   hint_.reset();
+  proof_.reset();
   badge_.reset();
   owner_ = nullptr;
   screen_ = screen;
@@ -361,6 +363,10 @@ void Panel::startTimer(std::unique_ptr<fcitx::EventSourceTime>& timer, bool (Pan
 // Marks sit in the bottom pad; the letters typed (PanelContent::spelling) take a line over the sentence.
 static float ProofRowHeight(const PanelContent& c) {
   return kProofPad + kProofLine * (c.spelling.empty() ? 1 : 2) + kProofPad;
+}
+
+PanelContent Panel::givenContent() const {
+  return proofContent_ ? *proofContent_ : *content_;
 }
 
 float Panel::proofHeight() const {
@@ -451,7 +457,7 @@ void Panel::show(fcitx::InputContext& ic, const PanelContent& content, const fci
     // On Wayland the compositor can move the window above the text once it sees its size.
     panel_ = screen_->createWindow([this] { paintPanel(); },
                                    [this] {
-                                     if (owner_ && content_ && panel_->mapped) show(*owner_, PanelContent(*content_), anchor_);
+                                     if (owner_ && content_ && panel_->mapped) show(*owner_, givenContent(), anchor_);
                                    });
     panel_->clicked = [this](int x, int y) { clickPanel(x, y); };
     panel_->moved = [this](int x, int y) { hoverPanel(x, y); };
@@ -468,7 +474,10 @@ void Panel::show(fcitx::InputContext& ic, const PanelContent& content, const fci
   float oldRowTop = content_ ? shownRowTop() : 0;
   owner_ = &ic;
   anchor_ = anchor;
+  // 直式 with candidates: the proof row goes in a window of its own next to the text, the column beyond it.
+  bool split = content.vertical && content.showsProof && !content.rows.empty();
   content_ = content;
+  content_->showsProof = !split;
   // Measured once here, not on each pointer move: Pango lays out every candidate.
   cells_.clear();
   for (const auto& row : content_->rows) {
@@ -494,11 +503,15 @@ void Panel::show(fcitx::InputContext& ic, const PanelContent& content, const fci
   int gap = static_cast<int>(std::lround(kGapToText * scale_));
   fcitx::Rect caret = screen_->caret(ic, anchor);
   int left = caret.left() - static_cast<int>(std::lround(kAnchorInset * scale_));
-  int top = caret.bottom() + gap;
+  int proofWindowHeight = split ? static_cast<int>(std::ceil(ProofRowHeight(content) * scale_)) : 0;
+  int proofRoom = split ? proofWindowHeight + static_cast<int>(std::lround(kProofWindowGap * scale_)) : 0;
+  int top = caret.bottom() + gap + proofRoom;
   // A Tab hint goes under the window too, so it needs the room as well.
   int hintRoom = hintContent_ ? hintHeight() + static_cast<int>(std::lround(kHintGap * scale_)) : 0;
+  // shortcut: on Wayland the compositor turns each popup by its own height, so the proof window
+  // could open across the text from the column; place both from one popup if that shows.
   proofBelow_ = panel_->above() || top + height + hintRoom > screen_->height();
-  if (proofBelow_) top = caret.top() - gap - height;
+  if (proofBelow_) top = caret.top() - gap - proofRoom - height;
   left = std::max(0, std::min(left, screen_->width() - width));
 
   Rect to = selectionRect();
@@ -524,6 +537,19 @@ void Panel::show(fcitx::InputContext& ic, const PanelContent& content, const fci
     oldContent_.reset();
     progress_ = 1;
     panel_->place(target);
+  }
+  if (split) {
+    if (!proof_) proof_ = screen_->createWindow([this] { paintProof(); }, [this] { paintProof(); });
+    if (!proof_->mapped) proof_->setBlur(blurs());
+    proofContent_ = content;
+    int proofWindowWidth = static_cast<int>(std::ceil(proofWidth(content) * scale_));
+    int proofLeft = std::max(0, std::min(caret.left() - static_cast<int>(std::lround(kAnchorInset * scale_)), screen_->width() - proofWindowWidth));
+    proof_->place({proofLeft, proofBelow_ ? caret.top() - gap - proofWindowHeight : caret.bottom() + gap, proofWindowWidth, proofWindowHeight});
+    proof_->setOpacity(fadeAlpha(panelFade_));
+    proof_->map(ic);
+  } else if (proofContent_) {
+    proofContent_.reset();
+    proof_->unmap();
   }
   panel_->setOpacity(fadeAlpha(panelFade_));  // before the window shows
   panel_->map(ic);
@@ -632,6 +658,10 @@ void Panel::finishHide() {
   progress_ = 1;
   panel_->unmap();
   content_.reset();
+  if (proofContent_) {
+    proofContent_.reset();
+    proof_->unmap();
+  }
   if (hint_) finishHideHint();
 }
 
@@ -648,7 +678,7 @@ void Panel::showHint(fcitx::InputContext& ic, const PanelContent& hint) {
   bool hadHint = hintContent_.has_value();
   hintContent_ = hint;
   // Placed without room for a hint under it, the window may have to go above the text now.
-  if (!hadHint && !proofBelow_) show(ic, PanelContent(*content_), anchor_);
+  if (!hadHint && !proofBelow_) show(ic, givenContent(), anchor_);
   placeHint();
   hint_->setOpacity(fadeAlpha(hintFade_));
   hint_->map(ic);
@@ -695,21 +725,7 @@ void Panel::placeHint() {
 
 void Panel::paintHint() {
   const std::optional<PanelContent>& shown = hintContent_ ? hintContent_ : fadingHint_;
-  if (!shown || !hint_->mapped) return;
-  cairo_t* cr = hint_->beginPaint();
-  if (!cr) return;
-  bool blurred = hint_->blurred;
-  cairo_push_group(cr);
-  setFontOptions(blurred);
-  pango_cairo_update_context(cr, context_);
-  cairo_scale(cr, scale_, scale_);
-  float width = hint_->frame.width / scale_, height = hint_->frame.height / scale_;
-  DrawBackground(cr, width, height, rounded_, blurred, light_);
-  drawProof(cr, *shown, 0, width);
-  cairo_pop_group_to_source(cr);
-  float alpha = fadeAlpha(hintFade_);
-  PaintGroup(cr, hint_->setOpacity(alpha) ? 1 : alpha);
-  hint_->endPaint(cr);
+  if (shown && hint_->mapped) paintProofWindow(*hint_, *shown, fadeAlpha(hintFade_));
 }
 
 void Panel::paintPanel() {
@@ -747,6 +763,28 @@ void Panel::paintPanel() {
   float alpha = fadeAlpha(panelFade_);
   PaintGroup(cr, panel_->setOpacity(alpha) ? 1 : alpha);
   panel_->endPaint(cr);
+  paintProof();  // fades with the candidate window
+}
+
+void Panel::paintProof() {
+  if (proofContent_ && proof_->mapped) paintProofWindow(*proof_, *proofContent_, fadeAlpha(panelFade_));
+}
+
+// A window showing a proof row alone: the Tab hint, or 直式's proof row.
+void Panel::paintProofWindow(Window& window, const PanelContent& content, float alpha) {
+  cairo_t* cr = window.beginPaint();
+  if (!cr) return;
+  bool blurred = window.blurred;
+  cairo_push_group(cr);
+  setFontOptions(blurred);
+  pango_cairo_update_context(cr, context_);
+  cairo_scale(cr, scale_, scale_);
+  float width = window.frame.width / scale_, height = window.frame.height / scale_;
+  DrawBackground(cr, width, height, rounded_, blurred, light_);
+  drawProof(cr, content, 0, width);
+  cairo_pop_group_to_source(cr);
+  PaintGroup(cr, window.setOpacity(alpha) ? 1 : alpha);
+  window.endPaint(cr);
 }
 
 // A proof row, with the line between it and the rows, at the edge next to the text.
@@ -941,7 +979,7 @@ void Panel::follow(fcitx::InputContext& ic, const fcitx::Rect& anchor) {
     placeBadge(screen_->caret(ic, anchor));
     paintBadge();
   }
-  if (&ic == owner_ && content_ && panel_->mapped) show(ic, PanelContent(*content_), anchor);
+  if (&ic == owner_ && content_ && panel_->mapped) show(ic, givenContent(), anchor);
 }
 
 // MARK: Badge
@@ -1017,17 +1055,20 @@ void Panel::placeBadge(const fcitx::Rect& caret) {
 }
 
 // Both hang from the caret, so their tops already line up: the badge moves to
-// the panel's right, or its left when the screen ends.
+// the panel's right, or its left when the screen ends; then the same for 直式's proof window.
 void Panel::avoidPanel() {
   if (!badge_ || !panel_ || !panel_->mapped) return;
-  const Frame& p = resizing_ ? frameTo_ : panel_->frame;
-  const Frame& b = badge_->frame;
-  bool overlap = b.x < p.x + p.width && p.x < b.x + b.width && b.y < p.y + p.height && p.y < b.y + b.height;
-  if (!overlap) return;
-  int gap = static_cast<int>(std::lround(kGapToText * scale_));
-  int x = p.x + p.width + gap;
-  if (x + b.width > screen_->width()) x = p.x - gap - b.width;
-  badge_->place({x, b.y, b.width, b.height});
+  auto avoid = [this](const Frame& p) {
+    const Frame& b = badge_->frame;
+    bool overlap = b.x < p.x + p.width && p.x < b.x + b.width && b.y < p.y + p.height && p.y < b.y + b.height;
+    if (!overlap) return;
+    int gap = static_cast<int>(std::lround(kGapToText * scale_));
+    int x = p.x + p.width + gap;
+    if (x + b.width > screen_->width()) x = p.x - gap - b.width;
+    badge_->place({x, b.y, b.width, b.height});
+  };
+  avoid(resizing_ ? frameTo_ : panel_->frame);
+  if (proofContent_) avoid(proof_->frame);
 }
 
 void Panel::hideBadge() {

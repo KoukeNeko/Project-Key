@@ -187,6 +187,16 @@ int main() {
     assert([client.marked isEqualToString:@"好"]);
     assert([controller handleEvent:Key(@"\x1b", kVK_Escape) client:client]);
 
+    // 直式: the proof row in its own window, the column without it.
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"Vertical"];
+    Type(controller, client, @"rup wu0 ");
+    assert([controller handleEvent:Key(@" ", kVK_Space) client:client]);
+    assert(PKCandidatePanel.proof.content.showsProof && PKCandidatePanel.proof.content.rows == nil);
+    assert(PKCandidatePanel.shared.content.rows.count == 1 && !PKCandidatePanel.shared.content.showsProof);
+    while (client.marked.length) assert([controller handleEvent:Key(@"\x1b", kVK_Escape) client:client]);
+    assert(!PKCandidatePanel.proof.visible);
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:@"Vertical"];
+
     [NSUserDefaults.standardUserDefaults removeObjectForKey:@"ProofPreview"];
 
     // Down expands the rows into a grid; Up walks back up, folds the grid on

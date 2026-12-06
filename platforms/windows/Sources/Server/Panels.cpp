@@ -32,6 +32,7 @@ struct Windows {
   ModeBadge badge;
   CandidateWindow candidates{badge};
   CandidateWindow hint{badge};  // the Tab hint, beside the candidates (Op::kShowHint)
+  CandidateWindow proof{badge};  // 直式's proof row, between the text and the candidates
   uint64_t shownFor = 0;        // the connection whose windows show
   HWND clicks = nullptr;        // its text service's window for clicks
   HWND owner = nullptr;
@@ -48,6 +49,20 @@ void Run(std::function<void()> work) {
     gQueue.push_back(std::move(work));
   }
   PostThreadMessageW(gThread, kWork, 0, 0);
+}
+
+// 直式 with candidates: the proof row in a window of its own next to the text, the column beyond it.
+void ShowPanel(Windows& w, const PanelContent& content, const RECT& anchor, HWND owner) {
+  if (!content.vertical || !content.showsProof || content.rows.empty()) {
+    w.proof.hide();
+    w.candidates.show(content, anchor, owner, w.appearance);
+    return;
+  }
+  PanelContent proof = content, rows = content;
+  proof.rows.clear();
+  proof.pageLabel.clear();
+  rows.showsProof = false;
+  w.proof.showProof(proof, w.candidates, rows, anchor, owner, w.appearance);
 }
 
 void Show(Windows& w, uint64_t connection, const std::vector<Protocol::Operation>& operations, const Protocol::Place& place) {
@@ -67,7 +82,8 @@ void Show(Windows& w, uint64_t connection, const std::vector<Protocol::Operation
     if (!anchor) return;
     if (w.candidates.visible() && w.candidates.content()) {
       PanelContent content = *w.candidates.content();  // show() replaces it
-      w.candidates.show(content, *anchor, owner, w.appearance);
+      content.showsProof = content.showsProof || w.proof.visible();  // split off into w.proof, which shows it
+      ShowPanel(w, content, *anchor, owner);
     }
     if (w.hint.visible() && w.hint.content()) {
       PanelContent content = *w.hint.content();
@@ -75,6 +91,7 @@ void Show(Windows& w, uint64_t connection, const std::vector<Protocol::Operation
     }
     RECT frame = w.candidates.frame();
     w.badge.follow(*anchor, w.candidates.visible() ? &frame : nullptr);
+    if (w.proof.visible()) w.badge.avoid(w.proof.frame());
     return;
   }
   const Protocol::Operation* panel = nullptr;
@@ -89,9 +106,10 @@ void Show(Windows& w, uint64_t connection, const std::vector<Protocol::Operation
   }
   // An app that draws the candidates itself (CandidateList) keeps the window hidden.
   if (panel && panel->op == Protocol::Op::kShowPanel && anchor && !place.appDraws) {
-    w.candidates.show(panel->panel, *anchor, owner, w.appearance);
+    ShowPanel(w, panel->panel, *anchor, owner);
   } else if (panel) {
     w.candidates.hide();
+    w.proof.hide();
     w.hint.hide();
   }
   // Placed from the candidate window, so after it.
@@ -116,6 +134,7 @@ void Show(Windows& w, uint64_t connection, const std::vector<Protocol::Operation
     w.badge.showDictation(dictation->dictation.bars, Widen(dictation->dictation.label), w.dictationAnchor, w.dictationOwner,
                           w.candidates.visible() ? &frame : nullptr, w.appearance);
   }
+  if (w.proof.visible()) w.badge.avoid(w.proof.frame());  // beside both windows
 }
 
 void ThreadMain() {
@@ -176,6 +195,7 @@ void Hide(uint64_t connection) {
     Windows& w = *gWindows;
     if (connection != w.shownFor) return;  // another app took the focus and shows its own already
     w.candidates.hide();
+    w.proof.hide();
     w.hint.hide();
     w.badge.hide();
     w.shownFor = 0;

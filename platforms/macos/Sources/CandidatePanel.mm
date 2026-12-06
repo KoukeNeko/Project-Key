@@ -665,6 +665,15 @@ static CGFloat ProofRowHeight(PKPanelContent *content) {
   return shared;
 }
 
++ (instancetype)proof {
+  static PKCandidatePanel *proof;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    proof = [[PKCandidatePanel alloc] init];
+  });
+  return proof;
+}
+
 + (instancetype)hint {
   static PKCandidatePanel *hint;
   static dispatch_once_t once;
@@ -763,7 +772,45 @@ static CGFloat ProofRowHeight(PKPanelContent *content) {
   }];
 }
 
+// The visible frame of the screen the text is on.
+static NSRect VisibleFrame(NSRect lineRect) {
+  NSScreen *screen = NSScreen.mainScreen;
+  for (NSScreen *candidate in NSScreen.screens) {
+    if (NSPointInRect(lineRect.origin, candidate.frame)) screen = candidate;
+  }
+  return screen.visibleFrame;
+}
+
+- (void)show:(PKPanelContent *)rows proof:(PKPanelContent *)proof below:(NSRect)lineRect {
+  PKCandidatePanel *window = PKCandidatePanel.proof;
+  [window useCurrentAppearanceFor:proof];
+  window->_view.content = proof;
+  NSSize size = [window->_view fittingSize];
+  NSRect visible = VisibleFrame(lineRect);
+  if (rows) {
+    [self show:rows below:lineRect after:size.height + kProofWindowGap];
+  } else {
+    [self hide];
+  }
+  // On the text's side of the column, which decides whether both go above the text.
+  BOOL above = rows ? _view.proofBelow : NSMinY(lineRect) - kGapToText - size.height < NSMinY(visible);
+  CGFloat y = above ? NSMaxY(lineRect) + kGapToText : NSMinY(lineRect) - kGapToText - size.height;
+  CGFloat x = MAX(NSMinX(visible), MIN(NSMinX(lineRect) - kAnchorInset, NSMaxX(visible) - size.width));
+  window->_view.proofBelow = above;
+  window->_target = NSMakeRect(x, y, size.width, size.height);
+  [PKModeIndicator.shared avoid:window->_target];
+  [window->_panel setFrame:window->_target display:NO];
+  [window->_panel invalidateShadow];
+  window->_view.needsDisplay = YES;
+  [window orderFront];
+}
+
 - (void)show:(PKPanelContent *)content below:(NSRect)lineRect {
+  [self show:content below:lineRect after:0];
+}
+
+// `after` further from the text than kGapToText: room for 直式's proof window between them.
+- (void)show:(PKPanelContent *)content below:(NSRect)lineRect after:(CGFloat)after {
   [self useCurrentAppearanceFor:content];
   // One window changing shape: it moves and resizes to the new content, across the text when it
   // changes sides, while the highlight slides, the rows move with it and the proof row fades
@@ -775,14 +822,10 @@ static CGFloat ProofRowHeight(PKPanelContent *content) {
   CGFloat oldRowTop = _view.shownRowTop;
   _view.content = content;
   NSSize size = [_view fittingSize];
-  NSScreen *screen = NSScreen.mainScreen;
-  for (NSScreen *candidate in NSScreen.screens) {
-    if (NSPointInRect(lineRect.origin, candidate.frame)) screen = candidate;
-  }
-  NSRect visible = screen.visibleFrame;
-  NSRect frame = NSMakeRect(NSMinX(lineRect) - kAnchorInset, NSMinY(lineRect) - kGapToText - size.height, size.width, size.height);
+  NSRect visible = VisibleFrame(lineRect);
+  NSRect frame = NSMakeRect(NSMinX(lineRect) - kAnchorInset, NSMinY(lineRect) - kGapToText - after - size.height, size.width, size.height);
   _view.proofBelow = NSMinY(frame) < NSMinY(visible);
-  if (_view.proofBelow) frame.origin.y = NSMaxY(lineRect) + kGapToText;
+  if (_view.proofBelow) frame.origin.y = NSMaxY(lineRect) + kGapToText + after;
   frame.origin.x = MAX(NSMinX(visible), MIN(NSMinX(frame), NSMaxX(visible) - size.width));
   _target = frame;
   [PKModeIndicator.shared avoid:frame];  // both sit under the caret
@@ -1082,6 +1125,7 @@ static NSRect Beside(NSRect badge, NSRect rect) {
   }
   if (NSMinY(frame) < NSMinY(screen.visibleFrame)) frame.origin.y = NSMaxY(lineRect) + kGapToText;
   if (PKCandidatePanel.shared.visible) frame = Beside(frame, PKCandidatePanel.shared.frame);
+  if (PKCandidatePanel.proof.visible) frame = Beside(frame, PKCandidatePanel.proof.frame);
   [_panel setFrame:frame display:YES];
 }
 

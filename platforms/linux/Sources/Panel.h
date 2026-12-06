@@ -97,6 +97,8 @@ class Panel {
   void clickPanel(int x, int y);
   void hoverPanel(int x, int y);
   Metrics::PanelHit hitPanel(int x, int y) const;
+  // The content show() was last given, with 直式's proof row in content_ again.
+  PanelContent givenContent() const;
   float proofHeight() const;
   float rowHeight() const;
   float rowTop() const;
@@ -113,10 +115,12 @@ class Panel {
   void drawProof(cairo_t* cr, const PanelContent& content, float top, float width);
   void drawCandidates(cairo_t* cr, float top, float width);
 
-  // Tab hint.
+  // Tab hint, and 直式's proof row.
   int hintHeight() const;
   void placeHint();
   void paintHint();
+  void paintProof();
+  void paintProofWindow(Window& window, const PanelContent& content, float alpha);
 
   // Badge.
   void openBadge(fcitx::InputContext& ic, const fcitx::Rect& anchor);
@@ -176,6 +180,10 @@ class Panel {
   std::optional<PanelContent> hintContent_;
   std::optional<PanelContent> fadingHint_;  // what the hint shows as it fades out
   Fade hintFade_;
+
+  // 直式 with candidates: the proof row next to the text, the column (panel_) beyond it.
+  std::unique_ptr<Window> proof_;
+  std::optional<PanelContent> proofContent_;  // the content as given, while proof_ shows
 
   std::unique_ptr<Window> badge_;
   std::string badgeLabel_;

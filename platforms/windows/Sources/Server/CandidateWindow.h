@@ -29,10 +29,14 @@ class CandidateWindow {
  public:
   explicit CandidateWindow(ModeBadge& badge) : badge_(badge) {}
   ~CandidateWindow();
-  // anchor is the composition's first line in screen coordinates.
-  void show(const PanelContent& content, const RECT& anchor, HWND owner, int appearance);
+  // anchor is the composition's first line in screen coordinates; after, room left between it and
+  // the window, in pixels, for 直式's proof window.
+  void show(const PanelContent& content, const RECT& anchor, HWND owner, int appearance, int after = 0);
   // The Tab hint's own window: next to `panel`, on the side away from the text.
   void showBeside(const PanelContent& content, const CandidateWindow& panel, HWND owner, int appearance);
+  // 直式's proof row alone in this window, next to the text, with `rows` in `column` beyond it.
+  void showProof(const PanelContent& proof, CandidateWindow& column, const PanelContent& rows, const RECT& anchor, HWND owner,
+                 int appearance);
   void hide();
   // Destroys the window; the next show makes a new one. On the thread that showed it.
   void close();

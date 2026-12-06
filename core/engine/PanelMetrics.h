@@ -37,6 +37,8 @@ constexpr float kChevronInset = kChevronMiddle - kChevronHeight / 2;
 // The Tab hint's own window (Environment::hintWindow), this far from the candidate
 // window, on the side away from the text.
 constexpr float kHintGap = 6;
+// 直式 (PanelContent::vertical): the proof row in a window of its own next to the text, the column this far beyond it.
+constexpr float kProofWindowGap = 6;
 // 中／英 badge.
 constexpr float kBadgeSide = 30, kBadgePadding = 11;
 // Dictation in the badge (DictationView): while recording, kVoiceBars rounded bars in the text

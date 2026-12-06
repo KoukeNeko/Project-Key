@@ -51,6 +51,9 @@ extern const NSInteger PKMaxGridColumns;
 + (NSInteger)columnsSpannedBy:(NSString *)candidate;
 // lineRect is the composition's first line in screen coordinates.
 - (void)show:(PKPanelContent *)content below:(NSRect)lineRect;
+// 直式: the proof row's own window, shown with rows (nil for none) in this one beyond it from the text.
++ (instancetype)proof;
+- (void)show:(nullable PKPanelContent *)rows proof:(PKPanelContent *)proof below:(NSRect)lineRect;
 // The Tab hint's own window, and placing it beside `panel` on the side away from the text.
 + (instancetype)hint;
 - (void)show:(PKPanelContent *)content beside:(PKCandidatePanel *)panel;

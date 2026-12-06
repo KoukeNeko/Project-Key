@@ -498,17 +498,34 @@ class ClientAdapter : public ProjectKey::Client {
     };
     CGFloat textSize;
     NSRect line = lineRect(&textSize);
-    PKPanelContent *content = Content(panel);
-    content.textSize = textSize;
-    [PKCandidatePanel.shared show:content below:line];
+    if (!panel.vertical || !panel.showsProof) {
+      PKPanelContent *content = Content(panel);
+      content.textSize = textSize;
+      [PKCandidatePanel.proof hide];
+      [PKCandidatePanel.shared show:content below:line];
+      return;
+    }
+    // 直式: the proof row in a window of its own, the column beyond it.
+    ProjectKey::PanelContent sentence = panel, column = panel;
+    sentence.rows.clear();
+    sentence.pageLabel.clear();
+    column.showsProof = false;
+    PKPanelContent *proof = Content(sentence), *rows = panel.rows.empty() ? nil : Content(column);
+    proof.textSize = rows.textSize = textSize;
+    [PKCandidatePanel.shared show:rows proof:proof below:line];
   }
 
-  void hidePanel() override { [PKCandidatePanel.shared hide]; }
+  void hidePanel() override {
+    [PKCandidatePanel.shared hide];
+    [PKCandidatePanel.proof hide];
+  }
 
   void showHint(const ProjectKey::PanelContent &hint) override {
     PKPanelContent *content = Content(hint);
-    content.textSize = PKCandidatePanel.shared.content.textSize;
-    [PKCandidatePanel.hint show:content beside:PKCandidatePanel.shared];
+    // Beside the window furthest from the text: 直式's proof window when it shows no column.
+    PKCandidatePanel *far = PKCandidatePanel.shared.visible || !PKCandidatePanel.proof.visible ? PKCandidatePanel.shared : PKCandidatePanel.proof;
+    content.textSize = far.content.textSize;
+    [PKCandidatePanel.hint show:content beside:far];
   }
   void hideHint() override { [PKCandidatePanel.hint hide]; }
 

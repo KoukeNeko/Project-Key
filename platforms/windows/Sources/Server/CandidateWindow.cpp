@@ -368,7 +368,7 @@ D2D1_RECT_F CandidateWindow::shownSelectionRect() const {
                      mix(pillFrom_.bottom, pillTo_.bottom));
 }
 
-void CandidateWindow::show(const PanelContent& content, const RECT& anchor, HWND owner, int appearance) {
+void CandidateWindow::show(const PanelContent& content, const RECT& anchor, HWND owner, int appearance, int after) {
   if (!ensureWindow()) return;
   useAppearance(appearance);
   bool wasVisible = visible();
@@ -403,9 +403,9 @@ void CandidateWindow::show(const PanelContent& content, const RECT& anchor, HWND
   int gap = static_cast<int>(std::lround(kGapToText * scale_));
   RECT frame;
   frame.left = anchor.left - static_cast<int>(std::lround(kAnchorInset * scale_));
-  frame.top = anchor.bottom + gap;
+  frame.top = anchor.bottom + gap + after;
   proofBelow_ = frame.top + height > work.bottom;
-  if (proofBelow_) frame.top = anchor.top - gap - height;
+  if (proofBelow_) frame.top = anchor.top - gap - after - height;
   frame.left = std::max(work.left, std::min(frame.left, work.right - width));
   frame.right = frame.left + width;
   frame.bottom = frame.top + height;
@@ -496,6 +496,33 @@ void CandidateWindow::showBeside(const PanelContent& content, const CandidateWin
   placed_.top = panel.proofBelow_ ? next.top - gap - height : next.bottom + gap;
   placed_.right = placed_.left + width;
   placed_.bottom = placed_.top + height;
+  SetWindowPos(hwnd_, HWND_TOPMOST, placed_.left, placed_.top, width, height, SWP_NOACTIVATE);
+  if (!wasVisible) prepareToAppear();
+  InvalidateRect(hwnd_, nullptr, FALSE);
+  UpdateWindow(hwnd_);
+  if (!wasVisible) appear();
+  if (fading_) SetTimer(hwnd_, kAnimationTimer, kFrameMs, nullptr);
+}
+
+void CandidateWindow::showProof(const PanelContent& proof, CandidateWindow& column, const PanelContent& rows, const RECT& anchor,
+                                HWND owner, int appearance) {
+  if (!ensureWindow()) return;
+  useAppearance(appearance);
+  bool wasVisible = visible();
+  content_ = proof;
+  pillTo_ = {};
+  D2D1_SIZE_F size = fittingSize();
+  scale_ = DpiOf(owner) / 96.f;
+  int width = static_cast<int>(std::ceil(size.width * scale_)), height = static_cast<int>(std::ceil(size.height * scale_));
+  column.show(rows, anchor, owner, appearance, height + static_cast<int>(std::lround(kProofWindowGap * scale_)));
+  proofBelow_ = column.proofBelow_;  // on the column's side of the text
+  RECT work = WorkArea(anchor);
+  int gap = static_cast<int>(std::lround(kGapToText * scale_));
+  placed_.left = std::max(work.left, std::min(anchor.left - static_cast<int>(std::lround(kAnchorInset * scale_)), work.right - width));
+  placed_.top = proofBelow_ ? anchor.top - gap - height : anchor.bottom + gap;
+  placed_.right = placed_.left + width;
+  placed_.bottom = placed_.top + height;
+  badge_.avoid(placed_);
   SetWindowPos(hwnd_, HWND_TOPMOST, placed_.left, placed_.top, width, height, SWP_NOACTIVATE);
   if (!wasVisible) prepareToAppear();
   InvalidateRect(hwnd_, nullptr, FALSE);
