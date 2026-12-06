@@ -145,6 +145,9 @@ constexpr uint32_t kBackground = 0xf7f8f9, kLine = 0xdde2e6, kText = 0x1d2226, k
 // Setting::kThemeColor: 主題色. The presets, kTeal (the colors above) first, then the system's
 // accent color and Setting::kCustomThemeColor.
 enum ThemeColor { kTeal, kBlue, kPurple, kPink, kOrange, kGreen, kGraphite, kSystemTheme, kCustomTheme };
+// Setting::kBadgeColor: 切換提示色, the mode badge's color. ThemeColor's choices (kCustomTheme for
+// Setting::kCustomBadgeColor), then the theme's own and the text color (白).
+enum BadgeColor { kFollowTheme = kCustomTheme + 1, kMonochrome };
 constexpr uint32_t kNoColor = 0xffffffff;  // a system without an accent color
 
 // The accent under white text, and the soft accent of the dark and light windows.

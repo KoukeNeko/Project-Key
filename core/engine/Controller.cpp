@@ -149,7 +149,10 @@ int Settings::DefaultValue(Setting setting) {
     case Setting::kThemeColor:
       return 0;  // 青綠
     case Setting::kCustomThemeColor:
+    case Setting::kCustomBadgeColor:
       return 0x14806f;
+    case Setting::kBadgeColor:
+      return Metrics::Colors::kFollowTheme;
     default:
       return 1;  // every switch is on by default
   }
@@ -189,6 +192,8 @@ const char* Settings::Name(Setting setting) {
     case Setting::kEnglishMode: return "EnglishMode";
     case Setting::kModePerApp: return "ModePerApp";
     case Setting::kInputWindow: return "InputWindow";
+    case Setting::kBadgeColor: return "BadgeColor";
+    case Setting::kCustomBadgeColor: return "CustomBadgeColor";
   }
   return "";
 }

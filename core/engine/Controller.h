@@ -130,6 +130,8 @@ enum class Setting {
   kEnglishMode,         // 英文模式: 英 can be switched to; off, kShiftToggle and kCapsLockToggle do nothing
   kModePerApp,          // each app keeps its own 中/英 and full-width (Controller::showMode); off, one mode for all
   kInputWindow,         // 獨立輸入視窗: the sentence shows only in the panel's proof row, and the app a placeholder (Controller::refresh)
+  kBadgeColor,          // 切換提示色, Metrics::Colors::BadgeColor; 9, the default, follows kThemeColor
+  kCustomBadgeColor,    // the user's own 切換提示色, 0xRRGGBB
 };
 
 class Settings {
@@ -255,6 +257,23 @@ inline std::string ModeLabel(const Environment& env) {
   std::string label = std::string(EnglishModeActive(env) ? "Ａ" : chinese) + (env.fullWidth ? "全" : "半");
   if (env.settings->flag(Setting::kSimplified)) label += WritesSimplified(*env.settings) ? "簡" : "繁";
   return label;
+}
+
+// What the badge draws for a ModeLabel: 繁, 簡 or A over a fill of its left half (半形) or all of it (全形).
+struct ModeGlyph {
+  std::string glyph;
+  bool fullWidth = false;
+};
+
+// None for anything ModeLabel does not give, such as dictation and status messages.
+inline std::optional<ModeGlyph> ModeGlyphOf(const std::string& label) {
+  // Every character ModeLabel uses is 3 bytes in UTF-8.
+  if (label.size() != 6 && label.size() != 9) return std::nullopt;
+  std::string mode = label.substr(0, 3), width = label.substr(3, 3), script = label.substr(6);
+  if (mode != "Ａ" && mode != "ㄅ" && mode != "拼") return std::nullopt;
+  if (width != "半" && width != "全") return std::nullopt;
+  if (!script.empty() && script != "簡" && script != "繁") return std::nullopt;
+  return ModeGlyph{mode == "Ａ" ? "A" : script == "簡" ? "簡" : "繁", width == "全"};
 }
 
 // Forgets what the user chose and typed, in memory and in the saved file.

@@ -206,6 +206,7 @@ void PKRevealInputMethodInFinder(void) {
     PKCheckForUpdatesKey : @YES,
     PKAppearanceKey : @3,  // 自動
     PKThemeColorKey : @0,  // 青綠
+    PKBadgeColorKey : @9,  // 跟隨主題色
     PKProofPreviewKey : @1,
     PKChoosingProofKey : @1,
     PKInputWindowKey : @NO,

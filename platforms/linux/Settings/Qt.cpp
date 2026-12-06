@@ -402,17 +402,17 @@ QLabel* DimLabel(const QString& text) {
   return label;
 }
 
-// The kThemeColor row: a round button for each swatch (kThemeSwatches), and the chosen one's name
+// A kThemeColor row: a round button for each swatch (ThemeSwatches), and the chosen one's name
 // under them. The last opens a color dialog for 自訂.
 class ThemeColorField : public QWidget {
  public:
-  ThemeColorField(QDBusInterface& controller, const Row& row) : controller_(controller), row_(row) {
+  ThemeColorField(QDBusInterface& controller, const Row& row) : controller_(controller), row_(row), order_(ThemeSwatches(row)) {
     auto* column = new QVBoxLayout(this);
     column->setContentsMargins(0, 0, 0, 0);
     column->setSpacing(4);
     auto* buttons = new QHBoxLayout;
     buttons->setSpacing(6);
-    for (int swatch : kThemeSwatches) {
+    for (int swatch : order_) {
       auto* button = new QToolButton;
       button->setCheckable(true);
       button->setFixedSize(22, 22);
@@ -437,7 +437,7 @@ class ThemeColorField : public QWidget {
     for (size_t i = 0; i < row_.values.size(); i++) {
       if (choice == row_.values[i]) choice_ = static_cast<int>(i);
     }
-    custom_ = CustomThemeColor(Text(config.value("CustomThemeColor")).toStdString());
+    custom_ = CustomThemeColor(Text(config.value(QString::fromStdString(CustomColorKey(row_)))).toStdString());
     refresh();
   }
 
@@ -455,7 +455,7 @@ class ThemeColorField : public QWidget {
     refresh();  // the click checked it before any color is picked
     QColor color = QColorDialog::getColor(QColor::fromRgb(custom_), window());
     if (!color.isValid()) return;
-    if (!WriteConfig(controller_, "CustomThemeColor", color.name())) return Unsaved(this);
+    if (!WriteConfig(controller_, QString::fromStdString(CustomColorKey(row_)), color.name())) return Unsaved(this);
     custom_ = color.rgb() & 0xffffff;
     choose(ProjectKey::Metrics::Colors::kCustomTheme);
   }
@@ -470,13 +470,22 @@ class ThemeColorField : public QWidget {
                      "QToolButton:checked { border-color: %2; }").arg(fill, ring);
     };
     bool picked = choice_ == kCustomTheme || custom_ != kAccent;
-    for (size_t i = 0; i < kThemeSwatches.size(); i++) {
-      int swatch = kThemeSwatches[i];
+    for (size_t i = 0; i < order_.size(); i++) {
+      int swatch = order_[i];
       QToolButton* button = swatches_[i];
       if (swatch == kSystemTheme) {
         button->setStyleSheet(filled("qconicalgradient(cx: 0.5, cy: 0.5, angle: 90, stop: 0 #ff5f57, stop: 0.2 #febc2e, "
                                      "stop: 0.4 #28c840, stop: 0.6 #0a84ff, stop: 0.8 #bf5af2, stop: 1 #ff5f57)",
                                      "#8a8a8e"));
+      } else if (swatch == kFollowTheme) {
+        button->setText(QString());
+        button->setStyleSheet("QToolButton { border: 1px solid palette(mid); border-radius: 11px; "
+                              "background: qradialgradient(cx: 0.5, cy: 0.5, radius: 0.5, fx: 0.5, fy: 0.5, "
+                              "stop: 0 palette(mid), stop: 0.3 palette(mid), stop: 0.35 transparent); }"
+                              "QToolButton:checked { border-width: 2px; }");
+      } else if (swatch == kMonochrome) {
+        button->setText(QString());
+        button->setStyleSheet(filled("#e8ecee", "#8a8a8e"));
       } else if (swatch == kCustomTheme && !picked) {
         button->setText("+");
         button->setStyleSheet("QToolButton { border: 1px solid palette(mid); border-radius: 11px; color: palette(mid); }"
@@ -493,6 +502,7 @@ class ThemeColorField : public QWidget {
 
   QDBusInterface& controller_;
   const Row& row_;
+  std::vector<int> order_;  // ThemeSwatches
   std::vector<QToolButton*> swatches_;
   QLabel* name_;
   int choice_ = 0;

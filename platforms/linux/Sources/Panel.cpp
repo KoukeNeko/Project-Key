@@ -983,7 +983,7 @@ void Panel::openBadge(fcitx::InputContext& ic, const fcitx::Rect& anchor) {
 
 // Under the caret, above it at the screen's end, beside the panel when they overlap.
 float Panel::badgeContentWidth() const {
-  if (!dictation_) return width(badgeLabel_, badgeFont_);
+  if (!dictation_) return ModeGlyphOf(badgeLabel_) ? 0 : width(badgeLabel_, badgeFont_);  // a mode's glyph fits the square
   return DictationWidth(!dictation_->bars.empty(), dictation_->label.empty() ? 0 : width(dictation_->label, badgeFont_));
 }
 
@@ -1073,6 +1073,35 @@ void Panel::paintBadge() {
     if (!dictation_->bars.empty()) x += kBarLabelGap - kBarGap;
     if (breathes()) SetColor(cr, colors.text, BreathAlpha(static_cast<float>(NowMs() - breathStart_)));
     if (!dictation_->label.empty()) Line(layout(dictation_->label, badgeFont_)).draw(cr, x, 0, kBadgeSide);
+  } else if (std::optional<ModeGlyph> mode = ModeGlyphOf(badgeLabel_)) {
+    // As the Windows badge: the fill knocks the glyph out so the backdrop shows through it; past the fill
+    // the glyph is in the theme color.
+    PangoFontDescription* font = Font(kTextFont, mode->glyph == "A" ? 18 : 17.5f, PANGO_WEIGHT_BOLD);
+    Line glyph(layout(mode->glyph, font));
+    pango_font_description_free(font);  // the layout keeps a copy
+    float x = (width - glyph.width) / 2, split = mode->fullWidth ? width : width / 2;
+    // 切換提示色: its own choice, the theme's, or the text color.
+    int choice = settings_.get(Setting::kBadgeColor);
+    uint32_t system = accentColor_.value_or(kNoColor);
+    Theme theme = choice == kFollowTheme ? ThemeOf(settings_.get(Setting::kThemeColor), system, settings_.get(Setting::kCustomThemeColor))
+                                         : ThemeOf(choice, system, settings_.get(Setting::kCustomBadgeColor));
+    uint32_t accent = choice == kMonochrome ? colors.text : light_ ? theme.lightAccentSoft : theme.accentSoft;
+    cairo_save(cr);
+    RoundedRect(cr, 0.25, 0.25, width - 0.25, kBadgeSide - 0.25, badgeFades_ ? kWindowRadius : 0);
+    cairo_clip(cr);
+    cairo_push_group(cr);
+    SetColor(cr, accent);
+    cairo_rectangle(cr, 0, 0, split, kBadgeSide);
+    cairo_fill(cr);
+    cairo_set_operator(cr, CAIRO_OPERATOR_DEST_OUT);
+    glyph.draw(cr, x, 0, kBadgeSide);
+    cairo_pop_group_to_source(cr);
+    cairo_paint(cr);
+    cairo_rectangle(cr, split, 0, width - split, kBadgeSide);
+    cairo_clip(cr);
+    SetColor(cr, accent);
+    glyph.draw(cr, x, 0, kBadgeSide);
+    cairo_restore(cr);
   } else {
     Line line(layout(badgeLabel_, badgeFont_));
     line.draw(cr, (width - line.width) / 2, 0, kBadgeSide);

@@ -520,12 +520,13 @@ GtkWidget* AddOnRow(const AddOn& addOn) {
 }
 #endif
 
-// The kThemeColor row: a round button for each swatch (kThemeSwatches), as GNOME Settings' accent
+// A kThemeColor row: a round button for each swatch (ThemeSwatches), as GNOME Settings' accent
 // colors, with the chosen one's name under the title. The last opens a color dialog for 自訂.
 struct ThemeRow {
   const Row* row;
   GtkWidget* widget;
-  std::vector<GtkWidget*> swatches;  // in kThemeSwatches' order
+  std::vector<int> order;            // ThemeSwatches
+  std::vector<GtkWidget*> swatches;  // in order's order
   GtkCssProvider* css;
   int choice;
   uint32_t custom;
@@ -536,28 +537,34 @@ struct ThemeRow {
 void ShowTheme(ThemeRow* theme) {
   using namespace ProjectKey::Metrics::Colors;
   bool picked = theme->choice == kCustomTheme || theme->custom != kAccent;
+  // Classes by the row's key, as the providers apply to the whole display.
+  std::string swatch = std::string(".pk-") + theme->row->key + "-";
   char color[8];
   std::string css =
       ".pk-swatch { min-width: 20px; min-height: 20px; padding: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px alpha(black, 0.12); }"
-      ".pk-swatch.pk-chosen { outline-style: solid; outline-width: 2px; outline-offset: 2px; }"
-      ".pk-swatch-7 { background: conic-gradient(#ff5f57, #febc2e, #28c840, #0a84ff, #bf5af2, #ff5f57); outline-color: #8a8a8e; }";
+      ".pk-swatch.pk-chosen { outline-style: solid; outline-width: 2px; outline-offset: 2px; }" +
+      swatch + "7 { background: conic-gradient(#ff5f57, #febc2e, #28c840, #0a84ff, #bf5af2, #ff5f57); outline-color: #8a8a8e; }" +
+      swatch + "9 { background: radial-gradient(circle, alpha(currentColor, 0.6) 25%, transparent 30%); "
+               "box-shadow: inset 0 0 0 1.5px alpha(currentColor, 0.5); outline-color: alpha(currentColor, 0.5); }" +
+      swatch + "10 { background: #e8ecee; outline-color: #8a8a8e; }";
   for (int i = 0; i < kSystemTheme; i++) {
     std::snprintf(color, sizeof color, "#%06x", ThemeOf(i).accent);
-    css += ".pk-swatch-" + std::to_string(i) + " { background: " + color + "; outline-color: " + color + "; }";
+    css += swatch + std::to_string(i) + " { background: " + color + "; outline-color: " + color + "; }";
   }
   std::snprintf(color, sizeof color, "#%06x", theme->custom & 0xffffff);
-  css += picked ? std::string(".pk-swatch-8 { background: ") + color + "; outline-color: " + color + "; }"
-                : ".pk-swatch-8 { background: none; box-shadow: inset 0 0 0 1.5px alpha(currentColor, 0.5); outline-color: alpha(currentColor, 0.5); }";
+  css += swatch + (picked ? std::string("8 { background: ") + color + "; outline-color: " + color + "; }"
+                          : "8 { background: none; box-shadow: inset 0 0 0 1.5px alpha(currentColor, 0.5); outline-color: alpha(currentColor, 0.5); }");
   gtk_css_provider_load_from_string(theme->css, css.c_str());
   gtk_button_set_label(GTK_BUTTON(theme->swatches.back()), picked ? "" : "+");
-  for (size_t i = 0; i < kThemeSwatches.size(); i++) {
-    bool chosen = kThemeSwatches[i] == theme->choice;
+  for (size_t i = 0; i < theme->order.size(); i++) {
+    bool chosen = theme->order[i] == theme->choice;
     (chosen ? gtk_widget_add_css_class : gtk_widget_remove_css_class)(theme->swatches[i], "pk-chosen");
     gtk_accessible_update_state(GTK_ACCESSIBLE(theme->swatches[i]), GTK_ACCESSIBLE_STATE_PRESSED,
                                 chosen ? GTK_ACCESSIBLE_TRISTATE_TRUE : GTK_ACCESSIBLE_TRISTATE_FALSE, -1);
   }
-  adw_action_row_set_subtitle(ADW_ACTION_ROW(theme->widget),
-                              ThemeColorName(theme->row->values[theme->choice], theme->choice, theme->custom).c_str());
+  // The choice's name under the row's detail, which the subtitle would otherwise replace.
+  std::string name = ThemeColorName(theme->row->values[theme->choice], theme->choice, theme->custom);
+  adw_action_row_set_subtitle(ADW_ACTION_ROW(theme->widget), (theme->row->detail ? std::string(theme->row->detail) + "\n" + name : name).c_str());
 }
 
 void ChooseTheme(ThemeRow* theme, int choice) {
@@ -576,13 +583,13 @@ void PickedTheme(GObject* dialog, GAsyncResult* result, gpointer data) {
   gdk_rgba_free(rgba);
   char value[8];
   std::snprintf(value, sizeof value, "#%06x", rgb);
-  if (!WriteConfig("CustomThemeColor", value)) return Unsaved(theme->widget);
+  if (!WriteConfig(CustomColorKey(*theme->row).c_str(), value)) return Unsaved(theme->widget);
   theme->custom = rgb;
   ChooseTheme(theme, ProjectKey::Metrics::Colors::kCustomTheme);
 }
 
 GtkWidget* ThemeColorRow(const Row& row, const std::string& choice, const std::string& custom) {
-  auto* theme = new ThemeRow{&row, adw_action_row_new(), {}, gtk_css_provider_new(), 0, CustomThemeColor(custom)};
+  auto* theme = new ThemeRow{&row, adw_action_row_new(), ThemeSwatches(row), {}, gtk_css_provider_new(), 0, CustomThemeColor(custom)};
   for (size_t i = 0; i < row.values.size(); i++) {
     if (choice == row.values[i]) theme->choice = static_cast<int>(i);
   }
@@ -596,11 +603,11 @@ GtkWidget* ThemeColorRow(const Row& row, const std::string& choice, const std::s
   });
   GtkWidget* box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
   gtk_widget_set_valign(box, GTK_ALIGN_CENTER);
-  for (int swatch : kThemeSwatches) {
+  for (int swatch : theme->order) {
     GtkWidget* button = gtk_button_new();
     gtk_widget_set_valign(button, GTK_ALIGN_CENTER);
     gtk_widget_add_css_class(button, "pk-swatch");
-    gtk_widget_add_css_class(button, ("pk-swatch-" + std::to_string(swatch)).c_str());
+    gtk_widget_add_css_class(button, (std::string("pk-") + row.key + "-" + std::to_string(swatch)).c_str());
     gtk_widget_set_tooltip_text(button, row.values[swatch]);
     gtk_accessible_update_property(GTK_ACCESSIBLE(button), GTK_ACCESSIBLE_PROPERTY_LABEL, row.values[swatch], -1);
     g_object_set_data(G_OBJECT(button), "swatch", GINT_TO_POINTER(swatch));
@@ -690,7 +697,7 @@ void Activate(GtkApplication* app) {
     };
     begin("");
     auto add = [&groups, &filled, &toggles](GtkWidget* widget, const Row& row) {
-      if (row.detail) adw_action_row_set_subtitle(ADW_ACTION_ROW(widget), row.detail);
+      if (row.detail && row.kind != Row::kThemeColor) adw_action_row_set_subtitle(ADW_ACTION_ROW(widget), row.detail);  // ShowTheme shows it
       if (row.enabledWith) g_object_bind_property(toggles.at(row.enabledWith), "active", widget, "sensitive", G_BINDING_SYNC_CREATE);
       adw_preferences_group_add(ADW_PREFERENCES_GROUP(groups.back()), widget);
       filled = true;
@@ -741,7 +748,7 @@ void Activate(GtkApplication* app) {
         add(widget, row);
         widget = layout;
       } else if (row.kind == Row::kThemeColor) {
-        widget = ThemeColorRow(row, text(row.key), text("CustomThemeColor"));
+        widget = ThemeColorRow(row, text(row.key), text(CustomColorKey(row).c_str()));
       } else if (row.kind == Row::kKey || row.kind == Row::kShortcut) {
         widget = adw_action_row_new();
         GtkWidget* change = gtk_button_new_with_label(KeyLabel(text(row.key)).c_str());

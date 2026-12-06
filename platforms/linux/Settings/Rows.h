@@ -348,6 +348,18 @@ inline std::string RecordedKey(bool shortcut, const std::string& name, bool modi
 // Windows show them: the system's accent first, the user's own last.
 inline const std::vector<int> kThemeSwatches = {Metrics::Colors::kSystemTheme, 0, 1, 2, 3, 4, 5, 6, Metrics::Colors::kCustomTheme};
 
+// A kThemeColor row's swatches: 主題色's, and for 切換提示色 (Metrics::Colors::BadgeColor) the theme's and 白 first, as on Windows.
+inline std::vector<int> ThemeSwatches(const Row& row) {
+  std::vector<int> swatches = kThemeSwatches;
+  if (row.values.size() > Metrics::Colors::kMonochrome) swatches.insert(swatches.begin(), {Metrics::Colors::kFollowTheme, Metrics::Colors::kMonochrome});
+  return swatches;
+}
+
+// The key keeping a kThemeColor row's 自訂 color: CustomThemeColor, CustomBadgeColor.
+inline std::string CustomColorKey(const Row& row) {
+  return std::string("Custom") + row.key;
+}
+
 // CustomThemeColor's config value (Fcitx5's #rrggbbaa) as 0xRRGGBB; the default, teal, when it is not one.
 inline uint32_t CustomThemeColor(const std::string& value) {
   if (value.size() < 7 || value[0] != '#') return Metrics::Colors::kAccent;
@@ -432,6 +444,8 @@ inline const std::vector<Group>& Groups() {
            {Row::kChoice, "RowWidth", "候選列寬度", nullptr, {"自動", "固定"}},
            {Row::kChoice, "Appearance", "外觀", "模糊需要 KDE、GNOME、niri，或開了輸入法模糊的 Hyprland。", {"自動", "淺色", "深色", "模糊"}},
            {Row::kThemeColor, "ThemeColor", "主題色", nullptr, {"青綠", "藍", "紫", "粉", "橘", "綠", "石墨", "跟隨系統", "自訂"}},
+           {Row::kThemeColor, "BadgeColor", "切換提示色", "切換中英或全形時的浮動提示顏色",
+            {"青綠", "藍", "紫", "粉", "橘", "綠", "石墨", "跟隨系統", "自訂", "跟隨主題色", "白"}},
            {Row::kHeading, "", "整句預覽"},
            {Row::kChoice, "ProofPreview", "輸入時", "候選視窗上方列出整句，標出可疑字", proofModes},
            {Row::kChoice, "ChoosingProof", "選字時", nullptr, proofModes},

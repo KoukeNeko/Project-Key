@@ -102,6 +102,10 @@ FCITX_CONFIG_ENUM_NAME_WITH_I18N(Appearance, N_("深色"), N_("模糊"), N_("淺
 // Setting::kThemeColor, in Metrics::Colors::ThemeColor's order.
 enum class ThemeColor { Teal, Blue, Purple, Pink, Orange, Green, Graphite, System, Custom };
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(ThemeColor, N_("青綠"), N_("藍"), N_("紫"), N_("粉"), N_("橘"), N_("綠"), N_("石墨"), N_("跟隨系統"), N_("自訂"));
+// Setting::kBadgeColor, in Metrics::Colors::BadgeColor's order: ThemeColor's, then two of its own.
+enum class BadgeColor { Teal, Blue, Purple, Pink, Orange, Green, Graphite, System, Custom, FollowTheme, Monochrome };
+FCITX_CONFIG_ENUM_NAME_WITH_I18N(BadgeColor, N_("青綠"), N_("藍"), N_("紫"), N_("粉"), N_("橘"), N_("綠"), N_("石墨"), N_("跟隨系統"), N_("自訂"),
+                                 N_("跟隨主題色"), N_("白"));
 
 // Switches to the newest of the installed models and those the settings windows downloaded.
 bool UseNewestModels(Environment& env) {
@@ -133,6 +137,9 @@ FCITX_CONFIGURATION(
     fcitx::OptionWithAnnotation<ThemeColor, ThemeColorI18NAnnotation> themeColor{
         this, "ThemeColor", "主題色", static_cast<ThemeColor>(Settings::DefaultValue(Setting::kThemeColor))};
     fcitx::Option<fcitx::Color> customThemeColor{this, "CustomThemeColor", "自訂主題色", RgbColor(Settings::DefaultValue(Setting::kCustomThemeColor))};
+    fcitx::OptionWithAnnotation<BadgeColor, BadgeColorI18NAnnotation> badgeColor{
+        this, "BadgeColor", "切換提示色", static_cast<BadgeColor>(Settings::DefaultValue(Setting::kBadgeColor))};
+    fcitx::Option<fcitx::Color> customBadgeColor{this, "CustomBadgeColor", "自訂切換提示色", RgbColor(Settings::DefaultValue(Setting::kCustomBadgeColor))};
     fcitx::Option<bool> nextDoubtful{this, "NextDoubtful", "選完跳到下一個可疑處", DefaultFlag(Setting::kNextDoubtful)};
     fcitx::Option<bool> omitTones{this, "OmitTones", "省略聲調", DefaultFlag(Setting::kOmitTones)};
     fcitx::Option<bool> abbreviated{this, "Abbreviated", "簡拼", DefaultFlag(Setting::kAbbreviated)};
@@ -211,8 +218,10 @@ class ConfigSettings : public Settings {
       case Setting::kTraditional: return *config_.traditional;
       case Setting::kSimplifiedKeyboardLayout: return static_cast<int>(*config_.simplifiedKeyboardLayout) - 1;
       case Setting::kThemeColor: return static_cast<int>(*config_.themeColor);
-      case Setting::kCustomThemeColor: {
-        const fcitx::Color& color = *config_.customThemeColor;
+      case Setting::kBadgeColor: return static_cast<int>(*config_.badgeColor);
+      case Setting::kCustomThemeColor:
+      case Setting::kCustomBadgeColor: {
+        const fcitx::Color& color = setting == Setting::kCustomThemeColor ? *config_.customThemeColor : *config_.customBadgeColor;
         int rgb = 0;
         for (float c : {color.redF(), color.greenF(), color.blueF()}) rgb = rgb << 8 | static_cast<int>(std::lround(c * 255));
         return rgb;

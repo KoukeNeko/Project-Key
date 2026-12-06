@@ -4,12 +4,15 @@
 
 #include <algorithm>
 
+#include "Controller.h"
 #include "PanelMetrics.h"
 
 NSString *const PKAppearanceKey = @"Appearance";
 NSString *const PKCandidateSizeKey = @"CandidateSize";
 NSString *const PKThemeColorKey = @"ThemeColor";
 NSString *const PKCustomThemeColorKey = @"CustomThemeColor";
+NSString *const PKBadgeColorKey = @"BadgeColor";
+NSString *const PKCustomBadgeColorKey = @"CustomBadgeColor";
 const NSInteger PKMaxGridColumns = 9;
 
 BOOL PKGlassAvailable(void) {
@@ -58,10 +61,11 @@ CGFloat Ease(CGFloat t) {
   return 1 - pow(1 - t, 3);
 }
 
-// 主題色, read at each show as the appearance is; 跟隨系統 takes the system's accent color.
-Colors::Theme CurrentTheme() {
+// A color choice's theme (主題色's or 切換提示色's), read at each show as the appearance is;
+// 跟隨系統 takes the system's accent color.
+Colors::Theme ThemeFrom(NSString *choiceKey, NSString *customKey) {
   NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-  NSInteger choice = [defaults integerForKey:PKThemeColorKey];
+  NSInteger choice = [defaults integerForKey:choiceKey];
   uint32_t system = Colors::kNoColor, custom = Colors::kNoColor;
   if (choice == Colors::kSystemTheme) {
     NSColor *accent = [NSColor.controlAccentColor colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
@@ -70,8 +74,12 @@ Colors::Theme CurrentTheme() {
                static_cast<uint32_t>(lround(accent.greenComponent * 255)) << 8 | static_cast<uint32_t>(lround(accent.blueComponent * 255));
     }
   }
-  if ([defaults objectForKey:PKCustomThemeColorKey]) custom = static_cast<uint32_t>([defaults integerForKey:PKCustomThemeColorKey]);
+  if ([defaults objectForKey:customKey]) custom = static_cast<uint32_t>([defaults integerForKey:customKey]);
   return Colors::ThemeOf(static_cast<int>(choice), system, custom);
+}
+
+Colors::Theme CurrentTheme() {
+  return ThemeFrom(PKThemeColorKey, PKCustomThemeColorKey);
 }
 
 BOOL UsesGlass() {
@@ -900,10 +908,55 @@ NSColor *PKThemePresetColor(NSInteger choice) {
 
 @end
 
+// A mode (ModeGlyph) as the Windows badge draws it: the glyph knocked out of a theme-colored fill of
+// the left half (半形) or all of it (全形), so the backdrop shows through, and in the theme color past the fill.
+@interface PKModeGlyphView : NSView
+@property(nonatomic, copy) NSString *glyph;
+@property(nonatomic) BOOL fullWidth;
+@property(nonatomic) NSColor *color;
+@end
+
+@implementation PKModeGlyphView
+
+- (void)drawRect:(NSRect)dirtyRect {
+  NSRect bounds = self.bounds;
+  CGFloat size = [self.glyph isEqualToString:@"A"] ? 18 : 17.5;
+  NSFont *font = [NSFont fontWithName:@"PingFang TC Semibold" size:size] ?: [NSFont boldSystemFontOfSize:size];
+  // The glyph's outline, centered: text drawn with a knockout erases past the clip, a path does not.
+  CTFontRef ctFont = (__bridge CTFontRef)font;
+  UniChar character = [self.glyph characterAtIndex:0];
+  CGGlyph index = 0;
+  CTFontGetGlyphsForCharacters(ctFont, &character, &index, 1);
+  CGPathRef outline = CTFontCreatePathForGlyph(ctFont, index, nullptr);
+  if (!outline) return;
+  CGRect box = CGPathGetPathBoundingBox(outline);
+  CGAffineTransform center = CGAffineTransformMakeTranslation(NSMidX(bounds) - CGRectGetMidX(box), NSMidY(bounds) - CGRectGetMidY(box));
+  CGPathRef glyph = CGPathCreateCopyByTransformingPath(outline, &center);
+  CGPathRelease(outline);
+  CGFloat split = self.fullWidth ? NSWidth(bounds) : NSWidth(bounds) / 2;
+  CGContextRef context = NSGraphicsContext.currentContext.CGContext;
+  [[NSBezierPath bezierPathWithRoundedRect:bounds xRadius:kPillRadius yRadius:kPillRadius] addClip];
+  CGContextSetFillColorWithColor(context, self.color.CGColor);
+  CGContextSaveGState(context);
+  CGContextClipToRect(context, CGRectMake(split, 0, NSWidth(bounds) - split, NSHeight(bounds)));
+  CGContextAddPath(context, glyph);
+  CGContextFillPath(context);
+  CGContextRestoreGState(context);
+  CGContextClipToRect(context, CGRectMake(0, 0, split, NSHeight(bounds)));
+  CGContextFillRect(context, bounds);
+  CGContextSetBlendMode(context, kCGBlendModeClear);
+  CGContextAddPath(context, glyph);
+  CGContextFillPath(context);
+  CGPathRelease(glyph);
+}
+
+@end
+
 @implementation PKModeIndicator {
   NSPanel *_panel;
   NSView *_labelHost;
   NSTextField *_label;
+  PKModeGlyphView *_mode;
   PKVoiceBars *_bars;
   NSUInteger _generation;
   BOOL _glass;
@@ -943,6 +996,8 @@ NSColor *PKThemePresetColor(NSInteger choice) {
     [_labelHost addSubview:_label];
     _bars = [[PKVoiceBars alloc] init];
     [_labelHost addSubview:_bars];
+    _mode = [[PKModeGlyphView alloc] init];
+    [_labelHost addSubview:_mode];
     _panel.contentView = _labelHost;
   }
   return self;
@@ -978,11 +1033,23 @@ static NSRect Beside(NSRect badge, NSRect rect) {
     [_labelHost removeFromSuperview];
     _panel.contentView = Container(_labelHost, glass, kPillRadius);
   }
+  std::optional<ProjectKey::ModeGlyph> mode = levels.count ? std::nullopt : ProjectKey::ModeGlyphOf(label.UTF8String ?: "");
+  _mode.hidden = !mode;
+  _label.hidden = mode.has_value();
+  if (mode) {
+    NSInteger choice = [NSUserDefaults.standardUserDefaults integerForKey:PKBadgeColorKey];
+    Colors::Theme theme = choice == Colors::kFollowTheme ? CurrentTheme() : ThemeFrom(PKBadgeColorKey, PKCustomBadgeColorKey);
+    _mode.glyph = @(mode->glyph.c_str());
+    _mode.fullWidth = mode->fullWidth;
+    _mode.color = choice == Colors::kMonochrome ? _label.textColor : Hex(UsesLight() ? theme.lightAccentSoft : theme.accentSoft);
+    _mode.frame = NSMakeRect(0, 0, kSide, kSide);
+    _mode.needsDisplay = YES;
+  }
   _label.stringValue = label;
   [_label sizeToFit];
-  CGFloat labelWidth = label.length ? NSWidth(_label.frame) : 0;
+  CGFloat labelWidth = label.length && !mode ? NSWidth(_label.frame) : 0;
   CGFloat content = levels.count ? DictationWidth(true, labelWidth) : labelWidth;
-  CGFloat width = MAX(kSide, content + 2 * kCellSide);
+  CGFloat width = mode ? kSide : MAX(kSide, content + 2 * kCellSide);
   CGFloat left = (width - content) / 2;
   _bars.hidden = levels.count == 0;
   _bars.levels = levels;

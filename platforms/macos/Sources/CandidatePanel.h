@@ -13,6 +13,9 @@ FOUNDATION_EXPORT BOOL PKGlassAvailable(void);  // C linkage, for SettingsForm.s
 // 主題色 (Setting::kThemeColor): 0 青綠 to 6 石墨, 7 the system's accent color, 8 PKCustomThemeColorKey's.
 FOUNDATION_EXPORT NSString *const PKThemeColorKey;
 FOUNDATION_EXPORT NSString *const PKCustomThemeColorKey;  // 0xRRGGBB
+// 切換提示色 (Setting::kBadgeColor): 主題色's values (8 for PKCustomBadgeColorKey's), 9 the theme's, 10 白.
+FOUNDATION_EXPORT NSString *const PKBadgeColorKey;
+FOUNDATION_EXPORT NSString *const PKCustomBadgeColorKey;  // 0xRRGGBB
 // A preset's accent, for the settings' swatches.
 FOUNDATION_EXPORT NSColor *PKThemePresetColor(NSInteger choice);
 

@@ -323,7 +323,8 @@ struct SettingsForm: View {
           Text("深色").tag(0)
           if PKGlassAvailable() { Text("Liquid Glass").tag(1) }
         }
-        ThemeColors()
+        ThemeColors(title: "主題色", choiceKey: PKThemeColorKey, customKey: PKCustomThemeColorKey)
+        ThemeColors(title: "切換提示色", detail: "切換中英或全形時的浮動提示顏色", choiceKey: PKBadgeColorKey, customKey: PKCustomBadgeColorKey, badge: true)
       }
       Section("整句預覽") {
         Picker(selection: $proofPreview) {
@@ -551,16 +552,30 @@ private enum UpdateState {
 }
 
 // The newest GitHub release, which brew and scoop install from. A newer one is offered as an update.
-// 主題色's swatches: 跟隨系統, the presets (PanelMetrics.h's), and 自訂, which opens the color panel.
+// 主題色's or 切換提示色's swatches: (for 切換提示色, 跟隨主題色 and 白,) 跟隨系統, the presets
+// (PanelMetrics.h's), and 自訂, which opens the color panel.
 private struct ThemeColors: View {
-  @AppStorage(PKThemeColorKey) private var choice = 0
-  @AppStorage(PKCustomThemeColorKey) private var custom = -1  // none chosen yet
+  let title: String
+  let detail: String?
+  let badge: Bool
+  @AppStorage private var choice: Int
+  @AppStorage private var custom: Int  // -1: none chosen yet
   @State private var target = ColorPanelTarget()
   private static let names = ["青綠", "藍", "紫", "粉", "橘", "綠", "石墨"]
-  private static let system = 7, own = 8
+  private static let system = 7, own = 8, followTheme = 9, monochrome = 10
+
+  init(title: String, detail: String? = nil, choiceKey: String, customKey: String, badge: Bool = false) {
+    self.title = title
+    self.detail = detail
+    self.badge = badge
+    _choice = AppStorage(wrappedValue: badge ? Self.followTheme : 0, choiceKey)
+    _custom = AppStorage(wrappedValue: -1, customKey)
+  }
 
   private var name: String {
     switch choice {
+    case Self.followTheme where badge: return "跟隨主題色"
+    case Self.monochrome where badge: return "白"
     case Self.system: return "跟隨系統"
     case Self.own: return String(format: "自訂 #%06X", custom)
     default: return Self.names.indices.contains(choice) ? Self.names[choice] : Self.names[0]
@@ -568,9 +583,15 @@ private struct ThemeColors: View {
   }
 
   var body: some View {
-    LabeledContent("主題色") {
+    LabeledContent {
       VStack(alignment: .trailing, spacing: 4) {
         HStack(spacing: 7) {
+          if badge {
+            swatch(Self.followTheme, "跟隨主題色", AnyShapeStyle(.clear)) {
+              Circle().strokeBorder(.secondary, lineWidth: 1.5).overlay(Circle().fill(.secondary).padding(5))
+            }
+            swatch(Self.monochrome, "白", AnyShapeStyle(Color(nsColor: Self.color(0xe8ecee))))
+          }
           swatch(Self.system, "跟隨系統", AnyShapeStyle(AngularGradient(colors: [.red, .yellow, .green, .blue, .purple, .red], center: .center)))
           ForEach(Self.names.indices, id: \.self) { i in
             swatch(i, Self.names[i], AnyShapeStyle(Color(nsColor: PKThemePresetColor(i))))
@@ -595,16 +616,26 @@ private struct ThemeColors: View {
         }
         Text(name).font(.caption).foregroundStyle(.secondary)
       }
+    } label: {
+      Text(title)
+      if let detail { Text(detail) }
     }
   }
 
   private func swatch(_ value: Int, _ label: String, _ fill: AnyShapeStyle) -> some View {
-    Button { choice = value } label: {
-      Circle().fill(fill)
-        .overlay(Circle().strokeBorder(.black.opacity(0.12)))
+    swatch(value, label, fill) {
+      Circle().fill(fill).overlay(Circle().strokeBorder(.black.opacity(0.12)))
+    }
+  }
+
+  private func swatch(_ value: Int, _ label: String, _ fill: AnyShapeStyle, @ViewBuilder face: () -> some View) -> some View {
+    // 跟隨系統, 跟隨主題色 and 白 are ringed in gray, as their fill would not show as a ring.
+    let ring = [Self.system, Self.followTheme, Self.monochrome].contains(value) ? AnyShapeStyle(.secondary) : fill
+    return Button { choice = value } label: {
+      face()
         .frame(width: 16, height: 16)
         .padding(3)
-        .overlay(Circle().strokeBorder(choice == value ? (value == Self.system ? AnyShapeStyle(.secondary) : fill) : AnyShapeStyle(.clear), lineWidth: 1.5))
+        .overlay(Circle().strokeBorder(choice == value ? ring : AnyShapeStyle(.clear), lineWidth: 1.5))
     }
     .buttonStyle(.plain)
     .help(label)

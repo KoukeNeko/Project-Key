@@ -893,6 +893,10 @@ int main(int argc, char** argv) {
   assert(controller.englishMode() && client.indicator == "Ａ半");
   settings.set(Setting::kEnglishMode, 0);
   assert(!controller.englishMode() && ProjectKey::ModeLabel(env) == "ㄅ半");
+  assert(ProjectKey::ModeGlyphOf("ㄅ半")->glyph == "繁" && !ProjectKey::ModeGlyphOf("ㄅ半")->fullWidth);
+  assert(ProjectKey::ModeGlyphOf("Ａ全簡")->glyph == "A" && ProjectKey::ModeGlyphOf("Ａ全簡")->fullWidth);
+  assert(ProjectKey::ModeGlyphOf("拼半簡")->glyph == "簡");
+  assert(!ProjectKey::ModeGlyphOf("無法使用麥克風") && !ProjectKey::ModeGlyphOf("錄音中"));
   controller.showMode();
   assert(!controller.englishMode() && client.indicator == "ㄅ半");
   controller.toggleFullWidth();
