@@ -515,6 +515,23 @@ int main(int argc, char** argv) {
     std::filesystem::remove(excluded);
   }
 
+  // A user file's line McBopomofo would skip without a word is named (McBopomofo #650, #242):
+  // 一 typed for ㄧ, or more syllables than a word spans. Comments, CRLF and _punctuation_ readings are fine.
+  {
+    std::string phrases = tempPath("ComposerTest-phrases.txt");
+    std::ofstream(phrases, std::ios::binary) << "# 註解 ㄓㄨˋ\r\n輕量 ㄑㄧㄥ-ㄌㄧㄤˋ\r\n# _punctuation_#\r\n輕量 ㄑㄧㄥ-ㄌ一ㄤˋ\r\n";
+    lm->loadUserPhrases(phrases, "");
+    assert(lm->userPhrasesProblem() == "自訂詞第 4 行的注音「ㄑㄧㄥ-ㄌ一ㄤˋ」無法辨識，不會出現");
+    std::ofstream(phrases, std::ios::binary) << "輕量 ㄑㄧㄥ-ㄌㄧㄤˋ\n一二三四五六七八九 ㄧ-ㄦˋ-ㄙㄢ-ㄙˋ-ㄨˇ-ㄌㄧㄡˋ-ㄑㄧ-ㄅㄚ-ㄐㄧㄡˇ\n";
+    lm->loadUserPhrases(phrases, "");
+    assert(lm->userPhrasesProblem() == "自訂詞第 2 行超過 8 個字，不會出現");
+    std::ofstream(phrases, std::ios::binary) << "輕量 ㄑㄧㄥ-ㄌㄧㄤˋ\n" << "$$$$ _punctuation_#\n" << "嗎 ㄇㄚ˙\n";
+    lm->loadUserPhrases(phrases, "");
+    assert(lm->userPhrasesProblem().empty());
+    lm->loadUserPhrases("", "");
+    std::filesystem::remove(phrases);
+  }
+
   // McBopomofo's input macros, in its forms, at 2026-11-11 (a Wednesday) 20:06:21.
   {
     std::tm now{};

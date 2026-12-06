@@ -545,6 +545,30 @@ std::string ReadUserFile(const std::string& path) {
   if (text.rfind("\xEF\xBB\xBF", 0) == 0) text.erase(0, 3);
   return text;
 }
+
+// The first line of a user file whose reading McBopomofo cannot use, which it would skip without
+// a word: a lookalike such as 一 for ㄧ, or more syllables than a word can span. Empty for none.
+std::string FirstBadLine(const std::string& text, const std::string& name) {
+  std::istringstream lines(text);
+  std::string line;
+  for (int number = 1; std::getline(lines, line); number++) {
+    std::istringstream columns(line);
+    std::string word, reading;
+    if (!(columns >> word >> reading) || word[0] == '#' || reading[0] == '_') continue;  // _punctuation_# and the like
+    std::istringstream syllables(reading);
+    size_t count = 0;
+    bool valid = true;
+    for (std::string syllable; valid && std::getline(syllables, syllable, '-'); count++) {
+      valid = !syllable.empty() && Formosa::Mandarin::BopomofoSyllable::FromComposedString(syllable).composedString() == syllable;
+    }
+    if (count > Formosa::Gramambular2::ReadingGrid::kMaximumSpanLength) {
+      return name + "第 " + std::to_string(number) + " 行超過 " +
+             std::to_string(Formosa::Gramambular2::ReadingGrid::kMaximumSpanLength) + " 個字，不會出現";
+    }
+    if (!valid) return name + "第 " + std::to_string(number) + " 行的注音「" + reading + "」無法辨識，不會出現";
+  }
+  return "";
+}
 }  // namespace
 
 void Lexicon::loadUserPhrases(const std::string& path, const std::string& excludedPath) {
@@ -552,6 +576,8 @@ void Lexicon::loadUserPhrases(const std::string& path, const std::string& exclud
   McBopomofoLM::loadUserPhrases(userPhrasesText_.data(), userPhrasesText_.size());  // which keeps pointing into the text
   excludedPhrasesText_ = ReadUserFile(excludedPath);
   McBopomofoLM::loadExcludedPhrases(excludedPhrasesText_.data(), excludedPhrasesText_.size());
+  userPhrasesProblem_ = FirstBadLine(userPhrasesText_, "自訂詞");
+  if (userPhrasesProblem_.empty()) userPhrasesProblem_ = FirstBadLine(excludedPhrasesText_, "排除詞");
   userReadings_.clear();
   std::istringstream lines(userPhrasesText_);
   std::string line;

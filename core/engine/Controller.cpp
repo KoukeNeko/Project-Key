@@ -827,7 +827,10 @@ bool Controller::handleKeyEvent(const KeyEvent& original) {
   typed_ = false;
   if (!choosing_) notice_.clear();
   if (composer_->isEmpty()) {
+    uint64_t loaded = env_.userPhrasesVersion;
     makeComposer();
+    // The files were just edited: a line they hold to no effect is said once, in the proof row.
+    if (env_.userPhrasesVersion != loaded) notice_ = env_.lm->userPhrasesProblem();
     syncEnglishMode();
     // With both switches turned off, there is no way back to 中.
     if (env_.englishMode && !SwitchesMode(*env_.settings, Setting::kShiftToggle) &&
