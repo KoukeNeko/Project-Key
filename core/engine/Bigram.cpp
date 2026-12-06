@@ -5,9 +5,7 @@
 #include <cstring>
 #include <fstream>
 
-#ifndef _WIN32
 #include <sys/mman.h>
-#endif
 
 namespace ProjectKey {
 
@@ -75,10 +73,8 @@ bool Bigram::load(const std::string& path) {
 }
 
 void Bigram::releasePages() const {
-#ifndef _WIN32
   // The pages stay in the system's file cache, so the next lookups map them back cheaply.
   if (file_.data()) madvise(const_cast<char*>(file_.data()), file_.length(), MADV_DONTNEED);
-#endif
 }
 
 bool Bigram::save(const std::string& path, const std::vector<std::string>& words, const std::vector<Pair>& pairs,
@@ -100,9 +96,7 @@ bool Bigram::save(const std::string& path, const std::vector<std::string>& words
 }
 
 void Bigram::readAhead() const {
-#ifndef _WIN32
   if (file_.data()) madvise(const_cast<char*>(file_.data()), file_.length(), MADV_WILLNEED);  // advice: failing it changes nothing
-#endif
 }
 
 std::optional<uint32_t> Bigram::id(const std::string& word) const {

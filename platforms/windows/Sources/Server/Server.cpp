@@ -689,6 +689,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
   }
   std::thread(CheckForUpdates).detach();
   Panels::Start();
+  // Starting up read the whole dictionary and much else once; typing reads back the little it needs.
+  SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1));
 
   std::wstring name = PipeName();
   DWORD first = FILE_FLAG_FIRST_PIPE_INSTANCE;  // no one else may own the name

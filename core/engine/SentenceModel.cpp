@@ -10,9 +10,7 @@
 #include <thread>
 
 
-#ifndef _WIN32
 #include <sys/mman.h>
-#endif
 
 #if defined(__APPLE__) && !defined(PK_NO_ACCELERATE)
 #define ACCELERATE_NEW_LAPACK
@@ -219,10 +217,8 @@ bool ValidateDimensions(int vocab, int layers, int heads, int embd, int context)
 }  // namespace
 
 void SentenceModel::releasePages() const {
-#ifndef _WIN32
   // The pages stay in the system's file cache, so the next composition maps them back cheaply.
   if (file_.data()) madvise(const_cast<char*>(file_.data()), file_.length(), MADV_DONTNEED);
-#endif
 }
 
 #if PK_USE_APPLE_ACCELERATE
@@ -682,7 +678,14 @@ std::vector<double> SentenceModel::log10Probabilities(const std::vector<std::vec
       tokens.push_back(prefix.back());
     }
   }
-  if (!batch.empty()) run(batch, tokens);
+  if (!batch.empty()) {
+    run(batch, tokens);
+#ifdef _WIN32
+    // Windows counts the mapped weights in the working set, 26 MB of it for as long as a composition
+    // is open; reading them back from the file cache adds about 5 ms to a key that runs the model.
+    releasePages();
+#endif
+  }
   cache.computed += batch.size();
 
   std::vector<float> tokRow(static_cast<size_t>(embd_));

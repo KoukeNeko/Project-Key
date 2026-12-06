@@ -27,3 +27,13 @@ inline void* mmap(void*, size_t length, int, int, int fd, long long offset) {
 inline int munmap(void* address, size_t) {
   return UnmapViewOfFile(address) ? 0 : -1;
 }
+
+#define MADV_WILLNEED 3
+#define MADV_DONTNEED 4
+
+// MADV_DONTNEED as the models use it: the view's pages leave the working set for the file cache.
+// Unlocking pages that were never locked does that, and reports ERROR_NOT_LOCKED. The rest is advice.
+inline int madvise(void* address, size_t length, int advice) {
+  if (advice == MADV_DONTNEED) VirtualUnlock(address, length);
+  return 0;
+}

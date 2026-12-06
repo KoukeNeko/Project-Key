@@ -362,6 +362,9 @@ int main(int argc, char** argv) {
   assert(std::abs(uniform->log10Probabilities({ids(*uniform, "自")}, fresh)[0] - batched[2]) < 1e-6);
   // A model that reads 自 as far likelier everywhere reranks 候選字 into 候選自; without it, or
   // with the uniform one, the walk's own stays.
+  // A file of its own each time: the model before still maps its file, which Windows will not let be rewritten.
+  std::remove(sentencePath.c_str());
+  sentencePath = tempPath("ComposerTest-sentence-2.bin");
   WriteSentenceModel(sentencePath, {"候", "選", "字", "自"}, "自");
   auto favoring = std::make_shared<ProjectKey::SentenceModel>();
   assert(favoring->load(sentencePath));
@@ -373,6 +376,8 @@ int main(int argc, char** argv) {
   Composer unranked(lm, contextModel);
   type(unranked, "y4");
   assert(unranked.text() == "自");
+  std::remove(sentencePath.c_str());
+  sentencePath = tempPath("ComposerTest-sentence-3.bin");
   WriteSentenceModel(sentencePath, {"候", "選", "字", "自"}, "字");
   auto favoringOther = std::make_shared<ProjectKey::SentenceModel>();
   assert(favoringOther->load(sentencePath));
@@ -390,6 +395,8 @@ int main(int argc, char** argv) {
       assert(ProjectKey::Bigram::save(splitPath, {"之", "稱"}, {{0ull << 32 | 1, -1.0f}}));
       auto splitBigram = std::make_shared<ProjectKey::Bigram>();
       assert(splitBigram->load(splitPath));
+      std::remove(sentencePath.c_str());
+      sentencePath = tempPath("ComposerTest-sentence-4.bin");
       WriteSentenceModel(sentencePath, {"支", "撐", "之", "稱", "知", "成", "城", "程"}, nullptr);
       auto flat = std::make_shared<ProjectKey::SentenceModel>();
       assert(flat->load(sentencePath));

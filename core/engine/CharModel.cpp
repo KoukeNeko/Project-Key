@@ -8,9 +8,7 @@
 #include <fstream>
 #include <optional>
 
-#ifndef _WIN32
 #include <sys/mman.h>
-#endif
 
 #include "Utf8.h"
 
@@ -118,10 +116,8 @@ bool CharModel::load(const std::string& path) {
 }
 
 void CharModel::releasePages() const {
-#ifndef _WIN32
   // The pages stay in the system's file cache, so the next lookups map them back cheaply.
   if (file_.data()) madvise(const_cast<char*>(file_.data()), file_.length(), MADV_DONTNEED);
-#endif
 }
 
 bool CharModel::save(const std::string& path, const Tables& tables) {
@@ -134,9 +130,7 @@ bool CharModel::save(const std::string& path, const Tables& tables) {
 }
 
 void CharModel::readAhead() const {
-#ifndef _WIN32
   if (file_.data()) madvise(const_cast<char*>(file_.data()), file_.length(), MADV_WILLNEED);  // advice: failing it changes nothing
-#endif
 }
 
 double CharModel::probability(uint32_t next) const {
