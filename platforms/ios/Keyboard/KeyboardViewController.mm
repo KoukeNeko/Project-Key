@@ -114,7 +114,7 @@ ProjectKey::Environment &SharedEnvironment() {
         NSLog(@"Project Key: cannot load %@", path);
       }
     }
-    // Optional compact sentence model (PKSM0002 INT8 read-only mmap + Mach purgeable cache).
+    // Optional compact sentence model (PKSM0002 INT8 read-only mmap).
     if (NSString *path = [bundle pathForResource:@"sentence" ofType:@"bin"]) {
       auto sentences = std::make_shared<ProjectKey::SentenceModel>();
       if (sentences->load(path.fileSystemRepresentation)) {

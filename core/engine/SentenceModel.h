@@ -1,13 +1,12 @@
 // A small character-level GPT-2 (tools/lm-trainer) that scores whole sentences, so the
 // composer can rerank its best paths by how the sentence reads as a whole rather than by the
 // two words before each word. Supports both FP16 (PKSM0001) and per-row symmetric INT8
-// (PKSM0002) read-only memory-mapped weights, with Apple Accelerate + Mach purgeable cache
+// (PKSM0002) read-only memory-mapped weights, with Apple Accelerate
 // on macOS/iOS and a multithreaded blocked SIMD-friendly path elsewhere.
 #pragma once
 
 #include <cstddef>
 #include <cstdint>
-#include <mutex>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -18,7 +17,6 @@ namespace ProjectKey {
 class SentenceModel {
  public:
   SentenceModel() = default;
-  ~SentenceModel();
   SentenceModel(const SentenceModel&) = delete;
   SentenceModel& operator=(const SentenceModel&) = delete;
 
@@ -62,7 +60,6 @@ class SentenceModel {
     const uint16_t* fp16 = nullptr;   // PKSM0001 read-only mmap pointer
     const int8_t* int8 = nullptr;     // PKSM0002 read-only mmap pointer
     std::vector<float> scales;        // PKSM0002 per-row scale (length = rows)
-    size_t slabOffset = 0;            // float offset in Mach purgeable FP32 slab
   };
 
   struct Layer {
@@ -83,13 +80,10 @@ class SentenceModel {
 
   bool loadFp16(const uint8_t* base, size_t size);
   bool loadInt8(const uint8_t* base, size_t size);
-  void initSlabLayout();
-  void freeSlab();
-  void materializeSlab() const;
-  void run(std::vector<Node*>& nodes, const std::vector<uint32_t>& tokens, const float* slab) const;
+  void run(std::vector<Node*>& nodes, const std::vector<uint32_t>& tokens) const;
   void matMul(const float* x, int rows, const WeightMatrix& weight, const std::vector<float>& bias, float* y,
-              const float* slab) const;
-  void matMulTransposed(const float* x, int rows, const WeightMatrix& weight, float* y, const float* slab) const;
+              std::vector<float>* scratch) const;
+  void matMulTransposed(const float* x, int rows, const WeightMatrix& weight, float* y, std::vector<float>* scratch) const;
 
   MappedFile file_;
   int vocab_ = 0, layers_ = 0, heads_ = 0, embd_ = 0, context_ = 0;
@@ -100,13 +94,6 @@ class SentenceModel {
   std::vector<float> positionEmbedding_, lnfW_, lnfB_;
   std::vector<Layer> blocks_;
 
-  // Apple Mach purgeable FP32 weight cache: stays volatile between calls so phys_footprint stays low,
-  // and lets Accelerate cblas_sgemm run at AMX speed without dirty heap retention.
-  mutable std::mutex slabMutex_;
-  size_t slabFloats_ = 0;
-  size_t slabBytes_ = 0;
-  mutable float* slab_ = nullptr;
-  mutable bool slabPopulated_ = false;
 };
 
 }  // namespace ProjectKey

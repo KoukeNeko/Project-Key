@@ -22,8 +22,6 @@
 #if defined(__APPLE__) && !defined(PK_NO_ACCELERATE)
 #define ACCELERATE_NEW_LAPACK
 #include <Accelerate/Accelerate.h>
-#include <mach/mach.h>
-#include <mach/vm_map.h>
 #if defined(__aarch64__)
 #include <arm_neon.h>
 #endif
@@ -277,86 +275,22 @@ void SentenceModel::MappedFile::releasePages() const {
 #endif
 }
 
-SentenceModel::~SentenceModel() {
-  freeSlab();
-}
+void SentenceModel::releasePages() const { file_.releasePages(); }
 
-void SentenceModel::releasePages() const {
-  file_.releasePages();
 #if PK_USE_APPLE_ACCELERATE
-  std::lock_guard<std::mutex> slabLock(slabMutex_);
-  if (slab_) {
-    int state = VM_PURGABLE_VOLATILE;
-    vm_purgable_control(mach_task_self(), reinterpret_cast<vm_address_t>(slab_), VM_PURGABLE_SET_STATE, &state);
+namespace {
+// The rows of weight from `from` on, count of them, as floats: what cblas_sgemm reads.
+void Widen(const uint16_t* fp16, const int8_t* int8, const std::vector<float>& scales, int cols, int from, int count, float* dst) {
+  if (fp16) {
+    WidenFp16Row(fp16 + static_cast<size_t>(from) * cols, dst, count * cols);
+    return;
   }
-#endif
+  for (int r = 0; r < count; r++) {
+    DequantizeInt8Row(int8 + static_cast<size_t>(from + r) * cols, scales[from + r], dst + static_cast<size_t>(r) * cols, cols);
+  }
 }
-
-void SentenceModel::freeSlab() {
-#if PK_USE_APPLE_ACCELERATE
-  if (slab_) {
-    vm_deallocate(mach_task_self(), reinterpret_cast<vm_address_t>(slab_), slabBytes_);
-    slab_ = nullptr;
-  }
+}  // namespace
 #endif
-  slabFloats_ = 0;
-  slabBytes_ = 0;
-  slabPopulated_ = false;
-}
-
-void SentenceModel::initSlabLayout() {
-  freeSlab();
-#if PK_USE_APPLE_ACCELERATE
-  size_t offset = 0;
-  auto assign = [&](WeightMatrix& matrix) {
-    matrix.slabOffset = offset;
-    offset += static_cast<size_t>(matrix.rows) * static_cast<size_t>(matrix.cols);
-  };
-  assign(tokenEmbedding_);
-  for (Layer& layer : blocks_) {
-    assign(layer.attnW);
-    assign(layer.projW);
-    assign(layer.fcW);
-    assign(layer.fcProjW);
-  }
-  slabFloats_ = offset;
-  if (slabFloats_ == 0) return;
-  size_t pageSize = static_cast<size_t>(vm_page_size);
-  slabBytes_ = ((slabFloats_ * sizeof(float) + pageSize - 1) / pageSize) * pageSize;
-  vm_address_t addr = 0;
-  if (vm_allocate(mach_task_self(), &addr, slabBytes_, VM_FLAGS_ANYWHERE | VM_FLAGS_PURGABLE) == KERN_SUCCESS) {
-    slab_ = reinterpret_cast<float*>(addr);
-    materializeSlab();
-    int state = VM_PURGABLE_VOLATILE;
-    vm_purgable_control(mach_task_self(), addr, VM_PURGABLE_SET_STATE, &state);
-  }
-#endif
-}
-
-void SentenceModel::materializeSlab() const {
-#if PK_USE_APPLE_ACCELERATE
-  if (!slab_) return;
-  auto fillMatrix = [&](const WeightMatrix& matrix) {
-    float* dst = slab_ + matrix.slabOffset;
-    if (matrix.fp16) {
-      WidenFp16Row(matrix.fp16, dst, matrix.rows * matrix.cols);
-    } else if (matrix.int8) {
-      for (int r = 0; r < matrix.rows; r++) {
-        DequantizeInt8Row(matrix.int8 + static_cast<size_t>(r) * matrix.cols, matrix.scales[r],
-                          dst + static_cast<size_t>(r) * matrix.cols, matrix.cols);
-      }
-    }
-  };
-  fillMatrix(tokenEmbedding_);
-  for (const Layer& layer : blocks_) {
-    fillMatrix(layer.attnW);
-    fillMatrix(layer.projW);
-    fillMatrix(layer.fcW);
-    fillMatrix(layer.fcProjW);
-  }
-  slabPopulated_ = true;
-#endif
-}
 
 bool SentenceModel::loadFp16(const uint8_t* base, size_t size) {
   size_t offset = sizeof(kMagicV1);
@@ -440,7 +374,6 @@ bool SentenceModel::loadFp16(const uint8_t* base, size_t size) {
   layers_ = layers;
   formatVersion_ = 1;
   flags_ = 0;
-  initSlabLayout();
   return true;
 }
 
@@ -526,7 +459,6 @@ bool SentenceModel::loadInt8(const uint8_t* base, size_t size) {
   layers_ = layers;
   formatVersion_ = 2;
   flags_ = flags;
-  initSlabLayout();
   return true;
 }
 
@@ -534,7 +466,6 @@ bool SentenceModel::load(const std::string& path) {
   layers_ = 0;
   formatVersion_ = 0;
   flags_ = 0;
-  freeSlab();
   if (!file_.open(path) || file_.size < sizeof(kMagicV1)) {
     file_.close();
     return false;
@@ -567,13 +498,14 @@ std::optional<std::vector<uint32_t>> SentenceModel::encode(const std::vector<uin
 }
 
 void SentenceModel::matMul(const float* x, int rows, const WeightMatrix& weight, const std::vector<float>& bias,
-                           float* y, const float* slab) const {
+                           float* y, std::vector<float>* scratch) const {
   const int in = weight.rows;
   const int out = weight.cols;
 #if PK_USE_APPLE_ACCELERATE
-  if (slab) {
+  if (scratch) {
     if (__builtin_available(macOS 13.3, iOS 16.4, *)) {
-      const float* w = slab + weight.slabOffset;
+      float* w = scratch->data();
+      Widen(weight.fp16, weight.int8, weight.scales, out, 0, in, w);
       cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans, rows, out, in, 1.0f, x, in, w, out, 0.0f, y, out);
       for (int b = 0; b < rows; b++) {
         vDSP_vadd(y + static_cast<size_t>(b) * out, 1, bias.data(), 1, y + static_cast<size_t>(b) * out, 1,
@@ -607,14 +539,19 @@ void SentenceModel::matMul(const float* x, int rows, const WeightMatrix& weight,
 
 // y[rows][weight.rows] = x[rows][weight.cols] * weight^T (used for tied output logits without duplicating embeddings).
 void SentenceModel::matMulTransposed(const float* x, int rows, const WeightMatrix& weight, float* y,
-                                     const float* slab) const {
+                                     std::vector<float>* scratch) const {
   const int out = weight.rows;
   const int in = weight.cols;
 #if PK_USE_APPLE_ACCELERATE
-  if (slab) {
+  if (scratch) {
     if (__builtin_available(macOS 13.3, iOS 16.4, *)) {
-      const float* w = slab + weight.slabOffset;
-      cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans, rows, out, in, 1.0f, x, in, w, in, 0.0f, y, out);
+      float* w = scratch->data();
+      const int chunk = static_cast<int>(scratch->size()) / in;  // as many rows of the vocabulary as fit
+      for (int from = 0; from < out; from += chunk) {
+        int count = std::min(chunk, out - from);
+        Widen(weight.fp16, weight.int8, weight.scales, in, from, count, w);
+        cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans, rows, count, in, 1.0f, x, in, w, in, 0.0f, y + from, out);
+      }
       return;
     }
   }
@@ -642,7 +579,7 @@ void SentenceModel::matMulTransposed(const float* x, int rows, const WeightMatri
 
 // Runs each node's position; a parent is in the cache already or earlier in the batch, whose keys
 // and values for a layer are all in place before any node attends in that layer.
-void SentenceModel::run(std::vector<Node*>& nodes, const std::vector<uint32_t>& tokens, const float* slab) const {
+void SentenceModel::run(std::vector<Node*>& nodes, const std::vector<uint32_t>& tokens) const {
   const int rows = static_cast<int>(nodes.size()), e = embd_, headSize = e / heads_;
   const float invSqrtHead = 1.0f / std::sqrt(static_cast<float>(headSize));
   std::vector<float> x(static_cast<size_t>(rows) * e), a(static_cast<size_t>(rows) * e),
@@ -654,9 +591,7 @@ void SentenceModel::run(std::vector<Node*>& nodes, const std::vector<uint32_t>& 
     node.keys.assign(static_cast<size_t>(layers_) * e, 0.0f);
     node.values.assign(static_cast<size_t>(layers_) * e, 0.0f);
     const float* tokPtr = nullptr;
-    if (slab) {
-      tokPtr = slab + tokenEmbedding_.slabOffset + static_cast<size_t>(tokens[r]) * e;
-    } else if (tokenEmbedding_.fp16) {
+    if (tokenEmbedding_.fp16) {
       WidenFp16Row(tokenEmbedding_.fp16 + static_cast<size_t>(tokens[r]) * e, tokRow.data(), e);
       tokPtr = tokRow.data();
     } else {
@@ -669,10 +604,17 @@ void SentenceModel::run(std::vector<Node*>& nodes, const std::vector<uint32_t>& 
     for (int i = 0; i < e; i++) dst[i] = tokPtr[i] + posPtr[i];
   }
   std::vector<float> weights(static_cast<size_t>(context_));
+  std::vector<float>* scratch = nullptr;
+#if PK_USE_APPLE_ACCELERATE
+  // cblas_sgemm reads floats, so each matrix is widened here as it is used: the largest, fcW, is 4e by e.
+  // Keeping every matrix widened took 54 MB for as long as a composition was open.
+  std::vector<float> widened(static_cast<size_t>(4) * e * e);
+  scratch = &widened;
+#endif
   for (int l = 0; l < layers_; l++) {
     const Layer& layer = blocks_[l];
     LayerNorm(x.data(), rows, e, layer.ln1w, layer.ln1b, a.data());
-    matMul(a.data(), rows, layer.attnW, layer.attnB, qkv.data(), slab);
+    matMul(a.data(), rows, layer.attnW, layer.attnB, qkv.data(), scratch);
     for (int r = 0; r < rows; r++) {
       std::memcpy(&nodes[r]->keys[static_cast<size_t>(l) * e], &qkv[static_cast<size_t>(r) * 3 * e + e],
                   static_cast<size_t>(e) * sizeof(float));
@@ -705,10 +647,10 @@ void SentenceModel::run(std::vector<Node*>& nodes, const std::vector<uint32_t>& 
         }
       }
     }
-    matMul(attended.data(), rows, layer.projW, layer.projB, out.data(), slab);
+    matMul(attended.data(), rows, layer.projW, layer.projB, out.data(), scratch);
     for (size_t i = 0; i < x.size(); i++) x[i] += out[i];
     LayerNorm(x.data(), rows, e, layer.ln2w, layer.ln2b, a.data());
-    matMul(a.data(), rows, layer.fcW, layer.fcB, hidden.data(), slab);
+    matMul(a.data(), rows, layer.fcW, layer.fcB, hidden.data(), scratch);
 #if PK_USE_APPLE_ACCELERATE
     {
       int hCount = static_cast<int>(hidden.size());
@@ -725,12 +667,12 @@ void SentenceModel::run(std::vector<Node*>& nodes, const std::vector<uint32_t>& 
       v = 0.5f * v * (1.0f + std::tanh(kGeluSqrt2OverPi * (v + kGeluCoeff * v * v * v)));
     }
 #endif
-    matMul(hidden.data(), rows, layer.fcProjW, layer.fcProjB, out.data(), slab);
+    matMul(hidden.data(), rows, layer.fcProjW, layer.fcProjB, out.data(), scratch);
     for (size_t i = 0; i < x.size(); i++) x[i] += out[i];
   }
   LayerNorm(x.data(), rows, e, lnfW_, lnfB_, a.data());
   std::vector<float> all(static_cast<size_t>(rows) * vocab_);
-  matMulTransposed(a.data(), rows, tokenEmbedding_, all.data(), slab);
+  matMulTransposed(a.data(), rows, tokenEmbedding_, all.data(), scratch);
 #if PK_USE_APPLE_ACCELERATE
   std::vector<float> shifted(static_cast<size_t>(vocab_));
   std::vector<float> exps(static_cast<size_t>(vocab_));
@@ -766,20 +708,6 @@ std::vector<double> SentenceModel::log10Probabilities(const std::vector<std::vec
   std::vector<double> result(sentences.size(), 0.0);
   if (!isLoaded() || sentences.empty()) return result;
 
-  // Pin Mach purgeable FP32 slab non-volatile while composing; releasePages() marks it volatile when idle.
-  std::lock_guard<std::mutex> slabLock(slabMutex_);
-  const float* activeSlab = nullptr;
-#if PK_USE_APPLE_ACCELERATE
-  if (slab_) {
-    int state = VM_PURGABLE_NONVOLATILE;
-    if (vm_purgable_control(mach_task_self(), reinterpret_cast<vm_address_t>(slab_), VM_PURGABLE_SET_STATE, &state) ==
-        KERN_SUCCESS) {
-      if (!slabPopulated_ || (state & VM_PURGABLE_STATE_MASK) == VM_PURGABLE_EMPTY) materializeSlab();
-      activeSlab = slab_;
-    }
-  }
-#endif
-
   cache.call++;
   size_t longest = 0;
   for (const auto& s : sentences) longest = std::max(longest, s.size());
@@ -803,7 +731,7 @@ std::vector<double> SentenceModel::log10Probabilities(const std::vector<std::vec
       tokens.push_back(prefix.back());
     }
   }
-  if (!batch.empty()) run(batch, tokens, activeSlab);
+  if (!batch.empty()) run(batch, tokens);
   cache.computed += batch.size();
 
   std::vector<float> tokRow(static_cast<size_t>(embd_));
@@ -816,14 +744,7 @@ std::vector<double> SentenceModel::log10Probabilities(const std::vector<std::vec
       node.used = cache.call;
       uint32_t next = i < usable ? sentences[s][i] : kEnd;
       float dot = 0.0f;
-      if (activeSlab) {
-        const float* row = activeSlab + tokenEmbedding_.slabOffset + static_cast<size_t>(next) * embd_;
-#if PK_USE_APPLE_ACCELERATE
-        vDSP_dotpr(node.output.data(), 1, row, 1, &dot, static_cast<vDSP_Length>(embd_));
-#else
-        for (int k = 0; k < embd_; k++) dot += node.output[k] * row[k];
-#endif
-      } else if (tokenEmbedding_.fp16) {
+      if (tokenEmbedding_.fp16) {
         WidenFp16Row(tokenEmbedding_.fp16 + static_cast<size_t>(next) * embd_, tokRow.data(), embd_);
         for (int k = 0; k < embd_; k++) dot += node.output[k] * tokRow[k];
       } else {
