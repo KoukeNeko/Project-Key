@@ -12,6 +12,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include "MemoryMappedFile.h"
+
 namespace ProjectKey {
 
 class SentenceModel {
@@ -67,17 +69,6 @@ class SentenceModel {
     WeightMatrix attnW, projW, fcW, fcProjW;
   };
 
-  struct MappedFile {
-    const uint8_t* data = nullptr;
-    size_t size = 0;
-    bool mapped = false;
-    std::vector<uint8_t> fallback;
-    bool open(const std::string& path);
-    void close();
-    void releasePages() const;
-    ~MappedFile() { close(); }
-  };
-
   bool loadFp16(const uint8_t* base, size_t size);
   bool loadInt8(const uint8_t* base, size_t size);
   void run(std::vector<Node*>& nodes, const std::vector<uint32_t>& tokens) const;
@@ -85,7 +76,7 @@ class SentenceModel {
               std::vector<float>* scratch) const;
   void matMulTransposed(const float* x, int rows, const WeightMatrix& weight, float* y, std::vector<float>* scratch) const;
 
-  MappedFile file_;
+  McBopomofo::MemoryMappedFile file_;
   int vocab_ = 0, layers_ = 0, heads_ = 0, embd_ = 0, context_ = 0;
   uint32_t formatVersion_ = 0;
   uint32_t flags_ = 0;

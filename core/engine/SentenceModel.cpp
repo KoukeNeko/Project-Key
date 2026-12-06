@@ -4,19 +4,14 @@
 #include <cmath>
 #include <condition_variable>
 #include <cstring>
-#include <fstream>
 #include <functional>
 #include <limits>
 #include <mutex>
 #include <thread>
 
-#include "Utf8.h"
 
 #ifndef _WIN32
-#include <fcntl.h>
 #include <sys/mman.h>
-#include <sys/stat.h>
-#include <unistd.h>
 #endif
 
 #if defined(__APPLE__) && !defined(PK_NO_ACCELERATE)
@@ -223,59 +218,12 @@ bool ValidateDimensions(int vocab, int layers, int heads, int embd, int context)
 
 }  // namespace
 
-bool SentenceModel::MappedFile::open(const std::string& path) {
-  close();
+void SentenceModel::releasePages() const {
 #ifndef _WIN32
-  int fd = ::open(path.c_str(), O_RDONLY);
-  if (fd < 0) return false;
-  struct stat st{};
-  if (::fstat(fd, &st) != 0 || st.st_size <= 0) {
-    ::close(fd);
-    return false;
-  }
-  size_t fileSize = static_cast<size_t>(st.st_size);
-  void* ptr = ::mmap(nullptr, fileSize, PROT_READ, MAP_PRIVATE, fd, 0);
-  ::close(fd);
-  if (ptr != MAP_FAILED) {
-    data = static_cast<const uint8_t*>(ptr);
-    size = fileSize;
-    mapped = true;
-    return true;
-  }
-#endif
-  std::ifstream in(Path(path), std::ios::binary | std::ios::ate);
-  if (!in) return false;
-  std::streamoff end = in.tellg();
-  if (end <= 0) return false;
-  in.seekg(0);
-  fallback.resize(static_cast<size_t>(end));
-  if (!in.read(reinterpret_cast<char*>(fallback.data()), end)) {
-    fallback.clear();
-    return false;
-  }
-  data = fallback.data();
-  size = fallback.size();
-  mapped = false;
-  return true;
-}
-
-void SentenceModel::MappedFile::close() {
-#ifndef _WIN32
-  if (mapped && data) ::munmap(const_cast<uint8_t*>(data), size);
-#endif
-  data = nullptr;
-  size = 0;
-  mapped = false;
-  fallback.clear();
-}
-
-void SentenceModel::MappedFile::releasePages() const {
-#ifndef _WIN32
-  if (mapped && data && size > 0) ::madvise(const_cast<uint8_t*>(data), size, MADV_DONTNEED);
+  // The pages stay in the system's file cache, so the next composition maps them back cheaply.
+  if (file_.data()) madvise(const_cast<char*>(file_.data()), file_.length(), MADV_DONTNEED);
 #endif
 }
-
-void SentenceModel::releasePages() const { file_.releasePages(); }
 
 #if PK_USE_APPLE_ACCELERATE
 namespace {
@@ -466,15 +414,18 @@ bool SentenceModel::load(const std::string& path) {
   layers_ = 0;
   formatVersion_ = 0;
   flags_ = 0;
-  if (!file_.open(path) || file_.size < sizeof(kMagicV1)) {
+  // The weights stay in the mapped file, as Bigram's tables do.
+  file_.close();
+  if (!file_.open(path.c_str()) || file_.length() < sizeof(kMagicV1)) {
     file_.close();
     return false;
   }
+  const uint8_t* base = reinterpret_cast<const uint8_t*>(file_.data());
   bool loaded = false;
-  if (std::memcmp(file_.data, kMagicV1, sizeof(kMagicV1)) == 0) {
-    loaded = loadFp16(file_.data, file_.size);
-  } else if (std::memcmp(file_.data, kMagicV2, sizeof(kMagicV2)) == 0) {
-    loaded = loadInt8(file_.data, file_.size);
+  if (std::memcmp(base, kMagicV1, sizeof(kMagicV1)) == 0) {
+    loaded = loadFp16(base, file_.length());
+  } else if (std::memcmp(base, kMagicV2, sizeof(kMagicV2)) == 0) {
+    loaded = loadInt8(base, file_.length());
   }
   if (!loaded) {
     layers_ = 0;
