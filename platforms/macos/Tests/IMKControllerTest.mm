@@ -18,6 +18,14 @@
 @property(nonatomic, strong) NSMutableString *committed;
 @property(nonatomic, copy) NSString *marked;
 @property(nonatomic, copy) NSString *bundle;
+@property(nonatomic) BOOL throwOnSubstring;
+@property(nonatomic) BOOL throwOnSelectedRange;
+@property(nonatomic) BOOL throwOnLineRect;
+@property(nonatomic) BOOL returnNonAttributedSubstring;
+@property(nonatomic) NSUInteger bundleLookupCount;
+@property(nonatomic) NSUInteger emptyInsertCount;
+@property(nonatomic) NSUInteger emptyMarkedClearCount;
+@property(nonatomic) NSRange lastSetMarkedReplacementRange;
 @end
 
 @implementation FakeClient
@@ -26,11 +34,13 @@
     _committed = [NSMutableString string];
     _marked = @"";
     _bundle = @"org.projectkey.test";
+    _lastSetMarkedReplacementRange = NSMakeRange(0, 0);
   }
   return self;
 }
 - (void)insertText:(id)string replacementRange:(NSRange)range {
   NSString *text = [string isKindOfClass:NSAttributedString.class] ? [string string] : string;
+  if (!text.length) _emptyInsertCount++;
   if (range.location == NSNotFound) {
     [_committed appendString:text];
   } else {
@@ -39,20 +49,27 @@
   _marked = @"";
 }
 - (NSRange)selectedRange {
+  if (_throwOnSelectedRange) [NSException raise:NSRangeException format:@"simulated selectedRange failure"];
   return NSMakeRange(_committed.length, 0);
 }
 - (void)setMarkedText:(id)string selectionRange:(NSRange)selection replacementRange:(NSRange)range {
+  _lastSetMarkedReplacementRange = range;
   if (range.location != NSNotFound) [_committed deleteCharactersInRange:range];  // the marked text takes its place
   _marked = [string isKindOfClass:NSAttributedString.class] ? [string string] : string;
+  if (!_marked.length) _emptyMarkedClearCount++;
 }
 - (NSAttributedString *)attributedSubstringFromRange:(NSRange)range {
+  if (_throwOnSubstring) [NSException raise:NSRangeException format:@"simulated attributedSubstringFromRange failure"];
+  if (_returnNonAttributedSubstring) return (id)[_committed substringWithRange:range];
   return [[NSAttributedString alloc] initWithString:[_committed substringWithRange:range]];
 }
 - (NSDictionary *)attributesForCharacterIndex:(NSUInteger)index lineHeightRectangle:(NSRect *)rect {
+  if (_throwOnLineRect) [NSException raise:NSGenericException format:@"simulated lineRect failure"];
   *rect = NSMakeRect(200, 600, 0, 20);
   return @{};
 }
 - (NSString *)bundleIdentifier {
+  _bundleLookupCount++;
   return _bundle;
 }
 @end
@@ -344,6 +361,81 @@ int main() {
     [controller handleEvent:Shift(YES) client:client];
     [controller handleEvent:Shift(NO) client:client];  // leave it in 中
     [NSUserDefaults.standardUserDefaults removeObjectForKey:@"CapsLockToggle"];
+
+    // Faulty IMK clients (throwing attributedSubstringFromRange:, selectedRange, or lineHeightRectangle:,
+    // or returning a plain NSString) must never abort handleEvent: or swallow Delete / English keys.
+    [client.committed setString:@"m"];
+    client.marked = @"";
+    client.throwOnSubstring = YES;
+    client.throwOnLineRect = YES;
+    [controller handleEvent:Shift(YES) client:client];
+    [controller handleEvent:Shift(NO) client:client];  // now in 英
+    for (NSString *key in @[ @"a", @"s", @"d", @"f", @"j", @"i", @"3" ]) {
+      assert(![controller handleEvent:Key(key) client:client]);
+    }
+    assert(![controller handleEvent:Key(@"\x7f", kVK_Delete) client:client]);
+    [controller handleEvent:Shift(YES) client:client];
+    [controller handleEvent:Shift(NO) client:client];  // back in 中
+    assert([controller handleEvent:Key(@"j") client:client]);
+    assert([controller handleEvent:Key(@"i") client:client]);
+    assert([controller handleEvent:Key(@"3") client:client]);
+    assert([client.marked isEqualToString:@"我"]);
+    assert(client.lastSetMarkedReplacementRange.location == NSNotFound &&
+           client.lastSetMarkedReplacementRange.length == NSNotFound);
+    assert([controller handleEvent:Key(@"\x1b", kVK_Escape) client:client]);
+    client.throwOnSubstring = NO;
+    client.throwOnLineRect = NO;
+    client.throwOnSelectedRange = YES;
+    assert([controller handleEvent:Key(@"j") client:client]);
+    assert([controller handleEvent:Key(@"i") client:client]);
+    assert([controller handleEvent:Key(@"3") client:client]);
+    assert([client.marked isEqualToString:@"我"]);
+    assert([controller handleEvent:Key(@"\x1b", kVK_Escape) client:client]);
+    client.throwOnSelectedRange = NO;
+    client.returnNonAttributedSubstring = YES;
+    assert([controller handleEvent:Key(@"j") client:client]);
+    assert([controller handleEvent:Key(@"\x1b", kVK_Escape) client:client]);
+    client.returnNonAttributedSubstring = NO;
+
+    // Pending-reading-only commit ends the composition via setMarkedText:@"" rather than insertText:@"".
+    [NSUserDefaults.standardUserDefaults setBool:NO forKey:@"Abbreviated"];
+    client.emptyInsertCount = 0;
+    client.emptyMarkedClearCount = 0;
+    assert([controller handleEvent:Key(@"m") client:client]);  // ㄩ pending only
+    assert([client.marked isEqualToString:@"ㄩ"]);
+    [controller commitComposition:client];
+    assert(client.marked.length == 0 && client.emptyInsertCount == 0 && client.emptyMarkedClearCount > 0);
+    assert(client.lastSetMarkedReplacementRange.location == NSNotFound &&
+           client.lastSetMarkedReplacementRange.length == NSNotFound);
+
+    // Floating panels (e.g. Raycast) may re-activate without a prior deactivateServer:;
+    // activateServer: must clear stale composition/choosing state so Delete passes through to the app.
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"Abbreviated"];
+    Type(controller, client, @"ji3");
+    assert([controller handleEvent:Key(@" ", kVK_Space) client:client]);
+    assert(PKCandidatePanel.shared.visible);
+    [controller activateServer:client];
+    assert(!PKCandidatePanel.shared.visible);
+    assert(![controller handleEvent:Key(@"\x7f", kVK_Delete) client:client]);
+
+    // nil event (FB11472618) commits safely and returns NO; hidePalettes hides open panels.
+    Type(controller, client, @"ji3");
+    assert([controller handleEvent:Key(@" ", kVK_Space) client:client]);
+    assert(PKCandidatePanel.shared.visible);
+    [controller hidePalettes];
+    assert(!PKCandidatePanel.shared.visible);
+    assert(![controller handleEvent:nil client:client]);
+    assert(client.marked.length == 0);
+
+    // Single bundleIdentifier lookup per handleEvent: (no redundant XPC round-trips).
+    client.bundleLookupCount = 0;
+    assert(![controller handleEvent:Key(@"\x7f", kVK_Delete) client:client]);
+    assert(client.bundleLookupCount == 1);
+
+    // deactivateServer: drops the retained client proxy so a stale Tab intercept cannot touch it.
+    Type(controller, client, @"hello");
+    [controller deactivateServer:client];
+    assert(![controller handleInterceptedTabWithShift:NO]);
 
     [NSUserDefaults.standardUserDefaults removeObjectForKey:@"CandidatePosition"];
     [NSUserDefaults.standardUserDefaults removeObjectForKey:@"Abbreviated"];

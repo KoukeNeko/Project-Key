@@ -503,22 +503,36 @@ void Controller::rememberCommitted(const std::string& text) {
   recentText_.erase(0, cut);
 }
 
+void Controller::clearTransientState() {
+  shiftAlone_ = false;
+  zhuyinKeys_.clear();
+  zhuyinEdited_ = false;
+  capital_ = 0;
+  replacing_ = 0;
+  selectAnchor_.reset();
+  symbolReading_.clear();
+  excludeConfirm_ = false;
+  notice_.clear();
+  undoLine_.clear();
+  undoPath_.clear();
+}
+
 void Controller::deactivate() {
   forgetEnglishRun();
+  breakDictation();
   commit();  // learns the text, so it is saved after
+  clearTransientState();
   recentText_.clear();
   SavePersonal(env_, /*force=*/true);
   SaveUserChoices(env_);
 }
 
 void Controller::reset() {
-  shiftAlone_ = false;  // a click is no key, so a Shift held through it is not a lone Shift
+  forgetEnglishRun();
   breakDictation();
   composer_->clear();
   choosing_ = false;
-  zhuyinKeys_.clear();
-  capital_ = 0;
-  replacing_ = 0;
+  clearTransientState();
   recentText_.clear();
   hidePanel();
   flushDictation();
@@ -939,12 +953,17 @@ void Controller::typeKeys(const std::string& keys) {
 void Controller::showEnglishHint() {
   size_t trailingSpaces = 0;
   std::string keys = env_.settings->flag(Setting::kEnglishToZhuyin) ? zhuyinAtEnd(&trailingSpaces) : "";
+  // Avoid synchronous client IPC on ordinary English keys and Backspace when no Zhuyin tone is present.
+  if (!HasToneKey(*composer_, keys)) {
+    if (panel_ && !panel_->keyHint.empty()) hidePanel();
+    return;
+  }
   // Tab replaces the keys only where the app shows them before the caret (convertEnglishRun); the
   // key just passed through may not have reached the app yet.
   std::string typed = keys + std::string(trailingSpaces, ' ');
   std::string before = client_.textBeforeCaret();
   bool replaceable = !typed.empty() && (before.ends_with(typed) || before.ends_with(typed.substr(0, typed.size() - 1)));
-  if (!HasToneKey(*composer_, keys) || !replaceable) {
+  if (!replaceable) {
     if (panel_ && !panel_->keyHint.empty()) hidePanel();
     return;
   }

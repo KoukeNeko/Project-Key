@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <exception>
 #include <functional>
 #include <memory>
 
@@ -451,39 +452,141 @@ void SyncCapsLock(bool leaving) {
   gCapsLockShowsMode = SetCapsLock(!leaving && ProjectKey::EnglishModeActive(env)) && !leaving;
 }
 
+constexpr NSUInteger kContextLookbackLength = 64;
+constexpr CGFloat kDefaultLineHeightRatio = 1.2;
+constexpr NSRange kNoReplacementRange = {NSNotFound, NSNotFound};
+
+// Safe IMKTextInput IPC helpers: a faulty or out-of-sync client proxy must never throw an uncaught
+// NSException out of handleEvent:client:, which causes IMKServer to abort and drop keyDown events.
+NSString *SafeBundleIdentifier(id client) {
+  if (!client || ![client respondsToSelector:@selector(bundleIdentifier)]) return nil;
+  @try {
+    id value = [client bundleIdentifier];
+    return [value isKindOfClass:NSString.class] ? (NSString *)value : nil;
+  } @catch (NSException *exception) {
+    NSLog(@"Project Key: bundleIdentifier failed: %@", exception);
+    return nil;
+  }
+}
+
+NSRange SafeSelectedRange(id client) {
+  if (!client) return NSMakeRange(NSNotFound, 0);
+  @try {
+    return [client selectedRange];
+  } @catch (NSException *exception) {
+    NSLog(@"Project Key: selectedRange failed: %@", exception);
+    return NSMakeRange(NSNotFound, 0);
+  }
+}
+
+NSString *SafeSubstringBeforeCaret(id client, NSUInteger location) {
+  if (!client || location == NSNotFound || location == 0) return nil;
+  NSUInteger start = location > kContextLookbackLength ? location - kContextLookbackLength : 0;
+  @try {
+    id raw = [client attributedSubstringFromRange:NSMakeRange(start, location - start)];
+    NSString *text = [raw isKindOfClass:NSAttributedString.class] ? [(NSAttributedString *)raw string]
+                     : [raw isKindOfClass:NSString.class]         ? (NSString *)raw
+                                                                  : nil;
+    // The range may start inside a surrogate pair, which has no UTF-8 form.
+    if (text.length && CFStringIsSurrogateLowCharacter([text characterAtIndex:0])) text = [text substringFromIndex:1];
+    return text;
+  } @catch (NSException *exception) {
+    NSLog(@"Project Key: attributedSubstringFromRange failed: %@", exception);
+    return nil;
+  }
+}
+
+NSRect SafeLineRect(id client, CGFloat *textSize = nullptr) {
+  NSRect rect = NSZeroRect;
+  id font = nil;
+  if (client) {
+    @try {
+      id attributes = [client attributesForCharacterIndex:0 lineHeightRectangle:&rect];
+      if ([attributes isKindOfClass:NSDictionary.class]) font = attributes[NSFontAttributeName];
+    } @catch (NSException *exception) {
+      NSLog(@"Project Key: attributesForCharacterIndex failed: %@", exception);
+      rect = NSZeroRect;
+    }
+  }
+  if (textSize) {
+    // shortcut: 1.2 is a typical line height for a font size; refine if apps without fonts look off.
+    *textSize = [font isKindOfClass:NSFont.class] ? [(NSFont *)font pointSize] : NSHeight(rect) / kDefaultLineHeightRatio;
+  }
+  return rect;
+}
+
+NSRange ClampedRange(NSUInteger start, NSUInteger length, NSUInteger limit) {
+  if (start >= limit) return NSMakeRange(limit, 0);
+  return NSMakeRange(start, std::min(length, limit - start));
+}
+
 // Carries out what the shared Controller does on the IMK client of the current event.
 class ClientAdapter : public ProjectKey::Client {
  public:
   explicit ClientAdapter(PKInputController *controller) : controller_(controller) {}
   id client;
+  NSString *bundleId;
+  bool hasBundleId = false;
+
+  void setClient(id nextClient) {
+    client = nextClient;
+    bundleId = nil;
+    hasBundleId = false;
+  }
+
+  void cacheBundleId(NSString *resolved) {
+    bundleId = resolved;
+    hasBundleId = true;
+  }
 
   void insertText(const std::string &text) override {
-    [client insertText:String(text) replacementRange:NSMakeRange(NSNotFound, NSNotFound)];
+    if (!client) return;
+    @try {
+      if (text.empty()) {
+        // Ending a pending-reading-only composition with setMarkedText:@"" avoids leaving stale
+        // marked-text state in AppKit/SwiftUI/launcher fields that mishandle empty insertText:.
+        [client setMarkedText:@"" selectionRange:NSMakeRange(0, 0) replacementRange:kNoReplacementRange];
+        return;
+      }
+      [client insertText:String(text) replacementRange:kNoReplacementRange];
+    } @catch (NSException *exception) {
+      NSLog(@"Project Key: insertText failed: %@", exception);
+    }
   }
 
   void setComposition(const ProjectKey::Composition &composition) override {
+    if (!client) return;
     NSString *text = String(composition.text);
     // The marked text takes the place of English Tab converted; apps
     // honor a replacement range there more widely than an empty insertText.
-    NSRange replacing = NSMakeRange(NSNotFound, 0);
+    NSRange replacing = kNoReplacementRange;
     if (composition.replaceBefore) {
-      NSRange selection = [client selectedRange];
+      NSRange selection = SafeSelectedRange(client);
       if (selection.location != NSNotFound && selection.location >= composition.replaceBefore) {
         replacing = NSMakeRange(selection.location - composition.replaceBefore, composition.replaceBefore);
       }
     }
-    if (!text.length) {
-      [client setMarkedText:@"" selectionRange:NSMakeRange(0, 0) replacementRange:replacing];
-      return;
+    @try {
+      if (!text.length) {
+        [client setMarkedText:@"" selectionRange:NSMakeRange(0, 0) replacementRange:replacing];
+        return;
+      }
+      NSRange all = NSMakeRange(0, text.length);
+      NSMutableAttributedString *marked = [[NSMutableAttributedString alloc] initWithString:text];
+      NSDictionary *convertedAttrs = [controller_ markForStyle:kTSMHiliteConvertedText atRange:all];
+      if (convertedAttrs) [marked setAttributes:convertedAttrs range:all];
+      if (composition.activeLength) {
+        NSRange active = ClampedRange(composition.activeStart, composition.activeLength, text.length);
+        if (active.length) {
+          NSDictionary *selectedAttrs = [controller_ markForStyle:kTSMHiliteSelectedConvertedText atRange:active];
+          if (selectedAttrs) [marked setAttributes:selectedAttrs range:active];
+        }
+      }
+      NSUInteger caret = std::min<NSUInteger>(composition.caret, text.length);
+      [client setMarkedText:marked selectionRange:NSMakeRange(caret, 0) replacementRange:replacing];
+    } @catch (NSException *exception) {
+      NSLog(@"Project Key: setMarkedText failed: %@", exception);
     }
-    NSRange all = NSMakeRange(0, text.length);
-    NSMutableAttributedString *marked = [[NSMutableAttributedString alloc] initWithString:text];
-    [marked setAttributes:[controller_ markForStyle:kTSMHiliteConvertedText atRange:all] range:all];
-    if (composition.activeLength) {
-      NSRange active = NSMakeRange(composition.activeStart, composition.activeLength);
-      [marked setAttributes:[controller_ markForStyle:kTSMHiliteSelectedConvertedText atRange:active] range:active];
-    }
-    [client setMarkedText:marked selectionRange:NSMakeRange(composition.caret, 0) replacementRange:replacing];
   }
 
   void showPanel(const ProjectKey::PanelContent &panel) override {
@@ -549,40 +652,28 @@ class ClientAdapter : public ProjectKey::Client {
   // to it, so English there cannot give way to a composition.
   // shortcut: a fixed list of terminals; add others as they turn up.
   bool replacesBeforeCaret() const {
+    if (!client) return false;
     static NSSet<NSString *> *terminals = [NSSet setWithArray:@[
       @"com.apple.Terminal", @"com.googlecode.iterm2", @"com.mitchellh.ghostty", @"net.kovidgoyal.kitty",
       @"org.alacritty", @"com.github.wez.wezterm", @"dev.warp.Warp-Stable"
     ]];
-    return ![terminals containsObject:[client bundleIdentifier]];
+    NSString *identifier = hasBundleId ? bundleId : SafeBundleIdentifier(client);
+    return !identifier || ![terminals containsObject:identifier];
   }
 
   bool knowsTextBeforeCaret() const override {
-    return replacesBeforeCaret() && [client selectedRange].location != NSNotFound;
+    return replacesBeforeCaret() && SafeSelectedRange(client).location != NSNotFound;
   }
 
   std::string textBeforeCaret() override {
     if (!replacesBeforeCaret()) return "";
-    NSRange selection = [client selectedRange];
-    if (selection.location == NSNotFound) return "";
-    NSUInteger start = selection.location > 64 ? selection.location - 64 : 0;
-    NSString *text = [client attributedSubstringFromRange:NSMakeRange(start, selection.location - start)].string;
-    // The range may start inside a surrogate pair, which has no UTF-8 form.
-    if (text.length && CFStringIsSurrogateLowCharacter([text characterAtIndex:0])) text = [text substringFromIndex:1];
+    NSRange selection = SafeSelectedRange(client);
+    NSString *text = SafeSubstringBeforeCaret(client, selection.location);
     return text.UTF8String ?: "";
   }
 
  private:
-  // The line at the caret, and the size of its text: the font the app reports, or else an
-  // estimate from the line's height.
-  NSRect lineRect(CGFloat *textSize = nullptr) {
-    NSRect rect = NSZeroRect;
-    id font = [client attributesForCharacterIndex:0 lineHeightRectangle:&rect][NSFontAttributeName];
-    if (textSize) {
-      // shortcut: 1.2 is a typical line height for a font size; refine if apps without fonts look off.
-      *textSize = [font isKindOfClass:NSFont.class] ? [(NSFont *)font pointSize] : NSHeight(rect) / 1.2;
-    }
-    return rect;
-  }
+  NSRect lineRect(CGFloat *textSize = nullptr) { return SafeLineRect(client, textSize); }
 
   __weak PKInputController *controller_;
 };
@@ -629,9 +720,8 @@ ProjectKey::KeyEvent KeyEventFrom(NSEvent *event) {
 
 // Fail-closed privacy gate: pauses both reading and writing of personal models in Secure Input
 // fields or password managers.
-bool IsSensitiveContext(id client) {
+bool IsSensitiveContext(NSString *bundleId) {
   if (IsSecureEventInputEnabled()) return true;
-  NSString *bundleId = [client respondsToSelector:@selector(bundleIdentifier)] ? [client bundleIdentifier] : nil;
   if (!bundleId.length) return true;  // fail closed: an app that cannot be told is not trusted with personal learning
   static NSSet<NSString *> *denylist = [NSSet setWithArray:@[
     @"com.1password.1password",
@@ -649,8 +739,7 @@ bool IsSensitiveContext(id client) {
 }
 
 // App-aware decoding profile: conversational weight boost for chat apps, formal otherwise.
-ProjectKey::Composer::Profile ProfileForClient(id client) {
-  NSString *bundleId = [client respondsToSelector:@selector(bundleIdentifier)] ? [client bundleIdentifier] : nil;
+ProjectKey::Composer::Profile ProfileForBundle(NSString *bundleId) {
   if (!bundleId.length) return ProjectKey::Composer::Profile::kDefault;
   static NSSet<NSString *> *chatApps = [NSSet setWithArray:@[
     @"com.hnc.Discord",
@@ -717,10 +806,12 @@ ProjectKey::Composer::Profile ProfileForClient(id client) {
 @implementation PKInputController {
   std::unique_ptr<ClientAdapter> _client;
   std::unique_ptr<ProjectKey::Controller> _controller;
+  BOOL _hasServer;  // super's lifecycle methods dereference _private, which only initWithServer: initializes
 }
 
 - (instancetype)initWithServer:(IMKServer *)server delegate:(id)delegate client:(id)client {
   if ((self = [super initWithServer:server delegate:delegate client:client])) {
+    _hasServer = server != nil;
     [self makeController];
   }
   return self;
@@ -729,6 +820,7 @@ ProjectKey::Composer::Profile ProfileForClient(id client) {
 // Without an IMK server or client; ControllerTest drives the controller this way.
 - (instancetype)init {
   if ((self = [super init])) {
+    _hasServer = NO;
     [self makeController];
   }
   return self;
@@ -743,18 +835,19 @@ ProjectKey::Composer::Profile ProfileForClient(id client) {
   return NSEventMaskKeyDown | NSEventMaskFlagsChanged;
 }
 
-- (void)syncContextPolicy:(id)client {
-  bool sensitive = IsSensitiveContext(client);
+- (NSString *)syncContextPolicy:(id)client {
+  NSString *bundleId = SafeBundleIdentifier(client);
+  _client->cacheBundleId(bundleId);
+  bool sensitive = IsSensitiveContext(bundleId);
   bool wasEnabled = _controller->personalEnabled();
   _controller->setPersonalEnabled(!sensitive);
-  NSString *bundleId = [client respondsToSelector:@selector(bundleIdentifier)] ? [client bundleIdentifier] : nil;
   std::string bundle = bundleId.UTF8String ?: "";
   if (wasEnabled && sensitive) {
     ProjectKey::DiagLog::Shared().record(ProjectKey::DiagEvent::kPrivacyPause, bundle);
   } else if (!wasEnabled && !sensitive) {
     ProjectKey::DiagLog::Shared().record(ProjectKey::DiagEvent::kPrivacyResume, bundle);
   }
-  ProjectKey::Composer::Profile profile = ProfileForClient(client);
+  ProjectKey::Composer::Profile profile = ProfileForBundle(bundleId);
   if (profile != _controller->profile()) {
     _controller->setProfile(profile);
     ProjectKey::DiagLog::Shared().record(
@@ -762,14 +855,23 @@ ProjectKey::Composer::Profile ProfileForClient(id client) {
                                                         : ProjectKey::DiagEvent::kProfileFormal,
         bundle);
   }
+  return bundleId;
+}
+
+- (void)hideAllPalettes {
+  [PKCandidatePanel.shared hide];
+  [PKCandidatePanel.proof hide];
+  [PKCandidatePanel.hint hide];
 }
 
 - (void)activateServer:(id)sender {
-  [super activateServer:sender];
+  if (_hasServer) [super activateServer:sender];
   gFocused = self;
-  _client->client = sender;
-  [self syncContextPolicy:sender];
-  NSString *bundleId = [sender respondsToSelector:@selector(bundleIdentifier)] ? [sender bundleIdentifier] : nil;
+  _client->setClient(sender);
+  // Floating panels (e.g. Raycast, Spotlight) can dismiss and re-activate without firing
+  // deactivateServer:; clear any leftover composition/choosing state so keys are never eaten.
+  _controller->reset();
+  NSString *bundleId = [self syncContextPolicy:sender];
   ProjectKey::DiagLog::Shared().record(ProjectKey::DiagEvent::kActivate, bundleId.UTF8String ?: "");
   _controller->setApp(bundleId.UTF8String ?: "");
   _controller->showMode();
@@ -783,18 +885,37 @@ ProjectKey::Composer::Profile ProfileForClient(id client) {
 - (void)deactivateServer:(id)sender {
   if (gFocused == self) gFocused = nil;
   TabEventTap::Shared().resetPending();
-  _client->client = sender;
+  _client->setClient(sender);
   [self syncContextPolicy:sender];  // what is committed now is learned only if this field is not sensitive
   _controller->deactivate();
+  _client->setClient(nil);
   SyncCapsLock(/*leaving=*/true);
   ProjectKey::DiagLog::Shared().record(ProjectKey::DiagEvent::kDeactivate);
-  [super deactivateServer:sender];
+  if (_hasServer) [super deactivateServer:sender];
 }
 
 - (void)commitComposition:(id)sender {
-  _client->client = sender;
-  [self syncContextPolicy:sender];
-  _controller->deactivate();
+  @try {
+    _client->setClient(sender);
+    [self syncContextPolicy:sender];
+    _controller->deactivate();
+  } @catch (NSException *exception) {
+    NSLog(@"Project Key: commitComposition failed: %@", exception);
+    _controller->reset();
+  }
+}
+
+- (void)hidePalettes {
+  [self hideAllPalettes];
+}
+
+- (void)inputControllerWillClose {
+  if (gFocused == self) gFocused = nil;
+  TabEventTap::Shared().resetPending();
+  [self hideAllPalettes];
+  _controller->reset();
+  _client->setClient(nil);
+  if (_hasServer) [super inputControllerWillClose];
 }
 
 - (NSMenu *)menu {
@@ -820,12 +941,14 @@ ProjectKey::Composer::Profile ProfileForClient(id client) {
 }
 
 - (void)toggleSimplified:(id)sender {
-  _client->client = [self client];
+  _client->setClient([self client]);
+  [self syncContextPolicy:_client->client];
   _controller->toggleSimplified();
 }
 
 - (void)toggleFullWidth:(id)sender {
-  _client->client = [self client];
+  _client->setClient([self client]);
+  [self syncContextPolicy:_client->client];
   _controller->toggleFullWidth();
 }
 
@@ -850,71 +973,106 @@ ProjectKey::Composer::Profile ProfileForClient(id client) {
   }
 }
 
+// Runs a controller action guarded against both Objective-C and C++ exceptions. On failure, resets
+// transient controller state and returns NO so keystrokes still fall through to the client app.
+- (BOOL)runProtected:(const char *)action block:(BOOL (^)(void))block {
+  @try {
+    try {
+      return block();
+    } catch (const std::exception &error) {
+      NSLog(@"Project Key: %s failed: %s", action, error.what());
+    } catch (...) {
+      NSLog(@"Project Key: %s failed with unknown C++ exception", action);
+    }
+  } @catch (NSException *exception) {
+    NSLog(@"Project Key: %s failed: %@", action, exception);
+  }
+  _controller->reset();
+  return NO;
+}
+
+- (void)handleFlagsChanged:(NSEvent *)event {
+  switch (event.keyCode) {
+    case kVK_CapsLock: {
+      // Each press changes the lock (on when pressed, off when released), and
+      // the change arrives twice within milliseconds: switch once.
+      static NSEventModifierFlags lastLock = 0;
+      static NSTimeInterval lastAt = -1;
+      NSEventModifierFlags lock = event.modifierFlags & NSEventModifierFlagCapsLock;
+      BOOL repeat = lastAt >= 0 && lock == lastLock && event.timestamp - lastAt < 0.1;
+      lastLock = lock;
+      lastAt = event.timestamp;
+      // A press leaves the lock unlike the mode its light shows; the lock set to the mode does not.
+      BOOL echo = gCapsLockShowsMode && (lock != 0) == ProjectKey::EnglishModeActive(SharedEnvironment());
+      if (!repeat && !echo) _controller->handleCapsLock();
+      break;
+    }
+    case kVK_Shift:
+    case kVK_RightShift:
+      _controller->handleShift(event.modifierFlags & NSEventModifierFlagShift);
+      break;
+    case kVK_RightOption: {
+#ifdef PROJECTKEY_ADVANCED_MODEL
+      bool dictates = SharedEnvironment().settings->flag(ProjectKey::Setting::kDictation);
+#else
+      bool dictates = false;  // there is never a model: the right ⌥ stays an ordinary modifier
+#endif
+      bool down = (event.modifierFlags & kRightOptionDown) != 0;
+      if (!dictates) {
+        _controller->handleOtherModifier();
+      } else if (Dictation::Shared().loaded()) {
+        _controller->dictationKey(down);
+      } else if (down) {
+        _controller->dictationUnavailable(Dictation::Shared().loading());
+      }
+      break;
+    }
+    default:
+      _controller->handleOtherModifier();
+      break;
+  }
+}
+
 - (BOOL)handleInterceptedTabWithShift:(BOOL)shift {
   if (!_client->client || !_controller->willHandleTab(shift)) return NO;
-  [self syncContextPolicy:_client->client];
-  ProjectKey::KeyEvent key;
-  key.key = Key::kTab;
-  key.shift = shift;
-  key.characters = "\t";
-  return _controller->handleKey(key);
+  return [self runProtected:"handleInterceptedTabWithShift"
+                      block:^BOOL {
+                        [self syncContextPolicy:self->_client->client];
+                        ProjectKey::KeyEvent key;
+                        key.key = Key::kTab;
+                        key.shift = shift;
+                        key.characters = "\t";
+                        return self->_controller->handleKey(key);
+                      }];
 }
 
 - (BOOL)handleEvent:(NSEvent *)event client:(id)client {
-  _client->client = client;
-  [self syncContextPolicy:client];
-  if (event.type == NSEventTypeFlagsChanged) {
-    switch (event.keyCode) {
-      case kVK_CapsLock: {
-        // Each press changes the lock (on when pressed, off when released), and
-        // the change arrives twice within milliseconds: switch once.
-        static NSEventModifierFlags lastLock = 0;
-        static NSTimeInterval lastAt = -1;
-        NSEventModifierFlags lock = event.modifierFlags & NSEventModifierFlagCapsLock;
-        BOOL repeat = lastAt >= 0 && lock == lastLock && event.timestamp - lastAt < 0.1;
-        lastLock = lock;
-        lastAt = event.timestamp;
-        // A press leaves the lock unlike the mode its light shows; the lock set to the mode does not.
-        BOOL echo = gCapsLockShowsMode && (lock != 0) == ProjectKey::EnglishModeActive(SharedEnvironment());
-        if (!repeat && !echo) _controller->handleCapsLock();
-        break;
-      }
-      case kVK_Shift:
-      case kVK_RightShift:
-        _controller->handleShift(event.modifierFlags & NSEventModifierFlagShift);
-        break;
-      case kVK_RightOption: {
-#ifdef PROJECTKEY_ADVANCED_MODEL
-        bool dictates = SharedEnvironment().settings->flag(ProjectKey::Setting::kDictation);
-#else
-        bool dictates = false;  // there is never a model: the right ⌥ stays an ordinary modifier
-#endif
-        bool down = (event.modifierFlags & kRightOptionDown) != 0;
-        if (!dictates) {
-          _controller->handleOtherModifier();
-        } else if (Dictation::Shared().loaded()) {
-          _controller->dictationKey(down);
-        } else if (down) {
-          _controller->dictationUnavailable(Dictation::Shared().loading());
-        }
-        break;
-      }
-      default:
-        _controller->handleOtherModifier();
-        break;
-    }
+  if (!event) {
+    // macOS IMK can pass a nil event (FB11472618); commit and fall through safely.
+    [self commitComposition:client];
     return NO;
   }
-  if (event.type != NSEventTypeKeyDown) return NO;
-  NSEventModifierFlags held = event.modifierFlags & (NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift |
-                                                     NSEventModifierFlagCommand);
-  if (event.keyCode == kVK_ANSI_F && held == (NSEventModifierFlagControl | NSEventModifierFlagShift) &&
-      SharedEnvironment().settings->flag(ProjectKey::Setting::kSimplified) &&
-      SharedEnvironment().settings->flag(ProjectKey::Setting::kSimplifiedToggle)) {
-    _controller->toggleSimplified();
-    return YES;
-  }
-  return _controller->handleKey(KeyEventFrom(event));
+  return [self runProtected:"handleEvent"
+                      block:^BOOL {
+                        if (client) gFocused = self;
+                        self->_client->setClient(client);
+                        [self syncContextPolicy:client];
+                        if (event.type == NSEventTypeFlagsChanged) {
+                          [self handleFlagsChanged:event];
+                          return NO;
+                        }
+                        if (event.type != NSEventTypeKeyDown) return NO;
+                        NSEventModifierFlags held =
+                            event.modifierFlags &
+                            (NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift | NSEventModifierFlagCommand);
+                        if (event.keyCode == kVK_ANSI_F && held == (NSEventModifierFlagControl | NSEventModifierFlagShift) &&
+                            SharedEnvironment().settings->flag(ProjectKey::Setting::kSimplified) &&
+                            SharedEnvironment().settings->flag(ProjectKey::Setting::kSimplifiedToggle)) {
+                          self->_controller->toggleSimplified();
+                          return YES;
+                        }
+                        return self->_controller->handleKey(KeyEventFrom(event));
+                      }];
 }
 
 // A step of dictation (Client::dictate). While recording, the context that has the focus (or else the

@@ -76,7 +76,11 @@ class FakeClient : public Client {
   void hideHint() override { hint.reset(); }
   void showIndicator(const std::string& label) override { indicator = label; }
   void beep() override {}
-  std::string textBeforeCaret() override { return committed; }
+  int textBeforeCaretCalls = 0;
+  std::string textBeforeCaret() override {
+    textBeforeCaretCalls++;
+    return committed;
+  }
   DictationView dictation;
   std::vector<DictationStep> steps;
   bool microphone = true;  // whether kRecord opens it
@@ -1981,6 +1985,35 @@ int main(int argc, char** argv) {
     assert(packed[0][1].left == Metrics::kRowLeft + 100.0f + Metrics::kCellGap);
     float packedRight = Metrics::CellsRight(packed, true, false, kColumnWidth, kColumns);
     assert(packedRight == packed[0][1].left + 60.0f && packedRight < rightEdge);
+  }
+
+  // Plain English typing and Backspace in English mode must not query textBeforeCaret() unless
+  // the run ends with a Zhuyin tone key; deactivate() and reset() must clear stale transient state.
+  {
+    TapShift(controller);
+    assert(controller.englishMode());
+    client.textBeforeCaretCalls = 0;
+    for (std::string key : {"m", "a", "s", "d", "f"}) {
+      assert(!controller.handleKey(Press(key)));
+      client.committed += key;
+    }
+    assert(!controller.handleKey(Special(ProjectKey::Key::kBackspace)));
+    assert(client.textBeforeCaretCalls == 0);
+    // Shift down followed by deactivate() must not leave shiftAlone_ armed for a later Shift up.
+    controller.handleShift(true);
+    controller.deactivate();
+    controller.handleShift(false);
+    assert(controller.englishMode());
+    // reset() clears englishRun_ so an old run cannot trigger Tab conversion later.
+    for (std::string key : {"j", "i", "3"}) {
+      assert(!controller.handleKey(Press(key)));
+      client.committed += key;
+    }
+    assert(client.textBeforeCaretCalls > 0);
+    controller.reset();
+    assert(!controller.willHandleTab(false));
+    TapShift(controller);
+    assert(!controller.englishMode());
   }
 
   std::printf("ControllerTest passed\n");

@@ -451,6 +451,7 @@ class Controller {
   bool proofVisible() const;
 
   void forgetEnglishRun();
+  void clearTransientState();
   void trackEnglish(const KeyEvent& event);
   std::string zhuyinAtEnd(size_t* trailingSpaces) const;
   void typeKeys(const std::string& keys);
