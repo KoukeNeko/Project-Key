@@ -38,7 +38,7 @@ int main(int argc, char** argv) {
       return 1;
     }
     std::string dir = argv[2];
-    dir = dir.substr(0, dir.find_last_of('/') + 1);
+    dir = dir.substr(0, dir.find_last_of("/\\") + 1);
     std::string charsPath = dir + "chars.bin";
     if (std::FILE* file = std::fopen(charsPath.c_str(), "rb")) {
       std::fclose(file);
