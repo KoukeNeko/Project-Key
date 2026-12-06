@@ -60,7 +60,7 @@
             <ComboBox x:Name="KeyboardLayout" MinWidth="160" />
           </tk:SettingsCard>
           <TextBlock Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="簡體中文" />
-          <tk:SettingsCard Header="啟用" Description="打出簡體字，可與繁體切換">
+          <tk:SettingsCard Header="啟用繁簡輸出切換" Description="開啟後預設輸出簡體，可用選單或快捷鍵切回繁體；候選字跟著目前的輸出顯示，不會同時列出繁簡兩套">
             <ToggleSwitch x:Name="Simplified" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
           <!-- Enabled while 簡體中文 is on; the choices are 與繁體相同 and 繁體中文's, added by MainWindow. -->

@@ -393,7 +393,7 @@ inline const std::vector<Group>& Groups() {
            {Row::kHeading, "", "繁體中文"},
            {Row::kInputMethod, "KeyboardLayout", "輸入方式", nullptr, {}, {}, nullptr, &methods},
            {Row::kHeading, "", "簡體中文"},
-           {Row::kToggle, "Simplified", "啟用", "打出簡體字，可與繁體切換"},
+           {Row::kToggle, "Simplified", "啟用繁簡輸出切換", "開啟後預設輸出簡體，可用選單或快捷鍵切回繁體；候選字跟著目前的輸出顯示，不會同時列出繁簡兩套"},
            {Row::kInputMethod, "SimplifiedKeyboardLayout", "輸入方式", nullptr, {}, {}, "Simplified", &simplifiedMethods},
            {Row::kToggle, "SimplifiedToggle", "快捷鍵切換繁簡", nullptr, {}, {}, "Simplified"},
            {Row::kShortcut, "SimplifiedKey", "繁簡切換鍵", nullptr, {}, {}, "Simplified"},

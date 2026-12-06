@@ -160,8 +160,8 @@ struct SettingsForm: View {
       // A Form's label keeps its color when disabled; these grey like their controls.
       Section("簡體中文") {
         Toggle(isOn: $simplified) {
-          Text("啟用")
-          Text("打出簡體字，可與繁體切換")
+          Text("啟用繁簡輸出切換")
+          Text("開啟後預設輸出簡體，可用選單或快捷鍵切回繁體；候選字跟著目前的輸出顯示，不會同時列出繁簡兩套")
         }
         inputMethodRows($simplifiedKeyboardLayout, label: simplifiedLabel, sameAsTraditional: true)
           .disabled(!simplified)
