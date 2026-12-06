@@ -884,6 +884,27 @@ std::optional<ModeBadgeGlyph> ParseModeLabel(const std::wstring& label) {
   return ModeBadgeGlyph{mode == L'Ａ' ? L'A' : simplified ? L'簡' : L'繁', width == L'全'};
 }
 
+// Windows-only 切換提示色 (HKCU\Software\ProjectKey\BadgeColor):
+// 0 跟隨主題色 (default), 1 白 (monochrome: white on dark, dark ink on light),
+// 2..8 presets (青綠..石墨), 9 跟隨系統, 10 自訂 (CustomBadgeColor).
+uint32_t BadgeColorRgb(bool light) {
+  DWORD choice = 0, size = sizeof(choice);
+  RegGetValueW(HKEY_CURRENT_USER, kSettingsKey, L"BadgeColor", RRF_RT_REG_DWORD, nullptr, &choice, &size);
+  if (choice == 1) return PaletteOf(light).text;
+  Metrics::Colors::Theme theme = gTheme.load();
+  if (choice >= 2 && choice <= 8) {
+    theme = Metrics::Colors::ThemeOf(static_cast<int>(choice - 2));
+  } else if (choice == 9) {
+    theme = Metrics::Colors::ThemeOf(Metrics::Colors::kSystemTheme, SystemAccent());
+  } else if (choice == 10) {
+    DWORD custom = Metrics::Colors::kAccent;
+    size = sizeof(custom);
+    RegGetValueW(HKEY_CURRENT_USER, kSettingsKey, L"CustomBadgeColor", RRF_RT_REG_DWORD, nullptr, &custom, &size);
+    theme = Metrics::Colors::ThemeOf(Metrics::Colors::kCustomTheme, Metrics::Colors::kNoColor, custom);
+  }
+  return light ? theme.lightAccentSoft : theme.accentSoft;
+}
+
 }  // namespace
 
 // Layered either way, but drawn differently: the badge without a material is one bitmap
@@ -1024,8 +1045,7 @@ void ModeBadge::drawMode(ID2D1RenderTarget* target, float width, wchar_t glyph, 
   SelectObject(dc, old);
   DeleteDC(dc);
 
-  Metrics::Colors::Theme theme = gTheme.load();
-  uint32_t themeRgb = light_ ? theme.lightAccentSoft : theme.accentSoft;
+  uint32_t themeRgb = BadgeColorRgb(light_);
   uint8_t tr = static_cast<uint8_t>((themeRgb >> 16) & 0xff);
   uint8_t tg = static_cast<uint8_t>((themeRgb >> 8) & 0xff);
   uint8_t tb = static_cast<uint8_t>(themeRgb & 0xff);

@@ -21,6 +21,7 @@ using Microsoft.Win32;
 using Windows.Foundation;
 using Windows.Graphics;
 using Ellipse = Microsoft.UI.Xaml.Shapes.Ellipse;  // the Shapes namespace has a Path of its own, which System.IO.Path would clash with
+using Rectangle = Microsoft.UI.Xaml.Shapes.Rectangle;
 
 namespace ProjectKey.Settings;
 
@@ -71,6 +72,7 @@ public sealed partial class MainWindow : Window {
     // 自動, 淺色, 深色, Acrylic, Mica, Mica Alt: 淺色 and 自動 came after the others, which keep their values.
     Bind(Appearance, "Appearance", 5, [5, 4, 0, 1, 2, 3]);
     BindThemeColor();
+    BindBadgeColor();
     Bind(ProofPreview, "ProofPreview", 1);
     Bind(ChoosingProof, "ChoosingProof", 1);
     Bind(InputWindow, "InputWindow", false);
@@ -360,6 +362,34 @@ public sealed partial class MainWindow : Window {
 
   private static Windows.UI.Color ColorOf(int rgb) => Windows.UI.Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
 
+  // Vector + instead of a TextBlock, whose baseline sits below the circle's geometric center.
+  private static Grid MakePlusIcon(Brush brush) {
+    var plus = new Grid { Width = 8, Height = 8, HorizontalAlignment = HorizontalAlignment.Center,
+                          VerticalAlignment = VerticalAlignment.Center };
+    plus.Children.Add(new Rectangle { Width = 8, Height = 1.5, Fill = brush, RadiusX = 0.75, RadiusY = 0.75,
+                                      HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+    plus.Children.Add(new Rectangle { Width = 1.5, Height = 8, Fill = brush, RadiusX = 0.75, RadiusY = 0.75,
+                                      HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+    return plus;
+  }
+
+  private static LinearGradientBrush MakeSpectrumBrush() {
+    var spectrum = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
+    int[] stops = [0xff5f57, 0xfebc2e, 0x28c840, 0x0a84ff, 0xbf5af2];
+    for (int i = 0; i < stops.Length; i++) spectrum.GradientStops.Add(new GradientStop { Color = ColorOf(stops[i]), Offset = i / 4.0 });
+    return spectrum;
+  }
+
+  private Action? themeColorChanged;
+
+  private Brush CurrentThemeSwatchBrush() {
+    int choice = Read("ThemeColor", 0);
+    if (choice == 7) return MakeSpectrumBrush();
+    if (choice == 8) return new SolidColorBrush(ColorOf(Read("CustomThemeColor", 0x14806f)));
+    int index = Array.FindIndex(ThemeColorChoices, c => c.Value == choice) is int found and >= 0 ? found : 1;
+    return new SolidColorBrush(ColorOf(ThemeColorChoices[index].Color));
+  }
+
   private void BindThemeColor() {
     const int fallback = 0, custom = 8, customFallback = 0x14806f;
     int current = Read("ThemeColor", fallback);
@@ -367,8 +397,7 @@ public sealed partial class MainWindow : Window {
     bool customSet = Read("CustomThemeColor", -1) != -1;  // until then 自訂 is a + that opens the picker
     var secondary = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
     var swatches = new List<(ToggleButton Button, Ellipse Ring, Ellipse Fill)>();
-    var plus = new TextBlock { Text = "+", Foreground = secondary, HorizontalAlignment = HorizontalAlignment.Center,
-                               VerticalAlignment = VerticalAlignment.Center };
+    var plus = MakePlusIcon(secondary);
     void Show() {
       // A value the list does not have draws as 青綠, as ThemeOf does.
       int index = Array.FindIndex(ThemeColorChoices, c => c.Value == current) is int found and >= 0 ? found : 1;
@@ -382,6 +411,7 @@ public sealed partial class MainWindow : Window {
         swatches[i].Ring.Opacity = i == index ? 1 : 0;
       }
       ThemeColorName.Text = current == custom ? $"自訂 #{customColor:X6}" : ThemeColorChoices[index].Name;
+      themeColorChanged?.Invoke();
     }
     void Choose(int value) {
       current = value;
@@ -398,19 +428,19 @@ public sealed partial class MainWindow : Window {
     };
     var flyout = new Flyout { Content = picker };
     foreach (var choice in ThemeColorChoices) {
-      var ring = new Ellipse { Width = 22, Height = 22, StrokeThickness = 1.5, Opacity = 0 };
-      var fill = new Ellipse { Width = 16, Height = 16, StrokeThickness = 1.5 };
+      // Multiples of 8 (24/16/8) keep concentric rings centered at every Windows DPI (100/125/150/175/200%).
+      var ring = new Ellipse { Width = 24, Height = 24, StrokeThickness = 1.5, Opacity = 0,
+                               HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+      var fill = new Ellipse { Width = 16, Height = 16, StrokeThickness = 1.5,
+                               HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
       if (choice.Value == 7) {
         // Many colors, for whichever 輔色 Windows has.
-        var spectrum = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
-        int[] stops = [0xff5f57, 0xfebc2e, 0x28c840, 0x0a84ff, 0xbf5af2];
-        for (int i = 0; i < stops.Length; i++) spectrum.GradientStops.Add(new GradientStop { Color = ColorOf(stops[i]), Offset = i / 4.0 });
-        fill.Fill = spectrum;
+        fill.Fill = MakeSpectrumBrush();
         ring.Stroke = secondary;
       } else if (choice.Value != custom) {
         fill.Fill = ring.Stroke = new SolidColorBrush(ColorOf(choice.Color));
       }
-      var swatch = new Grid { Width = 22, Height = 22 };
+      var swatch = new Grid { Width = 24, Height = 24 };
       swatch.Children.Add(ring);
       swatch.Children.Add(fill);
       if (choice.Value == custom) swatch.Children.Add(plus);
@@ -430,6 +460,106 @@ public sealed partial class MainWindow : Window {
       ThemeColors.Children.Add(button);
       swatches.Add((button, ring, fill));
     }
+    Show();
+    showDefaults.Add(() => {
+      current = fallback;
+      customColor = customFallback;
+      customSet = false;
+      picker.Color = ColorOf(customFallback);
+      Show();
+    });
+  }
+
+  // 切換提示色 (BadgeColor): 0 跟隨主題色 (default), 1 白 (monochrome), 9 跟隨系統,
+  // 2..8 presets (青綠..石墨), 10 自訂 (CustomBadgeColor).
+  private static readonly (string Name, int Value, int Color)[] BadgeColorChoices = [
+    ("跟隨主題色", 0, 0), ("白", 1, 0xe8ecee), ("跟隨系統", 9, 0),
+    ("青綠", 2, 0x14806f), ("藍", 3, 0x1f6fd1), ("紫", 4, 0x7a4fc9), ("粉", 5, 0xb8336f),
+    ("橘", 6, 0xb35509), ("綠", 7, 0x2e7d32), ("石墨", 8, 0x5b6670), ("自訂", 10, 0),
+  ];
+
+  private void BindBadgeColor() {
+    const int fallback = 0, followTheme = 0, white = 1, system = 9, custom = 10, customFallback = 0x14806f;
+    int current = Read("BadgeColor", fallback);
+    int customColor = Read("CustomBadgeColor", customFallback);
+    bool customSet = Read("CustomBadgeColor", -1) != -1;
+    var secondary = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+    var swatches = new List<(ToggleButton Button, Ellipse Ring, Ellipse Fill)>();
+    var followDot = new Ellipse { Width = 8, Height = 8, HorizontalAlignment = HorizontalAlignment.Center,
+                                  VerticalAlignment = VerticalAlignment.Center };
+    var plus = MakePlusIcon(secondary);
+    void Show() {
+      int index = Array.FindIndex(BadgeColorChoices, c => c.Value == current) is int found and >= 0 ? found : 0;
+      Brush themeBrush = CurrentThemeSwatchBrush();
+      var (_, followRing, followFill) = swatches[0];
+      followFill.Stroke = themeBrush;
+      followDot.Fill = themeBrush;
+      followRing.Stroke = secondary;
+      var (_, customRing, customFill) = swatches[^1];
+      customFill.Fill = customSet ? new SolidColorBrush(ColorOf(customColor)) : null;
+      customFill.Stroke = customSet ? null : secondary;
+      customRing.Stroke = customSet ? customFill.Fill : secondary;
+      plus.Visibility = customSet ? Visibility.Collapsed : Visibility.Visible;
+      for (int i = 0; i < swatches.Count; i++) {
+        swatches[i].Button.IsChecked = i == index;
+        swatches[i].Ring.Opacity = i == index ? 1 : 0;
+      }
+      BadgeColorName.Text = current == custom ? $"自訂 #{customColor:X6}" : BadgeColorChoices[index].Name;
+    }
+    void Choose(int value) {
+      current = value;
+      Write("BadgeColor", value);
+      Show();
+    }
+    var picker = new ColorPicker { IsAlphaEnabled = false, Color = ColorOf(customColor) };
+    picker.ColorChanged += (_, args) => {
+      if (restoring) return;
+      customColor = args.NewColor.R << 16 | args.NewColor.G << 8 | args.NewColor.B;
+      customSet = true;
+      Write("CustomBadgeColor", customColor);
+      Choose(custom);
+    };
+    var flyout = new Flyout { Content = picker };
+    foreach (var choice in BadgeColorChoices) {
+      var ring = new Ellipse { Width = 24, Height = 24, StrokeThickness = 1.5, Opacity = 0,
+                               HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+      var fill = new Ellipse { Width = 16, Height = 16, StrokeThickness = 1.5,
+                               HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+      if (choice.Value == followTheme) {
+        fill.Fill = null;
+      } else if (choice.Value == white) {
+        fill.Fill = new SolidColorBrush(ColorOf(choice.Color));
+        fill.Stroke = secondary;
+        fill.StrokeThickness = 0.75;
+        ring.Stroke = secondary;
+      } else if (choice.Value == system) {
+        fill.Fill = MakeSpectrumBrush();
+        ring.Stroke = secondary;
+      } else if (choice.Value != custom) {
+        fill.Fill = ring.Stroke = new SolidColorBrush(ColorOf(choice.Color));
+      }
+      var swatch = new Grid { Width = 24, Height = 24 };
+      swatch.Children.Add(ring);
+      swatch.Children.Add(fill);
+      if (choice.Value == followTheme) swatch.Children.Add(followDot);
+      if (choice.Value == custom) swatch.Children.Add(plus);
+      var button = new ToggleButton { Content = swatch };
+      ToolTipService.SetToolTip(button, choice.Name);
+      AutomationProperties.SetName(button, choice.Name);
+      int value = choice.Value;
+      button.Click += (_, _) => {
+        if (value != custom) {
+          Choose(value);
+          return;
+        }
+        if (customSet) Choose(custom);
+        Show();
+        flyout.ShowAt(button);
+      };
+      BadgeColors.Children.Add(button);
+      swatches.Add((button, ring, fill));
+    }
+    themeColorChanged = Show;
     Show();
     showDefaults.Add(() => {
       current = fallback;

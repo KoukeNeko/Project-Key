@@ -172,6 +172,26 @@
                          Style="{StaticResource CaptionTextBlockStyle}" />
             </StackPanel>
           </tk:SettingsCard>
+          <tk:SettingsCard Header="切換提示色" Description="切換中英或全形時的浮動提示顏色">
+            <StackPanel Spacing="2">
+              <StackPanel x:Name="BadgeColors" Orientation="Horizontal" Spacing="2">
+                <StackPanel.Resources>
+                  <Style TargetType="ToggleButton">
+                    <Setter Property="UseSystemFocusVisuals" Value="True" />
+                    <Setter Property="Template">
+                      <Setter.Value>
+                        <ControlTemplate TargetType="ToggleButton">
+                          <ContentPresenter Background="Transparent" Content="{TemplateBinding Content}" />
+                        </ControlTemplate>
+                      </Setter.Value>
+                    </Setter>
+                  </Style>
+                </StackPanel.Resources>
+              </StackPanel>
+              <TextBlock x:Name="BadgeColorName" HorizontalAlignment="Right" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                         Style="{StaticResource CaptionTextBlockStyle}" />
+            </StackPanel>
+          </tk:SettingsCard>
           <TextBlock Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="整句預覽" />
           <tk:SettingsCard Header="輸入時" Description="候選視窗上方列出整句，標出可疑字">
             <ComboBox x:Name="ProofPreview" MinWidth="160">
