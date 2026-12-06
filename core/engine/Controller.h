@@ -32,6 +32,7 @@ struct PanelContent {
   std::string pendingReading;
   uint32_t caret = 0;           // UTF-16 units of the joined segments before the cursor
   bool showsProof = false;
+  std::string spelling;         // a line over the proof row: the letters typed, ‸ at a cursor inside them (獨立輸入視窗 with pinyin); empty for none
   std::string keyHint;          // a key drawn as a keycap at the end of the proof row; empty for none
   std::string replacedText;     // struck out before the proof text, with an arrow; empty for none
   // Visible rows of the candidate grid; empty hides the candidate area.

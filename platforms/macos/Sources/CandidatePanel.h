@@ -26,6 +26,7 @@ FOUNDATION_EXPORT NSColor *PKThemePresetColor(NSInteger choice);
 @property(nonatomic, copy) NSString *pendingReading;
 @property(nonatomic) NSUInteger caret;  // characters of the joined segments before the cursor
 @property(nonatomic) BOOL showsProof;
+@property(nonatomic, copy, nullable) NSString *spelling;  // a line over the proof row: the letters typed
 @property(nonatomic) CGFloat textSize;  // points of the text being typed into; 0 when the app does not say
 @property(nonatomic, copy, nullable) NSString *keyHint;  // a key drawn as a keycap at the end of the proof row
 @property(nonatomic, copy, nullable) NSString *replacedText;  // struck out before the proof text, with an arrow

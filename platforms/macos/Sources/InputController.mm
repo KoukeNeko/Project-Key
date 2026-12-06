@@ -57,6 +57,7 @@ PKPanelContent *Content(const ProjectKey::PanelContent &panel) {
   content.pendingReading = String(panel.pendingReading);
   content.caret = panel.caret;
   content.showsProof = panel.showsProof;
+  content.spelling = OptionalString(panel.spelling);
   content.keyHint = OptionalString(panel.keyHint);
   content.replacedText = OptionalString(panel.replacedText);
   if (!panel.rows.empty()) {

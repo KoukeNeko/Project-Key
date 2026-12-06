@@ -296,8 +296,13 @@ NSColor *PKThemePresetColor(NSInteger choice) {
   return YES;
 }
 
+// Marks sit in the bottom pad; the letters typed (spelling) take a line over the sentence.
+static CGFloat ProofRowHeight(PKPanelContent *content) {
+  return kProofPad + kProofLine * (content.spelling ? 2 : 1) + kProofPad;
+}
+
 - (CGFloat)proofHeight {
-  return self.content.showsProof ? kProofPad + kProofLine + kProofPad : 0;  // marks sit in the bottom pad
+  return self.content.showsProof ? ProofRowHeight(self.content) : 0;
 }
 
 - (CGFloat)rowHeight {
@@ -330,6 +335,7 @@ NSColor *PKThemePresetColor(NSInteger choice) {
     CGFloat key = self.content.keyHint ? kKeyGap + [self keyWidth] : 0;
     if (self.content.replacedText) key += [self widthOf:[self.content.replacedText stringByAppendingString:kReplacedArrow] font:_proofFont];
     width = MAX(width, kProofLeft + [self widthOf:sentence font:_proofFont] + key + kProofRight);
+    if (self.content.spelling) width = MAX(width, kProofLeft + [self widthOf:self.content.spelling font:_proofFont] + kProofRight);
   }
   if (self.content.rows.count) {
     // The same from typing to choosing: a row is as wide as its cells, and a page label and chevron follow.
@@ -440,7 +446,7 @@ NSColor *PKThemePresetColor(NSInteger choice) {
 
 // A proof row, with the line between it and the rows, at the edge next to the text.
 - (void)drawProofOf:(PKPanelContent *)content below:(BOOL)below alpha:(CGFloat)alpha {
-  CGFloat height = kProofPad + kProofLine + kProofPad;
+  CGFloat height = ProofRowHeight(content);
   CGFloat top = below ? NSHeight(self.bounds) - height : 0;
   CGContextRef context = NSGraphicsContext.currentContext.CGContext;
   CGContextSaveGState(context);
@@ -502,10 +508,14 @@ NSColor *PKThemePresetColor(NSInteger choice) {
   // The line stays centered; marks sit in the space below it, so they come and
   // go without moving the text.
   CGFloat lineTop = top + kProofPad;
+  NSDictionary *muted = Attributes(_proofFont, self.mutedColor);
+  if (self.content.spelling) {
+    [self.content.spelling drawAtPoint:NSMakePoint(x, TextTop(_proofFont, lineTop, kProofLine)) withAttributes:muted];
+    lineTop += kProofLine;
+  }
   CGFloat textTop = TextTop(_proofFont, lineTop, kProofLine);
   CGFloat markTop = lineTop + kProofLine + kMarkGap;
   if (self.content.keyHint) [self drawKeyHintAt:lineTop];
-  NSDictionary *muted = Attributes(_proofFont, self.mutedColor);
   if (self.content.replacedText) {
     NSMutableDictionary *struck = [muted mutableCopy];
     struck[NSStrikethroughStyleAttributeName] = @(NSUnderlineStyleSingle);

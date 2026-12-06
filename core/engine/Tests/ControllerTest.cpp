@@ -1469,7 +1469,7 @@ int main(int argc, char** argv) {
   settings.set(Setting::kInputWindow, 1);
   Type(controller, "su3cl3");
   assert(client.marked == "\u3000" && client.caret == 0 && client.panelVisible && client.panel.showsProof);
-  assert(Joined(client.panel.segments) == nihao);
+  assert(Joined(client.panel.segments) == nihao && client.panel.spelling.empty());  // Zhuyin shows in the sentence
   assert(controller.handleKey(Special(ProjectKey::Key::kDown)) && client.marked == "\u3000" && client.panel.showsProof);
   EscapeAll(controller, client);
   Type(controller, "su3cl3");
@@ -1494,6 +1494,13 @@ int main(int argc, char** argv) {
   Type(controller, "nihaozh");
   assert(client.marked == "ni hao zh" && client.caret == 9);
   EscapeAll(controller, client);
+  // 獨立輸入視窗: the letters go over the proof row instead, ‸ at a cursor inside them.
+  settings.set(Setting::kInputWindow, 1);
+  Type(controller, "nihao");
+  assert(client.marked == "　" && client.panel.spelling == "ni hao" && Joined(client.panel.segments).size() == nihao.size());
+  assert(controller.handleKey(Special(ProjectKey::Key::kLeft)) && client.panel.spelling == "ni‸ hao");
+  EscapeAll(controller, client);
+  settings.remove(Setting::kInputWindow);
   // Without 簡拼 too, a whole syllable goes into the sentence as it is spelled, so the cursor moves
   // and Down opens the candidates without a tone; letters that are no syllable yet stand for those
   // they begin, so the sentence keeps a word for them.

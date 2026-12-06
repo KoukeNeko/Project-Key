@@ -441,6 +441,7 @@ class Session : public fcitx::InputContextProperty, public Client {
   void showInFcitx(const PanelContent& content) {
     fcitx::InputPanel& panel = ic_.inputPanel();
     fcitx::Text aux;
+    if (!content.spelling.empty()) aux.append(content.spelling + "  ");  // one line here: the letters lead the sentence
     if (!content.replacedText.empty()) {
       aux.append(content.replacedText, fcitx::TextFormatFlag::Strike);
       aux.append(" → ");

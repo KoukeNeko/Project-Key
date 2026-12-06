@@ -2284,6 +2284,12 @@ void Controller::refresh() {
   content.pendingReading = ToUtf8(reading);
   content.caret = caret - static_cast<uint32_t>(reading.size()) - openGrowth;
   content.showsProof = showsProof;
+  // 獨立輸入視窗 hides the composition, so its letters go over the proof row, as Rime's preedit line does.
+  if (showsProof && romanized() && env_.settings->flag(Setting::kInputWindow)) {
+    std::u16string letters = ToUtf16(composition.text);
+    if (composition.caret < letters.size()) letters.insert(composition.caret, u"‸");
+    content.spelling = ToUtf8(letters);
+  }
   if (showsProof && !choosing_) content.keyHint = hintApart ? env_.shiftTabKeycap : env_.tabKeycap;  // Tab sends it
   if (choosing_) {
     int row = rowOf(selection_), rows = static_cast<int>(rowStarts_.size());

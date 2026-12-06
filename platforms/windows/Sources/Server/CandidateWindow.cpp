@@ -281,8 +281,13 @@ void CandidateWindow::applyAppearance(int material, bool light) {
   settling_ = true;
 }
 
+// Marks sit in the bottom pad; the letters typed (PanelContent::spelling) take a line over the sentence.
+static float ProofRowHeight(const PanelContent& c) {
+  return kProofPad + kProofLine * (c.spelling.empty() ? 1 : 2) + kProofPad;
+}
+
 float CandidateWindow::proofHeight() const {
-  return content_ && content_->showsProof ? kProofPad + kProofLine + kProofPad : 0;  // marks sit in the bottom pad
+  return content_ && content_->showsProof ? ProofRowHeight(*content_) : 0;
 }
 
 float CandidateWindow::rowHeight() const {
@@ -317,6 +322,7 @@ D2D1_SIZE_F CandidateWindow::fittingSize() const {
     float key = content_->keyHint.empty() ? 0 : kKeyGap + keyWidth(*content_);
     if (!content_->replacedText.empty()) key += fonts_.widthOf(Widen(content_->replacedText) + kReplacedArrow, fonts_.proof());
     width = std::max(width, kProofLeft + fonts_.widthOf(Widen(sentence), fonts_.proof()) + key + kProofRight);
+    width = std::max(width, kProofLeft + fonts_.widthOf(Widen(content_->spelling), fonts_.proof()) + kProofRight);
   }
   if (!content_->rows.empty()) {
     // The same from typing to choosing: a row is as wide as its cells, and a page label and chevron follow.
@@ -629,7 +635,7 @@ void CandidateWindow::paint() {
 // A proof row, with the line between it and the rows, at the edge next to the text.
 void CandidateWindow::drawProofRow(ID2D1RenderTarget* target, const PanelContent& c, bool below, float alpha, float width,
                                    float height) {
-  float rowHeight = kProofPad + kProofLine + kProofPad;
+  float rowHeight = ProofRowHeight(c);
   float top = below ? height - rowHeight : 0;
   ComPtr<ID2D1Layer> layer;
   if (alpha < 1 && SUCCEEDED(target->CreateLayer(&layer))) {
@@ -651,9 +657,13 @@ void CandidateWindow::drawProof(ID2D1RenderTarget* target, const PanelContent& c
   // The line stays centered; marks sit in the space below it, so they come and
   // go without moving the text.
   float lineTop = top + kProofPad;
-  float markTop = lineTop + kProofLine + kMarkGap;
   const Palette& colors = PaletteOf(light_);
   auto muted = Brush(target, Color(colors.muted));
+  if (!c.spelling.empty()) {
+    DrawLine(target, Measure(fonts_, Widen(c.spelling), fonts_.proof()), x, lineTop, kProofLine, muted.Get());
+    lineTop += kProofLine;
+  }
+  float markTop = lineTop + kProofLine + kMarkGap;
   Metrics::Colors::Theme theme = gTheme;
   uint32_t soft = light_ ? theme.lightAccentSoft : theme.accentSoft;
   auto accentSoft = Brush(target, Color(soft));

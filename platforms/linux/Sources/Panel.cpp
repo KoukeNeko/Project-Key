@@ -358,8 +358,13 @@ void Panel::startTimer(std::unique_ptr<fcitx::EventSourceTime>& timer, bool (Pan
 
 // MARK: Candidate window
 
+// Marks sit in the bottom pad; the letters typed (PanelContent::spelling) take a line over the sentence.
+static float ProofRowHeight(const PanelContent& c) {
+  return kProofPad + kProofLine * (c.spelling.empty() ? 1 : 2) + kProofPad;
+}
+
 float Panel::proofHeight() const {
-  return content_ && content_->showsProof ? kProofPad + kProofLine + kProofPad : 0;  // marks sit in the bottom pad
+  return content_ && content_->showsProof ? ProofRowHeight(*content_) : 0;
 }
 
 float Panel::rowHeight() const {
@@ -383,7 +388,7 @@ float Panel::proofWidth(const PanelContent& c) const {
   sentence += c.pendingReading;
   float key = c.keyHint.empty() ? 0 : kKeyGap + keyWidth(c);
   if (!c.replacedText.empty()) key += width(c.replacedText + kReplacedArrow, proofFont_);
-  return kProofLeft + width(sentence, proofFont_) + key + kProofRight;
+  return kProofLeft + std::max(width(sentence, proofFont_) + key, width(c.spelling, proofFont_)) + kProofRight;
 }
 
 float Panel::fittingWidth() const {
@@ -745,7 +750,7 @@ void Panel::paintPanel() {
 
 // A proof row, with the line between it and the rows, at the edge next to the text.
 void Panel::drawProofRow(cairo_t* cr, const PanelContent& c, bool below, float alpha, float width, float height) {
-  float rowHeight = kProofPad + kProofLine + kProofPad;
+  float rowHeight = ProofRowHeight(c);
   float top = below ? height - rowHeight : 0;
   cairo_push_group(cr);
   if (!c.rows.empty()) {
@@ -763,8 +768,13 @@ void Panel::drawProof(cairo_t* cr, const PanelContent& c, float top, float windo
   // The line stays centered; marks sit in the space below it, so they come and
   // go without moving the text.
   float lineTop = top + kProofPad;
-  float markTop = lineTop + kProofLine + kMarkGap;
   const Palette& colors = PaletteOf(light_);
+  if (!c.spelling.empty()) {
+    SetColor(cr, colors.muted);
+    Line(layout(c.spelling, proofFont_)).draw(cr, x, lineTop, kProofLine);
+    lineTop += kProofLine;
+  }
+  float markTop = lineTop + kProofLine + kMarkGap;
   const uint32_t accentSoft = light_ ? theme_.lightAccentSoft : theme_.accentSoft;
   if (!c.keyHint.empty()) {
     float w = keyWidth(c);
