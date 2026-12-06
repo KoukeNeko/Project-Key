@@ -1,3 +1,4 @@
+#import <ApplicationServices/ApplicationServices.h>
 #import <Carbon/Carbon.h>
 #import <IOKit/hidsystem/IOHIDLib.h>
 #import <IOKit/hidsystem/IOHIDParameter.h>
@@ -25,7 +26,12 @@ using ProjectKey::Key;
 @interface PKInputController : IMKInputController
 - (void)clickCandidateRow:(NSInteger)row index:(NSInteger)index;  // row -1: the chevron
 - (BOOL)dictate:(ProjectKey::DictationStep)step;
+- (BOOL)handleInterceptedTabWithShift:(BOOL)shift;
 @end
+
+// Dictation and TabEventTap track whichever IMK controller currently holds focus.
+static __weak PKInputController *gFocused, *gDictating;
+static NSTimer *gDictationTimer;
 
 namespace {
 
@@ -252,6 +258,112 @@ bool SetCapsLock(bool on) {
 
 bool gCapsLockShowsMode = false;  // the lock was last set to the mode, on for 英: a change that leaves it so is that echo
 
+// System-level CGEventTap for Tab: intercepts Tab before Electron/Chromium's
+// RenderWidgetHostViewCocoa receives it (which otherwise forwards keydown(key="Tab", keyCode=229)
+// even after IMK consumes Tab). Active only while PKTabInterceptKey is enabled and macOS
+// Accessibility permission is granted; falls back cleanly to normal IMK otherwise.
+class TabEventTap {
+ public:
+  static TabEventTap &Shared() {
+    static TabEventTap *tap = new TabEventTap();
+    return *tap;
+  }
+
+  void sync() {
+    if (!NSBundle.mainBundle.bundleIdentifier) return;  // tests never install a system tap
+    bool want = [NSUserDefaults.standardUserDefaults boolForKey:PKTabInterceptKey];
+    if (!want || !AXIsProcessTrusted()) {
+      stop();
+      return;
+    }
+    if (tap_) {
+      CGEventTapEnable(tap_, true);
+      return;
+    }
+    start();
+  }
+
+  void resetPending() { suppressedTabDown_ = false; }
+
+  void publishStatus() const {
+    NSDictionary *info = @{
+      @"accessibility" : @(PKAccessibilityGranted()),
+      @"inputMonitoring" : @(PKInputMonitoringGranted()),
+      @"active" : @(tap_ != nullptr && CGEventTapIsEnabled(tap_)),
+    };
+    [NSDistributedNotificationCenter.defaultCenter postNotificationName:PKTabPermissionStatusNotification
+                                                                 object:nil
+                                                               userInfo:info
+                                                     deliverImmediately:YES];
+  }
+
+ private:
+  static constexpr CGEventFlags kIgnoredModifiers =
+      kCGEventFlagMaskCommand | kCGEventFlagMaskControl | kCGEventFlagMaskAlternate;
+
+  void start() {
+    CGEventMask mask = CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventKeyUp);
+    tap_ = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, mask, &Callback, this);
+    if (!tap_) return;
+    source_ = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap_, 0);
+    if (!source_) {
+      CFRelease(tap_);
+      tap_ = nullptr;
+      return;
+    }
+    CFRunLoopAddSource(CFRunLoopGetMain(), source_, kCFRunLoopCommonModes);
+    CGEventTapEnable(tap_, true);
+  }
+
+  void stop() {
+    suppressedTabDown_ = false;
+    if (source_) {
+      CFRunLoopRemoveSource(CFRunLoopGetMain(), source_, kCFRunLoopCommonModes);
+      CFRelease(source_);
+      source_ = nullptr;
+    }
+    if (tap_) {
+      CGEventTapEnable(tap_, false);
+      CFMachPortInvalidate(tap_);
+      CFRelease(tap_);
+      tap_ = nullptr;
+    }
+  }
+
+  static CGEventRef Callback(CGEventTapProxy, CGEventType type, CGEventRef event, void *refcon) {
+    return static_cast<TabEventTap *>(refcon)->handle(type, event);
+  }
+
+  CGEventRef handle(CGEventType type, CGEventRef event) {
+    if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
+      if (tap_) CGEventTapEnable(tap_, true);
+      return event;
+    }
+    if (CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode) != kVK_Tab) return event;
+    if (type == kCGEventKeyUp) {
+      if (!suppressedTabDown_) return event;
+      suppressedTabDown_ = false;
+      return nullptr;
+    }
+    if (type != kCGEventKeyDown) return event;
+    if (CGEventGetIntegerValueField(event, kCGKeyboardEventAutorepeat) != 0) {
+      return suppressedTabDown_ ? nullptr : event;
+    }
+    CGEventFlags flags = CGEventGetFlags(event);
+    if ((flags & kIgnoredModifiers) != 0) return event;
+    PKInputController *focused = gFocused;
+    if (!focused) return event;
+    bool shift = (flags & kCGEventFlagMaskShift) != 0;
+    if (![focused handleInterceptedTabWithShift:shift]) return event;
+    suppressedTabDown_ = true;
+    return nullptr;
+  }
+
+  CFMachPortRef tap_ = nullptr;
+  CFRunLoopSourceRef source_ = nullptr;
+  bool suppressedTabDown_ = false;
+};
+
 // The models, settings and 中/英 switch every input session shares.
 ProjectKey::Environment &SharedEnvironment() {
   static ProjectKey::Environment *environment = [] {
@@ -281,6 +393,20 @@ ProjectKey::Environment &SharedEnvironment() {
         ProjectKey::DiagLog::Shared().record(ProjectKey::DiagEvent::kReloadModels);
         Dictation::Shared().reload();
       }];
+      [center addObserverForName:PKSyncTabInterceptNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) {
+        TabEventTap::Shared().sync();
+        TabEventTap::Shared().publishStatus();
+      }];
+      [center addObserverForName:PKQueryTabPermissionNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) {
+        TabEventTap::Shared().sync();
+        TabEventTap::Shared().publishStatus();
+      }];
+      [center addObserverForName:PKRequestTabPermissionNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) {
+        PKRequestTabPermissions();
+        TabEventTap::Shared().sync();
+        TabEventTap::Shared().publishStatus();
+      }];
+      TabEventTap::Shared().sync();
     }
     static DefaultsSettings settings;
     env->settings = &settings;
@@ -569,10 +695,6 @@ ProjectKey::Composer::Profile ProfileForClient(id client) {
 
 @end
 
-// Dictation's: the context that has the focus, the one recording started in, and the tick while recording.
-static __weak PKInputController *gFocused, *gDictating;
-static NSTimer *gDictationTimer;
-
 @implementation PKInputController {
   std::unique_ptr<ClientAdapter> _client;
   std::unique_ptr<ProjectKey::Controller> _controller;
@@ -633,11 +755,15 @@ static NSTimer *gDictationTimer;
   _controller->setApp(bundleId.UTF8String ?: "");
   _controller->showMode();
   // Dictation turned on or off in the settings since. The tests run without a bundle and must not load the user's model.
-  if (NSBundle.mainBundle.bundleIdentifier) Dictation::Shared().turn(SharedEnvironment().settings->flag(ProjectKey::Setting::kDictation));
+  if (NSBundle.mainBundle.bundleIdentifier) {
+    Dictation::Shared().turn(SharedEnvironment().settings->flag(ProjectKey::Setting::kDictation));
+    TabEventTap::Shared().sync();
+  }
 }
 
 - (void)deactivateServer:(id)sender {
   if (gFocused == self) gFocused = nil;
+  TabEventTap::Shared().resetPending();
   _client->client = sender;
   [self syncContextPolicy:sender];  // what is committed now is learned only if this field is not sensitive
   _controller->deactivate();
@@ -703,6 +829,16 @@ static NSTimer *gDictationTimer;
   } else {
     _controller->clickCandidate(static_cast<int>(row), static_cast<int>(index));
   }
+}
+
+- (BOOL)handleInterceptedTabWithShift:(BOOL)shift {
+  if (!_client->client || !_controller->willHandleTab(shift)) return NO;
+  [self syncContextPolicy:_client->client];
+  ProjectKey::KeyEvent key;
+  key.key = Key::kTab;
+  key.shift = shift;
+  key.characters = "\t";
+  return _controller->handleKey(key);
 }
 
 - (BOOL)handleEvent:(NSEvent *)event client:(id)client {

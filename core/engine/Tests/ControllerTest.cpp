@@ -927,15 +927,33 @@ int main(int argc, char** argv) {
   // With 英文模式 off, 注音轉英文 (Tab) converts the word without switching to 英 or showing Ａ.
   settings.set(Setting::kEnglishMode, 0);
   client.indicator.clear();
+  assert(!controller.willHandleTab(false) && !controller.willHandleTab(true));
   Type(controller, "hello");
+  assert(controller.willHandleTab(false) && controller.willHandleTab(true));
   assert(controller.handleKey(Special(Key::kTab)));
+  assert(!controller.willHandleTab(false) && !controller.willHandleTab(true));
   assert(HasSuffix(client.committed, "hello") && !controller.englishMode() && client.indicator.empty());
   assert(controller.handleKey(Press("r")) && controller.isTypingSyllable());
+  assert(controller.willHandleTab(false) && controller.willHandleTab(true));
   EscapeAll(controller, client);
   settings.remove(Setting::kEnglishMode);
-  // Turning 英文模式 back on restores switching to 英 and back.
+  // willHandleTab in 英 mode: true only for plain Tab when Zhuyin with a tone is pending and enabled.
   TapShift(controller);
   assert(controller.englishMode() && client.indicator == "Ａ半");
+  assert(!controller.willHandleTab(false) && !controller.willHandleTab(true));
+  for (char c : std::string("hello")) {
+    assert(!controller.handleKey(Press(std::string(1, c))));
+    client.committed.push_back(c);
+  }
+  assert(!controller.willHandleTab(false) && !controller.willHandleTab(true));
+  for (char c : std::string(" ji3")) {
+    assert(!controller.handleKey(Press(std::string(1, c))));
+    client.committed.push_back(c);
+  }
+  assert(controller.willHandleTab(false) && !controller.willHandleTab(true));
+  settings.set(Setting::kEnglishToZhuyin, 0);
+  assert(!controller.willHandleTab(false));
+  settings.remove(Setting::kEnglishToZhuyin);
   TapShift(controller);
   assert(!controller.englishMode() && client.indicator == "ㄅ半");
   settings.remove(Setting::kCapsLockToggle);

@@ -11,6 +11,7 @@
 #include <cstdio>
 
 @interface PKInputController : IMKInputController
+- (BOOL)handleInterceptedTabWithShift:(BOOL)shift;
 @end
 
 @interface FakeClient : NSObject
@@ -293,6 +294,22 @@ int main() {
     // Real Zhuyin is left alone, even when it spells something: "su " is ㄋㄧ as well as "su".
     Type(controller, client, @"su ");
     assert(!PKCandidatePanel.shared.visible || PKCandidatePanel.shared.content.replacedText == nil);
+    while (client.marked.length) [controller handleEvent:Key(@"\x1b", kVK_Escape) client:client];
+
+    // System-level intercepted Tab (CGEventTap path): consumes Tab during 中→英 and 英→中,
+    // and passes through when nothing would be handled.
+    assert(![controller handleInterceptedTabWithShift:NO]);
+    Type(controller, client, @"hello");
+    assert([controller handleInterceptedTabWithShift:NO]);
+    assert([client.committed hasSuffix:@"hello"] && client.marked.length == 0);
+    assert(![controller handleInterceptedTabWithShift:NO]);
+    for (NSString *key in @[ @"j", @"i", @"3" ]) {
+      assert(![controller handleEvent:Key(key) client:client]);
+      [client.committed appendString:key];
+    }
+    assert(![controller handleInterceptedTabWithShift:YES]);
+    assert([controller handleInterceptedTabWithShift:NO]);
+    assert([client.marked isEqualToString:@"我"]);
     while (client.marked.length) [controller handleEvent:Key(@"\x1b", kVK_Escape) client:client];
 
     // With its setting on (off by default), each Caps Lock press switches 中/英; the lock it

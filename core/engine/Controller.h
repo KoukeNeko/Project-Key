@@ -343,6 +343,9 @@ class Controller {
 
   // A key press; true when the input method takes it, false when the app should.
   bool handleKey(const KeyEvent& event);
+  // Pure in-memory check of whether a plain or shifted Tab may be consumed right now
+  // (used by macOS's CGEventTap to avoid IPC on unrelated Tabs).
+  bool willHandleTab(bool shift) const;
   // Shift pressed or released: a press and release with no key in between switches 中/英.
   void handleShift(bool down);
   // Caps Lock pressed: each press switches 中/英.

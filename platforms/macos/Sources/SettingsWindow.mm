@@ -1,5 +1,7 @@
 #import "SettingsWindow.h"
 
+#import <ApplicationServices/ApplicationServices.h>
+
 #import "ProjectKey-Swift.h"
 
 NSString *const PKProofPreviewKey = @"ProofPreview";
@@ -16,6 +18,7 @@ NSString *const PKModePerAppKey = @"ModePerApp";
 NSString *const PKCapsLockToggleKey = @"CapsLockToggle";
 NSString *const PKEnglishToZhuyinKey = @"EnglishToZhuyin";
 NSString *const PKZhuyinToEnglishKey = @"ZhuyinToEnglish";
+NSString *const PKTabInterceptKey = @"TabIntercept";
 NSString *const PKSimplifiedKey = @"Simplified";
 NSString *const PKSimplifiedToggleKey = @"SimplifiedToggle";
 NSString *const PKSimplifiedKeyboardLayoutKey = @"SimplifiedKeyboardLayout";
@@ -31,6 +34,10 @@ NSString *const PKKeyboardLayoutKey = @"KeyboardLayout";
 NSString *const PKInputMethodBundleID = @"org.projectkey.inputmethod.ProjectKey";
 NSString *const PKClearChoicesNotification = @"org.projectkey.inputmethod.ProjectKey.ClearChoices";
 NSString *const PKReloadModelsNotification = @"org.projectkey.inputmethod.ProjectKey.ReloadModels";
+NSString *const PKSyncTabInterceptNotification = @"org.projectkey.inputmethod.ProjectKey.SyncTabIntercept";
+NSString *const PKQueryTabPermissionNotification = @"org.projectkey.inputmethod.ProjectKey.QueryTabPermission";
+NSString *const PKRequestTabPermissionNotification = @"org.projectkey.inputmethod.ProjectKey.RequestTabPermission";
+NSString *const PKTabPermissionStatusNotification = @"org.projectkey.inputmethod.ProjectKey.TabPermissionStatus";
 
 // The settings app is the bundled process that is not the input method; the tests have no bundle.
 static BOOL InSettingsApp(void) {
@@ -113,6 +120,69 @@ BOOL PKRemoveUserWords(void) {
   return removed;
 }
 
+static void PostDistributedNotification(NSString *name) {
+  [NSDistributedNotificationCenter.defaultCenter postNotificationName:name object:nil userInfo:nil deliverImmediately:YES];
+}
+
+static void OpenSystemSettingsPane(NSString *urlString) {
+  NSURL *url = [NSURL URLWithString:urlString];
+  if (url) [NSWorkspace.sharedWorkspace openURL:url];
+}
+
+BOOL PKIsRunningInSettingsApp(void) {
+  return InSettingsApp();
+}
+
+BOOL PKIsInputMethodRunning(void) {
+  if (!InSettingsApp()) return NSBundle.mainBundle.bundleIdentifier != nil;
+  return [NSRunningApplication runningApplicationsWithBundleIdentifier:PKInputMethodBundleID].count > 0;
+}
+
+BOOL PKAccessibilityGranted(void) {
+  return AXIsProcessTrusted();
+}
+
+BOOL PKInputMonitoringGranted(void) {
+  return CGPreflightListenEventAccess();
+}
+
+void PKRequestTabPermissions(void) {
+  if (InSettingsApp()) {
+    if (PKIsInputMethodRunning()) {
+      PostDistributedNotification(PKRequestTabPermissionNotification);
+    } else {
+      PKOpenAccessibilitySettings();
+    }
+    return;
+  }
+  NSDictionary *options = @{(__bridge id)kAXTrustedCheckOptionPrompt : @YES};
+  AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options);
+  if (!CGPreflightListenEventAccess()) CGRequestListenEventAccess();
+  PostDistributedNotification(PKSyncTabInterceptNotification);
+}
+
+void PKNotifyTabInterceptChanged(void) {
+  PostDistributedNotification(PKSyncTabInterceptNotification);
+}
+
+void PKQueryTabPermissions(void) {
+  PostDistributedNotification(PKQueryTabPermissionNotification);
+}
+
+void PKOpenAccessibilitySettings(void) {
+  OpenSystemSettingsPane(@"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility");
+}
+
+void PKOpenInputMonitoringSettings(void) {
+  OpenSystemSettingsPane(@"x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent");
+}
+
+void PKRevealInputMethodInFinder(void) {
+  NSBundle *bundle = PKInputMethodBundle();
+  if (!bundle) return;
+  [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[ bundle.bundleURL ]];
+}
+
 @implementation PKSettingsWindow
 
 + (void)registerDefaults {
@@ -129,6 +199,7 @@ BOOL PKRemoveUserWords(void) {
     PKCapsLockToggleKey : @NO,
     PKEnglishToZhuyinKey : @YES,
     PKZhuyinToEnglishKey : @YES,
+    PKTabInterceptKey : @NO,
     PKSimplifiedKey : @NO,
     PKSimplifiedToggleKey : @NO,
     PKDictationKey : @NO,

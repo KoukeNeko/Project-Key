@@ -1079,6 +1079,17 @@ bool Controller::convertEnglishRun() {
   return true;
 }
 
+bool Controller::willHandleTab(bool shift) const {
+  if (!env_.lm || !associated_.empty()) return false;
+  const bool inEnglish = EnglishModeActive(env_) &&
+                         (!composer_->isEmpty() || SwitchesMode(*env_.settings, Setting::kShiftToggle) ||
+                          SwitchesMode(*env_.settings, Setting::kCapsLockToggle));
+  if (inEnglish) {
+    return !shift && env_.settings->flag(Setting::kEnglishToZhuyin) && HasToneKey(*composer_, zhuyinAtEnd(nullptr));
+  }
+  return choosing_ || !composer_->isEmpty();
+}
+
 bool Controller::handleComposing(const KeyEvent& event) {
   bool empty = composer_->isEmpty();
   bool extending = event.shift && (event.key == Key::kLeft || event.key == Key::kRight);

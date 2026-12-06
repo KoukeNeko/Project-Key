@@ -17,6 +17,7 @@ struct SettingsForm: View {
   @AppStorage(PKCapsLockToggleKey) private var capsLockToggle = false
   @AppStorage(PKEnglishToZhuyinKey) private var englishToZhuyin = true
   @AppStorage(PKZhuyinToEnglishKey) private var zhuyinToEnglish = true
+  @AppStorage(PKTabInterceptKey) private var tabIntercept = false
   @AppStorage(PKDictationKey) private var dictation = false
   @AppStorage(PKSimplifiedKey) private var simplified = false
   @AppStorage(PKSimplifiedToggleKey) private var simplifiedToggle = false
@@ -38,6 +39,7 @@ struct SettingsForm: View {
   @State private var update = UpdateState.checking
   @State private var removingSpeech = false
   @State private var speechRemoveFailed = false
+  @StateObject private var tabPermissions = TabPermissionState()
   @ObservedObject var models: ModelsUpdater
   @ObservedObject var speech: ModelsUpdater
   let clearChoices: () -> Void
@@ -203,6 +205,57 @@ struct SettingsForm: View {
         Toggle(isOn: $zhuyinToEnglish) {
           Text("注音轉英文")
           Text("中文模式打的 hello 按 ⇥ 成英文")
+        }
+        Toggle(isOn: $tabIntercept) {
+          Text("防止 Electron 等 App 誤觸 ⇥")
+          Text("在系統層級攔截 ⇥，避免轉換或送出時同時觸發 App 的 Tab 動作；需授予「輔助使用」與「輸入監控」權限")
+        }
+        .onChange(of: tabIntercept) { enabled in
+          PKNotifyTabInterceptChanged()
+          if enabled {
+            tabPermissions.refresh()
+            if !tabPermissions.accessibility { PKRequestTabPermissions() }
+          }
+        }
+        LabeledContent {
+          HStack(spacing: 8) {
+            PermissionBadge(granted: tabPermissions.accessibility, known: tabPermissions.known, running: tabPermissions.inputMethodRunning)
+            if !tabPermissions.accessibility {
+              Button("要求權限…") {
+                PKRequestTabPermissions()
+                PKOpenAccessibilitySettings()
+              }
+            }
+            Button("開啟設定") { PKOpenAccessibilitySettings() }
+          }
+        } label: {
+          Text("輔助使用權限")
+          Text("僅在有組字或出現 ⇥ 轉換提示時攔截 ⇥，一般按 ⇥ 不受影響")
+        }
+        LabeledContent {
+          HStack(spacing: 8) {
+            PermissionBadge(granted: tabPermissions.inputMonitoring, known: tabPermissions.known, running: tabPermissions.inputMethodRunning)
+            Button("開啟設定") { PKOpenInputMonitoringSettings() }
+          }
+        } label: {
+          Text("輸入監控權限")
+          Text("供系統層級監聽全域 ⇥ 按鍵；授權後若未立即生效，請重開此開關或切回輸入法")
+        }
+        if !tabPermissions.accessibility || !tabPermissions.inputMonitoring {
+          LabeledContent {
+            Button("在 Finder 顯示") { PKRevealInputMethodInFinder() }
+          } label: {
+            Text("輸入法位置")
+            Text("若系統設定清單中找不到 Project Key，可定位 ProjectKey.app 手動加入")
+          }
+        }
+      }
+      .onAppear { tabPermissions.refresh() }
+      .task(id: tabIntercept) {
+        tabPermissions.refresh()
+        while !Task.isCancelled && (!tabPermissions.accessibility || !tabPermissions.inputMonitoring) {
+          try? await Task.sleep(nanoseconds: 1_500_000_000)
+          tabPermissions.refresh()
         }
       }
     case .typing:
@@ -391,6 +444,87 @@ struct SettingsForm: View {
           Text("設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞與選字紀錄，無法復原；下載的選字模型保留。")
         }
       }
+    }
+  }
+}
+
+// Tracks Accessibility / Input Monitoring permissions of ProjectKey.app (both when this
+// window runs inside ProjectKey.app and when opened from the standalone Project Key 設定.app).
+@MainActor
+private final class TabPermissionState: ObservableObject {
+  @Published var accessibility = false
+  @Published var inputMonitoring = false
+  @Published var inputMethodRunning = true
+  @Published var known = false
+  private var statusObserver: NSObjectProtocol?
+  private var activeObserver: NSObjectProtocol?
+
+  init() {
+    let distributed = DistributedNotificationCenter.default()
+    statusObserver = distributed.addObserver(
+      forName: .PKTabPermissionStatus,
+      object: nil,
+      queue: .main
+    ) { [weak self] note in
+      let info = note.userInfo
+      let ax = (info?["accessibility"] as? NSNumber)?.boolValue ?? false
+      let listen = (info?["inputMonitoring"] as? NSNumber)?.boolValue ?? false
+      Task { @MainActor [weak self] in
+        guard let self else { return }
+        self.accessibility = ax
+        self.inputMonitoring = listen
+        self.inputMethodRunning = true
+        self.known = true
+      }
+    }
+    activeObserver = NotificationCenter.default.addObserver(
+      forName: NSApplication.didBecomeActiveNotification,
+      object: nil,
+      queue: .main
+    ) { [weak self] _ in
+      Task { @MainActor [weak self] in self?.refresh() }
+    }
+  }
+
+  deinit {
+    if let statusObserver { DistributedNotificationCenter.default().removeObserver(statusObserver) }
+    if let activeObserver { NotificationCenter.default.removeObserver(activeObserver) }
+  }
+
+  func refresh() {
+    inputMethodRunning = PKIsInputMethodRunning()
+    if !PKIsRunningInSettingsApp() {
+      accessibility = PKAccessibilityGranted()
+      inputMonitoring = PKInputMonitoringGranted()
+      known = true
+      return
+    }
+    if inputMethodRunning {
+      PKQueryTabPermissions()
+    } else {
+      accessibility = false
+      inputMonitoring = false
+      known = false
+    }
+  }
+}
+
+private struct PermissionBadge: View {
+  let granted: Bool
+  let known: Bool
+  let running: Bool
+
+  var body: some View {
+    if !known && !running {
+      Text("請先切換至 Project Key").font(.caption).foregroundStyle(.secondary)
+    } else if !known {
+      Text("檢查中…").font(.caption).foregroundStyle(.secondary)
+    } else if granted {
+      Label("已授權", systemImage: "checkmark.circle.fill")
+        .font(.caption)
+        .foregroundStyle(.green)
+    } else {
+      Text("未授權").font(.caption).foregroundStyle(.orange)
     }
   }
 }

@@ -19,8 +19,9 @@ FOUNDATION_EXPORT NSString *const PKShiftToggleKey;      // a lone Shift switche
 FOUNDATION_EXPORT NSString *const PKFullWidthToggleKey;  // ⇧ Space switches full-width
 FOUNDATION_EXPORT NSString *const PKModePerAppKey;       // each app keeps its own 中/英 and full-width
 FOUNDATION_EXPORT NSString *const PKCapsLockToggleKey;   // Caps Lock switches 中/英 and letters stay lowercase
-FOUNDATION_EXPORT NSString *const PKEnglishToZhuyinKey;  // that Shift turns Zhuyin typed in 英 into a composition
+FOUNDATION_EXPORT NSString *const PKEnglishToZhuyinKey;  // that Tab turns Zhuyin typed in 英 into a composition
 FOUNDATION_EXPORT NSString *const PKZhuyinToEnglishKey;  // and English typed in 中 back into English
+FOUNDATION_EXPORT NSString *const PKTabInterceptKey;     // macOS CGEventTap intercepts Tab before Electron/Chromium apps see it
 FOUNDATION_EXPORT NSString *const PKCandidatePositionKey;  // candidates for the word: 0 after the cursor, 1 before it
 FOUNDATION_EXPORT NSString *const PKNextDoubtfulKey;       // picking a candidate moves on to the next doubtful word
 FOUNDATION_EXPORT NSString *const PKKeypadPicksKey;        // the keypad's digits pick from the row shown while typing
@@ -55,6 +56,10 @@ FOUNDATION_EXPORT NSString *const PKInputMethodBundleID;
 // What the settings app posts to the input method, as distributed notifications.
 FOUNDATION_EXPORT NSString *const PKClearChoicesNotification;  // after removing personal.txt
 FOUNDATION_EXPORT NSString *const PKReloadModelsNotification;  // after downloading models, or the advanced model or removing it
+FOUNDATION_EXPORT NSString *const PKSyncTabInterceptNotification;      // settings toggled TabIntercept
+FOUNDATION_EXPORT NSString *const PKQueryTabPermissionNotification;    // settings app asks ProjectKey.app for permission state
+FOUNDATION_EXPORT NSString *const PKRequestTabPermissionNotification;  // settings app asks ProjectKey.app to prompt macOS permissions
+FOUNDATION_EXPORT NSString *const PKTabPermissionStatusNotification;   // ProjectKey.app replies with accessibility/inputMonitoring booleans
 // The input method's defaults: the standard ones in the input method, its domain in the settings app.
 FOUNDATION_EXPORT NSUserDefaults *PKDefaults(void);
 // The input method's bundle: this one, or the installed one in the settings app (nil when not installed).
@@ -79,6 +84,18 @@ FOUNDATION_EXPORT void PKShowDataFolder(void);
 FOUNDATION_EXPORT void PKRestoreSettings(void);
 // And with 一併刪除資料: removes phrases.txt and exclude-phrases.txt; NO when one could not be removed.
 FOUNDATION_EXPORT BOOL PKRemoveUserWords(void);
+
+// macOS Accessibility / Input Monitoring permission helpers for system-level Tab interception.
+FOUNDATION_EXPORT BOOL PKIsRunningInSettingsApp(void);
+FOUNDATION_EXPORT BOOL PKIsInputMethodRunning(void);
+FOUNDATION_EXPORT BOOL PKAccessibilityGranted(void);
+FOUNDATION_EXPORT BOOL PKInputMonitoringGranted(void);
+FOUNDATION_EXPORT void PKRequestTabPermissions(void);
+FOUNDATION_EXPORT void PKNotifyTabInterceptChanged(void);
+FOUNDATION_EXPORT void PKQueryTabPermissions(void);
+FOUNDATION_EXPORT void PKOpenAccessibilitySettings(void);
+FOUNDATION_EXPORT void PKOpenInputMonitoringSettings(void);
+FOUNDATION_EXPORT void PKRevealInputMethodInFinder(void);
 
 @interface PKSettingsWindow : NSObject
 + (void)registerDefaults;
