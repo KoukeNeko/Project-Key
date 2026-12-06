@@ -471,6 +471,22 @@ int main(int argc, char** argv) {
   assert(controller.handleKey(Special(ProjectKey::Key::kUp)));
   assert((!client.panelVisible || client.panel.rows.empty()) && client.marked == "今天");
 
+  // 直式: a page of kGridColumns candidates whatever their width; Down and Up go along it, Right
+  // and Left turn its pages, and it never unfolds.
+  settings.set(Setting::kVertical, 1);
+  assert(controller.handleKey(Special(ProjectKey::Key::kSpace)));
+  assert(client.panel.vertical && client.panel.rows.size() == 1 && client.panel.rows[0].size() == kGridColumns);
+  assert(client.panel.selection == 0 && client.panel.pageLabel.rfind("1/", 0) == 0);
+  assert(controller.handleKey(Special(ProjectKey::Key::kDown)));
+  assert(client.panel.rows.size() == 1 && client.panel.selection == 1 && !client.panel.expanded);
+  assert(controller.handleKey(Special(ProjectKey::Key::kRight)));
+  assert(client.panel.pageLabel.rfind("2/", 0) == 0 && client.panel.selection == 0);
+  assert(controller.handleKey(Special(ProjectKey::Key::kLeft)));
+  assert(client.panel.pageLabel.rfind("1/", 0) == 0);
+  assert(controller.handleKey(Special(ProjectKey::Key::kUp)));  // from the first, back to the sentence
+  assert((!client.panelVisible || client.panel.rows.empty()) && client.marked == "今天");
+  settings.remove(Setting::kVertical);
+
   // In the grid, number keys pick from the selection's row.
   assert(controller.handleKey(Special(ProjectKey::Key::kSpace)));
   assert(controller.handleKey(Special(ProjectKey::Key::kDown)));

@@ -226,6 +226,7 @@ class ConfigSettings : public Settings {
         for (float c : {color.redF(), color.greenF(), color.blueF()}) rgb = rgb << 8 | static_cast<int>(std::lround(c * 255));
         return rgb;
       }
+      case Setting::kVertical: return std::nullopt;  // shortcut: the Linux panel draws rows only; add an option when it draws a column
     }
     return std::nullopt;
   }

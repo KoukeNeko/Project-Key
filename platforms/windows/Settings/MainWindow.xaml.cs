@@ -77,6 +77,7 @@ public sealed partial class MainWindow : Window {
     Bind(ChoosingProof, "ChoosingProof", 1);
     Bind(InputWindow, "InputWindow", false);
     Bind(CandidatePosition, "CandidatePosition", 0);
+    Bind(Vertical, "Vertical", 0);
     Bind(GridColumns, "GridColumns", 0);
     Bind(RowWidth, "RowWidth", 0);
     BindLayout(InputMethod, KeyboardLayoutCard, KeyboardLayout, "KeyboardLayout", 0, InputMethods);

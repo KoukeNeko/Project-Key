@@ -44,6 +44,7 @@ struct PanelContent {
   bool expanded = false;        // several rows unfold; otherwise a page label means ↓ unfolds them
   bool gridAligned = false;     // candidates sit on the grid's columns, and the window is as wide as the grid: expanded, or Setting::kRowWidth 固定
   bool excluding = false;       // the selection is drawn in Colors::kDanger: Delete again excludes it
+  bool vertical = false;        // Setting::kVertical: the one row shown stands as a column, a candidate per line
 };
 
 // What dictation (Setting::kDictation) shows in the badge's place under the caret, which stays
@@ -133,6 +134,7 @@ enum class Setting {
   kInputWindow,         // 獨立輸入視窗: the sentence shows only in the panel's proof row, and the app a placeholder (Controller::refresh)
   kBadgeColor,          // 切換提示色, Metrics::Colors::BadgeColor; 9, the default, follows kThemeColor
   kCustomBadgeColor,    // the user's own 切換提示色, 0xRRGGBB
+  kVertical,            // 候選字排列 直式: a page of kGridColumns' count, one per line; ↑↓ move, ←→ turn pages, never unfolds
 };
 
 class Settings {

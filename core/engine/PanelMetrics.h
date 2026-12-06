@@ -71,6 +71,7 @@ constexpr float GridRight(float columnWidth, int gridColumns) {
 // slack inside a cell for the grid's sake.
 struct CellBox {
   float left, width;
+  float top = 0;  // below its row's top: 0 but in a column (ColumnCells)
 };
 inline std::vector<CellBox> RowCells(const std::vector<int>& spans, const std::vector<float>& naturalWidths, float columnWidth, bool onGrid) {
   std::vector<CellBox> cells;
@@ -81,6 +82,21 @@ inline std::vector<CellBox> RowCells(const std::vector<int>& spans, const std::v
     left += width + kCellGap;
   }
   return cells;
+}
+
+// 直式 (PanelContent::vertical): the row's cells one under another, all as wide as the widest.
+inline std::vector<CellBox> ColumnCells(const std::vector<float>& naturalWidths) {
+  float width = naturalWidths.empty() ? 0 : *std::max_element(naturalWidths.begin(), naturalWidths.end());
+  std::vector<CellBox> cells;
+  for (size_t i = 0; i < naturalWidths.size(); i++) cells.push_back({kRowLeft, width, i * (kCellTop + kCellLine + kCellBottom + kCellGap)});
+  return cells;
+}
+
+// Height of the rows shown: each row's line, or a column's lines, apart by kCellGap, and the padding.
+inline float RowsHeight(const std::vector<std::vector<CellBox>>& rows) {
+  if (rows.empty()) return 0;
+  float cell = kCellTop + kCellLine + kCellBottom, last = rows.back().empty() ? 0 : rows.back().back().top;
+  return kRowTop + (rows.size() - 1) * (cell + kCellGap) + last + cell + kRowBottom;
 }
 
 // Right edge of the cells: unfolded with a page label, the whole grid, as wide as its rows below
@@ -116,10 +132,10 @@ inline PanelHit HitCandidates(const std::vector<std::vector<CellBox>>& rows, boo
   float cell = kCellTop + kCellLine + kCellBottom;
   for (int r = 0; r < static_cast<int>(rows.size()); r++) {
     float top = kRowTop + r * (cell + kCellGap);
-    if (y < top || y >= top + cell) continue;
-    if (r == 0 && hasChevron && x >= chevronLeft) return {PanelHit::kChevron, 0, 0};
+    if (r == 0 && hasChevron && x >= chevronLeft && y >= top && y < top + cell) return {PanelHit::kChevron, 0, 0};
     for (int i = 0; i < static_cast<int>(rows[r].size()); i++) {
-      if (x >= rows[r][i].left && x < rows[r][i].left + rows[r][i].width) return {PanelHit::kCandidate, r, i};
+      const CellBox& box = rows[r][i];
+      if (y >= top + box.top && y < top + box.top + cell && x >= box.left && x < box.left + box.width) return {PanelHit::kCandidate, r, i};
     }
   }
   return {};

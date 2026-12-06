@@ -143,6 +143,7 @@ int Settings::DefaultValue(Setting setting) {
     case Setting::kChoosingProofLastOn:
     case Setting::kModePerApp:
     case Setting::kInputWindow:
+    case Setting::kVertical:
       return 0;
     case Setting::kSimplifiedKeyboardLayout:
       return -1;  // the same as 繁體中文's
@@ -194,6 +195,7 @@ const char* Settings::Name(Setting setting) {
     case Setting::kInputWindow: return "InputWindow";
     case Setting::kBadgeColor: return "BadgeColor";
     case Setting::kCustomBadgeColor: return "CustomBadgeColor";
+    case Setting::kVertical: return "Vertical";
   }
   return "";
 }
@@ -1346,7 +1348,14 @@ bool Controller::handleChoosing(const KeyEvent& event) {
   int count = static_cast<int>(candidates_.size());
   int row = rowOf(selection_), rows = static_cast<int>(rowStarts_.size());
   int column = columns_[selection_];
-  switch (event.key) {
+  Key key = event.key;
+  if (env_.settings->flag(Setting::kVertical)) {  // a column: ↑↓ go along it, ←→ turn its pages
+    if (key == Key::kDown) key = Key::kRight;
+    else if (key == Key::kUp && selection_ > 0) key = Key::kLeft;  // from the first, Up returns to the sentence
+    else if (key == Key::kLeft) key = Key::kPageUp;
+    else if (key == Key::kRight) key = Key::kPageDown;
+  }
+  switch (key) {
     case Key::kLeft:
       selection_ = std::max(0, selection_ - 1);
       break;
@@ -1503,6 +1512,7 @@ int Controller::columns() const {
 }
 
 int Controller::span(const std::string& candidate, int limit) const {
+  if (env_.settings->flag(Setting::kVertical)) return 1;  // a line each: a page holds columns() of them, whatever their width
   return std::clamp(env_.columnsSpannedBy ? env_.columnsSpannedBy(candidate) : 1, 1, limit);
 }
 
@@ -1916,6 +1926,7 @@ void Controller::pick(int index, bool moveOn) {
 
 void Controller::showPanel(PanelContent content) {
   content.gridAligned = content.expanded || env_.settings->flag(Setting::kRowWidth);
+  content.vertical = env_.settings->flag(Setting::kVertical);
   panel_ = content;
   client_.showPanel(content);
 }
@@ -2295,6 +2306,7 @@ void Controller::refresh() {
     int row = rowOf(selection_), rows = static_cast<int>(rowStarts_.size());
     // Collapsed: the selection's row. Expanded: up to kExpandedRows rows, scrolled to the selection.
     int first = row, shown = 1;
+    if (env_.settings->flag(Setting::kVertical)) expanded_ = false;  // a column has no grid to unfold
     if (expanded_) {
       firstRow_ = std::max(std::min(firstRow_, row), row - kExpandedRows + 1);
       first = firstRow_;

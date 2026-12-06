@@ -250,7 +250,7 @@ void CandidateWindow::hoverAt(POINT client) {
 
 PanelHit CandidateWindow::hitAt(POINT client) const {
   if (!clicked || !content_ || hiding_) return {};
-  return HitCandidates(cells_, !content_->pageLabel.empty(), cellsRight(), client.x / scale_, client.y / scale_ - shownRowTop());
+  return HitCandidates(cells_, !content_->pageLabel.empty() && !content_->vertical, cellsRight(), client.x / scale_, client.y / scale_ - shownRowTop());
 }
 
 bool CandidateWindow::ensureWindow() {
@@ -291,10 +291,7 @@ float CandidateWindow::proofHeight() const {
 }
 
 float CandidateWindow::rowHeight() const {
-  size_t rows = content_ ? content_->rows.size() : 0;
-  if (!rows) return 0;
-  float cell = kCellTop + kCellLine + kCellBottom;
-  return kRowTop + rows * cell + (rows - 1) * kCellGap + kRowBottom;
+  return content_ ? RowsHeight(cells_) : 0;
 }
 
 float CandidateWindow::keyWidth(const PanelContent& c) const {
@@ -348,7 +345,7 @@ D2D1_RECT_F CandidateWindow::selectionRect() const {
   if (content_->selection < 0 || content_->selection >= static_cast<int>(row.size())) return {};
   float cellHeight = kCellTop + kCellLine + kCellBottom;
   CellBox box = cells_[labeledRow][content_->selection];
-  float top = kRowTop + labeledRow * (cellHeight + kCellGap);
+  float top = kRowTop + labeledRow * (cellHeight + kCellGap) + box.top;
   return D2D1::RectF(box.left, top, box.left + box.width, top + cellHeight);
 }
 
@@ -391,7 +388,8 @@ void CandidateWindow::show(const PanelContent& content, const RECT& anchor, HWND
       spans.push_back(fonts_.span(Widen(word)));
       naturalWidths.push_back(fonts_.cellWidth(Widen(word)));
     }
-    cells_.push_back(RowCells(spans, naturalWidths, fonts_.columnWidth(), content_->gridAligned));
+    cells_.push_back(content_->vertical ? ColumnCells(naturalWidths)
+                                        : RowCells(spans, naturalWidths, fonts_.columnWidth(), content_->gridAligned));
   }
 
   D2D1_SIZE_F size = fittingSize();
@@ -757,12 +755,12 @@ void CandidateWindow::drawCandidates(ID2D1RenderTarget* target, float top, float
   auto muted = Brush(target, Color(colors.muted));
   float labelWidth = fonts_.widthOf(L"6", fonts_.label());
   for (size_t r = 0; r < content_->rows.size(); r++) {
-    float cellTop = top + kRowTop + r * (cellHeight + kCellGap);
+    float rowTop = top + kRowTop + r * (cellHeight + kCellGap);
     bool labeled = static_cast<int>(r) == std::max(0, content_->selectedRow);  // as selectionRect says
     const auto& row = content_->rows[r];
     for (size_t i = 0; i < row.size(); i++) {
       std::wstring candidate = Widen(row[i]);
-      float x = cells_[r][i].left;
+      float x = cells_[r][i].left, cellTop = rowTop + cells_[r][i].top;
       bool on = labeled && content_->selectedRow >= 0 && static_cast<int>(i) == content_->selection;  // on the accent
       if (!on && hover_.kind == PanelHit::kCandidate && hover_.row == static_cast<int>(r) && hover_.index == static_cast<int>(i)) {
         auto hover = Brush(target, Color(colors.text, kHoverAlpha));
@@ -787,6 +785,11 @@ void CandidateWindow::drawCandidates(ID2D1RenderTarget* target, float top, float
   }
   if (!content_->pageLabel.empty()) {  // the chevron and page label sit on the first row
     float x = width - kChevronInset - kChevronWidth, middle = top + kChevronMiddle;
+    if (content_->vertical) {  // no grid to unfold: ←→ turn the pages, so the label alone
+      Line page = Measure(fonts_, Widen(content_->pageLabel), fonts_.page());
+      DrawLine(target, page, x + kChevronWidth - page.width, top + kRowTop + kCellTop, kCellLine, muted.Get());
+      return;
+    }
     float tip = content_->expanded ? -kChevronHeight / 2 : kChevronHeight / 2;  // up or down
     Microsoft::WRL::ComPtr<ID2D1StrokeStyle> roundCaps;
     factory_->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND,

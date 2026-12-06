@@ -126,6 +126,12 @@
               <x:String>游標前（macOS）</x:String>
             </ComboBox>
           </tk:SettingsCard>
+          <tk:SettingsCard Header="候選字排列" Description="直式一行一個候選字，↑↓ 選字，←→ 換頁">
+            <ComboBox x:Name="Vertical" MinWidth="160">
+              <x:String>橫式</x:String>
+              <x:String>直式</x:String>
+            </ComboBox>
+          </tk:SettingsCard>
           <tk:SettingsCard Header="每列欄數">
             <ComboBox x:Name="GridColumns" MinWidth="160">
               <x:String>6</x:String>
