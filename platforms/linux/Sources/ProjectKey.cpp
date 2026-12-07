@@ -162,6 +162,7 @@ FCITX_CONFIGURATION(
     fcitx::Option<bool> shiftToggle{this, "ShiftToggle", "單按 Shift 切換中英", DefaultFlag(Setting::kShiftToggle)};
     fcitx::Option<bool> fullWidthToggle{this, "FullWidthToggle", "Shift+Space 切換全形", DefaultFlag(Setting::kFullWidthToggle)};
     fcitx::Option<bool> modePerApp{this, "ModePerApp", "各 App 分開記住中英與全形", DefaultFlag(Setting::kModePerApp)};
+    fcitx::Option<bool> japanese{this, "Japanese", "日文輸入（Beta）", DefaultFlag(Setting::kJapanese)};
     fcitx::Option<bool> inputWindow{this, "InputWindow", "獨立輸入視窗", DefaultFlag(Setting::kInputWindow)};
     fcitx::Option<bool> englishToZhuyin{this, "EnglishToZhuyin", "Tab 英文轉注音", DefaultFlag(Setting::kEnglishToZhuyin)};
     fcitx::Option<bool> zhuyinToEnglish{this, "ZhuyinToEnglish", "Tab 注音轉英文", DefaultFlag(Setting::kZhuyinToEnglish)};
@@ -205,6 +206,7 @@ class ConfigSettings : public Settings {
       case Setting::kShiftToggle: return *config_.shiftToggle;
       case Setting::kFullWidthToggle: return *config_.fullWidthToggle;
       case Setting::kModePerApp: return *config_.modePerApp;
+      case Setting::kJapanese: return *config_.japanese;
       case Setting::kInputWindow: return *config_.inputWindow;
       case Setting::kCapsLockToggle: return *config_.capsLockToggle;
       case Setting::kEnglishToZhuyin: return *config_.englishToZhuyin;
@@ -359,7 +361,9 @@ class Session : public fcitx::InputContextProperty, public Client {
  public:
   using Dictate = std::function<bool(DictationStep, fcitx::InputContext&)>;
   Session(Environment& environment, fcitx::Instance* instance, Panel& panel, fcitx::InputContext& ic, const Dictate& dictate)
-      : instance_(instance), panel_(panel), ic_(ic), dictate_(dictate), environment_(environment), controller(environment, *this) {}
+      : instance_(instance), panel_(panel), ic_(ic), dictate_(dictate), environment_(environment), controller(environment, *this) {
+    controller.setDeferredRerank(true);  // keyEvent asks for the reranking once the key's preedit is out
+  }
   ~Session() override { panel_.hide(ic_); }
 
   bool ownPanel() const { return panel_.shows(ic_); }
@@ -1082,6 +1086,18 @@ class Engine : public fcitx::InputMethodEngineV2 {
         break;
     }
     if (controller.handleKey(k)) event.filterAndAccept();
+    // The key's preedit has gone to the app: now the sentence model reads the composition (Controller::refine).
+    if (controller.refinePending()) {
+      refined_ = instance_->eventLoop().addDeferEvent([this, ic = event.inputContext()->watch()](fcitx::EventSource*) {
+        if (fcitx::InputContext* context = ic.get()) {
+          Session* refining = context->propertyFor(&factory_);
+          Active active(refining);
+          refining->controller.refine();
+        }
+        refined_.reset();
+        return true;
+      });
+    }
     if (environment_.fullWidth != fullWidthAction_.isChecked(nullptr)) syncMenu(event.inputContext());  // Shift+Space
   }
 
@@ -1274,6 +1290,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
   fcitx::InputContext* announcing_ = nullptr;  // switched to or from Project Key, until Fcitx5 announces it
   bool leaving_ = false;                        // from it
   std::unique_ptr<fcitx::EventSource> announced_;
+  std::unique_ptr<fcitx::EventSource> refined_;  // until the last key's composition is reranked
   fcitx::SimpleAction settingsAction_, checkAction_, simplifiedAction_, fullWidthAction_, updateAction_;
   std::string newerRelease_;  // the version updateAction_ offers, once found
   std::unique_ptr<fcitx::EventSourceTime> updateTimer_;

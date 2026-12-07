@@ -75,7 +75,7 @@ endforeach()
 # Includes SentenceModel.cpp whole to test its thread pool, so it does not link the engine.
 add_executable(PoolStressTest "${CORE}/Tests/PoolStressTest.cpp")
 target_include_directories(PoolStressTest PRIVATE "${CORE}")
-target_link_libraries(PoolStressTest Threads::Threads)
+target_link_libraries(PoolStressTest engine Threads::Threads)
 
 set(DATA_DIR "${CMAKE_INSTALL_FULL_DATADIR}/fcitx5/projectkey")
 # On Wayland: the input method popups the candidate window goes into (wlroots' protocol, as Fcitx5
@@ -193,6 +193,9 @@ foreach(file data.txt bigram.bin chars.bin models-version.txt)
     install(FILES "${TRAINED}/${file}" DESTINATION "${DATA_DIR}")
   endif()
 endforeach()
+if(EXISTS "${TRAINED}/japanese.txt")  # optional: 日's lexicon and its notices (tools/bigram-trainer/japanese.py)
+  install(FILES "${TRAINED}/japanese.txt" "${TRAINED}/japanese-bigram.bin" "${TRAINED}/japanese-readings.tsv" "${TRAINED}/JAPANESE-NOTICE.txt" DESTINATION "${DATA_DIR}")
+endif()
 if(EXISTS "${TRAINED}/sentence.bin")  # optional: tools/lm-trainer
   install(FILES "${TRAINED}/sentence.bin" DESTINATION "${DATA_DIR}")
 endif()

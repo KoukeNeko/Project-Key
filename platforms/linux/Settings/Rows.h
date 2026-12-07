@@ -419,6 +419,7 @@ inline const std::vector<Group>& Groups() {
            {Row::kHeading, "", ""},
            {Row::kToggle, "FullWidthToggle", "Shift+Space 切換全形", "全形時英數與符號打成全形"},
            {Row::kToggle, "ModePerApp", "各 App 分開記住中英與全形", "切回 App 時恢復它上次的狀態"},
+           {Row::kToggle, "Japanese", "日文輸入（Beta）", "中英切換多一個「あ」：打羅馬字成假名與漢字"},
            {Row::kHeading, "", "Tab 轉換"},
            {Row::kToggle, "EnglishToZhuyin", "英文轉注音", "英文模式打的 ji3 按 Tab 成「我」", {}, {}, "EnglishMode"},
            {Row::kToggle, "ZhuyinToEnglish", "注音轉英文", "中文模式打的 hello 按 Tab 成英文"},
