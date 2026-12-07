@@ -60,6 +60,10 @@ void Post(NSString *name) {
 }
 @end
 
+BOOL PKTabEventTapActive(void) {
+  return NO;
+}
+
 void PKShowSettings(void) {
   [PKSettingsWindow showWithClearChoices:^{
     for (NSString *name in @[ @"personal.txt", @"choices.txt" ]) {

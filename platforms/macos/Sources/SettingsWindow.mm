@@ -143,8 +143,8 @@ BOOL PKAccessibilityGranted(void) {
   return AXIsProcessTrusted();
 }
 
-BOOL PKInputMonitoringGranted(void) {
-  return CGPreflightListenEventAccess();
+NSURL *PKInputMethodBundleURL(void) {
+  return PKInputMethodBundle().bundleURL;
 }
 
 void PKRequestTabPermissions(void) {
@@ -158,7 +158,6 @@ void PKRequestTabPermissions(void) {
   }
   NSDictionary *options = @{(__bridge id)kAXTrustedCheckOptionPrompt : @YES};
   AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options);
-  if (!CGPreflightListenEventAccess()) CGRequestListenEventAccess();
   PostDistributedNotification(PKSyncTabInterceptNotification);
 }
 
@@ -174,14 +173,10 @@ void PKOpenAccessibilitySettings(void) {
   OpenSystemSettingsPane(@"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility");
 }
 
-void PKOpenInputMonitoringSettings(void) {
-  OpenSystemSettingsPane(@"x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent");
-}
-
 void PKRevealInputMethodInFinder(void) {
-  NSBundle *bundle = PKInputMethodBundle();
-  if (!bundle) return;
-  [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[ bundle.bundleURL ]];
+  NSURL *bundleURL = PKInputMethodBundleURL();
+  if (!bundleURL) return;
+  [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[ bundleURL ]];
 }
 
 @implementation PKSettingsWindow
@@ -234,6 +229,7 @@ void PKRevealInputMethodInFinder(void) {
                                            backing:NSBackingStoreBuffered
                                              defer:YES];
     window.title = @"Project Key 設定";
+    window.identifier = @"ProjectKeySettingsWindow";
     window.toolbarStyle = NSWindowToolbarStyleUnified;  // the sidebar runs up beside the traffic lights
     // SwiftUI puts the split view's title in a toolbar only when the window has one. Icon only:
     // the default leaves a row for labels under the items, 14pt taller than System Settings'.

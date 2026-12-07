@@ -288,6 +288,10 @@ int main(int argc, const char *argv[]) {
       return 1;
     }
     [NSApplication sharedApplication];
+    [PKSettingsWindow registerDefaults];
+    // Start Tab interception observers at launch so Project Key 設定.app can query or request
+    // permissions even before the first IMK typing session initializes SharedEnvironment().
+    PKStartTabInterceptService();
     PKAppDelegate *delegate = [[PKAppDelegate alloc] init];  // NSApp holds its delegate weakly
     NSApp.delegate = delegate;
     [PKWelcome showIfNeededWithModels:PKInputMethodModels()];

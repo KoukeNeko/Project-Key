@@ -901,6 +901,7 @@ bool Controller::handleKeyEvent(const KeyEvent& original) {
 
 void Controller::forgetEnglishRun() {
   englishRun_.clear();
+  englishHintReplaceable_ = false;
   if (panel_ && !panel_->keyHint.empty()) hidePanel();
 }
 
@@ -951,6 +952,7 @@ void Controller::typeKeys(const std::string& keys) {
 // it into. Only once a tone key is in it: plain words like "so " can happen to
 // spell a first-tone syllable.
 void Controller::showEnglishHint() {
+  englishHintReplaceable_ = false;
   size_t trailingSpaces = 0;
   std::string keys = env_.settings->flag(Setting::kEnglishToZhuyin) ? zhuyinAtEnd(&trailingSpaces) : "";
   // Avoid synchronous client IPC on ordinary English keys and Backspace when no Zhuyin tone is present.
@@ -962,11 +964,13 @@ void Controller::showEnglishHint() {
   // key just passed through may not have reached the app yet.
   std::string typed = keys + std::string(trailingSpaces, ' ');
   std::string before = client_.textBeforeCaret();
-  bool replaceable = !typed.empty() && (before.ends_with(typed) || before.ends_with(typed.substr(0, typed.size() - 1)));
+  bool replaceable =
+      !typed.empty() && (before.ends_with(typed) || (typed.size() > 1 && before.ends_with(typed.substr(0, typed.size() - 1))));
   if (!replaceable) {
     if (panel_ && !panel_->keyHint.empty()) hidePanel();
     return;
   }
+  englishHintReplaceable_ = true;
   typeKeys(keys);
   PanelContent content;
   content.columns = columns();
@@ -1089,6 +1093,7 @@ bool Controller::convertEnglishRun() {
   std::string keys = env_.settings->flag(Setting::kEnglishToZhuyin) ? zhuyinAtEnd(&trailingSpaces) : "";
   std::string typed = keys + std::string(trailingSpaces, ' ');
   englishRun_.clear();
+  englishHintReplaceable_ = false;
   // Only what the preview shows: after plain words like "so ", Tab is a Tab.
   if (!HasToneKey(*composer_, keys)) return false;
   // The keys must still be right before the caret: the app may have moved it.
@@ -1111,7 +1116,8 @@ bool Controller::willHandleTab(bool shift) const {
                          (!composer_->isEmpty() || SwitchesMode(*env_.settings, Setting::kShiftToggle) ||
                           SwitchesMode(*env_.settings, Setting::kCapsLockToggle));
   if (inEnglish) {
-    return !shift && env_.settings->flag(Setting::kEnglishToZhuyin) && HasToneKey(*composer_, zhuyinAtEnd(nullptr));
+    return !shift && englishHintReplaceable_ && env_.settings->flag(Setting::kEnglishToZhuyin) &&
+           HasToneKey(*composer_, zhuyinAtEnd(nullptr));
   }
   return choosing_ || !composer_->isEmpty();
 }

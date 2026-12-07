@@ -978,6 +978,29 @@ int main(int argc, char** argv) {
   settings.set(Setting::kEnglishToZhuyin, 0);
   assert(!controller.willHandleTab(false));
   settings.remove(Setting::kEnglishToZhuyin);
+  // If textBeforeCaret() does not match the typed Zhuyin (e.g. terminal/non-replaceable client),
+  // willHandleTab stays false in 英 mode.
+  std::string savedCommitted = client.committed;
+  assert(!controller.handleKey(Special(Key::kReturn)));
+  client.committed = "other";
+  for (char c : std::string("ji3")) assert(!controller.handleKey(Press(std::string(1, c))));
+  assert(!controller.willHandleTab(false));
+  // With matching text before the caret, willHandleTab is true; Tab converts to composing and Escape clears it.
+  assert(!controller.handleKey(Special(Key::kReturn)));
+  client.committed = savedCommitted + " ";
+  for (char c : std::string("ji3")) {
+    assert(!controller.handleKey(Press(std::string(1, c))));
+    client.committed.push_back(c);
+  }
+  assert(controller.willHandleTab(false));
+  assert(controller.handleKey(Special(Key::kTab)));
+  assert(!controller.englishMode() && client.marked == "我");
+  assert(controller.willHandleTab(false));
+  EscapeAll(controller, client);
+  assert(!controller.willHandleTab(false));
+  client.committed = savedCommitted;
+  TapShift(controller);
+  assert(controller.englishMode());
   TapShift(controller);
   assert(!controller.englishMode() && client.indicator == "ㄅ半");
   settings.remove(Setting::kCapsLockToggle);

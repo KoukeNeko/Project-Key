@@ -594,6 +594,7 @@ class Controller {
   // What English mode let through since the last other key, so Tab
   // can turn Zhuyin typed in the wrong mode back into a composition.
   std::string englishRun_;
+  bool englishHintReplaceable_ = false;
   // The keys behind the composition while it is only typed syllables, so
   // Tab can turn English typed in the wrong mode back into English, and a romanization's Return send them.
   std::string zhuyinKeys_;

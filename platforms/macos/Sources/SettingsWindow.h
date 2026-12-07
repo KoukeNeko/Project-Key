@@ -60,7 +60,7 @@ FOUNDATION_EXPORT NSString *const PKReloadModelsNotification;  // after download
 FOUNDATION_EXPORT NSString *const PKSyncTabInterceptNotification;      // settings toggled TabIntercept
 FOUNDATION_EXPORT NSString *const PKQueryTabPermissionNotification;    // settings app asks ProjectKey.app for permission state
 FOUNDATION_EXPORT NSString *const PKRequestTabPermissionNotification;  // settings app asks ProjectKey.app to prompt macOS permissions
-FOUNDATION_EXPORT NSString *const PKTabPermissionStatusNotification;   // ProjectKey.app replies with accessibility/inputMonitoring booleans
+FOUNDATION_EXPORT NSString *const PKTabPermissionStatusNotification;   // ProjectKey.app replies with accessibility/active booleans
 // The input method's defaults: the standard ones in the input method, its domain in the settings app.
 FOUNDATION_EXPORT NSUserDefaults *PKDefaults(void);
 // The input method's bundle: this one, or the installed one in the settings app (nil when not installed).
@@ -86,16 +86,17 @@ FOUNDATION_EXPORT void PKRestoreSettings(void);
 // And with 一併刪除資料: removes phrases.txt and exclude-phrases.txt; NO when one could not be removed.
 FOUNDATION_EXPORT BOOL PKRemoveUserWords(void);
 
-// macOS Accessibility / Input Monitoring permission helpers for system-level Tab interception.
+// macOS Accessibility permission helpers for system-level Tab interception.
 FOUNDATION_EXPORT BOOL PKIsRunningInSettingsApp(void);
 FOUNDATION_EXPORT BOOL PKIsInputMethodRunning(void);
 FOUNDATION_EXPORT BOOL PKAccessibilityGranted(void);
-FOUNDATION_EXPORT BOOL PKInputMonitoringGranted(void);
+FOUNDATION_EXPORT BOOL PKTabEventTapActive(void);
+FOUNDATION_EXPORT NSURL *_Nullable PKInputMethodBundleURL(void);
+FOUNDATION_EXPORT void PKStartTabInterceptService(void);
 FOUNDATION_EXPORT void PKRequestTabPermissions(void);
 FOUNDATION_EXPORT void PKNotifyTabInterceptChanged(void);
 FOUNDATION_EXPORT void PKQueryTabPermissions(void);
 FOUNDATION_EXPORT void PKOpenAccessibilitySettings(void);
-FOUNDATION_EXPORT void PKOpenInputMonitoringSettings(void);
 FOUNDATION_EXPORT void PKRevealInputMethodInFinder(void);
 
 @interface PKSettingsWindow : NSObject

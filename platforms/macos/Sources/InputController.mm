@@ -3,10 +3,12 @@
 #import <IOKit/hidsystem/IOHIDLib.h>
 #import <IOKit/hidsystem/IOHIDParameter.h>
 #import <InputMethodKit/InputMethodKit.h>
+#import <os/log.h>
 
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdint>
 #include <exception>
 #include <functional>
 #include <memory>
@@ -27,6 +29,7 @@ using ProjectKey::Key;
 @interface PKInputController : IMKInputController
 - (void)clickCandidateRow:(NSInteger)row index:(NSInteger)index;  // row -1: the chevron
 - (BOOL)dictate:(ProjectKey::DictationStep)step;
+- (BOOL)willInterceptTabWithShift:(BOOL)shift;
 - (BOOL)handleInterceptedTabWithShift:(BOOL)shift;
 @end
 
@@ -261,12 +264,19 @@ bool SetCapsLock(bool on) {
 
 bool gCapsLockShowsMode = false;  // the lock was last set to the mode, on for 英: a change that leaves it so is that echo
 
+os_log_t TabLog() {
+  static os_log_t log = os_log_create("org.projectkey.inputmethod.ProjectKey", "tab");
+  return log;
+}
+
 // System-level CGEventTap for Tab: intercepts Tab before Electron/Chromium's
 // RenderWidgetHostViewCocoa receives it (which otherwise forwards keydown(key="Tab", keyCode=229)
 // even after IMK consumes Tab). Active only while PKTabInterceptKey is enabled and macOS
 // Accessibility permission is granted; falls back cleanly to normal IMK otherwise.
 class TabEventTap {
  public:
+  enum class TapLocation { kNone, kHID, kSession };
+
   static TabEventTap &Shared() {
     static TabEventTap *tap = new TabEventTap();
     return *tap;
@@ -280,19 +290,59 @@ class TabEventTap {
       return;
     }
     if (tap_) {
+      bool wasEnabled = CGEventTapIsEnabled(tap_);
       CGEventTapEnable(tap_, true);
+      if (!wasEnabled) {
+        os_log(TabLog(), "tab tap re-enabled during sync location=%{public}s", TapLocationName(location_));
+      }
       return;
     }
     start();
   }
 
-  void resetPending() { suppressedTabDown_ = false; }
+  bool isActive() const { return tap_ != nullptr && CGEventTapIsEnabled(tap_); }
+
+  void startObservers() {
+    if (!NSBundle.mainBundle.bundleIdentifier) return;  // tests never install a system tap or observers
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+      NSDistributedNotificationCenter *center = NSDistributedNotificationCenter.defaultCenter;
+      [center addObserverForName:PKSyncTabInterceptNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) {
+        TabEventTap::Shared().sync();
+        TabEventTap::Shared().publishStatus();
+      }];
+      [center addObserverForName:PKQueryTabPermissionNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) {
+        TabEventTap::Shared().sync();
+        TabEventTap::Shared().publishStatus();
+      }];
+      [center addObserverForName:PKRequestTabPermissionNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) {
+        PKRequestTabPermissions();
+        TabEventTap::Shared().sync();
+        TabEventTap::Shared().publishStatus();
+      }];
+    });
+    sync();
+  }
+
+  // Invalidates pending async Tab dispatches and clears suppression state across focus/session changes.
+  void bumpSession() {
+    suppressedTabDown_ = false;
+    suppressedTabTimestampSec_ = 0.0;
+    sessionGeneration_++;
+  }
+
+  // Guards against executing Tab twice if a tap-suppressed keyDown still leaks into IMK.
+  bool consumeLeakedTabIfDuplicate(NSTimeInterval eventTimestamp) {
+    if (suppressedTabTimestampSec_ <= 0.0 || eventTimestamp <= 0.0) return false;
+    if (std::fabs(eventTimestamp - suppressedTabTimestampSec_) > kSuppressedTabTimestampToleranceSec) return false;
+    suppressedTabTimestampSec_ = 0.0;
+    return true;
+  }
 
   void publishStatus() const {
     NSDictionary *info = @{
       @"accessibility" : @(PKAccessibilityGranted()),
-      @"inputMonitoring" : @(PKInputMonitoringGranted()),
-      @"active" : @(tap_ != nullptr && CGEventTapIsEnabled(tap_)),
+      @"active" : @(isActive()),
     };
     [NSDistributedNotificationCenter.defaultCenter postNotificationName:PKTabPermissionStatusNotification
                                                                  object:nil
@@ -303,23 +353,60 @@ class TabEventTap {
  private:
   static constexpr CGEventFlags kIgnoredModifiers =
       kCGEventFlagMaskCommand | kCGEventFlagMaskControl | kCGEventFlagMaskAlternate;
+  static constexpr int64_t kTabPassthroughTag = 0x504B544142504153LL;  // "PKTABPAS"
+  static constexpr double kNanosecondsPerSecond = 1e9;
+  static constexpr double kSuppressedTabTimestampToleranceSec = 0.015;
+
+  static const char *TapLocationName(TapLocation location) {
+    switch (location) {
+      case TapLocation::kHID: return "HID";
+      case TapLocation::kSession: return "Session";
+      case TapLocation::kNone: return "None";
+    }
+    return "None";
+  }
+
+  CFMachPortRef createTap(CGEventMask mask) {
+    // Prefer HID-level tap so WindowServer drops Tab before Electron/Chromium sees it;
+    // fall back to Session-level if HID tap creation is denied.
+    if (CFMachPortRef hidTap =
+            CGEventTapCreate(kCGHIDEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, mask, &Callback, this)) {
+      location_ = TapLocation::kHID;
+      return hidTap;
+    }
+    if (CFMachPortRef sessionTap =
+            CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, mask, &Callback, this)) {
+      location_ = TapLocation::kSession;
+      return sessionTap;
+    }
+    location_ = TapLocation::kNone;
+    return nullptr;
+  }
 
   void start() {
     CGEventMask mask = CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventKeyUp);
-    tap_ = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, mask, &Callback, this);
-    if (!tap_) return;
+    tap_ = createTap(mask);
+    if (!tap_) {
+      os_log(TabLog(), "tab tap create failed");
+      return;
+    }
     source_ = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap_, 0);
     if (!source_) {
       CFRelease(tap_);
       tap_ = nullptr;
+      location_ = TapLocation::kNone;
+      os_log(TabLog(), "tab tap run loop source failed");
       return;
     }
     CFRunLoopAddSource(CFRunLoopGetMain(), source_, kCFRunLoopCommonModes);
     CGEventTapEnable(tap_, true);
+    os_log(TabLog(), "tab tap started location=%{public}s", TapLocationName(location_));
   }
 
   void stop() {
     suppressedTabDown_ = false;
+    suppressedTabTimestampSec_ = 0.0;
+    location_ = TapLocation::kNone;
     if (source_) {
       CFRunLoopRemoveSource(CFRunLoopGetMain(), source_, kCFRunLoopCommonModes);
       CFRelease(source_);
@@ -333,15 +420,53 @@ class TabEventTap {
     }
   }
 
+  void repostPassthroughTab(CGEventFlags flags) {
+    suppressedTabTimestampSec_ = 0.0;
+    for (bool keyDown : {true, false}) {
+      CGEventRef synthetic = CGEventCreateKeyboardEvent(nullptr, kVK_Tab, keyDown);
+      if (!synthetic) {
+        os_log(TabLog(), "tab passthrough event create failed keyDown=%{public}d", keyDown ? 1 : 0);
+        continue;
+      }
+      CGEventSetFlags(synthetic, flags);
+      CGEventSetIntegerValueField(synthetic, kCGEventSourceUserData, kTabPassthroughTag);
+      CGEventPost(kCGSessionEventTap, synthetic);
+      CFRelease(synthetic);
+    }
+  }
+
+  void dispatchInterceptedTab(PKInputController *focused, bool shift, CGEventFlags flags, uint64_t expectedGeneration) {
+    __weak PKInputController *weakFocused = focused;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      PKInputController *controller = weakFocused;
+      if (!controller || this->sessionGeneration_ != expectedGeneration) {
+        os_log(TabLog(), "tab async skipped stale=1 shift=%{public}d", shift ? 1 : 0);
+        return;
+      }
+      BOOL handled = [controller handleInterceptedTabWithShift:shift];
+      os_log(TabLog(), "tab async loc=%{public}s shift=%{public}d handled=%{public}d", TapLocationName(this->location_),
+             shift ? 1 : 0, handled ? 1 : 0);
+      if (!handled) this->repostPassthroughTab(flags);
+    });
+  }
+
   static CGEventRef Callback(CGEventTapProxy, CGEventType type, CGEventRef event, void *refcon) {
     return static_cast<TabEventTap *>(refcon)->handle(type, event);
   }
 
+  // Strictly non-blocking: performs only in-memory checks and queues IMK/IOHID work asynchronously.
   CGEventRef handle(CGEventType type, CGEventRef event) {
     if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
       if (tap_) CGEventTapEnable(tap_, true);
+      bool byTimeout = (type == kCGEventTapDisabledByTimeout);
+      TapLocation location = location_;
+      dispatch_async(dispatch_get_main_queue(), ^{
+        os_log(TabLog(), "tab tap disabled reason=%{public}s loc=%{public}s, re-enabled",
+               byTimeout ? "timeout" : "user_input", TapLocationName(location));
+      });
       return event;
     }
+    if (CGEventGetIntegerValueField(event, kCGEventSourceUserData) == kTabPassthroughTag) return event;
     if (CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode) != kVK_Tab) return event;
     if (type == kCGEventKeyUp) {
       if (!suppressedTabDown_) return event;
@@ -353,18 +478,32 @@ class TabEventTap {
       return suppressedTabDown_ ? nullptr : event;
     }
     CGEventFlags flags = CGEventGetFlags(event);
-    if ((flags & kIgnoredModifiers) != 0) return event;
+    if ((flags & kIgnoredModifiers) != 0) {
+      suppressedTabDown_ = false;
+      return event;
+    }
     PKInputController *focused = gFocused;
-    if (!focused) return event;
+    if (!focused) {
+      suppressedTabDown_ = false;
+      return event;
+    }
     bool shift = (flags & kCGEventFlagMaskShift) != 0;
-    if (![focused handleInterceptedTabWithShift:shift]) return event;
+    if (![focused willInterceptTabWithShift:shift]) {
+      suppressedTabDown_ = false;
+      return event;
+    }
     suppressedTabDown_ = true;
+    suppressedTabTimestampSec_ = static_cast<double>(CGEventGetTimestamp(event)) / kNanosecondsPerSecond;
+    dispatchInterceptedTab(focused, shift, flags, sessionGeneration_);
     return nullptr;
   }
 
   CFMachPortRef tap_ = nullptr;
   CFRunLoopSourceRef source_ = nullptr;
+  TapLocation location_ = TapLocation::kNone;
   bool suppressedTabDown_ = false;
+  uint64_t sessionGeneration_ = 0;
+  double suppressedTabTimestampSec_ = 0.0;
 };
 
 // The models, settings and 中/英 switch every input session shares.
@@ -396,20 +535,7 @@ ProjectKey::Environment &SharedEnvironment() {
         ProjectKey::DiagLog::Shared().record(ProjectKey::DiagEvent::kReloadModels);
         Dictation::Shared().reload();
       }];
-      [center addObserverForName:PKSyncTabInterceptNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) {
-        TabEventTap::Shared().sync();
-        TabEventTap::Shared().publishStatus();
-      }];
-      [center addObserverForName:PKQueryTabPermissionNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) {
-        TabEventTap::Shared().sync();
-        TabEventTap::Shared().publishStatus();
-      }];
-      [center addObserverForName:PKRequestTabPermissionNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) {
-        PKRequestTabPermissions();
-        TabEventTap::Shared().sync();
-        TabEventTap::Shared().publishStatus();
-      }];
-      TabEventTap::Shared().sync();
+      TabEventTap::Shared().startObservers();
     }
     static DefaultsSettings settings;
     env->settings = &settings;
@@ -867,6 +993,7 @@ ProjectKey::Composer::Profile ProfileForBundle(NSString *bundleId) {
 - (void)activateServer:(id)sender {
   if (_hasServer) [super activateServer:sender];
   gFocused = self;
+  TabEventTap::Shared().bumpSession();
   _client->setClient(sender);
   // Floating panels (e.g. Raycast, Spotlight) can dismiss and re-activate without firing
   // deactivateServer:; clear any leftover composition/choosing state so keys are never eaten.
@@ -884,7 +1011,7 @@ ProjectKey::Composer::Profile ProfileForBundle(NSString *bundleId) {
 
 - (void)deactivateServer:(id)sender {
   if (gFocused == self) gFocused = nil;
-  TabEventTap::Shared().resetPending();
+  TabEventTap::Shared().bumpSession();
   _client->setClient(sender);
   [self syncContextPolicy:sender];  // what is committed now is learned only if this field is not sensitive
   _controller->deactivate();
@@ -896,6 +1023,9 @@ ProjectKey::Composer::Profile ProfileForBundle(NSString *bundleId) {
 
 - (void)commitComposition:(id)sender {
   @try {
+    if (NSBundle.mainBundle.bundleIdentifier && _controller->isComposing()) {
+      os_log(TabLog(), "tab commitComposition composing=1");
+    }
     _client->setClient(sender);
     [self syncContextPolicy:sender];
     _controller->deactivate();
@@ -911,7 +1041,7 @@ ProjectKey::Composer::Profile ProfileForBundle(NSString *bundleId) {
 
 - (void)inputControllerWillClose {
   if (gFocused == self) gFocused = nil;
-  TabEventTap::Shared().resetPending();
+  TabEventTap::Shared().bumpSession();
   [self hideAllPalettes];
   _controller->reset();
   _client->setClient(nil);
@@ -1033,6 +1163,10 @@ ProjectKey::Composer::Profile ProfileForBundle(NSString *bundleId) {
   }
 }
 
+- (BOOL)willInterceptTabWithShift:(BOOL)shift {
+  return _client->client != nil && _controller->willHandleTab(shift);
+}
+
 - (BOOL)handleInterceptedTabWithShift:(BOOL)shift {
   if (!_client->client || !_controller->willHandleTab(shift)) return NO;
   return [self runProtected:"handleInterceptedTabWithShift"
@@ -1070,6 +1204,22 @@ ProjectKey::Composer::Profile ProfileForBundle(NSString *bundleId) {
                             SharedEnvironment().settings->flag(ProjectKey::Setting::kSimplifiedToggle)) {
                           self->_controller->toggleSimplified();
                           return YES;
+                        }
+                        if (event.keyCode == kVK_Tab) {
+                          if (TabEventTap::Shared().consumeLeakedTabIfDuplicate(event.timestamp)) {
+                            if (NSBundle.mainBundle.bundleIdentifier) {
+                              os_log(TabLog(), "tab leaked into handleEvent deduped=1 ts=%{public}.6f", event.timestamp);
+                            }
+                            return YES;
+                          }
+                          BOOL handled = self->_controller->handleKey(KeyEventFrom(event));
+                          if (NSBundle.mainBundle.bundleIdentifier) {
+                            os_log(TabLog(),
+                                   "tab handleEvent shift=%{public}d handled=%{public}d composing=%{public}d english=%{public}d",
+                                   (event.modifierFlags & NSEventModifierFlagShift) != 0 ? 1 : 0, handled ? 1 : 0,
+                                   self->_controller->isComposing() ? 1 : 0, self->_controller->englishMode() ? 1 : 0);
+                          }
+                          return handled;
                         }
                         return self->_controller->handleKey(KeyEventFrom(event));
                       }];
@@ -1119,6 +1269,14 @@ ProjectKey::Composer::Profile ProfileForBundle(NSString *bundleId) {
 
 id<PKModels> PKInputMethodModels(void) {
   return [[PKEngineModels alloc] init];
+}
+
+void PKStartTabInterceptService(void) {
+  TabEventTap::Shared().startObservers();
+}
+
+BOOL PKTabEventTapActive(void) {
+  return TabEventTap::Shared().isActive();
 }
 
 void PKShowSettings(void) {

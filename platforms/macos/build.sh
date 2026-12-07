@@ -5,9 +5,23 @@
 # (tools/bigram-trainer/fetch-models.sh) are there, as releases need them.
 set -eu
 cd "$(dirname "$0")"
-# PROJECTKEY_SIGN_IDENTITY, the SHA-1 of a Developer ID Application identity, signs for notarization; otherwise ad-hoc.
-SIGN="--sign -"
-[ -n "${PROJECTKEY_SIGN_IDENTITY:-}" ] && SIGN="--sign $PROJECTKEY_SIGN_IDENTITY --options runtime --timestamp"
+# PROJECTKEY_SIGN_IDENTITY: a Developer ID Application SHA-1 signs for notarization; "-" forces ad-hoc;
+# unset auto-detects a local Developer ID / Apple Development identity (preserving TCC grants across rebuilds).
+if [ "${PROJECTKEY_SIGN_IDENTITY:-}" = - ]; then
+  SIGN="--sign -"
+elif [ -n "${PROJECTKEY_SIGN_IDENTITY:-}" ]; then
+  SIGN="--sign $PROJECTKEY_SIGN_IDENTITY --options runtime --timestamp"
+else
+  LOCAL_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | awk '/"Developer ID Application:/ { print $2; exit }')"
+  if [ -z "$LOCAL_IDENTITY" ]; then
+    LOCAL_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | awk '/"Apple Development:/ { print $2; exit }')"
+  fi
+  if [ -n "$LOCAL_IDENTITY" ]; then
+    SIGN="--sign $LOCAL_IDENTITY --options runtime --timestamp=none"
+  else
+    SIGN="--sign -"
+  fi
+fi
 TRAINED=../../tools/bigram-trainer/.cache
 if [ "${1:-}" = --require-models ]; then
   for file in data.txt bigram.bin chars.bin models-version.txt; do

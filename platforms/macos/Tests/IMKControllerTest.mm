@@ -6,11 +6,13 @@
 #import <InputMethodKit/InputMethodKit.h>
 
 #import "../Sources/CandidatePanel.h"
+#import "../Sources/SettingsWindow.h"
 
 #include <cassert>
 #include <cstdio>
 
 @interface PKInputController : IMKInputController
+- (BOOL)willInterceptTabWithShift:(BOOL)shift;
 - (BOOL)handleInterceptedTabWithShift:(BOOL)shift;
 @end
 
@@ -325,19 +327,37 @@ int main() {
 
     // System-level intercepted Tab (CGEventTap path): consumes Tab during 中→英 and 英→中,
     // and passes through when nothing would be handled.
+    assert(![controller willInterceptTabWithShift:NO]);
     assert(![controller handleInterceptedTabWithShift:NO]);
     Type(controller, client, @"hello");
+    assert([controller willInterceptTabWithShift:NO]);
     assert([controller handleInterceptedTabWithShift:NO]);
     assert([client.committed hasSuffix:@"hello"] && client.marked.length == 0);
+    assert(![controller willInterceptTabWithShift:NO]);
     assert(![controller handleInterceptedTabWithShift:NO]);
     for (NSString *key in @[ @"j", @"i", @"3" ]) {
       assert(![controller handleEvent:Key(key) client:client]);
       [client.committed appendString:key];
     }
+    assert(![controller willInterceptTabWithShift:YES]);
+    assert([controller willInterceptTabWithShift:NO]);
     assert(![controller handleInterceptedTabWithShift:YES]);
     assert([controller handleInterceptedTabWithShift:NO]);
     assert([client.marked isEqualToString:@"我"]);
     while (client.marked.length) [controller handleEvent:Key(@"\x1b", kVK_Escape) client:client];
+    // Terminals cannot replace text before the caret: English hint/Tab intercept must stay off.
+    [controller handleEvent:Shift(YES) client:client];
+    [controller handleEvent:Shift(NO) client:client];
+    client.bundle = @"com.apple.Terminal";
+    for (NSString *key in @[ @"j", @"i", @"3" ]) {
+      assert(![controller handleEvent:Key(key) client:client]);
+      [client.committed appendString:key];
+    }
+    assert(![controller willInterceptTabWithShift:NO]);
+    assert(![controller handleInterceptedTabWithShift:NO]);
+    [controller handleEvent:Shift(YES) client:client];
+    [controller handleEvent:Shift(NO) client:client];
+    client.bundle = @"org.projectkey.test";
 
     // With its setting on (off by default), each Caps Lock press switches 中/英; the lock it
     // leaves on does not capitalize.
@@ -435,7 +455,12 @@ int main() {
     // deactivateServer: drops the retained client proxy so a stale Tab intercept cannot touch it.
     Type(controller, client, @"hello");
     [controller deactivateServer:client];
+    assert(![controller willInterceptTabWithShift:NO]);
     assert(![controller handleInterceptedTabWithShift:NO]);
+
+    // Bare test executables have no bundle identifier: Tab intercept service stays inactive.
+    PKStartTabInterceptService();
+    assert(!PKTabEventTapActive());
 
     [NSUserDefaults.standardUserDefaults removeObjectForKey:@"CandidatePosition"];
     [NSUserDefaults.standardUserDefaults removeObjectForKey:@"Abbreviated"];

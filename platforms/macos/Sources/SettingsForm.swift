@@ -209,54 +209,57 @@ struct SettingsForm: View {
         }
         Toggle(isOn: $tabIntercept) {
           Text("防止 Electron 等 App 誤觸 ⇥")
-          Text("在系統層級攔截 ⇥，避免轉換或送出時同時觸發 App 的 Tab 動作；需授予「輔助使用」與「輸入監控」權限")
+          Text("在系統層級攔截 ⇥，避免轉換或送出時同時觸發 App 的 Tab 動作；需授予「輔助使用」權限")
         }
         .onChange(of: tabIntercept) { enabled in
           PKNotifyTabInterceptChanged()
           if enabled {
             tabPermissions.refresh()
-            if !tabPermissions.accessibility { PKRequestTabPermissions() }
+            if !tabPermissions.accessibility { tabPermissions.requestAccess() }
           }
         }
-        LabeledContent {
-          HStack(spacing: 8) {
-            PermissionBadge(granted: tabPermissions.accessibility, known: tabPermissions.known, running: tabPermissions.inputMethodRunning)
-            if !tabPermissions.accessibility {
-              Button("要求權限…") {
-                PKRequestTabPermissions()
-                PKOpenAccessibilitySettings()
+        if tabIntercept {
+          LabeledContent {
+            HStack(spacing: 8) {
+              PermissionBadge(granted: tabPermissions.accessibility, known: tabPermissions.known, running: tabPermissions.inputMethodRunning)
+              if !tabPermissions.accessibility {
+                Button("要求權限…") { tabPermissions.requestAccess() }
+                Button("開啟設定") { PKOpenAccessibilitySettings() }
               }
             }
-            Button("開啟設定") { PKOpenAccessibilitySettings() }
-          }
-        } label: {
-          Text("輔助使用權限")
-          Text("僅在有組字或出現 ⇥ 轉換提示時攔截 ⇥，一般按 ⇥ 不受影響")
-        }
-        LabeledContent {
-          HStack(spacing: 8) {
-            PermissionBadge(granted: tabPermissions.inputMonitoring, known: tabPermissions.known, running: tabPermissions.inputMethodRunning)
-            Button("開啟設定") { PKOpenInputMonitoringSettings() }
-          }
-        } label: {
-          Text("輸入監控權限")
-          Text("供系統層級監聽全域 ⇥ 按鍵；授權後若未立即生效，請重開此開關或切回輸入法")
-        }
-        if !tabPermissions.accessibility || !tabPermissions.inputMonitoring {
-          LabeledContent {
-            Button("在 Finder 顯示") { PKRevealInputMethodInFinder() }
           } label: {
-            Text("輸入法位置")
-            Text("若系統設定清單中找不到 Project Key，可定位 ProjectKey.app 手動加入")
+            Text("輔助使用權限")
+            Text("僅在有組字或出現 ⇥ 轉換提示時攔截 ⇥，一般按 ⇥ 不受影響")
+          }
+          if !tabPermissions.accessibility {
+            LabeledContent {
+              HStack(spacing: 8) {
+                if let appURL = PKInputMethodBundleURL() {
+                  DraggableAppChip(url: appURL).fixedSize()
+                  if tabPermissions.requiresManualOverrideAdd {
+                    CopyPathButton(url: appURL)
+                  }
+                }
+                Button("在 Finder 顯示") { PKRevealInputMethodInFinder() }
+              }
+            } label: {
+              Text("快速加入")
+              if tabPermissions.requiresManualOverrideAdd {
+                Text("macOS 27.3 不支援直接拖進清單；請先在系統設定按「+」，再把右側圖示拖進選檔視窗，或按 ⌘⇧G 貼上路徑")
+              } else {
+                Text("若清單中找不到 Project Key，可直接將右側圖示拖進系統設定清單，或在 Finder 顯示")
+              }
+            }
           }
         }
       }
       .onAppear { tabPermissions.refresh() }
       .task(id: tabIntercept) {
+        guard tabIntercept else { return }
         tabPermissions.refresh()
-        while !Task.isCancelled && (!tabPermissions.accessibility || !tabPermissions.inputMonitoring) {
+        while !Task.isCancelled && !tabPermissions.accessibility {
           try? await Task.sleep(nanoseconds: 1_500_000_000)
-          tabPermissions.refresh()
+          if tabPermissions.isWindowVisible { tabPermissions.refresh() }
         }
       }
     case .typing:
@@ -455,54 +458,89 @@ struct SettingsForm: View {
   }
 }
 
-// Tracks Accessibility / Input Monitoring permissions of ProjectKey.app (both when this
-// window runs inside ProjectKey.app and when opened from the standalone Project Key 設定.app).
+// Tracks Accessibility permissions and CGEventTap state of ProjectKey.app (both inside
+// ProjectKey.app and when opened from the standalone Project Key 設定.app).
 @MainActor
 private final class TabPermissionState: ObservableObject {
+  private static let settingsWindowIdentifier = "ProjectKeySettingsWindow"
+  private static let promptCheckDelayNs: UInt64 = 250_000_000
+
+  static var requiresManualOverrideAdd: Bool {
+    let version = ProcessInfo.processInfo.operatingSystemVersion
+    return version.majorVersion > 27 || (version.majorVersion == 27 && version.minorVersion >= 3)
+  }
+
+  var requiresManualOverrideAdd: Bool { Self.requiresManualOverrideAdd }
+
   @Published var accessibility = false
-  @Published var inputMonitoring = false
+  @Published var tapActive = false
   @Published var inputMethodRunning = true
   @Published var known = false
+  var isWindowVisible = true
   private var statusObserver: NSObjectProtocol?
-  private var activeObserver: NSObjectProtocol?
+  private var centerObservers: [NSObjectProtocol] = []
+  private var requestTask: Task<Void, Never>?
 
   init() {
-    let distributed = DistributedNotificationCenter.default()
-    statusObserver = distributed.addObserver(
+    statusObserver = DistributedNotificationCenter.default().addObserver(
       forName: .PKTabPermissionStatus,
       object: nil,
       queue: .main
     ) { [weak self] note in
       let info = note.userInfo
       let ax = (info?["accessibility"] as? NSNumber)?.boolValue ?? false
-      let listen = (info?["inputMonitoring"] as? NSNumber)?.boolValue ?? false
+      let active = (info?["active"] as? NSNumber)?.boolValue ?? false
       Task { @MainActor [weak self] in
         guard let self else { return }
         self.accessibility = ax
-        self.inputMonitoring = listen
+        self.tapActive = active
         self.inputMethodRunning = true
         self.known = true
       }
     }
-    activeObserver = NotificationCenter.default.addObserver(
+    let center = NotificationCenter.default
+    centerObservers.append(center.addObserver(
       forName: NSApplication.didBecomeActiveNotification,
       object: nil,
       queue: .main
     ) { [weak self] _ in
       Task { @MainActor [weak self] in self?.refresh() }
-    }
+    })
+    centerObservers.append(center.addObserver(
+      forName: NSWindow.willCloseNotification,
+      object: nil,
+      queue: .main
+    ) { [weak self] note in
+      let windowID = (note.object as? NSWindow)?.identifier?.rawValue
+      Task { @MainActor [weak self] in
+        if windowID == Self.settingsWindowIdentifier { self?.isWindowVisible = false }
+      }
+    })
+    centerObservers.append(center.addObserver(
+      forName: NSWindow.didBecomeKeyNotification,
+      object: nil,
+      queue: .main
+    ) { [weak self] note in
+      let windowID = (note.object as? NSWindow)?.identifier?.rawValue
+      Task { @MainActor [weak self] in
+        guard windowID == Self.settingsWindowIdentifier else { return }
+        self?.isWindowVisible = true
+        self?.refresh()
+      }
+    })
   }
 
   deinit {
+    requestTask?.cancel()
     if let statusObserver { DistributedNotificationCenter.default().removeObserver(statusObserver) }
-    if let activeObserver { NotificationCenter.default.removeObserver(activeObserver) }
+    for observer in centerObservers { NotificationCenter.default.removeObserver(observer) }
   }
 
   func refresh() {
     inputMethodRunning = PKIsInputMethodRunning()
     if !PKIsRunningInSettingsApp() {
       accessibility = PKAccessibilityGranted()
-      inputMonitoring = PKInputMonitoringGranted()
+      tapActive = PKTabEventTapActive()
       known = true
       return
     }
@@ -510,9 +548,192 @@ private final class TabPermissionState: ObservableObject {
       PKQueryTabPermissions()
     } else {
       accessibility = false
-      inputMonitoring = false
+      tapActive = false
       known = false
     }
+  }
+
+  // Requests system Accessibility permission and opens System Settings on macOS 27.3+,
+  // where System & App Protection Override suppresses programmatic prompts.
+  func requestAccess() {
+    PKRequestTabPermissions()
+    requestTask?.cancel()
+    guard Self.requiresManualOverrideAdd else { return }
+    requestTask = Task { @MainActor [weak self] in
+      try? await Task.sleep(nanoseconds: Self.promptCheckDelayNs)
+      guard !Task.isCancelled, let self else { return }
+      self.refresh()
+      if !self.accessibility { PKOpenAccessibilitySettings() }
+    }
+  }
+}
+
+private struct CopyPathButton: View {
+  private static let feedbackDurationNs: UInt64 = 1_500_000_000
+  let url: URL
+  @State private var copied = false
+  @State private var resetTask: Task<Void, Never>?
+
+  var body: some View {
+    Button(copied ? "已複製" : "複製路徑") {
+      NSPasteboard.general.clearContents()
+      NSPasteboard.general.setString(url.path, forType: .string)
+      copied = true
+      resetTask?.cancel()
+      resetTask = Task { @MainActor in
+        try? await Task.sleep(nanoseconds: Self.feedbackDurationNs)
+        if !Task.isCancelled { copied = false }
+      }
+    }
+    .onDisappear { resetTask?.cancel() }
+  }
+}
+
+// Native AppKit file drag source so SwiftUI's Form gestures never swallow drags and Finder file pasteboard
+// types (public.file-url / NSFilenamesPboardType) are written synchronously for System Settings drops.
+private final class DraggableAppNSView: NSView, NSDraggingSource {
+  private static let dragThreshold: CGFloat = 3
+  private static let iconSize: CGFloat = 16
+  private static let dragIconSize: CGFloat = 32
+  private static let cornerRadius: CGFloat = 6
+  private static let borderWidth: CGFloat = 1
+  private static let horizontalPadding: CGFloat = 8
+  private static let verticalPadding: CGFloat = 4
+  private static let itemSpacing: CGFloat = 5
+
+  private let iconView = NSImageView()
+  private let labelField = NSTextField(labelWithString: "")
+  private let stackView = NSStackView()
+  private var fileURL: URL?
+  private var dragOrigin: NSPoint?
+  private var dragStarted = false
+
+  override init(frame frameRect: NSRect) {
+    super.init(frame: frameRect)
+    setupViews()
+  }
+
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  override var wantsUpdateLayer: Bool { true }
+  override var mouseDownCanMoveWindow: Bool { false }
+  override var intrinsicContentSize: NSSize { stackView.fittingSize }
+
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+  override func resetCursorRects() {
+    addCursorRect(bounds, cursor: .openHand)
+  }
+
+  override func updateLayer() {
+    layer?.cornerRadius = Self.cornerRadius
+    layer?.borderWidth = Self.borderWidth
+    layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+    layer?.borderColor = NSColor.separatorColor.cgColor
+  }
+
+  func configure(url: URL) {
+    let standardized = url.standardizedFileURL
+    fileURL = standardized
+    iconView.image = NSWorkspace.shared.icon(forFile: standardized.path)
+    labelField.stringValue = standardized.lastPathComponent
+    toolTip = TabPermissionState.requiresManualOverrideAdd
+      ? "在系統設定按「+」開啟選檔視窗後，將此圖示拖進去即可定位"
+      : "拖曳到系統設定清單即可加入"
+    invalidateIntrinsicContentSize()
+  }
+
+  override func mouseDown(with event: NSEvent) {
+    dragOrigin = convert(event.locationInWindow, from: nil)
+    dragStarted = false
+  }
+
+  override func mouseDragged(with event: NSEvent) {
+    guard !dragStarted, let origin = dragOrigin, let url = fileURL else { return }
+    let current = convert(event.locationInWindow, from: nil)
+    guard hypot(current.x - origin.x, current.y - origin.y) >= Self.dragThreshold else { return }
+    dragStarted = true
+
+    let item = NSDraggingItem(pasteboardWriter: url as NSURL)
+    let dragIcon = NSWorkspace.shared.icon(forFile: url.path)
+    dragIcon.size = NSSize(width: Self.dragIconSize, height: Self.dragIconSize)
+    let frame = NSRect(
+      x: current.x - Self.dragIconSize / 2,
+      y: current.y - Self.dragIconSize / 2,
+      width: Self.dragIconSize,
+      height: Self.dragIconSize
+    )
+    item.setDraggingFrame(frame, contents: dragIcon)
+    _ = beginDraggingSession(with: [item], event: event, source: self)
+  }
+
+  override func mouseUp(with event: NSEvent) {
+    dragOrigin = nil
+    dragStarted = false
+  }
+
+  func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+    context == .outsideApplication ? [.copy, .link, .generic] : .copy
+  }
+
+  func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+    dragOrigin = nil
+    dragStarted = false
+  }
+
+  private func setupViews() {
+    wantsLayer = true
+
+    iconView.isEditable = false
+    iconView.imageScaling = .scaleProportionallyUpOrDown
+    iconView.translatesAutoresizingMaskIntoConstraints = false
+
+    labelField.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
+    labelField.textColor = .labelColor
+    labelField.lineBreakMode = .byTruncatingMiddle
+
+    stackView.orientation = .horizontal
+    stackView.alignment = .centerY
+    stackView.spacing = Self.itemSpacing
+    stackView.edgeInsets = NSEdgeInsets(
+      top: Self.verticalPadding,
+      left: Self.horizontalPadding,
+      bottom: Self.verticalPadding,
+      right: Self.horizontalPadding
+    )
+    stackView.translatesAutoresizingMaskIntoConstraints = false
+    stackView.setContentHuggingPriority(.required, for: .horizontal)
+    stackView.setContentHuggingPriority(.required, for: .vertical)
+    stackView.setContentCompressionResistancePriority(.required, for: .horizontal)
+    stackView.setContentCompressionResistancePriority(.required, for: .vertical)
+    stackView.addArrangedSubview(iconView)
+    stackView.addArrangedSubview(labelField)
+    addSubview(stackView)
+
+    NSLayoutConstraint.activate([
+      iconView.widthAnchor.constraint(equalToConstant: Self.iconSize),
+      iconView.heightAnchor.constraint(equalToConstant: Self.iconSize),
+      stackView.topAnchor.constraint(equalTo: topAnchor),
+      stackView.bottomAnchor.constraint(equalTo: bottomAnchor),
+      stackView.leadingAnchor.constraint(equalTo: leadingAnchor),
+      stackView.trailingAnchor.constraint(equalTo: trailingAnchor),
+    ])
+  }
+}
+
+private struct DraggableAppChip: NSViewRepresentable {
+  let url: URL
+
+  func makeNSView(context: Context) -> DraggableAppNSView {
+    let view = DraggableAppNSView()
+    view.configure(url: url)
+    return view
+  }
+
+  func updateNSView(_ nsView: DraggableAppNSView, context: Context) {
+    nsView.configure(url: url)
   }
 }
 
