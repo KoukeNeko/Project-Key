@@ -14,6 +14,8 @@ function Send([byte]$type, [byte]$key = 0, [string]$chars = '', [byte]$flags = 0
   $w.Write([uint32]4); $w.Write($type); $w.Write($key)  # Protocol.h kVersion
   $b = [Text.Encoding]::UTF8.GetBytes($chars); $w.Write([uint32]$b.Length); $w.Write($b); $w.Write($flags)
   $w.Write([byte]0); $w.Write([uint32]0)
+  # The click, digit key and place, all zero, then Message::refines: as a text service with deferred reranking sends.
+  if ($refines) { $w.Write([byte[]]::new(43)); $w.Write([byte]1) }
   $bytes = $m.ToArray(); $pipe.Write($bytes, 0, $bytes.Length); $pipe.Flush()
   $reply = [IO.MemoryStream]::new(); $buffer = [byte[]]::new(65536)
   do { $n = $pipe.Read($buffer, 0, $buffer.Length); $reply.Write($buffer, 0, $n) } while (-not $pipe.IsMessageComplete)
@@ -43,6 +45,7 @@ function Send([byte]$type, [byte]$key = 0, [string]$chars = '', [byte]$flags = 0
       }
     }
   }
+  $result.Refine = $reply.ToArray()[-2]  # Reply::refine, before Reply::japanese
   $result
 }
 
@@ -67,5 +70,15 @@ $reply = Send 1 2  # Return commits
 $insert = ($reply.Ops | Where-Object Op -eq 'insert')[-1].Text
 "committed: $insert"
 if ($insert -notmatch '的程式重') { throw 'expected the sentence to be committed' }
+
+# Deferred reranking: the last key comes back before the sentence model has read the composition, and kRefine has it read.
+$refines = $true
+$reply = Type-Keys 'ji3ap7183ru.42k7t/6g4tj/6e.4t/6ai6yj3'
+if (-not $reply.Refine) { throw 'expected the key to leave the sentence model to kRefine' }
+$reply = Send 23
+if ($reply.Refine) { throw 'expected nothing left to refine' }
+"refined: $(($reply.Ops | Where-Object Op -eq 'composition' | Select-Object -Last 1).Text)"
+$reply = Send 1 2
+if (($reply.Ops | Where-Object Op -eq 'insert')[-1].Text -notmatch '重構成模組') { throw 'expected the refined sentence to be committed' }
 $pipe.Dispose()
 'ServerTest passed'

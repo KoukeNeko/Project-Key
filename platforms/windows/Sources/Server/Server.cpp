@@ -478,6 +478,7 @@ void Serve(HANDLE pipe) {
       std::lock_guard lock(gLock);
       recorder.reply = {};
       recorder.context = message.context;
+      controller->setDeferredRerank(message.refines);
       switch (message.type) {
         case Protocol::Request::kKeyDown: recorder.reply.handled = controller->handleKey(message.key); break;
         case Protocol::Request::kShift: controller->handleShift(message.down); break;
@@ -554,6 +555,7 @@ void Serve(HANDLE pipe) {
           break;
         }
         case Protocol::Request::kHideWindows: Panels::Hide(connection); break;
+        case Protocol::Request::kRefine: controller->refine(); break;
       }
       if (message.version >= Protocol::kFirstFramed) {
         for (const Protocol::Operation& o : recorder.reply.operations) {
@@ -570,6 +572,8 @@ void Serve(HANDLE pipe) {
       recorder.reply.themeColor = gSettings.get(Setting::kThemeColor);
       recorder.reply.customThemeColor = static_cast<uint32_t>(gSettings.get(Setting::kCustomThemeColor));
       recorder.reply.capsLockSwitch = SwitchesMode(gSettings, Setting::kCapsLockToggle);
+      recorder.reply.refine = controller->refinePending();
+      recorder.reply.japanese = JapaneseModeActive(gEnvironment);
       if (gSettings.flag(Setting::kCheckForUpdates)) {  // turning it off takes the menu item away at once
         std::lock_guard update(gUpdateLock);
         recorder.reply.update = gUpdate;

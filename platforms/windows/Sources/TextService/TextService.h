@@ -118,6 +118,8 @@ class TextService : public ITfTextInputProcessorEx,
   // Takes the server's clicks on the candidates (Protocol::kClickMessage) on this thread.
   static LRESULT CALLBACK ClickProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
   HWND clickWindow_ = nullptr;
+  // On clickWindow_: asks the server to rerank (Protocol::Request::kRefine) once a key's reply is drawn.
+  static constexpr UINT_PTR kRefineTimer = 1;
   void updateLangBar();
   void syncCapsLock(bool leaving);
   // A request from the language bar, for the document in focus, or for the server alone without one.
@@ -147,6 +149,7 @@ class TextService : public ITfTextInputProcessorEx,
   CandidateList* candidateList_ = nullptr;  // the candidates for apps that draw them themselves
   LangBarButton* langBar_ = nullptr;
   bool englishMode_ = false;
+  bool japanese_ = false;  // Reply::japanese
   bool fullWidth_ = false;
   bool simplified_ = false;
   bool simplifiedOffered_ = true;  // Reply::simplifiedOffered

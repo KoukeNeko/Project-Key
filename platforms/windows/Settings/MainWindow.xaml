@@ -92,6 +92,13 @@
           <tk:SettingsCard Header="各 App 分開記住中英與全形" Description="切回 App 時恢復它上次的狀態">
             <ToggleSwitch x:Name="ModePerApp" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
+          <tk:SettingsCard Header="日文輸入（Beta）" Description="中英切換多一個「あ」：打羅馬字或注音成假名與漢字">
+            <ComboBox x:Name="Japanese" MinWidth="160">
+              <x:String>關閉</x:String>
+              <x:String>羅馬字（shi：し）</x:String>
+              <x:String>注音（ㄒㄧ：し）</x:String>
+            </ComboBox>
+          </tk:SettingsCard>
           <TextBlock Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Tab 轉換" />
           <!-- Enabled while 英文模式 is on. -->
           <tk:SettingsCard x:Name="EnglishToZhuyinCard" Header="英文轉注音" Description="英文模式打的 ji3 按 Tab 成「我」">

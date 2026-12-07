@@ -915,8 +915,9 @@ struct ModeBadgeGlyph {
 std::optional<ModeBadgeGlyph> ParseModeLabel(const std::wstring& label) {
   if (label.size() != 2 && label.size() != 3) return std::nullopt;
   wchar_t mode = label[0], width = label[1];
-  if (mode != L'Ａ' && mode != L'ㄅ' && mode != L'拼') return std::nullopt;
   if (width != L'半' && width != L'全') return std::nullopt;
+  if (mode == L'あ' && label.size() == 2) return ModeBadgeGlyph{L'あ', width == L'全'};
+  if (mode != L'Ａ' && mode != L'ㄅ' && mode != L'拼') return std::nullopt;
   bool simplified = false;
   if (label.size() == 3) {
     if (label[2] == L'簡') {

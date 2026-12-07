@@ -193,6 +193,7 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* threadMgr, TfClientId clientI
   // Starts the server if needed and learns the mode for the language bar.
   if (std::optional<Protocol::Reply> reply = engine_.send({Protocol::Request::kState})) {
     englishMode_ = reply->englishMode;
+    japanese_ = reply->japanese;
     capsLockSwitch_ = reply->capsLockSwitch;
     fullWidth_ = reply->fullWidth;
     simplified_ = reply->simplified;
@@ -528,6 +529,12 @@ void CALLBACK TextService::OnDictationTimer(HWND, UINT, UINT_PTR, DWORD) {
 LRESULT CALLBACK TextService::ClickProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
   static const UINT clickMessage = RegisterWindowMessageW(Protocol::kClickMessage);
   auto* self = reinterpret_cast<TextService*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+  if (message == WM_TIMER && wParam == kRefineTimer && self) {
+    // After the key's own reply was drawn (a timer comes after painting): the sentence model's turn.
+    KillTimer(hwnd, kRefineTimer);
+    if (self->compositionContext_) self->request(self->compositionContext_, {Protocol::Request::kRefine});
+    return 0;
+  }
   if (message == clickMessage && self) {
     Metrics::PanelHit hit;
     hit.kind = wParam == Metrics::PanelHit::kChevron ? Metrics::PanelHit::kChevron : Metrics::PanelHit::kCandidate;
@@ -569,6 +576,7 @@ void TextService::requestForFocus(const Protocol::Message& message) {
   std::optional<Protocol::Reply> reply = context ? request(context, message) : engine_.send(message);
   if (!context && reply) {
     englishMode_ = reply->englishMode;
+    japanese_ = reply->japanese;
     capsLockSwitch_ = reply->capsLockSwitch;
     fullWidth_ = reply->fullWidth;
     simplified_ = reply->simplified;
@@ -600,9 +608,10 @@ HRESULT TextService::editSession(ITfContext* context, DWORD flags, std::function
 }
 
 void TextService::apply(ITfContext* context, const Protocol::Reply& reply) {
-  if (reply.englishMode != englishMode_ || reply.fullWidth != fullWidth_ || reply.simplified != simplified_ ||
+  if (reply.englishMode != englishMode_ || reply.japanese != japanese_ || reply.fullWidth != fullWidth_ || reply.simplified != simplified_ ||
       reply.simplifiedOffered != simplifiedOffered_ || reply.update != update_) {
     englishMode_ = reply.englishMode;
+    japanese_ = reply.japanese;
     fullWidth_ = reply.fullWidth;
     simplified_ = reply.simplified;
     simplifiedOffered_ = reply.simplifiedOffered;
@@ -613,6 +622,7 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply) {
   capsLockSwitch_ = reply.capsLockSwitch;
   // A press already set the lock unlike the mode it left, which the server has just switched to.
   if (!capsLockPressed_) syncCapsLock(/*leaving=*/false);
+  if (reply.refine && clickWindow_) SetTimer(clickWindow_, kRefineTimer, USER_TIMER_MINIMUM, nullptr);
   // The reply came from a new server session (the server restarted, or a request
   // timed out): it knows nothing of the composition in the document, so that
   // text stays as typed instead of being replaced by the new session's.
@@ -970,7 +980,7 @@ void TextService::showSettings() {
 }
 
 void TextService::updateLangBar() {
-  if (langBar_) langBar_->update(englishMode_, fullWidth_, simplified_, simplifiedOffered_, update_);
+  if (langBar_) langBar_->update(englishMode_, japanese_, fullWidth_, simplified_, simplifiedOffered_, update_);
 }
 
 // With Caps Lock the 中/英 switch, its light shows 英, as the lock it sets on each press would only

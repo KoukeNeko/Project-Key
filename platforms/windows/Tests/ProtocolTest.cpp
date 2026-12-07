@@ -29,6 +29,8 @@ int main() {
   reply.themeColor = 8;
   reply.customThemeColor = 0xd4a017;
   reply.capsLockSwitch = true;
+  reply.refine = true;
+  reply.japanese = true;
   Protocol::Operation compose;
   compose.op = Protocol::Op::kSetComposition;
   compose.composition.text = "我們好";
@@ -49,7 +51,15 @@ int main() {
   assert(read.operations[3].op == Protocol::Op::kShowHint && read.operations[3].panel.replacedText == "我ㄇ");
   assert(read.operations[4].op == Protocol::Op::kHideHint && read.simplified && read.update == "0.10.1" &&
          !read.simplifiedOffered && read.romanized && read.themeColor == 8 && read.customThemeColor == 0xd4a017 &&
-         read.capsLockSwitch);
+         read.capsLockSwitch && read.refine && read.japanese);
+  // A server from before 日 mode (1 byte less) is never in it.
+  bytes.pop_back();
+  Protocol::Reply withoutJapanese;
+  assert(Protocol::ReadReply(bytes, withoutJapanese) && withoutJapanese.refine && !withoutJapanese.japanese);
+  // A server from before deferred reranking (1 byte less) never asks to be asked kRefine; the lengths below are its.
+  bytes.pop_back();
+  Protocol::Reply withoutRefine;
+  assert(Protocol::ReadReply(bytes, withoutRefine) && withoutRefine.capsLockSwitch && !withoutRefine.refine);
   // As a server from before the columns (28 bytes less), before full-width (24 less), before the
   // question of excluding (23 less), before 簡體中文 (22 less), before the update check (21 less:
   // the version and its length), before 簡體中文 became a switch of its own (11 less), before the
@@ -88,7 +98,7 @@ int main() {
   // A text service of version 4 reads operations without lengths, and refuses any other version; one of
   // version 5 on refuses a server that draws nothing for it, from before 5.
   std::string old = Protocol::WriteReply(reply, 4);
-  assert(old.size() + 4 * reply.operations.size() == bytes.size() && old[0] == 4);
+  assert(old.size() + 4 * reply.operations.size() == bytes.size() + 2 && old[0] == 4);
   assert(!Protocol::ReadReply(old, read));
   // A newer server: its version, and an operation this one does not know, skipped by its length.
   Protocol::Reply newer = reply;
@@ -117,6 +127,11 @@ int main() {
   bytes = Protocol::WriteMessage(message);
   Protocol::Message readMessage;
   assert(Protocol::ReadMessage(bytes, readMessage) && readMessage.type == Protocol::Request::kShift && readMessage.context == "abc");
+  // A text service from before deferred reranking (1 byte less) gets its keys reranked as they are typed; the lengths below are its.
+  assert(readMessage.refines);
+  bytes.pop_back();
+  Protocol::Message withoutRefines;
+  assert(Protocol::ReadMessage(bytes, withoutRefines) && !withoutRefines.refines);
   // Without the place, the digit key, or the click's row and index too, as text services from before them send
   // it, and otherwise cut short.
   size_t withoutPlace = bytes.size() - 34, withoutDigit = withoutPlace - 1, withoutClick = withoutDigit - 8;

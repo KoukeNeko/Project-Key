@@ -62,6 +62,11 @@ enum class Request : uint8_t {
   // A layout change sends it again, to move them. Its reply carries no operations.
   kPlace = 21,
   kHideWindows = 22,  // the app lost the focus
+  // Deferred reranking (Controller::refine): a text service whose messages say Message::refines gets
+  // its keys answered before the sentence model reads the composition, with Reply::refine set; once
+  // it has applied such a reply it asks kRefine, and that reply sets the composition again if the
+  // model changed it. A server without it never sets Reply::refine, so it is never asked.
+  kRefine = 23,
 };
 
 // Where the windows go (Request::kPlace), in physical screen pixels.
@@ -254,6 +259,7 @@ struct Message {
   std::string context;  // kKeyDown: text before the caret, for Tab in 英 and for a composition the key may start in 中
   int row = 0, index = 0;  // kClickCandidate
   Place place;             // kPlace
+  bool refines = false;    // as read: the text service asks kRefine after a reply with Reply::refine
   uint32_t version = kVersion;  // as read: the version the text service wrote it in
 };
 
@@ -277,6 +283,7 @@ inline std::string WriteMessage(const Message& m) {
   w.boolean(m.place.appDraws);
   w.u32(static_cast<uint32_t>(m.place.clicks));
   w.u32(static_cast<uint32_t>(m.place.clicks >> 32));
+  w.boolean(true);  // refines
   return w.bytes();
 }
 
@@ -307,6 +314,7 @@ inline bool ReadMessage(const std::string& bytes, Message& m) {
     m.place.clicks = r.u32();
     m.place.clicks |= static_cast<uint64_t>(r.u32()) << 32;
   }
+  if (r.more()) m.refines = r.boolean();  // absent from a text service from before deferred reranking
   return r.ok();
 }
 
@@ -332,6 +340,8 @@ struct Reply {
   int themeColor = 0;                  // Setting::kThemeColor, resolved by the text service (ThemeOf); last, likewise
   uint32_t customThemeColor = 0x14806f;  // Setting::kCustomThemeColor, with it
   bool capsLockSwitch = false;  // Caps Lock switches 中/英 (SwitchesMode), so its light shows 英; last, likewise
+  bool refine = false;          // the sentence model has yet to read the composition: ask kRefine; likewise
+  bool japanese = false;        // 日 mode (JapaneseModeActive), so the button shows あ; last, likewise
   std::vector<Operation> operations;
 };
 
@@ -373,6 +383,8 @@ inline std::string WriteReply(const Reply& reply, uint32_t version = kVersion) {
   w.i32(reply.themeColor);
   w.u32(reply.customThemeColor);
   w.boolean(reply.capsLockSwitch);
+  w.boolean(reply.refine);
+  w.boolean(reply.japanese);
   return w.bytes();
 }
 
@@ -417,6 +429,8 @@ inline bool ReadReply(const std::string& bytes, Reply& reply) {
     reply.customThemeColor = r.u32();
   }
   if (r.more()) reply.capsLockSwitch = r.boolean();
+  if (r.more()) reply.refine = r.boolean();
+  if (r.more()) reply.japanese = r.boolean();
   for (Operation& o : reply.operations) o.panel.columns = reply.columns;
   return r.ok();
 }
