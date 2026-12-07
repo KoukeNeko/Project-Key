@@ -178,14 +178,20 @@ try {
   if (-not (Text).EndsWith($expected)) { throw "expected the text to end with [$expected], got [$(Text)]" }
 
   # Caps Lock: with the 切換中英 setting it switches to English and letters stay
-  # lowercase; off (Windows' default) it locks capitals, which pass to the app.
+  # lowercase; off (Windows' default) 中 stays 中 and the letters are still Zhuyin keys.
   $capsSwitches = (Get-ItemProperty 'HKCU:\Software\ProjectKey' -ErrorAction SilentlyContinue).CapsLockToggle -eq 1
   Press 0x14
-  Type-Keys 'ab'
-  Press 0x14
+  if ($capsSwitches) {
+    Type-Keys 'ab'
+    Press 0x14
+  } else {
+    Type-Keys 'su3'
+    Press 0x0D
+    Press 0x14
+  }
   Start-Sleep -Milliseconds 300
   "after Caps Lock: [$(Text)]"
-  $expected = if ($capsSwitches) { 'ab' } else { 'AB' }
+  $expected = if ($capsSwitches) { 'ab' } else { '你' }
   if (-not (Text).EndsWith($expected)) { throw "expected $expected, got [$(Text)]" }
 
   # Punctuation keys without Shift, as on macOS.
