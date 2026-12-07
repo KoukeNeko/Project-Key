@@ -263,6 +263,9 @@ int main(int argc, char** argv) {
   assert(ProjectKey::Bigram::save(path, {"第一", "列", "時"}, {{0ull << 32 | 1, -0.5f}, {1ull << 32 | 2, -0.5f}}));
   auto bigram = std::make_shared<ProjectKey::Bigram>();
   assert(bigram->load(path));
+  // The words are found in the file itself: each by its id, and no other.
+  assert(bigram->id("第一") == 0u && bigram->id("列") == 1u && bigram->id("時") == 2u);
+  assert(!bigram->id("第") && !bigram->id("") && !ProjectKey::Bigram().id("列"));
   Composer contextual(lm, bigram);
   type(contextual, "2u4u xu,4g6");
   assert(contextual.text() == "第一列時");

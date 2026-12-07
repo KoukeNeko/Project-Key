@@ -1,6 +1,7 @@
 #include "Bigram.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstddef>
 #include <cstring>
 #include <fstream>
@@ -26,7 +27,8 @@ uint64_t KeyAt(const char* record) {
 }  // namespace
 
 bool Bigram::load(const std::string& path) {
-  ids_.clear();
+  offsets_.clear();
+  slots_.clear();
   pairs_ = triples_ = {};
   // The pair and triple tables stay in the mapped file: the system can drop those pages
   // under memory pressure, which an iOS keyboard needs.
@@ -54,7 +56,8 @@ bool Bigram::load(const std::string& path) {
     return true;
   };
   auto fail = [&] {
-    ids_.clear();
+    offsets_.clear();
+    slots_.clear();
     pairs_ = {};
     file_.close();
     return false;
@@ -63,12 +66,18 @@ bool Bigram::load(const std::string& path) {
   if (!take(magic, sizeof magic) || std::memcmp(magic, kMagic, sizeof kMagic) != 0) return fail();
   uint32_t wordCount = 0;
   if (!take(&wordCount, sizeof wordCount)) return fail();
-  ids_.reserve(std::min<size_t>(wordCount, (end - at) / sizeof(uint16_t)));  // a word is at least its length
+  offsets_.reserve(std::min<size_t>(wordCount, (end - at) / sizeof(uint16_t)));  // a word is at least its length
   for (uint32_t id = 0; id < wordCount; id++) {
     uint16_t length = 0;
+    if (static_cast<size_t>(at - file_.data()) > UINT32_MAX) return fail();
+    offsets_.push_back(static_cast<uint32_t>(at - file_.data()));
     if (!take(&length, sizeof length) || static_cast<size_t>(end - at) < length) return fail();
-    ids_.emplace(std::string(at, length), id);
     at += length;
+  }
+  slots_.assign(std::bit_ceil(offsets_.size() * 2 + 1), 0);  // at most half full
+  for (uint32_t id = 0; id < offsets_.size(); id++) {
+    uint32_t& slot = slots_[slotOf(word(id))];
+    if (!slot) slot = id + 1;  // a repeated word keeps its first id
   }
   if (!table(pairs_)) return fail();
   if (!table(triples_)) triples_ = {};  // a bigram-only model
@@ -103,10 +112,23 @@ void Bigram::readAhead() const {
   if (file_.data()) madvise(const_cast<char*>(file_.data()), file_.length(), MADV_WILLNEED);  // advice: failing it changes nothing
 }
 
+std::string_view Bigram::word(uint32_t id) const {
+  const char* at = file_.data() + offsets_[id];
+  uint16_t length;
+  std::memcpy(&length, at, sizeof length);
+  return {at + sizeof length, length};
+}
+
+size_t Bigram::slotOf(std::string_view word) const {
+  size_t mask = slots_.size() - 1, slot = std::hash<std::string_view>()(word) & mask;
+  while (slots_[slot] && this->word(slots_[slot] - 1) != word) slot = (slot + 1) & mask;
+  return slot;
+}
+
 std::optional<uint32_t> Bigram::id(const std::string& word) const {
-  auto it = ids_.find(word);
-  if (it == ids_.end()) return std::nullopt;
-  return it->second;
+  uint32_t slot = slots_.empty() ? 0 : slots_[slotOf(word)];
+  if (!slot) return std::nullopt;
+  return slot - 1;
 }
 
 namespace {
