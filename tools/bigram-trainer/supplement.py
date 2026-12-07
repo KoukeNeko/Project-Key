@@ -4,6 +4,9 @@ Usage:
   supplement.py chewing <data.txt> <tsi.csv>      libchewing words data.txt lacks
   supplement.py mined <data.txt> <candidates.tsv> words mine.cpp found
   supplement.py places <data.txt> <roads.csv>     road and district names data.txt lacks
+  supplement.py listed <data.txt> <words.tsv> <counts.tsv>  dictionary entries and article titles the corpus uses, and
+                                                   listed terms (listed_candidates.py, listed_counts.py)
+  supplement.py complements <data.txt>            找得到 and its like with the neutral 得
   supplement.py merge <data.txt> <lines>...        data.txt with the lines added
   supplement.py rebase <new> <old> <trained>      trained (old's lines and the words added to it) on new instead
 
@@ -27,8 +30,11 @@ MIN_COUNT = 50            # mined words seen fewer times are too uncertain
 MIN_ASSOCIATION = 2.0     # log10 PMI: the parts occur together 100 times more than by chance
 CONTAINED = 0.8           # a candidate seen mostly inside a longer one is a fragment of it
 MAX_READING_VARIANTS = 4
+LISTED_MIN_COUNT = 20     # a listed word the corpus hardly has would only get in the way
+TERM_SCORE = -7.0         # a listed term the corpus lacks: under every common word of its reading
 FLOOR = -6.8              # data.txt's score for a character's rare readings (葉 ㄕㄜˋ)
 ROAD_SUFFIX = re.compile(r"(大道|路|街|巷|道)$")
+COMPLEMENTS = "到上了起出下住見來完好動懂過開著清去成多"  # what follows 得 in 找得到, 聽得懂, 大得多
 
 
 def is_han(text):
@@ -156,6 +162,58 @@ def places(data_path, roads_path):
             print(line(reading, name, quartiles[bucket(name)]))
 
 
+def complements(data_path):
+    """V得C words (找得到, 聽得懂) data.txt has only with ㄉㄜˊ, also with the neutral tone people say and type."""
+    with open(data_path, encoding="utf-8") as f:
+        rows = [l.split() for l in f]
+    have = {(r[0], r[1]) for r in rows if len(r) == 3}
+    for reading, word, score in (r for r in rows if len(r) == 3):
+        syllables = reading.split("-")
+        # 不得了, 所得稅 and names (彼得潘) keep ㄉㄜˊ: only a complement after 得, and no adverb before it.
+        if len(word) != 3 or len(syllables) != 3 or word[1] != "得" or syllables[1] != "ㄉㄜˊ" or word[0] in "不只才已一所" or word[2] not in COMPLEMENTS:
+            continue
+        neutral = f"{syllables[0]}-ㄉㄜ˙-{syllables[2]}"
+        if (neutral, word) not in have:
+            print(line(neutral, word, float(score)))
+
+
+def listed(data_path, candidates_path, counts_path):
+    """Words of a list (word, a reading or none, its source; tabs) that the corpus has LISTED_MIN_COUNT times.
+
+    The counts (word, count; tabs) cover the list and data.txt's own words, which the scores are fitted on.
+    A reading the list gives is taken when each syllable is one data.txt has for that character.
+    """
+    known = read_data(data_path)
+    with open(counts_path, encoding="utf-8") as f:
+        counts = {word: int(count) for word, count in (row.rstrip("\n").split("\t") for row in f)}
+    fits = calibrate([(bucket(w), math.log10(counts[w]), max(known[w].values())) for w in known if len(w) >= 2 and counts.get(w, 0) > 0])
+    inside = {}  # how often a string is part of a longer counted word: 公室 in 辦公室
+    for other, count in counts.items():
+        for i in range(len(other)):
+            for j in range(i + 2, len(other) + (i > 0)):
+                inside[other[i:j]] = inside.get(other[i:j], 0) + count
+    counts = {word: 0 if inside.get(word, 0) >= count else count for word, count in counts.items()}
+    given, terms = {}, set()
+    with open(candidates_path, encoding="utf-8") as f:
+        for row in f:
+            word, reading, source = row.rstrip("\n").split("\t")
+            given.setdefault(word, set()).add(reading)
+            if source == "term":
+                terms.add(word)
+    for word in sorted(given.keys() - known.keys()):
+        count = counts.get(word, 0)
+        # A term someone listed as one (a character's name, a film) is a word however rare: it types, at the floor.
+        if count < LISTED_MIN_COUNT and word not in terms:
+            continue
+        readings = [r for r in given[word] if r and all(s in known.get(c, {}) for s, c in zip(r.split("-"), word))]
+        if not readings and len(word) < 3 and word not in terms:
+            continue  # two characters with no reading of their own: often two words' neighbours (想花 in 想花錢)
+        intercept, slope = fits[bucket(word)]
+        score = intercept + slope * math.log10(count) if count >= LISTED_MIN_COUNT else TERM_SCORE
+        for reading in readings or place_readings(known, word):
+            print(line(reading, word, score))
+
+
 def write(lines):
     """data.txt of the lines, sorted, where each syllable a word has is typed alone too.
 
@@ -219,6 +277,10 @@ if __name__ == "__main__":
         mined(data, *rest)
     elif command == "places":
         places(data, *rest)
+    elif command == "listed":
+        listed(data, *rest)
+    elif command == "complements":
+        complements(data)
     elif command == "merge":
         merge(data, rest)
     elif command == "rebase":

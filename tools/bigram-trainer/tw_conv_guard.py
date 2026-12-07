@@ -47,11 +47,23 @@ SIMP_CONVERSION_FIXTURES = [
     ("保湿乳液很好用", "保濕乳液很好用"),
     ("之后他去了十万里外的地方", "之後他去了十萬里外的地方"),
     ("我们把这个软件安装好", "我們把這個軟體安裝好"),
+    ("你为什么这么说，这里面干脆弄干净", "你為什麼這麼說，這裡面乾脆弄乾淨"),
 ]
 
-# Big5-encodable Simplified characters that only appear in Mainland Simplified prose
+# Taiwan Traditional phrases containing superficially similar characters must remain untouched.
+TW_PROTECT_MORE_FIXTURES = [
+    "今天走了五公里路",
+    "這件事為什麼會發生，他沒有說什麼",
+    "裡面已經整理乾淨，並且於是決定出發",
+]
+
+# Big5-encodable Simplified words/compounds that only appear in Mainland Simplified prose
 # (never used as standalone words in modern Taiwan Traditional, unlike 后/台/里/于).
-EXTRA_SIMP_SIGNALS = ("之后", "以后", "最后", "后面", "前后", "万里", "千万", "百万", "十万")
+EXTRA_SIMP_SIGNALS = (
+    "之后", "以后", "最后", "后面", "前后", "万里", "千万", "百万", "十万",
+    "什么", "怎么", "那么", "这么", "为什么", "里面", "并且", "于是",
+    "干脆", "干净", "干燥", "干嘛", "干部", "干涉", "干扰",
+)
 
 MIN_EXPECTED_SIMP_CHARS = 3000
 
@@ -118,7 +130,7 @@ def convert_line(text, kind, simp_only, opencc_fn=None):
 def run_self_tests(ts_table_path):
     simp_only = load_opencc_simp_only(ts_table_path)
     assert len(simp_only) > MIN_EXPECTED_SIMP_CHARS, f"unexpected simp_only size: {len(simp_only)}"
-    for sentence in TW_NATIVE_PROTECT_FIXTURES:
+    for sentence in TW_NATIVE_PROTECT_FIXTURES + TW_PROTECT_MORE_FIXTURES:
         assert convert_line(sentence, "native", simp_only) == sentence, f"native altered: {sentence}"
         assert classify_sentence(sentence, simp_only) == "trad", f"Taiwan sentence misclassified as simp: {sentence}"
         assert convert_line(sentence, "mixed", simp_only, lambda _: "CORRUPTED") == sentence, (
