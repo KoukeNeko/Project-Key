@@ -232,6 +232,10 @@ if ((Test-Path "$Trained\data.txt") -or (Test-Path "$Trained\bigram.bin")) {
   Copy-Item "$PSScriptRoot\..\..\tools\bigram-trainer\MODELS-NOTICE.txt", "$PSScriptRoot\..\..\tools\bigram-trainer\LICENSE-LGPL-2.1.txt" $Out
 }
 
+# ControllerTest tests 日 only with japanese.txt beside the dictionary it is given, as the server finds them.
+if (Test-Path "$Trained\japanese.txt") {
+  Copy-Item "$Trained\japanese.txt", "$Trained\japanese-bigram.bin", "$Trained\japanese-readings.tsv" (Split-Path $Data)
+} else { Write-Host "no $Trained\japanese.txt: testing without 日" }
 # Smart App Control blocks unsigned programs it has not seen; say so instead of failing the build.
 foreach ($test in $tests) {
   try {

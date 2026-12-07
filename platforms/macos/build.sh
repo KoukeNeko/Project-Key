@@ -64,6 +64,12 @@ xcrun swiftc -c -O -wmo -parse-as-library -module-name ProjectKey -target "$(una
   Sources/SettingsForm.swift Sources/WelcomeForm.swift -o $BUILD/SettingsForm.o
 SWIFT_LINK="$BUILD/SettingsForm.o -L$(xcrun --show-sdk-path)/usr/lib/swift -L$(dirname "$(xcrun -f swiftc)")/../lib/swift/macosx -Wl,-rpath,/usr/lib/swift"
 
+# ControllerTest tests 日 only with japanese.txt beside the dictionary it is given, as the app finds them.
+if [ -f "$TRAINED/japanese.txt" ]; then
+  for file in japanese.txt japanese-bigram.bin japanese-readings.tsv; do ln -sf "$PWD/$TRAINED/$file" "$MCB/Source/Data/$file"; done
+else
+  echo "no $TRAINED/japanese.txt: testing without 日"
+fi
 # shellcheck disable=SC2086
 for test in ComposerTest ControllerTest; do
   c++ $CXXFLAGS $ENGINE "$CORE/Tests/$test.cpp" $LIBS -framework Accelerate -o "$BUILD/$test"
