@@ -7,6 +7,7 @@
 // of the same length, '|' between them and '/' between segments, the engine's
 // word first (for rerank.py). With PK_LEARN naming a text file, the composer first learns
 // each of its lines as text the user committed (PersonalModel).
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -14,6 +15,7 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "Composer.h"
 
@@ -70,6 +72,13 @@ int main(int argc, char** argv) {
   ProjectKey::Composer composer(model, bigram, nullptr, argc >= 4 ? std::stod(argv[3]) : ProjectKey::Composer::kContextWeight, argc >= 5 ? std::stod(argv[4]) : ProjectKey::Composer::kTrigramWeight,
                                 chars, argc >= 6 ? std::stod(argv[5]) : ProjectKey::Composer::kCharWeight, personal);
   if (sentences) composer.setSentenceModel(sentences);
+  // PK_DEFER: rerank after the key as a front end does (Composer::refine), timed apart from the
+  // key; standard error gets the refine times.
+  const bool defer = std::getenv("PK_DEFER") != nullptr;
+  composer.setDeferredRerank(defer);
+  std::vector<double> refines;
+  // PK_TRACE names a file that gets the text after every key, to compare two builds key by key.
+  std::FILE* trace = std::getenv("PK_TRACE") ? std::fopen(std::getenv("PK_TRACE"), "wb") : nullptr;
 
   std::string line;
   while (std::getline(std::cin, line)) {
@@ -89,6 +98,14 @@ int main(int argc, char** argv) {
       std::string text = composer.text();
       std::chrono::duration<double, std::milli> elapsed = std::chrono::steady_clock::now() - start;
       std::printf("%s%.3f", i == 0 ? "" : ",", elapsed.count());
+      if (trace) std::fprintf(trace, "%s\n", text.c_str());
+      if (composer.refinePending()) {
+        start = std::chrono::steady_clock::now();
+        composer.refine();
+        elapsed = std::chrono::steady_clock::now() - start;
+        refines.push_back(elapsed.count());
+        if (trace) std::fprintf(trace, "\t%s\n", composer.text().c_str());
+      }
     }
     std::printf("\t%s", composer.text().c_str());
     if (std::getenv("PK_DOUBTFUL")) {
@@ -112,6 +129,11 @@ int main(int argc, char** argv) {
     }
     std::printf("\n");
     std::fflush(stdout);
+  }
+  if (defer && !refines.empty()) {
+    std::sort(refines.begin(), refines.end());
+    std::fprintf(stderr, "refine: %zu runs, P50 %.2fms, P95 %.2fms, max %.2fms\n", refines.size(), refines[refines.size() / 2],
+                 refines[refines.size() * 95 / 100], refines.back());
   }
   return 0;
 }

@@ -38,7 +38,8 @@ def engines():
         "chewing": [CACHE / "bin/chewing", "/opt/homebrew/opt/libchewing/share/libchewing", CACHE / "chewing-user.dat"],
         "mcbopomofo": [CACHE / "bin/mcbopomofo", CACHE / "mcbopomofo/Source/Data/data.txt"],
         # The dictionary the model was trained with, McBopomofo's plus the words it lacks.
-        "projectkey": [CACHE / "bin/projectkey", TRAINED / "data.txt" if (TRAINED / "data.txt").exists() else CACHE / "mcbopomofo/Source/Data/data.txt", BIGRAM],
+        # PK_DATA tries another dictionary with the same models.
+        "projectkey": [CACHE / "bin/projectkey", os.environ.get("PK_DATA") or (TRAINED / "data.txt" if (TRAINED / "data.txt").exists() else CACHE / "mcbopomofo/Source/Data/data.txt"), BIGRAM],
     }
 
 
@@ -77,13 +78,29 @@ def slip(keys, direction, rng):
 def run_engine(command, rows, extra_env=None):
     if command[0].name == "chewing":
         command[2].unlink(missing_ok=True)  # start every run from an empty user dictionary
-    keys = "".join(row.get("keys", to_keys(row["zhuyin"])) + "\n" for row in rows)
+    is_projectkey = command[0].stem == "projectkey"
+    lines = []
+    for row in rows:
+        key_seq = row.get("keys", to_keys(row["zhuyin"]))
+        before = (row.get("text_before") or "").strip()
+        if is_projectkey and before:
+            lines.append(f"{before}\t{key_seq}")
+        else:
+            lines.append(key_seq)
+    keys = "".join(line + "\n" for line in lines)
     env = os.environ.copy()
     if extra_env:
         env.update(extra_env)
-    result = subprocess.run([str(part) for part in command], input=keys, capture_output=True, text=True, check=True, env=env)
+    result = subprocess.run(
+        [str(part) for part in command],
+        input=keys.encode("utf-8"),
+        capture_output=True,
+        check=True,
+        env=env,
+    )
+    sys.stderr.write(result.stderr.decode("utf-8", "replace"))  # the adapter's own measurements
     outputs = []
-    for line in result.stdout.splitlines():
+    for line in result.stdout.decode("utf-8").splitlines():
         parts = line.split("\t")
         latencies = parts[0]
         text = parts[1] if len(parts) > 1 else ""
@@ -349,7 +366,7 @@ def main():
     parser.add_argument("--save-json", type=Path, help="save structured results JSON")
     parser.add_argument("--compare", type=Path, help="compare against baseline results JSON")
     args = parser.parse_args()
-    with args.corpus.open() as f:
+    with args.corpus.open(encoding="utf-8") as f:
         rows = list(csv.DictReader(f, delimiter="\t"))
     if args.limit > 0:
         rows = rows[:args.limit]
@@ -375,7 +392,7 @@ def main():
         args.save_json.parent.mkdir(parents=True, exist_ok=True)
         args.save_json.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     if args.out:
-        args.out.write_text(text)
+        args.out.write_text(text, encoding="utf-8")
     sys.stdout.write(text)
 
 
