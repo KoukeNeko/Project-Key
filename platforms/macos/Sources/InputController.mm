@@ -955,6 +955,7 @@ ProjectKey::Composer::Profile ProfileForBundle(NSString *bundleId) {
 - (void)makeController {
   _client = std::make_unique<ClientAdapter>(self);
   _controller = std::make_unique<ProjectKey::Controller>(SharedEnvironment(), *_client);
+  _controller->setDeferredRerank(true);
 }
 
 - (NSUInteger)recognizedEvents:(id)sender {
@@ -1180,6 +1181,15 @@ ProjectKey::Composer::Profile ProfileForBundle(NSString *bundleId) {
                       }];
 }
 
+// The key's text is on its way to the app: the sentence model reads it after (Controller::refine).
+- (void)refineAfterKey {
+  if (!_controller->refinePending()) return;
+  __weak PKInputController *owner = self;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    PKInputController *target = owner;
+    if (target && target->_client->client) target->_controller->refine();
+  });
+}
 - (BOOL)handleEvent:(NSEvent *)event client:(id)client {
   if (!event) {
     // macOS IMK can pass a nil event (FB11472618); commit and fall through safely.
@@ -1219,9 +1229,12 @@ ProjectKey::Composer::Profile ProfileForBundle(NSString *bundleId) {
                                    (event.modifierFlags & NSEventModifierFlagShift) != 0 ? 1 : 0, handled ? 1 : 0,
                                    self->_controller->isComposing() ? 1 : 0, self->_controller->englishMode() ? 1 : 0);
                           }
+                          [self refineAfterKey];
                           return handled;
                         }
-                        return self->_controller->handleKey(KeyEventFrom(event));
+                        BOOL taken = self->_controller->handleKey(KeyEventFrom(event));
+                        [self refineAfterKey];
+                        return taken;
                       }];
 }
 
