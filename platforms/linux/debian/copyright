@@ -10,6 +10,10 @@ Files: usr/share/fcitx5/projectkey/bigram.bin usr/share/fcitx5/projectkey/chars.
 Copyright: see MODELS-NOTICE.txt
 License: CC-BY-SA-4.0
 
+Files: usr/share/fcitx5/projectkey/japanese.txt usr/share/fcitx5/projectkey/japanese-bigram.bin usr/share/fcitx5/projectkey/japanese-readings.tsv
+Copyright: see JAPANESE-NOTICE.txt
+License: CC-BY-SA-4.0
+
 Files: usr/share/fcitx5/projectkey/data.txt
 Copyright: McBopomofo contributors
 License: LGPL-2.1+

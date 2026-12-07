@@ -17,6 +17,8 @@
 # 3. Set TAG below to the new tag, so new installs bundle it, update the checksums with
 #    (cd .cache && shasum -a 256 data.txt bigram.bin chars.bin sentence.bin) > models.sha256
 #    and commit both.
+# 日's files (japanese.py, JAPANESE-NOTICE.txt) are a release of their own, $JAPANESE_TAG with
+# japanese.sha256, which the update check does not look at: they change only with a new program.
 set -eu
 cd "$(dirname "$0")"
 TAG=models-2026-11-27
@@ -25,8 +27,12 @@ mkdir -p .cache
 for file in data.txt bigram.bin chars.bin sentence.bin; do  # sentence.bin: tools/lm-trainer
   curl -fsSL --retry 3 -o ".cache/$file" "$URL/$file"
 done
+JAPANESE_TAG=japanese-2026-12-07
+for file in japanese.txt japanese-bigram.bin japanese-readings.tsv JAPANESE-NOTICE.txt; do
+  curl -fsSL --retry 3 -o ".cache/$file" "${URL%/*}/$JAPANESE_TAG/$file"
+done
 cd .cache
 # Git Bash on Windows has sha256sum but no shasum; macOS has shasum.
-if command -v sha256sum >/dev/null; then sha256sum -c ../models.sha256; else shasum -a 256 -c ../models.sha256; fi
+cat ../models.sha256 ../japanese.sha256 | if command -v sha256sum >/dev/null; then sha256sum -c -; else shasum -a 256 -c -; fi
 # The builds install it with the models; the settings window shows it.
 echo "${TAG#models-}" > models-version.txt
