@@ -7,9 +7,14 @@
 #include <gio/gio.h>
 #include <pango/pangocairo.h>
 
+#include <sys/mman.h>
+
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <string>
 #include <string_view>
 
 #include "PanelMetrics.h"
@@ -167,6 +172,24 @@ struct Line {
   // Centered vertically in a line box starting at `top`.
   void draw(cairo_t* cr, float x, float top, float lineHeight) const { draw(cr, x, top + (lineHeight - height) / 2); }
 };
+
+// FreeType and HarfBuzz map the fonts' files, and measuring and drawing the candidates of key after key
+// reads pages all over them, 30 MB with the CJK and emoji fonts: they go back each time the window is
+// shown (10 MB less while a sentence is composed) and when it is gone. They stay in the system's file cache.
+// shortcut: reads /proc/self/maps at every key, 0.5 ms of it; remember the fonts' mappings if that shows.
+void ReleaseFontPages() {
+  std::ifstream maps("/proc/self/maps");
+  for (std::string line; std::getline(maps, line);) {
+    unsigned long long start = 0, end = 0;
+    char permissions[5] = "";
+    // Read-only mappings alone ("r--p"): nothing written is in them to lose.
+    if (std::sscanf(line.c_str(), "%llx-%llx %4s", &start, &end, permissions) != 3 || permissions[1] != '-') continue;
+    std::string_view path(line);
+    for (std::string_view type : {".ttc", ".ttf", ".otf", ".otc"}) {
+      if (path.ends_with(type)) madvise(reinterpret_cast<void*>(start), end - start, MADV_DONTNEED);
+    }
+  }
+}
 
 PangoFontDescription* Font(const char* family, float size, PangoWeight weight) {
   PangoFontDescription* font = pango_font_description_from_string(family);
@@ -564,6 +587,7 @@ void Panel::show(fcitx::InputContext& ic, const PanelContent& content, const fci
   }
   if (sliding_ || resizing_ || panelFade_.start) startTimer(panelTimer_, &Panel::tickPanel);
   screen_->sync();
+  ReleaseFontPages();
 }
 
 PanelHit Panel::hitPanel(int x, int y) const {
@@ -663,6 +687,7 @@ void Panel::finishHide() {
     proof_->unmap();
   }
   if (hint_) finishHideHint();
+  ReleaseFontPages();
 }
 
 // MARK: Tab hint

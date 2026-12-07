@@ -38,9 +38,14 @@ size_t LowerBound(const CharModel::Table& table, uint64_t key, size_t low, size_
   // first group starting at or above it; in [low, high) it is that one clamped.
   size_t group = std::lower_bound(table.groups.begin(), table.groups.end(), key) - table.groups.begin();
   size_t from = group > 0 ? (group - 1) * CharModel::kGroup + 1 : 0, to = std::min(group * CharModel::kGroup, table.count);
+  // The records the search reads, [first, to).
+  size_t first = from;
+  char buffer[CharModel::kGroup * sizeof(CharModel::Record)];
+  const char* records = table.data + first * sizeof(CharModel::Record);
+  if (first < to) records = table.reads->at(records, (to - first) * sizeof(CharModel::Record), buffer);
   while (from < to) {
     size_t middle = from + (to - from) / 2;
-    if (KeyAt(table.data + middle * sizeof(CharModel::Record)) < key) {
+    if (KeyAt(records + (middle - first) * sizeof(CharModel::Record)) < key) {
       from = middle + 1;
     } else {
       to = middle;
@@ -52,8 +57,10 @@ size_t LowerBound(const CharModel::Table& table, uint64_t key, size_t low, size_
 std::optional<double> Find(const CharModel::Table& table, uint64_t key, size_t low = 0, size_t high = SIZE_MAX) {
   high = std::min(high, table.count);
   size_t at = LowerBound(table, key, low, high);
-  const char* record = table.data + at * sizeof(CharModel::Record);
-  if (at == high || KeyAt(record) != key) return std::nullopt;
+  if (at == high) return std::nullopt;
+  char buffer[sizeof(CharModel::Record)];
+  const char* record = table.reads->at(table.data + at * sizeof(CharModel::Record), sizeof buffer, buffer);
+  if (KeyAt(record) != key) return std::nullopt;
   float value;
   std::memcpy(&value, record + offsetof(CharModel::Record, value), sizeof value);
   return value;
@@ -73,6 +80,7 @@ bool CharModel::load(const std::string& path) {
   // pressure, which an iOS keyboard needs.
   file_.close();
   if (!file_.open(path.c_str())) return false;
+  reads_.open(path.c_str(), file_.data());
   const char* at = file_.data();
   const char* end = at + file_.length();
   bool ok = file_.length() >= sizeof kMagic && std::memcmp(at, kMagic, sizeof kMagic) == 0;
@@ -83,7 +91,7 @@ bool CharModel::load(const std::string& path) {
     if (ok) std::memcpy(&count, at, sizeof count);
     ok = ok && static_cast<size_t>(end - at - sizeof count) / sizeof(Record) >= count;
     if (!ok) break;
-    *table = {at + sizeof count, count, {}};
+    *table = {at + sizeof count, count, {}, &reads_};
     table->groups.reserve((count + kGroup - 1) / kGroup);
     for (size_t i = 0; i < count; i += kGroup) {
       table->groups.push_back(KeyAt(table->data + i * sizeof(Record)));
@@ -95,6 +103,7 @@ bool CharModel::load(const std::string& path) {
   if (!ok) {
     unigrams_ = bigramContexts_ = bigrams_ = trigramContexts_ = trigrams_ = {};
     file_.close();
+    reads_.close();
     return false;
   }
   entries_.clear();
