@@ -101,6 +101,9 @@ FCITX_CONFIG_ENUM_NAME_WITH_I18N(CandidatePosition, N_("游標後"), N_("游標�
 // the light window, and light or dark as the desktop is. The config keeps the names.
 enum class Appearance { Dark, Blur, Light, Auto };
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(Appearance, N_("深色"), N_("模糊"), N_("淺色"), N_("自動"));
+// Setting::kJapanese's numbers: what 日 is typed in.
+enum class Japanese { Off, Romaji, Zhuyin };
+FCITX_CONFIG_ENUM_NAME_WITH_I18N(Japanese, N_("關閉"), N_("羅馬字"), N_("注音"));
 // Setting::kThemeColor, in Metrics::Colors::ThemeColor's order.
 enum class ThemeColor { Teal, Blue, Purple, Pink, Orange, Green, Graphite, System, Custom };
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(ThemeColor, N_("青綠"), N_("藍"), N_("紫"), N_("粉"), N_("橘"), N_("綠"), N_("石墨"), N_("跟隨系統"), N_("自訂"));
@@ -162,7 +165,8 @@ FCITX_CONFIGURATION(
     fcitx::Option<bool> shiftToggle{this, "ShiftToggle", "單按 Shift 切換中英", DefaultFlag(Setting::kShiftToggle)};
     fcitx::Option<bool> fullWidthToggle{this, "FullWidthToggle", "Shift+Space 切換全形", DefaultFlag(Setting::kFullWidthToggle)};
     fcitx::Option<bool> modePerApp{this, "ModePerApp", "各 App 分開記住中英與全形", DefaultFlag(Setting::kModePerApp)};
-    fcitx::Option<bool> japanese{this, "Japanese", "日文輸入（Beta）", DefaultFlag(Setting::kJapanese)};
+    fcitx::OptionWithAnnotation<Japanese, JapaneseI18NAnnotation> japanese{
+        this, "Japanese", "日文輸入（Beta）", static_cast<Japanese>(Settings::DefaultValue(Setting::kJapanese))};
     fcitx::Option<bool> inputWindow{this, "InputWindow", "獨立輸入視窗", DefaultFlag(Setting::kInputWindow)};
     fcitx::Option<bool> englishToZhuyin{this, "EnglishToZhuyin", "Tab 英文轉注音", DefaultFlag(Setting::kEnglishToZhuyin)};
     fcitx::Option<bool> zhuyinToEnglish{this, "ZhuyinToEnglish", "Tab 注音轉英文", DefaultFlag(Setting::kZhuyinToEnglish)};
@@ -206,7 +210,7 @@ class ConfigSettings : public Settings {
       case Setting::kShiftToggle: return *config_.shiftToggle;
       case Setting::kFullWidthToggle: return *config_.fullWidthToggle;
       case Setting::kModePerApp: return *config_.modePerApp;
-      case Setting::kJapanese: return *config_.japanese;
+      case Setting::kJapanese: return static_cast<int>(*config_.japanese);
       case Setting::kInputWindow: return *config_.inputWindow;
       case Setting::kCapsLockToggle: return *config_.capsLockToggle;
       case Setting::kEnglishToZhuyin: return *config_.englishToZhuyin;
@@ -1145,7 +1149,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
   }
 
   std::string subMode(const fcitx::InputMethodEntry&, fcitx::InputContext&) override {
-    return ProjectKey::EnglishModeActive(environment_) ? "英" : "中";
+    return ProjectKey::EnglishModeActive(environment_) ? "英" : ProjectKey::JapaneseModeActive(environment_) ? "日" : "中";
   }
   std::string subModeLabelImpl(const fcitx::InputMethodEntry&, fcitx::InputContext&) override {
     return ProjectKey::ModeLabel(environment_);

@@ -15,6 +15,7 @@ struct SettingsForm: View {
   @AppStorage(PKFullWidthToggleKey) private var fullWidthToggle = true
   @AppStorage(PKModePerAppKey) private var modePerApp = false
   @AppStorage(PKCapsLockToggleKey) private var capsLockToggle = false
+  @AppStorage(PKJapaneseKey) private var japanese = 0
   @AppStorage(PKEnglishToZhuyinKey) private var englishToZhuyin = true
   @AppStorage(PKZhuyinToEnglishKey) private var zhuyinToEnglish = true
   @AppStorage(PKTabInterceptKey) private var tabIntercept = false
@@ -195,6 +196,14 @@ struct SettingsForm: View {
         Toggle(isOn: $modePerApp) {
           Text("各 App 分開記住中英與全形")
           Text("切回 App 時恢復它上次的狀態")
+        }
+        Picker(selection: $japanese) {
+          Text("關閉").tag(0)
+          Text("羅馬字（shi：し）").tag(1)
+          Text("注音（ㄒㄧ：し）").tag(2)
+        } label: {
+          Text("日文輸入（Beta）")
+          Text("中英切換多一個「あ」：打羅馬字或注音成假名與漢字")
         }
       }
       Section("⇥ 轉換") {
