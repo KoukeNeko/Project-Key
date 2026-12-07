@@ -65,6 +65,14 @@ class Lexicon : public McBopomofo::McBopomofoLM {
   // Log10 reading-prior penalty (<= 0) for a single-character polyphone secondary reading,
   // normalized per syllable with multi-char reading-mass estimation and sandhi exemptions.
   double readingPenalty(const std::string& reading, const std::string& value) const;
+  // The lexicon is 日's, its readings kana: each word's reading is offered after its words as hiragana and as
+  // katakana, and the reading penalties are not Mandarin's but the file's (japanese.py), "reading TAB word TAB
+  // log10 P(reading | word)" a line: the word pairs do not know 今日 read こんにち from 今日 read きょう.
+  void setJapanese(const std::string& penaltiesPath = "");
+  bool isJapanese() const { return japanese_; }
+  // Unmaps the pages lookups have read, as Bigram::releasePages; 日's composer does when a composition ends,
+  // so its lexicon adds little to what the Mandarin models hold.
+  void releasePages() const;
 
  private:
   void ensureReadingPriors() const;
@@ -76,6 +84,7 @@ class Lexicon : public McBopomofo::McBopomofoLM {
   std::string userPhrasesProblem_;
   std::vector<std::pair<std::string, std::vector<std::string>>> emojiGroups_;  // name, emoji
   std::unordered_map<std::string, std::vector<std::string>> emojiByReading_;
+  bool japanese_ = false;
   mutable bool readingPriorsBuilt_ = false;
   mutable std::unordered_map<std::string, double> readingPenalties_;
 };
@@ -158,6 +167,13 @@ class Composer {
   void clear();
   // Reranks the best whole paths by the sentence model (SentenceModel.h); null turns it off.
   void setSentenceModel(std::shared_ptr<const SentenceModel> sentences);
+  // Deferred reranking, for a front end that can update the composition after a key: the key
+  // walks without the sentence model, so it costs what the word models cost, and refinePending()
+  // says the sentence model has paths to read. The front end shows the key's result, then calls
+  // refine(), which reranks and returns whether the text changed. Call refine() before committing.
+  void setDeferredRerank(bool deferred) { deferRerank_ = deferred; }
+  bool refinePending() const { return refinePending_; }
+  bool refine();
   // Persistent user correction memory (UserChoices.h); null turns it off.
   void setUserChoices(std::shared_ptr<UserChoices> userChoices);
   // Removes all persistent learned records for (reading, value) and re-walks.
@@ -168,19 +184,31 @@ class Composer {
   // How much the sentence model's log10 P(sentence) adds to a path's score, and how many paths
   // it reranks: 0.5 and 10 put 229 of the 240 corpus sentences right instead of 224, and 1448 of
   // 2000 held-out Wikipedia sentences instead of 1353 (20 paths do no better, 5 slightly worse).
-  static constexpr double kSentenceWeight = 0.8;
-  static constexpr double kChatSentenceWeight = 0.85;
+  // With the 29M-parameter model of 2026-12-07 the weight is 3: 684 of the 798 benchmark sentences
+  // right, where 2 gives 686 but fewer of the short everyday ones, and 0.8 far fewer of both.
+  static constexpr double kSentenceWeight = 3.0;
+  static constexpr double kChatSentenceWeight = 3.0;
   static constexpr size_t kSentencePaths = 10;
+  // How many times the best path takes on what another path changed elsewhere (see walk()).
+  static constexpr int kSentenceJoins = 3;
+  // How far (fused score) behind the walk's own a change may be and still be tried together with another:
+  // 5 to 12 give the same sentences on every set (dev302 291 for 290), 3 does nothing.
+  static constexpr double kSentencePairGap = 5.0;
   // Confidence gate (tau) and swap margin (delta) for SentenceModel reranking.
-  static constexpr double kSentenceSkipGap = 2.2;
+  static constexpr double kSentenceSkipGap = 3.0;
   static constexpr double kSentenceSwapMargin = 0.05;
   // Reading-prior weight/cap (applied additively outside Bigram's reading-blind mixture),
   // 64-char left-context recurrence bonus, and sentence-level doubtful gap.
   static constexpr double kReadingWeight = 0.7;
   static constexpr double kReadingCap = 3.5;
-  static constexpr double kRecurBonus = 0.35;
-  static constexpr double kSentenceDoubtfulGap = 0.9;
+  // A pair of characters the text before has is worth this much: at 3.5 to 8 a name written just before is
+  // written the same way again (加曼清真寺; benchmark 685 for 683, talk150 136 for 135), at 2 and under it is not.
+  static constexpr double kRecurBonus = 3.5;
+  static constexpr double kSentenceDoubtfulGap = 1.8;
+  static constexpr double kSentencePathPruneGap = 3.5;
   static constexpr double kSandhiPenalty = 1.1;
+  // How far (log10) behind the best path ending at the same place a path is still walked on.
+  static constexpr double kWalkBeam = 8.0;
 
   const std::vector<Segment>& segments() const { return segments_; }
   // The open syllable's symbols while they are not in the text as a word.
@@ -248,11 +276,17 @@ class Composer {
   std::shared_ptr<const PersonalModel> personal_;
   uint64_t personalVersion_ = 0;  // personal_'s version when charCache_ was filled
   bool scoresChars() const { return chars_ || personal_; }
-  // The character model's log10 P(c | a b) by a << 42 | b << 21 | c.
-  std::unordered_map<uint64_t, double> charCache_;
+  static constexpr size_t kCharCacheSlots = 1 << 16;
+  struct CharCacheEntry {
+    uint64_t key = UINT64_MAX;
+    double value = 0.0;
+  };
+  mutable std::vector<CharCacheEntry> charCache_;
+  mutable size_t charCacheCount_ = 0;
   std::shared_ptr<McBopomofo::UserOverrideModel> userModel_;
   std::shared_ptr<UserChoices> userChoices_;
   std::shared_ptr<const SentenceModel> sentences_;
+  bool deferRerank_ = false, refinePending_ = false, refining_ = false;
   SentenceModel::Cache sentenceCache_;  // states for the sentences of the keys before
   bool abbreviated_;
   bool omitTones_;
@@ -262,6 +296,7 @@ class Composer {
   Reading reading_;
   bool readingShown_ = false;  // the open syllable is in the grid, toneless, right before the cursor
   std::string hanBefore_;      // the Han characters right before the composition, at most kSentenceBeforeLength
+  std::vector<uint32_t> sentenceBefore_;  // the text before as the sentence model was trained on it; 0 ends a sentence
   std::unordered_set<uint64_t> recurBigrams_;  // adjacent Han pairs in the last 64 Han chars before caret
   Profile profile_ = Profile::kDefault;
   // Consecutive single-character user picks within this composition, for auto new-word learning.
@@ -282,6 +317,23 @@ class Composer {
     std::string reading;
   };
   std::vector<SentenceAlternative> sentenceAlternatives_;
+  // walk()'s choices and the states it gave them, for the next typing key's walk to take.
+  struct WalkState {
+    int previous;  // choice before this one, -1 at the start
+    double best;
+    int back;  // index into the previous choice's states
+  };
+  struct WalkMemo {
+    size_t start, length;
+    std::string value;
+    uint32_t id;
+    double unigramScore, readingBonus;
+    std::vector<WalkState> states;
+  };
+  std::vector<WalkMemo> memo_;
+  std::vector<std::string> memoReadings_;
+  Profile memoProfile_ = Profile::kDefault;
+  bool keepMemo_ = false;  // a typing key is walking
 };
 
 }  // namespace ProjectKey

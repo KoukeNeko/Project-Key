@@ -362,25 +362,41 @@ int main(int argc, char** argv) {
   assert(std::abs(uniform->log10Probabilities({ids(*uniform, "自")}, fresh)[0] - batched[2]) < 1e-6);
   // A model that reads 自 as far likelier everywhere reranks 候選字 into 候選自; without it, or
   // with the uniform one, the walk's own stays.
-  // A file of its own each time: the model before still maps its file, which Windows will not let be rewritten.
-  std::remove(sentencePath.c_str());
-  sentencePath = tempPath("ComposerTest-sentence-2.bin");
-  WriteSentenceModel(sentencePath, {"候", "選", "字", "自"}, "自");
+  // Files of their own: the earlier models still map theirs, which Windows will not let be rewritten.
+  std::string favoringPath = tempPath("ComposerTest-sentence-favor.bin");
+  WriteSentenceModel(favoringPath, {"候", "選", "字", "自"}, "自");
   auto favoring = std::make_shared<ProjectKey::SentenceModel>();
-  assert(favoring->load(sentencePath));
+  assert(favoring->load(favoringPath));
   Composer reranked(lm, contextModel);
   reranked.setSentenceModel(favoring);
   type(reranked, "c.4vm03y4");
   assert(reranked.text() == "候選自");
+  // Deferred, the key keeps the walk's own and leaves the reranking to refine().
+  Composer deferred(lm, contextModel);
+  deferred.setSentenceModel(favoring);
+  deferred.setDeferredRerank(true);
+  type(deferred, "c.4vm03y4");
+  assert(deferred.text() == "候選字" && deferred.refinePending());
+  assert(deferred.refine() && deferred.text() == "候選自" && !deferred.refinePending());
+  assert(!deferred.refine());
+  deferred.setSentenceModel(nullptr);
+  // A typing key's walk takes the states of the walk before it; setting the text before the
+  // composition makes the walk start over. The words are the same either way, at every key.
+  Composer kept(lm, contextModel), restarted(lm, contextModel);
+  for (char key : std::string("ji3ap7183ru.42k7t/6g4tj/6e.4t/6ai6yj3")) {
+    type(kept, std::string(1, key));
+    type(restarted, std::string(1, key));
+    restarted.setTextBefore("");
+    assert(kept.text() == restarted.text());
+  }
   // One syllable alone has no sentence to read: the walk's word stays.
   Composer unranked(lm, contextModel);
   type(unranked, "y4");
   assert(unranked.text() == "自");
-  std::remove(sentencePath.c_str());
-  sentencePath = tempPath("ComposerTest-sentence-3.bin");
-  WriteSentenceModel(sentencePath, {"候", "選", "字", "自"}, "字");
+  std::string favoringOtherPath = tempPath("ComposerTest-sentence-other.bin");
+  WriteSentenceModel(favoringOtherPath, {"候", "選", "字", "自"}, "字");
   auto favoringOther = std::make_shared<ProjectKey::SentenceModel>();
-  assert(favoringOther->load(sentencePath));
+  assert(favoringOther->load(favoringOtherPath));
   unranked.setSentenceModel(favoringOther);
   assert(unranked.text() == "自");
   // With Han text before the caret, even a single syllable has sentence context to rerank with.
@@ -389,17 +405,16 @@ int main(int argc, char** argv) {
   // Covered 1+1 bigram lift is discounted during sentence reranking so a real 2-char word (支撐)
   // is not split into two single characters (之稱) by a common 1+1 bigram (之 -> 稱), while an
   // explicit user choice still wins.
+  std::string flatPath = tempPath("ComposerTest-sentence-flat.bin");
   {
     std::string splitPath = tempPath("ComposerTest-split.bin");
     {
       assert(ProjectKey::Bigram::save(splitPath, {"之", "稱"}, {{0ull << 32 | 1, -1.0f}}));
       auto splitBigram = std::make_shared<ProjectKey::Bigram>();
       assert(splitBigram->load(splitPath));
-      std::remove(sentencePath.c_str());
-      sentencePath = tempPath("ComposerTest-sentence-4.bin");
-      WriteSentenceModel(sentencePath, {"支", "撐", "之", "稱", "知", "成", "城", "程"}, nullptr);
+      WriteSentenceModel(flatPath, {"支", "撐", "之", "稱", "知", "成", "城", "程"}, nullptr);
       auto flat = std::make_shared<ProjectKey::SentenceModel>();
-      assert(flat->load(sentencePath));
+      assert(flat->load(flatPath));
       Composer split(lm, splitBigram);
       type(split, "5 t/ ");
       assert(split.text() == "之稱");  // without sentence model, the 1+1 bigram splits it
@@ -413,8 +428,15 @@ int main(int argc, char** argv) {
   reranked.setSentenceModel(uniform);
   assert(reranked.text() == "候選字");
   reranked.setSentenceModel(nullptr);
+  unranked.setSentenceModel(nullptr);
+  uniform.reset();
+  favoring.reset();
+  favoringOther.reset();
   assert(reranked.text() == "候選字");
   std::remove(sentencePath.c_str());
+  std::remove(favoringPath.c_str());
+  std::remove(favoringOtherPath.c_str());
+  std::remove(flatPath.c_str());
   std::remove(contextPath.c_str());
 
   // What the user typed: with no context or character model, 程式 learned from committed

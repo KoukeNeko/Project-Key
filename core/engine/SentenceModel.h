@@ -23,6 +23,10 @@ class SentenceModel {
   SentenceModel& operator=(const SentenceModel&) = delete;
 
   // File layout: tools/lm-trainer/export.py (PKSM0001 FP16 or PKSM0002 per-row INT8).
+  static constexpr uint32_t kFlagSelfNormalized = 1u << 1;
+  // [CLS] and [SEP], which tools/lm-trainer/prepare.py puts around each sentence.
+  static constexpr uint32_t kStartToken = 2, kEndToken = 3;
+
   bool load(const std::string& path);
   bool isLoaded() const { return layers_ > 0; }
   int context() const { return context_; }
@@ -45,7 +49,11 @@ class SentenceModel {
   // Prefix of token ids -> its last position's state. Past kCacheSize, the nodes the last call
   // did not read go (with their descendants, which it did not read either).
   struct Cache {
+    struct Scratch {
+      std::vector<float> x, a, qkv, attended, out, hidden, all, weights, tokRow, widened;
+    };
     std::unordered_map<std::u32string, Node> nodes;
+    Scratch scratch;
     unsigned call = 0;
     size_t computed = 0;  // nodes run, for measurements
     void clear() { nodes.clear(); }
@@ -71,7 +79,7 @@ class SentenceModel {
 
   bool loadFp16(const uint8_t* base, size_t size);
   bool loadInt8(const uint8_t* base, size_t size);
-  void run(std::vector<Node*>& nodes, const std::vector<uint32_t>& tokens) const;
+  void run(std::vector<Node*>& nodes, const std::vector<uint32_t>& tokens, Cache::Scratch& scratch) const;
   void matMul(const float* x, int rows, const WeightMatrix& weight, const std::vector<float>& bias, float* y,
               std::vector<float>* scratch) const;
   void matMulTransposed(const float* x, int rows, const WeightMatrix& weight, float* y, std::vector<float>* scratch) const;
@@ -80,6 +88,7 @@ class SentenceModel {
   int vocab_ = 0, layers_ = 0, heads_ = 0, embd_ = 0, context_ = 0;
   uint32_t formatVersion_ = 0;
   uint32_t flags_ = 0;
+  float selfNormLogZ_ = 0.0f;
   std::unordered_map<uint32_t, uint32_t> ids_;  // code point -> token id
   WeightMatrix tokenEmbedding_;
   std::vector<float> positionEmbedding_, lnfW_, lnfB_;

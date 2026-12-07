@@ -63,3 +63,385 @@ C	nextjs	Next.js
 C	vscode	VS Code
 C	line	LINE
 C	wifi	Wi-Fi
+M	3c	ㄔㄢˇ-ㄆㄧㄣˇ	3C產品
+M	4g	ㄨㄤˇ-ㄌㄨˋ	4G網路
+M	5g	ㄨㄤˇ-ㄌㄨˋ	5G網路
+M	5g	ㄒㄩㄣˋ-ㄏㄠˋ	5G訊號
+M	aa	ㄓˋ	AA制
+M	ab	ㄘㄜˋ-ㄕˋ	AB測試
+M	ad	ㄓㄤˋ-ㄏㄠˋ	AD帳號
+M	ai	ㄏㄨㄟˋ-ㄊㄨˊ	AI繪圖
+M	ai	ㄕㄥ-ㄔㄥˊ	AI生成
+M	ai	ㄓㄨˋ-ㄕㄡˇ	AI助手
+M	ai	ㄧㄥˋ-ㄩㄥˋ	AI應用
+M	ai	ㄒㄧㄣ-ㄆㄧㄢˋ	AI晶片
+M	ai	ㄙㄨㄢˋ-ㄌㄧˋ	AI算力
+M	app	ㄖㄨㄢˇ-ㄊㄧˇ	App軟體
+M	app	ㄕㄤ-ㄉㄧㄢˋ	App商店
+M	app	ㄒㄧㄚˋ-ㄗㄞˇ	App下載
+M	ar	ㄧㄢˇ-ㄐㄧㄥˋ	AR眼鏡
+M	vr	ㄧㄢˇ-ㄐㄧㄥˋ	VR眼鏡
+M	vr	ㄊㄧˇ-ㄧㄢˋ	VR體驗
+M	atm	ㄐㄧ	ATM機
+M	atm	ㄓㄨㄢˇ-ㄓㄤˋ	ATM轉帳
+M	atm	ㄊㄧˊ-ㄎㄨㄢˇ	ATM提款
+M	a	ㄐㄧˊ	A級
+M	b	ㄐㄧˊ	B級
+M	c	ㄐㄧˊ	C級
+M	s	ㄐㄧˊ	S級
+M	l	ㄐㄧˊ	L級
+M	b2b	ㄇㄛˊ-ㄕˋ	B2B模式
+M	b2c	ㄇㄛˊ-ㄕˋ	B2C模式
+M	bb	ㄕㄨㄤ	BB霜
+M	cc	ㄕㄨㄤ	CC霜
+M	bb	ㄊㄢˊ	BB彈
+M	bmi	ㄓˇ-ㄕㄨˋ	BMI指數
+M	boss	ㄓㄢˋ	BOSS戰
+M	bug	ㄒㄧㄡ-ㄈㄨˋ	bug修復
+M	c	ㄨㄟˋ	C位
+M	call	ㄎㄜˋ	call客
+M	call	ㄉㄠˋ	call到
+M	ban	ㄉㄧㄠˋ	ban掉
+M	pass	ㄉㄧㄠˋ	pass掉
+M	tag	ㄉㄠˋ	tag到
+M	q	ㄊㄢˊ	Q彈
+M	q	ㄅㄢˇ	Q版
+M	q	ㄉㄠˋ	Q到
+M	g	ㄌㄜ˙	G了
+M	gg	ㄌㄜ˙	GG了
+M	out	ㄌㄜ˙	out了
+M	carry	ㄑㄩㄢˊ-ㄔㄤˇ	carry全場
+M	cd	ㄆㄧㄢˋ	CD片
+M	dvd	ㄆㄧㄢˋ	DVD片
+M	bd	ㄆㄧㄢˋ	BD片
+M	ceo	ㄓˊ-ㄒㄧㄥˊ-ㄓㄤˇ	CEO執行長
+M	ci	ㄆㄠˇ-ㄍㄨㄛˋ	CI跑過
+M	cd	ㄅㄨˋ-ㄕㄨˇ	CD部署
+M	cpu	ㄐㄧㄚˋ-ㄍㄡˋ	CPU架構
+M	cpu	ㄨㄣ-ㄉㄨˋ	CPU溫度
+M	cpu	ㄕˇ-ㄩㄥˋ-ㄌㄩˋ	CPU使用率
+M	gpu	ㄐㄧㄚ-ㄙㄨˋ	GPU加速
+M	gpu	ㄒㄧㄢˇ-ㄎㄚˇ	GPU顯卡
+M	gpu	ㄐㄧˋ-ㄧˋ-ㄊㄧˇ	GPU記憶體
+M	ram	ㄐㄧˋ-ㄧˋ-ㄊㄧˇ	RAM記憶體
+M	ssd	ㄧㄥˋ-ㄉㄧㄝˊ	SSD硬碟
+M	hdd	ㄧㄥˋ-ㄉㄧㄝˊ	HDD硬碟
+M	css	ㄧㄤˇ-ㄕˋ	CSS樣式
+M	html	ㄧㄝˋ-ㄇㄧㄢˋ	HTML頁面
+M	js	ㄩˇ-ㄈㄚˇ	JS語法
+M	ts	ㄩˇ-ㄈㄚˇ	TS語法
+M	ct	ㄐㄧㄢˇ-ㄔㄚˊ	CT檢查
+M	mri	ㄐㄧㄢˇ-ㄔㄚˊ	MRI檢查
+M	dj	ㄊㄞˊ	DJ台
+M	dm	ㄒㄩㄢ-ㄔㄨㄢˊ	DM宣傳
+M	dm	ㄔㄨㄢˊ-ㄉㄢ	DM傳單
+M	dna	ㄐㄧㄢˇ-ㄘㄜˋ	DNA檢測
+M	dna	ㄐㄧㄢˋ-ㄉㄧㄥˋ	DNA鑑定
+M	e	ㄏㄨㄚˋ	e化
+M	e	ㄉㄞˋ	e代
+M	ecg	ㄒㄧㄣ-ㄉㄧㄢˋ-ㄊㄨˊ	ECG心電圖
+M	email	ㄒㄧㄣˋ-ㄒㄧㄤ	Email信箱
+M	email	ㄉㄧˋ-ㄓˇ	Email地址
+M	esim	ㄎㄚˇ	eSIM卡
+M	etf	ㄐㄧ-ㄐㄧㄣ	ETF基金
+M	etf	ㄆㄟˋ-ㄒㄧˊ	ETF配息
+M	f1	ㄙㄞˋ-ㄔㄜ	F1賽車
+M	faq	ㄔㄤˊ-ㄐㄧㄢˋ-ㄨㄣˋ-ㄊㄧˊ	FAQ常見問題
+M	fb	ㄈㄣˇ-ㄓㄨㄢ	FB粉專
+M	fb	ㄓㄤˋ-ㄏㄠˋ	FB帳號
+M	fb	ㄊㄧㄝ-ㄨㄣˊ	FB貼文
+M	fps	ㄧㄡˊ-ㄒㄧˋ	FPS遊戲
+M	rpg	ㄧㄡˊ-ㄒㄧˋ	RPG遊戲
+M	gdp	ㄔㄥˊ-ㄓㄤˇ-ㄌㄩˋ	GDP成長率
+M	gif	ㄉㄨㄥˋ-ㄊㄨˊ	GIF動圖
+M	git	ㄅㄢˇ-ㄎㄨㄥˋ	Git版控
+M	gps	ㄉㄠˇ-ㄏㄤˊ	GPS導航
+M	gps	ㄉㄧㄥˋ-ㄨㄟˋ	GPS定位
+M	high	ㄈㄢ	high翻
+M	high	ㄉㄠˋ	high到
+M	hr	ㄖㄣˊ-ㄗ	HR人資
+M	ic	ㄕㄜˋ-ㄐㄧˋ	IC設計
+M	ic	ㄐㄧㄥ-ㄆㄧㄢˋ	IC晶片
+M	id	ㄎㄚˇ	ID卡
+M	id	ㄓㄤˋ-ㄏㄠˋ	ID帳號
+M	ig	ㄒㄧㄢˋ-ㄉㄨㄥˋ	IG限動
+M	ig	ㄊㄧㄝ-ㄨㄣˊ	IG貼文
+M	ig	ㄈㄣˇ-ㄙ	IG粉絲
+M	ip	ㄨㄟˋ-ㄓˇ	IP位址
+M	ip	ㄌㄧㄢˊ-ㄇㄧㄥˊ	IP聯名
+M	ip	ㄉㄧˋ-ㄓˇ	IP地址
+M	it	ㄅㄨˋ-ㄇㄣˊ	IT部門
+M	it	ㄖㄣˊ-ㄩㄢˊ	IT人員
+M	json	ㄍㄜˊ-ㄕˋ	JSON格式
+M	csv	ㄍㄜˊ-ㄕˋ	CSV格式
+M	xml	ㄍㄜˊ-ㄕˋ	XML格式
+M	yaml	ㄕㄜˋ-ㄉㄧㄥˋ	YAML設定
+M	k	ㄐㄧㄣ	K金
+M	k	ㄒㄧㄢˋ	K線
+M	k	ㄅㄤˋ	K棒
+M	kpi	ㄓˇ-ㄅㄧㄠ	KPI指標
+M	kpi	ㄉㄚˊ-ㄅㄧㄠ	KPI達標
+M	okr	ㄇㄨˋ-ㄅㄧㄠ	OKR目標
+M	ktv	ㄅㄠ-ㄒㄧㄤ	KTV包廂
+M	led	ㄉㄥ	LED燈
+M	led	ㄧㄥˊ-ㄇㄨˋ	LED螢幕
+M	oled	ㄧㄥˊ-ㄇㄨˋ	OLED螢幕
+M	line	ㄊㄧㄝ-ㄊㄨˊ	LINE貼圖
+M	line	ㄊㄨㄥ-ㄓ	LINE通知
+M	llm	ㄇㄛˊ-ㄒㄧㄥˊ	LLM模型
+M	vlm	ㄇㄛˊ-ㄒㄧㄥˊ	VLM模型
+M	logo	ㄕㄜˋ-ㄐㄧˋ	Logo設計
+M	m	ㄒㄧㄥˊ-ㄏㄨㄚˋ	M型化
+M	m	ㄏㄠˋ	M號
+M	s	ㄏㄠˋ	S號
+M	xl	ㄏㄠˋ	XL號
+M	mac	ㄉㄧㄢˋ-ㄋㄠˇ	Mac電腦
+M	mac	ㄅㄧˇ-ㄉㄧㄢˋ	Mac筆電
+M	mit	ㄓˋ-ㄗㄠˋ	MIT製造
+M	mit	ㄕㄡˋ-ㄑㄩㄢˊ	MIT授權
+M	ml	ㄇㄛˊ-ㄒㄧㄥˊ	ML模型
+M	mv	ㄆㄞ-ㄕㄜˋ	MV拍攝
+M	nfc	ㄍㄢˇ-ㄧㄥˋ	NFC感應
+M	rfid	ㄍㄢˇ-ㄧㄥˋ	RFID感應
+M	npc	ㄐㄩㄝˊ-ㄙㄜˋ	NPC角色
+M	o2o	ㄇㄛˊ-ㄕˋ	O2O模式
+M	ok	ㄇㄟˊ-ㄨㄣˋ-ㄊㄧˊ	OK沒問題
+M	os	ㄒㄧˋ-ㄊㄨㄥˇ	OS系統
+M	otg	ㄒㄧㄢˋ	OTG線
+M	otp	ㄧㄢˋ-ㄓㄥˋ-ㄇㄚˇ	OTP驗證碼
+M	p	ㄊㄨˊ	P圖
+M	p	ㄅㄧˋ	P幣
+M	pc	ㄅㄢˇ	PC版
+M	pc	ㄉㄧㄢˋ-ㄋㄠˇ	PC電腦
+M	pcr	ㄐㄧㄢˇ-ㄘㄜˋ	PCR檢測
+M	pd	ㄎㄨㄞˋ-ㄔㄨㄥ	PD快充
+M	pdf	ㄨㄣˊ-ㄐㄧㄢˋ	PDF文件
+M	word	ㄉㄤˇ	Word檔
+M	excel	ㄅㄧㄠˇ-ㄍㄜˊ	Excel表格
+M	ppt	ㄐㄧㄢˇ-ㄅㄠˋ	PPT簡報
+M	ph	ㄓˊ	pH值
+M	pk	ㄙㄞˋ	PK賽
+M	pk	ㄉㄨㄟˋ-ㄐㄩㄝˊ	PK對決
+M	pm	ㄓˊ	PM值
+M	pm	ㄐㄧㄥ-ㄌㄧˇ	PM經理
+M	po	ㄔㄨ-ㄑㄩˋ	PO出去
+M	po	ㄓㄠˋ-ㄆㄧㄢˋ	PO照片
+M	pos	ㄐㄧ	POS機
+M	pos	ㄒㄧˋ-ㄊㄨㄥˇ	POS系統
+M	pr	ㄑㄧㄢ-ㄏㄜˊ	PR簽核
+M	pr	ㄏㄜˊ-ㄅㄧㄥˋ	PR合併
+M	pt	ㄖㄣˊ-ㄩㄢˊ	PT人員
+M	ptt	ㄒㄧㄤ-ㄇㄧㄣˊ	PTT鄉民
+M	ptt	ㄊㄨㄟ-ㄨㄣˊ	PTT推文
+M	qa	ㄘㄜˋ-ㄕˋ	QA測試
+M	qa	ㄨㄣˋ-ㄉㄚˊ	QA問答
+M	rd	ㄍㄨㄥ-ㄔㄥˊ-ㄕ	RD工程師
+M	rd	ㄅㄨˋ-ㄇㄣˊ	RD部門
+M	rgb	ㄉㄥ-ㄒㄧㄠˋ	RGB燈效
+M	roi	ㄏㄨㄟˊ-ㄅㄠˋ-ㄌㄩˋ	ROI回報率
+M	sdk	ㄍㄨㄥ-ㄐㄩˋ	SDK工具
+M	sdk	ㄅㄢˇ-ㄅㄣˇ	SDK版本
+M	seo	ㄧㄡ-ㄏㄨㄚˋ	SEO優化
+M	seo	ㄆㄞˊ-ㄇㄧㄥˊ	SEO排名
+M	soho	ㄗㄨˊ	SOHO族
+M	sop	ㄌㄧㄡˊ-ㄔㄥˊ	SOP流程
+M	sop	ㄅㄧㄠ-ㄓㄨㄣˇ	SOP標準
+M	sql	ㄩˇ-ㄈㄚˇ	SQL語法
+M	sql	ㄔㄚˊ-ㄒㄩㄣˊ	SQL查詢
+M	ssh	ㄌㄧㄢˊ-ㄒㄧㄢˋ	SSH連線
+M	ssh	ㄐㄧㄣ-ㄧㄠˋ	SSH金鑰
+M	sso	ㄉㄥ-ㄖㄨˋ	SSO登入
+M	tcp	ㄒㄧㄝˊ-ㄉㄧㄥˋ	TCP協定
+M	udp	ㄒㄧㄝˊ-ㄉㄧㄥˋ	UDP協定
+M	http	ㄑㄧㄥˇ-ㄑㄧㄡˊ	HTTP請求
+M	https	ㄐㄧㄚ-ㄇㄧˋ	HTTPS加密
+M	tls	ㄐㄧㄚ-ㄇㄧˋ	TLS加密
+M	u	ㄒㄧㄥˊ	U型
+M	v	ㄒㄧㄥˊ	V型
+M	x	ㄒㄧㄥˊ	X型
+M	x	ㄍㄨㄤ	X光
+M	x	ㄍㄨㄤ-ㄆㄧㄢˋ	X光片
+M	u	ㄓㄨㄢˇ	U轉
+M	u	ㄌㄧㄥˇ	U領
+M	v	ㄌㄧㄥˇ	V領
+M	url	ㄨㄤˇ-ㄓˇ	URL網址
+M	url	ㄌㄧㄢˊ-ㄐㄧㄝˊ	URL連結
+M	usb	ㄐㄧㄝ-ㄎㄡˇ	USB接口
+M	usb	ㄔㄚ-ㄘㄠˊ	USB插槽
+M	typec	ㄒㄧㄢˋ	Type-C線
+M	uv	ㄍㄨㄤ	UV光
+M	uv	ㄈㄤˊ-ㄕㄞˋ	UV防曬
+M	vip	ㄊㄨㄥ-ㄉㄠˋ	VIP通道
+M	vip	ㄅㄠ-ㄒㄧㄤ	VIP包廂
+M	vlog	ㄧㄥˇ-ㄆㄧㄢˋ	Vlog影片
+M	vpn	ㄌㄧㄢˊ-ㄒㄧㄢˋ	VPN連線
+M	vpn	ㄈㄨˊ-ㄨˋ-ㄑㄧˋ	VPN伺服器
+M	vs	ㄉㄨㄟˋ-ㄐㄩㄝˊ	VS對決
+M	web	ㄧㄝˋ-ㄇㄧㄢˋ	Web頁面
+M	web	ㄎㄞ-ㄈㄚ	Web開發
+M	wifi	ㄒㄩㄣˋ-ㄏㄠˋ	Wi-Fi訊號
+M	wifi	ㄈㄣ-ㄒㄧㄤˇ-ㄑㄧˋ	Wi-Fi分享器
+M	windows	ㄒㄧˋ-ㄊㄨㄥˇ	Windows系統
+M	linux	ㄒㄧˋ-ㄊㄨㄥˇ	Linux系統
+M	macos	ㄒㄧˋ-ㄊㄨㄥˇ	macOS系統
+M	youtube	ㄧㄥˇ-ㄆㄧㄢˋ	YouTube影片
+M	yt	ㄧㄥˇ-ㄆㄧㄢˋ	YT影片
+M	ng	ㄘˋ-ㄕㄨˋ	NG次數
+C	windows	Windows
+C	linux	Linux
+C	android	Android
+C	watchos	watchOS
+C	tvos	tvOS
+C	visionos	visionOS
+C	airpods	AirPods
+C	airtag	AirTag
+C	imac	iMac
+C	macmini	Mac mini
+C	thinkpad	ThinkPad
+C	nvidia	NVIDIA
+C	cuda	CUDA
+C	amd	AMD
+C	intel	Intel
+C	arm64	ARM64
+C	x86	x86
+C	python	Python
+C	rust	Rust
+C	golang	Go
+C	cplusplus	C++
+C	csharp	C#
+C	swift	Swift
+C	kotlin	Kotlin
+C	react	React
+C	vue	Vue
+C	svelte	Svelte
+C	astro	Astro
+C	tailwindcss	Tailwind CSS
+C	nodejs	Node.js
+C	deno	Deno
+C	bun	Bun
+C	vite	Vite
+C	webpack	Webpack
+C	docker	Docker
+C	redis	Redis
+C	mongodb	MongoDB
+C	nginx	Nginx
+C	cloudflare	Cloudflare
+C	vercel	Vercel
+C	supabase	Supabase
+C	firebase	Firebase
+C	fastapi	FastAPI
+C	django	Django
+C	flutter	Flutter
+C	electron	Electron
+C	tauri	Tauri
+C	cmake	CMake
+C	ninja	Ninja
+C	llvm	LLVM
+C	clang	Clang
+C	gcc	GCC
+C	msvc	MSVC
+C	homebrew	Homebrew
+C	scoop	Scoop
+C	fcitx5	Fcitx5
+C	wayland	Wayland
+C	gnome	GNOME
+C	kde	KDE
+C	ubuntu	Ubuntu
+C	debian	Debian
+C	fedora	Fedora
+C	archlinux	Arch Linux
+C	huggingface	Hugging Face
+C	transformers	Transformers
+C	tensorflow	TensorFlow
+C	langchain	LangChain
+C	llamacpp	llama.cpp
+C	ollama	Ollama
+C	vllm	vLLM
+C	deepseek	DeepSeek
+C	qwen	Qwen
+C	llama	Llama
+C	gemma	Gemma
+C	anthropic	Anthropic
+C	perplexity	Perplexity
+C	cursor	Cursor
+C	copilot	Copilot
+C	midjourney	Midjourney
+C	notion	Notion
+C	figma	Figma
+C	obsidian	Obsidian
+C	discord	Discord
+C	telegram	Telegram
+C	instagram	Instagram
+C	facebook	Facebook
+C	threads	Threads
+C	tiktok	TikTok
+C	linkedin	LinkedIn
+C	spotify	Spotify
+C	netflix	Netflix
+C	twitch	Twitch
+C	steam	Steam
+C	switch	Switch
+C	playstation	PlayStation
+C	xbox	Xbox
+C	tsmc	TSMC
+C	asus	ASUS
+C	acer	Acer
+C	msi	MSI
+C	gigabyte	Gigabyte
+C	synology	Synology
+C	htc	HTC
+C	garmin	Garmin
+C	youbike	YouBike
+C	ubereats	Uber Eats
+C	foodpanda	foodpanda
+C	linepay	LINE Pay
+C	applepay	Apple Pay
+C	googlepay	Google Pay
+C	pchome	PChome
+C	momo	momo
+C	shopee	Shopee
+C	dcard	Dcard
+C	bahamut	Bahamut
+C	coscup	COSCUP
+C	sitcon	SITCON
+C	mopcon	MOPCON
+C	g0v	g0v
+C	json	JSON
+C	yaml	YAML
+C	toml	TOML
+C	xml	XML
+C	html	HTML
+C	css	CSS
+C	http	HTTP
+C	https	HTTPS
+C	grpc	gRPC
+C	rest	REST
+C	oauth	OAuth
+C	jwt	JWT
+C	sdk	SDK
+C	cli	CLI
+C	gui	GUI
+C	tui	TUI
+C	ide	IDE
+C	cicd	CI/CD
+C	devops	DevOps
+C	saas	SaaS
+C	llm	LLM
+C	rag	RAG
+C	mcp	MCP
+C	gpu	GPU
+C	cpu	CPU
+C	npu	NPU
+C	ram	RAM
+C	ssd	SSD
+C	nvme	NVMe
+C	usb	USB
+C	hdmi	HDMI
+C	typec	Type-C
+C	bluetooth	Bluetooth
+C	pdf	PDF
+C	csv	CSV
+C	svg	SVG
+C	png	PNG
+C	webp	WebP
+C	woff2	WOFF2

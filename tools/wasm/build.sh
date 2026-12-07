@@ -52,7 +52,8 @@ em++ -std=c++20 -O2 \
   -s MODULARIZE=1 \
   -s EXPORT_NAME=CreateProjectKey \
   -s ALLOW_MEMORY_GROWTH=1 \
-  -s EXPORTED_RUNTIME_METHODS='["ccall","cwrap","UTF8ToString"]' \
+  -s MAXIMUM_MEMORY=4GB \
+  -s EXPORTED_RUNTIME_METHODS='["ccall","cwrap","UTF8ToString","FS"]' \
   --preload-file "$DATA@/data.txt" \
   --preload-file "../../core/data/mixed-words.txt@/mixed-words.txt" \
   -o dist/projectkey.js

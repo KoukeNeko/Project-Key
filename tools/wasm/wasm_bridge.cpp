@@ -57,6 +57,18 @@ std::string EscapeJson(const std::string& raw) {
   return out;
 }
 
+void SerializeCandidates(std::ostringstream& out, const ProjectKey::Composer& composer,
+                         const ProjectKey::Segment& segment) {
+  auto cands = const_cast<ProjectKey::Composer&>(composer).candidates(segment);
+  size_t limit = std::min<size_t>(cands.size(), 9);
+  out << '[';
+  for (size_t i = 0; i < limit; i++) {
+    if (i > 0) out << ',';
+    out << '"' << EscapeJson(cands[i]) << '"';
+  }
+  out << ']';
+}
+
 std::string SerializeState(const ProjectKey::Composer& composer) {
   std::ostringstream out;
   out << "{\"text\":\"" << EscapeJson(composer.text()) << "\","
@@ -72,9 +84,11 @@ std::string SerializeState(const ProjectKey::Composer& composer) {
         << "\"length\":" << segments[i].length << ","
         << "\"doubtful\":" << (segments[i].doubtful ? "true" : "false") << '}';
   }
-  out << "],\"candidates\":[";
-  if (!segments.empty()) {
-    // Offer candidates for the last doubtful segment, or the last segment before the cursor.
+  out << "],\"candidates\":";
+  if (segments.empty()) {
+    out << "[]";
+  } else {
+    // Offer candidates for the first doubtful segment, or the last segment before the cursor.
     size_t targetIdx = segments.size() - 1;
     for (size_t i = 0; i < segments.size(); i++) {
       if (segments[i].doubtful) {
@@ -82,14 +96,9 @@ std::string SerializeState(const ProjectKey::Composer& composer) {
         break;
       }
     }
-    auto cands = const_cast<ProjectKey::Composer&>(composer).candidates(segments[targetIdx]);
-    size_t limit = std::min<size_t>(cands.size(), 9);
-    for (size_t i = 0; i < limit; i++) {
-      if (i > 0) out << ',';
-      out << '"' << EscapeJson(cands[i]) << '"';
-    }
+    SerializeCandidates(out, composer, segments[targetIdx]);
   }
-  out << "]}";
+  out << '}';
   return out.str();
 }
 
@@ -108,6 +117,35 @@ PK_EXPORT int pk_init(const char* dataPath, const char* mixedWordsPath) {
   eng.composer = std::make_unique<ProjectKey::Composer>(eng.lexicon);
   eng.composer->setUserChoices(eng.choices);
   return 1;
+}
+
+// Rebuilds the composer with the context model and, when sentencePath is non-empty, the sentence
+// model, so a page can start on the dictionary and switch once the large files have downloaded.
+// The composition is cleared. Returns 0 (keeping the old composer) if a file does not load.
+PK_EXPORT int pk_load_models(const char* bigramPath, const char* sentencePath) {
+  WasmEngine& eng = Engine();
+  if (!eng.lexicon || !bigramPath) return 0;
+  auto bigram = std::make_shared<ProjectKey::Bigram>();
+  if (!bigram->load(bigramPath)) return 0;
+  std::shared_ptr<ProjectKey::SentenceModel> sentences;
+  if (sentencePath && sentencePath[0] != '\0') {
+    sentences = std::make_shared<ProjectKey::SentenceModel>();
+    if (!sentences->load(sentencePath)) return 0;
+  }
+  eng.composer = std::make_unique<ProjectKey::Composer>(eng.lexicon, bigram);
+  eng.composer->setUserChoices(eng.choices);
+  if (sentences) {
+    eng.composer->setSentenceModel(sentences);
+    // The sentence model costs tens of ms per key in WASM; the page reranks with pk_refine when idle.
+    eng.composer->setDeferredRerank(true);
+  }
+  return 1;
+}
+
+// Runs a sentence rerank deferred by earlier keys. Returns 1 if the text changed.
+PK_EXPORT int pk_refine() {
+  WasmEngine& eng = Engine();
+  return eng.composer && eng.composer->refinePending() && eng.composer->refine() ? 1 : 0;
 }
 
 PK_EXPORT void pk_reset() {
@@ -135,6 +173,20 @@ PK_EXPORT int pk_choose_segment(int segmentIndex, const char* value) {
   const auto& segments = eng.composer->segments();
   if (segmentIndex < 0 || static_cast<size_t>(segmentIndex) >= segments.size()) return 0;
   return eng.composer->choose(segments[static_cast<size_t>(segmentIndex)], value) ? 1 : 0;
+}
+
+// Up to 9 candidates for segment `segmentIndex` as a JSON array; [] when out of range.
+PK_EXPORT const char* pk_candidates_json(int segmentIndex) {
+  WasmEngine& eng = Engine();
+  std::ostringstream out;
+  if (eng.composer && segmentIndex >= 0 &&
+      static_cast<size_t>(segmentIndex) < eng.composer->segments().size()) {
+    SerializeCandidates(out, *eng.composer, eng.composer->segments()[static_cast<size_t>(segmentIndex)]);
+  } else {
+    out << "[]";
+  }
+  eng.lastJson = out.str();
+  return eng.lastJson.c_str();
 }
 
 PK_EXPORT const char* pk_state_json() {

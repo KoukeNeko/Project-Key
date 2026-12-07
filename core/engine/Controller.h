@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <chrono>
 #include <optional>
@@ -135,6 +136,8 @@ enum class Setting {
   kBadgeColor,          // 切換提示色, Metrics::Colors::BadgeColor; 9, the default, follows kThemeColor
   kCustomBadgeColor,    // the user's own 切換提示色, 0xRRGGBB
   kVertical,            // 候選字排列 直式: a page of kGridColumns' count, one per line; ↑↓ move, ←→ turn pages, never unfolds
+  kJapanese,            // 日文: 0 off; 1 romaji, 2 Zhuyin: the 中/英 switch goes on from 英 to 日, where they type kana
+                        // (shi or ㄒㄧ: し) that japanese.txt's words take the place of
 };
 
 class Settings {
@@ -206,6 +209,13 @@ struct Environment {
   std::function<int(const std::string&)> columnsSpannedBy;
   DictationState dictation;
   bool englishMode = false;  // one switch for all sessions, like a keyboard's own layout toggle
+  // 日 (Setting::kJapanese): the lexicon is japanesePath's (japanese.txt beside the bundled models) and the
+  // word pairs japanese-bigram.bin's beside it, read the first time the mode is switched to, so they cost
+  // nothing until then.
+  bool japaneseMode = false;
+  std::shared_ptr<Lexicon> japanese;
+  std::shared_ptr<const Bigram> japaneseBigram;  // null without the file: words are then ranked alone
+  std::string japanesePath;
   bool fullWidth = false;    // Shift+Space: letters, digits, symbols and spaces typed outside a composition are full-width
   // With Setting::kModePerApp: the app englishMode and fullWidth are now for, and what each other app left them at.
   std::string modeApp;
@@ -242,6 +252,11 @@ inline bool EnglishModeActive(const Environment& env) {
   return env.englishMode && env.settings && env.settings->flag(Setting::kEnglishMode);
 }
 
+// Whether 日 is what is typed: switched to, with its lexicon read, and not turned off since.
+inline bool JapaneseModeActive(const Environment& env) {
+  return env.japaneseMode && env.japanese && !EnglishModeActive(env) && env.settings && env.settings->flag(Setting::kJapanese);
+}
+
 // The keyboard layout typed with: 簡體中文's own while Simplified is written, kKeyboardLayout otherwise.
 inline int KeyboardLayoutInUse(const Settings& settings) {
   int simplified = settings.get(Setting::kSimplifiedKeyboardLayout);
@@ -257,8 +272,9 @@ inline Romanization RomanizationOf(int keyboardLayout) {
 // 拼半 with a romanization. Ａ is full-width so both letters are as wide.
 inline std::string ModeLabel(const Environment& env) {
   const char* chinese = RomanizationOf(KeyboardLayoutInUse(*env.settings)) == Romanization::kNone ? "ㄅ" : "拼";
-  std::string label = std::string(EnglishModeActive(env) ? "Ａ" : chinese) + (env.fullWidth ? "全" : "半");
-  if (env.settings->flag(Setting::kSimplified)) label += WritesSimplified(*env.settings) ? "簡" : "繁";
+  bool japanese = JapaneseModeActive(env);
+  std::string label = std::string(EnglishModeActive(env) ? "Ａ" : japanese ? "あ" : chinese) + (env.fullWidth ? "全" : "半");
+  if (env.settings->flag(Setting::kSimplified) && !japanese) label += WritesSimplified(*env.settings) ? "簡" : "繁";
   return label;
 }
 
@@ -273,6 +289,7 @@ inline std::optional<ModeGlyph> ModeGlyphOf(const std::string& label) {
   // Every character ModeLabel uses is 3 bytes in UTF-8.
   if (label.size() != 6 && label.size() != 9) return std::nullopt;
   std::string mode = label.substr(0, 3), width = label.substr(3, 3), script = label.substr(6);
+  if (mode == "あ" && script.empty()) return ModeGlyph{"あ", width == "全"};
   if (mode != "Ａ" && mode != "ㄅ" && mode != "拼") return std::nullopt;
   if (width != "半" && width != "全") return std::nullopt;
   if (!script.empty() && script != "簡" && script != "繁") return std::nullopt;
@@ -418,6 +435,12 @@ class Controller {
   void showMode();
   // The app ended the composition itself: forget it without committing.
   void reset();
+  // Deferred reranking (Composer::setDeferredRerank), for a front end that can change the composition
+  // after a key: once it has shown a key's result and refinePending() holds, it calls refine(), which
+  // shows the composition again if the sentence model changed it. The next key refines first by itself.
+  void setDeferredRerank(bool deferred);
+  bool refinePending() const { return composer_->refinePending(); }
+  void refine();
 
   bool isComposing() const { return !composer_->isEmpty(); }
   // A syllable is still being typed: Space gives it tone 1.
@@ -459,7 +482,26 @@ class Controller {
   void trackZhuyin(const KeyEvent& event);
   std::optional<std::string> englishTyped() const;
   // The composer spells syllables in a romanization: Space commits, Return sends the letters.
-  bool romanized() const { return RomanizationOf(keyboardLayout_) != Romanization::kNone; }
+  bool romanized() const { return !japanese_ && RomanizationOf(keyboardLayout_) != Romanization::kNone; }
+  // 日: what a key adds to the spelling of a kana: a romaji letter (- for ー, ' after n), or the Zhuyin
+  // symbol the layout has on the key; empty for a key that is neither.
+  std::string kanaUnit(const KeyEvent& event, char key) const;
+  // The letters or symbols still open stand in the composition as themselves, and turn into kana once
+  // they spell one that no longer spelling begins with (chu waits for chuu); a doubled consonant is っ,
+  // and n before another consonant ん.
+  void typeKana(const std::string& unit);
+  // The open spelling as the kana it spells so far (n: ん), or left as it is.
+  void endRomaji();
+  std::string kanaOf(const std::string& spelling) const;
+  // The first `units` of romaji_ become `kana`, a reading each.
+  void putKana(size_t units, const std::string& kana);
+  // kana_ for japanese_: McBopomofo's romaji table, or the Zhuyin that writes each spelling's sounds.
+  void loadKana();
+  // The 中/英 switch's next mode: 中, 英, then 日 with Setting::kJapanese.
+  void nextMode();
+  std::vector<std::string> romaji_;
+  std::map<std::string, std::string> kana_;  // a spelling, and the hiragana it types
+  int japanese_ = 0;  // Setting::kJapanese's value while composer_ is 日's (Environment::japanese alone); 0 otherwise
   bool convertZhuyinKeys();
   bool convertEnglishRun();
   void switchMode(bool english);
@@ -554,6 +596,7 @@ class Controller {
   Environment& env_;
   bool personal_;
   Composer::Profile profile_ = Composer::Profile::kDefault;
+  bool deferRerank_ = false;
   std::string app_;
   SimplifiedClient output_;
   Client& client_;  // output_

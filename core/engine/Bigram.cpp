@@ -45,7 +45,11 @@ bool Bigram::load(const std::string& path) {
     if (!take(&count, sizeof count) || static_cast<size_t>(end - at) / sizeof(Pair) < count) return false;
     table = {at, count, {}};
     table.groups.reserve((count + kGroup - 1) / kGroup);
-    for (size_t i = 0; i < count; i += kGroup) table.groups.push_back(KeyAt(at + i * sizeof(Pair)));
+    for (size_t i = 0; i < count; i += kGroup) {
+      table.groups.push_back(KeyAt(at + i * sizeof(Pair)));
+      // Every 16 MB read goes back, or the whole file is in memory at once while a program starts.
+      if (i / kGroup % 4096 == 4095) madvise(const_cast<char*>(file_.data()), at + i * sizeof(Pair) - file_.data(), MADV_DONTNEED);
+    }
     at += count * sizeof(Pair);
     return true;
   };

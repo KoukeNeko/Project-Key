@@ -907,6 +907,50 @@ int main(int argc, char** argv) {
   EscapeAll(controller, client);
   settings.remove(Setting::kEnglishMode);
 
+  // 日, where japanese.txt is beside the dictionary (tools/bigram-trainer/japanese.py): the switch goes
+  // 中, 英, 日, and romaji types kana that the lexicon's words take the place of.
+  env.japanesePath = (std::filesystem::path(argv[1]).parent_path() / "japanese.txt").string();
+  if (std::filesystem::exists(env.japanesePath)) {
+    settings.set(Setting::kJapanese, 1);
+    TapShift(controller);
+    TapShift(controller);
+    assert(!controller.englishMode() && client.indicator == "あ半" && ProjectKey::ModeGlyphOf("あ半")->glyph == "あ");
+    Type(controller, "k");
+    assert(client.marked == "k");  // open letters show as they are
+    Type(controller, "anji");
+    assert(client.marked == "感じ" || client.marked == "漢字");  // a word of the lexicon, whichever the counts favour
+    EscapeAll(controller, client);
+    auto typed = [&](const std::string& keys) {
+      Type(controller, keys);
+      controller.handleKey(Special(ProjectKey::Key::kReturn));
+      return std::exchange(client.committed, "");
+    };
+    client.committed.clear();
+    // っ from a doubled consonant, ん before a consonant, at the end and as nn, ー, and a spelling that waits (chu, chuu).
+    assert(typed("kitte") == "切手" && typed("konnnichiha") == "こんにちは" && typed("nihon") == "日本");
+    assert(typed("ra-menn") == "ラーメン" && typed("chuugoku") == "中国" && typed("watashihagakuseidesu.") == "私は学生です。");
+    settings.set(Setting::kJapanese, 2);  // the same in Zhuyin, on 大千's keys: ㄨㄚ ㄊㄚ ㄒㄧ, ㄎㄧ ㄊ ㄊㄝ, ㄌㄚ ㄦ ㄇㄝ ㄣ, ㄋㄧ ㄏㄛ ㄣ
+    assert(typed("j8w8vu") == "私" && typed("duww,") == "切手" && typed("x8-a,p") == "ラーメン" && typed("sucip") == "日本");
+    settings.set(Setting::kJapanese, 1);
+    Type(controller, "kaky");  // two letters open, each as itself
+    assert(client.marked == "かky");
+    controller.handleKey(Special(ProjectKey::Key::kBackspace));
+    assert(client.marked == "かk");
+    controller.handleKey(Special(ProjectKey::Key::kBackspace));  // the open letter, then the kana
+    assert(client.marked == "か");
+    controller.handleKey(Special(ProjectKey::Key::kBackspace));
+    assert(client.marked.empty());
+    Type(controller, "kanji ");  // Space opens the candidates
+    assert(client.panelVisible && Contains(Joined(client.panel.rows[0]), "漢字"));
+    assert(std::count(controller.candidates().begin(), controller.candidates().end(), "カンジ") == 1);  // the reading itself, too
+    EscapeAll(controller, client);
+    TapShift(controller);  // back to 中, where the keys are Zhuyin's again
+    assert(client.indicator == "ㄅ半" && controller.handleKey(Press("r")) && controller.isTypingSyllable());
+    EscapeAll(controller, client);
+    settings.remove(Setting::kJapanese);
+    client.committed.clear();
+  }
+
   // Turning 英文模式 off while already in 英 immediately resets the mode and badge to ㄅ,
   // including when showing mode, toggling full-width/simplified, or switching apps under kModePerApp.
   TapShift(controller);
