@@ -19,6 +19,7 @@ Formats (little endian):
           where original ~= int8 * scale and scale = max(|row|) / 127.0.
 """
 import argparse
+import json
 import struct
 from pathlib import Path
 
@@ -26,6 +27,7 @@ import numpy as np
 
 MAGIC_V1 = b"PKSM0001"
 MAGIC_V2 = b"PKSM0002"
+FLAG_SELF_NORMALIZED = 1 << 1
 INT8_MAX = 127.0
 
 
@@ -39,8 +41,10 @@ def quantize_per_row_int8(matrix_f32):
     return scales, quantized
 
 
-def write_v2_from_tensors(out_path, vocab, layers, heads, embd, context, codepoints, tensors, flags=0):
+def write_v2_from_tensors(out_path, vocab, layers, heads, embd, context, codepoints, tensors, flags=0, self_norm_logz=None):
     """Write PKSM0002 given ordered tensors (2D matrices quantized per-row INT8, 1D kept FP32)."""
+    if self_norm_logz is not None:
+        flags |= FLAG_SELF_NORMALIZED
     with Path(out_path).open("wb") as out:
         out.write(MAGIC_V2)
         out.write(struct.pack("<6I", vocab, layers, heads, embd, context, flags))
@@ -52,6 +56,10 @@ def write_v2_from_tensors(out_path, vocab, layers, heads, embd, context, codepoi
                 out.write(q.tobytes())
             else:
                 out.write(np.asarray(arr, dtype="<f4").tobytes())
+        if (flags & FLAG_SELF_NORMALIZED) != 0:
+            if self_norm_logz is None:
+                raise ValueError("FLAG_SELF_NORMALIZED requires self_norm_logz value")
+            out.write(struct.pack("<f", float(self_norm_logz)))
 
 
 def convert_v1_to_v2(in_path, out_path, flags=0):
@@ -96,7 +104,7 @@ def convert_v1_to_v2(in_path, out_path, flags=0):
     print(f"converted {in_path} ({in_mb:.2f} MB) -> {out_path} ({out_mb:.2f} MB, PKSM0002 INT8)")
 
 
-def export_huggingface(model_dir, out_path, quant="fp16", flags=0):
+def export_huggingface(model_dir, out_path, quant="fp16", flags=0, self_norm_logz=None, auto_self_norm=True):
     from transformers import BertTokenizerFast, GPT2LMHeadModel
 
     model = GPT2LMHeadModel.from_pretrained(model_dir)
@@ -136,6 +144,11 @@ def export_huggingface(model_dir, out_path, quant="fp16", flags=0):
             for name, _ in specs:
                 out.write(state[name].detach().float().numpy().astype("<f2").tobytes())
     elif quant == "int8":
+        if self_norm_logz is None and auto_self_norm:
+            sn_path = Path(model_dir) / "self_norm.json"
+            if sn_path.exists():
+                sn_meta = json.loads(sn_path.read_text(encoding="utf-8"))
+                self_norm_logz = float(sn_meta["log_z_const"])
         tensors = [(is_mat, state[name].detach().float().numpy()) for name, is_mat in specs]
         write_v2_from_tensors(
             out_path,
@@ -147,7 +160,10 @@ def export_huggingface(model_dir, out_path, quant="fp16", flags=0):
             vocab,
             tensors,
             flags=flags,
+            self_norm_logz=self_norm_logz,
         )
+        if self_norm_logz is not None:
+            print(f"self_norm logZ={self_norm_logz:.4f}")
     else:
         raise ValueError(f"unsupported quant: {quant}")
     print(f"{out_path}: {total_weights / 1e6:.1f}M weights ({quant})")
@@ -159,12 +175,21 @@ def main():
     parser.add_argument("out", help="destination sentence.bin path")
     parser.add_argument("--quant", choices=("fp16", "int8"), default="fp16")
     parser.add_argument("--flags", type=int, default=0)
+    parser.add_argument("--self-norm-logz", type=float, default=None, help="override logZ constant for PKSM0002 self-norm")
+    parser.add_argument("--no-self-norm", action="store_true", help="ignore self_norm.json when exporting INT8")
     parser.add_argument("--convert-v1-to-v2", action="store_true")
     args = parser.parse_args()
     if args.convert_v1_to_v2:
         convert_v1_to_v2(args.src, args.out, flags=args.flags)
     else:
-        export_huggingface(args.src, args.out, quant=args.quant, flags=args.flags)
+        export_huggingface(
+            args.src,
+            args.out,
+            quant=args.quant,
+            flags=args.flags,
+            self_norm_logz=args.self_norm_logz,
+            auto_self_norm=not args.no_self_norm,
+        )
 
 
 if __name__ == "__main__":
