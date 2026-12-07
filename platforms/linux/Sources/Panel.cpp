@@ -173,10 +173,10 @@ struct Line {
   void draw(cairo_t* cr, float x, float top, float lineHeight) const { draw(cr, x, top + (lineHeight - height) / 2); }
 };
 
-// FreeType and HarfBuzz map the fonts' files, and measuring every candidate of every key reads pages all
-// over them, 30 MB with the CJK and emoji fonts: once the window is gone they go back, as the models'
-// pages do when a composition ends (Bigram::releasePages). They stay in the system's file cache.
-// shortcut: while the window shows, the pages its measuring reads are back; measure only the rows shown if that matters.
+// FreeType and HarfBuzz map the fonts' files, and measuring and drawing the candidates of key after key
+// reads pages all over them, 30 MB with the CJK and emoji fonts: they go back each time the window is
+// shown (10 MB less while a sentence is composed) and when it is gone. They stay in the system's file cache.
+// shortcut: reads /proc/self/maps at every key, 0.5 ms of it; remember the fonts' mappings if that shows.
 void ReleaseFontPages() {
   std::ifstream maps("/proc/self/maps");
   for (std::string line; std::getline(maps, line);) {
@@ -587,6 +587,7 @@ void Panel::show(fcitx::InputContext& ic, const PanelContent& content, const fci
   }
   if (sliding_ || resizing_ || panelFade_.start) startTimer(panelTimer_, &Panel::tickPanel);
   screen_->sync();
+  ReleaseFontPages();
 }
 
 PanelHit Panel::hitPanel(int x, int y) const {

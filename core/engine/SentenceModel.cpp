@@ -13,6 +13,9 @@
 
 
 #include <sys/mman.h>
+#ifdef __linux__
+#include <unistd.h>  // sysconf
+#endif
 
 #if defined(__APPLE__) && !defined(PK_NO_ACCELERATE)
 #define ACCELERATE_NEW_LAPACK
@@ -1326,6 +1329,19 @@ void SentenceModel::run(std::vector<Node*>& nodes, const std::vector<uint32_t>& 
 #endif
     matMul(hidden.data(), rows, layer.fcProjW, layer.fcProjB, out.data(), scratch);
     for (size_t i = 0; i < xSize; i++) x[i] += out[i];
+#ifdef __linux__
+    // A run reads every layer's weights once, 21 MB of the file: given back layer by layer, it holds one
+    // layer's 3.5 MB at a time instead of the model.
+    for (const WeightMatrix* weight : {&layer.attnW, &layer.projW, &layer.fcW, &layer.fcProjW}) {
+      static const size_t page = static_cast<size_t>(sysconf(_SC_PAGESIZE));
+      const char* data = weight->fp16 ? reinterpret_cast<const char*>(weight->fp16) : reinterpret_cast<const char*>(weight->int8);
+      size_t from = static_cast<size_t>(data - file_.data());
+      size_t to = from + static_cast<size_t>(weight->rows) * weight->cols * (weight->fp16 ? sizeof(uint16_t) : sizeof(int8_t));
+      from &= ~(page - 1);  // madvise takes whole pages
+      // Only inside the mapped file: the same call on any other memory would empty it.
+      if (to <= file_.length()) madvise(const_cast<char*>(file_.data()) + from, to - from, MADV_DONTNEED);
+    }
+#endif
   }
   LayerNorm(x.data(), rows, e, lnfW_, lnfB_, a.data());
   static const bool forceExactSoftmax = std::getenv("PK_EXACT_SOFTMAX") != nullptr;
@@ -1405,8 +1421,9 @@ std::vector<double> SentenceModel::log10Probabilities(const std::vector<std::vec
     }
   }
   if (!batch.empty()) {
-    // The pages stay until the composition ends (Composer::clear): releasing them after each run
-    // more than doubled the CPU a key costs and left the peak where it was.
+    // On Linux a run gives each layer's pages back as it goes, 2 ms more CPU a key for 24 MB less held
+    // while a sentence is composed. Elsewhere they stay until the composition ends (Composer::clear):
+    // given back only after each run, they cost the CPU and leave the peak where it was.
     run(batch, tokens, cache.scratch);
   }
   cache.computed += batch.size();
@@ -1438,6 +1455,9 @@ std::vector<double> SentenceModel::log10Probabilities(const std::vector<std::vec
   if (cache.nodes.size() > kCacheSize) {
     std::erase_if(cache.nodes, [&](const auto& entry) { return entry.second.used != cache.call; });
   }
+#ifdef __linux__
+  releasePages();  // the token rows, which the layers' pages have gone before (run)
+#endif
   return result;
 }
 

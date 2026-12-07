@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#include "FileReads.h"
 #include "MemoryMappedFile.h"
 
 namespace ProjectKey {
@@ -46,6 +47,7 @@ class Bigram {
     const char* data = nullptr;
     size_t count = 0;
     std::vector<uint64_t> groups;
+    const FileReads* reads = nullptr;  // how a lookup reads its group
   };
 
   bool isLoaded() const { return pairs_.count > 0; }
@@ -65,6 +67,7 @@ class Bigram {
   size_t slotOf(std::string_view word) const;
 
   McBopomofo::MemoryMappedFile file_;
+  FileReads reads_;
   // The words stay in the mapped file as well: where each id's is, and a hash table of ids + 1
   // (0: empty, linear probing). A map of strings took 8 MB for the 120,000 words; these take 1.5.
   std::vector<uint32_t> offsets_, slots_;

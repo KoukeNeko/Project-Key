@@ -34,6 +34,7 @@ bool Bigram::load(const std::string& path) {
   // under memory pressure, which an iOS keyboard needs.
   file_.close();
   if (!file_.open(path.c_str())) return false;
+  reads_.open(path.c_str(), file_.data());
   const char* at = file_.data();
   const char* end = at + file_.length();
   auto take = [&](void* value, size_t size) {
@@ -45,7 +46,7 @@ bool Bigram::load(const std::string& path) {
   auto table = [&](Table& table) {
     uint32_t count = 0;
     if (!take(&count, sizeof count) || static_cast<size_t>(end - at) / sizeof(Pair) < count) return false;
-    table = {at, count, {}};
+    table = {at, count, {}, &reads_};
     table.groups.reserve((count + kGroup - 1) / kGroup);
     for (size_t i = 0; i < count; i += kGroup) {
       table.groups.push_back(KeyAt(at + i * sizeof(Pair)));
@@ -60,6 +61,7 @@ bool Bigram::load(const std::string& path) {
     slots_.clear();
     pairs_ = {};
     file_.close();
+    reads_.close();
     return false;
   };
   char magic[sizeof kMagic];
@@ -136,17 +138,20 @@ std::optional<double> Find(const Bigram::Table& table, uint64_t key) {
   // The group of the last record whose key is not above `key`.
   size_t group = std::upper_bound(table.groups.begin(), table.groups.end(), key) - table.groups.begin();
   if (group == 0) return std::nullopt;
-  size_t low = (group - 1) * Bigram::kGroup, high = std::min(group * Bigram::kGroup, table.count);
+  size_t first = (group - 1) * Bigram::kGroup, count = std::min(Bigram::kGroup, table.count - first);
+  char buffer[Bigram::kGroup * sizeof(Bigram::Pair)];
+  const char* records = table.reads->at(table.data + first * sizeof(Bigram::Pair), count * sizeof(Bigram::Pair), buffer);
+  size_t low = 0, high = count;
   while (low < high) {
     size_t middle = low + (high - low) / 2;
-    if (KeyAt(table.data + middle * sizeof(Bigram::Pair)) < key) {
+    if (KeyAt(records + middle * sizeof(Bigram::Pair)) < key) {
       low = middle + 1;
     } else {
       high = middle;
     }
   }
-  const char* record = table.data + low * sizeof(Bigram::Pair);
-  if (low == table.count || KeyAt(record) != key) return std::nullopt;
+  const char* record = records + low * sizeof(Bigram::Pair);
+  if (low == count || KeyAt(record) != key) return std::nullopt;  // past the group: a key above `key`
   float probability;
   std::memcpy(&probability, record + offsetof(Bigram::Pair, log10Probability), sizeof probability);
   return probability;

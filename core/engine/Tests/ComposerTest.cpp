@@ -348,6 +348,42 @@ int main(int argc, char** argv) {
   std::remove(charsPath.c_str());
   std::remove(jianPath.c_str());
 
+  // Tables of several groups, as the trained ones are: a lookup reads its key's group alone (on Linux
+  // from the file, FileReads), and finds each record in it and no key between two records.
+  {
+    std::string groupsPath = tempPath("ComposerTest-groups.bin");
+    std::vector<ProjectKey::Bigram::Pair> pairs;
+    for (uint64_t i = 0; i < 3 * ProjectKey::Bigram::kGroup + 7; i++) pairs.push_back({2 * i + 1, static_cast<float>(i)});
+    assert(ProjectKey::Bigram::save(groupsPath, {"第一"}, pairs));
+    ProjectKey::Bigram groups;
+    assert(groups.load(groupsPath));
+    assert(!groups.log10Probability(0, 0));  // below the first key
+    for (const ProjectKey::Bigram::Pair& pair : pairs) {
+      assert(groups.log10Probability(0, static_cast<uint32_t>(pair.key)) == pair.log10Probability);
+      assert(!groups.log10Probability(0, static_cast<uint32_t>(pair.key) + 1));
+    }
+    std::remove(groupsPath.c_str());
+
+    // 一 followed by every other character after it: P(next | a character the model lacks, 一) is the pair's own value.
+    std::string charGroupsPath = tempPath("ComposerTest-char-groups.bin");
+    const uint64_t first = 0x4E00;
+    tables = {};
+    tables.unigrams = {{first, 0.01f}};
+    tables.bigramContexts = {{first, 0.0f}};
+    for (uint64_t i = 0; i < 2 * ProjectKey::CharModel::kGroup + 5; i++) {
+      tables.bigrams.push_back({first << ProjectKey::CharModel::kBits | (first + 1 + 2 * i), static_cast<float>(i + 1) / 4096});
+    }
+    assert(ProjectKey::CharModel::save(charGroupsPath, tables));
+    ProjectKey::CharModel charGroups;
+    assert(charGroups.load(charGroupsPath));
+    for (const Record& pair : tables.bigrams) {
+      uint32_t next = static_cast<uint32_t>(pair.key & ((1u << ProjectKey::CharModel::kBits) - 1));
+      assert(charGroups.probability(0x3400, static_cast<uint32_t>(first), next) == pair.value);
+      assert(charGroups.probability(0x3400, static_cast<uint32_t>(first), next + 1) == 0);
+    }
+    std::remove(charGroupsPath.c_str());
+  }
+
   // The sentence model. With zero weights every token is equally likely: P = (1 / vocabulary)
   // per character and for the end, alone, batched, or from the cache.
   std::string sentencePath = tempPath("ComposerTest-sentence.bin");

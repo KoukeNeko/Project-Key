@@ -9,6 +9,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "FileReads.h"
 #include "MemoryMappedFile.h"
 
 namespace ProjectKey {
@@ -46,6 +47,7 @@ class CharModel {
     const char* data = nullptr;
     size_t count = 0;
     std::vector<uint64_t> groups;
+    const FileReads* reads = nullptr;  // how a lookup reads its group
   };
 
   bool isLoaded() const { return unigrams_.count > 0; }
@@ -74,6 +76,7 @@ class CharModel {
   };
 
   McBopomofo::MemoryMappedFile file_;
+  FileReads reads_;
   Table unigrams_, bigramContexts_, bigrams_, trigramContexts_, trigrams_;
   std::unordered_map<uint32_t, Entry> entries_;
 };
