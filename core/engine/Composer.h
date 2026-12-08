@@ -70,8 +70,8 @@ class Lexicon : public McBopomofo::McBopomofoLM {
   // log10 P(reading | word)" a line: the word pairs do not know 今日 read こんにち from 今日 read きょう.
   void setJapanese(const std::string& penaltiesPath = "");
   bool isJapanese() const { return japanese_; }
-  // Unmaps the pages lookups have read, as Bigram::releasePages; 日's composer does when a composition ends,
-  // so its lexicon adds little to what the Mandarin models hold.
+  // Unmaps the pages lookups have read, as Bigram::releasePages; a composer does when a composition ends,
+  // so the lexicon (10 MB, read whole for the reading penalties) and 日's add little to what the models hold.
   void releasePages() const;
 
  private:

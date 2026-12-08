@@ -14,6 +14,9 @@
 #include <sstream>
 
 #include <sys/mman.h>
+#ifdef __GLIBC__
+#include <malloc.h>  // malloc_trim
+#endif
 
 #include "InputMacro.h"
 #include "Utf8.h"
@@ -1177,7 +1180,13 @@ void Composer::clear() {
   if (bigram_) bigram_->releasePages();
   if (chars_) chars_->releasePages();
   if (sentences_) sentences_->releasePages();
-  if (auto* lexicon = dynamic_cast<Lexicon*>(lm_.get()); lexicon && lexicon->isJapanese()) lexicon->releasePages();
+  if (auto* lexicon = dynamic_cast<Lexicon*>(lm_.get())) lexicon->releasePages();
+  // Likewise its working memory, which every input context would otherwise keep: the sentence model's states
+  // (10 MB), and on glibc what was freed, which stays in the process until asked back.
+  sentenceCache_.trim();
+#ifdef __GLIBC__
+  malloc_trim(0);
+#endif
 }
 
 std::string Composer::text() const {

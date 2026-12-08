@@ -57,6 +57,12 @@ class SentenceModel {
     unsigned call = 0;
     size_t computed = 0;  // nodes run, for measurements
     void clear() { nodes.clear(); }
+    // Between compositions: keeps the nodes the last call read, which the text before the next
+    // composition reads again, and frees the others and the working buffers.
+    void trim() {
+      std::erase_if(nodes, [this](const auto& entry) { return entry.second.used != call; });
+      scratch = {};
+    }
   };
   static constexpr size_t kCacheSize = 512;  // about 10 MB with the 384-wide, 6-layer model
 
