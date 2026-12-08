@@ -42,8 +42,10 @@ const Segment* find(const Composer& composer, const std::string& reading) {
 
 // A sentence model (tools/lm-trainer/export.py's layout) of one layer, two wide, with zero
 // weights but for the final bias and the token embedding: every position then predicts the same
-// logits, the final bias times each token's embedding. `favored` gets logit 8, the rest 0.
-void WriteSentenceModel(const std::string& path, const std::vector<std::string>& characters, const char* favored) {
+// logits, the final bias times each token's embedding. `favored` gets `logit` (float16, 8 by default), the rest 0.
+// A `follower` gets logit -1, but 5 right after `favored`: its final norm weight reads the token before.
+void WriteSentenceModel(const std::string& path, const std::vector<std::string>& characters, const char* favored, uint16_t logit = 0x4800,
+                        const char* follower = nullptr) {
   const uint32_t embd = 2, context = 16, vocab = 5 + static_cast<uint32_t>(characters.size());
   std::ofstream out(path, std::ios::binary);
   out.write("PKSM0001", 8);
@@ -54,14 +56,16 @@ void WriteSentenceModel(const std::string& path, const std::vector<std::string>&
   auto halves = [&](size_t count, uint16_t value = 0) {
     for (size_t i = 0; i < count; i++) out.write(reinterpret_cast<const char*>(&value), 2);
   };
-  for (size_t v = 0; v < vocab; v++) {  // token embedding: [favored][0] = 8 (0x4800 in float16)
+  for (size_t v = 0; v < vocab; v++) {  // token embedding: [favored][0] = logit, the follower's (-1, -1)
     bool isFavored = favored && v >= 5 && characters[v - 5] == favored;
-    halves(1, isFavored ? 0x4800 : 0);
-    halves(embd - 1);
+    bool isFollower = follower && v >= 5 && characters[v - 5] == follower;
+    halves(1, isFavored ? logit : isFollower ? 0xBC00 : 0);
+    halves(1, isFollower ? 0xBC00 : 0);
   }
   halves(context * embd);  // positions
   halves(2 * embd + embd * 3 * embd + 3 * embd + embd * embd + embd + 2 * embd + embd * 4 * embd + 4 * embd + 4 * embd * embd + embd);
-  halves(embd);                 // ln_f weight
+  halves(1);                             // ln_f weight: 6 in the second dimension, which only `favored` sets apart
+  halves(1, follower ? 0x4600 : 0);
   halves(1, favored ? 0x3C00 : 0);  // ln_f bias: 1 in the first dimension
   halves(embd - 1);
 }
@@ -380,6 +384,29 @@ int main(int argc, char** argv) {
   assert(deferred.refine() && deferred.text() == "候選自" && !deferred.refinePending());
   assert(!deferred.refine());
   deferred.setSentenceModel(nullptr);
+  // ， is outside the model's vocabulary: it stays and reads as [UNK], and the rest is still reranked.
+  std::string unreadPath = tempPath("ComposerTest-sentence-unread.bin");
+  WriteSentenceModel(unreadPath, {"候", "選", "字", "自"}, "字");
+  auto unreadModel = std::make_shared<ProjectKey::SentenceModel>();
+  assert(unreadModel->load(unreadPath));
+  Composer unreadComposer(lm, contextModel);
+  type(unreadComposer, "c.4vm03");
+  assert(unreadComposer.insertPunctuation('<'));
+  type(unreadComposer, "y4");
+  assert(unreadComposer.text() == "候選，自");
+  unreadComposer.setSentenceModel(unreadModel);
+  assert(unreadComposer.text() == "候選，字");
+  unreadComposer.setSentenceModel(nullptr);
+  unreadModel.reset();
+  std::remove(unreadPath.c_str());
+  // ㎅ is the dictionary's only word for ㄑㄧㄢ-ㄨㄟˋ-ㄩㄢˊ-ㄗㄨˇ: the walk takes Han words for it, and ㎅ is still offered.
+  for (Composer* symbols : {&composer, &withoutChars}) {
+    symbols->clear();
+    type(*symbols, "fu0 jo4m06yj3");
+    assert(symbols->text().find("㎅") == std::string::npos);
+    std::vector<std::string> offered = symbols->candidates(symbols->segments().back(), /*fromEnd=*/true);
+    assert(std::find(offered.begin(), offered.end(), "㎅") != offered.end());
+  }
   // A typing key's walk takes the states of the walk before it; setting the text before the
   // composition makes the walk start over. The words are the same either way, at every key.
   Composer kept(lm, contextModel), restarted(lm, contextModel);
@@ -402,6 +429,97 @@ int main(int argc, char** argv) {
   // With Han text before the caret, even a single syllable has sentence context to rerank with.
   unranked.setTextBefore("候選");
   assert(unranked.text() == "字");
+  // What a read leaves in the cache answers what comes next: every token alike for the uniform model, 自
+  // far above 字 for the one favoring it. A sentence the cache no longer has (never read, or dropped past
+  // kCacheSize) is read again rather than answered with NaN.
+  assert(std::abs(uniform->log10Next(ids(*uniform, "候選字"), 2, ids(*uniform, "字")[0], cache) - std::log10(1.0 / 9)) < 1e-4);
+  assert(std::abs(uniform->log10Next(ids(*uniform, "選候"), 1, ids(*uniform, "候")[0], cache) - std::log10(1.0 / 9)) < 1e-4);
+  ProjectKey::SentenceModel::Cache favoringCache;
+  favoring->log10Probabilities({ids(*favoring, "候選")}, favoringCache);
+  assert(favoring->log10Next(ids(*favoring, "候選"), 2, ids(*favoring, "自")[0], favoringCache) >
+         favoring->log10Next(ids(*favoring, "候選"), 2, ids(*favoring, "字")[0], favoringCache) + 3);
+  // 誓 is far down ㄕˋ, past the words the walk takes up at a place, so none of its paths has it: the
+  // model, asked what it expects there, proposes it.
+  std::string proposingPath = tempPath("ComposerTest-sentence-propose.bin");
+  WriteSentenceModel(proposingPath, {"候", "選", "是", "事", "市", "式", "示", "視", "世", "士", "識", "試", "誓"}, "誓");
+  auto proposing = std::make_shared<ProjectKey::SentenceModel>();
+  assert(proposing->load(proposingPath));
+  Composer proposed(lm, contextModel);
+  proposed.setSentenceModel(proposing);
+  type(proposed, "c.4vm03g4");
+  assert(proposed.text() == "候選誓");
+  proposed.setSentenceModel(nullptr);
+  proposing.reset();
+  std::remove(proposingPath.c_str());
+  // 開的 is one word of the dictionary: 得 for its 的 is a word it does not have, read on the model's word.
+  std::string particlePath = tempPath("ComposerTest-sentence-particle.bin");
+  WriteSentenceModel(particlePath, {"候", "選", "後", "侯", "開", "的", "地", "得"}, "得");
+  auto particleModel = std::make_shared<ProjectKey::SentenceModel>();
+  assert(particleModel->load(particlePath));
+  Composer particle(lm, contextModel);
+  particle.setSentenceModel(particleModel);
+  type(particle, "c.4vm03d9 2k7");
+  assert(particle.text() == "候選開得");
+  particle.setSentenceModel(nullptr);
+  // Alone, 開的 leads its other writings by more than the confidence gate asks: its 的 is still read.
+  Composer sure(lm, contextModel);
+  sure.setSentenceModel(particleModel);
+  type(sure, "d9 2k7");
+  assert(sure.text() == "開得");
+  sure.setSentenceModel(nullptr);
+  particleModel.reset();
+  std::remove(particlePath.c_str());
+  // ㄈㄨˋ ㄉㄜ˙: the word 附得 is a walk path cut before the model reads, and 負得 (得 for the walk's 的) is
+  // adopted after the paths. Proposed from 負得, 附得 is read on its own walk score, not taken for 負得.
+  std::string cutPath = tempPath("ComposerTest-sentence-cut.bin");
+  WriteSentenceModel(cutPath, {"負", "父", "復", "富", "副", "付", "附", "婦", "複", "覆", "赴", "的", "得", "地"}, "得");
+  auto cutModel = std::make_shared<ProjectKey::SentenceModel>();
+  assert(cutModel->load(cutPath));
+  Composer cut(lm, contextModel);
+  cut.setSentenceModel(cutModel);
+  type(cut, "zj42k7");
+  assert(cut.text() == "附得");
+  cut.setSentenceModel(nullptr);
+  cutModel.reset();
+  std::remove(cutPath.c_str());
+  // 試 put in place of 是 is scored as the walk scores 試他, not by its best path, 試祂, whose pair 試他 lacks:
+  // the model's liking of 試 (logit 1, x3 = 1.30) is short of that walk score (1.52 below 是他), logit 1.5 (1.95) is not.
+  std::string pairPath = tempPath("ComposerTest-pair.bin");
+  std::string mildPath = tempPath("ComposerTest-sentence-mild.bin"), firmPath = tempPath("ComposerTest-sentence-firm.bin");
+  {
+    assert(ProjectKey::Bigram::save(pairPath, {"試", "祂"}, {{0ull << 32 | 1, -1.6f}}));
+    auto pairModel = std::make_shared<ProjectKey::Bigram>();
+    assert(pairModel->load(pairPath));
+    WriteSentenceModel(mildPath, {"是", "事", "試", "他"}, "試", 0x3C00);
+    WriteSentenceModel(firmPath, {"是", "事", "試", "他"}, "試", 0x3E00);
+    auto mild = std::make_shared<ProjectKey::SentenceModel>(), firm = std::make_shared<ProjectKey::SentenceModel>();
+    assert(mild->load(mildPath) && firm->load(firmPath));
+    Composer exact(lm, pairModel);
+    type(exact, "g4w8 ");
+    assert(exact.text() == "是他");
+    exact.setSentenceModel(mild);
+    assert(exact.text() == "是他");
+    exact.setSentenceModel(firm);
+    assert(exact.text() == "試他");
+    exact.setSentenceModel(nullptr);
+  }
+  std::remove(pairPath.c_str());
+  std::remove(mildPath.c_str());
+  std::remove(firmPath.c_str());
+  // A change the model reads no better beside the walk's own words may read better beside the best path's: with 字
+  // favored and 後 likely only after it, 自候選 becomes 字候選, joined with 自後選's 後 (a sentence no walk path has).
+  std::string followPath = tempPath("ComposerTest-sentence-follow.bin");
+  WriteSentenceModel(followPath, {"自", "字", "候", "後", "選"}, "字", 0x4800, "後");
+  auto followModel = std::make_shared<ProjectKey::SentenceModel>();
+  assert(followModel->load(followPath));
+  Composer follow(lm, contextModel);
+  type(follow, "y4c.4vm03");
+  assert(follow.text() == "自候選");
+  follow.setSentenceModel(followModel);
+  assert(follow.text() == "字後選");
+  follow.setSentenceModel(nullptr);
+  followModel.reset();
+  std::remove(followPath.c_str());
   // Covered 1+1 bigram lift is discounted during sentence reranking so a real 2-char word (支撐)
   // is not split into two single characters (之稱) by a common 1+1 bigram (之 -> 稱), while an
   // explicit user choice still wins.

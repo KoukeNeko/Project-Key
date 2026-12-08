@@ -24,8 +24,8 @@ class SentenceModel {
 
   // File layout: tools/lm-trainer/export.py (PKSM0001 FP16 or PKSM0002 per-row INT8).
   static constexpr uint32_t kFlagSelfNormalized = 1u << 1;
-  // [CLS] and [SEP], which tools/lm-trainer/prepare.py puts around each sentence.
-  static constexpr uint32_t kStartToken = 2, kEndToken = 3;
+  // [CLS] and [SEP], which tools/lm-trainer/prepare.py puts around each sentence, and [UNK], which it writes for rare characters.
+  static constexpr uint32_t kStartToken = 2, kEndToken = 3, kUnknownToken = 1;
 
   bool load(const std::string& path);
   bool isLoaded() const { return layers_ > 0; }
@@ -62,6 +62,10 @@ class SentenceModel {
 
   // log10 P(sentence, then its end) for each encoded sentence.
   std::vector<double> log10Probabilities(const std::vector<std::vector<uint32_t>>& sentences, Cache& cache) const;
+  // log10 P(token | the sentence's first `length` tokens), from what log10Probabilities left in the cache
+  // for that sentence: one dot product, so the composer can ask of every character a syllable could be.
+  // The sentence is read again when the cache no longer has it; NaN past the model's context.
+  double log10Next(const std::vector<uint32_t>& sentence, size_t length, uint32_t token, Cache& cache) const;
 
  private:
   struct WeightMatrix {

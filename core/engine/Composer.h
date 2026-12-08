@@ -191,6 +191,13 @@ class Composer {
   static constexpr size_t kSentencePaths = 10;
   // How many times the best path takes on what another path changed elsewhere (see walk()).
   static constexpr int kSentenceJoins = 3;
+  // The model's own proposals (Composer.cpp): how many are read each round, how much likelier (log10) than
+  // the best sentence's character one must be there, how far the sentence must then beat it, and the rounds.
+  static constexpr size_t kSentenceProposals = 12;
+  static constexpr double kSentenceProposalGain = -1.5;
+  static constexpr double kSentenceFunctionWorse = 2.0;  // what the walk holds against 得 for 的 and the like
+  static constexpr double kSentenceProposalMargin = 0.2;  // 0.5 kept 開得 and 這支程式 out (benchmark 736 for 738); the unseen sets are the same
+  static constexpr int kSentenceProposalRounds = 2;
   // How far (fused score) behind the walk's own a change may be and still be tried together with another:
   // 5 to 12 give the same sentences on every set (dev302 291 for 290), 3 does nothing.
   static constexpr double kSentencePairGap = 5.0;
@@ -206,7 +213,9 @@ class Composer {
   static constexpr double kRecurBonus = 3.5;
   static constexpr double kSentenceDoubtfulGap = 1.8;
   static constexpr double kSentencePathPruneGap = 3.5;
-  static constexpr double kSandhiPenalty = 1.1;
+  // What a word read through tone sandhi (a second tone typed for a third) is held back by. At 1.1 the sentence
+  // model took such words for the ones typed (騎起來 as 起起來; benchmark 736 for 738); 3.5 and 20 give the same.
+  static constexpr double kSandhiPenalty = 3.5;
   // How far (log10) behind the best path ending at the same place a path is still walked on.
   static constexpr double kWalkBeam = 8.0;
 

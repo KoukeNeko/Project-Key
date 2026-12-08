@@ -1441,4 +1441,24 @@ std::vector<double> SentenceModel::log10Probabilities(const std::vector<std::vec
   return result;
 }
 
+double SentenceModel::log10Next(const std::vector<uint32_t>& sentence, size_t length, uint32_t token, Cache& cache) const {
+  std::u32string prefix(1, kStart);
+  for (size_t i = 0; i < length && i < sentence.size(); i++) prefix += static_cast<char32_t>(sentence[i]);
+  auto found = cache.nodes.find(prefix);
+  // A later read past kCacheSize may have dropped this sentence's nodes: read it again.
+  if (found == cache.nodes.end() && length < static_cast<size_t>(context_)) {
+    log10Probabilities({sentence}, cache);
+    found = cache.nodes.find(prefix);
+  }
+  if (found == cache.nodes.end() || token >= static_cast<uint32_t>(vocab_)) return std::nan("");
+  cache.scratch.tokRow.resize(static_cast<size_t>(embd_));
+  float* row = cache.scratch.tokRow.data();
+  if (tokenEmbedding_.fp16) {
+    WidenFp16Row(tokenEmbedding_.fp16 + static_cast<size_t>(token) * embd_, row, embd_);
+  } else {
+    DequantizeInt8Row(tokenEmbedding_.int8 + static_cast<size_t>(token) * embd_, tokenEmbedding_.scales[token], row, embd_);
+  }
+  return (DotProduct(found->second.output.data(), row, embd_) - found->second.logSum) / std::log(10.0);
+}
+
 }  // namespace ProjectKey
