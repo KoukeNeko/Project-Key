@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Built into 0c's Go module (AGPL-3.0), so this file is under 0c's licence, not Project Key's.
+package session
+
+// SeedDocumentContextForEval (added only through go build -overlay for the Project Key comparison; not in 0c's tree)
+// puts the session in the state it reaches after it committed `confirmed` and the shell confirmed the document
+// position (commit → pendingNeural/pendingLeft → confirmDocumentContext): the neural scorer gets the last 64 runes,
+// the statistical decoder the last complete word (lastWord, "" when the text ends in punctuation, as committedTail).
+func (s *Session) SeedDocumentContextForEval(confirmed, lastWord string) {
+	s.documentEnabled = true
+	s.neuralLeft = confirmed
+	s.documentLeft = lastWord
+}
