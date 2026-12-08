@@ -15,3 +15,8 @@ To release: set the version in `platforms/macos/Resources/Info.plist`,
 uploads the zips, the macOS pkg and `SHA256SUMS` to that release. The builds bundle the
 dictionary and context models that `tools/bigram-trainer/fetch-models.sh` pins; to ship newly trained ones, publish
 them first as `tools/bigram-trainer/fetch-models.sh` describes.
+
+A test release is a tag with a suffix, `vX.Y.Z-beta.1`, on a commit whose three version files already say `X.Y.Z`, with
+its notes in `release-notes/vX.Y.Z-beta.1.md`. The workflow builds it the same way but makes the GitHub release a
+pre-release, and leaves out the apt and dnf repositories, the Homebrew tap and the Scoop bucket, so nobody gets it
+without choosing to download it. It has no `.deb` or `.rpm` files.
