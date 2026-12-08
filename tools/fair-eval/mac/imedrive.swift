@@ -10,6 +10,10 @@
 // and key-up event to its own window (the path a keyboard takes: NSTextView -> NSTextInputContext -> the input
 // method), presses Return to commit what is still being composed, waits until nothing is marked and the text has
 // stopped changing, and writes id \t output \t ms. No candidate is ever chosen by hand.
+//
+// Each row is written and flushed as it finishes; ids already in the out file are skipped, so a stopped run resumes.
+// Before each row the driver checks that its window is key and the input source is the one asked for; if either is
+// wrong and one attempt to restore it fails, it exits 3 (someone else is using the Mac).
 import AppKit
 import Carbon
 
@@ -53,8 +57,10 @@ func currentSource() -> String {
 }
 
 /// Runs the main loop for `ms` milliseconds so the window and the input method can process what was posted.
+// RunLoop.run(until:) alone never dequeues NSEvents, so posted keys would never reach the text view.
 func pump(_ ms: Double) {
-    RunLoop.current.run(until: Date(timeIntervalSinceNow: ms / 1000))
+    let until = Date(timeIntervalSinceNow: ms / 1000)
+    while let e = NSApp.nextEvent(matching: .any, until: until, inMode: .default, dequeue: true) { NSApp.sendEvent(e) }
 }
 
 final class Driver {
@@ -78,39 +84,55 @@ final class Driver {
         pump(500)
     }
 
-    func post(_ code: UInt16, _ chars: String) {
-        for type in [NSEvent.EventType.keyDown, .keyUp] {
-            let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                     windowNumber: window.windowNumber, context: nil, characters: chars,
-                                     charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code)!
-            NSApp.postEvent(e, atStart: false)
+    // Input Method Kit ignores events made with NSEvent.keyEvent(with:...); events backed by a CGEvent reach the input method.
+    // They are posted to this app's own queue, so no Accessibility permission is needed.
+    let eventSource = CGEventSource(stateID: .hidSystemState)
+    func post(_ code: UInt16) {
+        for down in [true, false] {
+            let cg = CGEvent(keyboardEventSource: eventSource, virtualKey: code, keyDown: down)!
+            cg.flags = []
+            NSApp.postEvent(NSEvent(cgEvent: cg)!, atStart: false)
         }
     }
 
-    /// Waits until nothing is being composed and the text has not changed for `quiet` ms (at most `limit` ms).
-    func settle(quiet: Double = 150, limit: Double = 4000) {
-        var last = view.string, stable = 0.0, waited = 0.0
-        while waited < limit {
-            pump(10); waited += 10
-            if view.hasMarkedText() || view.string != last { last = view.string; stable = 0 } else { stable += 10 }
-            if stable >= quiet { return }
+    /// Waits until the text and what of it is marked (being composed) have not changed for 500 ms, at most 4 s.
+    func settle() {
+        func state() -> String { view.string + "\u{0}" + NSStringFromRange(view.markedRange()) }
+        let start = Date()
+        var last = state(), since = Date()
+        while Date().timeIntervalSince(start) < 4 {
+            pump(10)
+            let now = state()
+            if now != last { last = now; since = Date() }
+            if Date().timeIntervalSince(since) >= 0.5 { return }
         }
+    }
+
+    /// True when this window is key and `source` is the input source; otherwise tries once to make them so.
+    func ready(for source: String) -> Bool {
+        func ok() -> Bool { NSApp.isActive && window.isKeyWindow && currentSource() == source }
+        if ok() { return true }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        window.makeFirstResponder(view)
+        if currentSource() != source { _ = select(source) }
+        pump(300)
+        return ok()
     }
 
     func type(before: String, keys: String, delay: Double, commit: Bool) -> String {
-        if !window.isKeyWindow || NSApp.isActive == false { NSApp.activate(ignoringOtherApps: true); window.makeKeyAndOrderFront(nil); pump(200) }
         view.inputContext?.discardMarkedText()
         view.string = before
         view.setSelectedRange(NSRange(location: (before as NSString).length, length: 0))
         pump(30)
         for k in keys {
             guard let code = keyCodes[k] else { fatalError("no key code for \(k)") }
-            post(code, String(k))
+            post(code)
             pump(delay)
         }
         if commit {
-            settle(quiet: 60, limit: 2000)
-            if view.hasMarkedText() { post(returnKey, "\r"); pump(delay) }
+            settle()
+            if view.hasMarkedText() { post(returnKey); pump(delay) }
         }
         settle()
         var out = view.string
@@ -121,6 +143,7 @@ final class Driver {
 
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)
+app.finishLaunching()
 
 if CommandLine.arguments.contains("--list") {
     for src in inputSources() {
@@ -141,17 +164,26 @@ guard select(source) else { FileHandle.standardError.write("cannot select input 
 pump(300)
 
 let lines = try! String(contentsOfFile: rowsPath, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: true)
-FileManager.default.createFile(atPath: outPath, contents: nil)
+// A run stopped earlier left its finished rows here: keep them and type only the rest.
+let previous = (try? String(contentsOfFile: outPath, encoding: .utf8)) ?? ""
+let done = Set(previous.split(separator: "\n").dropFirst().map { String($0.prefix(while: { $0 != "\t" })) })
+if previous.isEmpty { FileManager.default.createFile(atPath: outPath, contents: "id\toutput\tms\n".data(using: .utf8)) }
 let out = FileHandle(forWritingAtPath: outPath)!
-out.write("id\toutput\tms\n".data(using: .utf8)!)
+out.seekToEndOfFile()
+if !done.isEmpty { FileHandle.standardError.write("resuming: \(done.count) rows already in \(outPath)\n".data(using: .utf8)!) }
 for (n, line) in lines.enumerated() {
     let f = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
-    if f[0] == "id" { continue }
-    if currentSource() != source { _ = select(source); pump(200) }  // another app may have switched it
+    if f[0] == "id" || done.contains(f[0]) { continue }
+    guard driver.ready(for: source) else {
+        let msg = "guard: before \(f[0]) the window is \(driver.window.isKeyWindow ? "" : "not ")key, app \(NSApp.isActive ? "" : "not ")active, source \(currentSource())\n"
+        FileHandle.standardError.write(msg.data(using: .utf8)!)
+        exit(3)
+    }
     let t0 = Date()
     let text = driver.type(before: withContext ? f[1] : "", keys: f[2], delay: delay, commit: commit)
     let ms = Int(Date().timeIntervalSince(t0) * 1000)
     out.write("\(f[0])\t\(text)\t\(ms)\n".data(using: .utf8)!)
+    out.synchronizeFile()
     if n % 50 == 0 { FileHandle.standardError.write("\(n)/\(lines.count) \(f[0]) \(text)\n".data(using: .utf8)!) }
 }
 out.closeFile()

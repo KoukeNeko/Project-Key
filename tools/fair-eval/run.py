@@ -94,14 +94,16 @@ def main():
             outputs = run([a.bin, rows_file], "")
     elif a.system == "mac":  # an installed macOS input method, typed into a text view by mac/imedrive
         meta["source"] = a.source
+        got = Path(str(a.out) + ".partial.tsv")  # imedrive resumes from the rows a stopped run left here
+        got.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory() as tmp:
-            keys, got = Path(tmp) / "keys.tsv", Path(tmp) / "out.tsv"
+            keys = Path(tmp) / "keys.tsv"
             keys.write_text("".join(f"{r['id']}\t{b}\t{to_keys(r['zhuyin'])}\n" for b, r in zip(before, rows)), encoding="utf-8")
             command = [a.bin, "--source", a.source, "--rows", keys, "--out", got, "--key-delay", str(a.key_delay)]
             result = subprocess.run([str(c) for c in command + (["--context"] if a.context else [])])
             if result.returncode:
                 sys.exit(f"imedrive exited {result.returncode}")
-            typed = {x["id"]: x for x in csv.DictReader(got.open(encoding="utf-8", newline=""), delimiter="\t", quoting=csv.QUOTE_NONE)}
+        typed = {x["id"]: x for x in csv.DictReader(got.open(encoding="utf-8", newline=""), delimiter="\t", quoting=csv.QUOTE_NONE)}
         outputs = [(typed[r["id"]]["output"], float(typed[r["id"]]["ms"])) for r in rows]
     else:
         settings = Path(tempfile.mkdtemp())  # an empty folder: 0c's fresh-install settings
@@ -120,6 +122,8 @@ def main():
     meta["finished"] = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
     meta["rows"] = len(rows)
     Path(str(a.out) + ".json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if a.system == "mac":
+        got.unlink()
     print(f"{a.system}: {len(rows)} rows -> {a.out}")
 
 
