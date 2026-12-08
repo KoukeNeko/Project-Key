@@ -1009,7 +1009,8 @@ int main(int argc, char** argv) {
     {
       const char* tmp = std::getenv("TMPDIR");
       std::filesystem::path dir = std::filesystem::path(tmp ? tmp : "/tmp") / "ControllerTest-japanese";
-      std::filesystem::remove_all(dir);
+      std::error_code mapped;  // Windows keeps the loaded user words open; the next run removes them
+      std::filesystem::remove_all(dir, mapped);
       std::filesystem::create_directories(dir);
       std::string savedPath = std::exchange(env.userPhrasesPath, (dir / "phrases.txt").string());
       Type(controller, "kanji ");
@@ -1026,11 +1027,12 @@ int main(int argc, char** argv) {
       std::ifstream added(dir / "japanese-phrases.txt");
       std::string line;
       assert(std::getline(added, line) && line == word + " か-ん-じ");
+      added.close();
       // Edited elsewhere (the settings' 編輯…), the file is read again at the next composition.
       std::ofstream(dir / "japanese-phrases.txt") << "カン字 か-ん-じ\n";
       assert(typed("kanji") == "カン字");
       env.userPhrasesPath = savedPath;
-      std::filesystem::remove_all(dir);
+      std::filesystem::remove_all(dir, mapped);
     }
     TapShift(controller);  // back to 中, where the keys are Zhuyin's again
     assert(client.indicator == "ㄅ半" && controller.handleKey(Press("r")) && controller.isTypingSyllable());
