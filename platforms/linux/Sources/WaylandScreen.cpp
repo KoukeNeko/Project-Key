@@ -142,7 +142,9 @@ class WaylandScreen final : public Screen {
   std::unique_ptr<Window> createWindow(std::function<void()> exposed, std::function<void()> moved) override;
   // The compositor knows the caret; frames start from it. Smithay's compositors put a popup's
   // corner at the caret's top instead of below it, so frames start a caret's height down.
-  fcitx::Rect caret(const fcitx::InputContext&, const fcitx::Rect&) const override { return fcitx::Rect(0, 0, 0, caretHeight_); }
+  // A compositor that leaves room left of the caret says how much (caretX_), so the candidates
+  // can line up with the text as elsewhere.
+  fcitx::Rect caret(const fcitx::InputContext&, const fcitx::Rect&) const override { return fcitx::Rect(caretX_, 0, caretX_, caretHeight_); }
   // And keeps the popups on screen.
   int width() const override { return INT_MAX / 2; }
   int height() const override { return INT_MAX / 2; }
@@ -201,6 +203,7 @@ class WaylandScreen final : public Screen {
   // to the window typed in. The window showing makes its popup the newest again (WaylandWindow::map).
   WaylandWindow* newestPopup_ = nullptr;
   int caretHeight_ = 0;
+  int caretX_ = 0;
   std::unordered_map<wl_display*, Globals> connections_;
   std::vector<WaylandWindow*> windows_;
   std::unique_ptr<fcitx::HandlerTableEntry<fcitx::WaylandConnectionCreated>> created_;
@@ -499,14 +502,16 @@ const wp_fractional_scale_v1_listener WaylandWindow::kFractionalScaleListener = 
 // the app's window, as smithay sends it (WaylandScreen::placesBelow_).
 const zwp_input_popup_surface_v2_listener WaylandWindow::kPopupListener = {
     .text_input_rectangle =
-        [](void* data, zwp_input_popup_surface_v2*, int32_t, int32_t y, int32_t, int32_t height) {
+        [](void* data, zwp_input_popup_surface_v2*, int32_t x, int32_t y, int32_t, int32_t height) {
           auto* window = static_cast<WaylandWindow*>(data);
           bool inPopup = y == -height || (y > 0 && std::abs(y - window->surfaceHeight_) <= 1);
           bool above = inPopup && y > 0;
           int caretHeight = inPopup || window->screen_.placesBelow_ ? 0 : height;
-          if (above == window->above_ && caretHeight == window->screen_.caretHeight_) return;
+          int caretX = inPopup ? std::max(0, x) : 0;
+          if (above == window->above_ && caretHeight == window->screen_.caretHeight_ && caretX == window->screen_.caretX_) return;
           window->above_ = above;
           window->screen_.caretHeight_ = caretHeight;
+          window->screen_.caretX_ = caretX;
           if (window->mapped) window->moved_();
         },
 };

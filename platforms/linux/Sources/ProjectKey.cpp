@@ -545,12 +545,13 @@ class Session : public fcitx::InputContextProperty, public Client {
   // for the badge; it shows the engine's subMode, which reads the same mode.
   void showIndicator(const std::string& label) override {
     SyncCapsLock(environment_, /*leaving=*/false);
+    // The tray's icon shows the mode too (Fcitx5's, drawn from the subMode label).
+    ic_.updateUserInterface(fcitx::UserInterfaceComponent::StatusArea);
     if (ownPanel()) {
       panel_.showBadge(ic_, label, anchor());
       return;
     }
     instance_->showInputMethodInformation(&ic_);
-    ic_.updateUserInterface(fcitx::UserInterfaceComponent::StatusArea);
   }
 
   void beep() override {}

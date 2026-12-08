@@ -84,21 +84,31 @@ std::optional<uint32_t> AccentColor(fcitx::dbus::Message& message, int variants)
   return color;
 }
 
+// GNOME's interface settings where its schema has `key`, else null.
+GSettings* GnomeInterface(const char* key) {
+  GSettingsSchemaSource* source = g_settings_schema_source_get_default();
+  GSettingsSchema* schema = source ? g_settings_schema_source_lookup(source, "org.gnome.desktop.interface", TRUE) : nullptr;
+  bool found = schema && g_settings_schema_has_key(schema, key);
+  if (schema) g_settings_schema_unref(schema);
+  return found ? g_settings_new("org.gnome.desktop.interface") : nullptr;
+}
+
 // GNOME's own setting, for a GNOME without the portal: true unless it prefers dark, false
 // elsewhere. Nothing here runs GLib's main loop to hear it change, so it is read at each showing.
 bool GnomePrefersLight() {
-  static GSettings* settings = []() -> GSettings* {
-    GSettingsSchemaSource* source = g_settings_schema_source_get_default();
-    GSettingsSchema* schema = source ? g_settings_schema_source_lookup(source, "org.gnome.desktop.interface", TRUE) : nullptr;
-    bool found = schema && g_settings_schema_has_key(schema, "color-scheme");
-    if (schema) g_settings_schema_unref(schema);
-    return found ? g_settings_new("org.gnome.desktop.interface") : nullptr;
-  }();
+  static GSettings* settings = GnomeInterface("color-scheme");
   if (!settings) return false;
   gchar* scheme = g_settings_get_string(settings, "color-scheme");
   bool light = g_strcmp0(scheme, "prefer-dark") != 0;
   g_free(scheme);
   return light;
+}
+
+// GNOME's Reduce Animation (enable-animations off): the windows then show and move without
+// slides or fades, as they do for Windows' and macOS's reduce motion. Read at each use, as above.
+bool ReducesMotion() {
+  static GSettings* settings = GnomeInterface("enable-animations");
+  return settings && !g_settings_get_boolean(settings, "enable-animations");
 }
 
 constexpr uint64_t kFrameUs = 8000;
@@ -489,7 +499,7 @@ void Panel::show(fcitx::InputContext& ic, const PanelContent& content, const fci
   // One window changing shape: it moves and resizes to the new content, across the text when it
   // changes sides, while the highlight slides, the rows move with it and the proof row fades
   // between its places.
-  bool animate = wasVisible && content_;
+  bool animate = wasVisible && content_ && !ReducesMotion();
   Rect from = shownSelectionRect();
   Frame frameFrom = panel_->frame;
   std::optional<PanelContent> old = content_;
@@ -609,9 +619,9 @@ void Panel::hoverPanel(int x, int y) {
 }
 
 // From where the window is now, so one fading out turns back. False without a
-// compositor, as a window then has no alpha to fade with.
+// compositor, as a window then has no alpha to fade with, and with reduced motion.
 bool Panel::startFade(Fade& fade, float to) {
-  if (!screen_->composited()) return false;
+  if (!screen_->composited() || ReducesMotion()) return false;
   float from = fade.start ? fadeAlpha(fade) : to > 0 ? 0 : 1;
   fade = {NowMs(), from, to};
   return true;
@@ -1053,7 +1063,7 @@ void Panel::openBadge(fcitx::InputContext& ic, const fcitx::Rect& anchor) {
   placeBadge(screen_->caret(ic, anchor));
   badgeStart_ = NowMs();
   // Without a compositor a window cannot fade or round its corners: it shows square at full strength.
-  badgeFades_ = screen_->composited();
+  badgeFades_ = screen_->composited() && !ReducesMotion();
   badgeAlpha_ = badgeFades_ ? 0 : 1;
   badge_->setBlur(blurs());  // the same appearance as the panel
   badge_->map(ic);
