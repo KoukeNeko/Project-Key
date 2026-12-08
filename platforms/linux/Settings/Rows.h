@@ -422,7 +422,7 @@ inline const std::vector<Group>& Groups() {
            {Row::kChoice, "Japanese", "日文輸入（Beta）", "多一個「あ」模式：打羅馬字或注音成假名與漢字，打錯中、日模式時按 Tab 轉換。沒開單按 Shift 時，Caps Lock 依序切換中、英、日", {"關閉", "羅馬字", "注音"}, {"關閉", "羅馬字（shi：し）", "注音（ㄒㄧ：し）"}},
            {Row::kHeading, "", "Tab 轉換"},
            {Row::kToggle, "EnglishToZhuyin", "英文轉注音", "英文模式打的 ji3 按 Tab 成「我」，開日文時 kitte 成「切手」", {}, {}, "EnglishMode"},
-           {Row::kToggle, "ZhuyinToEnglish", "注音轉英文", "中文或日文模式打的 hello 按 Tab 成英文"},
+           {Row::kToggle, "ZhuyinToEnglish", "注音轉英文", "中文或日文（羅馬字）模式打的 hello 按 Tab 成英文"},
        }},
       {"打字", "document-edit-symbolic",
        {

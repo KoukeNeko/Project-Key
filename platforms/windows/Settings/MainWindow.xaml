@@ -104,7 +104,7 @@
           <tk:SettingsCard x:Name="EnglishToZhuyinCard" Header="英文轉注音" Description="英文模式打的 ji3 按 Tab 成「我」，開日文時 kitte 成「切手」">
             <ToggleSwitch x:Name="EnglishToZhuyin" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
-          <tk:SettingsCard Header="注音轉英文" Description="中文或日文模式打的 hello 按 Tab 成英文">
+          <tk:SettingsCard Header="注音轉英文" Description="中文或日文（羅馬字）模式打的 hello 按 Tab 成英文">
             <ToggleSwitch x:Name="ZhuyinToEnglish" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
         </StackPanel>
