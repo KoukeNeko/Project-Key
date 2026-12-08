@@ -1,0 +1,549 @@
+{
+ "recorded": "2026-12-09T05:01:45+08:00",
+ "machine": {
+  "macos": "27.3 (26C60)",
+  "hardware": "MacBookPro18,3, Apple M1 Pro, 16 GB"
+ },
+ "driver": {
+  "source": "tools/fair-eval/mac/imedrive.swift at 8c9144c",
+  "build": "swiftc -O",
+  "sha256": "a7a59a9dee8a9df7aa1b181302792c9e7e7c5eb9d15b8a2f38776ec8720d6f58",
+  "key_delay_ms": 25
+ },
+ "systems": {
+  "projectkey": {
+   "tis_id": "org.projectkey.inputmethod.ProjectKey.ProjectKey.Bopomofo",
+   "bundle_id": "org.projectkey.inputmethod.ProjectKey",
+   "version": "0.15.0",
+   "build": "24",
+   "path": "~/Library/Input Methods/ProjectKey.app",
+   "executable_sha256": "d04164e43cd4eb2e37756ef7758e4bf3bab4aced877da91fcd40e9c529877423",
+   "resources_tree_sha256": "349ef1a868b5b5f2c1c559df87dfd7477367d2bc94401afbb9244998e5ac2df0",
+   "resources_file_count": 23,
+   "data_files_sha256": {
+    "EMOJI-NOTICE.txt": "b7447eef21d2b26361aaa40ed4e04d4afecc106c8c9216bb051c3b347c3b64b4",
+    "JAPANESE-NOTICE.txt": "0a4b5a85005984eb39e2d06a8e83e0b386621c4deffe7395c81d4fb18ab63da2",
+    "LICENSE-LGPL-2.1.txt": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95",
+    "MODELS-NOTICE.txt": "540a086341ced049b6643e0ec1ea71ca88eb0a448e16d9f8bee0e3d0d783b5c7",
+    "McBopomofo-LICENSE.txt": "72ed32193b0c629def66df63791b2fb125946b593a3251380e6b949488f47b72",
+    "OPENCC-LICENSE.txt": "b534e465949558eec2597b04f5092b5e161236a68dfbfd04d547592ac3964308",
+    "TSCharacters.txt": "737c21c66f55a419dd6956cb3089476cdefc5a36877452631617696df1e5d925",
+    "associated-phrases-v2.txt": "dd039b3a9310fed24ef0d4f204194edf5d500150b4bcb66fa0f3078edde81a11",
+    "bigram.bin": "547f3b61c0ce80e2ccbc2706efb265fc82bc6b820fef6fd6495d7bf2ce0065fb",
+    "chars.bin": "734e7bf0f6a890af9c74db310e20dd8f7a212c4e81bb9155b69ac915453bcbfd",
+    "data.txt": "ebdfc68a96ec2595e458386c3e76da3fb1616dcc7b3205cf9fabe37419c0109d",
+    "emoji.txt": "2522848f96b24cce20a49395c526c26dc082125ecea0e94cb31d4e2e3c7c1bb4",
+    "fcitx-projectkey.svg": "d5e372d628e1e5204a9e2e0d596bd186b219da19ec4306ebd193eab9253c371a",
+    "japanese-bigram.bin": "3afae7e7048dbcf53ee056968564a0a52b6be3710044d7cd6d92af43a0e1d96d",
+    "japanese-readings.tsv": "3b05d32e261cdd349fe483a0fd0ca2f8132718e287f51718589b06c74fa83e45",
+    "japanese.txt": "128b9181ce682fcce155f120f527805c91945b88959ecbf022dcd4c26d31291f",
+    "mixed-words.txt": "6d23bc2b1a4615383ad03c2998b80c001905a8caf2d579892e9a9ffe10f09b96",
+    "models-version.txt": "f0310dd8c213e92f453fb0dd6a61fa3878e45c05a62009330f508398850beeb9",
+    "sentence.bin": "0a493906b2ca8edb844d7a2a1bfb2f0328ea615e2625e9dae0a05db791b8e017"
+   },
+   "models": {
+    "source": "release models-2026-12-08, installed for each run in ~/Library/Application Support/ProjectKey/models/2026-12-08 (bundled models-version.txt is 2026-11-09)",
+    "sha256": {
+     "data.txt": "e2fb54dc46ff7b275de2607562c7b71d8c6480481dbb60d17604d7014d17b8ea",
+     "bigram.bin": "bff91ebb8910cf6265a28c27b266bbf8b09f2e0f72423b17a8969cfd91df5b95",
+     "chars.bin": "dbdff0b7159d72833f86e455edcb48655129f58a9b29e8108cf90b43d8a375ac",
+     "sentence.bin": "9c86900046cb9387d98c38e9d1f48d7ca8e231d86f9d737ec612879822dd4fe3"
+    }
+   },
+   "preferences_domain": "org.projectkey.inputmethod.ProjectKey",
+   "preferences_reset": "exported, deleted and re-imported after the run",
+   "settings_changed": [
+    {
+     "key": "RememberChoices",
+     "run_value": false,
+     "original_value": 1
+    }
+   ],
+   "user_data_moved_aside": [
+    "~/Library/Application Support/ProjectKey (all of it)"
+   ],
+   "isolation": "isolated",
+   "notes": "All of ~/Library/Application Support/ProjectKey moved aside; the run used a fresh folder holding only the release models; RememberChoices=NO stops all of its learning. Bundle version and executable SHA-256 recorded before and after every run (a change means a redo)."
+  },
+  "bopomola": {
+   "tis_id": "com.nyanako.inputmethod.shanjie.shanjie.zhuyin",
+   "bundle_id": "com.nyanako.inputmethod.shanjie",
+   "version": "1.1.0",
+   "build": "1.1.0",
+   "path": "~/Library/Input Methods/善解輸入法.app",
+   "executable_sha256": "6310c177cfbde6752f0a11c69df47aad48ea85a16cceb81982950d8eecc99eb6",
+   "resources_tree_sha256": "82a9da028a3c0ac21e73ad1589668b7c879e6c8aabf1ba96b78d1cf40ce9055b",
+   "resources_file_count": 55,
+   "data_files_sha256": {
+    "LICENSES/CC-BY-SA-4.0-attribution.txt": "33adfde6069f92edceda8637a815e0d1bb0ce7ec8a17cf9c894e3883dbe78e57",
+    "LICENSES/LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "LICENSES/MOE-dict-concised-terms.txt": "1cbeadaa15a1e11c17ad73ae74d2862177fec209fb8d099ae58ea75800e7fa8f",
+    "LICENSES/MOE-dict-revised-terms.txt": "b4e37fec69f11569d4bb6585f4e2f866c7f6ad0c30e8a8aab79e95ea127b1499",
+    "LICENSES/McBopomofo-MIT.txt": "72ed32193b0c629def66df63791b2fb125946b593a3251380e6b949488f47b72",
+    "LICENSES/Sparkle-MIT.txt": "389a4e4e9a32f059775b13a06e25a591445ba229d2838d26dd3e7c0c45127cfe",
+    "LICENSES/colloquial-attribution.tsv": "eb6fb69abf8d062b80479e20d2b1608381af2a6d51ba96435d62d3ca47015f22",
+    "LICENSES/data.md": "78806fbeb8eb3212addca92cc6e2b1b996a2565a000680eb278146a7a4afb8b6",
+    "LICENSES/name-suggestion-index-BSD-3-Clause.txt": "54184ba4a9c16ab0c1520c011ec315a92b0359e2388160b134ca145cc4e91ef6",
+    "bigram.sjlm": "e3fb60561ea0c9a1908e8c4fc2cd8c28c36ffacd015ba45c17223a046148eb5a",
+    "classes.sjc": "4c1071f2d6fb609c47724ddb1aace69f9b458c2cc69026ea9fe4d4b749a8ff43",
+    "colloquial.sjlm": "81c2470d3956ee3a2c9377d7b8bc317739c1fe5b0c4793c29d6228a848fec8c4",
+    "container-migration.plist": "1922e0b57598d7a68ad6430e7a806a3bade9ba3c3b2749bb1c2134a63e39e296",
+    "demote.tsv": "973cbf433561c20a3c15ef64b1d7cac80828ce469d623a44cfb1c4968c101920",
+    "digits.tsv": "a75a328ba4e30d13d5773cdc6f4c5e61a606bfc35e7459d16114c288dc6a6800",
+    "english.tsv": "86ca1ac5f715a459def3f3e64e1bf48ebe15de07d59d422bdae270e4da027828",
+    "kn.sjkn": "880ee87c6cbedf4097a8f73540de335a5bfe6abb48413513a83e7f75254e985a",
+    "lexicon-core.sjlx": "acac5b37d60ce25f3fa05d9c6a59f9b7e94ea6e372999b5a936de98340236918",
+    "mcbpmf-data.txt": "25b3ecb0033c4177831480971fc26e8f2086ca02bce8615ff28e97ac59639553",
+    "mixed-words.tsv": "d0ede779d50ad64466e112a1d9363a31be48b217a1da89fbad15e6f6c1426114",
+    "models.tsv": "78392e8f2ed7a2c18e8e000fd7cfd10f5bf2348ad3f5f1ec4ce8f1fc5c4ac5c2",
+    "names-add.tsv": "4af62525d2e2c0b6ef1b3fd65677f43b768b8cd5f632e3c9479b5c81760f2e02",
+    "overlay-add.tsv": "bad4b44a8042d779bc63143bc79dea725f68d69907ab8425242eadb19e47c3e8",
+    "packs/acg-add.tsv": "6d1c3a696f1bc1246004fe411c53844b6b84f16741bb83b98989cfe79a754b53",
+    "packs/acg-sources.tsv": "c392f738d4431d136045612b7cfca5a033388f240b2dc640758c16acde899f94",
+    "packs/acg.json": "2fb1a518dd8178c72652a22dc88bdb570fe3413fe8ff91557c59ff887be36a9f",
+    "packs/beauty-add.tsv": "303136947178c81f3163d46c41d07300da8394e1f809176305d1517799f1e605",
+    "packs/beauty-sources.tsv": "c635927d2a4e248eb9538f04754d2934748ed83521c5ac711811e8a870875d70",
+    "packs/beauty.json": "e48ce3975a0f6585017a9d4ca9ca0dddcfc5f4d88dd094b0a261a0f33dec895e",
+    "packs/it-add.tsv": "8777420b2d669e40f12ab4cf3ee719c317f51a0d43bad8a0ea294e07001815e4",
+    "packs/it-sources.tsv": "215ee493c4a1570fcf5f0942b17b1b036f8ecf7e50bd1f571e37427b8b0399e5",
+    "packs/it.json": "d64ef807cd6fb3849f39e0175aec28a5dcba08d9ea915bc7f85a9316e4bd5c5f",
+    "packs/medical-add.tsv": "c95faaf1d31a5e66337424051b2fc3aaf66895d2ac920bd059891ca88508e143",
+    "packs/medical-boost.tsv": "9b16e3943c43f601dd708c90affcbb632ad1a80aced4a403138a028a232aa8b8",
+    "packs/medical-sources.tsv": "47db73e7e6d73fd5525ac77da5837b2d418ad8ed6b2834e4764c76e6a55f0b12",
+    "packs/medical.json": "49c8392f74d880c6717e5e4e910cb2356df2b2f966ff44f2a905f2972042d885",
+    "packs/meme-add.tsv": "ec94c59f966e5a8abd5c01756d009a6e076d746e53ee0dfb94168844181db9b5",
+    "packs/meme-sources.tsv": "a3046a37afc81951254dc504f08cc9a966aee1f48d68f50d0860a50ca36fee7b",
+    "packs/meme.json": "4c7561cc91388338c0badb03271c93a5501573f98b68e7eed22df8acc1486057",
+    "packs/quotes-add.tsv": "c5584db7aae445ffe925e9b3dbdd3b34a12bcebc1c3cc970b1ea7bf8a4bea848",
+    "packs/quotes.json": "6b7b74a20052c411a30dfb197b984f044952e71974430cabc6d48a3aa0b7db08",
+    "predidx-core.sjpi": "23571d1e9c46b86fcac25f8d932021cf5d94cac3149e7f3892d5d5308d352eef",
+    "rerank-protect.tsv": "30ba56b9899c584b5f236990f38f7dff90f82bf3193eaceb471ca7f6a0e50635",
+    "sandhi-add.tsv": "50855a26f60d3a54b7c91120ab1625b9ab48cf31c58672472687774b1fcb73ee",
+    "std-exempt.tsv": "d96f1e8f3393a83d7c0eaab7b41238259946462189f8af4424b4993c35df9896",
+    "tinylm.sjtl": "ee109fb284cbd5fea8db825752fec5b8a08deb6541d772dc682091e2c99c70d4",
+    "trigram-chat.sjt3": "24ee8645817060508f12ec2731995244df00b913b305161f46e46527ea122275",
+    "trigram.sjt3": "34305a2d749dcd7f8528250e03f24a8cb7f1042a940669a415374cdfbbc8d8eb",
+    "variant-order.tsv": "c9ef138e7491bd53a912bcd312b0b533dcff62c5ed3d3fb90348d4bdda6439b3",
+    "word-boost.tsv": "eaee74681b7b4b6ee80c1ba7ae1f8b9590c1c2f35ba82fb7da11df410e78ac8a"
+   },
+   "preferences_domain": null,
+   "settings_changed": [],
+   "user_data_moved_aside": [],
+   "isolation": "not isolated",
+   "notes": "Sandboxed; its container (settings, user data) is blocked by macOS app-data protection and was not accessed. Ran with whatever settings and learned data the user's copy has. A learning switch could not be reached."
+  },
+  "lingxi": {
+   "tis_id": "com.biggo.inputmethod.0c.Bopomofo",
+   "bundle_id": "com.biggo.inputmethod.0c",
+   "version": "0.2.17",
+   "build": "100.2.179000000",
+   "path": "~/Library/Input Methods/0c.app",
+   "executable_sha256": "2a151def8559583c5ecf5a7057e816ead922c3babdd45d7666187feaee4ff60e",
+   "resources_tree_sha256": "711e3536d9ae8f0d2b37d3b58d0abe6cc1acdd3ff2e7c61dc360661779b42e35",
+   "resources_file_count": 2401,
+   "data_files_sha256": {
+    "data/NOTICE.txt": "552f2efcfee986cb1fbc3e4272eb5ad037c0294b36c778e092bf6e44e2f22b7e",
+    "data/english/NOTICE.txt": "0c4baaf23c90832e05b8bfb52efe9fd333d4488f70c43e880716d6425ebd31ec",
+    "data/english/bigram.bin": "00b7045c6e9a8c70bac766f19557ca3a6d9008b440316e06c89f286458d0735f",
+    "data/english/manifest.json": "fc9204dc75a75a0cfc40f7feab243a3d2b6c53a70a0f48f30223f7e434874831",
+    "data/english/words.bin": "e5b3acddb14aea3822f1e314114901c858dcb6797eda95f93eb364aadc763b72",
+    "data/lexicon.bin": "d010b65fd0897958d56e69fc915ede2f64af6d60b05987bd106a8b7eb07f65c4",
+    "data/lm.bin": "ac0d2a68c236ac6a074b5a4580d619149476c3a2a09d879c42dd1cb861c098a7",
+    "data/manifest.json": "ef3ce1a6791a3b84dd59e0bb67653921bdf2b6b447365cb6e4caa96999c5b287",
+    "data/report.txt": "ab370e6b9ee01d6573ce7e1fdcf626fc0686088015dfdbe758db0e6d1a94c078",
+    "neural/README.txt": "403e3b6c11f2a3f4be110c7eec38569d635826efe4f5651792899a3c948e7fa1",
+    "neural/punct/LICENSE": "ab1525e5aba48f95223228d1fcd045820783e6b3846972fbec67970314177e4f",
+    "neural/punct/README.md": "0402fdc8c81618f6f9d51284ec0b0bef1a5444ff8f74e25280e2436c73a12f77",
+    "neural/punct/manifest.json": "1d6e24c096999ec46d68e20538a4bcbb964fb679bc4b9480b460c22eebccd353",
+    "neural/punct/model.onnx": "4db3ed40df777347d9c455da01285b01de192d4c210c5f7cd9f0646c727880d8",
+    "neural/punct/vocab.json": "6a54f34f0e11d4532f3a3de5aa592a382ce67a47dea9b58ff1f4b5ddb50e6edd",
+    "neural/punct_runtime.py": "b70e9a8da7431a0c856d04dcee83e3c3c54896e52a56d363fa1725cf79ec59fd",
+    "neural/select/LICENSE": "ab1525e5aba48f95223228d1fcd045820783e6b3846972fbec67970314177e4f",
+    "neural/select/README.md": "c1cda3b9ab51321317bfafc12a634b404ca393611cdbc97ac0c98b229648a027",
+    "neural/select/manifest.json": "da7b29b08302c1880780bfe6919e880e1ce92014d267076016bec48b0daea748",
+    "neural/select/model.onnx": "4a80caf18acbaddde10c908dcbf35919908d616e94618cdde71fc3409c969261",
+    "neural/select/vocab.json": "6a54f34f0e11d4532f3a3de5aa592a382ce67a47dea9b58ff1f4b5ddb50e6edd",
+    "neural/sequence_runtime.py": "1233980fadc6a05205adecb8f6aab7c26cb2310f92f083f71822c8e5a4661fd0"
+   },
+   "external_data_sha256": {
+    "~/Library/Application Support/0c/bin/0c-update": "c90662b6466a9501a8898e0340eabd8e45db72cdd4d89f7d8a6573822778947a"
+   },
+   "preferences_domain": null,
+   "settings_changed": [
+    {
+     "file": "~/Library/Application Support/0c/settings.json",
+     "run_value": {
+      "personal_learning": false
+     },
+     "original_value": "file absent (defaults, personal learning on)"
+    }
+   ],
+   "user_data_moved_aside": [
+    "~/Library/Application Support/0c/user.json",
+    "~/Library/Application Support/0c/input-method-stats.json",
+    "~/Library/Application Support/0c/notification-permission.json",
+    "~/Library/Application Support/0c/update/agent-notice.json",
+    "~/Library/Application Support/0c/settings.json"
+   ],
+   "isolation": "isolated",
+   "notes": "User-state files moved aside (user.json, input-method-stats.json, notification-permission.json, update/agent-notice.json); settings.json written as {\"personal_learning\": false} for the run and removed after (it was absent). Updater, engine (bin/), backups and install receipt kept. The engine under ~/Library/Application Support/0c/bin is fingerprinted before and after each run to catch a self-update."
+  },
+  "zingime": {
+   "tis_id": "tw.zingime.inputmethod.ZingIME.ZingIME.Bopomofo",
+   "bundle_id": "tw.zingime.inputmethod.ZingIME",
+   "version": "3.5",
+   "build": "2026120401",
+   "path": "~/Library/Input Methods/ZingIME.app",
+   "executable_sha256": "4176b0ed31982b879dfce316aae81aaa65b7a5390a7af380792a1a87e618de9e",
+   "resources_tree_sha256": "62da98bc77518bcdf3c12356661c7dedce97572b004bb7070948fd16767b66c6",
+   "resources_file_count": 74,
+   "data_files_sha256": {
+    "NonModalAlertWindowController.nib": "9425483a7664e49b4dd5b3ab20a32b5687c7fdfe65eeaf9d3bac7baf04580d02",
+    "RerankerModel/README.md": "4eb87399b6c299383db69154df97207b1e2ccbb228bae84f3b960844db0fd729",
+    "RerankerModel/chat_template.jinja": "89d726e7795b101935db5c909c75a7d403a47deedad53a64947e9b079ba94def",
+    "RerankerModel/config.json": "2b91948cd63f695bd071f49e688ee0fe0d53681948eda489b838addaebef70a3",
+    "RerankerModel/model.safetensors": "3c34b04757c1b74d582999169bf3e589a3b6b98ca03905bbaefde6a1a94537e3",
+    "RerankerModel/model.safetensors.index.json": "bb1adb8f7a341e90908581e5a32299597bedd42000ed6c866bd1269878df8c40",
+    "RerankerModel/tokenizer.json": "3fd169731d2cbde95e10bf356d66d5997fd885dd8dbb6fb4684da3f23b2585d8",
+    "RerankerModel/tokenizer_config.json": "ee8f6d44bf2353e6d3686c3adaf70e1ccfe9e6ed6822d0ab2f28cafdd7754792",
+    "SQLite.swift_SQLite.bundle/Contents/Info.plist": "75d314ea30bc562a9f792fb1d8422b0f39543b089944e43e7f33df2009fd7368",
+    "SQLite.swift_SQLite.bundle/Contents/Resources/PrivacyInfo.xcprivacy": "8357936245fd8e4354a4735eb5d6fe0d6a02a1931d1f9d44d5d176526c9c6501",
+    "SQLite.swift_SQLite.bundle/Contents/_CodeSignature/CodeDirectory": "2506c55983708cae3645905b86175a272a16e243bd0a919230e1e5b1c69f6575",
+    "SQLite.swift_SQLite.bundle/Contents/_CodeSignature/CodeRequirements": "7bd3e6f37c5d0171e251dd4facf807e1a97818746553edf15dfa37cb2e322b36",
+    "SQLite.swift_SQLite.bundle/Contents/_CodeSignature/CodeResources": "1b2fa953e40cc14360ccf83ccb1087d9f25c5051fa7b6b5361da52167f819c5b",
+    "SQLite.swift_SQLite.bundle/Contents/_CodeSignature/CodeSignature": "bfac8bd9421a397843578ba3e9f3b3c23a28fce99bc73cc16f988d999d49316e",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Info.plist": "12062bf6cbbd15f1c4a2324c381be69343273b9d23b3495c1c1b2fb5cc4946cc",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/HKVariants.ocd2": "62750cb79eef18a407030b05bd4abe0e102bec2254d04b2d2310792f44519321",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/HKVariantsRev.ocd2": "87d4483565860dc96ea5af26f0716864966c4600cc03d5dde73b9487d826021a",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/HKVariantsRevPhrases.ocd2": "0fd9bc1f9e9250224b0737e320a850fc630f37b7c475a1dcb1081416ade13efa",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/JPShinjitaiCharacters.ocd2": "3390f4d9b98f6616d94e8296fe9601c38c85a13a817c42558ba66c3f99f8d8ec",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/JPShinjitaiPhrases.ocd2": "e3d06b628271327797fa57528a7eef8830f4a1f153e1c5a588f89d77831f7259",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/JPVariants.ocd2": "00dbd91194f01af2592422f422918dd899e570002d93e47a2a2f651e9a8cdbcc",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/JPVariantsRev.ocd2": "e98c9a7e642047edb00b526ac582e1b43d4532c14ac8fd091326f9491fa51992",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/STCharacters.ocd2": "aabed624d0576b8d6a8ff6c143fb37b432dd5a4ff421260172e691679fc43fe9",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/STPhrases.ocd2": "2e68e25f2385936970e2aba9ac71a873bc9a3ab426e3a69251e3048c6a508141",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/TSCharacters.ocd2": "ab79ebf3583519edbae828bdb10ad1c229b9e232589ac37dee302bf2f483a23b",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/TSPhrases.ocd2": "79c5d896477fc4ff55457d34ee6c2d6ef1755c229b854b61ca2702ba5b413205",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/TWPhrases.ocd2": "41e529c948d5841bcbd390a049a8b330825a0b4bb7b453ed43e88f5c4f6a8091",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/TWPhrasesRev.ocd2": "474448b6ba2b3dc7b4ed2ee097523da559f2d205c90a527781cbaa091eecd4b5",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/TWVariants.ocd2": "390f07a1867ad56aa60a7af23b6e4b3acc96ea48d893c06ede3dffb1c576c2bc",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/TWVariantsRev.ocd2": "663471398c79400db4485df5e92b709ac174c5e393f4fe0e3d5b02034024d609",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/TWVariantsRevPhrases.ocd2": "ea51dde3e45fdaf9349473ae19b3567fe5da59b01aeff2f4e9eae50c9baf2c24",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/_CodeSignature/CodeDirectory": "fb6b66834035525758444033c54916caedf72c139dda185e37afeab0c0fd8ef1",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/_CodeSignature/CodeRequirements": "1d46035d33921f61b2bb4e2261c510f8e38b70e5447211cb40957b82e5ed72e8",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/_CodeSignature/CodeResources": "35486650791d73b8eec7356d68f3b502818ef6354a2a39f2304b09f0c4d0416b",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/_CodeSignature/CodeSignature": "5625f43323a28b86fd8866bd25c2630f5fc99afb1973766d132527fd8510d55a",
+    "associated-phrases-v2.txt": "9e21a14efa3e557c303db8811b6cabe775e7d744065d68a5bb0041fd6490cb38",
+    "bpmfvs-pua.txt": "45fb23d9beb30a04c7dc0ecd31f740364ee66135755210e8b8be98c9193ee886",
+    "bpmfvs-variants.txt": "fed5a0caf4db72309fc64e1e25cf016ee7bf454c39f1c925c28fafa11a491910",
+    "data-plain-bpmf.txt": "f097e839fd43d96bac674f3f53c65c4b209b73d49477b74bcc6b4cc172915bb4",
+    "data.txt": "7c62fdda4c0c0f3253d58519579e7b74668d9681d3e65c262dadacfa1f76d971",
+    "dictionary_service.json": "0e80fe581de82e0cf5b07fc9ae28e397d8d741217df871898836fd87b62224a2",
+    "english-words.txt": "be53fffbc4d75a02c1348a8eb9869c6907b4869b288ecf9c490abb579c53d864",
+    "mlx-swift_Cmlx.bundle/Contents/Info.plist": "d1ff6a37d306d4a2a12b64553fa96e8ab870a6affbcf5e16870e2e78fefd2fc7",
+    "mlx-swift_Cmlx.bundle/Contents/Resources/default.metallib": "c1d373571e7cf9e41a22e0957ed5dcc7204381899a1f95248001b830d0445bea",
+    "swift-transformers_Hub.bundle/Contents/Info.plist": "0d64f49ded1700f92e420ad15ab09df1114f3484b5ccc31345ffe18265e94575",
+    "swift-transformers_Hub.bundle/Contents/Resources/gpt2_tokenizer_config.json": "551e26ec611d8d0c8edc3ef72e518a38418cb71f40de1347dd486a595e1557d7",
+    "swift-transformers_Hub.bundle/Contents/Resources/t5_tokenizer_config.json": "e0aff0b1de9071e30d9a60a199303b6abe916a64a19932bd1c46992279b41a1f"
+   },
+   "external_data_sha256": {
+    "~/Library/Application Support/ZingIME/Lexicon/associated-phrases-v2.txt": "868b3c2afe30880820ba5aade30305c9e0c4a8d835f8b15a0d52ea023b8b4f44",
+    "~/Library/Application Support/ZingIME/Lexicon/data-plain-bpmf.txt": "f097e839fd43d96bac674f3f53c65c4b209b73d49477b74bcc6b4cc172915bb4",
+    "~/Library/Application Support/ZingIME/Lexicon/data.txt": "6766e29355bf1e4ff1abb4311d4d07c61f84a6c224716b30218aa2d27b6cfb69",
+    "~/Library/Application Support/ZingIME/Lexicon/installed-manifest.json": "f35b70ace6efe08ea6070cacec7a4cb1748438f6cdbee1d44ebad5851fcebea1"
+   },
+   "preferences_domain": "tw.zingime.inputmethod.ZingIME",
+   "preferences_reset": "exported, deleted and re-imported after the run; kept: trial, onboarding, updater and usage-stat keys (TrialStartDate, TrialReminderLastShownDay, OnboardingCompletedVersion, NumericKeypadDefaultMigrated, SU*, NextUpdateCheckDate, ZingIMEUsageStats.*, NSWindow Frame *)",
+   "settings_changed": [
+    {
+     "key": "ChineseSelectionMemoryEnabled",
+     "run_value": false,
+     "original_value": "absent (default)"
+    },
+    {
+     "key": "SentenceMemoryEnabled",
+     "run_value": false,
+     "original_value": "absent (default)"
+    },
+    {
+     "key": "EnglishUsageMemoryEnabled",
+     "run_value": false,
+     "original_value": "absent (default)"
+    },
+    {
+     "key": "CheckUpdateAutomatically",
+     "run_value": false,
+     "original_value": true
+    }
+   ],
+   "user_data_moved_aside": [
+    "~/Library/Application Support/ZingIME/data.txt",
+    "~/Library/Application Support/ZingIME/exclude-phrases.txt",
+    "~/Library/Application Support/ZingIME/Memory"
+   ],
+   "isolation": "isolated (settings and user data); skipped",
+   "skipped": "Its free trial (started 2026-09-10) has ended and Chinese input is paused until a licence is activated: in the smoke check every key came out as plain ASCII. Not run, per the brief.",
+   "notes": "Prefs reset except trial/onboarding/updater keys (not reset, so as not to sidestep the licence); memory switches off; user files data.txt, exclude-phrases.txt, Memory were absent."
+  },
+  "vchewing": {
+   "tis_id": "org.atelierInmu.inputmethod.vChewing.IMECHT",
+   "bundle_id": "org.atelierInmu.inputmethod.vChewing",
+   "version": "5.1.4",
+   "build": "5140",
+   "path": "~/Library/Input Methods/vChewing.app",
+   "executable_sha256": "10a6a73892205ae5446769f79fe5a0419dce66e733e3a7f925ebeeb54f0b27c3",
+   "resources_tree_sha256": "1a7b919253f2e0bc4d345e21793d2dff6178bd2ab60df03e15fb0d52f1c1bb26",
+   "resources_file_count": 72,
+   "data_files_sha256": {
+    "Beep.m4a": "e8846bbcaf26e0360c69776cc505da4fd0d5e49784ce73d3832818e6e1a510ae",
+    "Fart.m4a": "e935a98d18b1542cca82a1163c1e7502e57e1e6afdabeac752bc3ff42e08653f",
+    "LICENSE-CHS.txt": "4778c16aeac841466ef796e5e97e76b8c58f0d59a4b3d0a823584bb40d24636f",
+    "LICENSE-CHT.txt": "89321ab6f4d438d54f15bfaff491f96a7d1cb524ac71a7d9d90cd57ab5a6bb2a",
+    "LICENSE-JPN.txt": "a9764b5c379c88ac43718028bcfab4e49dd0af485068268dd9aaa861257ba6a7",
+    "LICENSE.txt": "e5207648e8ed6a0734573912bad83394226a0c3278a90b4bd8903a05127c859c",
+    "LibVanguard_BPMFVS.bundle/Contents/Info.plist": "2a2fe42089e499c7365b01614f76d4cf62c78225a38192515513743cb061afc7",
+    "LibVanguard_BPMFVS.bundle/Contents/Resources/phonic_table_Z.txt": "1c40e5a96629e14b8ffdfb1f201c5a6c41f0b7b3e1595617c3fd299e8658baeb",
+    "LibVanguard_Shared.bundle/Contents/Info.plist": "fd010f6d57ac7238d468f9bd261cf8c56c8a88df9ba1883dfadf93d4b1753bc9",
+    "LibVanguard_Shared.bundle/Contents/Resources/data-paired-punctuations.txt": "1ca2de95cdaa624bf830c298cf4bee7c4c6cc61e2ec90e1c14b144a5b8d60328",
+    "LibVanguard_Shared.bundle/Contents/Resources/data-punctuations.txt": "412490b340296f78b7b34012b6b3eafc7d1481741ca2fbf0dc0528778faadc3b",
+    "MainAssembly4Darwin_MainAssembly4Darwin.bundle/Contents/Info.plist": "7c77139cd66d8533b9b4627f8c47e050c557c4413146b2fbbca3ae984f9fd55f",
+    "MainAssembly4Darwin_MainAssembly4Darwin.bundle/Contents/Resources/VanguardFactoryDict4Typing.txtMap": "e289feb5d98d521e78f898988e1d0fc747d73d793ee495679f918afe86d8c900",
+    "MainAssembly4Darwin_MainAssembly4Darwin.bundle/Contents/Resources/convdict.stringmap": "1cd1637df2b1b6d577cccc8c2684274889bfd98a4c9edbef93509e0dcd840cf9",
+    "MainAssembly4Darwin_MainAssembly4Darwin.bundle/Contents/Resources/template-associatedPhrases-chs.txt": "752850455f2b7ba2d1cd58c8d228253f53c4d077a346d4db46c643bf12de1e7e",
+    "MainAssembly4Darwin_MainAssembly4Darwin.bundle/Contents/Resources/template-associatedPhrases-cht.txt": "e7543c0c84947cac5fcdc1b4f8f369f9dbebf6b4683280c76573cf310517d3d5",
+    "SettingsUI_SettingsUI.bundle/Contents/Info.plist": "f06e64cbca6b79488cb399cb50265c9a7e414b875a0bfed9bee27ece4c5ad7e4",
+    "assistant/assistant.html": "64e47dcc62040baa8d99051f09b06982aeb67ff856c43734f3f6e7e5d39e8ea0",
+    "fixinstall.sh": "9c004800a6d3a976434c5b69dd3130e89f4111fd7a0dae707e3ff746f2338731",
+    "template-candidate-sequence.txt": "94ea94f4f93071dfc07c3d1b31ba92e085d49cf69fb3ffbd8e65791a78ea8a0c",
+    "template-exclusions.txt": "8c6e3d12ea11f67ba57418ee43f7a5c2c20735d1b0b185a1ef22c726a21fa308",
+    "template-replacements.txt": "1c77e1287ba9cf1c7d890dfcac026c47737f3bdf43079a8c43fab375a3de765f",
+    "template-userphrases.txt": "5531fcb4271e1b948906344892be58013d80c924067b36113dcd1dd41b4e32e2",
+    "template-usersymbolphrases.txt": "894bc5f09a24f1f4e2ed034e1e6f2e8fa79eb1becdd552a2708c93b71c0cb45f",
+    "uninstall.sh": "d2b10c94139867aa1a37c79ed304e81755f5f32ea016b0d882eaa7a54a5f980d",
+    "vChewing Dachen.keylayout": "0bc4d3d38d09e9b9e04d6e99c83d22deaee60d0370dab5187de0c34f99843547",
+    "vChewing ETen.keylayout": "08c0ee3e281259d935be99d7f06206a482cfa8c122050185b37d904ec6cc2d52",
+    "vChewing FakeSeigyou.keylayout": "1938fe7b9992177eb22135c2387008ffb6878d15d605614327de543b1b981984",
+    "vChewing IBM.keylayout": "48282ff726bcdec43d63705dd8836077f5ac334eccbaae3d1b91be50d714b628",
+    "vChewing MiTAC.keylayout": "ad800a53ddb5f4ba9d15abdf7ce228ee3a41709b6e03a54aaac9a6b226e686ef",
+    "vChewing Seigyou.keylayout": "7d1e876a219d5e48bf7be8b8fb008957bc3b26933719cac7af7065e1fc606223"
+   },
+   "preferences_domain": "org.atelierInmu.inputmethod.vChewing",
+   "preferences_reset": "exported, deleted and re-imported after the run",
+   "settings_changed": [
+    {
+     "key": "FetchSuggestionsFromPerceptionOverrideModel",
+     "run_value": false,
+     "original_value": true
+    },
+    {
+     "key": "UserPhrasesDatabaseBypassed",
+     "run_value": true,
+     "original_value": false
+    },
+    {
+     "key": "CheckUpdateAutomatically",
+     "run_value": false,
+     "original_value": false
+    }
+   ],
+   "user_data_moved_aside": [],
+   "isolation": "partly isolated",
+   "notes": "Prefs (~/Library/Preferences, reachable through its shared-preference exception) reset to defaults with FetchSuggestionsFromPerceptionOverrideModel=NO, UserPhrasesDatabaseBypassed=YES, CheckUpdateAutomatically=NO. Its user data folder lives in its sandbox container, which macOS app-data protection blocks: not moved aside and not cleaned after. Default basic layout is com.apple.keylayout.ZhuyinBopomofo (the standard Daqian arrangement); the smoke rows came out as expected, so the driver's key codes give the right readings."
+  },
+  "mcbopomofo": {
+   "tis_id": "org.openvanilla.inputmethod.McBopomofo.McBopomofo.Bopomofo",
+   "bundle_id": "org.openvanilla.inputmethod.McBopomofo",
+   "version": "3.1.1",
+   "build": "2510",
+   "path": "~/Library/Input Methods/McBopomofo.app",
+   "executable_sha256": "48897f06c71706507ffc2193499d2dcb3de00c9e65c442e882ff1ff1e0fd53ff",
+   "resources_tree_sha256": "d2d46523b89f3ad0a5a660e46532ee2399f11cad28e2810480b401941bd5a814",
+   "resources_file_count": 54,
+   "data_files_sha256": {
+    "NonModalAlertWindowController.nib": "524b63bd31af9b23f495cc393653029654f915786e9ba69af039d88ee0b4415a",
+    "SQLite.swift_SQLite.bundle/Contents/Info.plist": "0164cecc0534464b211741ac9b1ca4d83165a464705d184e86fb24cad5a47e4f",
+    "SQLite.swift_SQLite.bundle/Contents/Resources/PrivacyInfo.xcprivacy": "8357936245fd8e4354a4735eb5d6fe0d6a02a1931d1f9d44d5d176526c9c6501",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Info.plist": "3f94035b873672a7b26867cef51b6985468ed15ce5b78b6aa331fa277680d3b3",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/HKVariants.ocd2": "62750cb79eef18a407030b05bd4abe0e102bec2254d04b2d2310792f44519321",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/HKVariantsRev.ocd2": "87d4483565860dc96ea5af26f0716864966c4600cc03d5dde73b9487d826021a",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/HKVariantsRevPhrases.ocd2": "0fd9bc1f9e9250224b0737e320a850fc630f37b7c475a1dcb1081416ade13efa",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/JPShinjitaiCharacters.ocd2": "3390f4d9b98f6616d94e8296fe9601c38c85a13a817c42558ba66c3f99f8d8ec",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/JPShinjitaiPhrases.ocd2": "e3d06b628271327797fa57528a7eef8830f4a1f153e1c5a588f89d77831f7259",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/JPVariants.ocd2": "00dbd91194f01af2592422f422918dd899e570002d93e47a2a2f651e9a8cdbcc",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/JPVariantsRev.ocd2": "e98c9a7e642047edb00b526ac582e1b43d4532c14ac8fd091326f9491fa51992",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/STCharacters.ocd2": "aabed624d0576b8d6a8ff6c143fb37b432dd5a4ff421260172e691679fc43fe9",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/STPhrases.ocd2": "2e68e25f2385936970e2aba9ac71a873bc9a3ab426e3a69251e3048c6a508141",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/TSCharacters.ocd2": "ab79ebf3583519edbae828bdb10ad1c229b9e232589ac37dee302bf2f483a23b",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/TSPhrases.ocd2": "79c5d896477fc4ff55457d34ee6c2d6ef1755c229b854b61ca2702ba5b413205",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/TWPhrases.ocd2": "41e529c948d5841bcbd390a049a8b330825a0b4bb7b453ed43e88f5c4f6a8091",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/TWPhrasesRev.ocd2": "474448b6ba2b3dc7b4ed2ee097523da559f2d205c90a527781cbaa091eecd4b5",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/TWVariants.ocd2": "390f07a1867ad56aa60a7af23b6e4b3acc96ea48d893c06ede3dffb1c576c2bc",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/TWVariantsRev.ocd2": "663471398c79400db4485df5e92b709ac174c5e393f4fe0e3d5b02034024d609",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/TWVariantsRevPhrases.ocd2": "ea51dde3e45fdaf9349473ae19b3567fe5da59b01aeff2f4e9eae50c9baf2c24",
+    "add-phrase-hook.sh": "f8a51107afcfda8208cde941deaa5ee674089a3e8dd184bbbb12539218884fa2",
+    "associated-phrases-v2.txt": "94d094bf950e2170b170163a8fb71398eb5afb6cdc65fdc811e7e17616210a95",
+    "bpmfvs-pua.txt": "45fb23d9beb30a04c7dc0ecd31f740364ee66135755210e8b8be98c9193ee886",
+    "bpmfvs-variants.txt": "fed5a0caf4db72309fc64e1e25cf016ee7bf454c39f1c925c28fafa11a491910",
+    "data-plain-bpmf.txt": "35b6e15a45b6c98b5d74d422bfdadc49a0e37db9b8b2f8e4730640101e803446",
+    "data.txt": "0deae7b7c1dcde1d7a30d139e7068543e0c0e7112e944b63eb52947bca1db7ac",
+    "dictionary_service.json": "7f9927b7e56f4186314f02b02867573b4ba71ad5b8af6bcf5316587bd45a2261"
+   },
+   "preferences_domain": "org.openvanilla.inputmethod.McBopomofo",
+   "preferences_reset": "exported, deleted and re-imported after the run",
+   "settings_changed": [
+    {
+     "key": "CheckUpdateAutomatically",
+     "run_value": false,
+     "original_value": true
+    }
+   ],
+   "user_data_moved_aside": [
+    "~/Library/Application Support/McBopomofo"
+   ],
+   "isolation": "isolated",
+   "notes": "Prefs reset (KeyboardLayout 0 = standard) with CheckUpdateAutomatically=NO; ~/Library/Application Support/McBopomofo (user phrases) was absent. No learning switch exists; its in-memory override model only learns from manual candidate choices, which the driver never makes, and the process is restarted for each run."
+  },
+  "plainbopomofo": {
+   "tis_id": "org.openvanilla.inputmethod.McBopomofo.McBopomofo.PlainBopomofo",
+   "bundle_id": "org.openvanilla.inputmethod.McBopomofo",
+   "version": "3.1.1",
+   "build": "2510",
+   "path": "~/Library/Input Methods/McBopomofo.app",
+   "executable_sha256": "48897f06c71706507ffc2193499d2dcb3de00c9e65c442e882ff1ff1e0fd53ff",
+   "resources_tree_sha256": "d2d46523b89f3ad0a5a660e46532ee2399f11cad28e2810480b401941bd5a814",
+   "resources_file_count": 54,
+   "data_files_sha256": {
+    "NonModalAlertWindowController.nib": "524b63bd31af9b23f495cc393653029654f915786e9ba69af039d88ee0b4415a",
+    "SQLite.swift_SQLite.bundle/Contents/Info.plist": "0164cecc0534464b211741ac9b1ca4d83165a464705d184e86fb24cad5a47e4f",
+    "SQLite.swift_SQLite.bundle/Contents/Resources/PrivacyInfo.xcprivacy": "8357936245fd8e4354a4735eb5d6fe0d6a02a1931d1f9d44d5d176526c9c6501",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Info.plist": "3f94035b873672a7b26867cef51b6985468ed15ce5b78b6aa331fa277680d3b3",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/HKVariants.ocd2": "62750cb79eef18a407030b05bd4abe0e102bec2254d04b2d2310792f44519321",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/HKVariantsRev.ocd2": "87d4483565860dc96ea5af26f0716864966c4600cc03d5dde73b9487d826021a",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/HKVariantsRevPhrases.ocd2": "0fd9bc1f9e9250224b0737e320a850fc630f37b7c475a1dcb1081416ade13efa",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/JPShinjitaiCharacters.ocd2": "3390f4d9b98f6616d94e8296fe9601c38c85a13a817c42558ba66c3f99f8d8ec",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/JPShinjitaiPhrases.ocd2": "e3d06b628271327797fa57528a7eef8830f4a1f153e1c5a588f89d77831f7259",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/JPVariants.ocd2": "00dbd91194f01af2592422f422918dd899e570002d93e47a2a2f651e9a8cdbcc",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/JPVariantsRev.ocd2": "e98c9a7e642047edb00b526ac582e1b43d4532c14ac8fd091326f9491fa51992",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/STCharacters.ocd2": "aabed624d0576b8d6a8ff6c143fb37b432dd5a4ff421260172e691679fc43fe9",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/STPhrases.ocd2": "2e68e25f2385936970e2aba9ac71a873bc9a3ab426e3a69251e3048c6a508141",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/TSCharacters.ocd2": "ab79ebf3583519edbae828bdb10ad1c229b9e232589ac37dee302bf2f483a23b",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/TSPhrases.ocd2": "79c5d896477fc4ff55457d34ee6c2d6ef1755c229b854b61ca2702ba5b413205",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/TWPhrases.ocd2": "41e529c948d5841bcbd390a049a8b330825a0b4bb7b453ed43e88f5c4f6a8091",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/TWPhrasesRev.ocd2": "474448b6ba2b3dc7b4ed2ee097523da559f2d205c90a527781cbaa091eecd4b5",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/TWVariants.ocd2": "390f07a1867ad56aa60a7af23b6e4b3acc96ea48d893c06ede3dffb1c576c2bc",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/TWVariantsRev.ocd2": "663471398c79400db4485df5e92b709ac174c5e393f4fe0e3d5b02034024d609",
+    "SwiftyOpenCC_OpenCC.bundle/Contents/Resources/Dictionary/TWVariantsRevPhrases.ocd2": "ea51dde3e45fdaf9349473ae19b3567fe5da59b01aeff2f4e9eae50c9baf2c24",
+    "add-phrase-hook.sh": "f8a51107afcfda8208cde941deaa5ee674089a3e8dd184bbbb12539218884fa2",
+    "associated-phrases-v2.txt": "94d094bf950e2170b170163a8fb71398eb5afb6cdc65fdc811e7e17616210a95",
+    "bpmfvs-pua.txt": "45fb23d9beb30a04c7dc0ecd31f740364ee66135755210e8b8be98c9193ee886",
+    "bpmfvs-variants.txt": "fed5a0caf4db72309fc64e1e25cf016ee7bf454c39f1c925c28fafa11a491910",
+    "data-plain-bpmf.txt": "35b6e15a45b6c98b5d74d422bfdadc49a0e37db9b8b2f8e4730640101e803446",
+    "data.txt": "0deae7b7c1dcde1d7a30d139e7068543e0c0e7112e944b63eb52947bca1db7ac",
+    "dictionary_service.json": "7f9927b7e56f4186314f02b02867573b4ba71ad5b8af6bcf5316587bd45a2261"
+   },
+   "preferences_domain": "org.openvanilla.inputmethod.McBopomofo",
+   "preferences_reset": "exported, deleted and re-imported after the run",
+   "settings_changed": [
+    {
+     "key": "CheckUpdateAutomatically",
+     "run_value": false,
+     "original_value": true
+    }
+   ],
+   "user_data_moved_aside": [
+    "~/Library/Application Support/McBopomofo"
+   ],
+   "isolation": "isolated",
+   "notes": "Same app and settings as mcbopomofo, Plain Bopomofo input mode (enabled by the user at about 22:07)."
+  },
+  "chewing": {
+   "tis_id": "tw.superime.inputmethod.ChaozhuyinMacOS.zhuyin",
+   "bundle_id": "tw.superime.inputmethod.ChaozhuyinMacOS",
+   "version": "2.3.0",
+   "build": "11",
+   "path": "/Library/Input Methods/ChaozhuyinMacOS.app",
+   "executable_sha256": "a8e85908453e84d9ca9abca3437c02bb63fddf2721804cbdb0d01ac8b26586f3",
+   "resources_tree_sha256": "c9bf0225f78723367699857755db149acefd16cbac5b58b5d6190f1c6949a2f8",
+   "resources_file_count": 219,
+   "data_files_sha256": {
+    "Dictionary/bigram.tab": "2988d6f6d0a51623cc6fdfba14df81d985a0a968cae090187e090b68f4bd3056",
+    "Dictionary/chinese_map.txt": "e33ca347ab7d085c86cb763827dfa19a08d6e636ebbc9dc06038bdfdd2c71af9",
+    "Dictionary/phrases.idx": "9a4b6845a7fa785a7bf62d941472b0f34280caef147e30677dd8281b757f8c44",
+    "Dictionary/phrases.tab": "5b3b15014adf2920dba59d90b65ab80525d13d1da820153ac7cd60feac83723c",
+    "Dictionary/phrases_sug.idx": "d37f4d1d537b7c8ffe6e6eb8fde206641279930ba9c869664f671b755772111a",
+    "Dictionary/phrases_sug.tab": "9e8d7ca6027abe73034ea52248d5eac20b95349e06fccec644041d71f9723102",
+    "Dictionary/user_words_phrases.db": "78e6442b4c9ca7062c5724e383973d8aad6787cca57efd695791a1ca00c3ed55",
+    "Dictionary/words.idx": "b92994b04265668db94c7e331c408d0824cf9f37f6c178c50408c2651681378b",
+    "Dictionary/words.tab": "941e028c11824f97c0d04302fb5019188e84c25005f2dae0bb4a54f3b9999386",
+    "native/libsqlitejdbc.dylib": "b818d26e2371a4412517b225165335992c9d42d5785b756d9a30ce6aaca42127",
+    "native/libswt-cocoa-4974r9.dylib": "88e168857c6c622b6f8e95cb758124fcb3725a12862216c53b62d6a62b224452",
+    "native/libswt-pi-cocoa-4974r9.dylib": "a66a091596c3061ebee3edf22d2f6de45a2409ad0c16ccfae3ca20c95c25605a",
+    "tools/imktool": "46be0521694adc028b3025b1d23e6abff97900ebb76702e159cee8621aafd638",
+    "tools/postinstall": "b8c9792aed542b3e568e415fd9a88855e5cd9b7d6ef8089ced61efbcc7d2b4c8",
+    "tools/preinstall": "ccf7df10b27a4fa5b2e7215906c8a5e4cc4bf08697927704f9b7da70ce9ea2ad"
+   },
+   "preferences_domain": null,
+   "settings_changed": [],
+   "user_data_moved_aside": [
+    "~/Library/Application Support/Chaozhuyin/user_words_phrases.db"
+   ],
+   "isolation": "isolated (user data); skipped",
+   "skipped": "Not activated: 超注音 must be activated by signing in with Google (which starts its 28-day trial) and needs Accessibility permission granted by hand (both stated in its built-in help). In the smoke check every key came out as plain ASCII, also with a warm-up. Not run.",
+   "notes": "No preferences domain; its settings file (preferences.dat), serial number file and user dictionary (user_words_phrases.db) did not exist before the tests and were created by the smoke checks; they were deleted afterwards."
+  },
+  "bpmhalf": {
+   "tis_id": "com.waynesan.inputmethod.BopomofoHalf.BopomofoHalf.Bopomofo",
+   "bundle_id": "com.waynesan.inputmethod.BopomofoHalf",
+   "version": "1.0",
+   "build": "2",
+   "path": "/Library/Input Methods/BopomofoHalf.app",
+   "executable_sha256": "2d0bd62bc07b865aab5e5593890a427c45564aa479ddd05250523e6086dcd9e2",
+   "resources_tree_sha256": "041a67d31b8e14c7d74e4581c2f9b47b005b80c79249d05f3a63797623322e90",
+   "resources_file_count": 5,
+   "data_files_sha256": {
+    "assoc.json": "60c1e5f5dc842cd243e29ea66353dcdc711ed822243ed6dc4abd2f71d182a279",
+    "zhuyin.json": "b92c517659d55e0440c3df1bdb374968c289bc89216578b33e67744897292ffe"
+   },
+   "preferences_domain": null,
+   "settings_changed": [],
+   "user_data_moved_aside": [
+    "~/Library/Application Support/BopomofoHalf"
+   ],
+   "isolation": "isolated",
+   "notes": "No preferences domain and no user data folder exist (none were written during the smoke check). No learning or layout switch reachable; default layout used."
+  },
+  "apple": {
+   "tis_id": "com.apple.inputmethod.TCIM.Zhuyin",
+   "bundle_id": "com.apple.TCIM-Container",
+   "version": "104",
+   "build": "519",
+   "path": "/System/Library/Input Methods/TCIM.app",
+   "executable_sha256": "e2f35c4bb370e0a7591af1431c710bb3d654b1c2a5dfa9c3a5f4457cd2bfaedc",
+   "resources_tree_sha256": "5eba9e9a837cf5d8f36ce4ab54d5b85afd9ad43777fdac8f64cc57d980d9be08",
+   "resources_file_count": 3,
+   "data_files_sha256": {
+    "InfoPlist.loctable": "4359fe6fd9fb998b3d14ac055e2df30aadcfbfcdde2b73a807b8adce667694a5",
+    "MainMenu.loctable": "14c98f04c076fcce2f147aed04750f0e36fda3129c7a7302b86bd8aa163777aa"
+   },
+   "preferences_domain": "com.apple.inputmethod.CoreChineseEngineFramework",
+   "preferences_reset": "exported, deleted and re-imported after the run; kept: migrationComplete* keys",
+   "settings_changed": [
+    {
+     "key": "AdjustWordFrequencyZhuyin",
+     "run_value": false,
+     "original_value": true
+    },
+    {
+     "key": "adjustWordFrequency",
+     "run_value": false,
+     "original_value": true
+    }
+   ],
+   "user_data_moved_aside": [
+    "~/Library/Dictionaries/DynamicPhraseLexicon_zh_Hant_zhuyin.db (+ -wal, -shm)"
+   ],
+   "isolation": "partly isolated",
+   "notes": "TCIM_Extension quit; ~/Library/Dictionaries/DynamicPhraseLexicon_zh_Hant_zhuyin.db (+ -wal/-shm) moved aside; com.apple.inputmethod.CoreChineseEngineFramework reset keeping migrationComplete* with AdjustWordFrequencyZhuyin=NO and adjustWordFrequency=NO. Its container (com.apple.inputmethod.TCIM) and group container (group.com.apple.inputmethod.chineseim) are blocked by macOS app-data protection and were not accessed."
+  }
+ }
+}
