@@ -81,6 +81,61 @@ bool HasToneKey(const Composer& composer, const std::string& keys) {
   return std::any_of(keys.begin(), keys.end(), [&](char key) { return composer.isToneKey(key); });
 }
 
+// The keys at the end of `run` that are whole Zhuyin syllables, and how many spaces follow them; empty when none are.
+std::string ZhuyinAtEnd(const Composer& composer, const std::string& run, size_t* trailingSpaces) {
+  size_t spaces = 0;
+  while (spaces < run.size() && run[run.size() - 1 - spaces] == ' ') spaces++;
+  if (trailingSpaces) *trailingSpaces = spaces;
+  // Syllables end at a tone key, or at a space for the first tone (the last may have none); walk back
+  // from the end while they are whole.
+  std::string body = run.substr(0, run.size() - spaces);
+  size_t start = body.size();
+  while (start > 0) {
+    size_t begin = start - 1;
+    while (begin > 0 && body[begin - 1] != ' ' && !composer.isToneKey(body[begin - 1])) begin--;
+    if (!composer.isSyllableKeys(body.substr(begin, start - begin))) break;
+    start = begin;
+  }
+  return body.substr(start);
+}
+
+void TypeKeys(Composer& composer, const std::string& keys) {
+  for (char key : keys) {
+    if (key == ' ') {
+      composer.completeWithFirstTone();
+    } else {
+      composer.typeReadingKey(key);
+    }
+  }
+}
+
+// Each kana a reading of its own, which the lexicon's words then take the place of.
+void InsertKana(Composer& composer, const std::string& kana) {
+  for (size_t at = 0; at < kana.size();) {
+    size_t start = at;
+    NextCodePoint(kana, at);
+    composer.insertSymbols(kana.substr(start, at - start));
+  }
+}
+
+// Whether the `length` bytes that end `before` begin a word: not the end of Osaka, whose O's Shift cut the English run.
+bool WordStarts(const std::string& before, size_t length) {
+  return before.size() <= length || !std::isalnum(static_cast<unsigned char>(before[before.size() - length - 1]));
+}
+
+// Whether each word of the keys is a Zhuyin syllable: "wu " (ㄊㄧ, first tone) or "su" (ㄋㄧ, no tone) is one
+// as well as a spelling the checker allows.
+bool Syllables(const Composer& composer, const std::string& keys) {
+  for (size_t start = 0; start <= keys.size();) {
+    size_t end = keys.find(' ', start);
+    if (end == std::string::npos) end = keys.size();
+    std::string word = keys.substr(start, end - start);
+    if (!word.empty() && !composer.isSyllableKeys(word + " ") && !composer.isSyllableKeys(word)) return false;
+    start = end + 1;
+  }
+  return true;
+}
+
 // The layout Setting::kKeyboardLayout names; 大千 for a value it does not know.
 const Formosa::Mandarin::BopomofoKeyboardLayout* KeyboardLayout(int value) {
   using Formosa::Mandarin::BopomofoKeyboardLayout;
@@ -260,6 +315,7 @@ void Controller::makeComposer() {
   }
   japanese_ = japanese;
   romaji_.clear();
+  mandarin_.reset();
   userPhrasesVersion_ = env_.userPhrasesVersion;
   abbreviated_ = abbreviated;
   omitTones_ = omitTones;
@@ -269,19 +325,26 @@ void Controller::makeComposer() {
   models_ = env_.models;
   composerPersonal_ = personal_;
   if (japanese_) {  // its lexicon's words by themselves: the other models are Mandarin's
-    composer_ = std::make_unique<Composer>(env_.japanese, env_.japaneseBigram);
-    loadKana();
+    // On the layout's keys, which trackZhuyin keeps for Tab to make 中 of.
+    composer_ = std::make_unique<Composer>(env_.japanese, env_.japaneseBigram, nullptr, Composer::kContextWeight, Composer::kTrigramWeight,
+                                           nullptr, Composer::kCharWeight, nullptr, true, false, false, KeyboardLayout(keyboardLayout));
+    loadKana(japanese_);
     return;
   }
+  composer_ = makeMandarin();
+}
+
+std::unique_ptr<Composer> Controller::makeMandarin() const {
   // An app that is not trusted with what was typed elsewhere neither reads nor teaches the choices either.
-  composer_ = std::make_unique<Composer>(env_.lm, env_.bigram, rememberChoices && personal_ ? env_.userModel : nullptr,
-                                         Composer::kContextWeight, Composer::kTrigramWeight, env_.chars, Composer::kCharWeight,
-                                         rememberChoices && personal_ ? env_.personal : nullptr, abbreviated, omitTones, fuzzy,
-                                         KeyboardLayout(keyboardLayout), RomanizationOf(keyboardLayout));
-  composer_->setProfile(profile_);
-  composer_->setDeferredRerank(deferRerank_);
-  if (rememberChoices && personal_ && env_.userChoices) composer_->setUserChoices(env_.userChoices);
-  if (env_.sentences) composer_->setSentenceModel(env_.sentences);
+  bool learns = rememberChoices_ && personal_;
+  auto composer = std::make_unique<Composer>(env_.lm, env_.bigram, learns ? env_.userModel : nullptr, Composer::kContextWeight,
+                                             Composer::kTrigramWeight, env_.chars, Composer::kCharWeight, learns ? env_.personal : nullptr,
+                                             abbreviated_, omitTones_, fuzzy_, KeyboardLayout(keyboardLayout_), RomanizationOf(keyboardLayout_));
+  composer->setProfile(profile_);
+  composer->setDeferredRerank(deferRerank_);
+  if (learns && env_.userChoices) composer->setUserChoices(env_.userChoices);
+  if (env_.sentences) composer->setSentenceModel(env_.sentences);
+  return composer;
 }
 
 void ClearChoices(Environment& env) {
@@ -614,17 +677,24 @@ void Controller::showMode() {
   client_.showIndicator(ModeLabel(env_));
 }
 
+bool Controller::loadJapanese(bool pairs) {
+  if (!env_.japanese && !env_.japanesePath.empty()) {
+    auto japanese = std::make_shared<Lexicon>();
+    japanese->loadLanguageModel(env_.japanesePath.c_str());
+    japanese->setJapanese(Utf8(Path(env_.japanesePath).parent_path() / "japanese-readings.tsv"));
+    if (japanese->isDataModelLoaded()) env_.japanese = japanese;
+    if (!env_.japanese) env_.japanesePath.clear();  // tried once, not at every key the Tab offers look at
+  }
+  if (pairs && env_.japanese && !env_.japaneseBigram) {
+    auto bigram = std::make_shared<Bigram>();
+    if (bigram->load(Utf8(Path(env_.japanesePath).parent_path() / "japanese-bigram.bin"))) env_.japaneseBigram = bigram;
+  }
+  return env_.japanese != nullptr;
+}
+
 void Controller::setMode(InputMode mode) {
   if (mode == InputMode::kJapanese && env_.settings->flag(Setting::kJapanese)) {
-    if (!env_.japanese && !env_.japanesePath.empty()) {
-      auto japanese = std::make_shared<Lexicon>();
-      japanese->loadLanguageModel(env_.japanesePath.c_str());
-      japanese->setJapanese(Utf8(Path(env_.japanesePath).parent_path() / "japanese-readings.tsv"));
-      if (japanese->isDataModelLoaded()) env_.japanese = japanese;
-      auto bigram = std::make_shared<Bigram>();
-      if (bigram->load(Utf8(Path(env_.japanesePath).parent_path() / "japanese-bigram.bin"))) env_.japaneseBigram = bigram;
-    }
-    env_.japaneseMode = env_.japanese != nullptr;
+    env_.japaneseMode = loadJapanese(/*pairs=*/true);
   } else {
     env_.japaneseMode = false;
   }
@@ -960,7 +1030,7 @@ bool Controller::handleKeyEvent(const KeyEvent& original) {
     showEnglishHint();
     return capsLetter;
   }
-  if (plainTab && !japanese_ && convertZhuyinKeys()) return true;
+  if (plainTab && convertComposition()) return true;
   trackZhuyin(event);
   bool handled = choosing_ ? handleChoosing(event) : handleComposing(event);
   if (!handled) recentText_.clear();
@@ -988,69 +1058,58 @@ void Controller::trackEnglish(const KeyEvent& event) {
   }
 }
 
-// The keys at the end of the English run that are whole Zhuyin syllables, and
-// how many spaces follow them; empty when none are.
-std::string Controller::zhuyinAtEnd(size_t* trailingSpaces) const {
-  const std::string& run = englishRun_;
+// What Tab turns the end of the English run into: Zhuyin with a tone key into 中 (plain words like "so "
+// can happen to spell a first-tone syllable), else with 日 typed in romaji, its last word into 日 when it
+// is romaji of 日's words and no English one.
+std::optional<Controller::RunOffer> Controller::englishRunOffer() {
+  if (!env_.settings->flag(Setting::kEnglishToZhuyin)) return std::nullopt;
   size_t spaces = 0;
-  while (spaces < run.size() && run[run.size() - 1 - spaces] == ' ') spaces++;
-  if (trailingSpaces) *trailingSpaces = spaces;
-  // Syllables end at a tone key, or at a space for the first tone (the last may have none); walk back
-  // from the end while they are whole.
-  std::string body = run.substr(0, run.size() - spaces);
-  size_t start = body.size();
-  while (start > 0) {
-    size_t begin = start - 1;
-    while (begin > 0 && body[begin - 1] != ' ' && !composer_->isToneKey(body[begin - 1])) begin--;
-    if (!composer_->isSyllableKeys(body.substr(begin, start - begin))) break;
-    start = begin;
+  std::string keys = ZhuyinAtEnd(*composer_, englishRun_, &spaces);
+  if (HasToneKey(*composer_, keys)) {
+    TypeKeys(*composer_, keys);
+    std::string text = composer_->text();
+    composer_->clear();
+    return RunOffer{InputMode::kChinese, keys, spaces, text};
   }
-  return body.substr(start);
+  if (!offersJapanese()) return std::nullopt;
+  std::string body = englishRun_.substr(0, englishRun_.size() - spaces);
+  std::string word = body.substr(body.rfind(' ') + 1);
+  std::optional<std::string> kana = romajiKana(word);
+  if (!kana || !japaneseWords(*kana) || englishOf(word)) return std::nullopt;
+  return RunOffer{InputMode::kJapanese, word, spaces, japaneseText(*kana)};
 }
 
-void Controller::typeKeys(const std::string& keys) {
-  for (char key : keys) {
-    if (key == ' ') {
-      composer_->completeWithFirstTone();
-    } else {
-      composer_->typeReadingKey(key);
-    }
-  }
-}
-
-// While English mode passes through Zhuyin, shows what Tab would turn
-// it into. Only once a tone key is in it: plain words like "so " can happen to
-// spell a first-tone syllable.
+// While English mode passes through Zhuyin or romaji, shows what Tab would turn it into.
 void Controller::showEnglishHint() {
   englishHintReplaceable_ = false;
-  size_t trailingSpaces = 0;
-  std::string keys = env_.settings->flag(Setting::kEnglishToZhuyin) ? zhuyinAtEnd(&trailingSpaces) : "";
-  // Avoid synchronous client IPC on ordinary English keys and Backspace when no Zhuyin tone is present.
-  if (!HasToneKey(*composer_, keys)) {
+  // Avoid synchronous client IPC on ordinary English keys and Backspace when there is nothing to offer.
+  std::optional<RunOffer> offer = englishRunOffer();
+  if (!offer) {
     if (panel_ && !panel_->keyHint.empty()) hidePanel();
     return;
   }
   // Tab replaces the keys only where the app shows them before the caret (convertEnglishRun); the
   // key just passed through may not have reached the app yet.
-  std::string typed = keys + std::string(trailingSpaces, ' ');
+  std::string typed = offer->keys + std::string(offer->spaces, ' ');
   std::string before = client_.textBeforeCaret();
-  bool replaceable =
-      !typed.empty() && (before.ends_with(typed) || (typed.size() > 1 && before.ends_with(typed.substr(0, typed.size() - 1))));
+  size_t shown = before.ends_with(typed)                                                           ? typed.size()
+                 : typed.size() > 1 && before.ends_with(typed.substr(0, typed.size() - 1)) ? typed.size() - 1
+                                                                                             : 0;
+  bool replaceable = shown && (offer->mode != InputMode::kJapanese || WordStarts(before, shown));
   if (!replaceable) {
     if (panel_ && !panel_->keyHint.empty()) hidePanel();
     return;
   }
   englishHintReplaceable_ = true;
-  typeKeys(keys);
+  englishHintJapanese_ = offer->mode == InputMode::kJapanese;
   PanelContent content;
   content.columns = columns();
-  content.segments = {composer_->text()};
+  content.segments = {offer->text};
   content.doubtful = {false};
   content.caret = Utf16Length(content.segments[0]);
   content.showsProof = true;
   content.keyHint = env_.tabKeycap;
   content.replacedText = typed;  // the English that goes
-  composer_->clear();
   showPanel(content);
 }
 
@@ -1115,21 +1174,17 @@ void Controller::trackZhuyin(const KeyEvent& event) {
 std::optional<std::string> Controller::englishTyped() const {
   if (zhuyinEdited_ || japanese_ || !env_.settings->flag(Setting::kZhuyinToEnglish)) return std::nullopt;
   std::string keys = capital_ ? static_cast<char>(capital_ - 'A' + 'a') + zhuyinKeys_ : zhuyinKeys_;
+  return Syllables(*composer_, keys) ? std::nullopt : englishOf(zhuyinKeys_);
+}
+
+// The keys, after the capital the app typed before them, as English when they spell it; empty otherwise.
+std::optional<std::string> Controller::englishOf(const std::string& typed) const {
+  std::string keys = capital_ ? static_cast<char>(capital_ - 'A' + 'a') + typed : typed;
   for (char c : keys) {
     if (c != ' ' && (c < 'a' || c > 'z')) return std::nullopt;
   }
   size_t first = keys.find_first_not_of(' '), last = keys.find_last_not_of(' ');
   if (first == std::string::npos || last - first + 1 < 2) return std::nullopt;
-  // "wu " (ㄊㄧ, first tone) or "su" (ㄋㄧ, no tone) is a syllable as well as a spelling the checker allows.
-  bool syllables = true;
-  for (size_t start = 0; start <= keys.size();) {
-    size_t end = keys.find(' ', start);
-    if (end == std::string::npos) end = keys.size();
-    std::string word = keys.substr(start, end - start);
-    if (!word.empty() && !composer_->isSyllableKeys(word + " ") && !composer_->isSyllableKeys(word)) syllables = false;
-    start = end + 1;
-  }
-  if (syllables) return std::nullopt;
   std::optional<std::string> english;
   if (env_.mixedWords) english = env_.mixedWords->officialCase(keys);
   // Allow official brand/tech tokens (e.g. chatgpt -> ChatGPT, macos -> macOS) even if spellchecker misses them.
@@ -1139,38 +1194,91 @@ std::optional<std::string> Controller::englishTyped() const {
   return english;
 }
 
-// Replaces a composition typed as English keys with that English and switches to 英 when 英文模式 is on.
-bool Controller::convertZhuyinKeys() {
-  std::optional<std::string> english = composer_->isEmpty() || choosing_ ? std::nullopt : englishTyped();
-  if (!english) return false;
-  client_.insertText(english->substr(capital_ ? 1 : 0));  // takes the composition's place
-  composer_->clear();
-  zhuyinKeys_.clear();
-  hidePanel();
-  if (env_.settings->flag(Setting::kEnglishMode)) {
-    setMode(InputMode::kEnglish);
-  } else {
-    capital_ = 0;
-    recentText_.clear();
+// What Tab turns the composition into, and the mode it goes on in: English (英); in 中, romaji of 日's
+// words that are not Zhuyin syllables (日); in 日, Zhuyin syllables with a tone key, kept by handleComposing (中).
+std::optional<std::pair<InputMode, std::string>> Controller::compositionOffer() {
+  if (choosing_ || composer_->isEmpty() || zhuyinEdited_) return std::nullopt;
+  if (!japanese_) {
+    if (std::optional<std::string> english = englishTyped()) return std::pair{InputMode::kEnglish, *english};
+    if (capital_ || !offersJapanese() || Syllables(*composer_, zhuyinKeys_)) return std::nullopt;
+    std::optional<std::string> kana = romajiKana(zhuyinKeys_);
+    if (!kana || !japaneseWords(*kana)) return std::nullopt;
+    return std::pair{InputMode::kJapanese, japaneseText(*kana)};
   }
+  // In romaji only: typed as Zhuyin, こん is dip too.
+  if (japanese_ == 1 && env_.settings->flag(Setting::kZhuyinToEnglish)) {
+    // Romaji of 日's words stays: たけ is take too.
+    std::optional<std::string> kana = romajiKana(zhuyinKeys_);
+    if (!kana || !japaneseWords(*kana)) {
+      if (std::optional<std::string> english = englishOf(zhuyinKeys_)) return std::pair{InputMode::kEnglish, *english};
+    }
+  }
+  if (!keepsTones()) return std::nullopt;
+  Composer& chinese = mandarin();
+  if (!HasToneKey(chinese, zhuyinKeys_) || ZhuyinAtEnd(chinese, zhuyinKeys_, nullptr) != zhuyinKeys_) return std::nullopt;
+  TypeKeys(chinese, zhuyinKeys_);
+  std::string text = chinese.text();
+  chinese.clear();
+  return std::pair{InputMode::kChinese, text};
+}
+
+// Tab: the composition as compositionOffer has it, and on in that mode, English sent to the app and 英
+// when 英文模式 is on; the others' keys typed again, for Tab to take on again.
+bool Controller::convertComposition() {
+  std::optional<std::pair<InputMode, std::string>> offer = compositionOffer();
+  if (!offer) return false;
+  std::string keys = std::exchange(zhuyinKeys_, "");
+  composer_->clear();
+  hidePanel();
+  if (offer->first == InputMode::kEnglish) {
+    client_.insertText(offer->second.substr(capital_ ? 1 : 0));  // takes the composition's place
+    if (env_.settings->flag(Setting::kEnglishMode)) {
+      setMode(InputMode::kEnglish);
+    } else {
+      capital_ = 0;
+      recentText_.clear();
+    }
+    return true;
+  }
+  std::string kana = offer->first == InputMode::kJapanese ? romajiKana(keys).value_or("") : "";
+  romaji_.clear();
+  setMode(offer->first);
+  makeComposer();
+  if (offer->first == InputMode::kJapanese) {
+    InsertKana(*composer_, kana);
+  } else {
+    TypeKeys(*composer_, keys);
+  }
+  zhuyinKeys_ = keys;
+  refresh();
   return true;
 }
 
-// Replaces the end of the English run that is whole Zhuyin syllables with a
-// composition of them and switches to 中. False when no tone key is there.
+// Replaces the end of the English run that englishRunOffer takes with a composition of it, in 中 or 日.
+// False when there is none.
 bool Controller::convertEnglishRun() {
-  size_t trailingSpaces = 0;
-  std::string keys = env_.settings->flag(Setting::kEnglishToZhuyin) ? zhuyinAtEnd(&trailingSpaces) : "";
-  std::string typed = keys + std::string(trailingSpaces, ' ');
+  std::optional<RunOffer> offer = englishRunOffer();
   englishRun_.clear();
   englishHintReplaceable_ = false;
   // Only what the preview shows: after plain words like "so ", Tab is a Tab.
-  if (!HasToneKey(*composer_, keys)) return false;
+  if (!offer) return false;
+  std::string typed = offer->keys + std::string(offer->spaces, ' ');
   // The keys must still be right before the caret: the app may have moved it.
-  if (!client_.textBeforeCaret().ends_with(typed)) return false;
+  std::string before = client_.textBeforeCaret();
+  if (!before.ends_with(typed) || (offer->mode == InputMode::kJapanese && !WordStarts(before, typed.size()))) return false;
   // The composition takes the English's place.
   replacing_ = static_cast<uint32_t>(typed.size());
-  typeKeys(keys);
+  if (offer->mode == InputMode::kJapanese) {
+    std::string kana = romajiKana(offer->keys).value_or("");
+    setMode(InputMode::kJapanese);
+    makeComposer();
+    InsertKana(*composer_, kana);
+    zhuyinKeys_ = offer->keys;  // Tab takes them on again
+    zhuyinEdited_ = false;
+    refresh();
+    return true;
+  }
+  TypeKeys(*composer_, offer->keys);
   // The keys of an earlier composition, ended by a commit that kept them, are not behind this one.
   zhuyinKeys_.clear();
   zhuyinEdited_ = true;
@@ -1187,7 +1295,7 @@ bool Controller::willHandleTab(bool shift) const {
                           SwitchesMode(*env_.settings, Setting::kCapsLockToggle));
   if (inEnglish) {
     return !shift && englishHintReplaceable_ && env_.settings->flag(Setting::kEnglishToZhuyin) &&
-           HasToneKey(*composer_, zhuyinAtEnd(nullptr));
+           (englishHintJapanese_ || HasToneKey(*composer_, ZhuyinAtEnd(*composer_, englishRun_, nullptr)));
   }
   return choosing_ || !composer_->isEmpty();
 }
@@ -1330,6 +1438,15 @@ bool Controller::handleComposing(const KeyEvent& event) {
   }
   // Any other key on the numeric keypad types itself rather than Zhuyin or punctuation.
   if (!event.numpad) {
+    // 日 keeps a tone digit that ends Zhuyin syllables of the keys, for Tab to make them 中 (compositionOffer);
+    // IBM's tone keys are letters and marks, which romaji has its own uses for.
+    if (keepsTones() && !event.shift && !zhuyinEdited_ && key >= '0' && key <= '9' && mandarin().isToneKey(key) &&
+        ZhuyinAtEnd(mandarin(), zhuyinKeys_, nullptr) == zhuyinKeys_) {
+      endRomaji();
+      composer_->insertLiteral(env_.fullWidth ? FullWidth(key) : std::string(1, key));
+      refresh();
+      return true;
+    }
     if (std::string unit = japanese_ ? kanaUnit(event, key) : ""; !unit.empty()) {
       typeKana(unit);
       refresh();
@@ -2098,7 +2215,9 @@ std::vector<std::string> ZhuyinSpellings(const std::string& romaji) {
 
 }  // namespace
 
-void Controller::loadKana() {
+void Controller::loadKana(int japanese) {
+  if (japanese == kanaTable_) return;
+  kanaTable_ = japanese;
   kana_.clear();
   constexpr size_t kPrefix = sizeof("_kana_") - 1;
   // McBopomofo's table: a spelling's hiragana, then its katakana and, for a few, a word.
@@ -2108,13 +2227,13 @@ void Controller::loadKana() {
     std::string spelling(row.substr(kPrefix, space - kPrefix));
     std::string_view value = row.substr(space + 1, end - space - 1);
     if (!IsHiragana(value)) continue;
-    if (japanese_ == 1) {
+    if (japanese == 1) {
       kana_.emplace(spelling, value);
     } else {
       for (const std::string& zhuyin : ZhuyinSpellings(spelling)) kana_.emplace(zhuyin, value);
     }
   }
-  if (japanese_ != 1) kana_.emplace("ㄣ", "ん");
+  if (japanese != 1) kana_.emplace("ㄣ", "ん");
 }
 
 std::string Controller::kanaUnit(const KeyEvent& event, char key) const {
@@ -2134,36 +2253,47 @@ std::string Controller::kanaOf(const std::string& spelling) const {
 
 void Controller::putKana(size_t units, const std::string& kana) {
   for (size_t i = 0; i < romaji_.size(); i++) composer_->backspace();
-  for (size_t at = 0; at < kana.size();) {
-    size_t start = at;
-    NextCodePoint(kana, at);
-    composer_->insertSymbols(kana.substr(start, at - start));
-  }
+  InsertKana(*composer_, kana);
   romaji_.erase(romaji_.begin(), romaji_.begin() + units);
   for (const std::string& unit : romaji_) composer_->insertLiteral(unit);
 }
 
-void Controller::typeKana(const std::string& unit) {
-  if (composer_->isEmpty()) romaji_.clear();
-  romaji_.push_back(unit);
-  composer_->insertLiteral(unit);
-  while (!romaji_.empty()) {
-    std::string spelling = Join(romaji_, romaji_.size());
+bool Controller::spellKana(std::vector<std::string>& open, std::string& kana, const std::string& unit) const {
+  open.push_back(unit);
+  while (!open.empty()) {
+    std::string spelling = Join(open, open.size());
     auto next = kana_.upper_bound(spelling);
-    if (next != kana_.end() && next->first.starts_with(spelling)) return;  // a spelling goes on from here
-    if (std::string kana = kanaOf(spelling); !kana.empty()) return putKana(romaji_.size(), kana);
-    std::string head = kanaOf(Join(romaji_, romaji_.size() - 1));
+    if (next != kana_.end() && next->first.starts_with(spelling)) return true;  // a spelling goes on from here
+    if (std::string whole = kanaOf(spelling); !whole.empty()) {
+      kana += whole;
+      open.clear();
+      return true;
+    }
+    std::string head = kanaOf(Join(open, open.size() - 1));
     if (!head.empty()) {  // ka then k, or n then k
-      putKana(romaji_.size() - 1, head);
-    } else if (romaji_.size() >= 2 && romaji_[0] == romaji_[1]) {  // kk, with the second still open
-      putKana(1, "っ");
-    } else {  // spells no kana: the key is not taken
-      romaji_.pop_back();
-      composer_->backspace();
-      client_.beep();
-      return;
+      kana += head;
+      open.erase(open.begin(), open.end() - 1);
+    } else if (open.size() >= 2 && open[0] == open[1]) {  // kk, with the second still open
+      kana += "っ";
+      open.erase(open.begin());
+    } else {  // spells no kana: the unit is not taken
+      open.pop_back();
+      return false;
     }
   }
+  return true;
+}
+
+void Controller::typeKana(const std::string& unit) {
+  if (composer_->isEmpty()) romaji_.clear();
+  std::vector<std::string> open = romaji_;
+  std::string kana;
+  bool taken = spellKana(open, kana, unit);
+  for (size_t i = 0; i < romaji_.size(); i++) composer_->backspace();
+  InsertKana(*composer_, kana);
+  for (const std::string& letters : open) composer_->insertLiteral(letters);
+  romaji_ = std::move(open);
+  if (!taken) client_.beep();
 }
 
 void Controller::endRomaji() {
@@ -2171,6 +2301,63 @@ void Controller::endRomaji() {
   if (romaji_.empty()) return;
   if (std::string kana = kanaOf(Join(romaji_, romaji_.size())); !kana.empty()) putKana(romaji_.size(), kana);
   romaji_.clear();
+}
+
+std::optional<std::string> Controller::romajiKana(const std::string& keys) {
+  if (keys.size() < 2) return std::nullopt;
+  loadKana(1);
+  std::vector<std::string> open;
+  std::string kana;
+  for (char key : keys) {
+    bool letter = (key >= 'a' && key <= 'z') || key == '-' || (key == '\'' && open == std::vector<std::string>{"n"});
+    if (!letter || !spellKana(open, kana, std::string(1, key))) return std::nullopt;
+  }
+  if (open.empty()) return kana;
+  std::string end = kanaOf(Join(open, open.size()));  // n: ん
+  return end.empty() ? std::nullopt : std::optional(kana + end);
+}
+
+bool Controller::japaneseWords(const std::string& kana) {
+  if (!loadJapanese(/*pairs=*/false)) return false;
+  std::vector<std::string> units;
+  for (size_t at = 0; at < kana.size();) {
+    size_t start = at;
+    NextCodePoint(kana, at);
+    units.push_back(kana.substr(start, at - start));
+  }
+  // Every kana is a word by itself in the lexicon, so a lone one counts only as a particle after a longer word.
+  static const std::unordered_set<std::string> kParticles = {"は", "が", "を", "に", "で", "と", "も", "の", "へ", "や", "か", "ね", "よ"};
+  size_t n = units.size();
+  std::vector<char> reached(n + 1), afterWord(n + 1);
+  reached[0] = 1;
+  for (size_t i = 0; i < n; i++) {
+    if (!reached[i]) continue;
+    if (afterWord[i] && kParticles.contains(units[i])) reached[i + 1] = 1;
+    std::string reading = units[i];
+    for (size_t j = i + 1; j < n && j - i < 8; j++) {  // ReadingGrid's longest span
+      reading += '-' + units[j];
+      if (env_.japanese->hasUnigrams(reading)) reached[j + 1] = afterWord[j + 1] = 1;
+    }
+  }
+  return n >= 2 && reached[n];
+}
+
+std::string Controller::japaneseText(const std::string& kana) {
+  // shortcut: before 日 is first switched to, without its word pairs (42 MB, read then), so the preview may rank
+  // words otherwise than the composition Tab makes; read them here if that shows.
+  Composer composer(env_.japanese, env_.japaneseBigram);
+  InsertKana(composer, kana);
+  return composer.text();
+}
+
+Composer& Controller::mandarin() {
+  if (!mandarin_) mandarin_ = makeMandarin();
+  return *mandarin_;
+}
+
+bool Controller::offersJapanese() const {
+  return env_.settings->get(Setting::kJapanese) == 1 && env_.settings->flag(Setting::kEnglishMode) &&
+         RomanizationOf(keyboardLayout_) == Romanization::kNone;
 }
 
 void Controller::commit() {
@@ -2496,11 +2683,11 @@ void Controller::refresh() {
   };
 
   std::optional<PanelContent> hint;  // what Tab would turn the keys into; ja is English and ㄨㄇ alike
-  if (std::optional<std::string> english = choosing_ ? std::nullopt : englishTyped()) {
+  if (std::optional<std::pair<InputMode, std::string>> offer = compositionOffer()) {
     hint.emplace();
-    hint->segments = {*english};
+    hint->segments = {offer->second};
     hint->doubtful = {false};
-    hint->caret = Utf16Length(*english);
+    hint->caret = Utf16Length(offer->second);
     hint->showsProof = true;
     hint->keyHint = env_.tabKeycap;
     hint->replacedText = composition.text;

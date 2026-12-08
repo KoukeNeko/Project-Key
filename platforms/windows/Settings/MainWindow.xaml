@@ -92,7 +92,7 @@
           <tk:SettingsCard Header="各 App 分開記住中英與全形" Description="切回 App 時恢復它上次的狀態">
             <ToggleSwitch x:Name="ModePerApp" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
-          <tk:SettingsCard Header="日文輸入（Beta）" Description="多一個「あ」模式：打羅馬字或注音成假名與漢字。沒開單按 Shift 時，Caps Lock 依序切換中、英、日">
+          <tk:SettingsCard Header="日文輸入（Beta）" Description="多一個「あ」模式：打羅馬字或注音成假名與漢字，打錯中、日模式時按 Tab 轉換。沒開單按 Shift 時，Caps Lock 依序切換中、英、日">
             <ComboBox x:Name="Japanese" MinWidth="160">
               <x:String>關閉</x:String>
               <x:String>羅馬字（shi：し）</x:String>
@@ -101,10 +101,10 @@
           </tk:SettingsCard>
           <TextBlock Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Tab 轉換" />
           <!-- Enabled while 英文模式 is on. -->
-          <tk:SettingsCard x:Name="EnglishToZhuyinCard" Header="英文轉注音" Description="英文模式打的 ji3 按 Tab 成「我」">
+          <tk:SettingsCard x:Name="EnglishToZhuyinCard" Header="英文轉注音" Description="英文模式打的 ji3 按 Tab 成「我」，開日文時 kitte 成「切手」">
             <ToggleSwitch x:Name="EnglishToZhuyin" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
-          <tk:SettingsCard Header="注音轉英文" Description="中文模式打的 hello 按 Tab 成英文">
+          <tk:SettingsCard Header="注音轉英文" Description="中文或日文模式打的 hello 按 Tab 成英文">
             <ToggleSwitch x:Name="ZhuyinToEnglish" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
         </StackPanel>

@@ -487,11 +487,37 @@ class Controller {
   void forgetEnglishRun();
   void clearTransientState();
   void trackEnglish(const KeyEvent& event);
-  std::string zhuyinAtEnd(size_t* trailingSpaces) const;
-  void typeKeys(const std::string& keys);
+  // What Tab makes of the end of the English run (englishRunOffer): its keys and the spaces after them,
+  // as a composition in `mode` that shows `text`.
+  struct RunOffer {
+    InputMode mode;
+    std::string keys;
+    size_t spaces;
+    std::string text;
+  };
+  std::optional<RunOffer> englishRunOffer();
   void showEnglishHint();
   void trackZhuyin(const KeyEvent& event);
   std::optional<std::string> englishTyped() const;
+  std::optional<std::string> englishOf(const std::string& typed) const;
+  std::optional<std::pair<InputMode, std::string>> compositionOffer();
+  bool convertComposition();
+  // 日 typed in romaji, with a Zhuyin layout: romaji typed in 英 or 中 is offered as 日.
+  bool offersJapanese() const;
+  // 日 typed in romaji, with a Zhuyin layout: Zhuyin syllables typed in it are offered as 中.
+  bool keepsTones() const { return japanese_ == 1 && RomanizationOf(keyboardLayout_) == Romanization::kNone; }
+  // The kana romaji keys spell with nothing left open, or none.
+  std::optional<std::string> romajiKana(const std::string& keys);
+  // Whether the kana are words of 日's lexicon (read if it was not yet), each a reading of two kana or more,
+  // or one kana right after one (は, を).
+  bool japaneseWords(const std::string& kana);
+  // The kana as 日's lexicon writes them.
+  std::string japaneseText(const std::string& kana);
+  // A composer of 中 on the layout, for what Tab would make of 日's keys while composer_ is 日's.
+  Composer& mandarin();
+  // 中's composer, made with the settings makeComposer last read.
+  std::unique_ptr<Composer> makeMandarin() const;
+  std::unique_ptr<Composer> mandarin_;
   // The composer spells syllables in a romanization: Space commits, Return sends the letters.
   bool romanized() const { return !japanese_ && RomanizationOf(keyboardLayout_) != Romanization::kNone; }
   // 日: what a key adds to the spelling of a kana: a romaji letter (- for ー, ' after n), or the Zhuyin
@@ -501,19 +527,25 @@ class Controller {
   // they spell one that no longer spelling begins with (chu waits for chuu); a doubled consonant is っ,
   // and n before another consonant ん.
   void typeKana(const std::string& unit);
+  // Runs `unit` on into the open spelling: the kana it completes go to `kana`, what stays open in `open`.
+  // False for a unit that spells no kana, which is left out.
+  bool spellKana(std::vector<std::string>& open, std::string& kana, const std::string& unit) const;
   // The open spelling as the kana it spells so far (n: ん), or left as it is.
   void endRomaji();
   std::string kanaOf(const std::string& spelling) const;
   // The first `units` of romaji_ become `kana`, a reading each.
   void putKana(size_t units, const std::string& kana);
-  // kana_ for japanese_: McBopomofo's romaji table, or the Zhuyin that writes each spelling's sounds.
-  void loadKana();
+  // kana_ for Setting::kJapanese's `japanese`: McBopomofo's romaji table, or the Zhuyin that writes each
+  // spelling's sounds.
+  void loadKana(int japanese);
+  // Reads 日's lexicon the first time, and with `pairs` its word pairs; false without the lexicon.
+  bool loadJapanese(bool pairs);
   // Switches to `mode`; 日 reads its lexicon the first time, and is 中 without it.
   void setMode(InputMode mode);
   std::vector<std::string> romaji_;
   std::map<std::string, std::string> kana_;  // a spelling, and the hiragana it types
+  int kanaTable_ = 0;  // the kJapanese value kana_ is for
   int japanese_ = 0;  // Setting::kJapanese's value while composer_ is 日's (Environment::japanese alone); 0 otherwise
-  bool convertZhuyinKeys();
   bool convertEnglishRun();
   void switchMode(bool english);
   // A key, a modifier or a reset while the dictation key is held: what it recorded is dropped.
@@ -649,6 +681,7 @@ class Controller {
   // can turn Zhuyin typed in the wrong mode back into a composition.
   std::string englishRun_;
   bool englishHintReplaceable_ = false;
+  bool englishHintJapanese_ = false;  // the hint is of 日, not 中
   // The keys behind the composition while it is only typed syllables, so
   // Tab can turn English typed in the wrong mode back into English, and a romanization's Return send them.
   std::string zhuyinKeys_;

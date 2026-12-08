@@ -204,18 +204,18 @@ struct SettingsForm: View {
           Text("注音（ㄒㄧ：し）").tag(2)
         } label: {
           Text("日文輸入（Beta）")
-          Text("多一個「あ」模式：打羅馬字或注音成假名與漢字。沒開單按 ⇧ 時，⇪ 依序切換中、英、日")
+          Text("多一個「あ」模式：打羅馬字或注音成假名與漢字，打錯中、日模式時按 ⇥ 轉換。沒開單按 ⇧ 時，⇪ 依序切換中、英、日")
         }
       }
       Section("⇥ 轉換") {
         Toggle(isOn: $englishToZhuyin) {
           Text("英文轉注音").foregroundStyle(englishLabel)
-          Text("英文模式打的 ji3 按 ⇥ 成「我」")
+          Text("英文模式打的 ji3 按 ⇥ 成「我」，開日文時 kitte 成「切手」")
         }
         .disabled(!englishMode)
         Toggle(isOn: $zhuyinToEnglish) {
           Text("注音轉英文")
-          Text("中文模式打的 hello 按 ⇥ 成英文")
+          Text("中文或日文模式打的 hello 按 ⇥ 成英文")
         }
         Toggle(isOn: $tabIntercept) {
           Text("防止 Electron 等 App 誤觸 ⇥")

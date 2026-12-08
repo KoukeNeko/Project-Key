@@ -1002,6 +1002,67 @@ int main(int argc, char** argv) {
     controller.handleCapsLock();
     assert(client.indicator == "ㄅ半");
     settings.remove(Setting::kShiftToggle);
+
+    // Tab among 中, 英 and 日: what was typed in one mode, taken as the keys of another.
+    auto toMode = [&](const std::string& label) {
+      for (int i = 0; i < 3 && client.indicator != label; i++) TapShift(controller);
+      assert(client.indicator == label);
+    };
+    auto passThrough = [&](const std::string& keys) {  // 英: the app types them
+      for (char c : keys) {
+        controller.handleKey(c == ' ' ? Special(ProjectKey::Key::kSpace) : Press(std::string(1, c)));
+        client.committed += c;
+      }
+    };
+    client.committed.clear();
+    // 英 to 日: romaji of 日's words, no English one, takes 日's place before the caret.
+    toMode("Ａ半");
+    passThrough("hello ");
+    assert(!client.panelVisible || client.panel.keyHint.empty());  // English stays
+    passThrough("kitte");
+    assert(client.panel.keyHint == "Tab" && client.panel.replacedText == "kitte" && Joined(client.panel.segments) == "切手");
+    assert(controller.willHandleTab(false) && !controller.willHandleTab(true));
+    assert(controller.handleKey(Special(ProjectKey::Key::kTab)));
+    assert(client.committed == "hello " && client.marked == "切手" && client.indicator == "あ半");
+    EscapeAll(controller, client);
+    // 日 to 英: letters of an English word that are no 日 words.
+    client.committed.clear();
+    Type(controller, "hello");
+    assert(client.panel.keyHint == "Tab" && client.panel.segments[0] == "hello");
+    assert(controller.handleKey(Special(ProjectKey::Key::kTab)));
+    assert(client.committed == "hello" && client.marked.empty() && client.indicator == "Ａ半");
+    // 中 to 日: romaji of 日's words that are no Zhuyin syllables.
+    client.committed.clear();
+    toMode("ㄅ半");
+    Type(controller, "kitte");
+    assert(client.panel.keyHint == "Tab" && client.panel.segments[0] == "切手");
+    assert(controller.handleKey(Special(ProjectKey::Key::kTab)));
+    assert(client.committed.empty() && client.marked == "切手" && client.indicator == "あ半");
+    assert(controller.handleKey(Special(ProjectKey::Key::kTab)) && client.committed == "切手");  // then Tab sends it
+    // 日 to 中: 日 keeps the tone keys that end Zhuyin syllables, and Tab makes them 中.
+    client.committed.clear();
+    Type(controller, "su3cl3");
+    std::string preview = client.panel.segments[0];  // 你好, or 祢 as chosen above
+    assert(client.panel.keyHint == "Tab" && HasSuffix(preview, "好"));
+    assert(controller.handleKey(Special(ProjectKey::Key::kTab)));
+    assert(client.committed.empty() && client.marked == preview && client.indicator == "ㄅ半");
+    EscapeAll(controller, client);
+    // No offer: Zhuyin typed in 中, 日 that is a word, romaji in 英 that is English or no word.
+    Type(controller, "su3");
+    assert(client.panel.keyHint != "Tab" || client.panel.replacedText.empty());
+    EscapeAll(controller, client);
+    toMode("あ半");
+    Type(controller, "kanji");
+    assert(client.panel.replacedText.empty());
+    EscapeAll(controller, client);
+    toMode("Ａ半");
+    passThrough(" hello zzkk");
+    assert(!controller.willHandleTab(false));
+    client.committed += " X";  // a letter the run doesn't hold, as Shift cuts the O of Osaka
+    passThrough("kitte");
+    assert(!controller.willHandleTab(false) && (!client.panelVisible || client.panel.keyHint.empty()));
+    client.committed.clear();
+    toMode("ㄅ半");
     settings.remove(Setting::kJapanese);
     client.committed.clear();
   }
