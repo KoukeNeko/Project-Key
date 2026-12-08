@@ -136,8 +136,8 @@ enum class Setting {
   kBadgeColor,          // 切換提示色, Metrics::Colors::BadgeColor; 9, the default, follows kThemeColor
   kCustomBadgeColor,    // the user's own 切換提示色, 0xRRGGBB
   kVertical,            // 候選字排列 直式: a page of kGridColumns' count, one per line; ↑↓ move, ←→ turn pages, never unfolds
-  kJapanese,            // 日文: 0 off; 1 romaji, 2 Zhuyin: the 中/英 switch goes on from 英 to 日, where they type kana
-                        // (shi or ㄒㄧ: し) that japanese.txt's words take the place of
+  kJapanese,            // 日文: 0 off; 1 romaji, 2 Zhuyin: Shift switches among 中, 英 and 日, Caps Lock between 英 and
+                        // the other; in 日 they type kana (shi or ㄒㄧ: し) that japanese.txt's words take the place of
 };
 
 class Settings {
@@ -172,6 +172,8 @@ struct DictationState {
   bool heard = false;       // the microphone rose above kSilentLevel since recording started
   bool confirming = false;  // Escape once in a long hands-free recording: a second cancels it
 };
+
+enum class InputMode { kChinese, kEnglish, kJapanese };
 
 // What every session shares: the models, settings and the 中/英 switch.
 struct Environment {
@@ -213,6 +215,11 @@ struct Environment {
   // word pairs japanese-bigram.bin's beside it, read the first time the mode is switched to, so they cost
   // nothing until then.
   bool japaneseMode = false;
+  // A lone Shift goes back to the mode typed in before this one, and Caps Lock from 英 to the other one last typed
+  // in; Shift taps with no key or focus between go on through the others (shiftWalk: where the taps started, then
+  // their first stop), like a system's recent input sources.
+  InputMode typedIn = InputMode::kChinese, typedBefore = InputMode::kChinese;
+  std::optional<std::pair<InputMode, InputMode>> shiftWalk;
   std::shared_ptr<Lexicon> japanese;
   std::shared_ptr<const Bigram> japaneseBigram;  // null without the file: words are then ranked alone
   std::string japanesePath;
@@ -255,6 +262,10 @@ inline bool EnglishModeActive(const Environment& env) {
 // Whether 日 is what is typed: switched to, with its lexicon read, and not turned off since.
 inline bool JapaneseModeActive(const Environment& env) {
   return env.japaneseMode && env.japanese && !EnglishModeActive(env) && env.settings && env.settings->flag(Setting::kJapanese);
+}
+
+inline InputMode CurrentMode(const Environment& env) {
+  return EnglishModeActive(env) ? InputMode::kEnglish : JapaneseModeActive(env) ? InputMode::kJapanese : InputMode::kChinese;
 }
 
 // The keyboard layout typed with: 簡體中文's own while Simplified is written, kKeyboardLayout otherwise.
@@ -497,8 +508,8 @@ class Controller {
   void putKana(size_t units, const std::string& kana);
   // kana_ for japanese_: McBopomofo's romaji table, or the Zhuyin that writes each spelling's sounds.
   void loadKana();
-  // The 中/英 switch's next mode: 中, 英, then 日 with Setting::kJapanese.
-  void nextMode();
+  // Switches to `mode`; 日 reads its lexicon the first time, and is 中 without it.
+  void setMode(InputMode mode);
   std::vector<std::string> romaji_;
   std::map<std::string, std::string> kana_;  // a spelling, and the hiragana it types
   int japanese_ = 0;  // Setting::kJapanese's value while composer_ is 日's (Environment::japanese alone); 0 otherwise

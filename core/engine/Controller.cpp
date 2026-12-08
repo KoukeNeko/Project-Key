@@ -610,12 +610,12 @@ void Controller::showMode() {
     env_.modeApp = app_;
   }
   syncEnglishMode();
+  env_.shiftWalk.reset();  // a new field: the next tap goes back to the mode last typed in
   client_.showIndicator(ModeLabel(env_));
 }
 
-void Controller::nextMode() {
-  bool wasJapanese = std::exchange(env_.japaneseMode, false);
-  if (!wasJapanese && env_.englishMode && env_.settings->flag(Setting::kJapanese)) {
+void Controller::setMode(InputMode mode) {
+  if (mode == InputMode::kJapanese && env_.settings->flag(Setting::kJapanese)) {
     if (!env_.japanese && !env_.japanesePath.empty()) {
       auto japanese = std::make_shared<Lexicon>();
       japanese->loadLanguageModel(env_.japanesePath.c_str());
@@ -625,8 +625,10 @@ void Controller::nextMode() {
       if (bigram->load(Utf8(Path(env_.japanesePath).parent_path() / "japanese-bigram.bin"))) env_.japaneseBigram = bigram;
     }
     env_.japaneseMode = env_.japanese != nullptr;
+  } else {
+    env_.japaneseMode = false;
   }
-  switchMode(!wasJapanese && !env_.englishMode);
+  switchMode(mode == InputMode::kEnglish);
 }
 
 void Controller::switchMode(bool english) {
@@ -644,13 +646,20 @@ bool Controller::typeFullWidth(char c) {
 }
 
 void Controller::handleCapsLock() {
-  // Each Caps Lock press switches 中/英, like the system's own Caps Lock switch.
   shiftAlone_ = false;
   breakDictation();
   if (!SwitchesMode(*env_.settings, Setting::kCapsLockToggle)) return;
   commit();
   forgetEnglishRun();
-  nextMode();
+  env_.shiftWalk.reset();
+  InputMode now = CurrentMode(env_);
+  if (env_.settings->flag(Setting::kJapanese) && !SwitchesMode(*env_.settings, Setting::kShiftToggle)) {
+    // Without the Shift switch it is the only way to 日: 中, 英, 日 in turn.
+    setMode(now == InputMode::kChinese ? InputMode::kEnglish : now == InputMode::kEnglish ? InputMode::kJapanese : InputMode::kChinese);
+  } else {
+    // Between 英 and the other mode, 中 or 日 as last typed in, like the system's Caps Lock switch to and from ABC.
+    setMode(now != InputMode::kEnglish ? InputMode::kEnglish : env_.typedIn != InputMode::kEnglish ? env_.typedIn : env_.typedBefore);
+  }
 }
 
 void Controller::handleShift(bool down) {
@@ -833,10 +842,28 @@ void Controller::toggleMode() {
   }
   commit();
   forgetEnglishRun();
-  nextMode();
+  std::vector<InputMode> modes = {InputMode::kChinese, InputMode::kEnglish};
+  if (env_.settings->flag(Setting::kJapanese)) modes.push_back(InputMode::kJapanese);
+  auto at = [](const std::vector<InputMode>& list, InputMode mode) { return std::ranges::find(list, mode) - list.begin(); };
+  InputMode now = CurrentMode(env_);
+  if (!env_.shiftWalk) {
+    // The first tap goes back to the mode typed in before; with none, on in 中, 英, 日's order.
+    InputMode back = env_.typedIn != now ? env_.typedIn : env_.typedBefore;
+    env_.shiftWalk = {now, back != now && std::ranges::count(modes, back) ? back : modes[(at(modes, now) + 1) % modes.size()]};
+  }
+  // Taps with no key between: where they started, that first stop, then the mode left.
+  auto [start, first] = *env_.shiftWalk;
+  std::vector<InputMode> walk = {start, first};
+  for (InputMode mode : modes) {
+    if (mode != start && mode != first) walk.push_back(mode);
+  }
+  setMode(walk[(at(walk, now) + 1) % walk.size()]);
 }
 
 bool Controller::handleKey(const KeyEvent& event) {
+  // A key ends a run of Shift taps, and the mode it is typed in is the one the next tap leaves.
+  env_.shiftWalk.reset();
+  if (InputMode now = CurrentMode(env_); now != env_.typedIn) env_.typedBefore = std::exchange(env_.typedIn, now);
   // Escape takes back a composition or a row first, then dictation.
   if (event.key == Key::kEscape && !event.control && !event.alt && !event.win && composer_->isEmpty() && associated_.empty() &&
       escapeDictation(std::chrono::steady_clock::now())) {
@@ -866,16 +893,17 @@ bool Controller::handleKeyEvent(const KeyEvent& original) {
   typed_ = false;
   if (!choosing_) notice_.clear();
   if (composer_->isEmpty()) {
+    // Before the composer is made, which is 中's again if 日 is left here.
+    syncEnglishMode();
+    // With both switches turned off, there is no way back to 中.
+    if (CurrentMode(env_) != InputMode::kChinese && !SwitchesMode(*env_.settings, Setting::kShiftToggle) &&
+        !SwitchesMode(*env_.settings, Setting::kCapsLockToggle)) {
+      env_.englishMode = env_.japaneseMode = false;
+    }
     uint64_t loaded = env_.userPhrasesVersion;
     makeComposer();
     // The files were just edited: a line they hold to no effect is said once, in the proof row.
     if (env_.userPhrasesVersion != loaded) notice_ = env_.lm->userPhrasesProblem();
-    syncEnglishMode();
-    // With both switches turned off, there is no way back to 中.
-    if (env_.englishMode && !SwitchesMode(*env_.settings, Setting::kShiftToggle) &&
-        !SwitchesMode(*env_.settings, Setting::kCapsLockToggle)) {
-      env_.englishMode = false;
-    }
   }
   // A dead key types nothing itself; only the system's layout can join it to the next key, in the app.
   if (event.dead) {
@@ -1120,7 +1148,7 @@ bool Controller::convertZhuyinKeys() {
   zhuyinKeys_.clear();
   hidePanel();
   if (env_.settings->flag(Setting::kEnglishMode)) {
-    switchMode(true);
+    setMode(InputMode::kEnglish);
   } else {
     capital_ = 0;
     recentText_.clear();

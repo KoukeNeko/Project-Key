@@ -180,11 +180,12 @@ struct SettingsForm: View {
         }
         Toggle(isOn: $capsLockToggle) {
           Text("⇪ 切換中英").foregroundStyle(englishLabel)
-          Text("開啟時大寫用 ⇧")
+          Text("在英文和上次的中文或日文間切換，開啟時大寫用 ⇧")
         }
         .disabled(!englishMode)
         Toggle(isOn: $shiftToggle) {
           Text("單按 ⇧ 切換中英").foregroundStyle(englishLabel)
+          Text("打字後按一下回到上一個模式，連按輪流切換")
         }
         .disabled(!englishMode)
       }
@@ -203,7 +204,7 @@ struct SettingsForm: View {
           Text("注音（ㄒㄧ：し）").tag(2)
         } label: {
           Text("日文輸入（Beta）")
-          Text("中英切換多一個「あ」：打羅馬字或注音成假名與漢字")
+          Text("多一個「あ」模式：打羅馬字或注音成假名與漢字。沒開單按 ⇧ 時，⇪ 依序切換中、英、日")
         }
       }
       Section("⇥ 轉換") {

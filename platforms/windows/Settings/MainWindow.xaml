@@ -80,10 +80,10 @@
             <ToggleSwitch x:Name="EnglishMode" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
           <!-- Enabled while 英文模式 is on. -->
-          <tk:SettingsCard x:Name="CapsLockToggleCard" Header="Caps Lock 切換中英" Description="開啟時大寫用 Shift">
+          <tk:SettingsCard x:Name="CapsLockToggleCard" Header="Caps Lock 切換中英" Description="在英文和上次的中文或日文間切換，開啟時大寫用 Shift">
             <ToggleSwitch x:Name="CapsLockToggle" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
-          <tk:SettingsCard x:Name="ShiftToggleCard" Header="單按 Shift 切換中英">
+          <tk:SettingsCard x:Name="ShiftToggleCard" Header="單按 Shift 切換中英" Description="打字後按一下回到上一個模式，連按輪流切換">
             <ToggleSwitch x:Name="ShiftToggle" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
           <tk:SettingsCard Margin="0,22,0,0" Header="Shift+Space 切換全形" Description="全形時英數與符號打成全形">
@@ -92,7 +92,7 @@
           <tk:SettingsCard Header="各 App 分開記住中英與全形" Description="切回 App 時恢復它上次的狀態">
             <ToggleSwitch x:Name="ModePerApp" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
-          <tk:SettingsCard Header="日文輸入（Beta）" Description="中英切換多一個「あ」：打羅馬字或注音成假名與漢字">
+          <tk:SettingsCard Header="日文輸入（Beta）" Description="多一個「あ」模式：打羅馬字或注音成假名與漢字。沒開單按 Shift 時，Caps Lock 依序切換中、英、日">
             <ComboBox x:Name="Japanese" MinWidth="160">
               <x:String>關閉</x:String>
               <x:String>羅馬字（shi：し）</x:String>

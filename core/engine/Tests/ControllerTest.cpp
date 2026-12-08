@@ -943,6 +943,65 @@ int main(int argc, char** argv) {
     TapShift(controller);  // back to 中, where the keys are Zhuyin's again
     assert(client.indicator == "ㄅ半" && controller.handleKey(Press("r")) && controller.isTypingSyllable());
     EscapeAll(controller, client);
+    // After typing, Shift goes back to the mode typed in before, not on to the next.
+    TapShift(controller);
+    assert(client.indicator == "あ半");
+    Type(controller, "ka");
+    EscapeAll(controller, client);
+    TapShift(controller);
+    assert(client.indicator == "ㄅ半");
+    // Taps with no key between go on: to the mode left, then round to where they started.
+    TapShift(controller);
+    assert(client.indicator == "Ａ半");
+    TapShift(controller);
+    assert(client.indicator == "あ半");
+    TapShift(controller);
+    assert(client.indicator == "ㄅ半");
+    // 中 to 英, typing English, and Shift is back in 中.
+    Type(controller, "r");
+    EscapeAll(controller, client);
+    TapShift(controller);
+    TapShift(controller);
+    assert(client.indicator == "Ａ半");
+    for (std::string key : {"h", "i"}) controller.handleKey(Press(key));  // the app types them
+    TapShift(controller);
+    assert(client.indicator == "ㄅ半");
+    // Caps Lock switches between 英 and the other mode, 中 or 日; Shift then goes back to where they typed.
+    controller.handleCapsLock();
+    assert(client.indicator == "Ａ半");
+    controller.handleCapsLock();
+    assert(client.indicator == "ㄅ半");
+    TapShift(controller);
+    assert(client.indicator == "Ａ半");
+    TapShift(controller);
+    assert(client.indicator == "あ半");
+    Type(controller, "ka");
+    EscapeAll(controller, client);
+    controller.handleCapsLock();
+    assert(client.indicator == "Ａ半");
+    controller.handleCapsLock();
+    assert(client.indicator == "あ半");
+    controller.handleCapsLock();
+    TapShift(controller);  // the Caps Lock switch was not typed in: back to 日
+    assert(client.indicator == "あ半");
+    TapShift(controller);
+    // 英 reached through 日 without typing there: Caps Lock goes back to 中, where they typed.
+    Type(controller, "r");
+    EscapeAll(controller, client);
+    TapShift(controller);
+    TapShift(controller);
+    assert(client.indicator == "Ａ半");
+    controller.handleCapsLock();
+    assert(client.indicator == "ㄅ半");
+    // Without the Shift switch, Caps Lock is the only way to 日: 中, 英, 日 in turn.
+    settings.set(Setting::kShiftToggle, 0);
+    controller.handleCapsLock();
+    assert(client.indicator == "Ａ半");
+    controller.handleCapsLock();
+    assert(client.indicator == "あ半");
+    controller.handleCapsLock();
+    assert(client.indicator == "ㄅ半");
+    settings.remove(Setting::kShiftToggle);
     settings.remove(Setting::kJapanese);
     client.committed.clear();
   }
