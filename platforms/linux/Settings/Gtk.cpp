@@ -74,13 +74,21 @@ void Unsaved(GtkWidget* row) {
   adw_dialog_present(dialog, row);
 }
 
+// A setting as the addon has it now, for TurnsOffLastLanguage.
+std::string ConfigText(const std::string& key) {
+  std::map<std::string, std::string> config = ReadConfig();
+  auto found = config.find(key);
+  return found == config.end() ? std::string() : found->second;
+}
+
 void ToggleChanged(AdwSwitchRow* toggle, GParamSpec*, gpointer key) {
   bool on = adw_switch_row_get_active(toggle);
-  if (WriteConfig(static_cast<const char*>(key), on ? "True" : "False")) return;
+  bool refused = TurnsOffLastLanguage(static_cast<const char*>(key), on ? "True" : "False", ConfigText);
+  if (!refused && WriteConfig(static_cast<const char*>(key), on ? "True" : "False")) return;
   g_signal_handlers_block_by_func(toggle, reinterpret_cast<gpointer>(ToggleChanged), key);
   adw_switch_row_set_active(toggle, !on);
   g_signal_handlers_unblock_by_func(toggle, reinterpret_cast<gpointer>(ToggleChanged), key);
-  Unsaved(GTK_WIDGET(toggle));
+  if (!refused) Unsaved(GTK_WIDGET(toggle));
 }
 
 // The row keeps the index last saved as its "saved" data.
@@ -88,14 +96,15 @@ void ChoiceChanged(AdwComboRow* combo, GParamSpec*, gpointer data) {
   const Row* row = static_cast<const Row*>(data);
   guint index = adw_combo_row_get_selected(combo);
   if (index >= row->values.size()) return;
-  if (WriteConfig(row->key, row->values[index])) {
+  bool refused = TurnsOffLastLanguage(row->key, row->values[index], ConfigText);
+  if (!refused && WriteConfig(row->key, row->values[index])) {
     g_object_set_data(G_OBJECT(combo), "saved", GUINT_TO_POINTER(index));
     return;
   }
   g_signal_handlers_block_by_func(combo, reinterpret_cast<gpointer>(ChoiceChanged), data);
   adw_combo_row_set_selected(combo, GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(combo), "saved")));
   g_signal_handlers_unblock_by_func(combo, reinterpret_cast<gpointer>(ChoiceChanged), data);
-  Unsaved(GTK_WIDGET(combo));
+  if (!refused) Unsaved(GTK_WIDGET(combo));
 }
 
 void LayoutChanged(AdwComboRow* layout, GParamSpec*, gpointer data);

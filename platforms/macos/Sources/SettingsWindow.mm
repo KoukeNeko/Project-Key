@@ -20,6 +20,7 @@ NSString *const PKJapaneseKey = @"Japanese";
 NSString *const PKEnglishToZhuyinKey = @"EnglishToZhuyin";
 NSString *const PKZhuyinToEnglishKey = @"ZhuyinToEnglish";
 NSString *const PKTabInterceptKey = @"TabIntercept";
+NSString *const PKTraditionalChineseKey = @"TraditionalChinese";
 NSString *const PKSimplifiedKey = @"Simplified";
 NSString *const PKSimplifiedToggleKey = @"SimplifiedToggle";
 NSString *const PKSimplifiedKeyboardLayoutKey = @"SimplifiedKeyboardLayout";
@@ -198,6 +199,7 @@ void PKRevealInputMethodInFinder(void) {
     PKEnglishToZhuyinKey : @YES,
     PKZhuyinToEnglishKey : @YES,
     PKTabInterceptKey : @NO,
+    PKTraditionalChineseKey : @YES,
     PKSimplifiedKey : @NO,
     PKSimplifiedToggleKey : @NO,
     PKDictationKey : @NO,

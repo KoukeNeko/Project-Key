@@ -333,6 +333,16 @@ inline std::string KeyLabel(const std::string& key) {
   return label;
 }
 
+// 繁體中文, 簡體中文 and 日文 (Setting::kTraditionalChinese, kSimplified, kJapanese): whether setting key to value
+// turns off the last one on, which the windows refuse. text(key) reads a setting as the config has it.
+template <class Text>
+bool TurnsOffLastLanguage(const std::string& key, const std::string& value, Text text) {
+  static const std::string kKeys[] = {"TraditionalChinese", "Simplified", "Japanese"};
+  auto on = [](const std::string& v) { return v == "True" || v == "羅馬字" || v == "注音"; };
+  if (std::find(std::begin(kKeys), std::end(kKeys), key) == std::end(kKeys) || on(value)) return false;
+  return std::none_of(std::begin(kKeys), std::end(kKeys), [&](const std::string& other) { return other != key && on(text(other)); });
+}
+
 // What a key pressed while a row records becomes, in the config's form; empty while the row waits
 // for another. A kKey row is held alone: a modifier, or a key that types nothing (it would no longer
 // type). A kShortcut row is pressed with Ctrl, Alt or Super, or is a key that types nothing.
@@ -403,9 +413,10 @@ inline const std::vector<Group>& Groups() {
       {"輸入方式", "input-keyboard-symbolic",
        {
            {Row::kHeading, "", "繁體中文"},
+           {Row::kToggle, "TraditionalChinese", "啟用"},
            {Row::kInputMethod, "KeyboardLayout", "輸入方式", nullptr, {}, {}, nullptr, &methods},
            {Row::kHeading, "", "簡體中文"},
-           {Row::kToggle, "Simplified", "啟用繁簡輸出切換", "開啟後預設輸出簡體，可用選單或快捷鍵切回繁體"},
+           {Row::kToggle, "Simplified", "啟用", "與繁體中文都開啟時預設輸出簡體，可用選單或快捷鍵切回繁體"},
            {Row::kInputMethod, "SimplifiedKeyboardLayout", "輸入方式", nullptr, {}, {}, "Simplified", &simplifiedMethods},
            {Row::kToggle, "SimplifiedToggle", "快捷鍵切換繁簡", nullptr, {}, {}, "Simplified"},
            {Row::kShortcut, "SimplifiedKey", "繁簡切換鍵", nullptr, {}, {}, "Simplified"},

@@ -20,6 +20,7 @@ struct SettingsForm: View {
   @AppStorage(PKZhuyinToEnglishKey) private var zhuyinToEnglish = true
   @AppStorage(PKTabInterceptKey) private var tabIntercept = false
   @AppStorage(PKDictationKey) private var dictation = false
+  @AppStorage(PKTraditionalChineseKey) private var traditional = true
   @AppStorage(PKSimplifiedKey) private var simplified = false
   @AppStorage(PKSimplifiedToggleKey) private var simplifiedToggle = false
   @AppStorage(PKCheckForUpdatesKey) private var checkForUpdates = true
@@ -115,6 +116,10 @@ struct SettingsForm: View {
   }
 
   private var simplifiedLabel: Color { simplified ? .primary : Color(nsColor: .disabledControlTextColor) }
+  private var scriptSwitchLabel: Color { simplified && traditional ? .primary : Color(nsColor: .disabledControlTextColor) }
+  // 繁體中文, 簡體中文 and 日文: the last one on cannot be turned off.
+  private var onlyTraditional: Bool { traditional && !simplified && japanese == 0 }
+  private var onlySimplified: Bool { simplified && !traditional && japanese == 0 }
   private var englishLabel: Color { englishMode ? .primary : Color(nsColor: .disabledControlTextColor) }
 
   var body: some View {
@@ -157,20 +162,23 @@ struct SettingsForm: View {
     switch page {
     case .method:
       Section("繁體中文") {
+        Toggle("啟用", isOn: $traditional)
+          .disabled(onlyTraditional)
         inputMethodRows($keyboardLayout)
       }
       // A Form's label keeps its color when disabled; these grey like their controls.
       Section("簡體中文") {
         Toggle(isOn: $simplified) {
-          Text("啟用繁簡輸出切換")
-          Text("開啟後預設輸出簡體，可用選單或快捷鍵切回繁體")
+          Text("啟用")
+          Text("與繁體中文都開啟時預設輸出簡體，可用選單或快捷鍵切回繁體")
         }
+        .disabled(onlySimplified)
         inputMethodRows($simplifiedKeyboardLayout, label: simplifiedLabel, sameAsTraditional: true)
           .disabled(!simplified)
         Toggle(isOn: $simplifiedToggle) {
-          Text("⌃⇧F 切換繁簡").foregroundStyle(simplifiedLabel)
+          Text("⌃⇧F 切換繁簡").foregroundStyle(scriptSwitchLabel)
         }
-        .disabled(!simplified)
+        .disabled(!simplified || !traditional)
       }
     case .mode:
       Section("英文模式") {
@@ -198,7 +206,7 @@ struct SettingsForm: View {
           Text("各 App 分開記住中英與全形")
           Text("切回 App 時恢復它上次的狀態")
         }
-        Picker(selection: $japanese) {
+        Picker(selection: Binding(get: { japanese }, set: { if $0 != 0 || traditional || simplified { japanese = $0 } })) {
           Text("關閉").tag(0)
           Text("羅馬字（shi：し）").tag(1)
           Text("注音（ㄒㄧ：し）").tag(2)

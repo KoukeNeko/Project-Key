@@ -170,6 +170,7 @@ FCITX_CONFIGURATION(
     fcitx::Option<bool> inputWindow{this, "InputWindow", "獨立輸入視窗", DefaultFlag(Setting::kInputWindow)};
     fcitx::Option<bool> englishToZhuyin{this, "EnglishToZhuyin", "Tab 英文轉注音", DefaultFlag(Setting::kEnglishToZhuyin)};
     fcitx::Option<bool> zhuyinToEnglish{this, "ZhuyinToEnglish", "Tab 注音轉英文", DefaultFlag(Setting::kZhuyinToEnglish)};
+    fcitx::Option<bool> traditionalChinese{this, "TraditionalChinese", "繁體中文", DefaultFlag(Setting::kTraditionalChinese)};
     fcitx::Option<bool> simplified{this, "Simplified", "簡體中文", DefaultFlag(Setting::kSimplified)};
     fcitx::OptionWithAnnotation<SimplifiedKeyboardLayout, SimplifiedKeyboardLayoutI18NAnnotation> simplifiedKeyboardLayout{
         this, "SimplifiedKeyboardLayout", "簡體中文的鍵盤排列",
@@ -222,6 +223,7 @@ class ConfigSettings : public Settings {
       case Setting::kRowWidth: return static_cast<int>(*config_.rowWidth);
       case Setting::kKeyboardLayout: return static_cast<int>(*config_.keyboardLayout);
       case Setting::kDictation: return *config_.dictation;
+      case Setting::kTraditionalChinese: return *config_.traditionalChinese;
       case Setting::kSimplified: return *config_.simplified;
       case Setting::kSimplifiedToggle: return *config_.simplifiedToggle;
       case Setting::kCheckForUpdates: return *config_.checkForUpdates;
@@ -1007,7 +1009,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
     Controller& controller = session->controller;
     fcitx::Key key = event.rawKey();
     fcitx::KeySym sym = key.sym();
-    if (!event.isRelease() && settings_.flag(Setting::kSimplified) && settings_.flag(Setting::kSimplifiedToggle) &&
+    if (!event.isRelease() && SwitchesScript(settings_) && settings_.flag(Setting::kSimplifiedToggle) &&
         event.key().check(*config_.simplifiedKey)) {
       controller.toggleSimplified();
       syncMenu(event.inputContext());
@@ -1126,8 +1128,8 @@ class Engine : public fcitx::InputMethodEngineV2 {
     if (!newerRelease_.empty() && settings_.flag(Setting::kCheckForUpdates)) {
       event.inputContext()->statusArea().addAction(fcitx::StatusGroup::InputMethod, &updateAction_);
     }
-    // The switch is offered only while 簡體中文 is on.
-    if (settings_.flag(Setting::kSimplified)) event.inputContext()->statusArea().addAction(fcitx::StatusGroup::InputMethod, &simplifiedAction_);
+    // The switch is offered only while 繁體中文 and 簡體中文 are on.
+    if (SwitchesScript(settings_)) event.inputContext()->statusArea().addAction(fcitx::StatusGroup::InputMethod, &simplifiedAction_);
     event.inputContext()->statusArea().addAction(fcitx::StatusGroup::InputMethod, &fullWidthAction_);
     event.inputContext()->statusArea().addAction(fcitx::StatusGroup::InputMethod, &settingsAction_);
     event.inputContext()->statusArea().addAction(fcitx::StatusGroup::InputMethod, &checkAction_);

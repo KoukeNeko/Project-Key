@@ -1052,7 +1052,7 @@ ProjectKey::Composer::Profile ProfileForBundle(NSString *bundleId) {
 - (NSMenu *)menu {
   NSMenu *menu = [[NSMenu alloc] init];
   const ProjectKey::Settings &settings = *SharedEnvironment().settings;
-  if (settings.flag(ProjectKey::Setting::kSimplified)) {  // the switch is offered only while 簡體中文 is on
+  if (ProjectKey::SwitchesScript(settings)) {  // the switch is offered only while 繁體中文 and 簡體中文 are on
     NSMenuItem *simplified = [menu addItemWithTitle:@"簡體中文" action:@selector(toggleSimplified:) keyEquivalent:@""];
     simplified.state = ProjectKey::WritesSimplified(settings) ? NSControlStateValueOn : NSControlStateValueOff;
   }
@@ -1210,7 +1210,7 @@ ProjectKey::Composer::Profile ProfileForBundle(NSString *bundleId) {
                             event.modifierFlags &
                             (NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift | NSEventModifierFlagCommand);
                         if (event.keyCode == kVK_ANSI_F && held == (NSEventModifierFlagControl | NSEventModifierFlagShift) &&
-                            SharedEnvironment().settings->flag(ProjectKey::Setting::kSimplified) &&
+                            ProjectKey::SwitchesScript(*SharedEnvironment().settings) &&
                             SharedEnvironment().settings->flag(ProjectKey::Setting::kSimplifiedToggle)) {
                           self->_controller->toggleSimplified();
                           return YES;

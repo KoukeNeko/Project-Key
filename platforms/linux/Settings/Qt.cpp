@@ -748,10 +748,13 @@ int main(int argc, char** argv) {
     box->setChecked(Text(config.value(key)) == "True");
     box->setEnabled(available);
     QObject::connect(box, &QCheckBox::toggled, [&controller, key, box](bool on) {
-      if (WriteConfig(controller, key, on ? "True" : "False")) return;
+      bool refused = TurnsOffLastLanguage(key.toStdString(), on ? "True" : "False", [&controller](const std::string& other) {
+        return Text(ReadConfig(controller).value(QString::fromStdString(other))).toStdString();
+      });
+      if (!refused && WriteConfig(controller, key, on ? "True" : "False")) return;
       QSignalBlocker quiet(box);
       box->setChecked(!on);
-      Unsaved(box);
+      if (!refused) Unsaved(box);
     });
     showConfig.push_back([box, key](const QVariantMap& config) {
       QSignalBlocker quiet(box);
@@ -815,13 +818,16 @@ int main(int argc, char** argv) {
         // qOverload: Qt 5 also has a QString overload of the signal.
         QObject::connect(combo, qOverload<int>(&QComboBox::currentIndexChanged), [&controller, key, values, combo](int index) {
           if (index < 0) return;
-          if (WriteConfig(controller, key, values[index])) {
+          bool refused = TurnsOffLastLanguage(key.toStdString(), values[index].toStdString(), [&controller](const std::string& other) {
+            return Text(ReadConfig(controller).value(QString::fromStdString(other))).toStdString();
+          });
+          if (!refused && WriteConfig(controller, key, values[index])) {
             combo->setProperty("saved", index);
             return;
           }
           QSignalBlocker quiet(combo);
           combo->setCurrentIndex(combo->property("saved").toInt());
-          Unsaved(combo);
+          if (!refused) Unsaved(combo);
         });
         form->addRow(label(row.title), combo);
         enableWith(form, row, combo);

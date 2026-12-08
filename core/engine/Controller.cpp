@@ -253,6 +253,7 @@ const char* Settings::Name(Setting setting) {
     case Setting::kCustomBadgeColor: return "CustomBadgeColor";
     case Setting::kVertical: return "Vertical";
     case Setting::kJapanese: return "Japanese";
+    case Setting::kTraditionalChinese: return "TraditionalChinese";
   }
   return "";
 }
@@ -305,6 +306,7 @@ void Controller::makeComposer() {
   bool fuzzy = env_.settings->flag(Setting::kFuzzySounds);
   bool rememberChoices = env_.settings->flag(Setting::kRememberChoices);
   int keyboardLayout = KeyboardLayoutInUse(*env_.settings);
+  if (!ChineseOn(*env_.settings)) loadJapanese(/*pairs=*/true);  // 日 alone: what is typed from the start
   int japanese = JapaneseModeActive(env_) ? env_.settings->get(Setting::kJapanese) : 0;
   if (!env_.settings->flag(Setting::kFullWidthToggle)) env_.fullWidth = false;  // turned off while it was on
   ReloadUserPhrases(env_);
@@ -674,6 +676,7 @@ void Controller::showMode() {
   }
   syncEnglishMode();
   env_.shiftWalk.reset();  // a new field: the next tap goes back to the mode last typed in
+  if (!ChineseOn(*env_.settings)) loadJapanese(/*pairs=*/true);  // 日 alone: what is typed from the start
   client_.showIndicator(ModeLabel(env_));
 }
 
@@ -723,7 +726,7 @@ void Controller::handleCapsLock() {
   forgetEnglishRun();
   env_.shiftWalk.reset();
   InputMode now = CurrentMode(env_);
-  if (env_.settings->flag(Setting::kJapanese) && !SwitchesMode(*env_.settings, Setting::kShiftToggle)) {
+  if (env_.settings->flag(Setting::kJapanese) && ChineseOn(*env_.settings) && !SwitchesMode(*env_.settings, Setting::kShiftToggle)) {
     // Without the Shift switch it is the only way to 日: 中, 英, 日 in turn.
     setMode(now == InputMode::kChinese ? InputMode::kEnglish : now == InputMode::kEnglish ? InputMode::kJapanese : InputMode::kChinese);
   } else {
@@ -891,7 +894,7 @@ void Controller::toggleFullWidth() {
 }
 
 void Controller::toggleSimplified() {
-  if (!env_.settings->flag(Setting::kSimplified)) return;
+  if (!SwitchesScript(*env_.settings)) return;
   int own = env_.settings->get(Setting::kSimplifiedKeyboardLayout);
   bool layoutChanges = own >= 0 && own != env_.settings->get(Setting::kKeyboardLayout);
   if (layoutChanges) {
@@ -912,7 +915,8 @@ void Controller::toggleMode() {
   }
   commit();
   forgetEnglishRun();
-  std::vector<InputMode> modes = {InputMode::kChinese, InputMode::kEnglish};
+  std::vector<InputMode> modes = {InputMode::kEnglish};
+  if (ChineseOn(*env_.settings)) modes.insert(modes.begin(), InputMode::kChinese);
   if (env_.settings->flag(Setting::kJapanese)) modes.push_back(InputMode::kJapanese);
   auto at = [](const std::vector<InputMode>& list, InputMode mode) { return std::ranges::find(list, mode) - list.begin(); };
   InputMode now = CurrentMode(env_);

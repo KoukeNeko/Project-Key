@@ -138,6 +138,7 @@ enum class Setting {
   kVertical,            // 候選字排列 直式: a page of kGridColumns' count, one per line; ↑↓ move, ←→ turn pages, never unfolds
   kJapanese,            // 日文: 0 off; 1 romaji, 2 Zhuyin: Shift switches among 中, 英 and 日, Caps Lock between 英 and
                         // the other; in 日 they type kana (shi or ㄒㄧ: し) that japanese.txt's words take the place of
+  kTraditionalChinese,  // 繁體中文: typed in 中; with 簡體中文 and 日文, at least one is on (TraditionalOn)
 };
 
 class Settings {
@@ -244,9 +245,24 @@ struct Environment {
   bool candidatesAlwaysOpen = false;
 };
 
-// Whether what goes to the app is in Simplified Chinese: 簡體中文 on and not switched to Traditional.
+// Whether 繁體中文 is on: itself, or as the one left when 簡體中文 and 日文 are off too.
+inline bool TraditionalOn(const Settings& settings) {
+  return settings.flag(Setting::kTraditionalChinese) || (!settings.flag(Setting::kSimplified) && !settings.flag(Setting::kJapanese));
+}
+
+// Whether there is a 中 to switch to: 繁體中文 or 簡體中文 on.
+inline bool ChineseOn(const Settings& settings) {
+  return TraditionalOn(settings) || settings.flag(Setting::kSimplified);
+}
+
+// Whether 繁/簡 can be switched (Controller::toggleSimplified): both on.
+inline bool SwitchesScript(const Settings& settings) {
+  return settings.flag(Setting::kSimplified) && TraditionalOn(settings);
+}
+
+// Whether what goes to the app is in Simplified Chinese: 簡體中文 on and not switched to Traditional, or alone.
 inline bool WritesSimplified(const Settings& settings) {
-  return settings.flag(Setting::kSimplified) && !settings.flag(Setting::kTraditional);
+  return settings.flag(Setting::kSimplified) && (!settings.flag(Setting::kTraditional) || !TraditionalOn(settings));
 }
 
 // Whether a 中/英 switch, kShiftToggle or kCapsLockToggle, is on: itself on, with 英文模式.
@@ -259,9 +275,10 @@ inline bool EnglishModeActive(const Environment& env) {
   return env.englishMode && env.settings && env.settings->flag(Setting::kEnglishMode);
 }
 
-// Whether 日 is what is typed: switched to, with its lexicon read, and not turned off since.
+// Whether 日 is what is typed: switched to, or with no 中 to be in, with its lexicon read, and not turned off since.
 inline bool JapaneseModeActive(const Environment& env) {
-  return env.japaneseMode && env.japanese && !EnglishModeActive(env) && env.settings && env.settings->flag(Setting::kJapanese);
+  return env.japanese && !EnglishModeActive(env) && env.settings && env.settings->flag(Setting::kJapanese) &&
+         (env.japaneseMode || !ChineseOn(*env.settings));
 }
 
 inline InputMode CurrentMode(const Environment& env) {

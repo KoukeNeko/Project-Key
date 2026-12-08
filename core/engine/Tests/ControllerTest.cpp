@@ -770,6 +770,19 @@ int main(int argc, char** argv) {
   assert(client.committed == "我們");
   controller.toggleSimplified();
   assert(!settings.flag(Setting::kTraditional) && client.indicator == "ㄅ半簡");
+  // 簡體中文 alone: Simplified, though switched to Traditional before, and no switch.
+  controller.toggleSimplified();
+  settings.set(Setting::kTraditionalChinese, 0);
+  controller.showMode();
+  assert(ProjectKey::WritesSimplified(settings) && client.indicator == "ㄅ半簡");
+  client.indicator.clear();
+  controller.toggleSimplified();
+  assert(settings.flag(Setting::kTraditional) && client.indicator.empty());
+  // With 簡體中文 and 日文 off too, 繁體中文 is the one left on.
+  settings.set(Setting::kSimplified, 0);
+  assert(ProjectKey::TraditionalOn(settings) && !ProjectKey::WritesSimplified(settings));
+  settings.remove(Setting::kTraditionalChinese);
+  settings.set(Setting::kTraditional, 0);
   settings.set(Setting::kSimplified, 0);
   client.committed.clear();
   controller.toggleFullWidth();
@@ -1063,6 +1076,22 @@ int main(int argc, char** argv) {
     assert(!controller.willHandleTab(false) && (!client.panelVisible || client.panel.keyHint.empty()));
     client.committed.clear();
     toMode("ㄅ半");
+    // 日文 alone: 日 from the start, and the switch goes 日, 英, 日.
+    settings.set(Setting::kTraditionalChinese, 0);
+    controller.showMode();
+    assert(client.indicator == "あ半" && typed("kitte") == "切手");
+    TapShift(controller);
+    assert(client.indicator == "Ａ半");
+    TapShift(controller);
+    assert(client.indicator == "あ半");
+    controller.handleCapsLock();  // with no 中, Caps Lock too goes between 日 and 英
+    assert(client.indicator == "Ａ半");
+    controller.handleCapsLock();
+    assert(client.indicator == "あ半");
+    settings.remove(Setting::kTraditionalChinese);
+    toMode("ㄅ半");  // 繁體中文 on again: 中 is back in the switch
+    Type(controller, "r");
+    EscapeAll(controller, client);
     settings.remove(Setting::kJapanese);
     client.committed.clear();
   }
