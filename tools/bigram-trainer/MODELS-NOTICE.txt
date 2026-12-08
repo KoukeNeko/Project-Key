@@ -5,14 +5,14 @@ with it under their own licenses. They are separate files the program reads at
 run time; each can be replaced or removed, and the program falls back to
 McBopomofo's dictionary and ranking without them.
 
-bigram.bin, chars.bin, sentence.bin
-  Word and character n-gram statistics (bigram.bin, chars.bin) and character-
-  level GPT-2 weights (sentence.bin) trained on a Taiwan Traditional Chinese
+bigram.bin, chars.bin
+  Word and character n-gram statistics trained on a Taiwan Traditional Chinese
   corpus (~138.0M characters) composed from:
   - Taiwan Traditional Chinese web text from agentlans/fineweb2-chinese
     (https://huggingface.co/datasets/agentlans/fineweb2-chinese,
     TAIWAN.jsonl.zst, derived from HuggingFaceFW/fineweb-2), under the Open
-    Data Commons Attribution License (ODC-BY).
+    Data Commons Attribution License (ODC-BY), which covers the collection;
+    the pages themselves remain under their authors' copyright.
   - Taiwan Traditional Chinese Q&A from twinkle-ai/tw-reasoning-instruct-50k
     (https://huggingface.co/datasets/twinkle-ai/tw-reasoning-instruct-50k),
     under the MIT License.
@@ -25,7 +25,8 @@ bigram.bin, chars.bin, sentence.bin
     MediaTek Research, under the Apache License 2.0).
   - Traditional Chinese Wikinews (erhwenkuo/wikinews-zhtw,
     https://huggingface.co/datasets/erhwenkuo/wikinews-zhtw), by Wikinews
-    contributors, under CC BY-SA 3.0.
+    contributors, under CC BY 4.0
+    (https://creativecommons.org/licenses/by/4.0/).
   - Mozilla Common Voice 25 zh-TW validated sentence transcripts
     (OpenFormosa/common_voice_25_zh-TW,
     https://huggingface.co/datasets/OpenFormosa/common_voice_25_zh-TW),
@@ -41,7 +42,63 @@ bigram.bin, chars.bin, sentence.bin
     (https://zh.wikipedia.org/zh-tw/Template:User_Edit_Mr.), authorized for
     model training by Elvis Dragon Mao (https://github.com/elvisdragonmao);
     the Wikipedia page is also under CC BY-SA 4.0.
-  No source text is included. These three files are licensed under CC BY-SA 4.0.
+  No source text is included. These two files are licensed under CC BY-SA 4.0.
+
+sentence.bin
+  Character-level GPT-2 weights (8 layers, width 512, about 29.8M parameters,
+  stored as 8-bit integers) trained with tools/lm-trainer on the sources above
+  and on the ones below (~740M characters in all), in part by distillation from
+  two other models of this project trained on these sources:
+  - Taiwan web pages (hosts under .tw) from 12 files of
+    HuggingFaceFW/fineweb-2, cmn_Hani
+    (https://huggingface.co/datasets/HuggingFaceFW/fineweb-2), under the Open
+    Data Commons Attribution License (ODC-By) v1.0, which covers the
+    collection; the pages come from Common Crawl, are also subject to its
+    Terms of Use (https://commoncrawl.org/terms-of-use), and remain under
+    their authors' copyright.
+  - Chinese Wikipedia (wikimedia/wikipedia 20231101.zh,
+    https://huggingface.co/datasets/wikimedia/wikipedia, second and third of
+    its six shards), by Wikipedia contributors, under CC BY-SA 4.0
+    (https://creativecommons.org/licenses/by-sa/4.0/), converted to Taiwan
+    Traditional Chinese with OpenCC.
+  - Definitions and example sentences of 《重編國語辭典修訂本》
+    (dict_revised_2015_20260929) and 《國語辭典簡編本》
+    (dict_concised_2014_20260929), 中華民國教育部 (Ministry of Education,
+    R.O.C.),
+    https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/dict_reviseddict_download.html
+    and
+    https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/dict_concised_download.html,
+    under CC BY-ND 3.0 TW
+    (https://creativecommons.org/licenses/by-nd/3.0/tw/).
+  - Traditional Chinese subtitles (zh_tw) of OpenSubtitles v2018 from OPUS
+    (https://opus.nlpl.eu/legacy/OpenSubtitles-v2018.php), collected from
+    http://www.opensubtitles.org/; P. Lison and J. Tiedemann, 2016,
+    OpenSubtitles2016: Extracting Large Parallel Corpora from Movie and TV
+    Subtitles, in Proceedings of the 10th International Conference on
+    Language Resources and Evaluation (LREC 2016). OPUS states no license
+    for it.
+  - Traditional Chinese Mandarin sentences from Tatoeba
+    (https://tatoeba.org, cmn_sentences export), by Tatoeba contributors,
+    under CC BY 2.0 FR (https://creativecommons.org/licenses/by/2.0/fr/).
+  - Messages of the g0v Slack #rand0m channel
+    (https://g0v-slack-archive.g0v.ronny.tw/index/channel/CGU1SLHNH), which
+    the channel releases under CC0 1.0; messages marked as not released are
+    left out.
+  - What users typed in the logged conversations of yentinglin/twllm-data
+    (https://huggingface.co/datasets/yentinglin/twllm-data; Yen-Ting Lin and
+    Yun-Nung Chen, 2023, Taiwan LLM: Bridging the Linguistic Divide with a
+    Culturally Aligned Language Model, arXiv:2311.17487) and of
+    aigrant/tw_chatbot_arena
+    (https://huggingface.co/datasets/aigrant/tw_chatbot_arena), both under
+    the Apache License 2.0.
+  - The zh-TW utterances of MASSIVE 1.1 (https://github.com/alexa/massive),
+    Copyright Amazon.com Inc. or its affiliates, under CC BY 4.0
+    (https://creativecommons.org/licenses/by/4.0/).
+  - Everyday sentences written by Breeze-7B-Instruct-v1_0
+    (https://huggingface.co/MediaTek-Research/Breeze-7B-Instruct-v1_0, by
+    MediaTek Research, under the Apache License 2.0).
+  - Sentences written by this project's tools/lm-trainer/colloquial.py.
+  No source text is included. This file is licensed under CC BY-SA 4.0.
 
 data.txt
   McBopomofo's dictionary (MIT License, see McBopomofo-LICENSE.txt), with
@@ -51,6 +108,18 @@ data.txt
     (https://github.com/chewing/libchewing-data), Copyright (c) 2025
     libchewing Core Team, under LGPL-2.1-or-later;
   - words found in the training text;
+  - entry words and their readings, without the definitions, from
+    《重編國語辭典修訂本》 and 《國語辭典簡編本》, 中華民國教育部 (Ministry of
+    Education, R.O.C.), under CC BY-ND 3.0 TW
+    (https://creativecommons.org/licenses/by-nd/3.0/tw/);
+  - Chinese Wikipedia's article titles
+    (https://dumps.wikimedia.org/zhwiki/latest/zhwiki-latest-all-titles-in-ns0.gz)
+    and the Taiwan wording of its conversion groups (Module:CGroup,
+    Template:CGroup), by Wikipedia contributors, under CC BY-SA 4.0;
+  - names of people and fictional characters from Wikidata
+    (https://www.wikidata.org), under CC0 1.0;
+  - words people reported as missing
+    (tools/bigram-trainer/reported-terms.tsv);
   - road and district names from 全國路名資料 (national road names, year 115
     edition), 資料提供者：內政部戶政司 (https://data.gov.tw/dataset/35321), under
     the Open Government Data License, version 1.0
@@ -67,12 +136,13 @@ Project Key：詞庫與上下文模型
 行時讀取的獨立檔案，可以替換或移除；沒有它們時，程式改用 McBopomofo 的詞庫
 與排序。
 
-bigram.bin、chars.bin、sentence.bin
-  由臺灣繁體中文混合語料（約 1.38 億字）訓練之詞與字元 n-gram 統計模型
-  （bigram.bin、chars.bin）與字元級 GPT-2 權重（sentence.bin），來源包含：
+bigram.bin、chars.bin
+  由臺灣繁體中文混合語料（約 1.38 億字）訓練之詞與字元 n-gram 統計模型，來源
+  包含：
   - 臺灣繁體中文網頁語料：agentlans/fineweb2-chinese
     （https://huggingface.co/datasets/agentlans/fineweb2-chinese，
-    TAIWAN.jsonl.zst，衍生自 HuggingFaceFW/fineweb-2），採 ODC-BY 授權。
+    TAIWAN.jsonl.zst，衍生自 HuggingFaceFW/fineweb-2），採 ODC-BY 授權；
+    該授權涵蓋資料集本身，網頁內容的著作權仍屬原作者。
   - 臺灣繁體中文問答語料：twinkle-ai/tw-reasoning-instruct-50k
     （https://huggingface.co/datasets/twinkle-ai/tw-reasoning-instruct-50k），
     採 MIT 授權。
@@ -84,7 +154,7 @@ bigram.bin、chars.bin、sentence.bin
     聯發創新基地，Apache License 2.0）改寫為臺灣日常口語之公報文本。
   - 繁體中文維基新聞（erhwenkuo/wikinews-zhtw，
     https://huggingface.co/datasets/erhwenkuo/wikinews-zhtw），維基新聞貢獻者，
-    採 CC BY-SA 3.0 授權。
+    採 CC BY 4.0 授權（https://creativecommons.org/licenses/by/4.0/）。
   - Mozilla Common Voice 25 臺灣華語驗證語句文字（OpenFormosa/
     common_voice_25_zh-TW，
     https://huggingface.co/datasets/OpenFormosa/common_voice_25_zh-TW），
@@ -98,7 +168,53 @@ bigram.bin、chars.bin、sentence.bin
     （https://zh.wikipedia.org/zh-tw/Template:User_Edit_Mr.）之文章與介紹文字，
     經作者毛哥EM（Elvis Dragon Mao，https://github.com/elvisdragonmao）授權
     用於模型訓練（維基百科頁面另採 CC BY-SA 4.0 授權）。
-  不含原文。這三個檔案以 CC BY-SA 4.0 授權。
+  不含原文。這兩個檔案以 CC BY-SA 4.0 授權。
+
+sentence.bin
+  字元級 GPT-2 權重（8 層、寬度 512，約 2,980 萬參數，以 8 位元整數儲存），
+  以 tools/lm-trainer 訓練，訓練語料為上列來源加上以下來源（合計約 7.4 億字），
+  部分訓練以知識蒸餾自本專案另外兩個以這些來源訓練的模型：
+  - 臺灣網頁文字（.tw 網域）：HuggingFaceFW/fineweb-2 的 cmn_Hani 其中 12 個
+    檔案（https://huggingface.co/datasets/HuggingFaceFW/fineweb-2），採
+    ODC-By 1.0 授權，該授權涵蓋資料集本身；網頁來自 Common Crawl，另受其使用條款約束
+    （https://commoncrawl.org/terms-of-use），網頁內容的著作權仍屬原作者。
+  - 中文維基百科（wikimedia/wikipedia 20231101.zh 六個分片中的第二、第三個，
+    https://huggingface.co/datasets/wikimedia/wikipedia），維基百科貢獻者，
+    採 CC BY-SA 4.0 授權（https://creativecommons.org/licenses/by-sa/4.0/），
+    經 OpenCC 轉為臺灣正體。
+  - 《重編國語辭典修訂本》（dict_revised_2015_20260929）與《國語辭典簡編本》
+    （dict_concised_2014_20260929）的釋義與例句，中華民國教育部，
+    https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/dict_reviseddict_download.html
+    與
+    https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/dict_concised_download.html，
+    採創用 CC 姓名標示-禁止改作 3.0 臺灣授權條款
+    （https://creativecommons.org/licenses/by-nd/3.0/tw/）。
+  - OPUS 的 OpenSubtitles v2018 繁體中文字幕（zh_tw，
+    https://opus.nlpl.eu/legacy/OpenSubtitles-v2018.php），字幕取自
+    http://www.opensubtitles.org/；P. Lison and J. Tiedemann, 2016,
+    OpenSubtitles2016: Extracting Large Parallel Corpora from Movie and TV
+    Subtitles, in Proceedings of the 10th International Conference on
+    Language Resources and Evaluation (LREC 2016)。OPUS 未標示其授權。
+  - Tatoeba 的繁體中文華語例句（https://tatoeba.org，cmn_sentences 匯出檔），
+    Tatoeba 貢獻者，採 CC BY 2.0 FR 授權
+    （https://creativecommons.org/licenses/by/2.0/fr/）。
+  - g0v Slack #rand0m 頻道的訊息
+    （https://g0v-slack-archive.g0v.ronny.tw/index/channel/CGU1SLHNH），該頻道
+    以 CC0 1.0 釋出；標註不釋出的訊息不採用。
+  - yentinglin/twllm-data（https://huggingface.co/datasets/yentinglin/twllm-data；
+    Yen-Ting Lin and Yun-Nung Chen, 2023, Taiwan LLM: Bridging the Linguistic
+    Divide with a Culturally Aligned Language Model, arXiv:2311.17487）對話紀錄
+    與 aigrant/tw_chatbot_arena
+    （https://huggingface.co/datasets/aigrant/tw_chatbot_arena）中使用者輸入的
+    文字，皆採 Apache License 2.0。
+  - MASSIVE 1.1 的 zh-TW 語句（https://github.com/alexa/massive），Copyright
+    Amazon.com Inc. or its affiliates，採 CC BY 4.0 授權
+    （https://creativecommons.org/licenses/by/4.0/）。
+  - Breeze-7B-Instruct-v1_0
+    （https://huggingface.co/MediaTek-Research/Breeze-7B-Instruct-v1_0，
+    聯發創新基地，Apache License 2.0）寫出的日常口語句。
+  - 本專案 tools/lm-trainer/colloquial.py 寫出的句子。
+  不含原文。這個檔案以 CC BY-SA 4.0 授權。
 
 data.txt
   McBopomofo 的詞庫（MIT 授權，見 McBopomofo-LICENSE.txt），另加入：
@@ -107,6 +223,15 @@ data.txt
     https://github.com/chewing/libchewing-data），Copyright (c) 2025
     libchewing Core Team，LGPL-2.1-or-later；
   - 從訓練文字找出的詞；
+  - 《重編國語辭典修訂本》與《國語辭典簡編本》的詞目與注音（不含釋義），
+    中華民國教育部，採創用 CC 姓名標示-禁止改作 3.0 臺灣授權條款
+    （https://creativecommons.org/licenses/by-nd/3.0/tw/）；
+  - 中文維基百科的條目名稱
+    （https://dumps.wikimedia.org/zhwiki/latest/zhwiki-latest-all-titles-in-ns0.gz）
+    與字詞轉換組（Module:CGroup、Template:CGroup）的臺灣用詞，維基百科貢獻者，
+    採 CC BY-SA 4.0 授權；
+  - Wikidata（https://www.wikidata.org）的人物與虛構角色名稱，採 CC0 1.0；
+  - 使用者回報缺少的詞（tools/bigram-trainer/reported-terms.tsv）；
   - 全國路名資料（115 年版）的路名與鄉鎮市區名，資料提供者：內政部戶政司
     （https://data.gov.tw/dataset/35321），政府資料開放授權條款第 1 版
     （https://data.gov.tw/license）。
