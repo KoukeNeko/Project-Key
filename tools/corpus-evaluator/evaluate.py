@@ -38,8 +38,8 @@ def engines():
         "chewing": [CACHE / "bin/chewing", "/opt/homebrew/opt/libchewing/share/libchewing", CACHE / "chewing-user.dat"],
         "mcbopomofo": [CACHE / "bin/mcbopomofo", CACHE / "mcbopomofo/Source/Data/data.txt"],
         # The dictionary the model was trained with, McBopomofo's plus the words it lacks.
-        # PK_DATA tries another dictionary with the same models.
-        "projectkey": [CACHE / "bin/projectkey", os.environ.get("PK_DATA") or (TRAINED / "data.txt" if (TRAINED / "data.txt").exists() else CACHE / "mcbopomofo/Source/Data/data.txt"), BIGRAM],
+        # PK_DATA tries another dictionary with the same models; PK_BIN another build (a path ending in projectkey).
+        "projectkey": [Path(os.environ.get("PK_BIN") or CACHE / "bin/projectkey"),os.environ.get("PK_DATA") or (TRAINED / "data.txt" if (TRAINED / "data.txt").exists() else CACHE / "mcbopomofo/Source/Data/data.txt"), BIGRAM],
     }
 
 
