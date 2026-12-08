@@ -631,7 +631,7 @@ public sealed partial class MainWindow : Window {
     restoring = false;
     if (result != ContentDialogResult.Secondary) return;
     try {
-      foreach (string name in new[] { "phrases.txt", "exclude-phrases.txt", "personal.txt", "choices.txt" }) {
+      foreach (string name in new[] { "phrases.txt", "exclude-phrases.txt", "japanese-phrases.txt", "japanese-exclude-phrases.txt", "personal.txt", "choices.txt" }) {
         // File.Delete does nothing for a file that is not there, but throws for a folder that is not.
         if (Directory.Exists(UserDataFolder())) File.Delete(Path.Combine(UserDataFolder(), name));
       }
@@ -730,6 +730,15 @@ public sealed partial class MainWindow : Window {
   // The same for the words that are never offered (exclude-phrases.txt).
   private void OnEditExcluded(object sender, RoutedEventArgs e) {
     OpenUserFile(EditExcluded, "exclude-phrases.txt", "# 每行一個不要出現的詞：詞、空白、注音，格式同自訂詞\n# 選字時按 Delete 也會加到這裡\n# 存檔後，下一次打字就會用到；# 開頭的行不會讀入\n");
+  }
+
+  // 日's, with kana readings (core/engine JapanesePhrasesPath).
+  private void OnEditJapanesePhrases(object sender, RoutedEventArgs e) {
+    OpenUserFile(EditJapanesePhrases, "japanese-phrases.txt", "# 每行一個日文詞：詞、空白、平假名讀音\n# 讀音的假名以 - 連接，中間不留空白\n# 例：漢字 か-ん-じ\n# 存檔後，下一次打字就會用到；# 開頭的行不會讀入\n");
+  }
+
+  private void OnEditJapaneseExcluded(object sender, RoutedEventArgs e) {
+    OpenUserFile(EditJapaneseExcluded, "japanese-exclude-phrases.txt", "# 每行一個不要出現的日文詞：詞、空白、讀音，格式同日文自訂詞\n# 選字時按 Delete 也會加到這裡\n# 存檔後，下一次打字就會用到；# 開頭的行不會讀入\n");
   }
 
   // PROJECTKEY_DATA_DIR overrides it, as for the engine server (Server.cpp UserData).

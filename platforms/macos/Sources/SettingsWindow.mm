@@ -97,6 +97,14 @@ void PKEditExcludedPhrases(void) {
   EditUserFile(@"exclude-phrases.txt", @"# 每行一個不要出現的詞：詞、空白、注音，格式同自訂詞\n# 選字時按 ⌦ 也會加到這裡\n# 存檔後，下一次打字就會用到；# 開頭的行不會讀入\n");
 }
 
+void PKEditJapanesePhrases(void) {
+  EditUserFile(@"japanese-phrases.txt", @"# 每行一個日文詞：詞、空白、平假名讀音\n# 讀音的假名以 - 連接，中間不留空白\n# 例：漢字 か-ん-じ\n# 存檔後，下一次打字就會用到；# 開頭的行不會讀入\n");
+}
+
+void PKEditJapaneseExcludedPhrases(void) {
+  EditUserFile(@"japanese-exclude-phrases.txt", @"# 每行一個不要出現的日文詞：詞、空白、讀音，格式同日文自訂詞\n# 選字時按 ⌦ 也會加到這裡\n# 存檔後，下一次打字就會用到；# 開頭的行不會讀入\n");
+}
+
 void PKShowDataFolder(void) {
   if (!NSBundle.mainBundle.bundleIdentifier) return;
   NSURL *folder = PKSupportDirectory();
@@ -112,7 +120,7 @@ void PKRestoreSettings(void) {
 BOOL PKRemoveUserWords(void) {
   if (!NSBundle.mainBundle.bundleIdentifier) return YES;  // the tests must not touch the user's files
   BOOL removed = YES;
-  for (NSString *name in @[ @"phrases.txt", @"exclude-phrases.txt" ]) {
+  for (NSString *name in @[ @"phrases.txt", @"exclude-phrases.txt", @"japanese-phrases.txt", @"japanese-exclude-phrases.txt" ]) {
     NSURL *file = [PKSupportDirectory() URLByAppendingPathComponent:name];
     NSError *error = nil;
     if (![NSFileManager.defaultManager removeItemAtURL:file error:&error] && !(error.domain == NSCocoaErrorDomain && error.code == NSFileNoSuchFileError)) {

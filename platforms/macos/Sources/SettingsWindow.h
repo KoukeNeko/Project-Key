@@ -80,6 +80,9 @@ FOUNDATION_EXPORT id<PKModels> PKInputMethodModels(void);
 FOUNDATION_EXPORT void PKEditUserPhrases(void);
 // The same for the words that are never offered (exclude-phrases.txt), as the input menu's 編輯排除詞… does.
 FOUNDATION_EXPORT void PKEditExcludedPhrases(void);
+// 日's, with kana readings (japanese-phrases.txt, japanese-exclude-phrases.txt).
+FOUNDATION_EXPORT void PKEditJapanesePhrases(void);
+FOUNDATION_EXPORT void PKEditJapaneseExcludedPhrases(void);
 // Shows the folder of the user's files (phrases.txt, exclude-phrases.txt, personal.txt) in Finder.
 FOUNDATION_EXPORT void PKShowDataFolder(void);
 // 恢復原廠設定: every setting back to its default, the obsolete ones gone too; the input method

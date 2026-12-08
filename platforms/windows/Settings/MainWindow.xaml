@@ -92,11 +92,12 @@
           <tk:SettingsCard Header="各 App 分開記住中英與全形" Description="切回 App 時恢復它上次的狀態">
             <ToggleSwitch x:Name="ModePerApp" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
-          <tk:SettingsCard Header="日文輸入（Beta）" Description="多一個「あ」模式：打羅馬字或注音成假名與漢字，打錯中、日模式時按 Tab 轉換。沒開單按 Shift 時，Caps Lock 依序切換中、英、日">
+          <tk:SettingsCard Header="日文輸入（Beta）" Description="多一個「あ」模式：打羅馬字、注音或かな成假名與漢字，打錯中、日模式時按 Tab 轉換。沒開單按 Shift 時，Caps Lock 依序切換中、英、日">
             <ComboBox x:Name="Japanese" MinWidth="160">
               <x:String>關閉</x:String>
               <x:String>羅馬字（shi：し）</x:String>
               <x:String>注音（ㄒㄧ：し）</x:String>
+              <x:String>JIS かな（d：し）</x:String>
             </ComboBox>
           </tk:SettingsCard>
           <TextBlock Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Tab 轉換" />
@@ -247,6 +248,12 @@
           </tk:SettingsCard>
           <tk:SettingsCard Header="排除詞" Description="選字時按 Delete 也會加入">
             <Button x:Name="EditExcluded" Click="OnEditExcluded" Content="編輯…" />
+          </tk:SettingsCard>
+          <tk:SettingsCard Header="日文自訂詞" Description="每行一個詞和讀音，如 漢字 か-ん-じ">
+            <Button x:Name="EditJapanesePhrases" Click="OnEditJapanesePhrases" Content="編輯…" />
+          </tk:SettingsCard>
+          <tk:SettingsCard Header="日文排除詞" Description="選字時按 Delete 也會加入">
+            <Button x:Name="EditJapaneseExcluded" Click="OnEditJapaneseExcluded" Content="編輯…" />
           </tk:SettingsCard>
           <tk:SettingsCard Header="資料夾" Description="自訂詞、排除詞與選字紀錄存放處">
             <Button x:Name="ShowFolder" Click="OnShowFolder" Content="顯示" />

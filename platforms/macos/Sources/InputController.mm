@@ -824,6 +824,11 @@ ProjectKey::KeyEvent KeyEventFrom(NSEvent *event) {
     case kVK_PageUp: key.key = Key::kPageUp; break;
     case kVK_PageDown: key.key = Key::kPageDown; break;
     case kVK_ForwardDelete: key.key = Key::kForwardDelete; break;
+    case kVK_F6: key.key = Key::kF6; break;
+    case kVK_F7: key.key = Key::kF7; break;
+    case kVK_F8: key.key = Key::kF8; break;
+    case kVK_F9: key.key = Key::kF9; break;
+    case kVK_F10: key.key = Key::kF10; break;
     default: break;
   }
   key.shift = flags & NSEventModifierFlagShift;

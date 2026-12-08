@@ -938,8 +938,22 @@ int main(int argc, char** argv) {
     // っ from a doubled consonant, ん before a consonant, at the end and as nn, ー, and a spelling that waits (chu, chuu).
     assert(typed("kitte") == "切手" && typed("konnnichiha") == "こんにちは" && typed("nihon") == "日本");
     assert(typed("ra-menn") == "ラーメン" && typed("chuugoku") == "中国" && typed("watashihagakuseidesu.") == "私は学生です。");
+    // Words that must never go wrong, as Mozc ships only when all of its set pass: a changed lexicon or
+    // bigram that breaks one of these is a regression whatever its average does.
+    for (const auto& [keys, text] : std::initializer_list<std::pair<const char*, const char*>>{
+             {"kinou", "昨日"}, {"gogo", "午後"}, {"kyouhaiitenkidesune.", "今日はいい天気ですね。"},
+             {"watashinonamaehatanakadesu.", "私の名前は田中です。"}, {"toukyoueki", "東京駅"}, {"denwabangou", "電話番号"},
+             {"yoroshikuonegaishimasu", "よろしくお願いします"}, {"kokodehakimonowokiru", "ここでは着物を着る"},
+             {"nihongonobunpou", "日本語の文法"}, {"konpyu-ta-", "コンピューター"}, {"benkyoushiteimasu", "勉強しています"},
+             {"daijoubudesuka", "大丈夫ですか"}, {"tomodachi", "友達"}, {"raishuu", "来週"}, {"tokidoki", "時々"}}) {
+      assert(typed(keys) == text);
+    }
     settings.set(Setting::kJapanese, 2);  // the same in Zhuyin, on 大千's keys: ㄨㄚ ㄊㄚ ㄒㄧ, ㄎㄧ ㄊ ㄊㄝ, ㄌㄚ ㄦ ㄇㄝ ㄣ, ㄋㄧ ㄏㄛ ㄣ
     assert(typed("j8w8vu") == "私" && typed("duww,") == "切手" && typed("x8-a,p") == "ラーメン" && typed("sucip") == "日本");
+    // JIS かな on a US keyboard's keys, as Mozc has them: き g, っ Shift+z, て w; ら o, ー Shift+-, め /, ん y;
+    // に i, ほ -; the voiced mark [ after its kana (で: w [), わ 0; Shift+. is 。.
+    settings.set(Setting::kJapanese, 3);
+    assert(typed("gZw") == "切手" && typed("o_/y") == "ラーメン" && typed("i-y>") == "日本。" && typed("w[y0") == "電話");
     settings.set(Setting::kJapanese, 1);
     Type(controller, "kaky");  // two letters open, each as itself
     assert(client.marked == "かky");
@@ -953,6 +967,71 @@ int main(int argc, char** argv) {
     assert(client.panelVisible && Contains(Joined(client.panel.rows[0]), "漢字"));
     assert(std::count(controller.candidates().begin(), controller.candidates().end(), "カンジ") == 1);  // the reading itself, too
     EscapeAll(controller, client);
+    // A word picked over the first is remembered: the same reading types it next time.
+    Type(controller, "kanji ");
+    std::string second = controller.candidates()[1];
+    assert(controller.handleKey(Press("2")) && client.marked == second);
+    controller.handleKey(Special(ProjectKey::Key::kReturn));
+    client.committed.clear();
+    assert(typed("kanji") == second);
+    ClearChoices(env);
+    // F6 to F10 turn the whole composition into hiragana, katakana, half-width katakana, or the letters
+    // typed, full- and half-width; Return sends that, Escape goes back to the words.
+    auto converted = [&](const std::string& keys, ProjectKey::Key key) {
+      Type(controller, keys);
+      assert(controller.handleKey(Special(key)));
+      std::string shown = client.marked;
+      controller.handleKey(Special(ProjectKey::Key::kReturn));
+      assert(std::exchange(client.committed, "") == shown);
+      return shown;
+    };
+    assert(converted("purojekuto", ProjectKey::Key::kF7) == "プロジェクト");
+    assert(converted("purojekuto", ProjectKey::Key::kF6) == "ぷろじぇくと");
+    assert(converted("ga-denn", ProjectKey::Key::kF8) == "ｶﾞｰﾃﾞﾝ");
+    assert(converted("kitte", ProjectKey::Key::kF10) == "kitte");
+    Type(controller, "a/");  // / is ・, whatever Reading::kOr makes of a / in a syllable's spelling
+    assert(client.marked == "あ・");
+    EscapeAll(controller, client);
+    assert(converted("konnnichiha", ProjectKey::Key::kF9) == "ｋｏｎｎｎｉｃｈｉｈａ");
+    // A letter that spells no kana stays as it is, as English typed in 日 does until F10.
+    Type(controller, "windows");
+    assert(client.marked.ends_with("ws"));  // ウィンド, a word, then the letters
+    assert(controller.handleKey(Special(ProjectKey::Key::kF10)) && client.marked == "windows");
+    EscapeAll(controller, client);
+    Type(controller, "kanji");
+    std::string words = client.marked;
+    assert(controller.handleKey(Special(ProjectKey::Key::kF7)) && client.marked == "カンジ");
+    assert(controller.handleKey(Special(ProjectKey::Key::kEscape)) && client.marked == words);
+    EscapeAll(controller, client);
+    assert(!controller.handleKey(Special(ProjectKey::Key::kF7)));  // nothing to convert: the app's
+    // 日's own words, in a file of their own beside the user's Mandarin ones: Shift+Left over a word
+    // and Return adds it as shown, and it comes first from then on.
+    {
+      const char* tmp = std::getenv("TMPDIR");
+      std::filesystem::path dir = std::filesystem::path(tmp ? tmp : "/tmp") / "ControllerTest-japanese";
+      std::filesystem::remove_all(dir);
+      std::filesystem::create_directories(dir);
+      std::string savedPath = std::exchange(env.userPhrasesPath, (dir / "phrases.txt").string());
+      Type(controller, "kanji ");
+      std::string word = controller.candidates()[1];
+      assert(controller.handleKey(Press("2")) && client.marked == word);
+      KeyEvent shiftLeft = Special(ProjectKey::Key::kLeft);
+      shiftLeft.shift = true;
+      for (int i = 0; i < 3; i++) controller.handleKey(shiftLeft);
+      assert(controller.handleKey(Special(ProjectKey::Key::kReturn)) && client.marked == word && client.committed.empty());
+      EscapeAll(controller, client);
+      ClearChoices(env);  // the word, not the choice remembered, now comes first
+      assert(typed("kanji") == word);
+      assert(!std::filesystem::exists(env.userPhrasesPath));  // the Mandarin file is not written
+      std::ifstream added(dir / "japanese-phrases.txt");
+      std::string line;
+      assert(std::getline(added, line) && line == word + " か-ん-じ");
+      // Edited elsewhere (the settings' 編輯…), the file is read again at the next composition.
+      std::ofstream(dir / "japanese-phrases.txt") << "カン字 か-ん-じ\n";
+      assert(typed("kanji") == "カン字");
+      env.userPhrasesPath = savedPath;
+      std::filesystem::remove_all(dir);
+    }
     TapShift(controller);  // back to 中, where the keys are Zhuyin's again
     assert(client.indicator == "ㄅ半" && controller.handleKey(Press("r")) && controller.isTypingSyllable());
     EscapeAll(controller, client);
@@ -1091,6 +1170,12 @@ int main(int argc, char** argv) {
     settings.remove(Setting::kTraditionalChinese);
     toMode("ㄅ半");  // 繁體中文 on again: 中 is back in the switch
     Type(controller, "r");
+    EscapeAll(controller, client);
+    // A front end with an English page of its own (iOS's ABC) switches 中 and 日 itself.
+    assert(controller.setJapaneseMode(true) && typed("kitte") == "切手");
+    assert(controller.setJapaneseMode(true) && controller.handleKey(Press("r")) && !controller.isTypingSyllable());
+    EscapeAll(controller, client);
+    assert(controller.setJapaneseMode(false) && controller.handleKey(Press("r")) && controller.isTypingSyllable());
     EscapeAll(controller, client);
     settings.remove(Setting::kJapanese);
     client.committed.clear();

@@ -348,6 +348,11 @@ KeyEvent TextService::keyEvent(WPARAM vk, LPARAM lParam) const {
     case VK_PRIOR: event.key = Key::kPageUp; break;
     case VK_NEXT: event.key = Key::kPageDown; break;
     case VK_DELETE: event.key = Key::kForwardDelete; break;
+    case VK_F6: event.key = Key::kF6; break;
+    case VK_F7: event.key = Key::kF7; break;
+    case VK_F8: event.key = Key::kF8; break;
+    case VK_F9: event.key = Key::kF9; break;
+    case VK_F10: event.key = Key::kF10; break;
     default: {
       // An app sending keys by virtual key alone leaves the scan code out.
       UINT scanCode = (lParam >> 16) & 0xFF;

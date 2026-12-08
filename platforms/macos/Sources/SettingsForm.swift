@@ -210,9 +210,10 @@ struct SettingsForm: View {
           Text("關閉").tag(0)
           Text("羅馬字（shi：し）").tag(1)
           Text("注音（ㄒㄧ：し）").tag(2)
+          Text("JIS かな（d：し）").tag(3)
         } label: {
           Text("日文輸入（Beta）")
-          Text("多一個「あ」模式：打羅馬字或注音成假名與漢字，打錯中、日模式時按 ⇥ 轉換。沒開單按 ⇧ 時，⇪ 依序切換中、英、日")
+          Text("多一個「あ」模式：打羅馬字、注音或かな成假名與漢字，打錯中、日模式時按 ⇥ 轉換。沒開單按 ⇧ 時，⇪ 依序切換中、英、日")
         }
       }
       Section("⇥ 轉換") {
@@ -415,6 +416,20 @@ struct SettingsForm: View {
         } label: {
           Text("排除詞")
           Text("選字時按 ⌦ 也會加入")
+        }
+        if japanese != 0 {
+          LabeledContent {
+            Button("編輯…") { PKEditJapanesePhrases() }
+          } label: {
+            Text("日文自訂詞")
+            Text("每行一個詞和讀音，如 漢字 か-ん-じ")
+          }
+          LabeledContent {
+            Button("編輯…") { PKEditJapaneseExcludedPhrases() }
+          } label: {
+            Text("日文排除詞")
+            Text("選字時按 ⌦ 也會加入")
+          }
         }
         LabeledContent {
           Button("顯示") { PKShowDataFolder() }

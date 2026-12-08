@@ -26,6 +26,7 @@ xcrun devicectl device install app --device <裝置 UDID> build/derived/Build/Pr
 
 - 上下文排序使用 `tools/bigram-trainer` 的 `bigram.bin` 與 `chars.bin`（以記憶體映射讀取，不佔用鍵盤擴充記憶體上限）；因記憶體限制不納入 `sentence.bin`。
 - 沒有英文輸入頁（暫時隱藏 ABC 鍵）；點選候選字即連同整句送出，無法回頭修改句中較前的字。
+- 日文輸入（Beta）於 App 設定開啟後，鍵盤多一個「あ」鍵切換中文與日文：羅馬字在字母頁輸入，注音沿用注音鍵盤，`ㄦ` 鍵為「ー」。沒有 `F6`–`F10` 轉換、日文自訂詞與 JIS かな。
 - 選字紀錄（`choices.txt`）與個人化統計（`personal.txt`）存於鍵盤擴充容器的 `Library/Application Support/`，刪除 App 時一併刪除；主程式的「清除選字紀錄」於鍵盤下次出現時清空。
 - iOS 26／27 自 Apple 英文鍵盤切換過來時鍵盤上方會有約 17pt 空白（FB21449121），預設以該間距對齊候選列，可於設定切換「iOS 18 樣式」。
 

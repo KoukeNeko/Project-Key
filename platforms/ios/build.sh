@@ -17,7 +17,8 @@ cp "$MCB/Source/Data/associated-phrases-v2.txt" $BUILD/
 # XcodeGen lists what is in build/models when it generates the project.
 rm -rf $BUILD/models
 mkdir -p $BUILD/models
-for model in bigram.bin chars.bin; do
+# 日's lexicon, word pairs and readings (tools/bigram-trainer/japanese.py), memory-mapped as the models are.
+for model in bigram.bin chars.bin japanese.txt japanese-bigram.bin japanese-readings.tsv JAPANESE-NOTICE.txt; do
   if [ -f "$TRAINED/$model" ]; then cp "$TRAINED/$model" $BUILD/models/; fi
 done
 

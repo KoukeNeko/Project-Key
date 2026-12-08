@@ -102,8 +102,8 @@ FCITX_CONFIG_ENUM_NAME_WITH_I18N(CandidatePosition, N_("游標後"), N_("游標�
 enum class Appearance { Dark, Blur, Light, Auto };
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(Appearance, N_("深色"), N_("模糊"), N_("淺色"), N_("自動"));
 // Setting::kJapanese's numbers: what 日 is typed in.
-enum class Japanese { Off, Romaji, Zhuyin };
-FCITX_CONFIG_ENUM_NAME_WITH_I18N(Japanese, N_("關閉"), N_("羅馬字"), N_("注音"));
+enum class Japanese { Off, Romaji, Zhuyin, Kana };
+FCITX_CONFIG_ENUM_NAME_WITH_I18N(Japanese, N_("關閉"), N_("羅馬字"), N_("注音"), N_("かな"));
 // Setting::kThemeColor, in Metrics::Colors::ThemeColor's order.
 enum class ThemeColor { Teal, Blue, Purple, Pink, Orange, Green, Graphite, System, Custom };
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(ThemeColor, N_("青綠"), N_("藍"), N_("紫"), N_("粉"), N_("橘"), N_("綠"), N_("石墨"), N_("跟隨系統"), N_("自訂"));
@@ -1085,6 +1085,11 @@ class Engine : public fcitx::InputMethodEngineV2 {
       case FcitxKey_KP_Page_Down: k.key = Key::kPageDown; break;
       case FcitxKey_Delete:
       case FcitxKey_KP_Delete: k.key = Key::kForwardDelete; break;
+      case FcitxKey_F6: k.key = Key::kF6; break;
+      case FcitxKey_F7: k.key = Key::kF7; break;
+      case FcitxKey_F8: k.key = Key::kF8; break;
+      case FcitxKey_F9: k.key = Key::kF9; break;
+      case FcitxKey_F10: k.key = Key::kF10; break;
       default:
         k.characters = fcitx::Key::keySymToUTF8(sym);  // the layout has applied Shift and Caps Lock
         k.dead = sym >= FcitxKey_dead_grave && sym <= FcitxKey_dead_longsolidusoverlay;

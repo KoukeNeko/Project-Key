@@ -136,7 +136,7 @@ enum class Setting {
   kBadgeColor,          // 切換提示色, Metrics::Colors::BadgeColor; 9, the default, follows kThemeColor
   kCustomBadgeColor,    // the user's own 切換提示色, 0xRRGGBB
   kVertical,            // 候選字排列 直式: a page of kGridColumns' count, one per line; ↑↓ move, ←→ turn pages, never unfolds
-  kJapanese,            // 日文: 0 off; 1 romaji, 2 Zhuyin: Shift switches among 中, 英 and 日, Caps Lock between 英 and
+  kJapanese,            // 日文: 0 off; 1 romaji, 2 Zhuyin, 3 JIS かな: Shift switches among 中, 英 and 日, Caps Lock between 英 and
                         // the other; in 日 they type kana (shi or ㄒㄧ: し) that japanese.txt's words take the place of
   kTraditionalChinese,  // 繁體中文: typed in 中; with 簡體中文 and 日文, at least one is on (TraditionalOn)
 };
@@ -204,6 +204,7 @@ struct Environment {
   // When the loaded files, phrases.txt and exclude-phrases.txt, were written and how long they were: a
   // write within one tick of a coarse clock (Windows') changes the length, if not the time.
   std::optional<std::pair<std::filesystem::file_time_type, std::uintmax_t>> userPhrasesStamp, excludedPhrasesStamp;
+  std::optional<std::pair<std::filesystem::file_time_type, std::uintmax_t>> japanesePhrasesStamp, japaneseExcludedStamp;  // 日's
   uint64_t userPhrasesVersion = 0;  // changes with each load
   Settings* settings = nullptr;
   // Whether text (letters and spaces) is correctly spelled English.
@@ -328,8 +329,11 @@ inline std::optional<ModeGlyph> ModeGlyphOf(const std::string& label) {
 void ClearChoices(Environment& env);
 // exclude-phrases.txt, beside Environment::userPhrasesPath.
 std::string ExcludedPhrasesPath(const Environment& env);
+// 日's own words and those it excludes, beside them too, with kana readings ("漢字 か-ん-じ").
+std::string JapanesePhrasesPath(const Environment& env);
+std::string JapaneseExcludedPath(const Environment& env);
 // Loads Environment::userPhrasesPath into the lexicon when it was written since the last load,
-// or was removed.
+// or was removed, and likewise 日's (JapanesePhrasesPath) into Environment::japanese once that is read.
 void ReloadUserPhrases(Environment& env);
 
 // The user's own words (phrases.txt), newest first, that the speech model is asked to spell as they do.
@@ -388,6 +392,7 @@ enum class Key {
   kCharacter,  // anything else; see KeyEvent::characters
   kSpace, kReturn, kTab, kBackspace, kEscape, kLeft, kRight, kUp, kDown,
   kHome, kEnd, kPageUp, kPageDown, kForwardDelete,
+  kF6, kF7, kF8, kF9, kF10,  // 日's conversions of the whole composition, as every Japanese input method has them
 };
 
 struct KeyEvent {
@@ -442,6 +447,9 @@ class Controller {
   static constexpr std::chrono::seconds kDictationConfirm{30}, kDictationCountdown{10};
   // The 中/英 button in the taskbar: commits and switches modes.
   void toggleMode();
+  // Commits and switches between 中 and 日, for a front end whose English is a page of its own (iOS's
+  // ABC); false, staying in 中, when 日 is off or its files are missing.
+  bool setJapaneseMode(bool japanese);
   // Shift+Space, or the input menu: switches full-width.
   void toggleFullWidth();
   // The platform's shortcut, or the input menu: switches between 繁 and 簡 (Setting::kTraditional), the
@@ -552,13 +560,21 @@ class Controller {
   std::string kanaOf(const std::string& spelling) const;
   // The first `units` of romaji_ become `kana`, a reading each.
   void putKana(size_t units, const std::string& kana);
-  // kana_ for Setting::kJapanese's `japanese`: McBopomofo's romaji table, or the Zhuyin that writes each
-  // spelling's sounds.
+  // kana_ for Setting::kJapanese's `japanese`: McBopomofo's romaji table, the Zhuyin that writes each
+  // spelling's sounds, or JIS かな's kana.
   void loadKana(int japanese);
   // Reads 日's lexicon the first time, and with `pairs` its word pairs; false without the lexicon.
   bool loadJapanese(bool pairs);
   // Switches to `mode`; 日 reads its lexicon the first time, and is 中 without it.
   void setMode(InputMode mode);
+  // F6 to F10 while 日 composes: the composition shows as convertKana's text until Return sends it,
+  // Escape goes back to the words, or any other key acts on them again.
+  bool handleKanaForm(const KeyEvent& event);
+  std::string convertKana(Key key) const;
+  std::string kanaForm_;
+  // The user's words for the composer's lexicon, 日's or Mandarin's.
+  std::string phrasesPath() const { return japanese_ ? JapanesePhrasesPath(env_) : env_.userPhrasesPath; }
+  std::string excludedPath() const { return japanese_ ? JapaneseExcludedPath(env_) : ExcludedPhrasesPath(env_); }
   std::vector<std::string> romaji_;
   std::map<std::string, std::string> kana_;  // a spelling, and the hiragana it types
   int kanaTable_ = 0;  // the kJapanese value kana_ is for

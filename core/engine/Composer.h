@@ -142,8 +142,9 @@ class Composer {
   KeyResult completeWithFirstTone();
   // Inserts a punctuation reading such as "<" for "，". False if unknown.
   bool insertPunctuation(char key);
-  // Inserts a reading of symbols, such as "_punctuation_list" for the list ` opens. False if unknown.
-  bool insertSymbols(const std::string& reading);
+  // Inserts a reading of symbols, such as "_punctuation_list" for the list ` opens, or 日's kana with the
+  // letters typed for it (typedLetters). False if unknown.
+  bool insertSymbols(const std::string& reading, const std::string& letters = "");
   // Inserts text no reading spells, such as German's ü, as its own word. False for none.
   bool insertLiteral(const std::string& text);
   // Removes the last reading key, or the syllable before the cursor.

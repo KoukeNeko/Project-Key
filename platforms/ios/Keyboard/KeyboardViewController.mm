@@ -123,6 +123,8 @@ ProjectKey::Environment &SharedEnvironment() {
         NSLog(@"Project Key: cannot load %@", path);
       }
     }
+    // 日's lexicon, read when 日 is first switched to (Controller::setJapaneseMode); its other files beside it.
+    if (NSString *japanese = [bundle pathForResource:@"japanese" ofType:@"txt"]) env->japanesePath = japanese.fileSystemRepresentation;
     env->mixedWords = std::make_shared<ProjectKey::MixedWords>();
     if (NSString *mixed = [bundle pathForResource:@"mixed-words" ofType:@"txt"]) {
       env->mixedWords->load(mixed.fileSystemRepresentation);
@@ -680,6 +682,7 @@ static UIFont *SymbolFont(NSString *symbol) {
   NSArray<NSArray<PKKeyButton *> *> *_zhuyinRows, *_pinyinRows, *_englishRows, *_symbolRows;
   PKKeyButton *_pageKey, *_modeKey, *_commaKey, *_globeKey, *_spaceKey, *_erKey, *_deleteKey, *_returnKey, *_shiftKey;
   BOOL _english;  // the letters page in place of Zhuyin's
+  BOOL _japanese;  // 日: kana typed through the Controller, on the letters page (romaji) or Zhuyin's
   BOOL _romanized;  // the pinyin page in place of Zhuyin's, for a romanization
   BOOL _shift;    // the next letter is a capital
   BOOL _symbols;
@@ -722,6 +725,7 @@ static UIFont *SymbolFont(NSString *symbol) {
   _client = std::make_unique<ClientAdapter>();
   _client->owner = self;
   _controller = std::make_unique<ProjectKey::Controller>(SharedEnvironment(), *_client);
+  _controller->setJapaneseMode(false);  // a new keyboard starts in 中, whatever the shared environment last had
 
   _bar = [[UIScrollView alloc] init];
   _grid = [[UIScrollView alloc] init];
@@ -817,7 +821,8 @@ static UIFont *SymbolFont(NSString *symbol) {
   [_pageKey addTarget:self action:@selector(switchPage) forControlEvents:UIControlEventTouchUpInside];
   _modeKey = [PKKeyButton keyWithTitle:@"ABC" symbol:nil function:YES];
   [_modeKey addTarget:self action:@selector(switchMode) forControlEvents:UIControlEventTouchUpInside];
-  _modeKey.hidden = YES;  // the English page is set aside until it types well; layout leaves it out
+  // The English page is set aside until it types well: the key shows only with 日 on, for 中 and 日 (updatePage).
+  _modeKey.hidden = YES;
   for (PKKeyButton *key in @[ _pageKey, _modeKey ]) {
     key.titleLabel.adjustsFontSizeToFitWidth = YES;  // ㄅㄆㄇ is wider than ?123
     key.titleLabel.minimumScaleFactor = 0.7;
@@ -965,6 +970,10 @@ static UIFont *SymbolFont(NSString *symbol) {
   _customSymbols = Lines(kCustomSymbolsKey, kDefaultCustomSymbols);
   _romanized = ProjectKey::RomanizationOf(ProjectKey::KeyboardLayoutInUse(*SharedEnvironment().settings)) !=
                ProjectKey::Romanization::kNone;
+  if (_japanese && ![self japaneseSetting]) {  // 日 turned off in the app
+    _controller->setJapaneseMode(false);
+    _japanese = NO;
+  }
   [self updatePage];
   [self applyStyle];
   [self.view setNeedsLayout];
@@ -992,7 +1001,7 @@ static KeyOdds &SharedKeyOdds() {
 
 - (TouchMap)touchMap {
   TouchMap map;
-  if (_english || _symbols || _romanized || _keys.hidden) return map;
+  if (_english || _japanese || _symbols || _romanized || _keys.hidden) return map;  // the odds are Zhuyin's
   CGRect first = _zhuyinRows[0][0].frame, below = _zhuyinRows[1][0].frame;
   CGFloat width = CGRectGetWidth(first), height = CGRectGetHeight(first);
   CGFloat pitchY = CGRectGetMinY(below) - CGRectGetMinY(first);
@@ -1072,8 +1081,9 @@ static KeyOdds &SharedKeyOdds() {
   // Bottom row in key widths; the space bar takes what is left.
   BOOL globe = self.needsInputModeSwitchKey;
   _globeKey.hidden = !globe;
-  NSArray<PKKeyButton *> *bottom = globe ? @[ _pageKey, _commaKey, _globeKey, _spaceKey, _erKey, _deleteKey, _returnKey ]
-                                         : @[ _pageKey, _commaKey, _spaceKey, _erKey, _deleteKey, _returnKey ];
+  NSMutableArray<PKKeyButton *> *bottom = [(globe ? @[ _pageKey, _commaKey, _globeKey, _spaceKey, _erKey, _deleteKey, _returnKey ]
+                                                : @[ _pageKey, _commaKey, _spaceKey, _erKey, _deleteKey, _returnKey ]) mutableCopy];
+  if (!_modeKey.hidden) [bottom insertObject:_modeKey atIndex:1];  // あ or ㄅㄆㄇ, beside ?123
   NSDictionary<NSValue *, NSNumber *> *wide = @{[NSValue valueWithNonretainedObject:_pageKey] : @1.4,
                                                 [NSValue valueWithNonretainedObject:_deleteKey] : @1.4,
                                                 [NSValue valueWithNonretainedObject:_returnKey] : @1.4};
@@ -1163,7 +1173,7 @@ static KeyOdds &SharedKeyOdds() {
 - (void)typeComma {
   if (_english) {
     [self typeText:@","];
-  } else if (_romanized) {
+  } else if (_romanized || [self letters]) {
     [self send:Press(",")];  // the pinyin punctuation's Shift+, is 〈
   } else {
     [self send:Press("<", Key::kCharacter, true)];
@@ -1173,6 +1183,8 @@ static KeyOdds &SharedKeyOdds() {
 - (void)typeEr {
   if (_english) {
     [self typeText:@"."];
+  } else if (_japanese) {
+    [self send:Press("-")];  // ー: romaji's -, and 大千's ㄦ key
   } else if (_romanized) {
     [self send:Press(".")];  // 。
   } else {
@@ -1181,6 +1193,10 @@ static KeyOdds &SharedKeyOdds() {
 }
 
 - (void)typeLetter:(PKKeyButton *)key {
+  if (_japanese) {  // romaji, as a hardware keyboard's keys
+    [self send:Press(Std(key.keys))];
+    return;
+  }
   [self typeText:_shift ? key.keys.uppercaseString : key.keys];
   if (_shift) [self toggleShift];
 }
@@ -1229,7 +1245,7 @@ static KeyOdds &SharedKeyOdds() {
   PKKeyButton *key = (PKKeyButton *)press.view;
   [key pressUp];
   if (key == _commaKey && !_english) {
-    [self send:_romanized ? Press(".") : Press(">", Key::kCharacter, true)];  // 。: Shift+. in Zhuyin's punctuation, . in pinyin's
+    [self send:_romanized || [self letters] ? Press(".") : Press(">", Key::kCharacter, true)];  // 。: Shift+. in Zhuyin's punctuation, . in pinyin's and romaji's
     return;
   }
   [self typeText:key.hint];
@@ -1258,8 +1274,29 @@ static KeyOdds &SharedKeyOdds() {
   [self reloadCandidates];
 }
 
-// ABC and ㄅㄆㄇ (拼音 for a romanization) switch between the letters and Chinese, from the symbols too.
+// Setting::kJapanese as this keyboard types it: 1 romaji on the letters page, 2 Zhuyin on 大千's; 0 when off,
+// or Zhuyin while the keyboard shows pinyin.
+- (int)japaneseSetting {
+  int japanese = SharedEnvironment().settings->get(ProjectKey::Setting::kJapanese);
+  return japanese == 1 || (japanese == 2 && !_romanized) ? japanese : 0;
+}
+
+// The letters page shows: for English, or for 日's romaji.
+- (BOOL)letters {
+  return _english || (_japanese && [self japaneseSetting] == 1);
+}
+
+// ABC and ㄅㄆㄇ (拼音 for a romanization) switch between the letters and Chinese, from the symbols too;
+// with 日 on, あ and ㄅㄆㄇ switch between 中 and 日.
 - (void)switchMode {
+  if ([self japaneseSetting]) {
+    BOOL japanese = !_japanese;
+    _japanese = _controller->setJapaneseMode(japanese) && japanese;  // stays 中 without 日's files
+    _symbols = _shift = NO;
+    [self updatePage];
+    [self reloadCandidates];
+    return;
+  }
   _controller->deactivate();
   _english = !_english;
   _symbols = _shift = NO;
@@ -1268,27 +1305,29 @@ static KeyOdds &SharedKeyOdds() {
 }
 
 - (void)updatePage {
-  for (NSArray<PKKeyButton *> *row in _zhuyinRows) for (PKKeyButton *key in row) key.hidden = _symbols || _english || _romanized;
-  for (NSArray<PKKeyButton *> *row in _pinyinRows) for (PKKeyButton *key in row) key.hidden = _symbols || _english || !_romanized;
+  BOOL letters = [self letters];
+  for (NSArray<PKKeyButton *> *row in _zhuyinRows) for (PKKeyButton *key in row) key.hidden = _symbols || letters || _romanized;
+  for (NSArray<PKKeyButton *> *row in _pinyinRows) for (PKKeyButton *key in row) key.hidden = _symbols || letters || !_romanized;
   for (NSArray<PKKeyButton *> *row in _englishRows) {
     for (PKKeyButton *key in row) {
-      key.hidden = _symbols || !_english;
-      if (key.keys) [key setTitle:_shift ? key.keys.uppercaseString : key.keys forState:UIControlStateNormal];
+      key.hidden = _symbols || !letters;
+      if (key.keys) [key setTitle:_shift && _english ? key.keys.uppercaseString : key.keys forState:UIControlStateNormal];
     }
   }
   for (NSArray<PKKeyButton *> *row in _symbolRows) for (PKKeyButton *key in row) key.hidden = !_symbols;
-  _touchAreas.hidden = _symbols || _english || _romanized;
+  _touchAreas.hidden = _symbols || letters || _romanized || _japanese;
+  _modeKey.hidden = ![self japaneseSetting];
   UIImageSymbolConfiguration *style = [_shiftKey imageForState:UIControlStateNormal].symbolConfiguration;
   [_shiftKey setImage:[UIImage systemImageNamed:_shift ? @"shift.fill" : @"shift" withConfiguration:style] forState:UIControlStateNormal];
   NSString *chinese = _romanized ? @"拼音" : @"ㄅㄆㄇ";
-  NSString *letters = _english ? @"ABC" : chinese;
-  [_pageKey setTitle:_symbols ? letters : @"?123" forState:UIControlStateNormal];
-  [_modeKey setTitle:_english ? chinese : @"ABC" forState:UIControlStateNormal];
-  [_panelBackKey setTitle:chinese forState:UIControlStateNormal];
-  [_commaKey setTitle:_english ? @"," : @"，" forState:UIControlStateNormal];
+  NSString *typing = _english ? @"ABC" : _japanese ? @"あ" : chinese;
+  [_pageKey setTitle:_symbols ? typing : @"?123" forState:UIControlStateNormal];
+  [_modeKey setTitle:_english || _japanese ? chinese : _modeKey.hidden ? @"ABC" : @"あ" forState:UIControlStateNormal];
+  [_panelBackKey setTitle:_japanese ? @"あ" : chinese forState:UIControlStateNormal];
+  [_commaKey setTitle:_english ? @"," : _japanese ? @"、" : @"，" forState:UIControlStateNormal];
   _commaKey.hint = _english ? @";" : @"。";
-  [_erKey setTitle:_english ? @"." : _romanized ? @"。" : @"ㄦ" forState:UIControlStateNormal];
-  [_spaceKey setTitle:_english ? @"English" : _romanized ? @"拼音" : @"注音" forState:UIControlStateNormal];
+  [_erKey setTitle:_english ? @"." : _japanese ? @"ー" : _romanized ? @"。" : @"ㄦ" forState:UIControlStateNormal];
+  [_spaceKey setTitle:_english ? @"English" : _japanese ? @"日文" : _romanized ? @"拼音" : @"注音" forState:UIControlStateNormal];
 }
 
 - (void)updateReturnKey {

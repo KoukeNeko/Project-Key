@@ -28,6 +28,7 @@ struct ContentView: View {
   @AppStorage("FuzzySounds", store: sharedDefaults) private var fuzzySounds = false
   @AppStorage("AssociatedPhrases", store: sharedDefaults) private var associatedPhrases = true
   @AppStorage("RememberChoices", store: sharedDefaults) private var rememberChoices = true
+  @AppStorage("Japanese", store: sharedDefaults) private var japanese = 0  // Setting::kJapanese: 1 romaji, 2 Zhuyin
   @AppStorage("IOS18Style", store: sharedDefaults) private var ios18Style = false  // the keyboard's kIOS18StyleKey
   @AppStorage("Haptics", store: sharedDefaults) private var haptics = 1  // kHapticsKey: 0 off, 1 light, 2 medium, 3 heavy
   @AppStorage("CharacterPreview", store: sharedDefaults) private var characterPreview = true  // kCharacterPreviewKey
@@ -89,6 +90,14 @@ struct ContentView: View {
           Toggle(isOn: $associatedPhrases) {
             Text("聯想詞")
             Text("開啟時，送出後列出常接在後面的詞，如「輸入」之後的「法」")
+          }
+          Picker(selection: $japanese) {
+            Text("關閉").tag(0)
+            Text("羅馬字（shi：し）").tag(1)
+            Text("注音（ㄒㄧ：し）").tag(2)
+          } label: {
+            Text("日文輸入（Beta）")
+            Text("鍵盤多一個「あ」鍵：打羅馬字或注音成假名與漢字；注音只適用注音鍵盤")
           }
           Toggle("記住選過的字", isOn: $rememberChoices)
           Toggle(isOn: $ios18Style) {
