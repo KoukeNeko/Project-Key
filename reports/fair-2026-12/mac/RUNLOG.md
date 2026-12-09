@@ -130,7 +130,16 @@ Three smoke rows each. The check was only whether keys arrive and Return commits
 | primary | chewing | skipped | | | | |
 | primary | bpmhalf | 2026-12-09T02:43:59+08:00 | 2026-12-09T04:15:55+08:00 | 1341 | 4f3c198 | |
 | primary | apple | 2026-12-09T04:16:30+08:00 | 2026-12-09T05:00:13+08:00 | 1341 | 7b23d4b | |
-| typed | projectkey | 2026-12-09 05:00:49 | not finished | | | |
+| typed | projectkey | 2026-12-09T05:00:49+08:00 | 2026-12-09T05:44:42+08:00 | 1341 | 4904c89 | |
+| typed | bopomola | 2026-12-09T05:45:04+08:00 | 2026-12-09T06:28:33+08:00 | 1341 | 986261b | |
+| typed | lingxi | 2026-12-09T06:28:55+08:00 | 2026-12-09T07:14:31+08:00 | 1341 | ab5423c | |
+| typed | zingime | skipped | | | | |
+| typed | vchewing | 2026-12-09T07:14:53+08:00 | 2026-12-09T07:58:13+08:00 | 1341 | 750a3d4 | |
+| typed | mcbopomofo | 2026-12-09T07:58:34+08:00 | 2026-12-09T08:42:06+08:00 | 1341 | 08dc635 | |
+| typed | plainbopomofo | 2026-12-09T08:42:27+08:00 | 2026-12-09T09:26:06+08:00 | 1341 | 5a0f231 | |
+| typed | chewing | skipped | | | | |
+| typed | bpmhalf | 2026-12-09T09:26:33+08:00 | 2026-12-09T10:59:11+08:00 | 1341 | f4726a0 | |
+| typed | apple | 2026-12-09T10:59:45+08:00 | 2026-12-09T11:43:27+08:00 | 1341 | bc83182 | |
 
 Batch started 2026-12-08 22:17:29, still running when this log was written.
 
@@ -185,6 +194,23 @@ bundle version and executable SHA-256 were recorded before and after every run. 
     05:00:30 restore apple: data SHA-256 verified (1 files)
     05:00:30 restore apple: prefs com.apple.inputmethod.CoreChineseEngineFramework identical to the original
     05:00:30 restored apple
+    05:44:47 restore projectkey: data SHA-256 verified (12 files)
+    05:44:47 restore projectkey: prefs org.projectkey.inputmethod.ProjectKey identical to the original
+    05:44:47 restored projectkey
+    06:28:38 restored bopomola
+    07:14:35 restore lingxi: data SHA-256 verified (4 files)
+    07:14:35 restored lingxi
+    07:58:17 restore vchewing: prefs org.atelierInmu.inputmethod.vChewing identical to the original
+    07:58:18 restored vchewing
+    08:42:10 restore mcbopomofo: prefs org.openvanilla.inputmethod.McBopomofo identical to the original
+    08:42:10 restored mcbopomofo
+    09:26:11 restore plainbopomofo: prefs org.openvanilla.inputmethod.McBopomofo identical to the original
+    09:26:11 restored plainbopomofo
+    10:59:15 restore bpmhalf: prefs com.waynesan.inputmethod.BopomofoHalf absent, as before
+    10:59:15 restored bpmhalf
+    11:43:44 restore apple: data SHA-256 verified (1 files)
+    11:43:44 restore apple: prefs com.apple.inputmethod.CoreChineseEngineFramework identical to the original
+    11:43:44 restored apple
 
 SHA-256 of the user data moved aside and verified after restore (latest isolation of each input method):
 
@@ -203,8 +229,8 @@ SHA-256 of the user data moved aside and verified after restore (latest isolatio
   - `35c64ed246e638f8b2c5c6e1f9d9afcdf4ca5b57bc8ad50d289baa5000692ec7` ~/Library/Application Support/ProjectKey/choices.txt
 - **lingxi**
   - `88560b9fe5be4d4bf8ea67d0335a045e98e7e82afee2f9ec9777032f6dd81627` ~/Library/Application Support/0c/user.json
-  - `0085c23dc3ea0e0d5da675e5610d656e113c184376ec0f1a6556619343ae28bb` ~/Library/Application Support/0c/input-method-stats.json
-  - `2ff40668a904018edc2497281914f06d4465d53eb1da809167b799a5e7a3ede3` ~/Library/Application Support/0c/notification-permission.json
+  - `9b6f1c1bbb641d6716e1e28ceb99a21590df4e003cc246eaed450a91fb3cf281` ~/Library/Application Support/0c/input-method-stats.json
+  - `daae02c28f4350d8721139aef7d6db1a349750a9372ab9bb8c91031599ad8b41` ~/Library/Application Support/0c/notification-permission.json
   - `618de7d9f46f3f697d827a1b6d84974760d5deda62e4e592adaa3c646602a94c` ~/Library/Application Support/0c/update/agent-notice.json
 - **chewing**
   - `78e6442b4c9ca7062c5724e383973d8aad6787cca57efd695791a1ca00c3ed55` ~/Library/Application Support/Chaozhuyin/user_words_phrases.db
