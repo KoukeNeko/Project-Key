@@ -140,8 +140,18 @@ Three smoke rows each. The check was only whether keys arrive and Return commits
 | typed | chewing | skipped | | | | |
 | typed | bpmhalf | 2026-12-09T09:26:33+08:00 | 2026-12-09T10:59:11+08:00 | 1341 | f4726a0 | |
 | typed | apple | 2026-12-09T10:59:45+08:00 | 2026-12-09T11:43:27+08:00 | 1341 | bc83182 | |
+| context | projectkey | 2026-12-09T11:44:02+08:00 | 2026-12-09T12:28:08+08:00 | 1341 | fe2d576 | |
+| context | bopomola | 2026-12-09T12:28:30+08:00 | 2026-12-09T13:11:58+08:00 | 1341 | 14edf76 | |
+| context | lingxi | 2026-12-09T13:12:20+08:00 | 2026-12-09T13:57:58+08:00 | 1341 | b27526b | |
+| context | zingime | skipped | | | | |
+| context | vchewing | 2026-12-09T13:58:20+08:00 | 2026-12-09T14:41:37+08:00 | 1341 | 166babc | |
+| context | mcbopomofo | 2026-12-09T14:42:00+08:00 | 2026-12-09T15:25:27+08:00 | 1341 | 5854d05 | |
+| context | plainbopomofo | 2026-12-09T15:25:48+08:00 | 2026-12-09T16:09:27+08:00 | 1341 | f20bebb | |
+| context | chewing | skipped | | | | |
+| context | bpmhalf | 2026-12-09T16:09:56+08:00 | 2026-12-09T17:42:22+08:00 | 1341 | 1c9efba | |
+| context | apple | 2026-12-09T17:42:56+08:00 | 2026-12-09T18:26:40+08:00 | 1341 | f8c15e2 | |
 
-Batch started 2026-12-08 22:17:29, still running when this log was written.
+Batch started 2026-12-08 22:17:29, ended 2026-12-09 18:27:04.
 
 Guard failures, restarts, version changes and failures:
 
@@ -211,6 +221,23 @@ bundle version and executable SHA-256 were recorded before and after every run. 
     11:43:44 restore apple: data SHA-256 verified (1 files)
     11:43:44 restore apple: prefs com.apple.inputmethod.CoreChineseEngineFramework identical to the original
     11:43:44 restored apple
+    12:28:13 restore projectkey: data SHA-256 verified (12 files)
+    12:28:13 restore projectkey: prefs org.projectkey.inputmethod.ProjectKey identical to the original
+    12:28:13 restored projectkey
+    13:12:02 restored bopomola
+    13:58:02 restore lingxi: data SHA-256 verified (4 files)
+    13:58:02 restored lingxi
+    14:41:41 restore vchewing: prefs org.atelierInmu.inputmethod.vChewing identical to the original
+    14:41:41 restored vchewing
+    15:25:31 restore mcbopomofo: prefs org.openvanilla.inputmethod.McBopomofo identical to the original
+    15:25:31 restored mcbopomofo
+    16:09:31 restore plainbopomofo: prefs org.openvanilla.inputmethod.McBopomofo identical to the original
+    16:09:31 restored plainbopomofo
+    17:42:26 restore bpmhalf: prefs com.waynesan.inputmethod.BopomofoHalf absent, as before
+    17:42:26 restored bpmhalf
+    18:26:56 restore apple: data SHA-256 verified (1 files)
+    18:26:56 restore apple: prefs com.apple.inputmethod.CoreChineseEngineFramework identical to the original
+    18:26:56 restored apple
 
 SHA-256 of the user data moved aside and verified after restore (latest isolation of each input method):
 
@@ -229,8 +256,8 @@ SHA-256 of the user data moved aside and verified after restore (latest isolatio
   - `35c64ed246e638f8b2c5c6e1f9d9afcdf4ca5b57bc8ad50d289baa5000692ec7` ~/Library/Application Support/ProjectKey/choices.txt
 - **lingxi**
   - `88560b9fe5be4d4bf8ea67d0335a045e98e7e82afee2f9ec9777032f6dd81627` ~/Library/Application Support/0c/user.json
-  - `9b6f1c1bbb641d6716e1e28ceb99a21590df4e003cc246eaed450a91fb3cf281` ~/Library/Application Support/0c/input-method-stats.json
-  - `daae02c28f4350d8721139aef7d6db1a349750a9372ab9bb8c91031599ad8b41` ~/Library/Application Support/0c/notification-permission.json
+  - `74493dfe1c7b1a977d35b51cfcbe2792de233ccf51130735efc4dc187f0489da` ~/Library/Application Support/0c/input-method-stats.json
+  - `172df4565ea8dc6c9e798283f16f9ee9937f49881a1603d28d185ee9fe12b176` ~/Library/Application Support/0c/notification-permission.json
   - `618de7d9f46f3f697d827a1b6d84974760d5deda62e4e592adaa3c646602a94c` ~/Library/Application Support/0c/update/agent-notice.json
 - **chewing**
   - `78e6442b4c9ca7062c5724e383973d8aad6787cca57efd695791a1ca00c3ed55` ~/Library/Application Support/Chaozhuyin/user_words_phrases.db
@@ -281,6 +308,46 @@ Before the batch (22:08, after the user had added them):
 
 After the batch:
 
-(batch still running)
+| source | name | state |
+|---|---|---|
+| `com.apple.inputmethod.TCIM.Zhuyin` | Zhuyin – Traditional | enabled |
+| `com.apple.inputmethod.ChineseHandwriting` | Trackpad Handwriting | enabled |
+| `com.apple.inputmethod.TCIM.Shuangpin` | Shuangpin – Traditional | enabled |
+| `org.projectkey.inputmethod.ProjectKey.ProjectKey.Bopomofo` | Project Key Bopomofo | enabled |
+| `com.biggo.inputmethod.0c.Bopomofo` | 靈犀注音 | enabled |
+| `tw.zingime.inputmethod.ZingIME.ZingIME.Bopomofo` | ZingIME | enabled |
+| `com.nyanako.inputmethod.shanjie.shanjie.zhuyin` | BopoMola | enabled |
+| `tw.zingime.inputmethod.ZingIME.ZingIME.PlainBopomofo` | ZingIME (Plain) | enabled |
+| `tw.superime.inputmethod.ChaozhuyinMacOS.zhuyin` | 超注音 | enabled |
+| `org.openvanilla.inputmethod.McBopomofo.McBopomofo.Bopomofo` | Bopomofo | enabled |
+| `org.atelierInmu.inputmethod.vChewing.IMECHT` | vChewing-CHT | enabled |
+| `com.waynesan.inputmethod.BopomofoHalf.BopomofoHalf.Bopomofo` | ㄅ半注音 | enabled |
+| `org.openvanilla.inputmethod.McBopomofo.McBopomofo.PlainBopomofo` | Plain Bopomofo | enabled |
+| `com.apple.inputmethod.TCIM.WBH` | Stroke – Traditional | not enabled |
+| `com.apple.inputmethod.TCIM.Cangjie` | Cangjie – Traditional | not enabled |
+| `com.apple.inputmethod.TCIM.ZhuyinEten` | Zhuyin Eten – Traditional | not enabled |
+| `com.apple.inputmethod.TCIM.Jianyi` | Sucheng – Traditional | not enabled |
+| `com.apple.inputmethod.TCIM.Pinyin` | Pinyin – Traditional | not enabled |
+| `org.atelierInmu.inputmethod.vChewing.IMECHS` | vChewing-CHS | not enabled |
 
-Enabled before 21:30 (21:03), among these: Apple Zhuyin, Project Key, 靈犀注音. The rest were added for this test.
+Enabled before 21:30 (21:03), among these: Apple Zhuyin, Project Key, 靈犀注音. The other third-party ones were added for this
+test; ZingIME (Plain) was added by mistake. Trackpad Handwriting and Shuangpin – Traditional also became enabled after 21:03
+(Shuangpin between 22:04 and 22:08).
+
+## After the batch (2026-12-09 18:30)
+
+- Nothing is left in `~/pk-fair/aside` from the runs, and no restore reported a SHA-256 or prefs mismatch.
+- User data, compared with the SHA-256 recorded when it was moved aside:
+  - **projectkey:** all 12 files match.
+  - **apple:** the phrase lexicon matches.
+  - **lingxi:** `user.json` and `update/agent-notice.json` match. `input-method-stats.json` and `notification-permission.json`
+    were rewritten at 13:58, when 0c relaunched after its last restore. They are per-launch counters and a check time, rewritten
+    on every launch, and hold no text.
+  - **mcbopomofo, plainbopomofo, zingime, bpmhalf:** had no user data, and none exists now.
+  - **chewing:** the files its smoke check created were deleted.
+- Preferences compared with the exports taken before the first smoke check:
+  - **Project Key, McBopomofo, ZingIME, Apple's Chinese engine:** identical.
+  - **vChewing:** differs only in `_SecurityAgent_SessionBootedAt` and `_SecurityAgent_SessionHeartbeatAt`, which vChewing
+    writes itself while it runs.
+- Bundles (`hash_bundles.py`): every executable and resource tree is identical to the fingerprint taken before the batch.
+- Current input source: Project Key Bopomofo, as before the batch.
