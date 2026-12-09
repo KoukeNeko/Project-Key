@@ -1,0 +1,70 @@
+{
+ "recorded": "2026-12-09T20:31:46+08:00",
+ "set": "fresh-2026-12-b.tsv (set B), conditions primary and context; typed is not run, see RUNLOG.md",
+ "machine": {
+  "macos": "27.3 (26C60)",
+  "hardware": "MacBookPro18,3, Apple M1 Pro, 16 GB"
+ },
+ "driver": {
+  "source": "tools/fair-eval/mac/imedrive.swift at 8c9144c",
+  "build": "swiftc -O",
+  "sha256": "a7a59a9dee8a9df7aa1b181302792c9e7e7c5eb9d15b8a2f38776ec8720d6f58",
+  "key_delay_ms": 25
+ },
+ "systems": {
+  "projectkey": {
+   "tis_id": "org.projectkey.inputmethod.ProjectKey.ProjectKey.Bopomofo",
+   "bundle_id": "org.projectkey.inputmethod.ProjectKey",
+   "version": "0.15.0",
+   "build": "24",
+   "path": "~/Library/Input Methods/ProjectKey.app",
+   "executable_sha256": "d04164e43cd4eb2e37756ef7758e4bf3bab4aced877da91fcd40e9c529877423",
+   "resources_tree_sha256": "349ef1a868b5b5f2c1c559df87dfd7477367d2bc94401afbb9244998e5ac2df0",
+   "resources_file_count": 23,
+   "data_files_sha256": {
+    "EMOJI-NOTICE.txt": "b7447eef21d2b26361aaa40ed4e04d4afecc106c8c9216bb051c3b347c3b64b4",
+    "JAPANESE-NOTICE.txt": "0a4b5a85005984eb39e2d06a8e83e0b386621c4deffe7395c81d4fb18ab63da2",
+    "LICENSE-LGPL-2.1.txt": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95",
+    "MODELS-NOTICE.txt": "540a086341ced049b6643e0ec1ea71ca88eb0a448e16d9f8bee0e3d0d783b5c7",
+    "McBopomofo-LICENSE.txt": "72ed32193b0c629def66df63791b2fb125946b593a3251380e6b949488f47b72",
+    "OPENCC-LICENSE.txt": "b534e465949558eec2597b04f5092b5e161236a68dfbfd04d547592ac3964308",
+    "TSCharacters.txt": "737c21c66f55a419dd6956cb3089476cdefc5a36877452631617696df1e5d925",
+    "associated-phrases-v2.txt": "dd039b3a9310fed24ef0d4f204194edf5d500150b4bcb66fa0f3078edde81a11",
+    "bigram.bin": "547f3b61c0ce80e2ccbc2706efb265fc82bc6b820fef6fd6495d7bf2ce0065fb",
+    "chars.bin": "734e7bf0f6a890af9c74db310e20dd8f7a212c4e81bb9155b69ac915453bcbfd",
+    "data.txt": "ebdfc68a96ec2595e458386c3e76da3fb1616dcc7b3205cf9fabe37419c0109d",
+    "emoji.txt": "2522848f96b24cce20a49395c526c26dc082125ecea0e94cb31d4e2e3c7c1bb4",
+    "fcitx-projectkey.svg": "d5e372d628e1e5204a9e2e0d596bd186b219da19ec4306ebd193eab9253c371a",
+    "japanese-bigram.bin": "3afae7e7048dbcf53ee056968564a0a52b6be3710044d7cd6d92af43a0e1d96d",
+    "japanese-readings.tsv": "3b05d32e261cdd349fe483a0fd0ca2f8132718e287f51718589b06c74fa83e45",
+    "japanese.txt": "128b9181ce682fcce155f120f527805c91945b88959ecbf022dcd4c26d31291f",
+    "mixed-words.txt": "6d23bc2b1a4615383ad03c2998b80c001905a8caf2d579892e9a9ffe10f09b96",
+    "models-version.txt": "f0310dd8c213e92f453fb0dd6a61fa3878e45c05a62009330f508398850beeb9",
+    "sentence.bin": "0a493906b2ca8edb844d7a2a1bfb2f0328ea615e2625e9dae0a05db791b8e017"
+   },
+   "models": {
+    "source": "release models-2026-12-08, installed for each run in ~/Library/Application Support/ProjectKey/models/2026-12-08 (bundled models-version.txt is 2026-11-09)",
+    "sha256": {
+     "data.txt": "e2fb54dc46ff7b275de2607562c7b71d8c6480481dbb60d17604d7014d17b8ea",
+     "bigram.bin": "bff91ebb8910cf6265a28c27b266bbf8b09f2e0f72423b17a8969cfd91df5b95",
+     "chars.bin": "dbdff0b7159d72833f86e455edcb48655129f58a9b29e8108cf90b43d8a375ac",
+     "sentence.bin": "9c86900046cb9387d98c38e9d1f48d7ca8e231d86f9d737ec612879822dd4fe3"
+    }
+   },
+   "preferences_domain": "org.projectkey.inputmethod.ProjectKey",
+   "preferences_reset": "exported, deleted and re-imported after the run",
+   "settings_changed": [
+    {
+     "key": "RememberChoices",
+     "run_value": false,
+     "original_value": 1
+    }
+   ],
+   "user_data_moved_aside": [
+    "~/Library/Application Support/ProjectKey (all of it)"
+   ],
+   "isolation": "isolated",
+   "notes": "All of ~/Library/Application Support/ProjectKey moved aside; the run used a fresh folder holding only the release models; RememberChoices=NO stops all of its learning. Bundle version and executable SHA-256 recorded before and after every run (a change means a redo)."
+  }
+ }
+}
