@@ -648,6 +648,7 @@ static CGFloat ProofRowHeight(PKPanelContent *content) {
 @implementation PKCandidatePanel {
   NSPanel *_panel;
   PKCandidateView *_view;
+  NSRect _anchorRect;  // the text line rect this panel was anchored to
   NSRect _target;  // where the last show put the window, before any resize animation ends
   BOOL _hiding;     // fading out; a show before it ends fades back in
   NSUInteger _fades;  // counts fades, so a fade-out that ends after a show does not order the window out
@@ -797,6 +798,7 @@ static NSRect VisibleFrame(NSRect lineRect) {
   CGFloat y = above ? NSMaxY(lineRect) + kGapToText : NSMinY(lineRect) - kGapToText - size.height;
   CGFloat x = MAX(NSMinX(visible), MIN(NSMinX(lineRect) - kAnchorInset, NSMaxX(visible) - size.width));
   window->_view.proofBelow = above;
+  window->_anchorRect = lineRect;
   window->_target = NSMakeRect(x, y, size.width, size.height);
   [PKModeIndicator.shared avoid:window->_target];
   [window->_panel setFrame:window->_target display:NO];
@@ -827,6 +829,7 @@ static NSRect VisibleFrame(NSRect lineRect) {
   _view.proofBelow = NSMinY(frame) < NSMinY(visible);
   if (_view.proofBelow) frame.origin.y = NSMaxY(lineRect) + kGapToText + after;
   frame.origin.x = MAX(NSMinX(visible), MIN(NSMinX(frame), NSMaxX(visible) - size.width));
+  _anchorRect = lineRect;
   _target = frame;
   [PKModeIndicator.shared avoid:frame];  // both sit under the caret
   [_view moveSelectionAnimated:animate];

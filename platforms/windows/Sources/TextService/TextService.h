@@ -143,6 +143,7 @@ class TextService : public ITfTextInputProcessorEx,
   DWORD threadFocusCookie_ = TF_INVALID_COOKIE;
   ITfComposition* composition_ = nullptr;
   ITfContext* compositionContext_ = nullptr;
+  LONG compositionTarget_ = 0;  // UTF-16 offset in the composition of the caret or active segment
   TfGuidAtom inputAtom_ = TF_INVALID_GUIDATOM, activeAtom_ = TF_INVALID_GUIDATOM;
   EngineClient engine_;
   bool windowsShown_ = false;  // the server may show windows for this document, which its layout changes move

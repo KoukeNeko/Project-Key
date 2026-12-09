@@ -28,6 +28,7 @@
 @property(nonatomic) NSUInteger emptyInsertCount;
 @property(nonatomic) NSUInteger emptyMarkedClearCount;
 @property(nonatomic) NSRange lastSetMarkedReplacementRange;
+@property(nonatomic, copy) NSRect (^lineRectForIndex)(NSUInteger index);
 @end
 
 @implementation FakeClient
@@ -67,7 +68,7 @@
 }
 - (NSDictionary *)attributesForCharacterIndex:(NSUInteger)index lineHeightRectangle:(NSRect *)rect {
   if (_throwOnLineRect) [NSException raise:NSGenericException format:@"simulated lineRect failure"];
-  *rect = NSMakeRect(200, 600, 0, 20);
+  *rect = _lineRectForIndex ? _lineRectForIndex(index) : NSMakeRect(200, 600, 0, 20);
   return @{};
 }
 - (NSString *)bundleIdentifier {
@@ -451,6 +452,39 @@ int main() {
     client.bundleLookupCount = 0;
     assert(![controller handleEvent:Key(@"\x7f", kVK_Delete) client:client]);
     assert(client.bundleLookupCount == 1);
+
+    // Candidate panel stays at the composition's start on one line, follows the caret/active
+    // segment once the composition wraps onto another line, and falls back to index 0 when
+    // a client gives an empty or origin-zero rect for non-zero indices.
+    [NSUserDefaults.standardUserDefaults setInteger:0 forKey:@"ProofPreview"];
+    client.lineRectForIndex = ^NSRect(NSUInteger index) {
+      return NSMakeRect(200 + index * 14, 600, 0, 20);
+    };
+    Type(controller, client, @"rup wu0 ");  // 今天: all on one line
+    assert(PKCandidatePanel.shared.visible);
+    assert(NSEqualRects(PKCandidatePanel.shared.anchorRect, NSMakeRect(200, 600, 0, 20)));
+    client.lineRectForIndex = ^NSRect(NSUInteger index) {
+      if (index < 2) return NSMakeRect(700 + index * 14, 600, 0, 20);
+      return NSMakeRect(40 + (index - 2) * 14, 580, 0, 20);
+    };
+    Type(controller, client, @"su3cl3");  // 今天你好: wrapped onto line 2 (y = 580)
+    assert(PKCandidatePanel.shared.visible);
+    assert(NSEqualRects(PKCandidatePanel.shared.anchorRect, NSMakeRect(40 + 14, 580, 0, 20)));
+    assert([controller handleEvent:Key(@"", kVK_LeftArrow) client:client]);
+    assert([controller handleEvent:Key(@" ", kVK_Space) client:client]);  // choosing on line 2
+    assert(NSMinY(PKCandidatePanel.shared.anchorRect) == 580 && NSMinX(PKCandidatePanel.shared.anchorRect) >= 40);
+    assert([controller handleEvent:Key(@"\x1b", kVK_Escape) client:client]);  // close candidates
+    assert([controller handleEvent:Key(@"", kVK_Home) client:client]);
+    assert([controller handleEvent:Key(@"", kVK_RightArrow) client:client]);  // caret back on line 1
+    assert(NSEqualRects(PKCandidatePanel.shared.anchorRect, NSMakeRect(700, 600, 0, 20)));
+    client.lineRectForIndex = ^NSRect(NSUInteger index) {
+      return index == 0 ? NSMakeRect(700, 600, 0, 20) : NSMakeRect(0, 0, 0, 20);
+    };
+    assert([controller handleEvent:Key(@"", kVK_End) client:client]);
+    assert(NSEqualRects(PKCandidatePanel.shared.anchorRect, NSMakeRect(700, 600, 0, 20)));
+    while (client.marked.length) assert([controller handleEvent:Key(@"\x1b", kVK_Escape) client:client]);
+    client.lineRectForIndex = nil;
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:@"ProofPreview"];
 
     // deactivateServer: drops the retained client proxy so a stale Tab intercept cannot touch it.
     Type(controller, client, @"hello");

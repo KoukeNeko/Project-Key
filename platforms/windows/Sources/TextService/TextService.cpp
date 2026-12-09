@@ -1,6 +1,8 @@
 #include "TextService/TextService.h"
 
 #include <ctffunc.h>
+#include <algorithm>
+#include <cstdlib>
 #include <utility>
 
 #include "Common/Win.h"
@@ -248,6 +250,7 @@ STDMETHODIMP TextService::Deactivate() {
   SafeRelease(candidateList_);
   SafeRelease(composition_);
   SafeRelease(compositionContext_);
+  compositionTarget_ = 0;
   watchLayout(nullptr);
   SafeRelease(threadMgr_);
   engine_.disconnect();
@@ -296,6 +299,7 @@ STDMETHODIMP TextService::OnCompositionTerminated(TfEditCookie cookie, ITfCompos
   if (composition == composition_) {
     SafeRelease(composition_);
     SafeRelease(compositionContext_);
+    compositionTarget_ = 0;
   }
   engine_.send({Protocol::Request::kReset});
   if (candidateList_) candidateList_->end(threadMgr_);
@@ -805,6 +809,7 @@ void TextService::endComposition(TfEditCookie cookie) {
   composition_->EndComposition(cookie);
   SafeRelease(composition_);
   SafeRelease(compositionContext_);
+  compositionTarget_ = 0;
 }
 
 void TextService::setComposition(TfEditCookie cookie, ITfContext* context, const Composition& composition) {
@@ -865,22 +870,68 @@ void TextService::setComposition(TfEditCookie cookie, ITfContext* context, const
     SetSelection(cookie, compositionContext_, caret);
     caret->Release();
   }
+  uint32_t length = static_cast<uint32_t>(text.size());
+  uint32_t caretOffset = std::min(composition.caret, length);
+  uint32_t target = composition.activeLength && composition.activeStart < length
+                        ? composition.activeStart
+                        : (caretOffset > 0 ? caretOffset - 1 : 0);
+  if (target >= length) target = length - 1;
+  if (target > 0 && IS_LOW_SURROGATE(text[target])) target--;
+  compositionTarget_ = static_cast<LONG>(target);
   range->Release();
 }
 
-// The composition's first line in screen coordinates, or the caret's without one.
+// Where the composition starts on one line, or the caret/active segment when it wrapped or there is none.
 RECT TextService::anchorRect(TfEditCookie cookie, ITfContext* context, HWND* window) {
   RECT rect{}, field{};
   ITfContextView* view = nullptr;
   if (SUCCEEDED(context->GetActiveView(&view))) {
     view->GetWnd(window);
     view->GetScreenExt(&field);
+    auto rectFor = [&](ITfRange* r) {
+      RECT rc{};
+      BOOL clipped = FALSE;
+      if (FAILED(view->GetTextExt(cookie, r, &rc, &clipped))) return RECT{};
+      // WSA (Android apps) adds its window's position to an Android text field's caret a second
+      // time; its screen extent is then that same point. Its own composition popup, used when no
+      // field takes the text, reports true coordinates with the window as the extent.
+      if (field.right == field.left && *window && InWsa()) {
+        RECT frame{};
+        if (GetWindowRect(GetAncestor(*window, GA_ROOT), &frame)) {
+          OffsetRect(&rc, -frame.left, -frame.top);
+          // Before any composition the caret is a point on the line's bottom; (0,0) means it knows none.
+          if (rc.bottom == rc.top && (rc.left || rc.top)) rc.top--;
+        }
+      }
+      return rc;
+    };
     ITfRange* range = nullptr;
     LONG shifted = 0;
-    bool caretAfter = false;  // measured the character before the caret
     if (composition_ && SUCCEEDED(composition_->GetRange(&range))) {
+      ITfRange* targetRange = nullptr;
+      if (compositionTarget_ > 0 && SUCCEEDED(range->Clone(&targetRange))) {
+        targetRange->Collapse(cookie, TF_ANCHOR_START);
+        targetRange->ShiftEnd(cookie, compositionTarget_ + 1, &shifted, nullptr);
+        targetRange->ShiftStart(cookie, compositionTarget_, &shifted, nullptr);
+      }
       range->Collapse(cookie, TF_ANCHOR_START);
       range->ShiftEnd(cookie, 1, &shifted, nullptr);
+      RECT start = rectFor(range);
+      rect = start;
+      if (targetRange) {
+        RECT target = rectFor(targetRange);
+        targetRange->Release();
+        if (target.bottom > target.top && !(!target.left && !target.top && (start.left || start.top))) {
+          if (start.bottom <= start.top) {
+            rect = target;
+          } else {
+            LONG tolerance = std::max<LONG>(1, std::min(start.bottom - start.top, target.bottom - target.top) / 2);
+            bool sameLine = std::abs(start.top - target.top) <= tolerance && start.left <= target.left + 1;
+            if (!sameLine) rect = target;
+          }
+        }
+      }
+      range->Release();
     } else {
       TF_SELECTION selection{};
       ULONG fetched = 0;
@@ -890,25 +941,10 @@ RECT TextService::anchorRect(TfEditCookie cookie, ITfContext* context, HWND* win
         // screen's corner; the character before the caret has a real one.
         range->Collapse(cookie, TF_ANCHOR_START);
         range->ShiftStart(cookie, -1, &shifted, nullptr);
-        caretAfter = shifted == -1;
+        rect = rectFor(range);
+        if (shifted == -1) rect.left = rect.right;
+        range->Release();
       }
-    }
-    if (range) {
-      BOOL clipped = FALSE;
-      if (FAILED(view->GetTextExt(cookie, range, &rect, &clipped))) rect = {};
-      // WSA (Android apps) adds its window's position to an Android text field's caret a second
-      // time; its screen extent is then that same point. Its own composition popup, used when no
-      // field takes the text, reports true coordinates with the window as the extent.
-      if (field.right == field.left && *window && InWsa()) {
-        RECT frame{};
-        if (GetWindowRect(GetAncestor(*window, GA_ROOT), &frame)) {
-          OffsetRect(&rect, -frame.left, -frame.top);
-          // Before any composition the caret is a point on the line's bottom; (0,0) means it knows none.
-          if (rect.bottom == rect.top && (rect.left || rect.top)) rect.top--;
-        }
-      }
-      if (caretAfter) rect.left = rect.right;
-      range->Release();
     }
     view->Release();
   }

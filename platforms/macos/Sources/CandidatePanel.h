@@ -49,7 +49,7 @@ extern const NSInteger PKMaxGridColumns;
 + (instancetype)shared;
 // Grid columns `candidate` takes, 1 to PKMaxGridColumns.
 + (NSInteger)columnsSpannedBy:(NSString *)candidate;
-// lineRect is the composition's first line in screen coordinates.
+// lineRect is the anchor line in screen coordinates (composition start, or caret/active segment when wrapped).
 - (void)show:(PKPanelContent *)content below:(NSRect)lineRect;
 // 直式: the proof row's own window, shown with rows (nil for none) in this one beyond it from the text.
 + (instancetype)proof;
@@ -60,6 +60,7 @@ extern const NSInteger PKMaxGridColumns;
 - (void)hide;
 @property(nonatomic, readonly, getter=isVisible) BOOL visible;
 @property(nonatomic, readonly, nullable) PKPanelContent *content;
+@property(nonatomic, readonly) NSRect anchorRect;
 // A left click on the candidate at rows[row][index], or on the chevron (row -1). While nil, clicks go to the app.
 @property(nonatomic, copy, nullable) void (^clicked)(NSInteger row, NSInteger index);
 // Renders the window without showing it, at 2x, for design review.

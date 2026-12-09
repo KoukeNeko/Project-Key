@@ -622,16 +622,18 @@ NSString *SafeSubstringBeforeCaret(id client, NSUInteger location) {
   }
 }
 
-NSRect SafeLineRect(id client, CGFloat *textSize = nullptr) {
+NSRect SafeLineRect(id client, NSUInteger index = 0, CGFloat *textSize = nullptr, BOOL *failed = nullptr) {
   NSRect rect = NSZeroRect;
   id font = nil;
+  if (failed) *failed = NO;
   if (client) {
     @try {
-      id attributes = [client attributesForCharacterIndex:0 lineHeightRectangle:&rect];
+      id attributes = [client attributesForCharacterIndex:index lineHeightRectangle:&rect];
       if ([attributes isKindOfClass:NSDictionary.class]) font = attributes[NSFontAttributeName];
     } @catch (NSException *exception) {
       NSLog(@"Project Key: attributesForCharacterIndex failed: %@", exception);
       rect = NSZeroRect;
+      if (failed) *failed = YES;
     }
   }
   if (textSize) {
@@ -658,6 +660,12 @@ class ClientAdapter : public ProjectKey::Client {
     client = nextClient;
     bundleId = nil;
     hasBundleId = false;
+    if (!nextClient) clearMarked();
+  }
+
+  void clearMarked() {
+    markedLength_ = 0;
+    markedTargetIndex_ = 0;
   }
 
   void cacheBundleId(NSString *resolved) {
@@ -666,6 +674,7 @@ class ClientAdapter : public ProjectKey::Client {
   }
 
   void insertText(const std::string &text) override {
+    clearMarked();
     if (!client) return;
     @try {
       if (text.empty()) {
@@ -694,6 +703,7 @@ class ClientAdapter : public ProjectKey::Client {
     }
     @try {
       if (!text.length) {
+        clearMarked();
         [client setMarkedText:@"" selectionRange:NSMakeRange(0, 0) replacementRange:replacing];
         return;
       }
@@ -701,8 +711,9 @@ class ClientAdapter : public ProjectKey::Client {
       NSMutableAttributedString *marked = [[NSMutableAttributedString alloc] initWithString:text];
       NSDictionary *convertedAttrs = [controller_ markForStyle:kTSMHiliteConvertedText atRange:all];
       if (convertedAttrs) [marked setAttributes:convertedAttrs range:all];
+      NSRange active = NSMakeRange(NSNotFound, 0);
       if (composition.activeLength) {
-        NSRange active = ClampedRange(composition.activeStart, composition.activeLength, text.length);
+        active = ClampedRange(composition.activeStart, composition.activeLength, text.length);
         if (active.length) {
           NSDictionary *selectedAttrs = [controller_ markForStyle:kTSMHiliteSelectedConvertedText atRange:active];
           if (selectedAttrs) [marked setAttributes:selectedAttrs range:active];
@@ -710,6 +721,11 @@ class ClientAdapter : public ProjectKey::Client {
       }
       NSUInteger caret = std::min<NSUInteger>(composition.caret, text.length);
       [client setMarkedText:marked selectionRange:NSMakeRange(caret, 0) replacementRange:replacing];
+      markedLength_ = text.length;
+      NSUInteger target = active.length ? active.location : (caret > 0 ? caret - 1 : 0);
+      if (target >= text.length) target = text.length - 1;
+      if (target > 0 && CFStringIsSurrogateLowCharacter([text characterAtIndex:target])) target--;
+      markedTargetIndex_ = target;
     } @catch (NSException *exception) {
       NSLog(@"Project Key: setMarkedText failed: %@", exception);
     }
@@ -799,9 +815,29 @@ class ClientAdapter : public ProjectKey::Client {
   }
 
  private:
-  NSRect lineRect(CGFloat *textSize = nullptr) { return SafeLineRect(client, textSize); }
+  NSRect lineRect(CGFloat *textSize = nullptr) {
+    BOOL failed = NO;
+    NSRect start = SafeLineRect(client, 0, textSize, &failed);
+    if (failed || !markedLength_ || markedTargetIndex_ == 0) return start;
+    CGFloat targetSize = 0;
+    NSRect target = SafeLineRect(client, markedTargetIndex_, textSize ? &targetSize : nullptr);
+    if (NSHeight(target) <= 0 || (NSEqualPoints(target.origin, NSZeroPoint) && !NSEqualPoints(start.origin, NSZeroPoint))) return start;
+    if (NSHeight(start) <= 0) {
+      if (textSize) *textSize = targetSize;
+      return target;
+    }
+    // Keep the panel anchored at the composition's start while it grows on one line;
+    // once the caret or active segment wraps onto another line, follow it there.
+    CGFloat tolerance = std::max<CGFloat>(1, std::min(NSHeight(start), NSHeight(target)) * 0.5);
+    bool sameLine = std::fabs(NSMinY(start) - NSMinY(target)) <= tolerance && NSMinX(start) <= NSMinX(target) + 1;
+    if (sameLine) return start;
+    if (textSize) *textSize = targetSize;
+    return target;
+  }
 
   __weak PKInputController *controller_;
+  NSUInteger markedLength_ = 0;
+  NSUInteger markedTargetIndex_ = 0;
 };
 
 // The key event as the shared Controller sees it.
@@ -998,6 +1034,7 @@ ProjectKey::Composer::Profile ProfileForBundle(NSString *bundleId) {
   _client->setClient(sender);
   // Floating panels (e.g. Raycast, Spotlight) can dismiss and re-activate without firing
   // deactivateServer:; clear any leftover composition/choosing state so keys are never eaten.
+  _client->clearMarked();
   _controller->reset();
   NSString *bundleId = [self syncContextPolicy:sender];
   ProjectKey::DiagLog::Shared().record(ProjectKey::DiagEvent::kActivate, bundleId.UTF8String ?: "");
@@ -1032,6 +1069,7 @@ ProjectKey::Composer::Profile ProfileForBundle(NSString *bundleId) {
     _controller->deactivate();
   } @catch (NSException *exception) {
     NSLog(@"Project Key: commitComposition failed: %@", exception);
+    _client->clearMarked();
     _controller->reset();
   }
 }
@@ -1118,6 +1156,7 @@ ProjectKey::Composer::Profile ProfileForBundle(NSString *bundleId) {
   } @catch (NSException *exception) {
     NSLog(@"Project Key: %s failed: %@", action, exception);
   }
+  _client->clearMarked();
   _controller->reset();
   return NO;
 }
