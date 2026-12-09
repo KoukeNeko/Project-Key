@@ -21,7 +21,7 @@ def count(name):
 
 rel, sen = count("news.jsonl")
 xrel, xsen = count("news-excluded.jsonl")
-out = ["# Sources for news.jsonl (press releases first published 2026-12-07 / 2026-12-08)", "",
+out = [f"# Sources for news.jsonl (press releases first published {' / '.join(sorted(scrape.WANT))})", "",
        f"Kept: {sum(rel.values())} releases, about {sum(sen.values())} sentences (split on 。！？) in news.jsonl. "
        f"Set aside: {sum(xrel.values())} releases in news-excluded.jsonl (licence not clear).", "",
        "Licence wording: **OGDL** = the declaration names 政府資料開放授權條款-第1版; **declaration** = standard 政府網站資料開放宣告 grant "

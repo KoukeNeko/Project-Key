@@ -22,8 +22,8 @@ EXCLUDE = {  # sites whose open-data statement does not clearly license the rele
 EYAGG = ["https://www.ey.gov.tw/Page/B31C61707D4FEEEF?page=1&PS=200&", "https://www.ey.gov.tw/Page/5519E969E8931E4E"]
 CONTACT = re.compile(r"^[（(]?.{0,12}?(聯絡人|連絡人|聯絡窗口|發言人|聯絡電話|連絡電話|電話|手機|傳真|專線|電子信箱|電子郵件|E-?mail|業務單位|承辦單位|承辦人|聯絡單位|聯繫單位|發布單位|撰稿人|擬稿單位)(\s*[:：]|\s+\S)", re.I)
 CAPTION = re.compile(r"^(圖片說明|照片說明|圖說|附圖|(圖|照片)\s*[\d０-９一二三四五六七八九十]+\s*[、.:：）)]|【圖|\[圖)")
-STOP = re.compile(r"^(相關附件|附件|相關附檔|相關圖片|相關連結|附件下載|檔案下載|新聞附件|延伸閱讀|其它資訊|【附表】|【附件】)\s*[:：]?\s*$")
-META = re.compile(r"^(\d{4}/\d{2}/\d{2}|第\d+號新聞稿|新聞參考資料第\d+號|html|<網址[:：].*|更多.{0,10}新聞請至.*)$")
+STOP = re.compile(r"^(相關附件|附件|相關附檔|相關圖片|相關連結|附件下載|檔案下載|新聞附件|延伸閱讀|其它資訊|【\s*附表\s*】|【\s*附件\s*】)\s*[:：]?\s*$")
+META = re.compile(r"^(\d{4}/\d{2}/\d{2}|第\d+號新聞稿|新聞參考資料第\d+號|html|<網址[:：].*|更多.{0,10}新聞請至.*|(下次)?發布日期\s*[:：].*)$")
 ATTACH = re.compile(r"[(（](PDF|EXCEL|ODF|ODT|ODS|WORD|DOCX?|XLSX?)[)）]\s*$|^說明會影音$|^(回上一頁|回頁首|友善列印|列印|分享)$", re.I)
 
 SITES = {
