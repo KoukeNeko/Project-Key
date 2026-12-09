@@ -1,0 +1,319 @@
+diff --git a/core/engine/Bigram.cpp b/core/engine/Bigram.cpp
+index c2e01de..24a628e 100644
+--- a/core/engine/Bigram.cpp
++++ b/core/engine/Bigram.cpp
+@@ -51,7 +51,7 @@ bool Bigram::load(const std::string& path) {
+     for (size_t i = 0; i < count; i += kGroup) {
+       table.groups.push_back(KeyAt(at + i * sizeof(Pair)));
+       // Every 16 MB read goes back, or the whole file is in memory at once while a program starts.
+-      if (i / kGroup % 4096 == 4095) madvise(const_cast<char*>(file_.data()), at + i * sizeof(Pair) - file_.data(), MADV_DONTNEED);
++      if (i / kGroup % 4096 == 4095) reads_.release(0, at + i * sizeof(Pair) - file_.data());
+     }
+     at += count * sizeof(Pair);
+     return true;
+@@ -89,7 +89,7 @@ bool Bigram::load(const std::string& path) {
+
+ void Bigram::releasePages() const {
+   // The pages stay in the system's file cache, so the next lookups map them back cheaply.
+-  if (file_.data()) madvise(const_cast<char*>(file_.data()), file_.length(), MADV_DONTNEED);
++  reads_.release(0, file_.length());
+ }
+
+ bool Bigram::save(const std::string& path, const std::vector<std::string>& words, const std::vector<Pair>& pairs,
+diff --git a/core/engine/CharModel.cpp b/core/engine/CharModel.cpp
+index 5bf4170..89bc0c2 100644
+--- a/core/engine/CharModel.cpp
++++ b/core/engine/CharModel.cpp
+@@ -96,7 +96,7 @@ bool CharModel::load(const std::string& path) {
+     for (size_t i = 0; i < count; i += kGroup) {
+       table->groups.push_back(KeyAt(table->data + i * sizeof(Record)));
+       // Every 16 MB read goes back, or the whole file is in memory at once while a program starts.
+-      if (i / kGroup % 4096 == 4095) madvise(const_cast<char*>(file_.data()), table->data + i * sizeof(Record) - file_.data(), MADV_DONTNEED);
++      if (i / kGroup % 4096 == 4095) reads_.release(0, table->data + i * sizeof(Record) - file_.data());
+     }
+     at += sizeof count + count * sizeof(Record);
+   }
+@@ -130,7 +130,7 @@ bool CharModel::load(const std::string& path) {
+
+ void CharModel::releasePages() const {
+   // The pages stay in the system's file cache, so the next lookups map them back cheaply.
+-  if (file_.data()) madvise(const_cast<char*>(file_.data()), file_.length(), MADV_DONTNEED);
++  reads_.release(0, file_.length());
+ }
+
+ bool CharModel::save(const std::string& path, const Tables& tables) {
+diff --git a/core/engine/Composer.cpp b/core/engine/Composer.cpp
+index 85a94cf..95abed9 100644
+--- a/core/engine/Composer.cpp
++++ b/core/engine/Composer.cpp
+@@ -475,6 +475,7 @@ void Lexicon::loadLanguageModel(const char* path) {
+   McBopomofoLM::loadLanguageModel(database());  // none closes the one before
+   rows_ = database();
+   file_ = std::move(file);  // the old mapping goes once nothing reads it
++  pages_.open(path, file_.data());
+   readingPriorsBuilt_ = false;
+   readingPenalties_.clear();
+ }
+@@ -605,7 +606,7 @@ void Lexicon::setJapanese(const std::string& penaltiesPath) {
+ }
+
+ void Lexicon::releasePages() const {
+-  if (file_.data()) madvise(const_cast<char*>(file_.data()), file_.length(), MADV_DONTNEED);
++  pages_.release(0, file_.length());
+ }
+
+ double Lexicon::readingPenalty(const std::string& reading, const std::string& value) const {
+diff --git a/core/engine/Composer.h b/core/engine/Composer.h
+index b4ec23b..f84295e 100644
+--- a/core/engine/Composer.h
++++ b/core/engine/Composer.h
+@@ -77,6 +77,7 @@ class Lexicon : public McBopomofo::McBopomofoLM {
+  private:
+   void ensureReadingPriors() const;
+   McBopomofo::MemoryMappedFile file_;
++  FileReads pages_;  // only to give file_'s pages back (FileReads::release)
+   std::unique_ptr<McBopomofo::ParselessPhraseDB> rows_;
+   std::string userPhrasesText_;            // the user phrases file, which McBopomofo's points into
+   std::string excludedPhrasesText_;        // the excluded phrases file, likewise
+diff --git a/core/engine/FileReads.h b/core/engine/FileReads.h
+index 0d39bfa..af6bc60 100644
+--- a/core/engine/FileReads.h
++++ b/core/engine/FileReads.h
+@@ -1,15 +1,27 @@
+-// Reads of a mapped file's records by a read of the file, for a model's lookups on Linux, where
+-// a record read through the mapping costs far more memory than the record: a page fault maps the
+-// whole block of the file cache the page is in (2 MB of it since Linux 6.18, 64 KB before), and
+-// the lookups of one key land all over a table of 100 MB. A read copies the record out and maps
+-// nothing. Elsewhere, and when a read fails, the record is read in the mapping.
++// How a model reads its mapped file, and gives the pages back.
++//
++// Reads: a record is read by a read of the file, on Linux and Apple systems, where a record read through the
++// mapping costs far more memory than the record. On Linux a page fault maps the whole block of the file cache
++// the page is in (2 MB of it since Linux 6.18, 64 KB before); on Apple systems every page read through the
++// mapping stays in the process's resident memory until release() replaces the mapping. The lookups of one key
++// land all over a table of 100 MB. A read copies the record out and maps nothing. Elsewhere, and when a read
++// fails, the record is read in the mapping.
+ #pragma once
+
+ #include <cstddef>
+
+-#ifdef __linux__
++#ifdef _WIN32
++// What platforms/windows/compat/sys/mman.h does for MADV_DONTNEED, declared here so that every file including this
++// one is not given <windows.h> and its macros.
++extern "C" __declspec(dllimport) int __stdcall VirtualUnlock(void* address, size_t size);
++#else
++#include <sys/mman.h>
++#endif
++
++#if defined(__linux__) || defined(__APPLE__)
+ #include <fcntl.h>
+ #include <unistd.h>
++#define PROJECTKEY_FILE_READS 1
+ #endif
+
+ namespace ProjectKey {
+@@ -19,33 +31,59 @@ class FileReads {
+   FileReads() = default;
+   FileReads(const FileReads&) = delete;
+   FileReads& operator=(const FileReads&) = delete;
+-#ifdef __linux__
+   ~FileReads() { close(); }
+
+   // `path` is the file mapped at `mapping`.
+   void open(const char* path, const char* mapping) {
+     close();
+     mapping_ = mapping;
++#ifdef PROJECTKEY_FILE_READS
+     fd_ = ::open(path, O_RDONLY | O_CLOEXEC);
++#else
++    (void)path;
++#endif
+   }
+   void close() {
++#ifdef PROJECTKEY_FILE_READS
+     if (fd_ >= 0) ::close(fd_);
+     fd_ = -1;
++#endif
++    mapping_ = nullptr;
+   }
+   // The `size` bytes the mapping has at `mapped`: read into `buffer`, or else where they are mapped.
+   const char* at(const char* mapped, size_t size, char* buffer) const {
++#ifdef PROJECTKEY_FILE_READS
+     if (fd_ >= 0 && pread(fd_, buffer, size, mapped - mapping_) == static_cast<ssize_t>(size)) return buffer;
++#else
++    (void)size;
++    (void)buffer;
++#endif
+     return mapped;
+   }
++  // Gives back the mapping's pages from `from` (a multiple of the page size) for `length` bytes, which must lie
++  // in the file: the process no longer holds them, and they stay in the system's file cache, so reading them
++  // again maps them back cheaply. The addresses stay valid.
++  void release(size_t from, size_t length) const {
++    if (!mapping_ || length == 0) return;
++    char* start = const_cast<char*>(mapping_) + from;
++#ifdef __APPLE__
++    // There MADV_DONTNEED only marks the pages inactive, and the process keeps them resident (a model it read
++    // whole at load stays in its RSS for good). Mapping the same file over the range again drops them: the
++    // new mapping starts with no pages. On failure the old mapping stays.
++    if (fd_ >= 0 && mmap(start, length, PROT_READ, MAP_SHARED | MAP_FIXED, fd_, static_cast<off_t>(from)) != MAP_FAILED) return;
++#endif
++#ifdef _WIN32
++    VirtualUnlock(start, length);  // the pages leave the working set for the file cache
++#else
++    madvise(start, length, MADV_DONTNEED);
++#endif
++  }
+
+  private:
++#ifdef PROJECTKEY_FILE_READS
+   int fd_ = -1;
+-  const char* mapping_ = nullptr;
+-#else
+-  void open(const char*, const char*) {}
+-  void close() {}
+-  const char* at(const char* mapped, size_t, char*) const { return mapped; }
+ #endif
++  const char* mapping_ = nullptr;
+ };
+
+ }  // namespace ProjectKey
+diff --git a/core/engine/SentenceModel.cpp b/core/engine/SentenceModel.cpp
+index fa0c446..d13e1f0 100644
+--- a/core/engine/SentenceModel.cpp
++++ b/core/engine/SentenceModel.cpp
+@@ -910,7 +910,7 @@ bool ValidateDimensions(int vocab, int layers, int heads, int embd, int context)
+
+ void SentenceModel::releasePages() const {
+   // The pages stay in the system's file cache, so the next composition maps them back cheaply.
+-  if (file_.data()) madvise(const_cast<char*>(file_.data()), file_.length(), MADV_DONTNEED);
++  pages_.release(0, file_.length());
+ }
+
+ #if PK_USE_APPLE_ACCELERATE
+@@ -1113,10 +1113,12 @@ bool SentenceModel::load(const std::string& path) {
+   selfNormLogZ_ = 0.0f;
+   // The weights stay in the mapped file, as Bigram's tables do.
+   file_.close();
++  pages_.close();
+   if (!file_.open(path.c_str()) || file_.length() < sizeof(kMagicV1)) {
+     file_.close();
+     return false;
+   }
++  pages_.open(path.c_str(), file_.data());
+   const uint8_t* base = reinterpret_cast<const uint8_t*>(file_.data());
+   bool loaded = false;
+   if (std::memcmp(base, kMagicV1, sizeof(kMagicV1)) == 0) {
+@@ -1129,6 +1131,7 @@ bool SentenceModel::load(const std::string& path) {
+     blocks_.clear();
+     ids_.clear();
+     file_.close();
++    pages_.close();
+     return false;
+   }
+   return true;
+diff --git a/core/engine/SentenceModel.h b/core/engine/SentenceModel.h
+index 79418db..a415aaf 100644
+--- a/core/engine/SentenceModel.h
++++ b/core/engine/SentenceModel.h
+@@ -12,6 +12,7 @@
+ #include <unordered_map>
+ #include <vector>
+
++#include "FileReads.h"
+ #include "MemoryMappedFile.h"
+
+ namespace ProjectKey {
+@@ -99,6 +100,7 @@ class SentenceModel {
+   void matMulTransposed(const float* x, int rows, const WeightMatrix& weight, float* y, std::vector<float>* scratch) const;
+
+   McBopomofo::MemoryMappedFile file_;
++  FileReads pages_;  // only to give file_'s pages back (FileReads::release)
+   int vocab_ = 0, layers_ = 0, heads_ = 0, embd_ = 0, context_ = 0;
+   uint32_t formatVersion_ = 0;
+   uint32_t flags_ = 0;
+diff --git a/core/engine/Tests/ComposerTest.cpp b/core/engine/Tests/ComposerTest.cpp
+index be94d8b..c0f9cc2 100644
+--- a/core/engine/Tests/ComposerTest.cpp
++++ b/core/engine/Tests/ComposerTest.cpp
+@@ -14,6 +14,12 @@
+ #include "Controller.h"
+ #include "InputMacro.h"
+
++#ifdef __APPLE__
++#include <mach/mach.h>
++#elif defined(__linux__)
++#include <unistd.h>
++#endif
++
+ using ProjectKey::Composer;
+ using ProjectKey::Segment;
+
+@@ -70,6 +76,58 @@ void WriteSentenceModel(const std::string& path, const std::vector<std::string>&
+   halves(embd - 1);
+ }
+
++// The process's resident memory (RSS) in bytes; 0 where it is not read.
++size_t residentBytes() {
++#ifdef __APPLE__
++  mach_task_basic_info_data_t info{};
++  mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
++  return task_info(mach_task_self(), MACH_TASK_BASIC_INFO, reinterpret_cast<task_info_t>(&info), &count) == KERN_SUCCESS
++             ? info.resident_size
++             : 0;
++#elif defined(__linux__)
++  size_t total = 0, resident = 0;
++  std::ifstream("/proc/self/statm") >> total >> resident;
++  return resident * static_cast<size_t>(sysconf(_SC_PAGESIZE));
++#else
++  return 0;
++#endif
++}
++
++// A model's mapped file gives its pages back (FileReads::release): they read the same after, and on Linux and Apple
++// systems the process no longer holds them. On Apple systems MADV_DONTNEED alone left every page in the RSS.
++void testReleasedPages() {
++  const std::string path = tempPath("ComposerTest-pages.bin");
++  const size_t megabytes = 32, size = megabytes << 20;
++  {
++    std::ofstream out(path, std::ios::binary);
++    std::vector<char> block(1 << 20);
++    for (size_t i = 0; i < megabytes; i++) {
++      std::fill(block.begin(), block.end(), static_cast<char>(i));
++      out.write(block.data(), static_cast<std::streamsize>(block.size()));
++    }
++  }
++  McBopomofo::MemoryMappedFile file;
++  assert(file.open(path.c_str()) && file.length() == size);
++  ProjectKey::FileReads reads;
++  reads.open(path.c_str(), file.data());
++  auto sum = [&] {
++    long total = 0;
++    for (size_t i = 0; i < size; i += 4096) total += file.data()[i];
++    return total;
++  };
++  const long expected = sum();
++  const size_t held = residentBytes();
++  reads.release(0, file.length());
++  const size_t kept = residentBytes();
++#if defined(__APPLE__) || defined(__linux__)
++  assert(kept < held && held - kept > size / 2);
++#endif
++  assert(sum() == expected);
++  reads.close();
++  file.close();
++  std::filesystem::remove(path);
++}
++
+ }  // namespace
+
+ int main(int argc, char** argv) {
+@@ -77,6 +135,7 @@ int main(int argc, char** argv) {
+     std::fprintf(stderr, "usage: %s <data.txt>\n", argv[0]);
+     return 2;
+   }
++  testReleasedPages();
+   auto lm = std::make_shared<ProjectKey::Lexicon>();
+   lm->loadLanguageModel(argv[1]);
+   assert(lm->isDataModelLoaded());

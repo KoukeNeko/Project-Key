@@ -1,0 +1,24 @@
+diff --git a/core/engine/SentenceModel.cpp b/core/engine/SentenceModel.cpp
+--- a/core/engine/SentenceModel.cpp
++++ b/core/engine/SentenceModel.cpp
+@@ -1383,7 +1383,7 @@
+ #endif
+     matMul(hidden.data(), rows, layer.fcProjW, layer.fcProjB, out.data(), scratch);
+     for (size_t i = 0; i < xSize; i++) x[i] += out[i];
+-#ifdef __linux__
++#if defined(__linux__) || defined(__APPLE__)
+     // A run reads every layer's weights once, 21 MB of the file: given back layer by layer, it holds one
+     // layer's 3.5 MB at a time instead of the model.
+     for (const WeightMatrix* weight : {&layer.attnW, &layer.projW, &layer.fcW, &layer.fcProjW}) {
+@@ -1391,9 +1391,9 @@
+       const char* data = weight->fp16 ? reinterpret_cast<const char*>(weight->fp16) : reinterpret_cast<const char*>(weight->int8);
+       size_t from = static_cast<size_t>(data - file_.data());
+       size_t to = from + static_cast<size_t>(weight->rows) * weight->cols * (weight->fp16 ? sizeof(uint16_t) : sizeof(int8_t));
+-      from &= ~(page - 1);  // madvise takes whole pages
++      from &= ~(page - 1);  // the pages are given back whole
+       // Only inside the mapped file: the same call on any other memory would empty it.
+-      if (to <= file_.length()) madvise(const_cast<char*>(file_.data()) + from, to - from, MADV_DONTNEED);
++      if (to <= file_.length()) pages_.release(from, to - from);
+     }
+ #endif
+   }

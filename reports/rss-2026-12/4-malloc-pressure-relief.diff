@@ -1,0 +1,21 @@
+diff --git a/core/engine/Composer.cpp b/core/engine/Composer.cpp
+--- a/core/engine/Composer.cpp
++++ b/core/engine/Composer.cpp
+@@ -16,6 +16,8 @@
+ #include <sys/mman.h>
+ #ifdef __GLIBC__
+ #include <malloc.h>  // malloc_trim
++#elif defined(__APPLE__)
++#include <malloc/malloc.h>  // malloc_zone_pressure_relief
+ #endif
+ 
+ #include "InputMacro.h"
+@@ -1192,6 +1194,8 @@
+   sentenceCache_.trim();
+ #ifdef __GLIBC__
+   malloc_trim(0);
++#elif defined(__APPLE__)
++  malloc_zone_pressure_relief(nullptr, 0);  // the pages of what was freed, which the zones otherwise keep
+ #endif
+ }
+ 

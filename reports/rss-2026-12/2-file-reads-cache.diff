@@ -1,0 +1,101 @@
+diff --git a/core/engine/FileReads.h b/core/engine/FileReads.h
+--- a/core/engine/FileReads.h
++++ b/core/engine/FileReads.h
+@@ -6,9 +6,16 @@
+ // mapping stays in the process's resident memory until release() replaces the mapping. The lookups of one key
+ // land all over a table of 100 MB. A read copies the record out and maps nothing. Elsewhere, and when a read
+ // fails, the record is read in the mapping.
++//
++// A read is a system call, and the lookups of each key read the same groups of records again, so the last 1024
++// reads of up to 4 KB stay in a cache of 4 MB per thread (one per thread: lookups on different threads need no lock).
+ #pragma once
+ 
++#include <atomic>
+ #include <cstddef>
++#include <cstdint>
++#include <cstring>
++#include <memory>
+ 
+ #ifdef _WIN32
+ // What platforms/windows/compat/sys/mman.h does for MADV_DONTNEED, declared here so that every file including this
+@@ -39,6 +46,8 @@
+     mapping_ = mapping;
+ #ifdef PROJECTKEY_FILE_READS
+     fd_ = ::open(path, O_RDONLY | O_CLOEXEC);
++    static std::atomic<uint64_t> opened{0};
++    file_ = ++opened;  // cached reads of the file open before do not count as this one's
+ #else
+     (void)path;
+ #endif
+@@ -53,7 +62,20 @@
+   // The `size` bytes the mapping has at `mapped`: read into `buffer`, or else where they are mapped.
+   const char* at(const char* mapped, size_t size, char* buffer) const {
+ #ifdef PROJECTKEY_FILE_READS
+-    if (fd_ >= 0 && pread(fd_, buffer, size, mapped - mapping_) == static_cast<ssize_t>(size)) return buffer;
++    if (fd_ < 0) return mapped;
++    const off_t offset = mapped - mapping_;
++    if (size > kBlockSize) return pread(fd_, buffer, size, offset) == static_cast<ssize_t>(size) ? buffer : mapped;
++    thread_local std::unique_ptr<Block[]> blocks;
++    if (!blocks) blocks.reset(new Block[kBlocks]);
++    const uint64_t hash = (static_cast<uint64_t>(offset) ^ static_cast<uint64_t>(size) << 40 ^ file_ << 52) * 0x9E3779B97F4A7C15ull;
++    Block& block = blocks[hash >> (64 - kBlockBits)];
++    if (block.file != file_ || block.offset != offset || block.size != size) {
++      block.file = 0;
++      if (pread(fd_, block.bytes, size, offset) != static_cast<ssize_t>(size)) return mapped;
++      block.file = file_, block.offset = offset, block.size = size;
++    }
++    std::memcpy(buffer, block.bytes, size);
++    return buffer;
+ #else
+     (void)size;
+     (void)buffer;
+@@ -81,7 +103,16 @@
+ 
+  private:
+ #ifdef PROJECTKEY_FILE_READS
++  static constexpr int kBlockBits = 10;
++  static constexpr size_t kBlocks = size_t{1} << kBlockBits, kBlockSize = 4096;
++  struct Block {
++    uint64_t file = 0;
++    off_t offset = 0;
++    size_t size = 0;
++    char bytes[kBlockSize];
++  };
+   int fd_ = -1;
++  uint64_t file_ = 0;  // which open() this is
+ #endif
+   const char* mapping_ = nullptr;
+ };
+diff --git a/core/engine/Tests/ComposerTest.cpp b/core/engine/Tests/ComposerTest.cpp
+--- a/core/engine/Tests/ComposerTest.cpp
++++ b/core/engine/Tests/ComposerTest.cpp
+@@ -123,6 +123,29 @@
+   assert(kept < held && held - kept > size / 2);
+ #endif
+   assert(sum() == expected);
++
++  // Reads give the file's bytes, again when they come from the cache, and a file opened after another at the same
++  // offsets does not get the bytes cached for the first.
++  auto readAt = [&](const char* mapping, size_t offset, size_t length) {
++    std::vector<char> buffer(length);
++    return std::string(reads.at(mapping + offset, length, buffer.data()), length);
++  };
++  for (int pass = 0; pass < 2; pass++) {
++    for (size_t offset : {size_t{0}, size_t{4096}, size_t{5} << 20, size - 4096}) {
++      assert(readAt(file.data(), offset, 4096) == std::string(file.data() + offset, 4096));
++      assert(readAt(file.data(), offset, 16) == std::string(16, static_cast<char>(offset >> 20)));
++    }
++  }
++  const std::string other = tempPath("ComposerTest-pages-2.bin");
++  std::ofstream(other, std::ios::binary) << std::string(size_t{6} << 20, 'x');
++  McBopomofo::MemoryMappedFile second;
++  assert(second.open(other.c_str()));
++  reads.open(other.c_str(), second.data());
++  assert(readAt(second.data(), size_t{5} << 20, 16) == std::string(16, 'x'));
++  assert(readAt(second.data(), 4096, 4096) == std::string(4096, 'x'));
++  reads.close();
++  second.close();
++  std::filesystem::remove(other);
+   reads.close();
+   file.close();
+   std::filesystem::remove(path);
