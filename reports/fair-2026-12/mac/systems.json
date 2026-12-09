@@ -487,8 +487,8 @@
    "user_data_moved_aside": [
     "~/Library/Application Support/Chaozhuyin/user_words_phrases.db"
    ],
-   "isolation": "isolated (user data); skipped",
-   "skipped": "Not activated: 超注音 must be activated by signing in with Google (which starts its 28-day trial) and needs Accessibility permission granted by hand (both stated in its built-in help). In the smoke check every key came out as plain ASCII, also with a warm-up. Not run.",
+   "isolation": "isolated (user data); not run",
+   "skipped": "Not run, on set A or set B. Keys came out as plain ASCII: before the batch it was not activated (it must be activated by signing in with Google, which starts its 28-day trial), and after the owner signed in on 2026-12-09 it still needed the Accessibility permission granted by hand (both stated in its built-in help). The owner chose not to grant it.",
    "notes": "No preferences domain; its settings file (preferences.dat), serial number file and user dictionary (user_words_phrases.db) did not exist before the tests and were created by the smoke checks; they were deleted afterwards."
   },
   "bpmhalf": {

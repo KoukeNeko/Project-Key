@@ -101,11 +101,13 @@ Three smoke rows each. The check was only whether keys arrive and Return commits
 
 - **zingime: skipped.** Its free trial (started 2026-09-10) has ended. The bundle says "Chinese input is paused until you
   activate a license", and every key came out as plain ASCII.
-- **chewing (超注音): skipped.** It is not activated. Its help says it must be activated by signing in with Google, which starts a
-  28-day trial, and that it needs Accessibility permission granted by hand. Every key came out as plain ASCII, with and without
-  the warm-up, and a guard stop followed when its Java process took activation. The files the smoke checks made in
-  `~/Library/Application Support/Chaozhuyin` (`pid`, `preferences.dat`, `serialno`, `user_words_phrases.db`; none existed
-  before) were deleted.
+- **chewing (超注音): not run, on set A or set B.** At the smoke checks it was not activated. Its help says it must be activated
+  by signing in with Google, which starts a 28-day trial, and that it needs Accessibility permission granted by hand. Every key
+  came out as plain ASCII, with and without the warm-up, and a guard stop followed when its Java process took activation. The
+  files the smoke checks made in `~/Library/Application Support/Chaozhuyin` (`pid`, `preferences.dat`, `serialno`,
+  `user_words_phrases.db`; none existed before) were deleted. On 2026-12-09 the owner signed in; a smoke check at 19:17 still gave
+  plain ASCII on all three rows, because the Accessibility permission was not granted. The owner chose not to grant it, so
+  超注音 is not run.
 - **bopomola:** the first row was empty and its text arrived in row 2 (cold start), which led to the warm-up. The re-check at
   22:15 with the warm-up gave 13/11/11 Han for 13/11/11 syllables.
 - **vchewing:** its basic layout is the Apple Zhuyin keyboard (`com.apple.keylayout.ZhuyinBopomofo`). The smoke rows came out
