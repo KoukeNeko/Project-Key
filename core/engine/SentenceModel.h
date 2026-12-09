@@ -39,7 +39,8 @@ class SentenceModel {
   std::optional<std::vector<uint32_t>> encode(const std::vector<uint32_t>& codePoints) const;
 
   struct Node {
-    std::vector<float> keys, values;  // per layer, this position's attention keys and values
+    std::vector<float> keys;          // per layer, this position's attention keys (halves moved scores by up to 0.016)
+    std::vector<uint16_t> values;     // and values, as halves (fp16)
     std::vector<float> output;        // final hidden state, which predicts the next token
     float logSum = 0;                 // log of the softmax normalizer over that prediction
     const Node* parent = nullptr;
@@ -47,7 +48,8 @@ class SentenceModel {
     unsigned used = 0;  // the call that last read it
   };
   // Prefix of token ids -> its last position's state. Past kCacheSize, the nodes the last call
-  // did not read go (with their descendants, which it did not read either).
+  // did not read go (with their descendants, which it did not read either), then, during a call, the
+  // ones no sentence it has still to read needs (log10Probabilities).
   struct Cache {
     struct Scratch {
       std::vector<float> x, a, qkv, attended, out, hidden, all, weights, tokRow, widened;
@@ -64,7 +66,9 @@ class SentenceModel {
       scratch = {};
     }
   };
-  static constexpr size_t kCacheSize = 512;  // about 10 MB with the 384-wide, 6-layer model
+  // What is kept between calls: about 7 MB with the 512-wide, 8-layer model (26 KB a node). A call holds
+  // up to one sentence (context) and one run more.
+  static constexpr size_t kCacheSize = 256;
 
   // log10 P(sentence, then its end) for each encoded sentence.
   std::vector<double> log10Probabilities(const std::vector<std::vector<uint32_t>>& sentences, Cache& cache) const;
@@ -89,7 +93,7 @@ class SentenceModel {
 
   bool loadFp16(const uint8_t* base, size_t size);
   bool loadInt8(const uint8_t* base, size_t size);
-  void run(std::vector<Node*>& nodes, const std::vector<uint32_t>& tokens, Cache::Scratch& scratch) const;
+  void run(Node* const* nodes, const uint32_t* tokens, int rows, Cache::Scratch& scratch) const;
   void matMul(const float* x, int rows, const WeightMatrix& weight, const std::vector<float>& bias, float* y,
               std::vector<float>* scratch) const;
   void matMulTransposed(const float* x, int rows, const WeightMatrix& weight, float* y, std::vector<float>* scratch) const;

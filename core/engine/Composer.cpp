@@ -46,6 +46,10 @@ constexpr uint32_t kNoWord = UINT32_MAX;
 // Han characters before it the sentence model sees, and how far back recurrence scans.
 constexpr size_t kWordBeforeLength = 4;
 constexpr size_t kSentenceBeforeLength = 62;
+// When the composition outgrows the sentence model's context, the text before goes from its start this many
+// tokens at a time: what is kept then stays the same for that many keys, and the cache reads its nodes and the
+// sentences' again. Dropped one token a key, every node changed and each key ran them all again (5x the CPU).
+constexpr size_t kSentenceBeforeStep = 16;
 constexpr size_t kRecurrenceBeforeLength = 64;
 constexpr double kReadingFloorScore = -6.5;       // McBopomofo's rare-reading floor is -6.8
 constexpr double kReadingDeadzone = -1.5;         // protect co-primary Taiwan readings (e.g. 和 ㄏㄜˊ/ㄏㄢˋ)
@@ -587,6 +591,7 @@ void Lexicon::ensureReadingPriors() const {
       if (norm < -1e-4) readingPenalties_.emplace(syllable + '\t' + word, norm);
     }
   }
+  releasePages();  // the scan read every page; lookups read back the few they need
 }
 
 void Lexicon::setJapanese(const std::string& penaltiesPath) {
@@ -1904,6 +1909,7 @@ void Composer::walk() {
         if (!prefixTokens.empty()) {
           size_t room = static_cast<size_t>(std::max(0, sentences_->context() - 1 - static_cast<int>(longest)));
           size_t start = prefixTokens.size() > room ? prefixTokens.size() - room : 0;
+          start = std::min(prefixTokens.size(), (start + kSentenceBeforeStep - 1) / kSentenceBeforeStep * kSentenceBeforeStep);
           prefixFrom = start;
           if (start < prefixTokens.size()) {
             for (std::vector<uint32_t>& tokens : encoded) {

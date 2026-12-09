@@ -339,7 +339,7 @@ void TestPksmV2AndLearnGuard(std::shared_ptr<Lexicon> lm) {
   assert(sFp16[0] > sFp16[1] + 2.0 && sInt8[0] > sInt8[1] + 2.0);
   assert(std::abs(sFp16[0] - sInt8[0]) < 0.2 && std::abs(sFp16[1] - sInt8[1]) < 0.2);
 
-  // Non-multiple dimensions (embd=40, vocab=23, layers=2) + batch rows=6 against scalar GPT-2 reference.
+  // Non-multiple dimensions (embd=40, vocab=23, layers=2) + a batch of 37 positions (runs of 32 and 5) against scalar GPT-2 reference.
   {
     const std::vector<std::string> oddChars = {
         "候", "選", "字", "自", "今", "天", "好", "日", "一",
@@ -584,7 +584,7 @@ void TestPksmV2AndLearnGuard(std::shared_ptr<Lexicon> lm) {
     auto oddFp16 = std::make_shared<SentenceModel>();
     auto oddInt8 = std::make_shared<SentenceModel>();
     assert(oddFp16->load(oddFp16Path) && oddInt8->load(oddInt8Path));
-    const std::vector<const char*> batchTexts = {"候今天", "選天好", "字日一", "自二三", "今四五", "天六七"};
+    const std::vector<const char*> batchTexts = {"候今天好日一", "選天好日一二", "字日一二三四", "自二三四五六", "今四五六七八", "天六七八九十"};
     std::vector<std::vector<uint32_t>> batchEnc;
     for (const char* txt : batchTexts) batchEnc.push_back(*oddFp16->encode(ProjectKey::CharModel::CodePoints(txt)));
     SentenceModel::Cache oc1, oc2;

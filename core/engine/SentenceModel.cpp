@@ -9,6 +9,7 @@
 #include <functional>
 #include <limits>
 #include <mutex>
+#include <numeric>
 #include <thread>
 
 
@@ -56,6 +57,7 @@ constexpr int kMaxVocab = 1 << 20;
 constexpr int kMaxLayers = 64;
 constexpr int kMaxEmbd = 4096;
 constexpr int kMaxContext = 4096;
+constexpr size_t kRunRows = 32;
 constexpr float kLayerNormEps = 1e-5f;
 constexpr float kGeluSqrt2OverPi = 0.7978845608f;
 constexpr float kGeluCoeff = 0.044715f;
@@ -81,6 +83,29 @@ float HalfToFloat(uint16_t h) {
   float f;
   std::memcpy(&f, &bits, sizeof f);
   return f;
+}
+
+// The nearest half, ties to even as F16C and NEON round (Fabian Giesen's float_to_half_fast3_rtne).
+uint16_t FloatToHalf(float f) {
+  uint32_t bits;
+  std::memcpy(&bits, &f, sizeof bits);
+  const uint32_t sign = bits & 0x80000000u;
+  bits ^= sign;
+  uint16_t half;
+  if (bits >= 0x47800000u) {  // 65536 and up: infinity, or NaN
+    half = bits > 0x7f800000u ? 0x7e00 : 0x7c00;
+  } else if (bits < 0x38800000u) {  // under 2^-14: adding 0.5 rounds it to a subnormal half
+    float sum;
+    std::memcpy(&sum, &bits, sizeof sum);
+    sum += 0.5f;
+    std::memcpy(&bits, &sum, sizeof bits);
+    half = static_cast<uint16_t>(bits - 0x3f000000u);
+  } else {
+    const uint32_t odd = (bits >> 13) & 1;
+    bits += 0xc8000fffu + odd;  // rebias the exponent from 127 to 15 and round
+    half = static_cast<uint16_t>(bits >> 13);
+  }
+  return static_cast<uint16_t>(half | sign >> 16);
 }
 
 // HalfToFloat of every half, so the matrix products can widen the weights as they read them.
@@ -301,6 +326,14 @@ PK_TARGET_F16C void WidenFp16RowF16c(const uint16_t* PK_RESTRICT src, float* PK_
     _mm256_storeu_ps(dst + i, _mm256_cvtph_ps(h));
   }
   for (; i < count; i++) dst[i] = halves[src[i]];
+}
+
+PK_TARGET_F16C void NarrowFp16RowF16c(const float* PK_RESTRICT src, uint16_t* PK_RESTRICT dst, int count) {
+  int i = 0;
+  for (; i + 8 <= count; i += 8) {
+    _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + i), _mm256_cvtps_ph(_mm256_loadu_ps(src + i), _MM_FROUND_TO_NEAREST_INT));
+  }
+  for (; i < count; i++) dst[i] = FloatToHalf(src[i]);
 }
 
 PK_TARGET_AVX2_FMA void DequantizeInt8RowAvx2(const int8_t* PK_RESTRICT src, float scale, float* PK_RESTRICT dst,
@@ -810,6 +843,25 @@ void WidenFp16Row(const uint16_t* src, float* dst, int count) {
 #endif
 }
 
+void NarrowFp16Row(const float* src, uint16_t* dst, int count) {
+#if PK_USE_APPLE_ACCELERATE && defined(__aarch64__)
+  int i = 0;
+  for (; i + 8 <= count; i += 8) {
+    float16x8_t half = vcombine_f16(vcvt_f16_f32(vld1q_f32(src + i)), vcvt_f16_f32(vld1q_f32(src + i + 4)));
+    vst1q_u16(dst + i, vreinterpretq_u16_f16(half));
+  }
+  for (; i < count; i++) dst[i] = FloatToHalf(src[i]);
+#elif PK_X86_SIMD
+  if (X86Features().f16c) {
+    NarrowFp16RowF16c(src, dst, count);
+    return;
+  }
+  for (int i = 0; i < count; i++) dst[i] = FloatToHalf(src[i]);
+#else
+  for (int i = 0; i < count; i++) dst[i] = FloatToHalf(src[i]);
+#endif
+}
+
 void DequantizeInt8Row(const int8_t* src, float scale, float* dst, int count) {
 #if PK_USE_APPLE_ACCELERATE && defined(__aarch64__)
   int i = 0;
@@ -1209,9 +1261,8 @@ void SentenceModel::matMulTransposed(const float* x, int rows, const WeightMatri
 
 // Runs each node's position; a parent is in the cache already or earlier in the batch, whose keys
 // and values for a layer are all in place before any node attends in that layer.
-void SentenceModel::run(std::vector<Node*>& nodes, const std::vector<uint32_t>& tokens,
-                        Cache::Scratch& buf) const {
-  const int rows = static_cast<int>(nodes.size()), e = embd_, headSize = e / heads_;
+void SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Cache::Scratch& buf) const {
+  const int e = embd_, headSize = e / heads_;
   const float invSqrtHead = 1.0f / std::sqrt(static_cast<float>(headSize));
   const size_t xSize = static_cast<size_t>(rows) * e;
   buf.x.resize(xSize);
@@ -1230,10 +1281,11 @@ void SentenceModel::run(std::vector<Node*>& nodes, const std::vector<uint32_t>& 
   std::vector<float>& hidden = buf.hidden;
   std::vector<float>& tokRow = buf.tokRow;
   std::vector<float>& weights = buf.weights;
+  std::vector<float> head(static_cast<size_t>(headSize));  // one cached value, widened
   for (int r = 0; r < rows; r++) {
     Node& node = *nodes[r];
     node.keys.assign(static_cast<size_t>(layers_) * e, 0.0f);
-    node.values.assign(static_cast<size_t>(layers_) * e, 0.0f);
+    node.values.assign(static_cast<size_t>(layers_) * e, 0);
     const float* tokPtr = nullptr;
     if (tokenEmbedding_.fp16) {
       WidenFp16Row(tokenEmbedding_.fp16 + static_cast<size_t>(tokens[r]) * e, tokRow.data(), e);
@@ -1261,8 +1313,7 @@ void SentenceModel::run(std::vector<Node*>& nodes, const std::vector<uint32_t>& 
     for (int r = 0; r < rows; r++) {
       std::memcpy(&nodes[r]->keys[static_cast<size_t>(l) * e], &qkv[static_cast<size_t>(r) * 3 * e + e],
                   static_cast<size_t>(e) * sizeof(float));
-      std::memcpy(&nodes[r]->values[static_cast<size_t>(l) * e], &qkv[static_cast<size_t>(r) * 3 * e + 2 * e],
-                  static_cast<size_t>(e) * sizeof(float));
+      NarrowFp16Row(&qkv[static_cast<size_t>(r) * 3 * e + 2 * e], &nodes[r]->values[static_cast<size_t>(l) * e], e);
     }
     for (int r = 0; r < rows; r++) {
       const float* q = &qkv[static_cast<size_t>(r) * 3 * e];
@@ -1284,8 +1335,8 @@ void SentenceModel::run(std::vector<Node*>& nodes, const std::vector<uint32_t>& 
         int k = 0;
         for (const Node* at = nodes[r]; at; at = at->parent, k++) {
           float weight = weights[k] * invSum;
-          const float* vh = &at->values[static_cast<size_t>(l) * e + static_cast<size_t>(h) * headSize];
-          AddScaled(o, vh, weight, headSize);
+          WidenFp16Row(&at->values[static_cast<size_t>(l) * e + static_cast<size_t>(h) * headSize], head.data(), headSize);
+          AddScaled(o, head.data(), weight, headSize);
         }
       }
     }
@@ -1398,63 +1449,82 @@ std::vector<double> SentenceModel::log10Probabilities(const std::vector<std::vec
   if (!isLoaded() || sentences.empty()) return result;
 
   cache.call++;
-  size_t longest = 0;
-  for (const auto& s : sentences) longest = std::max(longest, s.size());
-  longest = std::min(longest + 1, static_cast<size_t>(context_));
-  std::vector<std::u32string> prefixes(sentences.size(), std::u32string(1, kStart));
+  // In token order each sentence's new prefixes follow the last one's, so a parent is cached or earlier in the
+  // batch, and the sentences that read a node come one after another: once they are read, it can go.
+  std::vector<size_t> order(sentences.size());
+  std::iota(order.begin(), order.end(), size_t{0});
+  std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return sentences[a] < sentences[b]; });
   std::vector<Node*> batch;
   std::vector<uint32_t> tokens;
-  for (size_t depth = 0; depth < longest; depth++) {
-    std::vector<std::u32string> added;
-    for (size_t s = 0; s < sentences.size(); s++) {
-      if (depth > sentences[s].size()) continue;
-      if (depth > 0) prefixes[s] += static_cast<char32_t>(sentences[s][depth - 1]);
-      if (cache.nodes.count(prefixes[s]) || std::find(added.begin(), added.end(), prefixes[s]) != added.end()) continue;
-      added.push_back(prefixes[s]);
-    }
-    for (const std::u32string& prefix : added) {
-      Node& node = cache.nodes[prefix];
-      node.position = static_cast<int>(depth);
-      node.parent = depth > 0 ? &cache.nodes.at(prefix.substr(0, prefix.size() - 1)) : nullptr;
-      batch.push_back(&node);
-      tokens.push_back(prefix.back());
-    }
-  }
-  if (!batch.empty()) {
+  size_t scored = 0;
+  // Runs the batch, scores the sentences before order[until] and, past kCacheSize, drops what no sentence from
+  // order[until] on reads (the last one's stay when the call ends): first what this call did not read, as after
+  // any call, then what it did. A call so holds at most kCacheSize + context + kRunRows nodes, not all it reads.
+  auto flush = [&](size_t until) {
     // On Linux a run gives each layer's pages back as it goes, 2 ms more CPU a key for 24 MB less held
     // while a sentence is composed. Elsewhere they stay until the composition ends (Composer::clear):
     // given back only after each run, they cost the CPU and leave the peak where it was.
-    run(batch, tokens, cache.scratch);
-  }
-  cache.computed += batch.size();
-
-  cache.scratch.tokRow.resize(static_cast<size_t>(embd_));
-  std::vector<float>& tokRow = cache.scratch.tokRow;
-  for (size_t s = 0; s < sentences.size(); s++) {
-    std::u32string prefix(1, kStart);
-    double total = 0.0;
-    size_t usable = std::min(sentences[s].size(), static_cast<size_t>(context_) - 1);
-    for (size_t i = 0; i <= usable; i++) {
-      Node& node = cache.nodes.at(prefix);
-      node.used = cache.call;
-      uint32_t next = i < usable ? sentences[s][i] : kEnd;
-      float dot = 0.0f;
-      if (tokenEmbedding_.fp16) {
-        WidenFp16Row(tokenEmbedding_.fp16 + static_cast<size_t>(next) * embd_, tokRow.data(), embd_);
-        dot = DotProduct(node.output.data(), tokRow.data(), embd_);
-      } else {
-        DequantizeInt8Row(tokenEmbedding_.int8 + static_cast<size_t>(next) * embd_, tokenEmbedding_.scales[next],
-                          tokRow.data(), embd_);
-        dot = DotProduct(node.output.data(), tokRow.data(), embd_);
+    if (!batch.empty()) run(batch.data(), tokens.data(), static_cast<int>(batch.size()), cache.scratch);
+    cache.computed += batch.size();
+    batch.clear();
+    tokens.clear();
+    cache.scratch.tokRow.resize(static_cast<size_t>(embd_));
+    std::vector<float>& tokRow = cache.scratch.tokRow;
+    for (; scored < until; scored++) {
+      const size_t s = order[scored];
+      std::u32string prefix(1, kStart);
+      double total = 0.0;
+      size_t usable = std::min(sentences[s].size(), static_cast<size_t>(context_) - 1);
+      for (size_t i = 0; i <= usable; i++) {
+        Node& node = cache.nodes.at(prefix);
+        uint32_t next = i < usable ? sentences[s][i] : kEnd;
+        float dot = 0.0f;
+        if (tokenEmbedding_.fp16) {
+          WidenFp16Row(tokenEmbedding_.fp16 + static_cast<size_t>(next) * embd_, tokRow.data(), embd_);
+          dot = DotProduct(node.output.data(), tokRow.data(), embd_);
+        } else {
+          DequantizeInt8Row(tokenEmbedding_.int8 + static_cast<size_t>(next) * embd_, tokenEmbedding_.scales[next],
+                            tokRow.data(), embd_);
+          dot = DotProduct(node.output.data(), tokRow.data(), embd_);
+        }
+        total += dot - node.logSum;
+        if (i < usable) prefix += static_cast<char32_t>(next);
       }
-      total += dot - node.logSum;
-      if (i < usable) prefix += static_cast<char32_t>(next);
+      result[s] = total / std::log(10.0);
     }
-    result[s] = total / std::log(10.0);
+    const auto first = order.begin() + static_cast<ptrdiff_t>(std::min(until, order.size() - 1));
+    auto ahead = [&](const std::u32string& prefix) {  // if any sentence from first on starts with it, the first not before it does
+      auto at = std::lower_bound(first, order.end(), prefix, [&](size_t s, const std::u32string& p) {
+        return std::lexicographical_compare(sentences[s].begin(), sentences[s].end(), p.begin() + 1, p.end());
+      });
+      return at != order.end() && sentences[*at].size() + 1 >= prefix.size() &&
+             std::equal(prefix.begin() + 1, prefix.end(), sentences[*at].begin());
+    };
+    if (cache.nodes.size() > kCacheSize) {
+      std::erase_if(cache.nodes, [&](const auto& entry) { return entry.second.used != cache.call && !ahead(entry.first); });
+    }
+    if (cache.nodes.size() > kCacheSize) std::erase_if(cache.nodes, [&](const auto& entry) { return !ahead(entry.first); });
+  };
+  for (size_t k = 0; k < order.size(); k++) {
+    const std::vector<uint32_t>& sentence = sentences[order[k]];
+    std::u32string prefix(1, kStart);
+    const Node* parent = nullptr;
+    for (size_t depth = 0, usable = std::min(sentence.size(), static_cast<size_t>(context_) - 1); depth <= usable; depth++) {
+      if (depth > 0) prefix += static_cast<char32_t>(sentence[depth - 1]);
+      auto [at, added] = cache.nodes.try_emplace(prefix);
+      Node& node = at->second;
+      node.used = cache.call;
+      if (added) {
+        node.position = static_cast<int>(depth);
+        node.parent = parent;
+        batch.push_back(&node);
+        tokens.push_back(prefix.back());
+        if (batch.size() == kRunRows) flush(k);
+      }
+      parent = &node;
+    }
   }
-  if (cache.nodes.size() > kCacheSize) {
-    std::erase_if(cache.nodes, [&](const auto& entry) { return entry.second.used != cache.call; });
-  }
+  flush(order.size());
 #ifdef __linux__
   releasePages();  // the token rows, which the layers' pages have gone before (run)
 #endif
