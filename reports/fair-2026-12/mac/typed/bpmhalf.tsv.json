@@ -1,0 +1,12 @@
+{
+  "system": "mac",
+  "testset": "fresh-2026-12-typed.tsv",
+  "testset_sha256": "feb7e782cac81a3dcaf2685e178f3a0dc049dfa7dcd26eb803084138bb8b4b06",
+  "context": false,
+  "binary": "imedrive-8c9144c",
+  "binary_sha256": "a7a59a9dee8a9df7aa1b181302792c9e7e7c5eb9d15b8a2f38776ec8720d6f58",
+  "started": "2026-12-09T09:26:33+08:00",
+  "source": "com.waynesan.inputmethod.BopomofoHalf.BopomofoHalf.Bopomofo",
+  "finished": "2026-12-09T10:59:11+08:00",
+  "rows": 1341
+}
