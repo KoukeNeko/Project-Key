@@ -162,6 +162,13 @@ class Settings {
   static const char* Name(Setting setting);
 };
 
+// At startup: an install from before 台灣黑熊 keeps the Qwen3-ASR it downloaded, as does any whose 語音模型 is
+// 台灣黑熊 without it, saved as chosen so the settings windows show it. downloaded(model): whether
+// SpeechFolder(model) has a download.
+inline void KeepQwen3ASR(Settings& settings, const std::function<bool(int)>& downloaded) {
+  if (settings.get(Setting::kSpeechModel) == 0 && !downloaded(0) && downloaded(1)) settings.set(Setting::kSpeechModel, 1);
+}
+
 // The remembered choices, empty, with McBopomofo's capacity and 1.5-hour half-life;
 // every platform starts from it and clears to it.
 inline std::shared_ptr<McBopomofo::UserOverrideModel> NewUserModel() {

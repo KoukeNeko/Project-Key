@@ -672,6 +672,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
     Log(L"cannot load data.txt");
     return 1;
   }
+  if (!UserData().empty()) {
+    KeepQwen3ASR(gSettings, [](int model) { return !NewestDownload(UserData() + Widen(SpeechFolder(model))).empty(); });
+  }
   Dictation::Shared().turn(gSettings.flag(Setting::kDictation));
   gEnvironment.userModel = NewUserModel();
   // What the user typed, learned on this PC only, beside other per-user app data.

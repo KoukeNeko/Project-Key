@@ -269,10 +269,11 @@ class ConfigSettings : public Settings {
     return std::nullopt;
   }
 
-  // The engine sets only the proof modes, from Ctrl+Shift+P, and 繁/簡 from its switch.
+  // The engine sets only the proof modes, from Ctrl+Shift+P, 繁/簡 from its switch, and 語音模型 at startup (KeepQwen3ASR).
   void set(Setting setting, int value) override {
     switch (setting) {
       case Setting::kTraditional: config_.traditional.setValue(value != 0); break;
+      case Setting::kSpeechModel: config_.speechModel.setValue(static_cast<SpeechModelChoice>(value)); break;
       case Setting::kProofPreview: config_.proofPreview.setValue(static_cast<ProofMode>(value)); break;
       case Setting::kChoosingProof: config_.choosingProof.setValue(static_cast<ProofMode>(value)); break;
       case Setting::kProofPreviewLastOn: config_.proofPreviewLastOn.setValue(value); break;
@@ -913,6 +914,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
           return new Session(environment_, instance_, panel_, ic, dictate_);
         }) {
     fcitx::readAsIni(config_, kConfigPath);
+    KeepQwen3ASR(settings_, [](int model) { return !NewestDownload(SettingsRows::DownloadedSpeech(model)).empty(); });
     // The installed models, or newer ones the settings windows downloaded.
     if (!UseNewestModels(environment_)) FCITX_ERROR() << "Project Key: cannot load " << PROJECTKEY_DATA_DIR << "/data.txt";
     environment_.userModel = NewUserModel();

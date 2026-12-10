@@ -541,8 +541,11 @@ ProjectKey::Environment &SharedEnvironment() {
     }
     static DefaultsSettings settings;
     env->settings = &settings;
-    // Only the installed input method checks for updates; the tests run without a bundle.
+    // Only the installed input method checks for updates and keeps Qwen3-ASR; the tests run without a bundle.
     if (NSBundle.mainBundle.bundleIdentifier) {
+      ProjectKey::KeepQwen3ASR(settings, [](int model) {
+        return !ProjectKey::NewestDownload(DownloadedSpeech(@(ProjectKey::SpeechFolder(model))).fileSystemRepresentation).empty();
+      });
       CheckForUpdate(settings);
       NSTimeInterval interval = std::chrono::duration<double>(ProjectKey::kUpdateCheckInterval).count();
       [NSTimer scheduledTimerWithTimeInterval:interval repeats:YES block:^(NSTimer *) { CheckForUpdate(settings); }];

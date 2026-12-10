@@ -195,6 +195,17 @@ int main(int argc, char** argv) {
   assert(titles(InputMenu(false, false, false, "")) == "全形||設定…|編輯自訂詞…|編輯排除詞…|");
   assert(titles(InputMenu(true, true, true, "1.2.3")) == "✓簡體中文|✓全形||更新到 1.2.3|設定…|編輯自訂詞…|編輯排除詞…|");
 
+  // 語音模型 台灣黑熊 without it downloaded becomes the Qwen3-ASR downloaded, as an install from before 台灣黑熊 has.
+  {
+    MemorySettings speech;
+    KeepQwen3ASR(speech, [](int) { return false; });
+    KeepQwen3ASR(speech, [](int) { return true; });
+    KeepQwen3ASR(speech, [](int model) { return model == 0; });
+    assert(!speech.stored(Setting::kSpeechModel));
+    KeepQwen3ASR(speech, [](int model) { return model == 1; });
+    assert(speech.get(Setting::kSpeechModel) == 1);
+  }
+
   MemorySettings settings;
   settings.set(Setting::kAbbreviated, 1);  // most of these tests type toneless syllables in a row
   Environment env;
