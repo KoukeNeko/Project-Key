@@ -123,6 +123,15 @@ def main():
         got.parent.mkdir(parents=True, exist_ok=True)
         if a.chat_bin:
             meta["chat_binary"], meta["chat_binary_sha256"] = a.chat_bin.name, sha256(driver_exe(a.chat_bin))
+        # A rerun resumes from the partial file only under the settings that wrote it: otherwise rows typed through another
+        # driver, input source or context setting would be kept and recorded as this run's.
+        run_settings = {k: meta.get(k) for k in ("testset_sha256", "source", "context", "binary_sha256", "chat_binary_sha256")}
+        settings_file = Path(str(a.out) + ".partial.json")
+        if got.exists():
+            if not settings_file.exists() or json.loads(settings_file.read_text(encoding="utf-8")) != run_settings:
+                sys.exit(f"{got} was written with other settings, or with no record of them; delete it to start over")
+        else:
+            settings_file.write_text(json.dumps(run_settings) + "\n", encoding="utf-8")
         # Without --chat-bin every row goes through --bin; with it, chat rows go through --chat-bin and news rows through --bin.
         # Both write to the same partial file, which imedrive appends to and skips the ids already in.
         runs = [(a.bin, rows)] if not a.chat_bin else [(a.chat_bin, [r for r in rows if r["register"] == "chat"]),
@@ -169,6 +178,7 @@ def main():
     Path(str(a.out) + ".json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     if a.system == "mac":
         got.unlink()
+        settings_file.unlink()
     print(f"{a.system}: {len(rows)} rows -> {a.out}")
 
 
