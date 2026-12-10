@@ -315,9 +315,12 @@ struct SettingsForm: View {
       }
     case .window:
       Section {
-        Picker("位置", selection: $candidatePosition) {
+        Picker(selection: $candidatePosition) {
           Text("游標後（Windows）").tag(0)
           Text("游標前（macOS）").tag(1)
+        } label: {
+          Text("位置")
+          Text("開啟候選時選游標後或游標前的詞")
         }
         Picker("候選字排列", selection: $vertical) {
           Text("橫式").tag(0)
@@ -327,9 +330,12 @@ struct SettingsForm: View {
         Picker("每列欄數", selection: $gridColumns) {
           ForEach(0..<4) { Text("\($0 + 6)").tag($0) }
         }
-        Picker("候選列寬度", selection: $rowWidth) {
+        Picker(selection: $rowWidth) {
           Text("自動").tag(0)
           Text("固定").tag(1)
+        } label: {
+          Text("候選列寬度")
+          Text("自動隨候選字長短排列；固定時每格等寬")
         }
         Picker("大小", selection: Binding(get: { candidateSize > 0 }, set: { candidateSize = $0 ? 100 : 0 })) {
           Text("自動").tag(false)
@@ -399,7 +405,7 @@ struct SettingsForm: View {
           Text("送出整句").tag(1)
         } label: {
           Text("Enter 鍵")
-          Text("組字時按 Enter 的動作")
+          Text("組字時按 Enter 的動作；送出整句會把沒加聲調的音節也換成字")
         }
       }
     case .words:

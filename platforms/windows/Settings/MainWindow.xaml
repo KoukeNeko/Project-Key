@@ -137,7 +137,7 @@
           <tk:SettingsCard x:Name="QwenSpeech" Header="Qwen3-ASR 0.6B" Description="約 1 GB" />
         </StackPanel>
         <StackPanel x:Name="WindowPage" Spacing="4" Visibility="Collapsed">
-          <tk:SettingsCard Header="位置">
+          <tk:SettingsCard Header="位置" Description="開啟候選時選游標後或游標前的詞">
             <ComboBox x:Name="CandidatePosition" MinWidth="160">
               <x:String>游標後（Windows）</x:String>
               <x:String>游標前（macOS）</x:String>
@@ -157,13 +157,13 @@
               <x:String>9</x:String>
             </ComboBox>
           </tk:SettingsCard>
-          <tk:SettingsCard Header="候選列寬度">
+          <tk:SettingsCard Header="候選列寬度" Description="自動隨候選字長短排列；固定時每格等寬">
             <ComboBox x:Name="RowWidth" MinWidth="160">
               <x:String>自動</x:String>
               <x:String>固定</x:String>
             </ComboBox>
           </tk:SettingsCard>
-          <tk:SettingsCard Header="外觀">
+          <tk:SettingsCard Header="外觀" Description="Acrylic 透出後方視窗；Mica 與 Mica Alt 帶入桌布色調">
             <ComboBox x:Name="Appearance" MinWidth="160">
               <x:String>自動</x:String>
               <x:String>淺色</x:String>
@@ -252,7 +252,7 @@
               <x:String>無動作</x:String>
             </ComboBox>
           </tk:SettingsCard>
-          <tk:SettingsCard Header="Enter 鍵" Description="組字時按 Enter 的動作">
+          <tk:SettingsCard Header="Enter 鍵" Description="組字時按 Enter 的動作；送出整句會把沒加聲調的音節也換成字">
             <ComboBox x:Name="ReturnAction" MinWidth="160">
               <x:String>原樣送出</x:String>
               <x:String>送出整句</x:String>

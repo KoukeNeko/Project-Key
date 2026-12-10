@@ -442,7 +442,7 @@ inline const std::vector<Group>& Groups() {
       {"語音輸入", "audio-input-microphone-symbolic",
        {
            {Row::kToggle, "Dictation", "語音輸入（Alpha）", "按住語音輸入鍵說話，放開後輸入；連按兩下則持續錄音"},
-           {Row::kKey, "DictationKey", "語音輸入鍵"},
+           {Row::kKey, "DictationKey", "語音輸入鍵", "開啟語音輸入時只用來錄音，App 收不到"},
            {Row::kChoice, "SpeechModel", "語音模型", "語音輸入使用的模型；可兩個都下載，切換後立即改用", {"台灣黑熊", "Qwen3-ASR"}},
            // AddOnRow: its version, or a download
            {Row::kSpeechModel, "blackbear", kSpeechModels[0].title, "OpenFormosa 開發，聽得懂臺灣國語；約 1.5 GB"},
@@ -451,10 +451,10 @@ inline const std::vector<Group>& Groups() {
 #endif
       {"候選視窗", "view-grid-symbolic",
        {
-           {Row::kChoice, "CandidatePosition", "位置", nullptr, {"游標後", "游標前"}, {"游標後（Windows）", "游標前（macOS）"}},
+           {Row::kChoice, "CandidatePosition", "位置", "開啟候選時選游標後或游標前的詞", {"游標後", "游標前"}, {"游標後（Windows）", "游標前（macOS）"}},
            {Row::kChoice, "Vertical", "候選字排列", "直式一行一個候選字，↑↓ 選字，←→ 換頁", {"橫式", "直式"}},
            {Row::kChoice, "GridColumns", "每列欄數", nullptr, {"6", "7", "8", "9"}},
-           {Row::kChoice, "RowWidth", "候選列寬度", nullptr, {"自動", "固定"}},
+           {Row::kChoice, "RowWidth", "候選列寬度", "自動隨候選字長短排列；固定時每格等寬", {"自動", "固定"}},
            {Row::kChoice, "Appearance", "外觀", "模糊需要 KDE、GNOME、niri，或開了輸入法模糊的 Hyprland。", {"自動", "淺色", "深色", "模糊"}},
            {Row::kThemeColor, "ThemeColor", "主題色", nullptr, {"青綠", "藍", "紫", "粉", "橘", "綠", "石墨", "跟隨系統", "自訂"}},
            {Row::kThemeColor, "BadgeColor", "切換提示色", "切換中英或全形時的浮動提示顏色",
@@ -472,7 +472,7 @@ inline const std::vector<Group>& Groups() {
            {Row::kToggle, "KeypadPicks", "數字鍵盤選字", "打字時用數字鍵盤選候選列的字"},
            {Row::kChoice, "SpaceAction", "空白鍵", "組字時按空白鍵的動作；注音還沒打完時一律當作一聲，選「無動作」時按 ↓ 選字",
             {"選字", "輸入空白", "送出整句", "無動作"}},
-           {Row::kChoice, "ReturnAction", "Enter 鍵", "組字時按 Enter 的動作", {"原樣送出", "送出整句"}},
+           {Row::kChoice, "ReturnAction", "Enter 鍵", "組字時按 Enter 的動作；送出整句會把沒加聲調的音節也換成字", {"原樣送出", "送出整句"}},
        }},
       {"詞庫", "accessories-dictionary-symbolic",
        {
