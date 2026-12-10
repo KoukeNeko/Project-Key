@@ -475,6 +475,7 @@ void Lexicon::loadLanguageModel(const char* path) {
   McBopomofoLM::loadLanguageModel(database());  // none closes the one before
   rows_ = database();
   file_ = std::move(file);  // the old mapping goes once nothing reads it
+  pages_.open(path, file_.data());
   readingPriorsBuilt_ = false;
   readingPenalties_.clear();
 }
@@ -605,7 +606,7 @@ void Lexicon::setJapanese(const std::string& penaltiesPath) {
 }
 
 void Lexicon::releasePages() const {
-  if (file_.data()) madvise(const_cast<char*>(file_.data()), file_.length(), MADV_DONTNEED);
+  pages_.release(0, file_.length());
 }
 
 double Lexicon::readingPenalty(const std::string& reading, const std::string& value) const {

@@ -7,6 +7,7 @@
 #include <cstring>
 #include <fstream>
 #include <optional>
+#include <utility>
 
 #include <sys/mman.h>
 
@@ -32,17 +33,17 @@ uint64_t KeyAt(const char* record) {
   return key;
 }
 
-// The first record in [low, high) whose key is not below `key`.
-size_t LowerBound(const CharModel::Table& table, uint64_t key, size_t low, size_t high) {
+// The first record in [low, high) whose key is not below `key`, and its bytes when the records the search read
+// (into `buffer`, room for kGroup of them) hold it, else nullptr.
+std::pair<size_t, const char*> Search(const CharModel::Table& table, uint64_t key, size_t low, size_t high, char* buffer) {
   // That record in the whole table is past the last group starting below `key` and not past the
   // first group starting at or above it; in [low, high) it is that one clamped.
   size_t group = std::lower_bound(table.groups.begin(), table.groups.end(), key) - table.groups.begin();
   size_t from = group > 0 ? (group - 1) * CharModel::kGroup + 1 : 0, to = std::min(group * CharModel::kGroup, table.count);
-  // The records the search reads, [first, to).
-  size_t first = from;
-  char buffer[CharModel::kGroup * sizeof(CharModel::Record)];
+  // The records the search reads, [first, end).
+  const size_t first = from, end = to;
   const char* records = table.data + first * sizeof(CharModel::Record);
-  if (first < to) records = table.reads->at(records, (to - first) * sizeof(CharModel::Record), buffer);
+  if (first < end) records = table.reads->at(records, (end - first) * sizeof(CharModel::Record), buffer);
   while (from < to) {
     size_t middle = from + (to - from) / 2;
     if (KeyAt(records + (middle - first) * sizeof(CharModel::Record)) < key) {
@@ -51,15 +52,23 @@ size_t LowerBound(const CharModel::Table& table, uint64_t key, size_t low, size_
       to = middle;
     }
   }
-  return std::clamp(from, low, high);
+  const size_t at = std::clamp(from, low, high);
+  return {at, at >= first && at < end ? records + (at - first) * sizeof(CharModel::Record) : nullptr};
+}
+
+size_t LowerBound(const CharModel::Table& table, uint64_t key, size_t low, size_t high) {
+  char buffer[CharModel::kGroup * sizeof(CharModel::Record)];
+  return Search(table, key, low, high, buffer).first;
 }
 
 std::optional<double> Find(const CharModel::Table& table, uint64_t key, size_t low = 0, size_t high = SIZE_MAX) {
   high = std::min(high, table.count);
-  size_t at = LowerBound(table, key, low, high);
+  // A read of the record alone would take another of FileReads' cache blocks: a third of all reads, most of them misses.
+  char records[CharModel::kGroup * sizeof(CharModel::Record)];
+  auto [at, record] = Search(table, key, low, high, records);
   if (at == high) return std::nullopt;
   char buffer[sizeof(CharModel::Record)];
-  const char* record = table.reads->at(table.data + at * sizeof(CharModel::Record), sizeof buffer, buffer);
+  if (!record) record = table.reads->at(table.data + at * sizeof(CharModel::Record), sizeof buffer, buffer);
   if (KeyAt(record) != key) return std::nullopt;
   float value;
   std::memcpy(&value, record + offsetof(CharModel::Record, value), sizeof value);
@@ -96,7 +105,7 @@ bool CharModel::load(const std::string& path) {
     for (size_t i = 0; i < count; i += kGroup) {
       table->groups.push_back(KeyAt(table->data + i * sizeof(Record)));
       // Every 16 MB read goes back, or the whole file is in memory at once while a program starts.
-      if (i / kGroup % 4096 == 4095) madvise(const_cast<char*>(file_.data()), table->data + i * sizeof(Record) - file_.data(), MADV_DONTNEED);
+      if (i / kGroup % 4096 == 4095) reads_.release(0, table->data + i * sizeof(Record) - file_.data());
     }
     at += sizeof count + count * sizeof(Record);
   }
@@ -130,7 +139,7 @@ bool CharModel::load(const std::string& path) {
 
 void CharModel::releasePages() const {
   // The pages stay in the system's file cache, so the next lookups map them back cheaply.
-  if (file_.data()) madvise(const_cast<char*>(file_.data()), file_.length(), MADV_DONTNEED);
+  reads_.release(0, file_.length());
 }
 
 bool CharModel::save(const std::string& path, const Tables& tables) {

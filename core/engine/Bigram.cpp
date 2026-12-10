@@ -51,7 +51,7 @@ bool Bigram::load(const std::string& path) {
     for (size_t i = 0; i < count; i += kGroup) {
       table.groups.push_back(KeyAt(at + i * sizeof(Pair)));
       // Every 16 MB read goes back, or the whole file is in memory at once while a program starts.
-      if (i / kGroup % 4096 == 4095) madvise(const_cast<char*>(file_.data()), at + i * sizeof(Pair) - file_.data(), MADV_DONTNEED);
+      if (i / kGroup % 4096 == 4095) reads_.release(0, at + i * sizeof(Pair) - file_.data());
     }
     at += count * sizeof(Pair);
     return true;
@@ -89,7 +89,7 @@ bool Bigram::load(const std::string& path) {
 
 void Bigram::releasePages() const {
   // The pages stay in the system's file cache, so the next lookups map them back cheaply.
-  if (file_.data()) madvise(const_cast<char*>(file_.data()), file_.length(), MADV_DONTNEED);
+  reads_.release(0, file_.length());
 }
 
 bool Bigram::save(const std::string& path, const std::vector<std::string>& words, const std::vector<Pair>& pairs,

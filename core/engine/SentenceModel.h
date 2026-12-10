@@ -12,6 +12,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "FileReads.h"
 #include "MemoryMappedFile.h"
 
 namespace ProjectKey {
@@ -99,6 +100,7 @@ class SentenceModel {
   void matMulTransposed(const float* x, int rows, const WeightMatrix& weight, float* y, std::vector<float>* scratch) const;
 
   McBopomofo::MemoryMappedFile file_;
+  FileReads pages_;  // only to give file_'s pages back (FileReads::release)
   int vocab_ = 0, layers_ = 0, heads_ = 0, embd_ = 0, context_ = 0;
   uint32_t formatVersion_ = 0;
   uint32_t flags_ = 0;

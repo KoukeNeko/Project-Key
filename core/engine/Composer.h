@@ -77,6 +77,7 @@ class Lexicon : public McBopomofo::McBopomofoLM {
  private:
   void ensureReadingPriors() const;
   McBopomofo::MemoryMappedFile file_;
+  FileReads pages_;  // only to give file_'s pages back (FileReads::release)
   std::unique_ptr<McBopomofo::ParselessPhraseDB> rows_;
   std::string userPhrasesText_;            // the user phrases file, which McBopomofo's points into
   std::string excludedPhrasesText_;        // the excluded phrases file, likewise

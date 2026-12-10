@@ -910,7 +910,7 @@ bool ValidateDimensions(int vocab, int layers, int heads, int embd, int context)
 
 void SentenceModel::releasePages() const {
   // The pages stay in the system's file cache, so the next composition maps them back cheaply.
-  if (file_.data()) madvise(const_cast<char*>(file_.data()), file_.length(), MADV_DONTNEED);
+  pages_.release(0, file_.length());
 }
 
 #if PK_USE_APPLE_ACCELERATE
@@ -1113,10 +1113,12 @@ bool SentenceModel::load(const std::string& path) {
   selfNormLogZ_ = 0.0f;
   // The weights stay in the mapped file, as Bigram's tables do.
   file_.close();
+  pages_.close();
   if (!file_.open(path.c_str()) || file_.length() < sizeof(kMagicV1)) {
     file_.close();
     return false;
   }
+  pages_.open(path.c_str(), file_.data());
   const uint8_t* base = reinterpret_cast<const uint8_t*>(file_.data());
   bool loaded = false;
   if (std::memcmp(base, kMagicV1, sizeof(kMagicV1)) == 0) {
@@ -1129,6 +1131,7 @@ bool SentenceModel::load(const std::string& path) {
     blocks_.clear();
     ids_.clear();
     file_.close();
+    pages_.close();
     return false;
   }
   return true;

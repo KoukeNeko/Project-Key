@@ -14,6 +14,16 @@
 #include "Controller.h"
 #include "InputMacro.h"
 
+#ifdef __APPLE__
+#include <mach/mach.h>
+#elif defined(__linux__)
+#include <unistd.h>
+#elif defined(_WIN32)
+#include <windows.h>
+#include <psapi.h>
+#undef near  // a test below names a list `near`
+#endif
+
 using ProjectKey::Composer;
 using ProjectKey::Segment;
 
@@ -70,6 +80,98 @@ void WriteSentenceModel(const std::string& path, const std::vector<std::string>&
   halves(embd - 1);
 }
 
+// The process's resident memory (RSS, on Windows the working set) in bytes; 0 where it is not read.
+size_t residentBytes() {
+#ifdef __APPLE__
+  mach_task_basic_info_data_t info{};
+  mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
+  return task_info(mach_task_self(), MACH_TASK_BASIC_INFO, reinterpret_cast<task_info_t>(&info), &count) == KERN_SUCCESS
+             ? info.resident_size
+             : 0;
+#elif defined(__linux__)
+  size_t total = 0, resident = 0;
+  std::ifstream("/proc/self/statm") >> total >> resident;
+  return resident * static_cast<size_t>(sysconf(_SC_PAGESIZE));
+#elif defined(_WIN32)
+  PROCESS_MEMORY_COUNTERS counters{};
+  return GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof counters) ? counters.WorkingSetSize : 0;
+#else
+  return 0;
+#endif
+}
+
+// A model's mapped file gives its pages back (FileReads::release): they read the same after, and the process no
+// longer holds them. On Apple systems MADV_DONTNEED alone left every page in the RSS.
+void testReleasedPages() {
+  const std::string path = tempPath("ComposerTest-pages.bin");
+  const size_t megabytes = 32, size = megabytes << 20;
+  {
+    std::ofstream out(path, std::ios::binary);
+    std::vector<char> block(1 << 20);
+    for (size_t i = 0; i < megabytes; i++) {
+      std::fill(block.begin(), block.end(), static_cast<char>(i));
+      out.write(block.data(), static_cast<std::streamsize>(block.size()));
+    }
+  }
+  McBopomofo::MemoryMappedFile file;
+  assert(file.open(path.c_str()) && file.length() == size);
+  ProjectKey::FileReads reads;
+  reads.open(path.c_str(), file.data());
+  auto sum = [&] {
+    long total = 0;
+    for (size_t i = 0; i < size; i += 4096) total += file.data()[i];
+    return total;
+  };
+  const long expected = sum();
+  const size_t held = residentBytes();
+  reads.release(0, file.length());
+  const size_t kept = residentBytes();
+#if defined(__APPLE__) || defined(__linux__) || defined(_WIN32)
+  assert(kept < held && held - kept > size / 2);
+#endif
+  assert(sum() == expected);
+
+  // Reads give the file's bytes, again when they come from the cache, and a file opened after another at the same
+  // offsets does not get the bytes cached for the first.
+  auto readAt = [&](const char* mapping, size_t offset, size_t length) {
+    std::vector<char> buffer(length);
+    const char* bytes = reads.at(mapping + offset, length, buffer.data());
+#ifdef PROJECTKEY_FILE_READS
+    assert(bytes == buffer.data());  // read from the file, not the mapping
+#endif
+    return std::string(bytes, length);
+  };
+  for (int pass = 0; pass < 2; pass++) {
+    for (size_t offset : {size_t{0}, size_t{4096}, size_t{5} << 20, size - 4096}) {
+      assert(readAt(file.data(), offset, 4096) == std::string(file.data() + offset, 4096));
+      assert(readAt(file.data(), offset, 16) == std::string(16, static_cast<char>(offset >> 20)));
+    }
+  }
+  const std::string other = tempPath("ComposerTest-pages-2.bin");
+  std::ofstream(other, std::ios::binary) << std::string(size_t{6} << 20, 'x');
+  McBopomofo::MemoryMappedFile second;
+  assert(second.open(other.c_str()));
+  reads.open(other.c_str(), second.data());
+  assert(readAt(second.data(), size_t{5} << 20, 16) == std::string(16, 'x'));
+  assert(readAt(second.data(), 4096, 4096) == std::string(4096, 'x'));
+  // A UTF-8 path that is not ASCII opens too (Windows widens it), and one that names no file reads the mapping.
+  const std::string named = tempPath("ComposerTest-頁.bin");
+  const std::filesystem::path namedPath(std::u8string(reinterpret_cast<const char8_t*>(named.data()), named.size()));
+  std::filesystem::copy_file(other, namedPath, std::filesystem::copy_options::overwrite_existing);
+  reads.open(named.c_str(), second.data());
+  assert(readAt(second.data(), 4096, 16) == std::string(16, 'x'));
+  reads.open(tempPath("ComposerTest-missing.bin").c_str(), second.data());
+  std::filesystem::remove(namedPath);  // after the handle is closed: Windows would not delete an open file
+  char byte = 0;
+  assert(reads.at(second.data() + 4096, 1, &byte) == second.data() + 4096);
+  reads.close();
+  second.close();
+  std::filesystem::remove(other);
+
+  file.close();
+  std::filesystem::remove(path);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -77,6 +179,7 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "usage: %s <data.txt>\n", argv[0]);
     return 2;
   }
+  testReleasedPages();
   auto lm = std::make_shared<ProjectKey::Lexicon>();
   lm->loadLanguageModel(argv[1]);
   assert(lm->isDataModelLoaded());
