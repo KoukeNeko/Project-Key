@@ -1,0 +1,86 @@
+{
+ "recorded": "2026-12-10T16:09:17+08:00",
+ "set": "A (tests/fair/fresh-2026-12.tsv) in a/, B (tests/fair/fresh-2026-12-b.tsv) in b/; conditions primary and context",
+ "machine": {
+  "macos": "27.3 (26C60)",
+  "hardware": "MacBookPro18,3, Apple M1 Pro, 16 GB"
+ },
+ "driver": {
+  "source": "tools/fair-eval/mac/imedrive.swift at 8c9144c",
+  "build": "swiftc -O",
+  "sha256": "a7a59a9dee8a9df7aa1b181302792c9e7e7c5eb9d15b8a2f38776ec8720d6f58",
+  "key_delay_ms": 25
+ },
+ "systems": [
+  {
+   "tis_id": "org.projectkey.inputmethod.ProjectKey.ProjectKey.Bopomofo",
+   "bundle_id": "org.projectkey.inputmethod.ProjectKey",
+   "version": "0.16.0",
+   "build": "25",
+   "path": "~/Library/Input Methods/ProjectKey.app (installed from the release zip for the runs only)",
+   "executable_sha256": "d43b5fceae04be9eda63b9c241c26292106609b0e48d521900e41ca7e303b116",
+   "resources_tree_sha256": "900ae544e8477908bd61707718c2c2c32bfe02c724cc55e664ccd4002f98a2cf",
+   "resources_file_count": 23,
+   "data_files_sha256": {
+    "EMOJI-NOTICE.txt": "b7447eef21d2b26361aaa40ed4e04d4afecc106c8c9216bb051c3b347c3b64b4",
+    "JAPANESE-NOTICE.txt": "0a4b5a85005984eb39e2d06a8e83e0b386621c4deffe7395c81d4fb18ab63da2",
+    "LICENSE-LGPL-2.1.txt": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95",
+    "MODELS-NOTICE.txt": "192c41c8a8a0beb2bcb38e38b8216eb09941437b314053d0d9e26105ea01f94a",
+    "McBopomofo-LICENSE.txt": "72ed32193b0c629def66df63791b2fb125946b593a3251380e6b949488f47b72",
+    "OPENCC-LICENSE.txt": "b534e465949558eec2597b04f5092b5e161236a68dfbfd04d547592ac3964308",
+    "TSCharacters.txt": "737c21c66f55a419dd6956cb3089476cdefc5a36877452631617696df1e5d925",
+    "associated-phrases-v2.txt": "dd039b3a9310fed24ef0d4f204194edf5d500150b4bcb66fa0f3078edde81a11",
+    "bigram.bin": "23dbdbfeb60a7b723de1d27ecae77d0a128410ed3d3c7a105c36e49debbe67a6",
+    "chars.bin": "e1ec97b0327dd3a34c4d1ae91841dbc523e9930d72325c224f679c58802ae10b",
+    "data.txt": "e2fb54dc46ff7b275de2607562c7b71d8c6480481dbb60d17604d7014d17b8ea",
+    "emoji.txt": "2522848f96b24cce20a49395c526c26dc082125ecea0e94cb31d4e2e3c7c1bb4",
+    "fcitx-projectkey.svg": "d5e372d628e1e5204a9e2e0d596bd186b219da19ec4306ebd193eab9253c371a",
+    "japanese-bigram.bin": "3afae7e7048dbcf53ee056968564a0a52b6be3710044d7cd6d92af43a0e1d96d",
+    "japanese-readings.tsv": "3b05d32e261cdd349fe483a0fd0ca2f8132718e287f51718589b06c74fa83e45",
+    "japanese.txt": "128b9181ce682fcce155f120f527805c91945b88959ecbf022dcd4c26d31291f",
+    "mixed-words.txt": "6d23bc2b1a4615383ad03c2998b80c001905a8caf2d579892e9a9ffe10f09b96",
+    "models-version.txt": "1798f1daee7645ba1e2ff80e4b591f85c6eccf6150d4aef1909a58b075fc752b",
+    "sentence.bin": "53872494454bf6ec44f66e1081b9e85e6de7e5fe947bd7e218752f73d4a7eb5c"
+   },
+   "release": {
+    "tag": "v0.16.0",
+    "asset": "ProjectKey-0.16.0-macos.zip",
+    "asset_sha256": "982a5a322e13270aaa0c85e506f784ae14c6dfe686edb22b5b475de79c90d75f",
+    "signature": "Developer ID Application, team 33832Z66QU, notarized (spctl: accepted)"
+   },
+   "models": {
+    "source": "models-2026-12-10, bundled. Every models folder in ~/Library/Application Support/ProjectKey was moved aside; each run's fresh folder held only models/2026-12-10 (byte-identical to the bundled files). After each warm-up, lsof of the running process showed the four model files it had open, and their SHA-256 matched these.",
+    "sha256": {
+     "data.txt": "e2fb54dc46ff7b275de2607562c7b71d8c6480481dbb60d17604d7014d17b8ea",
+     "bigram.bin": "23dbdbfeb60a7b723de1d27ecae77d0a128410ed3d3c7a105c36e49debbe67a6",
+     "chars.bin": "e1ec97b0327dd3a34c4d1ae91841dbc523e9930d72325c224f679c58802ae10b",
+     "sentence.bin": "53872494454bf6ec44f66e1081b9e85e6de7e5fe947bd7e218752f73d4a7eb5c"
+    }
+   },
+   "preferences_domain": "org.projectkey.inputmethod.ProjectKey",
+   "preferences_reset": "exported, deleted and re-imported after the runs",
+   "settings_changed": [
+    {
+     "key": "RememberChoices",
+     "run_value": false,
+     "original_value": 1
+    }
+   ],
+   "user_data_moved_aside": [
+    "~/Library/Application Support/ProjectKey (all of it, models folders included)"
+   ],
+   "isolation": "isolated",
+   "notes": "Every set and condition started from the same fresh state (folder emptied, prefs reset, models copied again). The app installed before the runs (0.15.0 24 e757b23e2f735c1d283916c23f474281d04c6d453a59780d97e8dc52c61dce46) was put back afterwards.",
+   "runs": {
+    "a/primary": {
+     "started": "2026-12-10T15:14:41+08:00",
+     "finished": "2026-12-10T15:58:43+08:00"
+    },
+    "b/primary": {
+     "started": "2026-12-10T15:58:57+08:00",
+     "finished": "2026-12-10T16:09:17+08:00"
+    }
+   }
+  }
+ ]
+}
