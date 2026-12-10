@@ -1,0 +1,17 @@
+{
+  "system": "projectkey",
+  "testset": "fresh-2026-12-b.tsv",
+  "testset_sha256": "35b66869bf5a57c8ad8711025e1d281bcb22a0ac74bfeabed4ee51784b8dc928",
+  "context": false,
+  "binary": "projectkey.exe",
+  "binary_sha256": "d83e6dc3f563f0aadd192e1eed16eb0523af1aeccbd5cb7a2bf47f7d94a6e5e2",
+  "started": "2026-12-10T11:57:39+08:00",
+  "models": {
+    "data.txt": "e2fb54dc46ff7b275de2607562c7b71d8c6480481dbb60d17604d7014d17b8ea",
+    "bigram.bin": "23dbdbfeb60a7b723de1d27ecae77d0a128410ed3d3c7a105c36e49debbe67a6",
+    "chars.bin": "e1ec97b0327dd3a34c4d1ae91841dbc523e9930d72325c224f679c58802ae10b",
+    "sentence.bin": "53872494454bf6ec44f66e1081b9e85e6de7e5fe947bd7e218752f73d4a7eb5c"
+  },
+  "finished": "2026-12-10T11:58:27+08:00",
+  "rows": 288
+}

@@ -1,0 +1,177 @@
+{
+ "recorded": "2026-12-10",
+ "machine": "Windows 11 x64 (the build machine of these runs)",
+ "sets": "A = tests/fair/fresh-2026-12.tsv (1,341 rows), B = tests/fair/fresh-2026-12-b.tsv (288 rows); ab/ pools them: one header, A rows then B rows",
+ "pooled_testset_sha256": "7e31f9bdd46f85cb7c05df6e5ef3daaf460b94518c65627cea63b2d7f2e1cb9d",
+ "projectkey": {
+  "version": "0.16.0",
+  "tag": "v0.16.0 (3c837c7); core/ and tools/corpus-evaluator/ are the same as at c557c86, the checkout the adapter was built from",
+  "adapter": "tools/fair-eval/adapters/projectkey/build.ps1 (MSVC, /O2 /MT); the binary hash depends on the toolchain",
+  "models": "models-2026-12-10 release (data.txt, bigram.bin, chars.bin, sentence.bin)",
+  "models_sha256": {
+   "data.txt": "e2fb54dc46ff7b275de2607562c7b71d8c6480481dbb60d17604d7014d17b8ea",
+   "bigram.bin": "23dbdbfeb60a7b723de1d27ecae77d0a128410ed3d3c7a105c36e49debbe67a6",
+   "chars.bin": "e1ec97b0327dd3a34c4d1ae91841dbc523e9930d72325c224f679c58802ae10b",
+   "sentence.bin": "53872494454bf6ec44f66e1081b9e85e6de7e5fe947bd7e218752f73d4a7eb5c"
+  }
+ },
+ "shanjie": "善解 at b180ac9 with its released models, built by tools/fair-eval/adapters/shanjie/build.ps1 (sj-commit.exe)",
+ "zeroc": "0c v0.2.17 with the 0c-ime-0.2.17 release package, adapter on this branch under tools/fair-eval/adapters/zeroc (zc-eval.exe)",
+ "scoring": {
+  "command": "python -I tools/fair-eval/score.py <pooled testset> ab/<condition> --variants <善解>/eval/variants.tsv",
+  "variants": "善解 eval/variants.tsv at 3e7e6bf",
+  "variants_sha256": "ac660ff460a396e2c7f4520dfc015b8669480af88d068c2ce664abb32a2417a6"
+ },
+ "runs": {
+  "projectkey": [
+   {
+    "set": "a",
+    "condition": "primary",
+    "testset": "fresh-2026-12.tsv",
+    "testset_sha256": "69470fcd68fdf5f36dd180006e4321eb4945e4bcc6557bfee4bb4254638a7d9b",
+    "context": false,
+    "binary": "projectkey.exe",
+    "binary_sha256": "d83e6dc3f563f0aadd192e1eed16eb0523af1aeccbd5cb7a2bf47f7d94a6e5e2",
+    "started": "2026-12-10T11:55:23+08:00",
+    "finished": "2026-12-10T11:57:39+08:00",
+    "rows": 1341
+   },
+   {
+    "set": "a",
+    "condition": "context",
+    "testset": "fresh-2026-12.tsv",
+    "testset_sha256": "69470fcd68fdf5f36dd180006e4321eb4945e4bcc6557bfee4bb4254638a7d9b",
+    "context": true,
+    "binary": "projectkey.exe",
+    "binary_sha256": "d83e6dc3f563f0aadd192e1eed16eb0523af1aeccbd5cb7a2bf47f7d94a6e5e2",
+    "started": "2026-12-10T11:59:05+08:00",
+    "finished": "2026-12-10T12:02:02+08:00",
+    "rows": 1341
+   },
+   {
+    "set": "b",
+    "condition": "primary",
+    "testset": "fresh-2026-12-b.tsv",
+    "testset_sha256": "35b66869bf5a57c8ad8711025e1d281bcb22a0ac74bfeabed4ee51784b8dc928",
+    "context": false,
+    "binary": "projectkey.exe",
+    "binary_sha256": "d83e6dc3f563f0aadd192e1eed16eb0523af1aeccbd5cb7a2bf47f7d94a6e5e2",
+    "started": "2026-12-10T11:57:39+08:00",
+    "finished": "2026-12-10T11:58:27+08:00",
+    "rows": 288
+   },
+   {
+    "set": "b",
+    "condition": "context",
+    "testset": "fresh-2026-12-b.tsv",
+    "testset_sha256": "35b66869bf5a57c8ad8711025e1d281bcb22a0ac74bfeabed4ee51784b8dc928",
+    "context": true,
+    "binary": "projectkey.exe",
+    "binary_sha256": "d83e6dc3f563f0aadd192e1eed16eb0523af1aeccbd5cb7a2bf47f7d94a6e5e2",
+    "started": "2026-12-10T12:02:03+08:00",
+    "finished": "2026-12-10T12:03:20+08:00",
+    "rows": 288
+   }
+  ],
+  "shanjie": [
+   {
+    "set": "a",
+    "condition": "primary",
+    "testset": "fresh-2026-12.tsv",
+    "testset_sha256": "69470fcd68fdf5f36dd180006e4321eb4945e4bcc6557bfee4bb4254638a7d9b",
+    "context": false,
+    "binary": "sj-commit.exe",
+    "binary_sha256": "85525bc3e681dc42b8b52b64c4eb812aac0e3bfd221d5e5701d3b9c5eb456ed1",
+    "started": "2026-12-08T21:19:05+08:00",
+    "finished": "2026-12-08T21:35:12+08:00",
+    "rows": 1341
+   },
+   {
+    "set": "a",
+    "condition": "context",
+    "testset": "fresh-2026-12.tsv",
+    "testset_sha256": "69470fcd68fdf5f36dd180006e4321eb4945e4bcc6557bfee4bb4254638a7d9b",
+    "context": true,
+    "binary": "sj-commit.exe",
+    "binary_sha256": "85525bc3e681dc42b8b52b64c4eb812aac0e3bfd221d5e5701d3b9c5eb456ed1",
+    "started": "2026-12-08T22:17:49+08:00",
+    "finished": "2026-12-08T22:52:34+08:00",
+    "rows": 1341
+   },
+   {
+    "set": "b",
+    "condition": "primary",
+    "testset": "fresh-2026-12-b.tsv",
+    "testset_sha256": "35b66869bf5a57c8ad8711025e1d281bcb22a0ac74bfeabed4ee51784b8dc928",
+    "context": false,
+    "binary": "sj-commit.exe",
+    "binary_sha256": "85525bc3e681dc42b8b52b64c4eb812aac0e3bfd221d5e5701d3b9c5eb456ed1",
+    "started": "2026-12-09T19:51:52+08:00",
+    "finished": "2026-12-09T20:00:51+08:00",
+    "rows": 288
+   },
+   {
+    "set": "b",
+    "condition": "context",
+    "testset": "fresh-2026-12-b.tsv",
+    "testset_sha256": "35b66869bf5a57c8ad8711025e1d281bcb22a0ac74bfeabed4ee51784b8dc928",
+    "context": true,
+    "binary": "sj-commit.exe",
+    "binary_sha256": "85525bc3e681dc42b8b52b64c4eb812aac0e3bfd221d5e5701d3b9c5eb456ed1",
+    "started": "2026-12-09T20:15:46+08:00",
+    "finished": "2026-12-09T20:28:30+08:00",
+    "rows": 288
+   }
+  ],
+  "zeroc": [
+   {
+    "set": "a",
+    "condition": "primary",
+    "testset": "fresh-2026-12.tsv",
+    "testset_sha256": "69470fcd68fdf5f36dd180006e4321eb4945e4bcc6557bfee4bb4254638a7d9b",
+    "context": false,
+    "binary": "zc-eval.exe",
+    "binary_sha256": "8563f56b06d00ce00dbef8301002d3a904ea475f8e97025b80e730633f2eb699",
+    "started": "2026-12-08T21:35:12+08:00",
+    "finished": "2026-12-08T21:39:25+08:00",
+    "rows": 1341
+   },
+   {
+    "set": "a",
+    "condition": "context",
+    "testset": "fresh-2026-12.tsv",
+    "testset_sha256": "69470fcd68fdf5f36dd180006e4321eb4945e4bcc6557bfee4bb4254638a7d9b",
+    "context": true,
+    "binary": "zc-eval.exe",
+    "binary_sha256": "8563f56b06d00ce00dbef8301002d3a904ea475f8e97025b80e730633f2eb699",
+    "started": "2026-12-08T22:52:34+08:00",
+    "finished": "2026-12-08T22:57:04+08:00",
+    "rows": 1341
+   },
+   {
+    "set": "b",
+    "condition": "primary",
+    "testset": "fresh-2026-12-b.tsv",
+    "testset_sha256": "35b66869bf5a57c8ad8711025e1d281bcb22a0ac74bfeabed4ee51784b8dc928",
+    "context": false,
+    "binary": "zc-eval.exe",
+    "binary_sha256": "8563f56b06d00ce00dbef8301002d3a904ea475f8e97025b80e730633f2eb699",
+    "started": "2026-12-09T20:00:52+08:00",
+    "finished": "2026-12-09T20:02:30+08:00",
+    "rows": 288
+   },
+   {
+    "set": "b",
+    "condition": "context",
+    "testset": "fresh-2026-12-b.tsv",
+    "testset_sha256": "35b66869bf5a57c8ad8711025e1d281bcb22a0ac74bfeabed4ee51784b8dc928",
+    "context": true,
+    "binary": "zc-eval.exe",
+    "binary_sha256": "8563f56b06d00ce00dbef8301002d3a904ea475f8e97025b80e730633f2eb699",
+    "started": "2026-12-09T20:28:30+08:00",
+    "finished": "2026-12-09T20:30:32+08:00",
+    "rows": 288
+   }
+  ]
+ }
+}

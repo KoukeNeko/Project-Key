@@ -1,6 +1,6 @@
 # fair-eval：三套注音輸入法的盲測工具
 
-本資料夾的工具用來在三套系統都未接觸過的測試集上，比較 Project Key、善解與 0c 的選字正確率。協定見 [PROTOCOL.md](PROTOCOL.md)，方法與結果見 [reports/evaluation-2026-12.md](../../reports/evaluation-2026-12.md)。測試集位於 [tests/fair/](../../tests/fair/)，**不得用於任何訓練或調校**。
+本資料夾的工具用來在三套系統都未接觸過的測試集上，比較 Project Key、善解與 0c 的選字正確率。協定見 [PROTOCOL.md](PROTOCOL.md)，方法與結果見 [reports/evaluation-2026-12.md](../../reports/evaluation-2026-12.md)。測試集位於 [tests/fair/](../../tests/fair/)，**不得用於任何訓練或調校**。Project Key 0.16.0 在 A+B 集的結果與重跑步驟見 [reports/fair-2026-12/win-v016](../../reports/fair-2026-12/win-v016/README.md)。
 
 ## 檔案
 
@@ -13,6 +13,7 @@
 | `readings.py` | 讀音：`propose` 產生自動提議，`agree` 比較兩位校對者，`apply` 寫出兩份測試集與 `MANIFEST` |
 | `run.py` | 對凍結的測試集執行一套系統，輸出每列送出的文字 |
 | `score.py` | 計算正確率、CER、信賴區間與成對檢定；輸出盲評用的錯誤清單 |
+| `memrun.py` | 執行一個指令並記錄其子行程的峰值工作集（Windows） |
 | `adapters/projectkey/build.ps1` | 以 MSVC 建置 Project Key 的評測介面程式 |
 | `adapters/shanjie/` | 善解的逐鍵驅動程式（Rust，呼叫善解自身的 `cli::replay`） |
 | `adapters/zeroc/` | 0c 的驅動程式（Go，以 `-overlay` 編入 0c 模組；授權為 AGPL-3.0-only，與本專案其他程式碼不同） |
