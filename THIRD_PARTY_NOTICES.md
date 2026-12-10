@@ -148,12 +148,13 @@ SOFTWARE.
 ### 2.2 上下文語言模型（`bigram.bin`、`chars.bin`、`sentence.bin`）
 
 - **授權條款**：`CC-BY-SA-4.0`（<https://creativecommons.org/licenses/by-sa/4.0/>）
-- **檔案內容說明**：僅包含詞雙連／三連統計（`bigram.bin`）、字元三元組統計（`chars.bin`）以及約 2,980 萬參數之字元級 GPT-2 權重（`sentence.bin`；8 層、寬度 512、8 位元整數量化，部分訓練以知識蒸餾自本專案另外兩個以這些來源訓練之模型），**不含任何原始訓練文本**。
-- **訓練語料來源**（臺灣繁體中文多源混合語料，總計約 **1.37 億字**；標示「僅 `sentence.bin`」者只用於該檔，連同其餘來源合計約 **7.4 億字**）：
+- **檔案內容說明**：僅包含詞雙連／三連統計（`bigram.bin`）、字元三元組統計（`chars.bin`）以及約 2,970 萬參數之字元級 GPT-2 權重（`sentence.bin`；8 層、寬度 512、8 位元整數量化，以知識蒸餾自本專案另外兩個只以這些來源訓練之模型，最後以 Gemma 4 E4B 的評分微調），**不含任何原始訓練文本**。
+- **訓練語料來源**（臺灣繁體中文多源混合語料，總計約 **1.37 億字**；標示「僅 `sentence.bin`」者只用於該檔，`sentence.bin` 起始模型的訓練語料連同其餘來源約 **7.8 億字**（含重複採樣））：
 
 | 類別 | 資料集／來源名稱 | 上游來源連結 | 授權條款（SPDX） | 用途與處理說明 |
 |---|---|---|---|---|
-| **Hugging Face 資料集** | `agentlans/fineweb2-chinese`（`TAIWAN.jsonl.zst`） | <https://huggingface.co/datasets/agentlans/fineweb2-chinese> | `ODC-By-1.0`（涵蓋資料集本身；網頁內容著作權屬原作者） | 臺灣繁體中文網頁文字（衍生自 `HuggingFaceFW/fineweb-2`），為主體語料 |
+| **Hugging Face 資料集** | `agentlans/fineweb2-chinese`（`TAIWAN.jsonl.zst`） | <https://huggingface.co/datasets/agentlans/fineweb2-chinese> | `ODC-By-1.0`（涵蓋資料集本身；網頁內容著作權屬原作者） | 臺灣繁體中文網頁文字（衍生自 `HuggingFaceFW/fineweb-2`），為主體語料；已排除新聞與雜誌媒體網站及帶有新聞署名（如「記者…／」、「中央社」）的頁面，以及也出現在這類頁面上的文字行 |
+| **Hugging Face 資料集** | `HuggingFaceFW/fineweb-2`（`cmn_Hani` 其中 12 個檔案） | <https://huggingface.co/datasets/HuggingFaceFW/fineweb-2> | `ODC-By-1.0`（涵蓋資料集本身；網頁內容著作權屬原作者），另受 [Common Crawl 使用條款](https://commoncrawl.org/terms-of-use)約束 | `.tw` 網域的臺灣網頁文字，去除簡體頁面與垃圾內容頁面，並與上一列同樣排除新聞頁面；`bigram.bin`、`chars.bin` 只用其中約 1,490 萬字 |
 | **Hugging Face 資料集** | `twinkle-ai/tw-reasoning-instruct-50k` | <https://huggingface.co/datasets/twinkle-ai/tw-reasoning-instruct-50k> | `MIT` | 臺灣繁體中文問答與推論語料；依資料集說明，推理內容由語言模型生成 |
 | **Hugging Face 資料集** | `erhwenkuo/wikinews-zhtw` | <https://huggingface.co/datasets/erhwenkuo/wikinews-zhtw> | `CC-BY-4.0`（2025-01-30 前發表的文章為 `CC-BY-2.5`） | 繁體中文維基新聞（維基新聞貢獻者） |
 | **Hugging Face 資料集** | `OpenFormosa/common_voice_25_zh-TW` | <https://huggingface.co/datasets/OpenFormosa/common_voice_25_zh-TW> | `CC0-1.0` | Mozilla Common Voice 25 臺灣華語驗證語句轉錄文字 |
@@ -161,16 +162,13 @@ SOFTWARE.
 | **Hugging Face 模型（改寫）** | `MediaTek-Research/Breeze-7B-Instruct-v1_0` | <https://huggingface.co/MediaTek-Research/Breeze-7B-Instruct-v1_0> | `Apache-2.0` | 聯發創新基地模型；用於將立法院公報段落改寫為臺灣日常口語文本 |
 | **政府開放資料** | 立法院公報（資料提供者：立法院） | <https://ppg.ly.gov.tw>（經 [g0v 立法院 API](https://v2.ly.govapi.tw) 取得） | 政府資料開放授權條款第 1 版（與 `CC-BY-4.0` 相容） | 國會議事與近期公報文本，原典及改寫口語文本均有納入 |
 | **作者授權語料**（僅 `sentence.bin`） | 毛哥EM資訊密技、`elvismao.com`、中文維基百科 `Template:User_Edit_Mr.` | <https://emtech.cc/>、<https://elvismao.com/zh-Hant/>、<https://zh.wikipedia.org/zh-tw/Template:User_Edit_Mr.> | 作者本人授權用於模型訓練（維基百科條目另採 `CC-BY-SA-4.0`） | 由作者毛哥EM（Elvis Dragon Mao，<https://github.com/elvisdragonmao>）授權納入之現代科技與設計教學語料 |
-| **Hugging Face 資料集**（僅 `sentence.bin`） | `HuggingFaceFW/fineweb-2`（`cmn_Hani` 其中 12 個檔案） | <https://huggingface.co/datasets/HuggingFaceFW/fineweb-2> | `ODC-By-1.0`（涵蓋資料集本身；網頁內容著作權屬原作者），另受 [Common Crawl 使用條款](https://commoncrawl.org/terms-of-use)約束 | `.tw` 網域的臺灣網頁文字，去除簡體頁面與垃圾內容頁面 |
 | **Hugging Face 資料集**（僅 `sentence.bin`） | `wikimedia/wikipedia`（`20231101.zh` 第二、第三分片） | <https://huggingface.co/datasets/wikimedia/wikipedia> | `CC-BY-SA-4.0` | 維基百科貢獻者；以 OpenCC 轉為臺灣正體 |
 | **政府開放資料**（僅 `sentence.bin`） | 《重編國語辭典修訂本》（`dict_revised_2015_20260929`）、《國語辭典簡編本》（`dict_concised_2014_20260929`），中華民國教育部 | <https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/dict_reviseddict_download.html>、<https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/dict_concised_download.html> | `CC-BY-ND-3.0-TW` | 釋義與例句（不含單獨成行的詞目） |
 | **字幕語料**（僅 `sentence.bin`） | OPUS OpenSubtitles v2018 繁體中文（`zh_tw`） | <https://opus.nlpl.eu/legacy/OpenSubtitles-v2018.php>，字幕取自 <http://www.opensubtitles.org/> | OPUS 未標示授權；依其要求附上來源連結並引用 P. Lison and J. Tiedemann, 2016, *OpenSubtitles2016: Extracting Large Parallel Corpora from Movie and TV Subtitles*, LREC 2016 | 口語對白，僅保留以常用字為主的句子 |
 | **例句語料**（僅 `sentence.bin`） | Tatoeba 繁體中文華語例句（`cmn_sentences` 匯出檔） | <https://tatoeba.org> | `CC-BY-2.0-FR` | Tatoeba 貢獻者；日常例句 |
 | **聊天訊息**（僅 `sentence.bin`） | g0v Slack `#rand0m` 頻道 | <https://g0v-slack-archive.g0v.ronny.tw/index/channel/CGU1SLHNH> | `CC0-1.0`（頻道說明） | 標註不釋出的訊息不採用 |
-| **Hugging Face 資料集**（僅 `sentence.bin`） | `yentinglin/twllm-data`（對話紀錄）、`aigrant/tw_chatbot_arena` | <https://huggingface.co/datasets/yentinglin/twllm-data>、<https://huggingface.co/datasets/aigrant/tw_chatbot_arena> | `Apache-2.0` | 只取使用者輸入的文字；引用 Yen-Ting Lin and Yun-Nung Chen, 2023, *Taiwan LLM: Bridging the Linguistic Divide with a Culturally Aligned Language Model*, arXiv:2311.17487 |
-| **語句語料**（僅 `sentence.bin`） | MASSIVE 1.1 的 `zh-TW` 語句，Copyright Amazon.com Inc. or its affiliates | <https://github.com/alexa/massive> | `CC-BY-4.0` | 對語音助理說的日常指令 |
-| **Hugging Face 模型（產生）**（僅 `sentence.bin`） | `MediaTek-Research/Breeze-7B-Instruct-v1_0` | <https://huggingface.co/MediaTek-Research/Breeze-7B-Instruct-v1_0> | `Apache-2.0` | 聯發創新基地模型；寫出日常口語句 |
 | **程式產生**（僅 `sentence.bin`） | [`tools/lm-trainer/colloquial.py`](tools/lm-trainer/colloquial.py) 寫出的句子 | 本專案 | `MIT` | 的／得／地、在／再等功能詞的口語句型 |
+| **Hugging Face 模型（評分）**（僅 `sentence.bin`） | `google/gemma-4-E4B`（Gemma 4 E4B，Google DeepMind） | <https://huggingface.co/google/gemma-4-E4B> | `Apache-2.0`（依模型說明，<https://ai.google.dev/gemma/docs/gemma_4_license>） | 只為候選句評分，作為最後微調目標的一部分；未使用其寫出的文字訓練，模型本身不隨附 |
 
 ### 2.3 選用本機語音辨識模型（`speech.gguf`、`speech-encoder.gguf`）
 

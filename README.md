@@ -82,7 +82,8 @@ curl -fsSL https://github.com/KoukeNeko/Project-Key/releases/latest/download/ins
 - **彈性輸入輔助**：省略聲調、注音順序容錯、簡拼、近似音、聯想詞、中英互轉（含正式大小寫如 `ChatGPT`、`iPhone`）、數字鍵盤直接輸入數字／選字，以及日期時間巨集。
 - **符號、表情、全形與簡體中文**：內建符號表（`` ` ``）、分類表情符號（`~`）、`Shift+Space` 全半形切換、各 App 獨立狀態記憶，以及可另選專用鍵盤排列的繁簡切換。
 - **自訂詞、個人化學習與隱私保護**：支援自訂詞（`+` 或 `Shift+←/→`）、排除詞（按兩次 `Delete`）、即時還原（`Backspace`）、永久選字記憶（`Alt+Backspace` 忘記單筆），並於密碼管理器與安全輸入下自動暫停學習。
-- **本機語音輸入（選用）**：可於設定下載 Qwen3-ASR 0.6B 模型，於本機 CPU 進行按住或免持語音辨識，錄音不離開電腦。
+- **日文假名輸入（Beta）**：開啟「日文輸入」後，`Shift` 與 `Caps Lock` 也可切換到「日」，以羅馬字或注音輸入假名，再以日文詞彙轉換為漢字。
+ | 任何時候 | 單按 `Shift` / `Caps Lock` | 切換中文與英文，開啟「日文輸入」時也可切到日文（`Caps Lock` 切換須於設定開啟） |- **本機語音輸入（選用）**：可於設定下載 Qwen3-ASR 0.6B 模型，於本機 CPU 進行按住或免持語音辨識，錄音不離開電腦。
 
 詳細說明見 Wiki：[輸入方式與組字規則](https://github.com/KoukeNeko/Project-Key/wiki/Input-Methods)、[設定、隱私與本機資料](https://github.com/KoukeNeko/Project-Key/wiki/Settings-and-Privacy)。
 
@@ -104,7 +105,7 @@ curl -fsSL https://github.com/KoukeNeko/Project-Key/releases/latest/download/ins
 | | `Alt+Backspace` | 忘記反白候選的學習紀錄 |
 | | `Backspace` | 加入或排除後立即按下時撤銷；其餘情況關閉候選 |
 | 送出後 | `Shift+1–9` | 開啟聯想詞時，送出常接在後面的詞 |
-| 任何時候 | 單按 `Shift` / `Caps Lock` | 切換中文與英文（`Caps Lock` 切換須於設定開啟） |
+
 | | `Shift+Space` | 切換全形與半形 |
 | | 右 `Alt`（macOS 右 `⌥`） | 按住錄音、放開辨識；連按兩下免持錄音（須開啟語音輸入並下載模型） |
 

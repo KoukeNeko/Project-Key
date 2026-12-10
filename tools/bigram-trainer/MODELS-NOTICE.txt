@@ -13,6 +13,14 @@ bigram.bin, chars.bin
     TAIWAN.jsonl.zst, derived from HuggingFaceFW/fineweb-2), under the Open
     Data Commons Attribution License (ODC-BY), which covers the collection;
     the pages themselves remain under their authors' copyright.
+  - Taiwan web pages (hosts under .tw) from 12 files of
+    HuggingFaceFW/fineweb-2, cmn_Hani
+    (https://huggingface.co/datasets/HuggingFaceFW/fineweb-2), under the Open
+    Data Commons Attribution License (ODC-By) v1.0, which covers the
+    collection; the pages come from Common Crawl, are also subject to its
+    Terms of Use (https://commoncrawl.org/terms-of-use), and remain under
+    their authors' copyright. These two files use about 14.9M characters of
+    it.
   - Taiwan Traditional Chinese Q&A from twinkle-ai/tw-reasoning-instruct-50k
     (https://huggingface.co/datasets/twinkle-ai/tw-reasoning-instruct-50k),
     under the MIT License; its dataset card states that the reasoning content
@@ -39,26 +47,31 @@ bigram.bin, chars.bin
     by Wikipedia contributors, under CC BY-SA 4.0
     (https://creativecommons.org/licenses/by-sa/4.0/), converted to Taiwan
     Traditional Chinese with OpenCC.
+  From both web sources, pages of news and magazine sites and pages carrying
+  a news byline (such as 記者…／ or 中央社) were removed, and so was any line
+  that also appears on such a page. Openly licensed news (Wikinews, above) is
+  kept.
   No source text is included. These two files are licensed under CC BY-SA 4.0.
 
 sentence.bin
-  Character-level GPT-2 weights (8 layers, width 512, about 29.8M parameters,
+  Character-level GPT-2 weights (8 layers, width 512, about 29.7M parameters,
   stored as 8-bit integers) trained with tools/lm-trainer on the sources above
-  and on the ones below (~740M characters in all), in part by distillation from
-  two other models of this project trained on these sources:
+  and the ones below. Starting from a model trained on a mix of about 778M
+  characters (counting repeated parts), it was distilled from that model and
+  a second model of this project trained only on these sources, then
+  fine-tuned on 30,596 typing cases drawn from this text, towards a target
+  that adds the scores of Gemma 4 E4B (google/gemma-4-E4B,
+  https://huggingface.co/google/gemma-4-E4B, by Google DeepMind, under the
+  Apache License 2.0 according to its model card,
+  https://ai.google.dev/gemma/docs/gemma_4_license) to those of the two
+  models. Gemma only scored candidate sentences: no text it wrote was trained
+  on, and it is not included.
   - Blog and personal site texts from 毛哥EM資訊密技 (https://emtech.cc/),
     elvismao.com (https://elvismao.com/zh-Hant/), and Chinese Wikipedia
     Template:User_Edit_Mr.
     (https://zh.wikipedia.org/zh-tw/Template:User_Edit_Mr.), authorized for
     model training by Elvis Dragon Mao (https://github.com/elvisdragonmao);
     the Wikipedia page is also under CC BY-SA 4.0.
-  - Taiwan web pages (hosts under .tw) from 12 files of
-    HuggingFaceFW/fineweb-2, cmn_Hani
-    (https://huggingface.co/datasets/HuggingFaceFW/fineweb-2), under the Open
-    Data Commons Attribution License (ODC-By) v1.0, which covers the
-    collection; the pages come from Common Crawl, are also subject to its
-    Terms of Use (https://commoncrawl.org/terms-of-use), and remain under
-    their authors' copyright.
   - Chinese Wikipedia (wikimedia/wikipedia 20231101.zh,
     https://huggingface.co/datasets/wikimedia/wikipedia, second and third of
     its six shards), by Wikipedia contributors, under CC BY-SA 4.0
@@ -87,19 +100,6 @@ sentence.bin
     (https://g0v-slack-archive.g0v.ronny.tw/index/channel/CGU1SLHNH), which
     the channel releases under CC0 1.0; messages marked as not released are
     left out.
-  - What users typed in the logged conversations of yentinglin/twllm-data
-    (https://huggingface.co/datasets/yentinglin/twllm-data; Yen-Ting Lin and
-    Yun-Nung Chen, 2023, Taiwan LLM: Bridging the Linguistic Divide with a
-    Culturally Aligned Language Model, arXiv:2311.17487) and of
-    aigrant/tw_chatbot_arena
-    (https://huggingface.co/datasets/aigrant/tw_chatbot_arena), both under
-    the Apache License 2.0.
-  - The zh-TW utterances of MASSIVE 1.1 (https://github.com/alexa/massive),
-    Copyright Amazon.com Inc. or its affiliates, under CC BY 4.0
-    (https://creativecommons.org/licenses/by/4.0/).
-  - Everyday sentences written by Breeze-7B-Instruct-v1_0
-    (https://huggingface.co/MediaTek-Research/Breeze-7B-Instruct-v1_0, by
-    MediaTek Research, under the Apache License 2.0).
   - Sentences written by this project's tools/lm-trainer/colloquial.py.
   No source text is included. This file is licensed under CC BY-SA 4.0.
 
@@ -146,6 +146,11 @@ bigram.bin、chars.bin
     （https://huggingface.co/datasets/agentlans/fineweb2-chinese，
     TAIWAN.jsonl.zst，衍生自 HuggingFaceFW/fineweb-2），採 ODC-BY 授權；
     該授權涵蓋資料集本身，網頁內容的著作權仍屬原作者。
+  - 臺灣網頁文字（.tw 網域）：HuggingFaceFW/fineweb-2 的 cmn_Hani 其中 12 個
+    檔案（https://huggingface.co/datasets/HuggingFaceFW/fineweb-2），採
+    ODC-By 1.0 授權，該授權涵蓋資料集本身；網頁來自 Common Crawl，另受其
+    使用條款約束（https://commoncrawl.org/terms-of-use），網頁內容的著作權
+    仍屬原作者。這兩個檔案只用其中約 1,490 萬字。
   - 臺灣繁體中文問答語料：twinkle-ai/tw-reasoning-instruct-50k
     （https://huggingface.co/datasets/twinkle-ai/tw-reasoning-instruct-50k），
     採 MIT 授權；依其資料集說明，推理內容由語言模型生成。
@@ -168,21 +173,25 @@ bigram.bin、chars.bin
     https://huggingface.co/datasets/wikimedia/wikipedia），維基百科貢獻者，
     採 CC BY-SA 4.0 授權（https://creativecommons.org/licenses/by-sa/4.0/），
     經 OpenCC 轉為臺灣正體。
+  兩個網頁來源皆已排除新聞與雜誌媒體網站的頁面、帶有新聞署名（如「記者…／」、
+  「中央社」）的頁面，以及也出現在這類頁面上的文字行；採開放授權的維基新聞
+  （見上）保留。
   不含原文。這兩個檔案以 CC BY-SA 4.0 授權。
 
 sentence.bin
-  字元級 GPT-2 權重（8 層、寬度 512，約 2,980 萬參數，以 8 位元整數儲存），
-  以 tools/lm-trainer 訓練，訓練語料為上列來源加上以下來源（合計約 7.4 億字），
-  部分訓練以知識蒸餾自本專案另外兩個以這些來源訓練的模型：
+  字元級 GPT-2 權重（8 層、寬度 512，約 2,970 萬參數，以 8 位元整數儲存），
+  以 tools/lm-trainer 訓練，訓練語料為上列來源加上以下來源。起始模型的訓練
+  語料約 7.8 億字（重複採樣的部分重複計算）；之後以知識蒸餾自該模型與本專案
+  另一個只以這些來源訓練的模型，最後以從這些語料抽出的 30,596 個打字例子
+  微調，目標為這兩個模型的評分加上 Gemma 4 E4B（google/gemma-4-E4B，
+  https://huggingface.co/google/gemma-4-E4B，Google DeepMind，依其模型說明
+  採 Apache License 2.0，https://ai.google.dev/gemma/docs/gemma_4_license）
+  的評分。Gemma 只為候選句評分：沒有用它寫出的文字訓練，也不隨附。
   - 毛哥EM資訊密技（https://emtech.cc/）、elvismao.com
     （https://elvismao.com/zh-Hant/）與中文維基百科 Template:User_Edit_Mr.
     （https://zh.wikipedia.org/zh-tw/Template:User_Edit_Mr.）之文章與介紹文字，
     經作者毛哥EM（Elvis Dragon Mao，https://github.com/elvisdragonmao）授權
     用於模型訓練（維基百科頁面另採 CC BY-SA 4.0 授權）。
-  - 臺灣網頁文字（.tw 網域）：HuggingFaceFW/fineweb-2 的 cmn_Hani 其中 12 個
-    檔案（https://huggingface.co/datasets/HuggingFaceFW/fineweb-2），採
-    ODC-By 1.0 授權，該授權涵蓋資料集本身；網頁來自 Common Crawl，另受其使用條款約束
-    （https://commoncrawl.org/terms-of-use），網頁內容的著作權仍屬原作者。
   - 中文維基百科（wikimedia/wikipedia 20231101.zh 六個分片中的第二、第三個，
     https://huggingface.co/datasets/wikimedia/wikipedia），維基百科貢獻者，
     採 CC BY-SA 4.0 授權（https://creativecommons.org/licenses/by-sa/4.0/），
@@ -206,18 +215,6 @@ sentence.bin
   - g0v Slack #rand0m 頻道的訊息
     （https://g0v-slack-archive.g0v.ronny.tw/index/channel/CGU1SLHNH），該頻道
     以 CC0 1.0 釋出；標註不釋出的訊息不採用。
-  - yentinglin/twllm-data（https://huggingface.co/datasets/yentinglin/twllm-data；
-    Yen-Ting Lin and Yun-Nung Chen, 2023, Taiwan LLM: Bridging the Linguistic
-    Divide with a Culturally Aligned Language Model, arXiv:2311.17487）對話紀錄
-    與 aigrant/tw_chatbot_arena
-    （https://huggingface.co/datasets/aigrant/tw_chatbot_arena）中使用者輸入的
-    文字，皆採 Apache License 2.0。
-  - MASSIVE 1.1 的 zh-TW 語句（https://github.com/alexa/massive），Copyright
-    Amazon.com Inc. or its affiliates，採 CC BY 4.0 授權
-    （https://creativecommons.org/licenses/by/4.0/）。
-  - Breeze-7B-Instruct-v1_0
-    （https://huggingface.co/MediaTek-Research/Breeze-7B-Instruct-v1_0，
-    聯發創新基地，Apache License 2.0）寫出的日常口語句。
   - 本專案 tools/lm-trainer/colloquial.py 寫出的句子。
   不含原文。這個檔案以 CC BY-SA 4.0 授權。
 

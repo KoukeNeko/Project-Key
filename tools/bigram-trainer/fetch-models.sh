@@ -21,7 +21,7 @@
 # japanese.sha256, which the update check does not look at: they change only with a new program.
 set -eu
 cd "$(dirname "$0")"
-TAG=models-2026-12-08
+TAG=models-2026-12-10
 URL=https://github.com/KoukeNeko/Project-Key/releases/download/$TAG
 mkdir -p .cache
 for file in data.txt bigram.bin chars.bin sentence.bin; do  # sentence.bin: tools/lm-trainer
