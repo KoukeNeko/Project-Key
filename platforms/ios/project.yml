@@ -86,7 +86,7 @@ targets:
         HEADER_SEARCH_PATHS: ["$(SRCROOT)/../../core/engine", "$(SRCROOT)/build/mcbopomofo/Source/Engine"]
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: Keyboard/Info.plist
-        INFOPLIST_KEY_CFBundleDisplayName: Project Key
+        INFOPLIST_KEY_CFBundleDisplayName: 專案輸入法
         APPLICATION_EXTENSION_API_ONLY: YES
         # The GIF panel's GIPHY key, given on the command line (GIPHY_API_KEY=...); without it the panel loads nothing.
         GIPHY_API_KEY: ""

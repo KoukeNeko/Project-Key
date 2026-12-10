@@ -20,7 +20,7 @@ constexpr GUID kAttributeInput = {0xbb1095e2, 0x5616, 0x4ce1, {0x9a, 0x39, 0x71,
 constexpr GUID kAttributeActive = {0xff6f1085, 0xc855, 0x4dfd, {0xa9, 0x45, 0xae, 0x5d, 0xd5, 0x72, 0xfe, 0xdc}};
 
 constexpr LANGID kLangId = MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_TRADITIONAL);  // zh-TW
-constexpr const wchar_t* kDisplayName = L"Project Key";
+constexpr const wchar_t* kDisplayName = L"專案輸入法";
 
 extern HINSTANCE gInstance;
 // 主題色 (Setting::kThemeColor) as the last reply had it: every thread's text service in the app
