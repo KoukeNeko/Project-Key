@@ -48,6 +48,7 @@ public sealed partial class MainWindow : Window {
     Bind(FuzzySounds, "FuzzySounds", false);
     Bind(AssociatedPhrases, "AssociatedPhrases", false);
     Bind(KeypadPicks, "KeypadPicks");
+    Bind(SpaceAction, "SpaceAction", 0);
     Bind(RememberChoices, "RememberChoices");
     Bind(EnglishMode, "EnglishMode");
     Bind(CapsLockToggle, "CapsLockToggle", false);

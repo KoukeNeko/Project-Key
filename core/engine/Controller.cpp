@@ -200,6 +200,7 @@ int Settings::DefaultValue(Setting setting) {
     case Setting::kInputWindow:
     case Setting::kVertical:
     case Setting::kJapanese:
+    case Setting::kSpaceAction:
       return 0;
     case Setting::kSimplifiedKeyboardLayout:
       return -1;  // the same as 繁體中文's
@@ -253,6 +254,7 @@ const char* Settings::Name(Setting setting) {
     case Setting::kCustomBadgeColor: return "CustomBadgeColor";
     case Setting::kVertical: return "Vertical";
     case Setting::kJapanese: return "Japanese";
+    case Setting::kSpaceAction: return "SpaceAction";
   }
   return "";
 }
@@ -1321,7 +1323,19 @@ bool Controller::handleComposing(const KeyEvent& event) {
         return true;
       }
       if (empty) return typeFullWidth(' ');
-      startChoosingAt(defaultSegment());
+      switch (env_.settings->get(Setting::kSpaceAction)) {
+        case 1:  // 輸入空白
+          commit();
+          if (!typeFullWidth(' ')) client_.insertText(" ");
+          break;
+        case 2:  // 送出整句
+          commitWithAssociated(composer_->text());
+          break;
+        case 3:  // 無動作
+          break;
+        default:
+          startChoosingAt(defaultSegment());
+      }
       return true;
     case Key::kDown:
       if (empty) return false;

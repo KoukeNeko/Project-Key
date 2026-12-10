@@ -28,6 +28,7 @@ NSString *const PKCheckForUpdatesKey = @"CheckForUpdates";
 NSString *const PKCandidatePositionKey = @"CandidatePosition";
 NSString *const PKNextDoubtfulKey = @"NextDoubtful";
 NSString *const PKKeypadPicksKey = @"KeypadPicks";
+NSString *const PKSpaceActionKey = @"SpaceAction";
 NSString *const PKGridColumnsKey = @"GridColumns";
 NSString *const PKRowWidthKey = @"RowWidth";
 NSString *const PKVerticalKey = @"Vertical";
@@ -211,6 +212,7 @@ void PKRevealInputMethodInFinder(void) {
     PKCandidatePositionKey : @1,  // before the cursor, as the system Zhuyin input does
     PKNextDoubtfulKey : @YES,
     PKKeypadPicksKey : @YES,
+    PKSpaceActionKey : @0,  // 選字
     PKGridColumnsKey : @0,
     PKCandidateSizeKey : @0,
     PKRowWidthKey : @0,

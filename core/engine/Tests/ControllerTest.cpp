@@ -1476,6 +1476,30 @@ int main(int argc, char** argv) {
   assert(!controller.handleKey(shiftSpace) && client.indicator == "ㄅ半");
   settings.remove(Setting::kFullWidthToggle);
 
+  // 空白鍵 (#20): with a composition, Space opens the candidates (0), commits and types a space (1),
+  // commits as Tab does (2), or does nothing (3); a syllable still pending takes it as the first tone.
+  Type(controller, "ji3");
+  assert(controller.handleKey(Special(ProjectKey::Key::kSpace)) && client.panelVisible && client.panel.selectedRow >= 0);
+  EscapeAll(controller, client);
+  settings.set(Setting::kSpaceAction, 1);
+  client.committed.clear();
+  Type(controller, "ji3");
+  assert(controller.handleKey(Special(ProjectKey::Key::kSpace)) && client.committed == "我 " && client.marked.empty());
+  settings.set(Setting::kSpaceAction, 2);
+  client.committed.clear();
+  Type(controller, "ji3");
+  assert(controller.handleKey(Special(ProjectKey::Key::kSpace)) && client.committed == "我" && client.marked.empty());
+  settings.set(Setting::kSpaceAction, 3);
+  client.committed.clear();
+  Type(controller, "ji3");
+  assert(controller.handleKey(Special(ProjectKey::Key::kSpace)) && client.committed.empty() && client.marked == "我");
+  assert(!client.panelVisible || client.panel.selectedRow == -1);
+  Type(controller, "w8");  // ㄊㄚ, pending: Space is its first tone, whatever the setting
+  assert(controller.isTypingSyllable());
+  assert(controller.handleKey(Special(ProjectKey::Key::kSpace)) && !controller.isTypingSyllable() && client.committed.empty());
+  EscapeAll(controller, client);
+  settings.remove(Setting::kSpaceAction);
+
   // A word in exclude-phrases.txt, beside the user's words, is no longer offered; removing the
   // file brings it back, though phrases.txt itself does not exist.
   std::string excludedPath = (std::filesystem::path(env.userPhrasesPath).parent_path() / "exclude-phrases.txt").string();

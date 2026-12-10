@@ -9,6 +9,7 @@ struct SettingsForm: View {
   @AppStorage(PKFuzzySoundsKey) private var fuzzySounds = false
   @AppStorage(PKAssociatedPhrasesKey) private var associatedPhrases = false
   @AppStorage(PKKeypadPicksKey) private var keypadPicks = true
+  @AppStorage(PKSpaceActionKey) private var spaceAction = 0
   @AppStorage(PKRememberChoicesKey) private var rememberChoices = true
   @AppStorage(PKEnglishModeKey) private var englishMode = true
   @AppStorage(PKShiftToggleKey) private var shiftToggle = true
@@ -377,6 +378,15 @@ struct SettingsForm: View {
         Toggle(isOn: $keypadPicks) {
           Text("數字鍵盤選字")
           Text("打字時用數字鍵盤選候選列的字")
+        }
+        Picker(selection: $spaceAction) {
+          Text("選字").tag(0)
+          Text("輸入空白").tag(1)
+          Text("送出整句").tag(2)
+          Text("無動作").tag(3)
+        } label: {
+          Text("空白鍵")
+          Text("字打完後按空白鍵的動作；還沒打完的注音仍當一聲")
         }
       }
     case .words:

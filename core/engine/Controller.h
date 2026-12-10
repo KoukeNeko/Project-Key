@@ -138,6 +138,9 @@ enum class Setting {
   kVertical,            // 候選字排列 直式: a page of kGridColumns' count, one per line; ↑↓ move, ←→ turn pages, never unfolds
   kJapanese,            // 日文: 0 off; 1 romaji, 2 Zhuyin: Shift switches among 中, 英 and 日, Caps Lock between 英 and
                         // the other; in 日 they type kana (shi or ㄒㄧ: し) that japanese.txt's words take the place of
+  kSpaceAction,         // 空白鍵, with a composition and no syllable pending (one pending takes it as the first tone):
+                        // 0 選字 opens the candidates, 1 輸入空白 commits and types a space, 2 送出整句 commits as Tab does,
+                        // 3 無動作 does nothing
 };
 
 class Settings {

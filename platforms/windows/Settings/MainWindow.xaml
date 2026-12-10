@@ -234,6 +234,14 @@
           <tk:SettingsCard Header="數字鍵盤選字" Description="打字時用數字鍵盤選候選列的字">
             <ToggleSwitch x:Name="KeypadPicks" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
+          <tk:SettingsCard Header="空白鍵" Description="字打完後按空白鍵的動作；還沒打完的注音仍當一聲">
+            <ComboBox x:Name="SpaceAction" MinWidth="160">
+              <x:String>選字</x:String>
+              <x:String>輸入空白</x:String>
+              <x:String>送出整句</x:String>
+              <x:String>無動作</x:String>
+            </ComboBox>
+          </tk:SettingsCard>
         </StackPanel>
         <StackPanel x:Name="WordsPage" Spacing="4" Visibility="Collapsed">
           <tk:SettingsCard Header="記住選過的字" Description="選過的字之後排在前面">

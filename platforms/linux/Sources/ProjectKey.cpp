@@ -91,6 +91,8 @@ FCITX_CONFIG_ENUM_NAME_WITH_I18N(KeyboardLayout, PROJECTKEY_LAYOUT_NAMES);
 // Setting::kSimplifiedKeyboardLayout, one more than its value: Same for -1.
 enum class SimplifiedKeyboardLayout { Same, PROJECTKEY_LAYOUTS };
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(SimplifiedKeyboardLayout, N_("與繁體相同"), PROJECTKEY_LAYOUT_NAMES);
+enum class SpaceAction { Choose, Space, Commit, Nothing };  // Setting::kSpaceAction
+FCITX_CONFIG_ENUM_NAME_WITH_I18N(SpaceAction, N_("選字"), N_("輸入空白"), N_("送出整句"), N_("無動作"));
 enum class RowWidth { Auto, Fixed };  // Setting::kRowWidth
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(RowWidth, N_("自動"), N_("固定"));
 enum class Arrangement { Horizontal, Vertical };  // Setting::kVertical
@@ -153,6 +155,8 @@ FCITX_CONFIGURATION(
     fcitx::Option<bool> fuzzySounds{this, "FuzzySounds", "近似音", DefaultFlag(Setting::kFuzzySounds)};
     fcitx::Option<bool> associatedPhrases{this, "AssociatedPhrases", "聯想詞", DefaultFlag(Setting::kAssociatedPhrases)};
     fcitx::Option<bool> keypadPicks{this, "KeypadPicks", "數字鍵盤選字", DefaultFlag(Setting::kKeypadPicks)};
+    fcitx::OptionWithAnnotation<SpaceAction, SpaceActionI18NAnnotation> spaceAction{
+        this, "SpaceAction", "空白鍵", static_cast<SpaceAction>(Settings::DefaultValue(Setting::kSpaceAction))};
     fcitx::Option<bool> rememberChoices{this, "RememberChoices", "記住選過的字", DefaultFlag(Setting::kRememberChoices)};
     fcitx::OptionWithAnnotation<ProofMode, ProofModeI18NAnnotation> proofPreview{
         this, "ProofPreview", "輸入時的整句預覽", static_cast<ProofMode>(Settings::DefaultValue(Setting::kProofPreview))};
@@ -205,6 +209,7 @@ class ConfigSettings : public Settings {
       case Setting::kFuzzySounds: return *config_.fuzzySounds;
       case Setting::kAssociatedPhrases: return *config_.associatedPhrases;
       case Setting::kKeypadPicks: return *config_.keypadPicks;
+      case Setting::kSpaceAction: return static_cast<int>(*config_.spaceAction);
       case Setting::kRememberChoices: return *config_.rememberChoices;
       case Setting::kEnglishMode: return *config_.englishMode;
       case Setting::kShiftToggle: return *config_.shiftToggle;
