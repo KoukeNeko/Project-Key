@@ -1178,12 +1178,28 @@ void Controller::trackZhuyin(const KeyEvent& event) {
   }
 }
 
-// The keys behind the composition as English when they spell words that are
-// not themselves Zhuyin syllables; empty otherwise.
-std::optional<std::string> Controller::englishTyped() const {
+// The keys behind the composition as English when they spell words that are not themselves Zhuyin
+// syllables: all of them, or the letters after the last syllable a tone ended, the words before
+// going first (ㄧˋ ㄉㄧㄢˇ then blur: 一點blur); empty otherwise.
+std::optional<std::string> Controller::englishTyped() {
   if (zhuyinEdited_ || japanese_ || !env_.settings->flag(Setting::kZhuyinToEnglish)) return std::nullopt;
   std::string keys = capital_ ? static_cast<char>(capital_ - 'A' + 'a') + zhuyinKeys_ : zhuyinKeys_;
-  return Syllables(*composer_, keys) ? std::nullopt : englishOf(zhuyinKeys_);
+  if (!Syllables(*composer_, keys)) {
+    if (std::optional<std::string> english = englishOf(zhuyinKeys_)) return english;
+  }
+  // A capital the app typed begins the composition, not the letters. A layout's tone letter (許氏's d) ends
+  // no run, as it spells too.
+  size_t run = zhuyinKeys_.find_last_not_of("abcdefghijklmnopqrstuvwxyz") + 1;
+  if (capital_ || run == 0 || run == zhuyinKeys_.size()) return std::nullopt;
+  if (zhuyinKeys_[run - 1] != ' ' && !composer_->isToneKey(zhuyinKeys_[run - 1])) return std::nullopt;
+  std::string letters = zhuyinKeys_.substr(run);
+  std::optional<std::string> english = Syllables(*composer_, letters) ? std::nullopt : englishOf(letters);
+  if (!english) return std::nullopt;
+  Composer& words = mandarin();
+  TypeKeys(words, zhuyinKeys_.substr(0, run));
+  std::string text = words.text();
+  words.clear();
+  return text + *english;
 }
 
 // The keys, after the capital the app typed before them, as English when they spell it; empty otherwise.

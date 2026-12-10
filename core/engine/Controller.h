@@ -516,7 +516,7 @@ class Controller {
   std::optional<RunOffer> englishRunOffer();
   void showEnglishHint();
   void trackZhuyin(const KeyEvent& event);
-  std::optional<std::string> englishTyped() const;
+  std::optional<std::string> englishTyped();
   std::optional<std::string> englishOf(const std::string& typed) const;
   std::optional<std::pair<InputMode, std::string>> compositionOffer();
   bool convertComposition();

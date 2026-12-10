@@ -859,6 +859,13 @@ int main(int argc, char** argv) {
   assert(controller.handleKey(Special(ProjectKey::Key::kTab)));
   assert(HasSuffix(client.committed, "Hello") && !HasSuffix(client.committed, "HHello") && client.marked.empty());
   TapShift(controller);  // back to 中
+  // English after words with a tone: Tab sends the words (ㄋㄧˇ's) and the English.
+  Type(controller, "su3hello");
+  std::string withWords = client.panelVisible ? client.panel.segments[0] : "";
+  assert(HasSuffix(withWords, "hello") && withWords != "hello" && client.panel.replacedText == client.marked);
+  assert(controller.handleKey(Special(ProjectKey::Key::kTab)));
+  assert(HasSuffix(client.committed, withWords) && client.marked.empty() && controller.englishMode());
+  TapShift(controller);
   // Real Zhuyin is left alone, even when it spells something: "su " is ㄋㄧ as well as "su".
   Type(controller, "su ");
   assert(!client.panelVisible || client.panel.replacedText.empty());
