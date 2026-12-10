@@ -632,8 +632,10 @@ void CandidateWindow::paint() {
   GetClientRect(hwnd_, &client);
   D2D1_SIZE_U pixels = D2D1::SizeU(client.right, client.bottom);
   if (!target_) {
+    // Software (WARP), here and in the badge: a GPU device loads the graphics driver into the server, about
+    // 24 MB more peak working set and 50 MB more commit for a few small windows, and waits for vsync at each present.
     D2D1_RENDER_TARGET_PROPERTIES properties = D2D1::RenderTargetProperties(
-        D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+        D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
     if (FAILED(factory_->CreateHwndRenderTarget(properties, D2D1::HwndRenderTargetProperties(hwnd_, pixels), &target_))) return;
   } else {
     target_->Resize(pixels);
@@ -1070,7 +1072,7 @@ void ModeBadge::drawMode(ID2D1RenderTarget* target, float width, wchar_t glyph, 
   HGDIOBJ old = SelectObject(dc, dib);
   ComPtr<ID2D1DCRenderTarget> glyphTarget;
   D2D1_RENDER_TARGET_PROPERTIES props = D2D1::RenderTargetProperties(
-      D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+      D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
   RECT bounds{0, 0, pxW, pxH};
   ComPtr<IDWriteTextFormat> format;
   bool ascii = glyph < 128;
@@ -1162,7 +1164,7 @@ void ModeBadge::paint() {
   D2D1_SIZE_U pixels = D2D1::SizeU(client.right, client.bottom);
   if (!target_) {
     D2D1_RENDER_TARGET_PROPERTIES properties = D2D1::RenderTargetProperties(
-        D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+        D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
     if (FAILED(factory_->CreateHwndRenderTarget(properties, D2D1::HwndRenderTargetProperties(hwnd_, pixels), &target_))) return;
   } else {
     target_->Resize(pixels);
@@ -1263,7 +1265,7 @@ void ModeBadge::render() {
   oldBitmap_ = SelectObject(dc_, bitmap_);
   ComPtr<ID2D1DCRenderTarget> target;
   D2D1_RENDER_TARGET_PROPERTIES properties = D2D1::RenderTargetProperties(
-      D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+      D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
   if (FAILED(factory_->CreateDCRenderTarget(&properties, &target))) return;
   RECT bounds{0, 0, size_.cx, size_.cy};
   target->BindDC(dc_, &bounds);
