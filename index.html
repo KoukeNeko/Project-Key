@@ -145,14 +145,15 @@ p code,li code{font-size:14px;padding:1px 6px;border:1px solid var(--line);borde
 /* 01: three signals laid over the same sentence, each at its own reach */
 .top2{display:grid;grid-template-columns:var(--side) minmax(0,1fr);gap:var(--gap);align-items:end}
 .top2 .lede{margin-top:0;max-width:640px}
-.layers{display:grid;grid-template-columns:var(--side) repeat(11,minmax(0,1fr));column-gap:var(--gap);row-gap:10px;margin-top:56px;align-items:center}
+.layers{display:grid;grid-template-columns:var(--side) minmax(0,1fr);column-gap:var(--gap);row-gap:10px;margin-top:56px;align-items:center}
 .layers .cells{display:contents}
 .layers .lab{grid-column:1;font-size:15px;color:var(--dim);line-height:1.6}
 .layers .lab b{display:block;font-size:18px;color:var(--ink)}
 .layers .ch2{text-align:center;font-size:30px;font-weight:700;line-height:1.2}
 .layers .ch2 small{display:block;font:500 12px var(--sans);color:var(--mute);letter-spacing:.04em;margin-bottom:6px}
-.lg{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));column-gap:8px;row-gap:8px;grid-column:2/-1;align-items:center}
-.layers .row-c{grid-column:2/-1;display:grid;grid-template-columns:repeat(11,minmax(0,1fr));column-gap:8px}
+.lg{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));column-gap:8px;row-gap:8px;grid-column:2;align-items:center}
+.layers .row-c{grid-column:2;display:grid;grid-template-columns:repeat(11,minmax(0,1fr));column-gap:8px}
+.layers .ch2 small{white-space:nowrap}
 .w{height:40px;border:3px solid var(--co);border-radius:20px;background:var(--card);display:grid;place-items:center;font-weight:700;font-size:16px}
 .t{height:7px;border-radius:4px;background:var(--co)}
 .t:nth-child(3n+2){opacity:.7}
@@ -238,6 +239,10 @@ p code,li code{font-size:14px;padding:1px 6px;border:1px solid var(--line);borde
 .plat .req{font-size:13px;line-height:1.6;color:#BDB8AE}
 .plat pre{font:400 13px/1.7 var(--mono);padding:10px 14px;border:1px solid #3A3D44;border-radius:6px;background:#1E2128;color:var(--paper);white-space:pre-wrap;overflow-wrap:anywhere}
 .plat .note{font-size:15px;color:#BDB8AE}
+.plat .dl{grid-column:3/-1;margin-top:-6px;font-size:14px;line-height:1.7;color:#BDB8AE;overflow-wrap:anywhere}
+.plat .dl b{font-weight:500;color:var(--paper);margin-right:12px}
+.plat .dl a{color:var(--paper);text-underline-offset:3px}
+.plat .dl code{font:400 13px var(--mono);color:var(--paper);background:#1E2128;border-color:#3A3D44}
 .end .copy{background:none;border-color:#4A4E57;color:var(--paper)}
 .end .copy:hover{border-color:var(--paper)}
 .end .more{color:#BDB8AE}
@@ -251,14 +256,15 @@ footer a:hover{color:var(--paper);text-decoration:underline}
 
 @media (max-width:1320px){
   .row .go{justify-content:flex-start}
+  .layers .ch2 small{font-size:11px;letter-spacing:0}
 }
 @media (max-width:1100px){
   :root{--side:minmax(0,1fr)}
   .grid,.top2{grid-template-columns:minmax(0,1fr);gap:32px}
   .row{grid-template-columns:minmax(0,1fr)}
-  .layers{grid-template-columns:repeat(11,minmax(0,1fr));column-gap:8px}
-  .layers .lab{grid-column:1/-1;margin-top:14px}
-  .lg,.layers .row-c{grid-column:1/-1}
+  .layers{grid-template-columns:minmax(0,1fr)}
+  .layers .lab{grid-column:1;margin-top:14px}
+  .lg,.layers .row-c{grid-column:1}
   .top nav{display:none}
   .top .btn{margin-left:auto}
 }
@@ -301,7 +307,8 @@ footer a:hover{color:var(--paper);text-decoration:underline}
   .plat>div{grid-template-columns:minmax(0,1fr) auto;gap:10px 16px}
   .plat .req{grid-column:1;grid-row:2}
   .plat .copy{grid-column:2;grid-row:1}
-  .plat pre,.plat .note{grid-column:1/-1}
+  .plat pre,.plat .note,.plat .dl{grid-column:1/-1}
+  .plat .dl{margin-top:0}
   footer{margin-top:72px}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
@@ -444,10 +451,13 @@ footer a:hover{color:var(--paper);text-decoration:underline}
   </div>
   <div>
       <div class="plat">
-        <div><h3>macOS</h3><span class="req">13 以上<br>Apple 晶片</span><pre id="c-mac">brew install --cask koukeneko/tap/project-key</pre><button class="copy" type="button" data-copy="c-mac">複製</button></div>
+        <div><h3>macOS</h3><span class="req">13 以上<br>Apple 晶片</span><pre id="c-mac">brew install --cask koukeneko/tap/project-key</pre><button class="copy" type="button" data-copy="c-mac">複製</button>
+          <p class="dl"><b>單檔安裝</b><a href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.16.0/ProjectKey-0.16.0-macos.pkg">ProjectKey-0.16.0-macos.pkg</a>（131 MB），按兩下開啟安裝程式。</p></div>
         <div><h3>Windows</h3><span class="req">Windows 11<br>x64 或 ARM64</span><pre id="c-win">scoop bucket add koukeneko https://github.com/KoukeNeko/scoop-bucket
-scoop install koukeneko/project-key</pre><button class="copy" type="button" data-copy="c-win">複製</button></div>
-        <div><h3>Linux</h3><span class="req">Fcitx5<br>以一般使用者執行</span><pre id="c-linux">curl -fsSL https://github.com/KoukeNeko/Project-Key/releases/latest/download/install.sh | sh</pre><button class="copy" type="button" data-copy="c-linux">複製</button></div>
+scoop install koukeneko/project-key</pre><button class="copy" type="button" data-copy="c-win">複製</button>
+          <p class="dl"><b>單檔安裝</b><a href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.16.0/ProjectKey-0.16.0-windows-x64.zip">x64</a>（159 MB）或 <a href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.16.0/ProjectKey-0.16.0-windows-arm64.zip">ARM64</a>（155 MB）壓縮檔，解壓縮後以 PowerShell 執行 <code>install.ps1</code>。</p></div>
+        <div><h3>Linux</h3><span class="req">Fcitx5<br>以一般使用者執行</span><pre id="c-linux">curl -fsSL https://github.com/KoukeNeko/Project-Key/releases/latest/download/install.sh | sh</pre><button class="copy" type="button" data-copy="c-linux">複製</button>
+          <p class="dl"><b>單檔安裝</b>Arch 可下載 <a href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.16.0/fcitx5-projectkey-0.16.0-1-x86_64.pkg.tar.zst">fcitx5-projectkey-0.16.0-1-x86_64.pkg.tar.zst</a>（139 MB），以 <code>sudo pacman -U</code> 安裝；Debian、Ubuntu 與 Fedora 的套件需另裝資料套件，請用上方指令。</p></div>
         <div><h3>iOS</h3><span class="req">17 以上<br>大千與拼音</span><p class="note">從原始碼建置，步驟見 <a href="https://github.com/KoukeNeko/Project-Key/tree/main/platforms/ios">platforms/ios</a>。</p><span></span></div>
       </div>
       <div class="after">
