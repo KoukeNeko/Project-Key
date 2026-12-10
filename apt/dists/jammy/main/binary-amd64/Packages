@@ -1,19 +1,19 @@
 Package: fcitx5-projectkey
-Version: 0.14.0-1~jammy
+Version: 0.16.0-1~jammy
 Architecture: amd64
 Maintainer: KoukeNeko <noreply@users.noreply.github.com>
-Installed-Size: 8876
-Depends: libc6 (>= 2.34), libcairo2 (>= 1.14.0), libenchant-2-2 (>= 2.2.3), libfcitx5config6 (>= 5.0.14), libfcitx5core7 (>= 5.0.14), libfcitx5utils2 (>= 5.0.14), libgcc-s1 (>= 3.4), libglib2.0-0 (>= 2.39.4), libpango-1.0-0 (>= 1.22.0), libpangocairo-1.0-0 (>= 1.14.0), libqt6core6 (>= 6.2.0), libqt6dbus6 (>= 6.1.2), libqt6gui6 (>= 6.1.2), libqt6network6 (>= 6.1.2), libqt6widgets6 (>= 6.1.2), libstdc++6 (>= 12), libwayland-client0 (>= 1.20.0), libxcb-xkb1, libxcb1, fcitx5, hunspell-en-us, fcitx5-projectkey-data (= 2026.11.27+mcb257da53-1)
+Installed-Size: 9035
+Depends: libc6 (>= 2.34), libcairo2 (>= 1.14.0), libenchant-2-2 (>= 2.2.3), libfcitx5config6 (>= 5.0.14), libfcitx5core7 (>= 5.0.14), libfcitx5utils2 (>= 5.0.14), libgcc-s1 (>= 3.4), libglib2.0-0 (>= 2.39.4), libpango-1.0-0 (>= 1.22.0), libpangocairo-1.0-0 (>= 1.14.0), libqt6core6 (>= 6.2.0), libqt6dbus6 (>= 6.1.2), libqt6gui6 (>= 6.1.2), libqt6network6 (>= 6.1.2), libqt6widgets6 (>= 6.1.2), libstdc++6 (>= 12), libwayland-client0 (>= 1.20.0), libxcb-xkb1, libxcb1, fcitx5, hunspell-en-us, fcitx5-projectkey-data (= 2026.12.10+mcbd2ab27f-1)
 Recommends: fonts-noto-cjk
 Replaces: fcitx5-projectkey-data
 Homepage: https://github.com/KoukeNeko/Project-Key
 Priority: optional
 Section: utils
-Filename: pool/main/f/fcitx5-projectkey/fcitx5-projectkey_0.14.0-1~jammy_amd64.deb
-Size: 2976424
-SHA256: 0848a8b86c5445511a7eb22ccf2d08a004e3a3e04674df94438082ce8954b092
-SHA1: edb1814900203709a3fb8ad3ef0a1988a91d15d7
-MD5sum: 766b04549e9aace207e3073fb43f4ab4
+Filename: pool/main/f/fcitx5-projectkey/fcitx5-projectkey_0.16.0-1~jammy_amd64.deb
+Size: 3039644
+SHA256: 1f77a855d165527452486e39aa726107539adfafc0547aea1ca4e73a69319446
+SHA1: 23fa1eef39c137f7c544d261a0733ed84b0a1f79
+MD5sum: 69e1cf3ec90a8345e312618f478b5afb
 Description: Zhuyin input method for Fcitx5
  Project Key, a Zhuyin (Bopomofo) input method with sentence prediction,
  for Fcitx5 on GNOME, KDE and other desktops.
