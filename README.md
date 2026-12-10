@@ -22,6 +22,7 @@
 <p align="center">
   <a href="#安裝"><strong>安裝</strong></a>
   · <a href="#主要功能">主要功能</a>
+  · <a href="#選字正確率">選字正確率</a>
   · <a href="#常用按鍵">常用按鍵</a>
   · <a href="#更新與移除">更新與移除</a>
   · <a href="#從原始碼建置">從原始碼建置</a>
@@ -83,9 +84,27 @@ curl -fsSL https://github.com/KoukeNeko/Project-Key/releases/latest/download/ins
 - **符號、表情、全形與簡體中文**：內建符號表（`` ` ``）、分類表情符號（`~`）、`Shift+Space` 全半形切換、各 App 獨立狀態記憶，以及可另選專用鍵盤排列的繁簡切換。
 - **自訂詞、個人化學習與隱私保護**：支援自訂詞（`+` 或 `Shift+←/→`）、排除詞（按兩次 `Delete`）、即時還原（`Backspace`）、永久選字記憶（`Alt+Backspace` 忘記單筆），並於密碼管理器與安全輸入下自動暫停學習。
 - **日文假名輸入（Beta）**：開啟「日文輸入」後，`Shift` 與 `Caps Lock` 也可切換到「日」，以羅馬字或注音輸入假名，再以日文詞彙轉換為漢字。
- | 任何時候 | 單按 `Shift` / `Caps Lock` | 切換中文與英文，開啟「日文輸入」時也可切到日文（`Caps Lock` 切換須於設定開啟） |- **本機語音輸入（選用）**：可於設定下載 Qwen3-ASR 0.6B 模型，於本機 CPU 進行按住或免持語音辨識，錄音不離開電腦。
+- **本機語音輸入（選用）**：可於設定下載 Qwen3-ASR 0.6B 模型，於本機 CPU 進行按住或免持語音辨識，錄音不離開電腦。
 
 詳細說明見 Wiki：[輸入方式與組字規則](https://github.com/KoukeNeko/Project-Key/wiki/Input-Methods)、[設定、隱私與本機資料](https://github.com/KoukeNeko/Project-Key/wiki/Settings-and-Privacy)。
+
+## 選字正確率
+
+盲測集 1,629 句（口語 874 句、新聞 755 句），以注音連續輸入整句、不手動選字，計算整句完全正確的比例。測試集與評測工具見 [tests/fair](tests/fair/README.md) 與 [tools/fair-eval](tools/fair-eval/README.md)。
+
+| 輸入法 | 全部 | 口語 | 新聞 | 記憶體 |
+|---|---:|---:|---:|---:|
+| **Project Key 0.16.0** | **92.4%** | **95.8%** | **88.6%** | **約 72 MB** |
+| 0c（靈犀注音）0.2.17 | 90.9% | 92.3% | 89.1% | 543.2 MB |
+| 善解（BopoMola）1.1.0 | 90.3% | 95.9% | 83.8% | 254.9 MB |
+| macOS 內建注音（macOS 27.3） | 82.1% | 92.4% | 70.1% | 21.3 MB |
+| 唯音 5.1.4 | 64.6% | 72.5% | 55.4% | 51.5 MB |
+| 小麥注音 3.1.1 | 64.1% | 70.7% | 56.4% | 13.2 MB |
+| 簡單注音 3.1.1 | 2.8% | 4.5% | 0.8% | 29.9 MB |
+| ㄅ半注音 1.0 | 2.5% | 4.0% | 0.8% | 28.1 MB |
+
+- Project Key 為引擎層級結果（隨附模型 `models-2026-12-10`）；其餘為 macOS 安裝版實測（macOS 27.3，Apple M1 Pro）。
+- 記憶體為 macOS 峰值 footprint；0c 為常駐的三個行程合計（27.4 + 192.9 + 322.9 MB）。
 
 ## 常用按鍵
 
@@ -105,7 +124,7 @@ curl -fsSL https://github.com/KoukeNeko/Project-Key/releases/latest/download/ins
 | | `Alt+Backspace` | 忘記反白候選的學習紀錄 |
 | | `Backspace` | 加入或排除後立即按下時撤銷；其餘情況關閉候選 |
 | 送出後 | `Shift+1–9` | 開啟聯想詞時，送出常接在後面的詞 |
-
+| 任何時候 | 單按 `Shift` / `Caps Lock` | 切換中文與英文，開啟「日文輸入」時也可切到日文（`Caps Lock` 切換須於設定開啟） |
 | | `Shift+Space` | 切換全形與半形 |
 | | 右 `Alt`（macOS 右 `⌥`） | 按住錄音、放開辨識；連按兩下免持錄音（須開啟語音輸入並下載模型） |
 
