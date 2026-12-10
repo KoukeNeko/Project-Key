@@ -5,6 +5,10 @@ Usage:
   python -I run.py shanjie    <testset.tsv> <out.tsv> --bin sj-commit.exe
   python -I run.py zeroc      <testset.tsv> <out.tsv> --bin zc-eval.exe --release <0c release folder> --python <python with numpy, onnxruntime>
                                                        --worker <0c checkout>/platforms/neural/runtime/sequence_runtime.py
+  python3 -I run.py mac       <testset.tsv> <out.tsv> --bin mac/imedrive.app --chat-bin mac/imedrive-chat.app --source <id>
+
+善解 has a chat and a formal profile and its App picks one by the app being typed into; --profile register (the default)
+does the same for the shanjie adapter, and --chat-bin does it for an installed input method on macOS (see README.md, "macOS 安裝版").
 
 Every system gets the same keys: the row's reading on the standard (Daqian) layout, the space bar for the first tone, no
 text before the caret, nothing chosen by hand. The test set must match the SHA-256 in its MANIFEST, so a run cannot use a
@@ -35,6 +39,11 @@ def sha256(path):
     return h.hexdigest()
 
 
+def driver_exe(path):
+    """The executable to hash: inside imedrive.app or imedrive-chat.app, the binary they launch."""
+    return path / "Contents/MacOS/imedrive" if path.suffix == ".app" else path
+
+
 def check_frozen(testset):
     manifest = testset.with_name("MANIFEST")
     want = dict(line.split("  ", 1)[::-1] for line in manifest.read_text(encoding="utf-8").split("\n") if "  " in line)
@@ -63,7 +72,12 @@ def main():
     p.add_argument("--key-delay", type=int, default=25, help="mac: milliseconds after each key")
     p.add_argument("testset", type=Path)
     p.add_argument("out", type=Path)
-    p.add_argument("--bin", type=Path, required=True, help="the driver; for mac, the imedrive binary")
+    p.add_argument("--bin", type=Path, required=True, help="the driver; for mac, imedrive.app from mac/build.sh (or a bare imedrive binary)")
+    p.add_argument("--chat-bin", type=Path, help="mac: imedrive-chat.app from mac/build.sh; chat rows are typed through it, so an input "
+                   "method that picks its settings by app sees them coming from a chat app (see README.md, section macOS 安裝版)")
+    p.add_argument("--profile", choices=["register", "chat", "formal"], default="register",
+                   help="shanjie: 善解's profile; register (default) types chat rows with chat and news rows with formal, as its App "
+                        "does in a chat app and in other apps; chat or formal uses one profile for every row")
     p.add_argument("--models", type=Path)
     p.add_argument("--release", type=Path)
     p.add_argument("--python", type=Path)
@@ -75,7 +89,7 @@ def main():
     with a.testset.open(encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE))
     meta = {"system": a.system, "testset": a.testset.name, "testset_sha256": testset_sha, "context": a.context,
-            "binary": a.bin.name, "binary_sha256": sha256(a.bin), "started": datetime.datetime.now().astimezone().isoformat(timespec="seconds")}
+            "binary": a.bin.name, "binary_sha256": sha256(driver_exe(a.bin)), "started": datetime.datetime.now().astimezone().isoformat(timespec="seconds")}
     before = [r["text_before"] if a.context else "" for r in rows]
     # "<text before the caret>\t<keys>" for the Project Key and 0c drivers, plain keys without context.
     stdin = "".join((f"{b}\t" if b else "") + to_keys(r["zhuyin"]) + "\n" for b, r in zip(before, rows))
@@ -87,23 +101,63 @@ def main():
         env["PK_DEFER"] = "1"  # rerank after each key, as the front ends do (Composer::refine)
         outputs = run([a.bin, files["data.txt"], files["bigram.bin"]], stdin, env)
     elif a.system == "shanjie":
+        meta["profile"] = a.profile
+        profiles = [a.profile if a.profile != "register" else ("chat" if r["register"] == "chat" else "formal") for r in rows]
+        outputs = [None] * len(rows)
         with tempfile.TemporaryDirectory() as tmp:
-            rows_file = Path(tmp) / "rows.txt"
-            # context|sentence|reading; the sentence is only used by 善解's own judge, which sj-commit does not print.
-            rows_file.write_text("".join(f"{b}|{r['sentence']}|{r['zhuyin']}\n" for b, r in zip(before, rows)), encoding="utf-8")
-            outputs = run([a.bin, rows_file], "")
+            for profile in ("chat", "formal"):
+                picked = [i for i, x in enumerate(profiles) if x == profile]
+                if not picked:
+                    continue
+                rows_file = Path(tmp) / f"rows-{profile}.txt"
+                # context|sentence|reading; the sentence is only used by 善解's own judge, which sj-commit does not print.
+                rows_file.write_text("".join(f"{before[i]}|{rows[i]['sentence']}|{rows[i]['zhuyin']}\n" for i in picked), encoding="utf-8")
+                got = run([a.bin, rows_file, profile], "")
+                if len(got) != len(picked):
+                    sys.exit(f"sj-commit {profile}: {len(got)} outputs for {len(picked)} rows")
+                for i, o in zip(picked, got):
+                    outputs[i] = o
     elif a.system == "mac":  # an installed macOS input method, typed into a text view by mac/imedrive
         meta["source"] = a.source
         got = Path(str(a.out) + ".partial.tsv")  # imedrive resumes from the rows a stopped run left here
         got.parent.mkdir(parents=True, exist_ok=True)
+        if a.chat_bin:
+            meta["chat_binary"], meta["chat_binary_sha256"] = a.chat_bin.name, sha256(driver_exe(a.chat_bin))
+        # A rerun resumes from the partial file only under the settings that wrote it: otherwise rows typed through another
+        # driver, input source or context setting would be kept and recorded as this run's.
+        run_settings = {k: meta.get(k) for k in ("testset_sha256", "source", "context", "binary_sha256", "chat_binary_sha256")}
+        settings_file = Path(str(a.out) + ".partial.json")
+        if got.exists():
+            if not settings_file.exists() or json.loads(settings_file.read_text(encoding="utf-8")) != run_settings:
+                sys.exit(f"{got} was written with other settings, or with no record of them; delete it to start over")
+        else:
+            settings_file.write_text(json.dumps(run_settings) + "\n", encoding="utf-8")
+        # Without --chat-bin every row goes through --bin; with it, chat rows go through --chat-bin and news rows through --bin.
+        # Both write to the same partial file, which imedrive appends to and skips the ids already in.
+        runs = [(a.bin, rows)] if not a.chat_bin else [(a.chat_bin, [r for r in rows if r["register"] == "chat"]),
+                                                       (a.bin, [r for r in rows if r["register"] != "chat"])]
+        typed_before = dict(zip((r["id"] for r in rows), before))
         with tempfile.TemporaryDirectory() as tmp:
-            keys = Path(tmp) / "keys.tsv"
-            keys.write_text("".join(f"{r['id']}\t{b}\t{to_keys(r['zhuyin'])}\n" for b, r in zip(before, rows)), encoding="utf-8")
-            command = [a.bin, "--source", a.source, "--rows", keys, "--out", got, "--key-delay", str(a.key_delay)]
-            result = subprocess.run([str(c) for c in command + (["--context"] if a.context else [])])
-            if result.returncode:
-                sys.exit(f"imedrive exited {result.returncode}")
+            for n, (driver, part) in enumerate(runs):
+                keys = Path(tmp) / f"keys-{n}.tsv"
+                keys.write_text("".join(f"{r['id']}\t{typed_before[r['id']]}\t{to_keys(r['zhuyin'])}\n" for r in part), encoding="utf-8")
+                args = ["--source", a.source, "--rows", keys, "--out", got.resolve(), "--key-delay", str(a.key_delay)]
+                args += ["--context"] if a.context else []
+                if driver.suffix == ".app":
+                    # imedrive.app (mac/build.sh), launched through LaunchServices so input methods see its bundle identifier;
+                    # `open` does not pass imedrive's exit status on, so a stopped run shows up as missing rows below
+                    command = ["open", "-W", "-n", driver, "--args"] + args
+                else:
+                    command = [driver] + args
+                result = subprocess.run([str(c) for c in command])
+                if result.returncode:
+                    sys.exit(f"imedrive exited {result.returncode}")
+        if not got.exists():
+            sys.exit(f"imedrive wrote no output ({got}); for imedrive.app check that the app started")
         typed = {x["id"]: x for x in csv.DictReader(got.open(encoding="utf-8", newline=""), delimiter="\t", quoting=csv.QUOTE_NONE)}
+        missing = [r["id"] for r in rows if r["id"] not in typed]
+        if missing:
+            sys.exit(f"imedrive left {len(missing)} rows untyped (first: {missing[0]}); rerun to resume")
         outputs = [(typed[r["id"]]["output"], float(typed[r["id"]]["ms"])) for r in rows]
     else:
         settings = Path(tempfile.mkdtemp())  # an empty folder: 0c's fresh-install settings
@@ -124,6 +178,7 @@ def main():
     Path(str(a.out) + ".json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     if a.system == "mac":
         got.unlink()
+        settings_file.unlink()
     print(f"{a.system}: {len(rows)} rows -> {a.out}")
 
 

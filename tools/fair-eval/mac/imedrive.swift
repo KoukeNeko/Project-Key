@@ -1,8 +1,12 @@
 // Types each test row into a text view through an installed macOS input method and records what it inserts.
 //
-//   swiftc -O imedrive.swift -o imedrive
-//   ./imedrive --list                                   enabled input sources: id, name
-//   ./imedrive --source <id> --rows keys.tsv --out out.tsv [--context] [--key-delay 25] [--commit return|none]
+//   ./build.sh                                          builds imedrive.app and imedrive-chat.app (../README.md)
+//   imedrive.app/Contents/MacOS/imedrive --list         enabled input sources: id, name (listing needs no bundle id)
+//   open -W -n imedrive.app --args --source <id> --rows <abs keys.tsv> --out <abs out.tsv> [--context] [--key-delay 25] [--commit return|none]
+//
+// Run it as an app, not as a bare `swiftc -o imedrive` executable: an input method sees a bare executable as a client
+// without a bundle identifier, and some (善解 for one) then pause learning and do not read the text before the caret,
+// so --context would have no effect on them. run.py launches the apps this way when --bin / --chat-bin end in .app.
 //
 // keys.tsv: id \t text_before \t keys, where keys are the row's reading on the standard (Daqian) layout as plain
 // ASCII, the space bar for the first tone (run.py's to_keys). For every row the driver clears the view, puts
