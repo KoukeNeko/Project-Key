@@ -76,7 +76,7 @@ reports\fair-2026-12\win-v016\run.ps1 -Bin bin -Models models -Variants sj\eval\
 
 這是評測驅動程式的數字，不含輸入法介面。網站上的「約 72 MB」是 macOS 上實裝輸入法的 footprint（活動監視器顯示的記憶體），出處見下節。
 
-## 尚未涵蓋
+## 尚未涵蓋 (TODO)
 
 - macOS 上的 0.16.0 實裝版還沒有跑過盲測，也沒有量過記憶體。網站上的「約 72 MB」取自 `../../rss-2026-12/RESULTS.md` 的實裝量測：0.15.0（24）開發版加上四項記憶體修正，峰值 footprint 71.1–71.7 MB，使用 2026-11-27 模型與開發用輸入，而不是盲測集。這四項修正中，diff 3（句子模型逐層釋放權重）與 diff 4（malloc pressure relief）不在 0.16.0。只有 diff 1、2 的實裝版峰值 footprint 為 69.2–72.5 MB。
 - 補上 macOS 0.16.0 實裝版的執行（作法同 `../mac-v014`）之後，這兩項落差就能消除。
