@@ -1,0 +1,82 @@
+{
+ "recorded": "2026-12-10T13:28:12+08:00",
+ "set": "A (tests/fair/fresh-2026-12.tsv) in a/, B (tests/fair/fresh-2026-12-b.tsv) in b/; primary condition only",
+ "machine": {
+  "macos": "27.3 (26C60)",
+  "hardware": "MacBookPro18,3, Apple M1 Pro, 16 GB"
+ },
+ "driver": {
+  "source": "tools/fair-eval/mac/imedrive.swift at 8c9144c",
+  "build": "swiftc -O",
+  "sha256": "a7a59a9dee8a9df7aa1b181302792c9e7e7c5eb9d15b8a2f38776ec8720d6f58",
+  "key_delay_ms": 25
+ },
+ "systems": [
+  {
+   "tis_id": "org.projectkey.inputmethod.ProjectKey.ProjectKey.Bopomofo",
+   "bundle_id": "org.projectkey.inputmethod.ProjectKey",
+   "version": "0.14.0",
+   "build": "23",
+   "path": "~/Library/Input Methods/ProjectKey.app (installed from the release zip for the runs only)",
+   "executable_sha256": "3ee2e96cce1a23f8a53454ae98a8c7cf35fa086a76b1cb061c24acbea9167d22",
+   "resources_tree_sha256": "69a42db1473a6040b0c3b4faa674e69c61f1f651a58395cef91be388f5ae15ff",
+   "resources_file_count": 19,
+   "data_files_sha256": {
+    "EMOJI-NOTICE.txt": "b7447eef21d2b26361aaa40ed4e04d4afecc106c8c9216bb051c3b347c3b64b4",
+    "LICENSE-LGPL-2.1.txt": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95",
+    "MODELS-NOTICE.txt": "c9c6c09e9c64118fd8a8eccd3012f9b4d57bfff709974d33a6f0e3fbd90b394d",
+    "McBopomofo-LICENSE.txt": "72ed32193b0c629def66df63791b2fb125946b593a3251380e6b949488f47b72",
+    "OPENCC-LICENSE.txt": "b534e465949558eec2597b04f5092b5e161236a68dfbfd04d547592ac3964308",
+    "TSCharacters.txt": "737c21c66f55a419dd6956cb3089476cdefc5a36877452631617696df1e5d925",
+    "associated-phrases-v2.txt": "fb11658e7f398a5f3a8c5abc4fd0d06427ab3f4c08be097abe5dad7dd8fff728",
+    "bigram.bin": "bff91ebb8910cf6265a28c27b266bbf8b09f2e0f72423b17a8969cfd91df5b95",
+    "chars.bin": "dbdff0b7159d72833f86e455edcb48655129f58a9b29e8108cf90b43d8a375ac",
+    "data.txt": "7e329eb5a496969dfd7df34910e88f40d2fae7baacdc89f687658f855a6c3a5a",
+    "emoji.txt": "2522848f96b24cce20a49395c526c26dc082125ecea0e94cb31d4e2e3c7c1bb4",
+    "fcitx-projectkey.svg": "d5e372d628e1e5204a9e2e0d596bd186b219da19ec4306ebd193eab9253c371a",
+    "mixed-words.txt": "56adc515a69ff28b12ccd52969891d2b3386835a7611d1cb89fa7e403cbea0f2",
+    "models-version.txt": "2ebd04fe296ae9f8f604cb3418e754cd887bcbb49bc568f7e198df0de1e769cc",
+    "sentence.bin": "6708f36fb538c788d49495b9a042abe6d54ebf2a7d4cb44be6103afd0034fa7f"
+   },
+   "release": {
+    "tag": "v0.14.0",
+    "asset": "ProjectKey-0.14.0-macos.zip",
+    "asset_sha256": "c88ecee1aff9eead5f6bd367af1a3bee19574f8cee8f787f4de75330f05a7672",
+    "signature": "Developer ID Application, team 33832Z66QU, notarized (spctl: accepted)"
+   },
+   "models": {
+    "source": "models-2026-11-27, bundled. Every models folder in ~/Library/Application Support/ProjectKey was moved aside; the run's fresh folder held only models/2026-11-27 (byte-identical to the bundled files). lsof of the running process after the warm-up showed it mapped the bundled Contents/Resources files.",
+    "sha256": {
+     "data.txt": "7e329eb5a496969dfd7df34910e88f40d2fae7baacdc89f687658f855a6c3a5a",
+     "bigram.bin": "bff91ebb8910cf6265a28c27b266bbf8b09f2e0f72423b17a8969cfd91df5b95",
+     "chars.bin": "dbdff0b7159d72833f86e455edcb48655129f58a9b29e8108cf90b43d8a375ac",
+     "sentence.bin": "6708f36fb538c788d49495b9a042abe6d54ebf2a7d4cb44be6103afd0034fa7f"
+    }
+   },
+   "preferences_domain": "org.projectkey.inputmethod.ProjectKey",
+   "preferences_reset": "exported, deleted and re-imported after the runs",
+   "settings_changed": [
+    {
+     "key": "RememberChoices",
+     "run_value": false,
+     "original_value": 1
+    }
+   ],
+   "user_data_moved_aside": [
+    "~/Library/Application Support/ProjectKey (all of it, models folders included)"
+   ],
+   "isolation": "isolated",
+   "notes": "Set B started from the same fresh state as set A (folder emptied, prefs reset, models copied again). The app installed before the runs (0.15.0 build 24, executable e757b23e…) was put back afterwards.",
+   "runs": {
+    "a": {
+     "started": "2026-12-10T12:33:12+08:00",
+     "finished": "2026-12-10T13:17:05+08:00"
+    },
+    "b": {
+     "started": "2026-12-10T13:17:20+08:00",
+     "finished": "2026-12-10T13:27:33+08:00"
+    }
+   }
+  }
+ ]
+}
