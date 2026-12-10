@@ -556,6 +556,12 @@ void Panel::show(fcitx::InputContext& ic, const PanelContent& content, const fci
   pillTo_ = to;
 
   Frame target{left, top, width, height};
+  if (animate && oldProofBelow != proofBelow_ && screen_->compositorPlaces()) {
+    // On Wayland the compositor has already moved the popup across the caret; interpolating y
+    // through 0 would drop the gap, shrink the surface, and bounce the compositor back.
+    frameFrom.y = proofBelow_ ? caret.top() - gap - proofRoom - frameFrom.height : caret.bottom() + gap + proofRoom;
+    panel_->place(frameFrom);
+  }
   bool moved = frameFrom.x != left || frameFrom.y != top || frameFrom.width != width || frameFrom.height != height;
   resizing_ = animate && (moved || oldRowTop != rowTop() || old->showsProof != content_->showsProof || oldProofBelow != proofBelow_);
   if (resizing_) {

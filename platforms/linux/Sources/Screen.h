@@ -70,6 +70,9 @@ class Screen {
   virtual int width() const = 0;
   virtual int height() const = 0;
   virtual float scale() const = 0;
+  // Whether the compositor moves popups across the caret itself (Wayland),
+  // rather than Panel placing windows in screen coordinates.
+  virtual bool compositorPlaces() const { return false; }
   // Whether a window's corners and alpha show through.
   virtual bool composited() = 0;
   // Whether the compositor blurs behind a window that asks.

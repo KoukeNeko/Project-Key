@@ -150,6 +150,7 @@ class WaylandScreen final : public Screen {
   int height() const override { return INT_MAX / 2; }
   // Frames are in surface coordinates; each window scales its buffers.
   float scale() const override { return 1; }
+  bool compositorPlaces() const override { return true; }
   bool composited() override { return true; }
   bool blurs() override {
     return std::any_of(connections_.begin(), connections_.end(), [](const auto& connection) { return connection.second.blur; }) ||
@@ -199,6 +200,7 @@ class WaylandScreen final : public Screen {
   // niri, on smithay too, moves the popup below the caret itself.
   // shortcut: niri told by XDG_CURRENT_DESKTOP; add any other smithay compositor that moves its popups.
   bool placesBelow_ = false;
+  bool popupCoords_ = false;
   // Smithay keeps one popup per input method, the newest: only it follows the caret and moves
   // to the window typed in. The window showing makes its popup the newest again (WaylandWindow::map).
   WaylandWindow* newestPopup_ = nullptr;
@@ -298,6 +300,8 @@ class WaylandWindow final : public Window {
   Buffer* painting_ = nullptr;
   double scale_ = 1;  // the surface's preferred scale: fractional with viewport_, else an integer
   int surfaceWidth_ = 0, surfaceHeight_ = 0;  // as last painted, in the surface's coordinates
+  std::array<int, 16> recentHeights_{};
+  size_t recentHeightNext_ = 0;
   bool above_ = false;  // the compositor put the popup above the caret
   bool waiting_ = false;  // a paint found both buffers busy
 };
@@ -504,8 +508,16 @@ const zwp_input_popup_surface_v2_listener WaylandWindow::kPopupListener = {
     .text_input_rectangle =
         [](void* data, zwp_input_popup_surface_v2*, int32_t x, int32_t y, int32_t, int32_t height) {
           auto* window = static_cast<WaylandWindow*>(data);
-          bool inPopup = y == -height || (y > 0 && std::abs(y - window->surfaceHeight_) <= 1);
-          bool above = inPopup && y > 0;
+          bool belowInPopup = height > 0 && y == -height;
+          if (belowInPopup) window->screen_.popupCoords_ = true;
+          bool aboveInPopup =
+              y > 0 && std::any_of(window->recentHeights_.begin(), window->recentHeights_.end(),
+                                   [y](int h) { return h > 0 && std::abs(y - h) <= 1; });
+          if (window->screen_.popupCoords_ && !belowInPopup && !aboveInPopup && !(y == 0 && height == 0)) {
+            return;
+          }
+          bool inPopup = belowInPopup || aboveInPopup || (y == 0 && height == 0);
+          bool above = aboveInPopup;
           int caretHeight = inPopup || window->screen_.placesBelow_ ? 0 : height;
           int caretX = inPopup ? std::max(0, x) : 0;
           if (above == window->above_ && caretHeight == window->screen_.caretHeight_ && caretX == window->screen_.caretX_) return;
@@ -584,6 +596,9 @@ void WaylandWindow::release() {
   viewport_ = nullptr;
   surface_ = nullptr;
   scale_ = 1;  // a new surface is told its own
+  surfaceWidth_ = surfaceHeight_ = 0;
+  recentHeights_ = {};
+  recentHeightNext_ = 0;
   im_ = nullptr;
   globals_ = nullptr;
   painting_ = nullptr;
@@ -599,6 +614,9 @@ cairo_t* WaylandWindow::beginPaint() {
   int width = std::max(1, std::max(0, frame.x + frame.width) - left);
   int height = std::max(1, std::max(0, frame.y + frame.height) - top);
   surfaceWidth_ = width;
+  if (height > 0 && height != surfaceHeight_) {
+    recentHeights_[recentHeightNext_++ % recentHeights_.size()] = height;
+  }
   surfaceHeight_ = height;
   auto free = std::find_if(buffers_.begin(), buffers_.end(), [](const Buffer& buffer) { return !buffer.busy; });
   if (free == buffers_.end()) {
