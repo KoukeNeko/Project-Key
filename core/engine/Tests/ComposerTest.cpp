@@ -1018,6 +1018,12 @@ int main(int argc, char** argv) {
       std::vector<std::string> words = abbreviated.candidates(abbreviated.segments().front());
       assert(std::find(words.begin(), words.end(), "知道") != words.end());
     }
+    // A word typed without tones is the user's to add with its whole reading, the likeliest one.
+    hanyu.clear();
+    type(hanyu, "nihao");
+    assert(hanyu.wordIn(0, 2) == std::make_pair(std::string("你好"), std::string("ㄋㄧˇ-ㄏㄠˇ")));
+    assert(hanyu.ownReading("ㄋㄧ*-ㄏㄠ*", "你好") == "ㄋㄧˇ-ㄏㄠˇ" && hanyu.ownReading("ㄋㄧˇ-ㄏㄠˇ", "你好") == "ㄋㄧˇ-ㄏㄠˇ");
+    assert(hanyu.ownReading("ㄋㄧ*-ㄏㄠ*", "鍵小").empty());
     Composer abbreviatedWu = pinyin(Romanization::kHanyu);
     type(abbreviatedWu, "wu");
     assert(abbreviatedWu.text() != "我");

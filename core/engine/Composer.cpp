@@ -2495,26 +2495,29 @@ std::vector<std::string> Composer::candidates(const Segment& segment, bool fromE
 std::optional<std::pair<std::string, std::string>> Composer::wordIn(size_t from, size_t to) const {
   const std::vector<std::string>& readings = grid_.readings();
   if (from >= to || to > readings.size()) return std::nullopt;
-  std::string word, reading;
   for (size_t i = from; i < to; i++) {
-    // Without a tone, or as a spelling of several syllables, it stands for several; punctuation
-    // (_punctuation_…) is no part of a word.
-    if (readings[i].find(kAnyTone) != std::string::npos || readings[i].find(Reading::kOr) != std::string::npos ||
-        readings[i][0] == '_') {
-      return std::nullopt;
-    }
-    reading += (i > from ? grid_.readingSeparator() : "") + readings[i];
+    if (readings[i][0] == '_') return std::nullopt;  // punctuation (_punctuation_…) is no part of a word
   }
+  const std::string& separator = grid_.readingSeparator();
+  std::string word, reading;
   for (const Segment& segment : segments_) {
     if (segment.start + segment.length <= from || segment.start >= to) continue;
+    std::string typed;
+    for (size_t i = segment.start; i < segment.start + segment.length; i++) typed += (i > segment.start ? separator : "") + readings[i];
+    std::string own = ownReading(typed, segment.text);
+    if (own.empty()) return std::nullopt;
     if (fuzzy_) {  // a word of a near sound is listed under what was typed, which is not its reading
-      std::string own;
-      for (size_t i = segment.start; i < segment.start + segment.length; i++) {
-        own += (i > segment.start ? grid_.readingSeparator() : "") + readings[i];
-      }
       std::vector<Formosa::Gramambular2::LanguageModel::Unigram> words = lm_->getUnigrams(own);
       if (std::none_of(words.begin(), words.end(), [&](const auto& unigram) { return unigram.value() == segment.text; })) return std::nullopt;
     }
+    std::vector<std::string> syllables;
+    for (size_t at = 0;;) {
+      size_t end = own.find(separator, at);
+      syllables.push_back(own.substr(at, end - at));
+      if (end == std::string::npos) break;
+      at = end + separator.size();
+    }
+    if (syllables.size() != segment.length) return std::nullopt;
     std::vector<size_t> starts;  // where each character begins
     for (size_t at = 0; at < segment.text.size();) {
       starts.push_back(at);
@@ -2524,8 +2527,17 @@ std::optional<std::pair<std::string, std::string>> Composer::wordIn(size_t from,
     if (starts.size() - 1 != segment.length) return std::nullopt;
     size_t first = std::max(from, segment.start) - segment.start, last = std::min(to, segment.start + segment.length) - segment.start;
     word += segment.text.substr(starts[first], starts[last] - starts[first]);
+    for (size_t i = first; i < last; i++) reading += (reading.empty() ? "" : separator) + syllables[i];
   }
   return std::make_pair(word, reading);
+}
+
+std::string Composer::ownReading(const std::string& reading, const std::string& word) const {
+  if (reading.find(kAnyTone) == std::string::npos && reading.find(Reading::kOr) == std::string::npos) return reading;
+  for (const auto& [toned, unigram] : static_cast<TonelessModel&>(*dictionary_).matches(reading)) {
+    if (unigram.value() == word) return toned;  // the likeliest, as matches() comes best first
+  }
+  return "";
 }
 
 std::string Composer::readingOf(const Segment& segment, const std::string& value, bool fromEnd) {

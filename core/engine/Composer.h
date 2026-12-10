@@ -233,8 +233,13 @@ class Composer {
   std::string typedLetters(size_t index) const { return index < typed_.size() ? typed_[index] : ""; }
 
   // The word the syllables from..to hold and their reading ("小鍵", "ㄒㄧㄠˇ-ㄐㄧㄢˋ"), to add to the user's
-  // words; none when a syllable was typed without a tone, or the characters do not stand one to a syllable.
+  // words, a syllable typed without a tone read as its word has it (ownReading); none when a word has no
+  // such reading, or the characters do not stand one to a syllable.
   std::optional<std::pair<std::string, std::string>> wordIn(size_t from, size_t to) const;
+  // The whole reading of `word` that `reading` stands for when typed without a tone or as a spelling of
+  // several syllables, the likeliest of them, as the user's word files need; empty for none. Any other
+  // reading is already whole.
+  std::string ownReading(const std::string& reading, const std::string& word) const;
 
   // The segment starting at `start`, or, inside a segment, its part from
   // `start` on (with empty text), so a later syllable of a phrase can be chosen.

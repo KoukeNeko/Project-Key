@@ -1964,7 +1964,8 @@ void Controller::excludeSelected() {
     return;
   }
   std::string word = candidates_[selection_];
-  std::string reading = composer_->readingOf(*segment, word, choosesFromEnd());
+  // Typed without a tone, the file's line needs the word's whole reading, or it excludes nothing.
+  std::string reading = composer_->ownReading(composer_->readingOf(*segment, word, choosesFromEnd()), word);
   if (reading.empty() || reading.find('_') != std::string::npos) {  // punctuation (_punctuation_…) is no word either
     client_.beep();
     return;
@@ -2011,10 +2012,10 @@ void Controller::promoteSelected() {
     refresh();
     return;
   }
-  // A reading typed without a tone stands for several; the file's lines have the whole one. Punctuation
-  // (_punctuation_…) is no word.
-  if (reading.empty() || reading.find(Composer::kAnyTone) != std::string::npos || reading.find(Reading::kOr) != std::string::npos ||
-      reading.find('_') != std::string::npos) {
+  // A reading typed without a tone stands for several; the file's lines have the word's whole one.
+  // Punctuation (_punctuation_…) is no word.
+  reading = composer_->ownReading(reading, word);
+  if (reading.empty() || reading.find('_') != std::string::npos) {
     client_.beep();
     return;
   }

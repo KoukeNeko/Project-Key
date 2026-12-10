@@ -1644,7 +1644,7 @@ int main(int argc, char** argv) {
   std::filesystem::remove(env.userPhrasesPath);
 
   // Shift+Left and Shift+Right select syllables, marked as a chosen word is, and Enter adds them as a word
-  // of the user's own instead of committing; a single syllable, or a syllable without a tone, is refused.
+  // of the user's own instead of committing; a single syllable is refused.
   std::filesystem::remove(env.userPhrasesPath);
   Type(controller, "vul3ru04");  // 小鍵: the dictionary has 小 and 鍵 apart or together
   KeyEvent shiftLeft = Special(ProjectKey::Key::kLeft);
@@ -1762,6 +1762,34 @@ int main(int argc, char** argv) {
   assert(client.marked == "ni zh" && client.panel.pendingReading.empty());
   EscapeAll(controller, client);
   settings.set(Setting::kAbbreviated, abbreviatedBefore);
+  // Typed without tones, as pinyin mostly is, +, Shift+arrows and Delete write the word's whole reading,
+  // as its lines need: the likeliest the dictionary has for it.
+  std::filesystem::remove(env.userPhrasesPath);
+  std::filesystem::remove(excludedPath);
+  Type(controller, "nihao");
+  std::string toneless = Joined(client.panel.segments);
+  assert(controller.handleKey(Special(ProjectKey::Key::kLeft)) && controller.handleKey(Special(ProjectKey::Key::kLeft)));
+  assert(controller.handleKey(Special(ProjectKey::Key::kDown)) && controller.candidates()[0] == toneless);
+  assert(controller.handleKey(Press("+")) && ReadFileText(env.userPhrasesPath) == toneless + " ㄋㄧˇ-ㄏㄠˇ\n");
+  EscapeAll(controller, client);
+  std::filesystem::remove(env.userPhrasesPath);
+  Type(controller, "nihao");
+  assert(controller.handleKey(shiftLeft) && controller.handleKey(shiftLeft) && controller.handleKey(Special(ProjectKey::Key::kReturn)));
+  assert(ReadFileText(env.userPhrasesPath) == toneless + " ㄋㄧˇ-ㄏㄠˇ\n");
+  EscapeAll(controller, client);
+  std::filesystem::remove(env.userPhrasesPath);
+  Type(controller, "nihao");
+  assert(controller.handleKey(Special(ProjectKey::Key::kLeft)) && controller.handleKey(Special(ProjectKey::Key::kLeft)));
+  assert(controller.handleKey(Special(ProjectKey::Key::kDown)) && controller.candidates()[0] == toneless);
+  assert(controller.handleKey(Special(ProjectKey::Key::kForwardDelete)) && controller.handleKey(Special(ProjectKey::Key::kForwardDelete)));
+  assert(ReadFileText(excludedPath) == toneless + " ㄋㄧˇ-ㄏㄠˇ\n");
+  EscapeAll(controller, client);
+  Type(controller, "nihao");
+  assert(controller.handleKey(Special(ProjectKey::Key::kLeft)) && controller.handleKey(Special(ProjectKey::Key::kLeft)));
+  assert(controller.handleKey(Special(ProjectKey::Key::kDown)));
+  assert(std::find(controller.candidates().begin(), controller.candidates().end(), toneless) == controller.candidates().end());  // excluded
+  EscapeAll(controller, client);
+  std::filesystem::remove(excludedPath);
   // Backspace takes a letter off, a tone first, as the letters are what shows; a picked word goes whole.
   Type(controller, "ni3hao3");
   assert(controller.handleKey(Special(ProjectKey::Key::kBackspace)) && client.marked == "ni3 hao");
