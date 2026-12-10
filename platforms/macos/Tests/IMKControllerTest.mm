@@ -460,14 +460,16 @@ int main() {
     client.lineRectForIndex = ^NSRect(NSUInteger index) {
       return NSMakeRect(200 + index * 14, 600, 0, 20);
     };
-    Type(controller, client, @"rup wu0 ");  // 今天: all on one line
+    // 電腦, not 今天: by now 今天 may come out as the date macro, whose length the indices below can't assume.
+    Type(controller, client, @"2u04sl3");  // 電腦: all on one line
     assert(PKCandidatePanel.shared.visible);
     assert(NSEqualRects(PKCandidatePanel.shared.anchorRect, NSMakeRect(200, 600, 0, 20)));
     client.lineRectForIndex = ^NSRect(NSUInteger index) {
       if (index < 2) return NSMakeRect(700 + index * 14, 600, 0, 20);
       return NSMakeRect(40 + (index - 2) * 14, 580, 0, 20);
     };
-    Type(controller, client, @"su3cl3");  // 今天你好: wrapped onto line 2 (y = 580)
+    Type(controller, client, @"su3cl3");  // 電腦你好: wrapped onto line 2 (y = 580)
+    assert([client.marked length] == 4);
     assert(PKCandidatePanel.shared.visible);
     assert(NSEqualRects(PKCandidatePanel.shared.anchorRect, NSMakeRect(40 + 14, 580, 0, 20)));
     assert([controller handleEvent:Key(@"", kVK_LeftArrow) client:client]);
