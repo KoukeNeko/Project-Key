@@ -1,3 +1,5 @@
 set	condition	code	process	pid	peak_rss_mb	peak_footprint_mb	samples	process_started
 a	primary	projectkey	ProjectKey	43917	167.4	76.7	2541	2026-12-10T15:14:33+08:00
 b	primary	projectkey	ProjectKey	53489	176.3	69.6	597	2026-12-10T15:58:49+08:00
+a	context	projectkey	ProjectKey	55921	167.9	76.1	2550	2026-12-10T16:09:27+08:00
+b	context	projectkey	ProjectKey	66640	179.2	92.9	600	2026-12-10T16:53:51+08:00

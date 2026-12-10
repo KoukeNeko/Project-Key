@@ -1,5 +1,5 @@
 {
- "recorded": "2026-12-10T16:09:17+08:00",
+ "recorded": "2026-12-10T17:04:23+08:00",
  "set": "A (tests/fair/fresh-2026-12.tsv) in a/, B (tests/fair/fresh-2026-12-b.tsv) in b/; conditions primary and context",
  "machine": {
   "macos": "27.3 (26C60)",
@@ -79,6 +79,14 @@
     "b/primary": {
      "started": "2026-12-10T15:58:57+08:00",
      "finished": "2026-12-10T16:09:17+08:00"
+    },
+    "a/context": {
+     "started": "2026-12-10T16:09:35+08:00",
+     "finished": "2026-12-10T16:53:46+08:00"
+    },
+    "b/context": {
+     "started": "2026-12-10T16:54:00+08:00",
+     "finished": "2026-12-10T17:04:23+08:00"
     }
    }
   }
