@@ -173,7 +173,7 @@ footer a:hover { color: var(--on); }
         <dl class="stats">
           <div><dt data-i="stErr">錯誤句數</dt><dd id="ro-err">123</dd></div>
           <div><dt data-i="stRank">名次</dt><dd id="ro-rank">1 / 8</dd><dd class="lead" id="ro-lead"></dd></div>
-          <div><dt data-i="stMem">峰值記憶體</dt><dd>72 MB</dd></div>
+          <div><dt data-i="stMem">峰值記憶體</dt><dd>76.7 MB</dd></div>
         </dl>
       </div>
     </div>
@@ -231,9 +231,9 @@ const I18N = {
     method: '方法', methodMeta: '測試集與評測工具皆已公開',
     mTest: '測試集', dTest: '1,629 句，口語 874 句、新聞 755 句；未用於任何輸入法的訓練或調校。讀音依教育部辭典。',
     mInput: '輸入方式', dInput: '逐鍵輸入整句注音後直接送出，不手動選字。整句與答案相同才算正確，異體字視為相同。',
-    mEnv: '執行環境', dEnv: 'Project Key 為引擎層級結果（隨附模型 <code>models-2026-12-10</code>）；其餘為 macOS 27.3 安裝版實測（Apple M1 Pro）。',
-    mMem: '記憶體', dMem: 'macOS 峰值 footprint；0c 為三個常駐行程合計。',
-    mRepro: '如何重現', dRepro: 'Project Key 0.16.0 的逐句輸出、計分檔與重跑指令見 <a href="https://github.com/KoukeNeko/Project-Key/tree/fair-eval-2026-12/reports/fair-2026-12/win-v016">reports/fair-2026-12/win-v016</a>；其他輸入法的 macOS 結果在同一分支的 <a href="https://github.com/KoukeNeko/Project-Key/tree/fair-eval-2026-12/reports/fair-2026-12">reports/fair-2026-12</a>。',
+    mEnv: '執行環境', dEnv: '皆為 macOS 27.3 安裝版實測（Apple M1 Pro）。Project Key 0.16.0 在 Windows 評測驅動程式上的逐句輸出與 macOS 安裝版相同。',
+    mMem: '記憶體', dMem: 'macOS 峰值 footprint；0c 為三個常駐行程合計。Project Key 0.16.0 另給前文時最高 92.9 MB。',
+    mRepro: '如何重現', dRepro: 'Project Key 0.16.0 的逐句輸出、計分檔與重跑指令見 <a href="https://github.com/KoukeNeko/Project-Key/tree/fair-eval-2026-12/reports/fair-2026-12/win-v016">reports/fair-2026-12/win-v016</a>；macOS 安裝版的執行與其他輸入法的結果在同一分支的 <a href="https://github.com/KoukeNeko/Project-Key/tree/fair-eval-2026-12/reports/fair-2026-12">reports/fair-2026-12</a>。',
     fUpd: '資料更新 2026-12-10', fTest: '測試集 tests/fair ↗', fTools: '評測工具 tools/fair-eval ↗', fDl: '下載 Project Key 0.16.0 ↗',
     axX: '峰值記憶體 MB · 對數刻度', tipMem: '峰值記憶體',
   },
@@ -249,9 +249,9 @@ const I18N = {
     method: 'Method', methodMeta: 'The test set and the evaluation tools are public',
     mTest: 'Test set', dTest: '1,629 sentences: 874 chat and 755 news. Never used to train or tune any input method. Readings follow the Ministry of Education dictionaries.',
     mInput: 'Input', dInput: 'Each sentence is typed key by key in Zhuyin and committed without manual picks. It counts only if it matches the answer; variant characters count as equal.',
-    mEnv: 'Environment', dEnv: 'Project Key: engine-level results with its bundled models (<code>models-2026-12-10</code>). Others: installed builds on macOS 27.3 (Apple M1 Pro).',
-    mMem: 'Memory', dMem: 'Peak macOS footprint. 0c is the sum of its three resident processes.',
-    mRepro: 'Reproduce', dRepro: 'Project Key 0.16.0\'s per-sentence output, scores and rerun commands are in <a href="https://github.com/KoukeNeko/Project-Key/tree/fair-eval-2026-12/reports/fair-2026-12/win-v016">reports/fair-2026-12/win-v016</a>. The macOS runs of the other input methods are in <a href="https://github.com/KoukeNeko/Project-Key/tree/fair-eval-2026-12/reports/fair-2026-12">reports/fair-2026-12</a> on the same branch.',
+    mEnv: 'Environment', dEnv: 'All installed builds on macOS 27.3 (Apple M1 Pro). Project Key 0.16.0 gives the same per-sentence output in the Windows evaluation driver.',
+    mMem: 'Memory', dMem: 'Peak macOS footprint. 0c is the sum of its three resident processes. Project Key 0.16.0 peaks at 92.9 MB when also given the preceding text.',
+    mRepro: 'Reproduce', dRepro: 'Project Key 0.16.0\'s per-sentence output, scores and rerun commands are in <a href="https://github.com/KoukeNeko/Project-Key/tree/fair-eval-2026-12/reports/fair-2026-12/win-v016">reports/fair-2026-12/win-v016</a>. The macOS runs of Project Key and the other input methods are in <a href="https://github.com/KoukeNeko/Project-Key/tree/fair-eval-2026-12/reports/fair-2026-12">reports/fair-2026-12</a> on the same branch.',
     fUpd: 'Data updated 2026-12-10', fTest: 'Test set tests/fair ↗', fTools: 'Evaluation tools tools/fair-eval ↗', fDl: 'Download Project Key 0.16.0 ↗',
     axX: 'Peak memory MB · log scale', tipMem: 'Peak memory',
   },
@@ -261,7 +261,7 @@ const nm = s => typeof s.name === 'object' ? s.name[lang] : s.name;
 const sh = s => typeof s.short === 'object' ? s.short[lang] : s.short;
 // side: where the label sits next to the active point (l, r, b); short: label on phones
 const SYS = [
-  { id: 'pk16', name: 'Project Key', ver: '0.16.0', pk: 1, cur: 1, mb: 72, mbl: '72', all: 1506, chat: 837, news: 669, side: 'l', short: 'Project Key' },
+  { id: 'pk16', name: 'Project Key', ver: '0.16.0', pk: 1, cur: 1, mb: 76.7, mbl: '76.7', all: 1506, chat: 837, news: 669, side: 'l', short: 'Project Key' },
   { id: 'pk15', name: 'Project Key', ver: '0.15.0', pk: 1, mb: 92.3, mbl: '92.3', all: 1500, chat: 834, news: 666, side: 'b', tag: '0.15.0' },
   { id: 'pk14', name: 'Project Key', ver: '0.14.0', pk: 1, mb: 144.3, mbl: '144.3', all: 1438, chat: 797, news: 641, side: { all: 'r', chat: 'r', news: 'b' }, tag: '0.14.0' },
   { id: 'zc', name: { zh: '0c 靈犀注音', en: '0c' }, ver: '0.2.17', mb: 543.2, mbl: '543.2', all: 1480, chat: 807, news: 673, side: 'r', short: '0c',
