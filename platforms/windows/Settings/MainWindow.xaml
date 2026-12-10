@@ -234,7 +234,7 @@
           <tk:SettingsCard Header="數字鍵盤選字" Description="打字時用數字鍵盤選候選列的字">
             <ToggleSwitch x:Name="KeypadPicks" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
-          <tk:SettingsCard Header="空白鍵" Description="字打完後按空白鍵的動作；還沒打完的注音仍當一聲">
+          <tk:SettingsCard Header="空白鍵" Description="注音打完後按空白鍵執行的動作。注音還沒打完時，空白鍵一律當作一聲。&#10;選字：開啟候選字視窗。&#10;輸入空白：送出整句，再輸入一個空白。&#10;送出整句：送出整句，與 Tab 相同。&#10;無動作：保留組字；要選字時按 ↓。">
             <ComboBox x:Name="SpaceAction" MinWidth="160">
               <x:String>選字</x:String>
               <x:String>輸入空白</x:String>
