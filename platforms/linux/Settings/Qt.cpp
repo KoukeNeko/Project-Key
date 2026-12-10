@@ -899,7 +899,7 @@ int main(int argc, char** argv) {
         form->addRow(label(row.title), edit);
 #ifdef PROJECTKEY_ADVANCED_MODEL
       } else if (row.kind == Row::kSpeechModel) {
-        form->addRow(label(row.title), AddOnRow(network, kSpeech));
+        form->addRow(label(row.title), AddOnRow(network, SpeechAddOn(row.key)));
 #endif
       } else if (row.kind == Row::kShowFolder) {
         auto* show = new QPushButton("顯示");

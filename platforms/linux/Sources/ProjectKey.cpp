@@ -108,6 +108,9 @@ FCITX_CONFIG_ENUM_NAME_WITH_I18N(Appearance, N_("深色"), N_("模糊"), N_("淺
 // Setting::kJapanese's numbers: what 日 is typed in.
 enum class Japanese { Off, Romaji, Zhuyin };
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(Japanese, N_("關閉"), N_("羅馬字"), N_("注音"));
+// Setting::kSpeechModel's numbers: what dictation listens with (SettingsRows::kSpeechModels).
+enum class SpeechModelChoice { BlackBear, Qwen3ASR };
+FCITX_CONFIG_ENUM_NAME_WITH_I18N(SpeechModelChoice, N_("台灣黑熊"), N_("Qwen3-ASR"));
 // Setting::kThemeColor, in Metrics::Colors::ThemeColor's order.
 enum class ThemeColor { Teal, Blue, Purple, Pink, Orange, Green, Graphite, System, Custom };
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(ThemeColor, N_("青綠"), N_("藍"), N_("紫"), N_("粉"), N_("橘"), N_("綠"), N_("石墨"), N_("跟隨系統"), N_("自訂"));
@@ -187,6 +190,8 @@ FCITX_CONFIGURATION(
     fcitx::Option<fcitx::Key, fcitx::KeyConstrain> simplifiedKey{
         this, "SimplifiedKey", "繁簡切換鍵", fcitx::Key("Control+Shift+F"), fcitx::KeyConstrain(fcitx::KeyConstrainFlag::AllowModifierLess)};
     fcitx::Option<bool> dictation{this, "Dictation", "語音輸入", DefaultFlag(Setting::kDictation)};
+    fcitx::OptionWithAnnotation<SpeechModelChoice, SpeechModelChoiceI18NAnnotation> speechModel{
+        this, "SpeechModel", "語音模型", static_cast<SpeechModelChoice>(Settings::DefaultValue(Setting::kSpeechModel))};
     fcitx::Option<bool> checkForUpdates{this, "CheckForUpdates", "自動檢查更新", DefaultFlag(Setting::kCheckForUpdates)};
     // Held to dictate: a modifier alone, or a key that types nothing (Settings/Gtk.cpp and Qt.cpp record it).
     fcitx::Option<fcitx::Key, fcitx::KeyConstrain> dictationKey{
@@ -232,6 +237,7 @@ class ConfigSettings : public Settings {
       case Setting::kRowWidth: return static_cast<int>(*config_.rowWidth);
       case Setting::kKeyboardLayout: return static_cast<int>(*config_.keyboardLayout);
       case Setting::kDictation: return *config_.dictation;
+      case Setting::kSpeechModel: return static_cast<int>(*config_.speechModel);
       case Setting::kSimplified: return *config_.simplified;
       case Setting::kSimplifiedToggle: return *config_.simplifiedToggle;
       case Setting::kCheckForUpdates: return *config_.checkForUpdates;
@@ -734,11 +740,12 @@ class Dictation {
     wake_.notify_all();
   }
   // As dictation (Setting::kDictation) is turned on or off: the model takes about 1 GB, so it is
-  // loaded only while dictation is on.
-  void turn(bool on) {
+  // loaded only while dictation is on; and as Setting::kSpeechModel chooses another.
+  void turn(bool on, int model) {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (on == on_) return;
+    if (on == on_ && model == modelChosen_) return;
     on_ = on;
+    modelChosen_ = model;
     reload_ = true;
     requests_++;
     wake_.notify_all();
@@ -790,9 +797,10 @@ class Dictation {
       if (reload_) {
         reload_ = false;
         bool on = on_;
+        int model = modelChosen_;
         unsigned served = requests_;
         lock.unlock();
-        int rate = load(on);
+        int rate = load(on, model);
         dispatcher_.schedule([this, rate, served] {
           sampleRate_ = rate;
           served_ = served;
@@ -812,11 +820,12 @@ class Dictation {
     }
   }
   // The model's sample rate, 0 for none.
-  int load(bool on) {
+  int load(bool on, int chosen) {
 #ifdef PROJECTKEY_ADVANCED_MODEL
     model_.reset();
     if (!on) return 0;
-    std::filesystem::path dir = NewestDownload(SettingsRows::DownloadedSpeech());
+    std::filesystem::path folder = SettingsRows::DownloadedSpeech(chosen);
+    std::filesystem::path dir = NewestDownload(folder);
     if (dir.empty()) return 0;
     auto model = std::make_unique<SpeechModel>();
     int threads = std::clamp(static_cast<int>(std::thread::hardware_concurrency()) - 1, 1, 8);
@@ -826,7 +835,7 @@ class Dictation {
     }
     model_ = std::move(model);
     std::error_code error;
-    for (const auto& entry : std::filesystem::directory_iterator(SettingsRows::DownloadedSpeech(), error)) {
+    for (const auto& entry : std::filesystem::directory_iterator(folder, error)) {
       if (entry.path().filename() < dir.filename() && entry.path().extension() != ".partial") std::filesystem::remove_all(entry.path(), error);
     }
     return model_->sampleRate();
@@ -842,6 +851,7 @@ class Dictation {
   std::mutex mutex_;
   std::condition_variable wake_;
   bool stopping_ = false, reload_ = false, on_ = false;
+  int modelChosen_ = 0;  // Setting::kSpeechModel's
   unsigned requests_ = 0;  // to load the model; written on Fcitx5's thread under mutex_
   std::vector<Job> jobs_;
 #ifdef PROJECTKEY_ADVANCED_MODEL
@@ -999,7 +1009,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
             return true;
           });
         });
-    dictation_.turn(settings_.flag(Setting::kDictation));
+    dictation_.turn(settings_.flag(Setting::kDictation), settings_.get(Setting::kSpeechModel));
     announcementWatcher_ = instance_->watchEvent(
         fcitx::EventType::InputContextUpdateUI, fcitx::EventWatcherPhase::PreInputMethod, [this](fcitx::Event& e) {
           auto& event = static_cast<fcitx::InputContextUpdateUIEvent&>(e);
@@ -1132,7 +1142,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
   }
 
   void activate(const fcitx::InputMethodEntry&, fcitx::InputContextEvent& event) override {
-    dictation_.turn(settings_.flag(Setting::kDictation));  // also after 恢復設定, which sets no config through setConfig
+    dictation_.turn(settings_.flag(Setting::kDictation), settings_.get(Setting::kSpeechModel));  // also after 恢復設定, which sets no config through setConfig
     if (!newerRelease_.empty() && settings_.flag(Setting::kCheckForUpdates)) {
       event.inputContext()->statusArea().addAction(fcitx::StatusGroup::InputMethod, &updateAction_);
     }
@@ -1171,7 +1181,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
     config_.load(raw, true);
     fcitx::safeSaveAsIni(config_, kConfigPath);
     if (!settings_.flag(Setting::kEnglishMode)) environment_.englishMode = false;
-    dictation_.turn(settings_.flag(Setting::kDictation));  // the settings windows' toggle
+    dictation_.turn(settings_.flag(Setting::kDictation), settings_.get(Setting::kSpeechModel));  // the settings windows' toggle
     if (fcitx::InputContext* ic = instance_->mostRecentInputContext(); ic && instance_->inputMethodEngine(ic) == this) {
       ic->updateUserInterface(fcitx::UserInterfaceComponent::StatusArea);
     }

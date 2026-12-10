@@ -24,7 +24,7 @@ Project Key 本體以 **MIT License**（`SPDX: MIT`）授權發布，詳見 [`LI
 | **Windows App SDK / CommunityToolkit** | `2.6.5` / `8.2.251219` | `MIT` | Windows 設定視窗（NuGet 建置納入） | NuGet 套件中繼資料 |
 | **補充詞庫（`data.txt`）** | `models-*` 發行版 | `LGPL-2.1-or-later` | 執行期獨立讀取、可替換 | [`MODELS-NOTICE.txt`](tools/bigram-trainer/MODELS-NOTICE.txt)、[`LICENSE-LGPL-2.1.txt`](tools/bigram-trainer/LICENSE-LGPL-2.1.txt) |
 | **上下文語言模型（`bigram.bin`、`chars.bin`、`sentence.bin`）** | `models-*` 發行版 | `CC-BY-SA-4.0` | 執行期獨立讀取、可替換（僅含統計與權重，不含原文） | [`MODELS-NOTICE.txt`](tools/bigram-trainer/MODELS-NOTICE.txt) |
-| **本機語音辨識模型（`speech.gguf`、`speech-encoder.gguf`）** | `speech-*` 發行版 | `Apache-2.0` | 執行期選用、由設定視窗按需下載 | 發行版隨附 `Apache-2.0` 條文 |
+| **本機語音辨識模型（`speech.gguf`、`speech-encoder.gguf`）** | `blackbear-*`、`speech-*` 發行版 | `Apache-2.0` | 執行期選用、由設定視窗按需下載 | 發行版隨附 `Apache-2.0` 條文（`blackbear-*` 另附上游 `NOTICE`） |
 
 ---
 
@@ -171,6 +171,17 @@ SOFTWARE.
 | **Hugging Face 模型（評分）**（僅 `sentence.bin`） | `google/gemma-4-E4B`（Gemma 4 E4B，Google DeepMind） | <https://huggingface.co/google/gemma-4-E4B> | `Apache-2.0`（依模型說明，<https://ai.google.dev/gemma/docs/gemma_4_license>） | 只為候選句評分，作為最後微調目標的一部分；未使用其寫出的文字訓練，模型本身不隨附 |
 
 ### 2.3 選用本機語音辨識模型（`speech.gguf`、`speech-encoder.gguf`）
+
+設定視窗提供兩種，各放在自己的資料夾，由「語音模型」設定選用其一。
+
+**台灣黑熊 BlackBear-ASR（預設）**
+
+- **上游來源**：[`OpenFormosa/blackbear-asr`](https://huggingface.co/OpenFormosa/blackbear-asr)（OpenFormosa；語言模型為 [`OpenFormosa/Barbet`](https://github.com/OpenFormosa/Barbet)，程式碼見 [`OpenFormosa/blackbear-asr`](https://github.com/OpenFormosa/blackbear-asr)）
+- **轉換來源**：以 [`tools/speech-model/convert_blackbear.py`](tools/speech-model/convert_blackbear.py) 轉為 GGUF（語言模型 `Q8_0`、聲學編碼器 `F16`），由本專案的 [`core/engine/BlackBear.cpp`](core/engine/BlackBear.cpp) 以 ggml 推論
+- **授權條款**：`Apache-2.0`
+- **取得與使用方式**：設定視窗於使用者選擇下載時，自 `blackbear-YYYY-MM-DD` GitHub Release 取得模型與上游 `LICENSE`、`NOTICE`，供離線語音辨識使用（錄音不上傳至外部伺服器）。
+
+**Qwen3-ASR 0.6B**
 
 - **上游來源**：[`Qwen/Qwen3-ASR-0.6B`](https://huggingface.co/Qwen/Qwen3-ASR-0.6B)（阿里巴巴通義千問團隊）
 - **轉換來源**：經 `llama.cpp` 轉換並量化為 8 位元（`Q8_0`）GGUF（參見 [`ggml-org/Qwen3-ASR-0.6B-GGUF`](https://huggingface.co/ggml-org/Qwen3-ASR-0.6B-GGUF)）

@@ -127,7 +127,14 @@
           <tk:SettingsCard Header="語音輸入鍵" Description="點擊後按下想設定的單鍵或組合鍵（Esc 取消）；開啟語音輸入時，這個鍵只用來錄音，App 收不到">
             <ToggleButton x:Name="DictationKeyButton" MinWidth="160" />
           </tk:SettingsCard>
-          <tk:SettingsCard x:Name="Speech" Header="語音模型" />
+          <tk:SettingsCard Header="語音模型" Description="語音輸入使用的模型；可兩個都下載，切換後立即改用">
+            <ComboBox x:Name="SpeechModelChoice" MinWidth="160">
+              <x:String>台灣黑熊</x:String>
+              <x:String>Qwen3-ASR</x:String>
+            </ComboBox>
+          </tk:SettingsCard>
+          <tk:SettingsCard x:Name="BlackBearSpeech" Header="台灣黑熊 BlackBear-ASR" Description="OpenFormosa 開發，聽得懂臺灣國語；約 1.5 GB" />
+          <tk:SettingsCard x:Name="QwenSpeech" Header="Qwen3-ASR 0.6B" Description="約 1 GB" />
         </StackPanel>
         <StackPanel x:Name="WindowPage" Spacing="4" Visibility="Collapsed">
           <tk:SettingsCard Header="位置">

@@ -1,8 +1,9 @@
 // The speech model (語音模型) for dictation (Setting::kDictation), which the settings windows download
-// apart from the models: Qwen3-ASR 0.6B (GGUF, with its audio encoder in a second file), run by
-// llama.cpp's mtmd on the CPU. The platforms record while the dictation key is held
-// (Controller::dictationKey) and transcribe on a thread of their own, since it takes about a
-// quarter of the recording's length. Only platforms built with llama.cpp compile this file.
+// apart from the models, a GGUF file with its audio encoder in a second one: BlackBear-ASR
+// (BlackBear.h), run with ggml, or Qwen3-ASR 0.6B, run by llama.cpp's mtmd, both on the CPU; the
+// encoder file says which. The platforms record while the dictation key is held
+// (Controller::dictationKey) and transcribe on a thread of their own, since it takes a fraction of
+// the recording's length. Only platforms built with llama.cpp compile this file.
 #pragma once
 
 #include <memory>
@@ -10,6 +11,8 @@
 #include <vector>
 
 namespace ProjectKey {
+
+class BlackBear;
 
 class SpeechModel {
  public:
@@ -21,7 +24,7 @@ class SpeechModel {
   // The model in folder dir (UTF-8), as a release downloads it (kFileName, kEncoderFileName).
   bool load(const std::string& dir, int threads);
   bool isLoaded() const;
-  // The rate, in samples per second, the recording must be in (16 kHz for Qwen3-ASR).
+  // The rate, in samples per second, the recording must be in (16 kHz for both).
   int sampleRate() const;
   // What was said in mono samples from -1 to 1, in Traditional Chinese as Taiwan writes it. words, the
   // user's own words (DictationWords), bias it toward their spelling. Empty when nothing was
@@ -35,6 +38,7 @@ class SpeechModel {
  private:
   struct Llama;
   std::unique_ptr<Llama> llama_;
+  std::unique_ptr<BlackBear> blackbear_;
 };
 
 }  // namespace ProjectKey

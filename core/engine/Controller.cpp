@@ -200,6 +200,7 @@ int Settings::DefaultValue(Setting setting) {
     case Setting::kInputWindow:
     case Setting::kVertical:
     case Setting::kJapanese:
+    case Setting::kSpeechModel:
     case Setting::kSpaceAction:
     case Setting::kReturnAction:
       return 0;
@@ -255,6 +256,7 @@ const char* Settings::Name(Setting setting) {
     case Setting::kCustomBadgeColor: return "CustomBadgeColor";
     case Setting::kVertical: return "Vertical";
     case Setting::kJapanese: return "Japanese";
+    case Setting::kSpeechModel: return "SpeechModel";
     case Setting::kSpaceAction: return "SpaceAction";
     case Setting::kReturnAction: return "ReturnAction";
   }

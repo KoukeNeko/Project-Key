@@ -43,7 +43,7 @@ inline std::filesystem::path DownloadedModels() {
   return data.empty() ? data : data / "models";
 }
 
-// A model downloaded apart from the 選字模型 and never bundled: the speech model
+// A model downloaded apart from the 選字模型 and never bundled: a speech model
 // (core/engine/SpeechModel.h). It goes in a folder of its own, a release per folder as for the
 // models, and the addon uses the newest (NewestDownload). Its row offers <prefix>YYYY-MM-DD
 // releases published with all its files.
@@ -58,9 +58,17 @@ struct AddOn {
     return data.empty() ? data : data / folder;
   }
 };
-inline const AddOn kSpeech{"語音模型", "speech", "speech-", {"speech.gguf", "speech-encoder.gguf"}, "移除語音模型？", "按住右 Alt 不再錄音輸入。"};
+// The speech models Setting::kSpeechModel chooses between, in its order, in SpeechFolder's folders
+// (core/engine/Controller.h).
+inline const AddOn kSpeechModels[] = {
+    {"台灣黑熊 BlackBear-ASR", "blackbear", "blackbear-", {"speech.gguf", "speech-encoder.gguf"}, "移除台灣黑熊？", "選用它時，按住語音輸入鍵不再錄音輸入。"},
+    {"Qwen3-ASR 0.6B", "speech", "speech-", {"speech.gguf", "speech-encoder.gguf"}, "移除 Qwen3-ASR？", "選用它時，按住語音輸入鍵不再錄音輸入。"},
+};
 
-inline std::filesystem::path DownloadedSpeech() { return kSpeech.downloaded(); }
+// A kSpeechModel row's, by its key: the folder.
+inline const AddOn& SpeechAddOn(const std::string& folder) { return folder == kSpeechModels[1].folder ? kSpeechModels[1] : kSpeechModels[0]; }
+
+inline std::filesystem::path DownloadedSpeech(int model) { return kSpeechModels[model == 1 ? 1 : 0].downloaded(); }
 
 // The user's own words, phrases.txt (core/engine Lexicon::loadUserPhrases), or the words never
 // offered, exclude-phrases.txt, which the addon reads again on the next composition after a
@@ -435,7 +443,10 @@ inline const std::vector<Group>& Groups() {
        {
            {Row::kToggle, "Dictation", "語音輸入（Alpha）", "按住語音輸入鍵說話，放開後輸入；連按兩下則持續錄音"},
            {Row::kKey, "DictationKey", "語音輸入鍵"},
-           {Row::kSpeechModel, "", kSpeech.title},  // AddOnRow: its version, or a download
+           {Row::kChoice, "SpeechModel", "語音模型", "語音輸入使用的模型；可兩個都下載，切換後立即改用", {"台灣黑熊", "Qwen3-ASR"}},
+           // AddOnRow: its version, or a download
+           {Row::kSpeechModel, "blackbear", kSpeechModels[0].title, "OpenFormosa 開發，聽得懂臺灣國語；約 1.5 GB"},
+           {Row::kSpeechModel, "speech", kSpeechModels[1].title, "約 1 GB"},
        }},
 #endif
       {"候選視窗", "view-grid-symbolic",

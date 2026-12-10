@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <mutex>
 
+#include "BlackBear.h"
 #include "Utf8.h"
 #include "llama.h"
 #include "mtmd-helper.h"
@@ -38,6 +39,10 @@ SpeechModel::SpeechModel() = default;
 SpeechModel::~SpeechModel() = default;
 
 bool SpeechModel::load(const std::string& dir, int threads) {
+  if (BlackBear::Recognizes(Utf8(Path(dir) / kEncoderFileName))) {
+    blackbear_ = BlackBear::Load(dir, threads);
+    return blackbear_ != nullptr;
+  }
   static std::once_flag backend;
   std::call_once(backend, [] {
     // They would write to the app's stderr.
@@ -70,11 +75,15 @@ bool SpeechModel::load(const std::string& dir, int threads) {
   return true;
 }
 
-bool SpeechModel::isLoaded() const { return llama_ != nullptr; }
+bool SpeechModel::isLoaded() const { return llama_ != nullptr || blackbear_ != nullptr; }
 
-int SpeechModel::sampleRate() const { return llama_ ? mtmd_get_audio_sample_rate(llama_->encoder) : 16000; }
+int SpeechModel::sampleRate() const {
+  if (blackbear_) return BlackBear::kSampleRate;
+  return llama_ ? mtmd_get_audio_sample_rate(llama_->encoder) : 16000;
+}
 
 std::string SpeechModel::transcribe(const std::vector<float>& samples, const std::vector<std::string>& words) {
+  if (blackbear_) return blackbear_->transcribe(samples, words);
   if (!llama_ || samples.empty()) return {};
   // 繁體 alone makes it write Chinese in Traditional characters (Simplified without it); an instruction
   // such as 請以台灣繁體中文轉寫 would also make it translate English into Chinese.

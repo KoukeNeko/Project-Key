@@ -84,7 +84,7 @@ curl -fsSL https://github.com/KoukeNeko/Project-Key/releases/latest/download/ins
 - **符號、表情、全形與簡體中文**：內建符號表（`` ` ``）、分類表情符號（`~`）、`Shift+Space` 全半形切換、各 App 獨立狀態記憶，以及可另選專用鍵盤排列的繁簡切換。
 - **自訂詞、個人化學習與隱私保護**：支援自訂詞（`+` 或 `Shift+←/→`）、排除詞（按兩次 `Delete`）、即時還原（`Backspace`）、永久選字記憶（`Alt+Backspace` 忘記單筆），並於密碼管理器與安全輸入下自動暫停學習。
 - **日文假名輸入（Beta）**：開啟「日文輸入」後，`Shift` 與 `Caps Lock` 也可切換到「日」，以羅馬字或注音輸入假名，再以日文詞彙轉換為漢字。
-- **本機語音輸入（選用）**：可於設定下載 Qwen3-ASR 0.6B 模型，於本機 CPU 進行按住或免持語音辨識，錄音不離開電腦。
+- **本機語音輸入（選用）**：可於設定下載台灣黑熊 BlackBear-ASR（預設，聽得懂臺灣國語）或 Qwen3-ASR 0.6B 模型並隨時切換，於本機 CPU 進行按住或免持語音辨識，錄音不離開電腦。
 
 詳細說明見 Wiki：[輸入方式與組字規則](https://github.com/KoukeNeko/Project-Key/wiki/Input-Methods)、[設定、隱私與本機資料](https://github.com/KoukeNeko/Project-Key/wiki/Settings-and-Privacy)。
 

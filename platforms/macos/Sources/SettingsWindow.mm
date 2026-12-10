@@ -24,6 +24,7 @@ NSString *const PKSimplifiedKey = @"Simplified";
 NSString *const PKSimplifiedToggleKey = @"SimplifiedToggle";
 NSString *const PKSimplifiedKeyboardLayoutKey = @"SimplifiedKeyboardLayout";
 NSString *const PKDictationKey = @"Dictation";
+NSString *const PKSpeechModelKey = @"SpeechModel";
 NSString *const PKCheckForUpdatesKey = @"CheckForUpdates";
 NSString *const PKCandidatePositionKey = @"CandidatePosition";
 NSString *const PKNextDoubtfulKey = @"NextDoubtful";
@@ -203,6 +204,7 @@ void PKRevealInputMethodInFinder(void) {
     PKSimplifiedKey : @NO,
     PKSimplifiedToggleKey : @NO,
     PKDictationKey : @NO,
+    PKSpeechModelKey : @0,
     PKCheckForUpdatesKey : @YES,
     PKAppearanceKey : @3,  // 自動
     PKThemeColorKey : @0,  // 青綠

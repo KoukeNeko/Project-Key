@@ -102,9 +102,9 @@ NSURL *DownloadedModels() {
   return [PKSupportDirectory() URLByAppendingPathComponent:@"models" isDirectory:YES];
 }
 
-// The speech model the settings window downloads, beside the models.
-NSURL *DownloadedSpeech() {
-  return [PKSupportDirectory() URLByAppendingPathComponent:@"speech" isDirectory:YES];
+// A speech model the settings window downloads, beside the models: in SpeechFolder's folder (core/engine/Controller.h).
+NSURL *DownloadedSpeech(NSString *folder) {
+  return [PKSupportDirectory() URLByAppendingPathComponent:folder isDirectory:YES];
 }
 
 // The device-dependent flag of the right ⌥ alone (NX_DEVICERALTKEYMASK), which the left ⌥ leaves off.
@@ -123,13 +123,14 @@ class Dictation {
   bool loaded() const { return sampleRate_ > 0; }  // main thread, as are the methods below
   // Still loading the model, after dictation was turned on or a download replaced it.
   bool loading() const { return served_ < requests_; }
-  // Loads the newest download while dictation is on, or drops the model.
+  // Loads the newest download of the model Setting::kSpeechModel chooses while dictation is on, or drops the model.
   void reload() {
     bool on = on_;
+    NSString *folder = @(ProjectKey::SpeechFolder(DefaultsSettings().get(ProjectKey::Setting::kSpeechModel)));
     unsigned request = ++requests_;
     sampleRate_ = 0;  // not loaded while the model is being replaced or dropped
     dispatch_async(queue_, ^{
-      int rate = load(on);
+      int rate = load(on, folder);
       dispatch_async(dispatch_get_main_queue(), ^{
         if (request == requests_) sampleRate_ = rate;  // a newer reload is under way otherwise
         served_ = request;
@@ -182,11 +183,11 @@ class Dictation {
 
  private:
   // The model's sample rate, 0 for none.
-  int load(bool on) {
+  int load(bool on, NSString *chosen) {
 #ifdef PROJECTKEY_ADVANCED_MODEL
     model_.reset();
     if (!on) return 0;
-    std::filesystem::path folder = DownloadedSpeech().fileSystemRepresentation;
+    std::filesystem::path folder = DownloadedSpeech(chosen).fileSystemRepresentation;
     std::filesystem::path dir = ProjectKey::NewestDownload(folder);
     if (dir.empty()) return 0;
     auto model = std::make_unique<ProjectKey::SpeechModel>();
@@ -950,13 +951,13 @@ ProjectKey::Composer::Profile ProfileForBundle(NSString *bundleId) {
 #endif
 }
 
-- (NSString *)speechVersion {
-  std::filesystem::path dir = ProjectKey::NewestDownload(DownloadedSpeech().fileSystemRepresentation);
+- (NSString *)speechVersionIn:(NSString *)folder {
+  std::filesystem::path dir = ProjectKey::NewestDownload(DownloadedSpeech(folder).fileSystemRepresentation);
   return dir.empty() ? @"" : String(ProjectKey::ModelsVersion(dir));
 }
 
-- (NSURL *)speechDownloads {
-  return DownloadedSpeech();
+- (NSURL *)speechDownloadsIn:(NSString *)folder {
+  return DownloadedSpeech(folder);
 }
 
 - (void)reloadAdvanced {

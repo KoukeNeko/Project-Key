@@ -96,7 +96,10 @@ public sealed partial class MainWindow : Window {
       if (!restoring) SendToServer(11);  // Protocol.h: Request::kReloadModels syncs dictation on/off
     };
     BindDictationKey();
-    CheckForReleases(AddOnReleases(Speech, SpeechModel));
+    Bind(SpeechModelChoice, "SpeechModel", 0);
+    SpeechModelChoice.SelectionChanged += (_, _) => SendToServer(11);  // Protocol.h: Request::kReloadModels loads the one chosen
+    CheckForReleases(AddOnReleases(BlackBearSpeech, BlackBearModel));
+    CheckForReleases(AddOnReleases(QwenSpeech, QwenModel));
 #endif
     CheckForUpdate();
 
@@ -177,14 +180,17 @@ public sealed partial class MainWindow : Window {
     return new TextBlock { Text = !installed ? "未安裝" : version != "" ? version : "已安裝" };
   }
 
-  // A model downloaded apart from the models that nothing installs: the speech model
+  // A model downloaded apart from the models that nothing installs: a speech model
   // (core/engine/SpeechModel.h), in a folder of its own, from <Prefix>YYYY-MM-DD releases with all its files.
   internal sealed record AddOn(string Folder, string Prefix, string[] Files, string RemoveTitle, string RemoveBody);
 
   private static string UserFolder(string name) => Path.Combine(UserDataFolder(), name);
 
-  internal static readonly AddOn SpeechModel =
-      new(UserFolder("speech"), "speech-", ["speech.gguf", "speech-encoder.gguf"], "移除語音模型？", "按住語音輸入鍵不再錄音輸入。");
+  // The speech models Setting::kSpeechModel chooses between, in SpeechFolder's folders (core/engine/Controller.h).
+  internal static readonly AddOn BlackBearModel =
+      new(UserFolder("blackbear"), "blackbear-", ["speech.gguf", "speech-encoder.gguf"], "移除台灣黑熊？", "選用它時，按住語音輸入鍵不再錄音輸入。");
+  internal static readonly AddOn QwenModel =
+      new(UserFolder("speech"), "speech-", ["speech.gguf", "speech-encoder.gguf"], "移除 Qwen3-ASR？", "選用它時，按住語音輸入鍵不再錄音輸入。");
 
 #if ADVANCED_MODEL
   private const int ModControl = 1;

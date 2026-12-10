@@ -48,12 +48,12 @@ void Post(NSString *name) {
   return NO;
 #endif
 }
-- (NSString *)speechVersion {
-  std::filesystem::path dir = ProjectKey::NewestDownload(self.speechDownloads.fileSystemRepresentation);
+- (NSString *)speechVersionIn:(NSString *)folder {
+  std::filesystem::path dir = ProjectKey::NewestDownload([self speechDownloadsIn:folder].fileSystemRepresentation);
   return dir.empty() ? @"" : @(ProjectKey::ModelsVersion(dir).c_str());
 }
-- (NSURL *)speechDownloads {
-  return [PKSupportDirectory() URLByAppendingPathComponent:@"speech" isDirectory:YES];
+- (NSURL *)speechDownloadsIn:(NSString *)folder {
+  return [PKSupportDirectory() URLByAppendingPathComponent:folder isDirectory:YES];
 }
 - (void)reloadAdvanced {
   Post(PKReloadModelsNotification);  // the input method reloads both

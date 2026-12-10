@@ -32,10 +32,10 @@
 - (BOOL)advancedSupported {
   return NO;
 }
-- (NSString *)speechVersion {
+- (NSString *)speechVersionIn:(NSString *)folder {
   return @"";
 }
-- (NSURL *)speechDownloads {
+- (NSURL *)speechDownloadsIn:(NSString *)folder {
   return [NSURL fileURLWithPath:NSTemporaryDirectory()];
 }
 - (void)reloadAdvanced {

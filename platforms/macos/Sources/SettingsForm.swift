@@ -22,6 +22,7 @@ struct SettingsForm: View {
   @AppStorage(PKZhuyinToEnglishKey) private var zhuyinToEnglish = true
   @AppStorage(PKTabInterceptKey) private var tabIntercept = false
   @AppStorage(PKDictationKey) private var dictation = false
+  @AppStorage(PKSpeechModelKey) private var speechModel = 0
   @AppStorage(PKSimplifiedKey) private var simplified = false
   @AppStorage(PKSimplifiedToggleKey) private var simplifiedToggle = false
   @AppStorage(PKCheckForUpdatesKey) private var checkForUpdates = true
@@ -41,11 +42,11 @@ struct SettingsForm: View {
   @State private var restoring = false
   @State private var removeFailed = false
   @State private var update = UpdateState.checking
-  @State private var removingSpeech = false
-  @State private var speechRemoveFailed = false
   @StateObject private var tabPermissions = TabPermissionState()
   @ObservedObject var models: ModelsUpdater
-  @ObservedObject var speech: ModelsUpdater
+  // The speech models PKSpeechModelKey chooses between, in its order.
+  @ObservedObject var blackBear: ModelsUpdater
+  @ObservedObject var qwen: ModelsUpdater
   let clearChoices: () -> Void
 
   // The pages, listed in a sidebar as on the other platforms; 語音輸入 only where it is supported.
@@ -125,7 +126,7 @@ struct SettingsForm: View {
         // The pages fall in three runs, set apart as System Settings sets its own.
         ForEach(Page.runs, id: \.self) { run in
           Section {
-            ForEach(run.filter { $0 != .voice || speech.supported }, id: \.self) { page in
+            ForEach(run.filter { $0 != .voice || blackBear.supported }, id: \.self) { page in
               Label {
                 Text(page.rawValue)
               } icon: {
@@ -152,7 +153,12 @@ struct SettingsForm: View {
     .frame(width: 700, height: 500)
     .task { update = await checkForUpdate() }
     .task { await models.check() }
-    .task { if speech.supported { await speech.check() } }
+    .task {
+      if blackBear.supported {
+        await blackBear.check()
+        await qwen.check()
+      }
+    }
   }
 
   @ViewBuilder private var pageContent: some View {
@@ -295,18 +301,17 @@ struct SettingsForm: View {
           Text("語音輸入（Alpha）")
           Text("按住右 ⌥ 說話，放開後輸入；連按兩下則持續錄音")
         }
-        LabeledContent("語音模型") {
-          HStack {
-            ModelsState(updater: speech, current: speechRemoveFailed ? "無法移除" : nil)
-            if speech.removable { Button("移除") { removingSpeech = true } }
-          }
+        Picker(selection: $speechModel) {
+          Text("台灣黑熊").tag(0)
+          Text("Qwen3-ASR").tag(1)
+        } label: {
+          Text("語音模型")
+          Text("語音輸入使用的模型；可兩個都下載，切換後立即改用")
         }
-        .alert("移除語音模型？", isPresented: $removingSpeech) {
-          Button("移除", role: .destructive) { Task { speechRemoveFailed = !(await speech.remove()) } }
-          Button("取消", role: .cancel) {}
-        } message: {
-          Text("按住右 ⌥ 不再錄音輸入。")
-        }
+        .onChange(of: speechModel) { _ in blackBear.reloadChosen() }
+        SpeechModelRow(updater: blackBear, title: "台灣黑熊 BlackBear-ASR", detail: "OpenFormosa 開發，聽得懂臺灣國語；約 1.5 GB",
+                       removeTitle: "移除台灣黑熊？")
+        SpeechModelRow(updater: qwen, title: "Qwen3-ASR 0.6B", detail: "約 1 GB", removeTitle: "移除 Qwen3-ASR？")
       }
     case .window:
       Section {
@@ -1045,10 +1050,11 @@ final class ModelsUpdater: ObservableObject {
     case current, available(Release), downloading(Double), failed
   }
 
-  enum Kind { case models, speech }
+  // speech: in its folder, SpeechFolder's (core/engine/Controller.h), from <folder>-YYYY-MM-DD releases.
+  enum Kind: Equatable { case models, speech(String) }
 
   private static var shared: ModelsUpdater?
-  private static var sharedSpeech: ModelsUpdater?
+  private static var sharedSpeech: [String: ModelsUpdater] = [:]
 
   static func shared(for models: PKModels) -> ModelsUpdater {
     if let shared { return shared }
@@ -1056,10 +1062,10 @@ final class ModelsUpdater: ObservableObject {
     shared = made
     return made
   }
-  static func speech(for models: PKModels) -> ModelsUpdater {
-    if let sharedSpeech { return sharedSpeech }
-    let made = ModelsUpdater(models: models, kind: .speech)
-    sharedSpeech = made
+  static func speech(_ folder: String, for models: PKModels) -> ModelsUpdater {
+    if let made = sharedSpeech[folder] { return made }
+    let made = ModelsUpdater(models: models, kind: .speech(folder))
+    sharedSpeech[folder] = made
     return made
   }
   @Published private(set) var state = State.current
@@ -1074,7 +1080,7 @@ final class ModelsUpdater: ObservableObject {
   private var prefix: String {
     switch kind {
     case .models: "models-"
-    case .speech: "speech-"
+    case .speech(let folder): folder + "-"
     }
   }
   private var required: [String] {
@@ -1086,13 +1092,13 @@ final class ModelsUpdater: ObservableObject {
   private var version: String {
     switch kind {
     case .models: models.version
-    case .speech: models.speechVersion
+    case .speech(let folder): models.speechVersion(in: folder)
     }
   }
   private var downloads: URL {
     switch kind {
     case .models: models.downloads
-    case .speech: models.speechDownloads
+    case .speech(let folder): models.speechDownloads(in: folder)
     }
   }
   // The advanced and speech models' rows are shown only where the input method can run what they download.
@@ -1137,6 +1143,9 @@ final class ModelsUpdater: ObservableObject {
     let date = String(newest.tag_name.dropFirst(prefix.count))
     state = date > version ? .available(Release(date: date, files: newest.assets.filter(isSafe))) : .current
   }
+
+  // After another speech model is chosen (PKSpeechModelKey): the input method loads that one.
+  func reloadChosen() { models.reloadAdvanced() }
 
   // Removes every advanced or speech model downloaded and has the input method drop it, then offers the
   // newest again; false when one could not be removed.
@@ -1210,6 +1219,32 @@ struct ModelsState: View {
   }
 }
 
+// A speech model's row: its version or a download, and 移除 once one is downloaded.
+struct SpeechModelRow: View {
+  @ObservedObject var updater: ModelsUpdater
+  let title: String, detail: String, removeTitle: String
+  @State private var removing = false
+  @State private var removeFailed = false
+
+  var body: some View {
+    LabeledContent {
+      HStack {
+        ModelsState(updater: updater, current: removeFailed ? "無法移除" : nil)
+        if updater.removable { Button("移除") { removing = true } }
+      }
+    } label: {
+      Text(title)
+      Text(detail)
+    }
+    .alert(removeTitle, isPresented: $removing) {
+      Button("移除", role: .destructive) { Task { removeFailed = !(await updater.remove()) } }
+      Button("取消", role: .cancel) {}
+    } message: {
+      Text("選用它時，按住右 ⌥ 不再錄音輸入。")
+    }
+  }
+}
+
 // Downloads url into target, reporting the bytes received so far every quarter second.
 private func fetch(_ url: URL, to target: URL, received: @escaping @MainActor (Int64) -> Void) async throws -> URLResponse {
   final class Download: @unchecked Sendable {
@@ -1253,7 +1288,8 @@ private func sha256(of file: URL) throws -> String {
 final class SettingsFormFactory: NSObject {
   @MainActor @objc static func makeView(clearChoices: @escaping () -> Void, models: PKModels) -> NSView {
     let updater = ModelsUpdater.shared(for: models)
-    let view = NSHostingView(rootView: SettingsForm(models: updater, speech: ModelsUpdater.speech(for: models),
+    let view = NSHostingView(rootView: SettingsForm(models: updater, blackBear: ModelsUpdater.speech("blackbear", for: models),
+                                                    qwen: ModelsUpdater.speech("speech", for: models),
                                                     clearChoices: clearChoices).defaultAppStorage(PKDefaults()))
     // The window takes its toolbar and title from the split view, as a SwiftUI window would.
     if #available(macOS 14, *) { view.sceneBridgingOptions = [.toolbars, .title] }

@@ -336,7 +336,7 @@ class Dictation {
 #ifdef PROJECTKEY_ADVANCED_MODEL
     model_.reset();
     if (!on || UserData().empty()) return 0;
-    std::filesystem::path folder = UserData() + L"speech";
+    std::filesystem::path folder = UserData() + Widen(SpeechFolder(gSettings.get(Setting::kSpeechModel)));
     std::filesystem::path dir = NewestDownload(folder);
     if (dir.empty()) return 0;
     auto model = std::make_unique<SpeechModel>();

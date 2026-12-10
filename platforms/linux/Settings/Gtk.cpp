@@ -776,7 +776,7 @@ void Activate(GtkApplication* app) {
         adw_action_row_add_suffix(ADW_ACTION_ROW(widget), edit);
 #ifdef PROJECTKEY_ADVANCED_MODEL
       } else if (row.kind == Row::kSpeechModel) {
-        widget = AddOnRow(kSpeech);
+        widget = AddOnRow(SpeechAddOn(row.key));
 #endif
       } else if (row.kind == Row::kShowFolder) {
         widget = adw_action_row_new();

@@ -37,6 +37,7 @@ FOUNDATION_EXPORT NSString *const PKSimplifiedKey;         // 簡體中文: Simp
 FOUNDATION_EXPORT NSString *const PKSimplifiedToggleKey;   // ⌃⇧F switches 繁/簡
 FOUNDATION_EXPORT NSString *const PKSimplifiedKeyboardLayoutKey;  // 簡體中文's, as PKKeyboardLayoutKey's; -1 for the same
 FOUNDATION_EXPORT NSString *const PKDictationKey;          // 語音輸入: holding the right ⌥ records, and what was said is typed
+FOUNDATION_EXPORT NSString *const PKSpeechModelKey;        // 語音模型: 0 台灣黑熊 BlackBear-ASR, 1 Qwen3-ASR (Setting::kSpeechModel)
 FOUNDATION_EXPORT NSString *const PKCheckForUpdatesKey;    // the input method asks GitHub for a newer release daily, offered in its menu
 
 // The dictionary and context models the engine uses, and where the settings window puts a
@@ -46,12 +47,12 @@ FOUNDATION_EXPORT NSString *const PKCheckForUpdatesKey;    // the input method a
 @property(readonly) BOOL loaded;              // bigram.bin and chars.bin are in use
 @property(readonly, copy) NSURL *downloads;
 - (BOOL)reload;  // switches to the newest release in downloads; NO when it cannot be loaded
-// The speech model for dictation (core/engine/SpeechModel.h), downloaded apart from them into its own
-// folder as they are; nothing bundles it.
+// The speech models for dictation (core/engine/SpeechModel.h), each downloaded apart from them into
+// its own folder (SpeechFolder in core/engine/Controller.h) as they are; nothing bundles them.
 @property(readonly) BOOL advancedSupported;  // this input method was built with llama.cpp (speech model)
-@property(readonly, copy) NSString *speechVersion;
-@property(readonly, copy) NSURL *speechDownloads;
-- (void)reloadAdvanced;  // after a download or a removal: loads the newest speech model, or drops it
+- (NSString *)speechVersionIn:(NSString *)folder NS_SWIFT_NAME(speechVersion(in:));
+- (NSURL *)speechDownloadsIn:(NSString *)folder NS_SWIFT_NAME(speechDownloads(in:));
+- (void)reloadAdvanced;  // after a download, a removal or another choice: loads the chosen speech model's newest, or drops it
 @end
 
 // The input method's bundle identifier (Resources/Info.plist). The settings app
