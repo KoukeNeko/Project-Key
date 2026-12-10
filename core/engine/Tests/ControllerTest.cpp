@@ -21,6 +21,7 @@
 #endif
 
 #include "Controller.h"
+#include "InputMenu.h"
 #include "Models.h"
 #include "PanelMetrics.h"
 #include "Update.h"
@@ -184,6 +185,15 @@ int main(int argc, char** argv) {
   assert(Utf8Bytes(mixed, 0) == 0 && Utf8Bytes(mixed, 1) == 1 && Utf8Bytes(mixed, 2) == 4);
   assert(Utf8Bytes(mixed, 4) == 8 && Utf8Bytes(mixed, 5) == 9 && Utf8Bytes(mixed, 99) == mixed.size());
   assert(Utf8Bytes(mixed, Utf16Length(mixed)) == mixed.size());
+
+  // The input method menu: 簡體中文 only while it is offered, 更新到 only with a release, ticks as they are.
+  auto titles = [](const std::vector<MenuItem>& items) {
+    std::string joined;
+    for (const MenuItem& item : items) joined += (item.checked ? "✓" : "") + item.title + "|";
+    return joined;
+  };
+  assert(titles(InputMenu(false, false, false, "")) == "全形||設定…|編輯自訂詞…|編輯排除詞…|");
+  assert(titles(InputMenu(true, true, true, "1.2.3")) == "✓簡體中文|✓全形||更新到 1.2.3|設定…|編輯自訂詞…|編輯排除詞…|");
 
   MemorySettings settings;
   settings.set(Setting::kAbbreviated, 1);  // most of these tests type toneless syllables in a row

@@ -21,6 +21,7 @@
 #endif
 #include "Controller.h"
 #include "DiagLog.h"
+#include "InputMenu.h"
 #include "Models.h"
 #include "Update.h"
 
@@ -1088,24 +1089,32 @@ ProjectKey::Composer::Profile ProfileForBundle(NSString *bundleId) {
   if (_hasServer) [super inputControllerWillClose];
 }
 
+// The input method menu (InputMenu.h): each command's action.
+static SEL MenuAction(ProjectKey::MenuCommand command) {
+  switch (command) {
+    case ProjectKey::MenuCommand::kSimplified: return @selector(toggleSimplified:);
+    case ProjectKey::MenuCommand::kFullWidth: return @selector(toggleFullWidth:);
+    case ProjectKey::MenuCommand::kUpdate:  // the settings window's 關於 installs it
+    case ProjectKey::MenuCommand::kSettings: return @selector(showSettings:);
+    case ProjectKey::MenuCommand::kEditPhrases: return @selector(editUserPhrases:);
+    case ProjectKey::MenuCommand::kEditExcluded: return @selector(editExcludedPhrases:);
+    case ProjectKey::MenuCommand::kSeparator: return nil;
+  }
+  return nil;
+}
+
 - (NSMenu *)menu {
   NSMenu *menu = [[NSMenu alloc] init];
   const ProjectKey::Settings &settings = *SharedEnvironment().settings;
-  if (settings.flag(ProjectKey::Setting::kSimplified)) {  // the switch is offered only while 簡體中文 is on
-    NSMenuItem *simplified = [menu addItemWithTitle:@"簡體中文" action:@selector(toggleSimplified:) keyEquivalent:@""];
-    simplified.state = ProjectKey::WritesSimplified(settings) ? NSControlStateValueOn : NSControlStateValueOff;
-  }
-  NSMenuItem *fullWidth = [menu addItemWithTitle:@"全形" action:@selector(toggleFullWidth:) keyEquivalent:@""];
-  fullWidth.state = SharedEnvironment().fullWidth ? NSControlStateValueOn : NSControlStateValueOff;
-  [menu addItem:NSMenuItem.separatorItem];
-  // The settings window's 關於 installs it.
-  if (gNewerRelease && SharedEnvironment().settings->flag(ProjectKey::Setting::kCheckForUpdates)) {
-    [menu addItemWithTitle:[NSString stringWithFormat:@"更新到 %@", gNewerRelease] action:@selector(showSettings:) keyEquivalent:@""];
-  }
-  [menu addItemWithTitle:@"設定…" action:@selector(showSettings:) keyEquivalent:@""];
-  if (!SharedEnvironment().userPhrasesPath.empty()) {
-    [menu addItemWithTitle:@"編輯自訂詞…" action:@selector(editUserPhrases:) keyEquivalent:@""];
-    [menu addItemWithTitle:@"編輯排除詞…" action:@selector(editExcludedPhrases:) keyEquivalent:@""];
+  std::string release = gNewerRelease && settings.flag(ProjectKey::Setting::kCheckForUpdates) ? gNewerRelease.UTF8String : "";
+  for (const ProjectKey::MenuItem &item : ProjectKey::InputMenu(settings.flag(ProjectKey::Setting::kSimplified),
+                                                                ProjectKey::WritesSimplified(settings), SharedEnvironment().fullWidth, release)) {
+    if (item.command == ProjectKey::MenuCommand::kSeparator) {
+      [menu addItem:NSMenuItem.separatorItem];
+      continue;
+    }
+    NSMenuItem *added = [menu addItemWithTitle:@(item.title.c_str()) action:MenuAction(item.command) keyEquivalent:@""];
+    added.state = item.checked ? NSControlStateValueOn : NSControlStateValueOff;
   }
   return menu;
 }

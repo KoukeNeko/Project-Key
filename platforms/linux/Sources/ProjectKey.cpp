@@ -45,6 +45,7 @@
 #include <filesystem>
 #include <cctype>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -58,6 +59,7 @@
 #include "SpeechModel.h"
 #endif
 #include "Controller.h"
+#include "InputMenu.h"
 #include "Update.h"
 #include "Panel.h"
 #include "../Settings/Rows.h"
@@ -122,6 +124,16 @@ FCITX_CONFIG_ENUM_NAME_WITH_I18N(BadgeColor, N_("青綠"), N_("藍"), N_("紫"),
 // Switches to the newest of the installed models and those the settings windows downloaded.
 bool UseNewestModels(Environment& env) {
   return UseNewestModels(env, PROJECTKEY_DATA_DIR, SettingsRows::DownloadedModels().string());
+}
+
+// phrases.txt or exclude-phrases.txt in the user's editor, made first as the settings windows make it.
+void EditUserFile(const std::string& name) {
+  std::filesystem::path file = SettingsRows::MadeUserFile(name);
+  if (file.empty()) {
+    FCITX_ERROR() << "Project Key: cannot make " << name;
+    return;
+  }
+  fcitx::startProcess({"xdg-open", file.string()});
 }
 
 fcitx::Color RgbColor(int rgb) {
@@ -928,35 +940,6 @@ class Engine : public fcitx::InputMethodEngineV2 {
         session->controller.clickCandidate(hit.row, hit.index);
       }
     };
-    // The settings window: from the Fcitx5 menu, as from the macOS input menu and the Windows language bar.
-    settingsAction_.setShortText("Project Key 設定…");
-    settingsAction_.connect<fcitx::SimpleAction::Activated>([](fcitx::InputContext*) { fcitx::startProcess({PROJECTKEY_SETTINGS}); });
-    instance_->userInterfaceManager().registerAction("projectkey-settings", &settingsAction_);
-    // The input method menu's switches, ticked as they are (syncMenu).
-    simplifiedAction_.setShortText("簡體中文");
-    simplifiedAction_.setCheckable(true);
-    simplifiedAction_.connect<fcitx::SimpleAction::Activated>([this](fcitx::InputContext* ic) {
-      if (!ic || instance_->inputMethodEngine(ic) != this) return;
-      Session* session = ic->propertyFor(&factory_);
-      Active active(session);
-      session->controller.toggleSimplified();
-      syncMenu(ic);
-    });
-    instance_->userInterfaceManager().registerAction("projectkey-simplified", &simplifiedAction_);
-    fullWidthAction_.setShortText("全形");
-    fullWidthAction_.setCheckable(true);
-    fullWidthAction_.connect<fcitx::SimpleAction::Activated>([this](fcitx::InputContext* ic) {
-      if (!ic || instance_->inputMethodEngine(ic) != this) return;
-      Session* session = ic->propertyFor(&factory_);
-      Active active(session);
-      session->controller.toggleFullWidth();
-      syncMenu(ic);
-    });
-    instance_->userInterfaceManager().registerAction("projectkey-fullwidth", &fullWidthAction_);
-    // A newer release, found in the background (checkForUpdate), offered first in the menu; the settings
-    // window's 關於 updates to it.
-    updateAction_.connect<fcitx::SimpleAction::Activated>([](fcitx::InputContext*) { fcitx::startProcess({PROJECTKEY_SETTINGS}); });
-    instance_->userInterfaceManager().registerAction("projectkey-update", &updateAction_);
     // Not at once: Fcitx5 starts with the session, often before the network is up.
     updateTimer_ = instance_->eventLoop().addTimeEvent(
         CLOCK_MONOTONIC, fcitx::now(CLOCK_MONOTONIC) + kFirstUpdateCheckUs, 0, [this](fcitx::EventSourceTime* timer, uint64_t) {
@@ -1123,7 +1106,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
         return true;
       });
     }
-    if (environment_.fullWidth != fullWidthAction_.isChecked(nullptr)) syncMenu(event.inputContext());  // Shift+Space
+    if (environment_.fullWidth != shownFullWidth_) syncMenu(event.inputContext());  // Shift+Space
   }
 
   // Focus left the field, or the app reset it (a click in the text): the app
@@ -1143,14 +1126,6 @@ class Engine : public fcitx::InputMethodEngineV2 {
 
   void activate(const fcitx::InputMethodEntry&, fcitx::InputContextEvent& event) override {
     dictation_.turn(settings_.flag(Setting::kDictation), settings_.get(Setting::kSpeechModel));  // also after 恢復設定, which sets no config through setConfig
-    if (!newerRelease_.empty() && settings_.flag(Setting::kCheckForUpdates)) {
-      event.inputContext()->statusArea().addAction(fcitx::StatusGroup::InputMethod, &updateAction_);
-    }
-    // The switch is offered only while 簡體中文 is on.
-    if (settings_.flag(Setting::kSimplified)) event.inputContext()->statusArea().addAction(fcitx::StatusGroup::InputMethod, &simplifiedAction_);
-    event.inputContext()->statusArea().addAction(fcitx::StatusGroup::InputMethod, &fullWidthAction_);
-    event.inputContext()->statusArea().addAction(fcitx::StatusGroup::InputMethod, &settingsAction_);
-    event.inputContext()->statusArea().addAction(fcitx::StatusGroup::InputMethod, &checkAction_);
     Session* session = event.inputContext()->propertyFor(&factory_);
     Active active(session);
     session->controller.setApp(event.inputContext()->program());  // empty when the frontend cannot tell, as for some Wayland apps
@@ -1189,22 +1164,66 @@ class Engine : public fcitx::InputMethodEngineV2 {
   void reloadConfig() override { fcitx::readAsIni(config_, kConfigPath); }
 
  private:
+  // The input method menu (InputMenu.h), then 檢查 Project Key 安裝, Linux's own; each item's action is
+  // made the first time it shows.
   void syncMenu(fcitx::InputContext* ic) {
-    simplifiedAction_.setChecked(WritesSimplified(settings_));
-    fullWidthAction_.setChecked(environment_.fullWidth);
-    simplifiedAction_.update(ic);
-    fullWidthAction_.update(ic);
+    fcitx::StatusArea& menu = ic->statusArea();
+    menu.clearGroup(fcitx::StatusGroup::InputMethod);
+    std::string release = settings_.flag(Setting::kCheckForUpdates) ? newerRelease_ : "";
+    for (const MenuItem& item : InputMenu(settings_.flag(Setting::kSimplified), WritesSimplified(settings_), environment_.fullWidth, release)) {
+      auto [at, made] = menuActions_.try_emplace(item.command);
+      fcitx::SimpleAction& action = at->second;
+      if (made) {
+        action.setSeparator(item.command == MenuCommand::kSeparator);
+        action.connect<fcitx::SimpleAction::Activated>([this, command = item.command](fcitx::InputContext* ic) { runMenuCommand(command, ic); });
+        instance_->userInterfaceManager().registerAction("projectkey-menu-" + std::to_string(static_cast<unsigned>(item.command)), &action);
+      }
+      action.setShortText(item.title);
+      action.setCheckable(item.checkable);
+      action.setChecked(item.checked);
+      menu.addAction(fcitx::StatusGroup::InputMethod, &action);
+    }
+    menu.addAction(fcitx::StatusGroup::InputMethod, &checkAction_);
+    shownFullWidth_ = environment_.fullWidth;
+    ic->updateUserInterface(fcitx::UserInterfaceComponent::StatusArea);
+  }
+  void runMenuCommand(MenuCommand command, fcitx::InputContext* ic) {
+    switch (command) {
+      case MenuCommand::kSimplified:
+      case MenuCommand::kFullWidth: {
+        if (!ic || instance_->inputMethodEngine(ic) != this) return;
+        Session* session = ic->propertyFor(&factory_);
+        Active active(session);
+        if (command == MenuCommand::kSimplified) {
+          session->controller.toggleSimplified();
+        } else {
+          session->controller.toggleFullWidth();
+        }
+        syncMenu(ic);
+        return;
+      }
+      case MenuCommand::kUpdate:  // the settings window's 關於 updates to it
+      case MenuCommand::kSettings:
+        fcitx::startProcess({PROJECTKEY_SETTINGS});
+        return;
+      case MenuCommand::kEditPhrases:
+        EditUserFile("phrases.txt");
+        return;
+      case MenuCommand::kEditExcluded:
+        EditUserFile("exclude-phrases.txt");
+        return;
+      case MenuCommand::kSeparator:
+        return;
+    }
   }
   void checkForUpdate() {
     if (!settings_.flag(Setting::kCheckForUpdates)) return;
     updates_.run([this](const std::string& version) {
       newerRelease_ = version;
-      updateAction_.setShortText("更新到 " + version);
       // The menu of the app typed in now; others get the item as Project Key next turns on in them.
       fcitx::InputContext* ic = instance_->mostRecentInputContext();
       if (!ic || instance_->inputMethodEngine(ic) != this || !settings_.flag(Setting::kCheckForUpdates)) return;
-      ic->statusArea().addAction(fcitx::StatusGroup::InputMethod, &updateAction_);
-      ic->updateUserInterface(fcitx::UserInterfaceComponent::StatusArea);
+      syncMenu(ic);
     });
   }
   void reloadAdvanced() {
@@ -1316,8 +1335,10 @@ class Engine : public fcitx::InputMethodEngineV2 {
   bool leaving_ = false;                        // from it
   std::unique_ptr<fcitx::EventSource> announced_;
   std::unique_ptr<fcitx::EventSource> refined_;  // until the last key's composition is reranked
-  fcitx::SimpleAction settingsAction_, checkAction_, simplifiedAction_, fullWidthAction_, updateAction_;
-  std::string newerRelease_;  // the version updateAction_ offers, once found
+  std::map<MenuCommand, fcitx::SimpleAction> menuActions_;
+  fcitx::SimpleAction checkAction_;
+  bool shownFullWidth_ = false;  // what the menu's 全形 shows
+  std::string newerRelease_;  // the version the menu offers to update to, once found
   std::unique_ptr<fcitx::EventSourceTime> updateTimer_;
   Dictation dictation_{instance_->eventLoop()};
   Session::Dictate dictate_ = [this](DictationStep step, fcitx::InputContext& ic) { return dictate(step, ic); };

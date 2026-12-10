@@ -11,6 +11,7 @@
 
 #include "Common/Layout.h"
 #include "Common/Win.h"
+#include "InputMenu.h"
 #include "TextService/Globals.h"
 #include "TextService/TextService.h"
 
@@ -23,12 +24,6 @@ namespace {
 constexpr DWORD kSinkCookie = 1;
 // The taskbar's input mode item; the SDK documents it but declares it in no header.
 constexpr GUID kInputModeItem = {0x2c77a81e, 0x41cc, 0x4178, {0xa3, 0xa7, 0x5f, 0x8a, 0x98, 0x75, 0x68, 0xe6}};
-constexpr UINT kMenuSettings = 1;
-constexpr UINT kMenuSimplified = 2;
-constexpr UINT kMenuFullWidth = 3;
-constexpr UINT kMenuUpdate = 4;
-constexpr UINT kMenuPhrases = 5;
-constexpr UINT kMenuExcluded = 6;
 
 // Opens a file of the user's words in their editor, made first with its header when missing, as
 // the settings app's 編輯… does (MainWindow.xaml.cs).
@@ -196,13 +191,13 @@ STDMETHODIMP LangBarButton::OnClick(TfLBIClick click, POINT point, const RECT*) 
     return S_OK;
   }
   HMENU menu = CreatePopupMenu();
-  if (simplifiedOffered_) AppendMenuW(menu, MF_STRING | (simplified_ ? MF_CHECKED : 0), kMenuSimplified, L"簡體中文");
-  AppendMenuW(menu, MF_STRING | (fullWidth_ ? MF_CHECKED : 0), kMenuFullWidth, L"全形");
-  AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-  if (!update_.empty()) AppendMenuW(menu, MF_STRING, kMenuUpdate, update_.c_str());
-  AppendMenuW(menu, MF_STRING, kMenuSettings, L"設定…");
-  AppendMenuW(menu, MF_STRING, kMenuPhrases, L"編輯自訂詞…");
-  AppendMenuW(menu, MF_STRING, kMenuExcluded, L"編輯排除詞…");
+  for (const MenuItem& item : InputMenu(simplifiedOffered_, simplified_, fullWidth_, release_)) {
+    if (item.command == MenuCommand::kSeparator) {
+      AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    } else {
+      AppendMenuW(menu, MF_STRING | (item.checked ? MF_CHECKED : 0), static_cast<UINT>(item.command), Widen(item.title).c_str());
+    }
+  }
   HWND owner = GetForegroundWindow();
   UINT chosen = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, point.x, point.y, 0, owner, nullptr);
   DestroyMenu(menu);
@@ -211,25 +206,40 @@ STDMETHODIMP LangBarButton::OnClick(TfLBIClick click, POINT point, const RECT*) 
 }
 
 STDMETHODIMP LangBarButton::InitMenu(ITfMenu* menu) {
-  if (simplifiedOffered_) menu->AddMenuItem(kMenuSimplified, simplified_ ? TF_LBMENUF_CHECKED : 0, nullptr, nullptr, L"簡體中文", 4, nullptr);
-  menu->AddMenuItem(kMenuFullWidth, fullWidth_ ? TF_LBMENUF_CHECKED : 0, nullptr, nullptr, L"全形", 2, nullptr);
-  menu->AddMenuItem(0, TF_LBMENUF_SEPARATOR, nullptr, nullptr, nullptr, 0, nullptr);
-  if (!update_.empty()) {
-    menu->AddMenuItem(kMenuUpdate, 0, nullptr, nullptr, update_.c_str(), static_cast<ULONG>(update_.size()), nullptr);
+  for (const MenuItem& item : InputMenu(simplifiedOffered_, simplified_, fullWidth_, release_)) {
+    if (item.command == MenuCommand::kSeparator) {
+      menu->AddMenuItem(0, TF_LBMENUF_SEPARATOR, nullptr, nullptr, nullptr, 0, nullptr);
+      continue;
+    }
+    std::wstring title = Widen(item.title);
+    menu->AddMenuItem(static_cast<UINT>(item.command), item.checked ? TF_LBMENUF_CHECKED : 0, nullptr, nullptr, title.c_str(),
+                      static_cast<ULONG>(title.size()), nullptr);
   }
-  menu->AddMenuItem(kMenuSettings, 0, nullptr, nullptr, L"設定…", 4, nullptr);
-  menu->AddMenuItem(kMenuPhrases, 0, nullptr, nullptr, L"編輯自訂詞…", 7, nullptr);
-  menu->AddMenuItem(kMenuExcluded, 0, nullptr, nullptr, L"編輯排除詞…", 7, nullptr);
   return S_OK;
 }
 
+// The id is the item's MenuCommand (InputMenu.h).
 STDMETHODIMP LangBarButton::OnMenuSelect(UINT id) {
-  if (id == kMenuPhrases) EditPhrases();
-  if (id == kMenuExcluded) EditExcluded();
-  if (!service_) return S_OK;
-  if (id == kMenuSettings || id == kMenuUpdate) service_->showSettings();
-  if (id == kMenuSimplified) service_->toggleSimplified();
-  if (id == kMenuFullWidth) service_->toggleFullWidth();
+  switch (static_cast<MenuCommand>(id)) {
+    case MenuCommand::kEditPhrases:
+      EditPhrases();
+      break;
+    case MenuCommand::kEditExcluded:
+      EditExcluded();
+      break;
+    case MenuCommand::kUpdate:  // the settings window's 關於 installs it
+    case MenuCommand::kSettings:
+      if (service_) service_->showSettings();
+      break;
+    case MenuCommand::kSimplified:
+      if (service_) service_->toggleSimplified();
+      break;
+    case MenuCommand::kFullWidth:
+      if (service_) service_->toggleFullWidth();
+      break;
+    case MenuCommand::kSeparator:
+      break;
+  }
   return S_OK;
 }
 
@@ -267,7 +277,7 @@ void LangBarButton::update(bool englishMode, bool japanese, bool fullWidth, bool
   fullWidth_ = fullWidth;
   simplified_ = simplified;
   simplifiedOffered_ = simplifiedOffered;
-  update_ = release.empty() ? std::wstring() : L"更新到 " + Widen(release);
+  release_ = release;
   if (sink_) sink_->OnUpdate(TF_LBI_ICON | TF_LBI_TEXT | TF_LBI_TOOLTIP);
 }
 

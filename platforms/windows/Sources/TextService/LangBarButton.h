@@ -51,7 +51,7 @@ class LangBarButton : public ITfLangBarItemButton, public ITfSource {
   bool fullWidth_ = false;
   bool simplified_ = false;
   bool simplifiedOffered_ = true;  // 簡體中文 is on in the settings: the menu offers 繁/簡
-  std::wstring update_;  // 更新到 the newer release, which opens the settings; empty for none
+  std::string release_;  // a newer release to update to, which opens the settings; empty for none
 };
 
 }  // namespace ProjectKey
