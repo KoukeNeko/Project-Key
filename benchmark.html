@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>注音輸入法盲測 · Project Key</title>
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/benchmark.html">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #050505; --zone: #121212; --grid: #1b1b1b; --line: #2c2c2c; --rule: #4a4a4a;
+  --on: #f2f2f2; --dim: #a8a8a8; --mute: #8c8c8c; --other: #9a9a9a; --other-line: #555; --red: #ff3b2f;
+  --sans: "Noto Sans TC", system-ui, -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --gut: 48px; --r: 2px; --ease: cubic-bezier(.2, .8, .2, 1);
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0; background: var(--bg); color: var(--on); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+.top { display: flex; align-items: center; justify-content: space-between; height: 64px; padding: 0 var(--gut); }
+.mark { font-family: var(--mono); font-size: 13px; letter-spacing: .14em; text-decoration: none; white-space: nowrap; }
+.mark b { font-weight: 600; }
+.mark span { color: var(--mute); letter-spacing: .02em; }
+.top nav { display: flex; align-items: center; gap: 28px; font-size: 14px; }
+.lang { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r); padding: 2px; gap: 2px; }
+.lang button { all: unset; cursor: pointer; font-family: var(--mono); font-size: 12px; padding: 4px 9px; color: var(--dim); transition: background .15s, color .15s; }
+.lang button:hover { color: var(--on); }
+.lang button[aria-pressed="true"] { background: var(--on); color: var(--bg); }
+.lang button:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.top nav a { color: var(--dim); text-decoration: none; transition: color .15s; }
+.top nav a:hover { color: var(--on); }
+
+.hero { padding: 12px var(--gut) 0; }
+.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px 32px; flex-wrap: wrap; padding-bottom: 28px; }
+h1 { font-size: clamp(30px, 3.4vw, 52px); font-weight: 700; letter-spacing: -.01em; line-height: 1.1; margin: 0 0 12px; }
+.meta { font-family: var(--mono); font-size: 13px; color: var(--dim); margin: 0; display: flex; gap: 4px 20px; flex-wrap: wrap; }
+.seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--line); border-radius: var(--r); padding: 3px; gap: 3px; }
+.seg button { all: unset; cursor: pointer; padding: 10px 18px; border-radius: 1px; font-size: 14px; color: var(--dim); display: flex; gap: 8px; align-items: center; justify-content: center; white-space: nowrap; transition: background .15s, color .15s, box-shadow .15s; }
+.seg button svg { width: 9px; height: 9px; fill: currentColor; flex: none; }
+.seg button .mono { font-size: 12px; color: var(--mute); transition: color .15s; }
+.seg button:hover { color: var(--on); }
+.seg button[aria-pressed="true"] { background: #1c1c1c; color: var(--on); box-shadow: inset 0 -2px 0 var(--on); }
+.seg button[aria-pressed="true"] .mono { color: var(--dim); }
+.seg button:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+
+.plot { position: relative; height: clamp(460px, calc(100svh - 240px), 780px); }
+.plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+svg text { font-family: var(--sans); fill: var(--on); }
+.tick { font-family: var(--mono); font-size: 11px; fill: var(--mute) !important; }
+.axt { font-family: var(--mono); font-size: 11px; fill: var(--dim) !important; letter-spacing: .03em; }
+.gl { stroke: var(--grid); stroke-width: 1; }
+[data-id] { transition: opacity .18s; }
+svg.focus [data-id]:not(.on) { opacity: .16; }
+svg .procs { opacity: 0 !important; }
+svg.focus .procs.on { opacity: 1 !important; }
+.lab { font-size: 13px; paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; }
+.lab .v { font-family: var(--mono); font-weight: 600; }
+.lab.pk { fill: var(--red) !important; }
+.lab.cur { font-weight: 700; }
+.plab { font-family: var(--mono); font-size: 10.5px; fill: var(--mute) !important; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
+
+.readout { position: absolute; right: 0; bottom: 64px; text-align: right; pointer-events: none; background: var(--bg); padding: 18px 0 8px 28px; }
+.readout .k { font-size: 13px; color: var(--dim); }
+.readout .k b { color: var(--red); font-weight: 500; }
+.big { font-family: var(--mono); font-weight: 600; font-size: clamp(64px, 7.2vw, 112px); line-height: 1; letter-spacing: -.045em; color: var(--red); margin: 8px 0 18px; font-variant-numeric: tabular-nums; }
+.big small { font-size: .38em; color: var(--dim); margin-left: 6px; letter-spacing: 0; font-weight: 400; }
+.stats { display: flex; gap: 32px; justify-content: flex-end; margin: 0; }
+.stats div { display: flex; flex-direction: column; gap: 4px; }
+.stats dt { font-size: 12px; color: var(--mute); }
+.stats dd { margin: 0; font-family: var(--mono); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stats dd.lead { font-family: var(--sans); font-size: 12px; font-weight: 400; color: var(--mute); }
+
+section { padding: 112px var(--gut) 0; }
+h2 { font-size: 24px; font-weight: 700; margin: 0 0 8px; letter-spacing: -.005em; }
+.sec-meta { font-family: var(--mono); font-size: 12px; color: var(--mute); margin: 0 0 28px; }
+.tbl { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { font-weight: 500; font-size: 12px; color: var(--mute); text-align: left; padding: 0 14px 14px; white-space: nowrap; transition: color .15s; }
+th.n, td.n { text-align: right; }
+td { padding: 16px 14px; border-top: 1px solid var(--grid); white-space: nowrap; vertical-align: top; }
+td.n { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+td.rk { font-family: var(--mono); color: var(--mute); width: 52px; padding-left: 0; padding-right: 0; }
+td.nm, th.nm { padding-left: 0; }
+th:last-child, td:last-child { padding-right: 0; }
+.vv { font-family: var(--mono); font-size: 12.5px; color: var(--dim); font-weight: 400; margin-left: 10px; }
+td.reg { color: var(--dim); }
+th.act { color: var(--on); }
+td.reg.act { color: var(--on); font-weight: 600; }
+tr.pk td.nm { color: var(--red); }
+tr.cur td.nm { font-weight: 700; }
+.bar { display: block; height: 2px; background: var(--grid); margin-top: 8px; position: relative; visibility: hidden; }
+.bar i { position: absolute; inset: 0 auto 0 0; background: var(--other); }
+tr.pk .bar i { background: var(--red); }
+td.act .bar { visibility: visible; }
+td .d { color: var(--mute); font-weight: 400; }
+.sub { display: block; font-size: 11px; color: var(--mute); margin-top: 4px; font-weight: 400; }
+tbody tr { transition: opacity .18s; }
+tbody.focus tr:not(.on) { opacity: .3; }
+
+.method { display: grid; grid-template-columns: repeat(4, 1fr); gap: 40px; margin: 0; }
+.method dt { font-size: 12px; color: var(--mute); margin-bottom: 10px; font-family: var(--mono); letter-spacing: .04em; }
+.method dd { margin: 0; font-size: 14px; line-height: 1.75; color: var(--dim); }
+.method dd code { font-family: var(--mono); font-size: 12.5px; color: var(--on); }
+
+footer { padding: 112px var(--gut) 48px; display: flex; gap: 8px 24px; flex-wrap: wrap; font-family: var(--mono); font-size: 12px; color: var(--mute); }
+footer a { color: var(--dim); text-decoration: none; }
+footer a:hover { color: var(--on); }
+
+#tip { position: fixed; pointer-events: none; background: #0e0e0e; border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; font-size: 12.5px; line-height: 1.6; opacity: 0; transition: opacity .1s; z-index: 9; white-space: nowrap; }
+#tip b { font-weight: 600; }
+#tip .mono { color: var(--on); }
+#tip .d { color: var(--mute); }
+
+@media (max-width: 720px) {
+  :root { --gut: 16px; }
+  .top { height: 52px; }
+  .top nav { gap: 14px; font-size: 13px; }
+  .top nav .gh { display: none; }
+  .head { padding-bottom: 18px; }
+  .seg { width: 100%; }
+  .seg button { padding: 10px 6px; }
+  .plot { height: auto; }
+  .plot svg { position: relative; height: 420px; }
+  .readout { position: static; text-align: left; padding: 20px 0 0; background: none; }
+  .big { margin: 6px 0 14px; }
+  .stats { justify-content: flex-start; gap: 24px; }
+  section { padding-top: 72px; }
+  table { font-size: 13px; }
+  th.reg:not(.act), td.reg:not(.act), th.err, td.err, .sub, td .c, td .d { display: none; }
+  td, th { padding-left: 6px; padding-right: 6px; }
+  td.rk { width: 34px; }
+  .vv { margin-left: 6px; font-size: 11.5px; }
+  .method { grid-template-columns: 1fr; gap: 28px; }
+  footer { padding-top: 72px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="mark" href="./"><b>PROJECT KEY</b></a>
+  <nav>
+    <a href="#board" data-i="navBoard">排行榜</a><a href="#method" data-i="navMethod">方法</a><a class="gh" href="https://github.com/KoukeNeko/Project-Key/tree/main/tests/fair" data-i="navData">原始資料 ↗</a>
+    <span class="lang" role="group" aria-label="Language"><button type="button" data-lang="zh" lang="zh-Hant" aria-pressed="true">中</button><button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button></span>
+  </nav>
+</header>
+
+<main>
+  <div class="hero">
+    <div class="head">
+      <div>
+        <h1 data-i="title">注音輸入法盲測</h1>
+        <p class="meta"><span data-i="m2">8 套輸入法</span><span data-i="m3">連續輸入，不手動選字</span><span>2026-12-10</span></p>
+      </div>
+      <div class="seg" role="group" data-i-label="segLabel" aria-label="語體">
+        <button type="button" data-reg="all" aria-pressed="true"><svg viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4.5"/></svg><span data-i="all">全部</span> <span class="mono">1,629</span></button>
+        <button type="button" data-reg="chat" aria-pressed="false"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 0 L10 9 L0 9 z"/></svg><span data-i="chat">口語</span> <span class="mono">874</span></button>
+        <button type="button" data-reg="news" aria-pressed="false"><svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1" y="1" width="8" height="8"/></svg><span data-i="news">新聞</span> <span class="mono">755</span></button>
+      </div>
+    </div>
+    <div class="plot" id="plot">
+      <svg id="sc" role="img" data-i-label="chartLabel" aria-label="各輸入法的峰值記憶體與整句正確率"></svg>
+      <div class="readout" aria-live="polite">
+        <div class="k" id="ro-k"></div>
+        <div class="big"><span id="ro-acc">92.4</span><small>%</small></div>
+        <dl class="stats">
+          <div><dt data-i="stErr">錯誤句數</dt><dd id="ro-err">123</dd></div>
+          <div><dt data-i="stRank">名次</dt><dd id="ro-rank">1 / 8</dd><dd class="lead" id="ro-lead"></dd></div>
+          <div><dt data-i="stMem">峰值記憶體</dt><dd>72 MB</dd></div>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <section id="board">
+    <h2 data-i="board">排行榜</h2>
+    <p class="sec-meta" id="board-meta"></p>
+    <div class="tbl">
+      <table>
+        <thead><tr>
+          <th class="rk"></th><th class="nm" data-i="thName">輸入法</th>
+          <th class="n reg act" data-reg="all" data-i="all">全部</th><th class="n reg" data-reg="chat" data-i="chat">口語</th><th class="n reg" data-reg="news" data-i="news">新聞</th>
+          <th class="n err" data-i="thErr">錯誤句數</th><th class="n" data-i="thMem">峰值記憶體 MB</th>
+        </tr></thead>
+        <tbody id="tb"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="method">
+    <h2 data-i="method">方法</h2>
+    <p class="sec-meta" data-i="methodMeta">測試集與評測工具皆已公開</p>
+    <dl class="method">
+      <div><dt data-i="mTest">測試集</dt><dd data-i="dTest"></dd></div>
+      <div><dt data-i="mInput">輸入方式</dt><dd data-i="dInput"></dd></div>
+      <div><dt data-i="mEnv">執行環境</dt><dd data-i="dEnv"></dd></div>
+      <div><dt data-i="mMem">記憶體</dt><dd data-i="dMem"></dd></div>
+    </dl>
+  </section>
+</main>
+
+<footer>
+  <span data-i="fUpd">資料更新 2026-12-10</span>
+  <a href="https://github.com/KoukeNeko/Project-Key/tree/main/tests/fair" data-i="fTest">測試集 tests/fair ↗</a>
+  <a href="https://github.com/KoukeNeko/Project-Key/tree/main/tools/fair-eval" data-i="fTools">評測工具 tools/fair-eval ↗</a>
+  <a href="https://github.com/KoukeNeko/Project-Key/releases/latest" data-i="fDl">下載 Project Key 0.16.0 ↗</a>
+</footer>
+<div id="tip" role="tooltip"></div>
+
+<script>
+const N = { all: 1629, chat: 874, news: 755 };
+const n0 = v => v.toLocaleString('en-US');
+const I18N = {
+  zh: {
+    doc: '注音輸入法盲測 · Project Key', navBoard: '排行榜', navMethod: '方法', navData: '原始資料 ↗',
+    title: '注音輸入法盲測', m2: '8 套輸入法', m3: '連續輸入，不手動選字',
+    all: '全部', chat: '口語', news: '新聞', segLabel: '語體', chartLabel: '各輸入法的峰值記憶體與整句正確率',
+    roK: (r, n) => `<b>Project Key 0.16.0</b> · 整句正確率（${r} ${n} 句）`,
+    stErr: '錯誤句數', stRank: '名次', stMem: '峰值記憶體',
+    lead: (first, s, v) => `${first ? '第二' : '第一'}：${s} ${v}%`, axY: '整句正確率 %', offPhone: (a, b) => `${a}、${b} 低於 5%`,
+    board: '排行榜', boardMeta: (r, n) => `依「${r}」整句正確率排序 · ${n} 句`,
+    thName: '輸入法', thErr: '錯誤句數', thMem: '峰值記憶體 MB',
+    method: '方法', methodMeta: '測試集與評測工具皆已公開',
+    mTest: '測試集', dTest: '1,629 句，口語 874 句、新聞 755 句；未用於任何輸入法的訓練或調校。讀音依教育部辭典。',
+    mInput: '輸入方式', dInput: '逐鍵輸入整句注音後直接送出，不手動選字。整句與答案相同才算正確，異體字視為相同。',
+    mEnv: '執行環境', dEnv: 'Project Key 為引擎層級結果（隨附模型 <code>models-2026-12-10</code>）；其餘為 macOS 27.3 安裝版實測（Apple M1 Pro）。',
+    mMem: '記憶體', dMem: 'macOS 峰值 footprint；0c 為三個常駐行程合計。',
+    fUpd: '資料更新 2026-12-10', fTest: '測試集 tests/fair ↗', fTools: '評測工具 tools/fair-eval ↗', fDl: '下載 Project Key 0.16.0 ↗',
+    axX: '峰值記憶體 MB · 對數刻度', tipMem: '峰值記憶體',
+  },
+  en: {
+    doc: 'Zhuyin IME blind test · Project Key', navBoard: 'Leaderboard', navMethod: 'Method', navData: 'Raw data ↗',
+    title: 'Zhuyin IME blind test', m2: '8 input methods', m3: 'Typed straight through, no manual picks',
+    all: 'All', chat: 'Chat', news: 'News', segLabel: 'Register', chartLabel: 'Peak memory and sentence accuracy of each input method',
+    roK: (r, n) => `<b>Project Key 0.16.0</b> · sentence accuracy (${r}, ${n} sentences)`,
+    stErr: 'Wrong sentences', stRank: 'Rank', stMem: 'Peak memory',
+    lead: (first, s, v) => `${first ? '2nd' : '1st'}: ${s} ${v}%`, axY: 'Sentence accuracy %', offPhone: (a, b) => `${a}, ${b} < 5%`,
+    board: 'Leaderboard', boardMeta: (r, n) => `Sorted by ${r} sentence accuracy · ${n} sentences`,
+    thName: 'Input method', thErr: 'Wrong', thMem: 'Peak memory MB',
+    method: 'Method', methodMeta: 'The test set and the evaluation tools are public',
+    mTest: 'Test set', dTest: '1,629 sentences: 874 chat and 755 news. Never used to train or tune any input method. Readings follow the Ministry of Education dictionaries.',
+    mInput: 'Input', dInput: 'Each sentence is typed key by key in Zhuyin and committed without manual picks. It counts only if it matches the answer; variant characters count as equal.',
+    mEnv: 'Environment', dEnv: 'Project Key: engine-level results with its bundled models (<code>models-2026-12-10</code>). Others: installed builds on macOS 27.3 (Apple M1 Pro).',
+    mMem: 'Memory', dMem: 'Peak macOS footprint. 0c is the sum of its three resident processes.',
+    fUpd: 'Data updated 2026-12-10', fTest: 'Test set tests/fair ↗', fTools: 'Evaluation tools tools/fair-eval ↗', fDl: 'Download Project Key 0.16.0 ↗',
+    axX: 'Peak memory MB · log scale', tipMem: 'Peak memory',
+  },
+};
+let lang = 'zh', T = I18N.zh;
+const nm = s => typeof s.name === 'object' ? s.name[lang] : s.name;
+const sh = s => typeof s.short === 'object' ? s.short[lang] : s.short;
+// side: where the label sits next to the active point (l, r, b); short: label on phones
+const SYS = [
+  { id: 'pk16', name: 'Project Key', ver: '0.16.0', pk: 1, cur: 1, mb: 72, mbl: '72', all: 1506, chat: 837, news: 669, side: 'l', short: 'Project Key' },
+  { id: 'pk15', name: 'Project Key', ver: '0.15.0', pk: 1, mb: 92.3, mbl: '92.3', all: 1500, chat: 834, news: 666, side: 'b', tag: '0.15.0' },
+  { id: 'pk14', name: 'Project Key', ver: '0.14.0', pk: 1, mb: 144.3, mbl: '144.3', all: 1438, chat: 797, news: 641, side: { all: 'r', chat: 'r', news: 'b' }, tag: '0.14.0' },
+  { id: 'zc', name: { zh: '0c 靈犀注音', en: '0c' }, ver: '0.2.17', mb: 543.2, mbl: '543.2', all: 1480, chat: 807, news: 673, side: 'r', short: '0c',
+    procs: [['0c', 27.4], ['0c-server', 192.9], ['python3', 322.9]] },
+  { id: 'sj', name: { zh: '善解 BopoMola', en: 'BopoMola' }, ver: '1.1.0', mb: 254.9, mbl: '254.9', all: 1471, chat: 838, news: 633, side: 'l', short: { zh: '善解', en: 'BopoMola' }, phoneSide: { all: 'l', chat: 't', news: 'l' } },
+  { id: 'mac', name: { zh: 'macOS 內建注音', en: 'macOS Zhuyin' }, ver: '27.3', mb: 21.3, mbl: '21.3', all: 1337, chat: 808, news: 529, side: { all: 'r', chat: 'l', news: 'r' }, short: 'macOS' },
+  { id: 'wy', name: { zh: '唯音', en: 'vChewing' }, ver: '5.1.4', mb: 51.5, mbl: '51.5', all: 1052, chat: 634, news: 418, side: 'r', short: { zh: '唯音', en: 'vChewing' } },
+  { id: 'mb', name: { zh: '小麥注音', en: 'McBopomofo' }, ver: '3.1.1', mb: 13.2, mbl: '13.2', all: 1044, chat: 618, news: 426, side: { all: 'r', chat: 'br', news: 'r' }, phoneSide: { all: 'r', chat: 'b', news: 'r' }, short: { zh: '小麥', en: 'McBopomofo' } },
+  { id: 'jd', name: { zh: '簡單注音', en: 'Plain Bopomofo' }, ver: '3.1.1', mb: 29.9, mbl: '29.9', all: 45, chat: 39, news: 6, off: 1 },
+  { id: 'bb', name: { zh: 'ㄅ半注音', en: 'Bopomofo Half' }, ver: '1.0', mb: 28.1, mbl: '28.1', all: 41, chat: 35, news: 6, off: 1 },
+];
+const byId = Object.fromEntries(SYS.map(s => [s.id, s]));
+const pct = (s, r) => s[r] / N[r] * 100, p1 = v => v.toFixed(1);
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, a, parent, text) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (text !== undefined) e.textContent = text; parent.appendChild(e); return e; };
+const ease = t => 1 - Math.pow(1 - t, 3);
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const plot = document.getElementById('plot'), svg = document.getElementById('sc'), tip = document.getElementById('tip'), tb = document.getElementById('tb');
+let reg = 'all', geo, anim = 0;
+
+function render() {
+  svg.textContent = '';
+  const box = svg.getBoundingClientRect(), W = box.width, H = box.height, phone = W < 640;
+  // phones drop the older releases: their points crowd the current one at this width
+  for (const s of SYS) s.skip = s.off || (phone && s.pk && !s.cur);
+  const M = phone ? { l: 34, r: 0, t: 46, b: 40 } : { l: 52, r: 0, t: 34, b: 46 };
+  const x = mb => M.l + (Math.log10(mb) - 1) / 2 * (W - M.l - M.r);
+  const y = p => M.t + (100 - p) / 50 * (H - M.t - M.b);
+  geo = { x, y, W, H, M, phone };
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+  el('rect', { x: x(10), y: M.t, width: x(100) - x(10), height: H - M.t - M.b, fill: 'var(--zone)' }, svg);
+  const g = el('g', {}, svg);
+  for (const p of [50, 60, 70, 80, 90, 100]) {
+    el('line', { class: 'gl', x1: M.l, x2: W - M.r, y1: y(p), y2: y(p) }, g);
+    el('text', { class: 'tick', x: M.l - 10, y: y(p) + 4, 'text-anchor': 'end' }, g, p);
+  }
+  for (const t of [10, 20, 50, 100, 200, 500, 1000]) {
+    if (t !== 100) el('line', { class: 'gl', x1: x(t), x2: x(t), y1: M.t, y2: H - M.b }, g);
+    el('text', { class: 'tick', x: x(t), y: H - M.b + 18, 'text-anchor': t === 10 ? 'start' : t === 1000 ? 'end' : 'middle' }, g, t);
+  }
+  el('line', { x1: x(100), x2: x(100), y1: M.t - 8, y2: H - M.b, stroke: 'var(--rule)', 'stroke-width': 1 }, g);
+  // phones stack the axis title above the zone label: on one row they run into each other
+  el('text', { class: 'axt', x: x(100) - 8, y: M.t - (phone ? 10 : 16), 'text-anchor': 'end' }, g, '≤ 100 MB');
+  el('text', { class: 'axt', x: 0, y: M.t - (phone ? 30 : 16) }, g, T.axY);
+  el('text', { class: 'axt', x: W - M.r, y: H - M.b + 36, 'text-anchor': 'end' }, g, T.axX);
+
+  const L = { sys: el('g', {}, svg), arrow: el('g', {}, svg), lab: el('g', {}, svg), hit: el('g', {}, svg) };
+  const defs = el('defs', {}, svg), mk = el('marker', { id: 'arr', viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 6, markerHeight: 6, orient: 'auto' }, defs);
+  el('path', { d: 'M0,0 L8,4 L0,8 z', fill: 'var(--red)' }, mk);
+
+  for (const s of SYS) {
+    if (s.skip) continue;
+    const cx = s.cx = x(s.mb), Y = r => y(pct(s, r)), ys = [Y('all'), Y('chat'), Y('news')];
+    const top = Math.min(...ys), bot = Math.max(...ys);
+    const grp = el('g', { 'data-id': s.id }, L.sys);
+    s.grp = grp;
+    // per-process points only while 0c is focused: shown always, they read as extra entries
+    if (s.procs && !phone) {
+      s.pg = el('g', { 'data-id': s.id, class: 'procs' }, L.sys);
+      el('line', { x1: x(s.procs[0][1]), x2: x(s.mb), y1: 0, y2: 0, stroke: 'var(--other-line)', 'stroke-width': 1, 'stroke-dasharray': '2 4' }, s.pg);
+      s.procs.forEach(([n, mb]) => {
+        el('circle', { cx: x(mb), cy: 0, r: 3, fill: 'var(--bg)', stroke: 'var(--other)', 'stroke-width': 1.25 }, s.pg);
+        el('text', { class: 'plab', x: x(mb), y: -9, 'text-anchor': 'middle' }, s.pg, n);
+      });
+    }
+    const col = s.pk ? 'var(--red)' : 'var(--other)', hollow = s.pk && !s.cur;
+    s.line = el('line', { x1: cx, x2: cx, y1: top, y2: bot, stroke: s.pk ? 'var(--red)' : 'var(--other-line)', 'stroke-width': s.cur ? 2.5 : 1.5, 'stroke-opacity': s.pk ? .5 : 1 }, grp);
+    const f = hollow ? { fill: 'var(--bg)', stroke: col, 'stroke-width': 1.25 } : { fill: col };
+    el('path', { d: `M${cx},${ys[1] - 5} L${cx + 4.5},${ys[1] + 3} L${cx - 4.5},${ys[1] + 3} z`, ...f }, grp);
+    el('rect', { x: cx - 3.5, y: ys[2] - 3.5, width: 7, height: 7, ...f }, grp);
+    el('circle', { cx, cy: ys[0], r: 3.75, ...f }, grp);
+    s.act = el('g', {}, grp);
+    el('circle', { r: s.cur ? 9 : 7.5, fill: 'none', stroke: s.pk ? 'var(--red)' : 'var(--on)', 'stroke-width': s.cur ? 2 : 1.25 }, s.act);
+    s.lab = el('text', { class: 'lab' + (s.pk ? ' pk' : '') + (s.cur ? ' cur' : ''), 'data-id': s.id }, L.lab);
+    el('tspan', {}, s.lab, phone ? sh(s) : (s.tag || `${sh(s)} ${s.ver}`));
+    s.val = s.tag || phone ? null : el('tspan', { class: 'v', dx: 8 }, s.lab);
+    const hit = el('rect', { x: cx - 11, y: top - 14, width: 22, height: bot - top + 28, fill: 'transparent' }, L.hit);
+    bindHover(hit, s.id);
+  }
+  geo.pks = [byId.pk14, byId.pk15, byId.pk16];
+  geo.arrows = phone ? [] : geo.pks.slice(1).map(() => el('line', { stroke: 'var(--red)', 'stroke-width': 1.25, 'stroke-opacity': .7, 'marker-end': 'url(#arr)', 'data-id': 'pk-path' }, L.arrow));
+
+  const by = H - M.b - 4;
+  for (const s of SYS.filter(s => s.off)) el('path', { d: `M${x(s.mb) - 4.5},${by - 8} L${x(s.mb) + 4.5},${by - 8} L${x(s.mb)},${by} z`, fill: 'var(--other)' }, svg);
+  geo.offLab = el('text', { class: 'plab', x: x(29.9) + 10, y: by - 1 }, svg);
+  for (const s of SYS) if (s.cy === undefined || s.off) s.cy = y(pct(s, reg));
+}
+
+function place() {
+  const { y } = geo;
+  for (const s of SYS) {
+    if (s.skip) continue;
+    s.act.setAttribute('transform', `translate(${s.cx},${s.cy})`);
+    if (s.pg) s.pg.setAttribute('transform', `translate(0,${s.cy})`);
+    const side = geo.phone ? (s.phoneSide || (s.cur ? 'tl' : 'r')) : s.side, sd = typeof side === 'object' ? side[reg] : side;
+    const g = geo.phone ? 12 : 16;
+    const d = { l: [-g, 4, 'end'], b: [0, 24, 'middle'], br: [10, 38, 'start'], t: [0, -16, 'middle'], tl: [-6, -14, 'end'] }[sd] || [g, 4, 'start'];
+    s.lab.setAttribute('x', s.cx + d[0]); s.lab.setAttribute('y', s.cy + d[1]); s.lab.setAttribute('text-anchor', d[2]);
+  }
+  geo.arrows.forEach((ln, i) => {
+    const a = geo.pks[i], b = geo.pks[i + 1], dx = b.cx - a.cx, dy = b.cy - a.cy, len = Math.hypot(dx, dy) || 1;
+    const k0 = 10 / len, k1 = (len - 12) / len;
+    ln.setAttribute('x1', a.cx + dx * k0); ln.setAttribute('y1', a.cy + dy * k0); ln.setAttribute('x2', a.cx + dx * k1); ln.setAttribute('y2', a.cy + dy * k1);
+  });
+}
+
+function labels() {
+  for (const s of SYS) if (s.val) s.val.textContent = p1(pct(s, reg)) + '%';
+  const [a, b] = [byId.jd, byId.bb];
+  geo.offLab.textContent = geo.phone ? T.offPhone(nm(a), nm(b)) : `${nm(a)} ${p1(pct(a, reg))}% · ${nm(b)} ${p1(pct(b, reg))}%`;
+}
+
+function readout(r) {
+  const pk = byId.pk16;
+  // rank among current releases only (older Project Key versions are not separate entries)
+  const field = SYS.filter(s => !s.pk || s.cur).sort((a, b) => b[r] - a[r]), i = field.indexOf(pk), o = field[i ? 0 : 1];
+  document.getElementById('ro-k').innerHTML = T.roK(T[r], n0(N[r]));
+  document.getElementById('ro-err').textContent = n0(N[r] - pk[r]);
+  document.getElementById('ro-rank').textContent = `${i + 1} / ${field.length}`;
+  document.getElementById('ro-lead').textContent = T.lead(!i, sh(o), p1(pct(o, r)));
+  document.getElementById('board-meta').textContent = T.boardMeta(T[r], n0(N[r]));
+}
+
+const back = t => 1 + 2 * Math.pow(t - 1, 3) + Math.pow(t - 1, 2); // easeOutBack, s = 1: a small overshoot
+function go(r, intro) {
+  const from = SYS.map(s => intro ? geo.y(50) + 30 : s.cy), to = SYS.map(s => geo.y(pct(s, r)));
+  const pk = byId.pk16, accFrom = parseFloat(document.getElementById('ro-acc').textContent), accTo = pct(pk, r);
+  reg = r; labels(); readout(r);
+  const acc = document.getElementById('ro-acc');
+  // intro: one after another; switch: the farther a point travels, the later it starts
+  const far = Math.max(1, ...SYS.map((s, i) => Math.abs(to[i] - from[i])));
+  const delay = SYS.map((s, i) => intro ? i * 55 : 140 * Math.abs(to[i] - from[i]) / far);
+  const D = intro ? 700 : 480, total = D + Math.max(...delay), t0 = performance.now(), id = ++anim, pd = delay[SYS.indexOf(pk)];
+  if (intro) svg.querySelectorAll('[data-id]').forEach(e => { e.style.opacity = 0; });
+  const frame = now => {
+    if (id !== anim) return;
+    const t = still ? total : now - t0;
+    SYS.forEach((s, i) => { const k = back(Math.min(1, Math.max(0, (t - delay[i]) / D))); s.cy = from[i] + (to[i] - from[i]) * k; });
+    acc.textContent = p1(accFrom + (accTo - accFrom) * ease(Math.min(1, Math.max(0, (t - pd) / D))));
+    place();
+    if (t < total) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+  if (intro) requestAnimationFrame(() => svg.querySelectorAll('[data-id]').forEach(e => { e.style.opacity = ''; }));
+}
+
+// leaderboard
+const rows = SYS.map(s => {
+  const tr = document.createElement('tr');
+  tr.dataset.id = s.id;
+  if (s.pk) tr.classList.add('pk');
+  if (s.cur) tr.classList.add('cur');
+  const reg3 = ['all', 'chat', 'news'].map(r => `<td class="n reg" data-reg="${r}"><span class="c">${s[r].toLocaleString('en-US')}</span><span class="d"> · </span>${p1(pct(s, r))}%<span class="bar"><i style="width:${pct(s, r)}%"></i></span></td>`).join('');
+  const sub = s.procs ? `<span class="sub">${s.procs.map(p => p[1]).join(' + ')}</span>` : '';
+  tr.innerHTML = `<td class="rk"></td><td class="nm"><span class="nmt"></span><span class="vv">${s.ver}</span></td>${reg3}<td class="n err"></td><td class="n">${s.mbl}${sub}</td>`;
+  tr.addEventListener('mouseenter', () => focus(s.id));
+  tr.addEventListener('mouseleave', () => focus(null));
+  return tr;
+});
+rows.forEach(r => tb.appendChild(r));
+
+function board(r, animate) {
+  document.querySelectorAll('th.reg').forEach(th => th.classList.toggle('act', th.dataset.reg === r));
+  document.querySelectorAll('td.reg').forEach(td => td.classList.toggle('act', td.dataset.reg === r));
+  const first = new Map(rows.map(tr => [tr, tr.getBoundingClientRect().top]));
+  const sorted = [...rows].sort((a, b) => byId[b.dataset.id][r] - byId[a.dataset.id][r]);
+  sorted.forEach((tr, i) => {
+    tb.appendChild(tr);
+    const s = byId[tr.dataset.id];
+    tr.querySelector('.rk').textContent = String(i + 1).padStart(2, '0');
+    tr.querySelector('.err').textContent = (N[r] - s[r]).toLocaleString('en-US');
+  });
+  if (!animate || still) return;
+  rows.forEach(tr => {
+    const d = first.get(tr) - tr.getBoundingClientRect().top;
+    if (!d) return;
+    tr.style.transition = 'none'; tr.style.transform = `translateY(${d}px)`;
+    requestAnimationFrame(() => { tr.style.transition = 'transform .45s var(--ease), opacity .18s'; tr.style.transform = ''; });
+  });
+}
+
+function focus(id) {
+  svg.classList.toggle('focus', !!id);
+  tb.classList.toggle('focus', !!id);
+  svg.querySelectorAll('[data-id]').forEach(e => e.classList.toggle('on', e.dataset.id === id || (e.dataset.id === 'pk-path' && byId[id]?.pk)));
+  rows.forEach(tr => tr.classList.toggle('on', tr.dataset.id === id));
+}
+
+function bindHover(node, id) {
+  const s = byId[id];
+  node.addEventListener('mousemove', ev => {
+    const line = r => `${T[r]} <span class="mono">${n0(s[r])} / ${n0(N[r])}</span> <span class="d">${p1(pct(s, r))}%</span>`;
+    const procs = s.procs ? `<br><span class="d">${s.procs.map(p => `${p[0]} ${p[1]}`).join(' · ')}</span>` : '';
+    tip.innerHTML = `<b>${nm(s)} ${s.ver}</b><br>${line('all')}<br>${line('chat')}<br>${line('news')}<br>${T.tipMem} <span class="mono">${s.mb} MB</span>${procs}`;
+    tip.style.opacity = 1;
+    const w = tip.offsetWidth;
+    tip.style.left = Math.min(ev.clientX + 14, innerWidth - w - 8) + 'px';
+    tip.style.top = (ev.clientY + 16) + 'px';
+    focus(id);
+  });
+  node.addEventListener('mouseleave', () => { tip.style.opacity = 0; focus(null); });
+}
+
+document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => {
+  if (b.dataset.reg === reg) return;
+  document.querySelectorAll('.seg button').forEach(o => o.setAttribute('aria-pressed', o === b));
+  go(b.dataset.reg, false);
+  board(b.dataset.reg, true);
+}));
+
+function setLang(l, redraw, save) {
+  lang = l; T = I18N[l];
+  if (save) try { localStorage.setItem('pk-bench-lang', l); } catch (e) {}
+  document.documentElement.lang = l === 'zh' ? 'zh-Hant' : 'en';
+  document.title = T.doc;
+  document.querySelectorAll('[data-i]').forEach(e => { e.innerHTML = T[e.dataset.i]; });
+  document.querySelectorAll('[data-i-label]').forEach(e => e.setAttribute('aria-label', T[e.dataset.iLabel]));
+  document.querySelectorAll('.lang button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === l));
+  rows.forEach(tr => { tr.querySelector('.nmt').textContent = nm(byId[tr.dataset.id]); });
+  if (!redraw) return;
+  anim++; render(); SYS.forEach(s => { if (!s.off) s.cy = geo.y(pct(s, reg)); }); place(); labels(); readout(reg);
+  document.getElementById('ro-acc').textContent = p1(pct(byId.pk16, reg));
+}
+function pickLang() {
+  const q = new URLSearchParams(location.search).get('lang');
+  if (q === 'zh' || q === 'en') return q;
+  try { const s = localStorage.getItem('pk-bench-lang'); if (s === 'zh' || s === 'en') return s; } catch (e) {}
+  return 'zh';
+}
+document.querySelectorAll('.lang button').forEach(b => b.addEventListener('click', () => { if (b.dataset.lang !== lang) setLang(b.dataset.lang, true, true); }));
+
+setLang(pickLang(), false, false);
+render();
+place();
+board(reg, false);
+go(reg, true);
+let rz, size = `${plot.clientWidth}x${plot.clientHeight}`;
+new ResizeObserver(() => {
+  const now = `${plot.clientWidth}x${plot.clientHeight}`;
+  if (now === size) return;
+  size = now; clearTimeout(rz); rz = setTimeout(() => { anim++; render(); SYS.forEach(s => { if (!s.off) s.cy = geo.y(pct(s, reg)); }); place(); labels(); }, 100); }).observe(plot);
+</script>
+</body>
+</html>
