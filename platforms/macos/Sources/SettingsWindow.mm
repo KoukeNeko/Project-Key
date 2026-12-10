@@ -29,6 +29,7 @@ NSString *const PKCandidatePositionKey = @"CandidatePosition";
 NSString *const PKNextDoubtfulKey = @"NextDoubtful";
 NSString *const PKKeypadPicksKey = @"KeypadPicks";
 NSString *const PKSpaceActionKey = @"SpaceAction";
+NSString *const PKReturnActionKey = @"ReturnAction";
 NSString *const PKGridColumnsKey = @"GridColumns";
 NSString *const PKRowWidthKey = @"RowWidth";
 NSString *const PKVerticalKey = @"Vertical";
@@ -213,6 +214,7 @@ void PKRevealInputMethodInFinder(void) {
     PKNextDoubtfulKey : @YES,
     PKKeypadPicksKey : @YES,
     PKSpaceActionKey : @0,  // 選字
+    PKReturnActionKey : @0,  // 原樣送出
     PKGridColumnsKey : @0,
     PKCandidateSizeKey : @0,
     PKRowWidthKey : @0,

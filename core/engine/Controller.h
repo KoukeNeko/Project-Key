@@ -141,6 +141,8 @@ enum class Setting {
   kSpaceAction,         // 空白鍵, with a composition and no syllable pending (one pending takes it as the first tone):
                         // 0 選字 opens the candidates, 1 輸入空白 commits and types a space, 2 送出整句 commits as Tab does,
                         // 3 無動作 does nothing
+  kReturnAction,        // Enter 鍵, with a composition: 0 原樣送出 sends it as shown (pinyin's letters, an untoned syllable's
+                        // Zhuyin), 1 送出整句 commits as Tab does
 };
 
 class Settings {

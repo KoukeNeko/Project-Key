@@ -1211,6 +1211,16 @@ int main(int argc, char** argv) {
   Type(controller, "bpjo");
   assert(HasSuffix(client.marked, "ㄨㄟ") && controller.handleKey(Special(ProjectKey::Key::kTab)));
   assert(client.marked.empty() && !Contains(client.committed.substr(client.committed.size() - 6), "ㄨ"));
+  // Enter 鍵: Enter sends ㄨㄟ as its Zhuyin (0), or a word for it as Tab does (1).
+  client.committed.clear();
+  Type(controller, "bpjo");
+  assert(controller.handleKey(Special(ProjectKey::Key::kReturn)) && HasSuffix(client.committed, "ㄨㄟ"));
+  settings.set(Setting::kReturnAction, 1);
+  client.committed.clear();
+  Type(controller, "bpjo");
+  assert(controller.handleKey(Special(ProjectKey::Key::kReturn)) && client.marked.empty());
+  assert(!client.committed.empty() && !Contains(client.committed, "ㄨ"));
+  settings.remove(Setting::kReturnAction);
   // Once a syllable ends, the panel shows its word and stays while the next one is typed.
   Type(controller, "su3c");
   assert(client.marked == "你ㄏ" && client.panelVisible && client.panel.rows[0][0] == "你");

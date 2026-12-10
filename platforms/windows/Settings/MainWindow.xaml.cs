@@ -50,6 +50,7 @@ public sealed partial class MainWindow : Window {
     Bind(AssociatedPhrases, "AssociatedPhrases", false);
     Bind(KeypadPicks, "KeypadPicks");
     Bind(SpaceAction, "SpaceAction", 0);
+    Bind(ReturnAction, "ReturnAction", 0);
     Bind(RememberChoices, "RememberChoices");
     Bind(EnglishMode, "EnglishMode");
     Bind(CapsLockToggle, "CapsLockToggle", false);

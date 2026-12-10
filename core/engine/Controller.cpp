@@ -201,6 +201,7 @@ int Settings::DefaultValue(Setting setting) {
     case Setting::kVertical:
     case Setting::kJapanese:
     case Setting::kSpaceAction:
+    case Setting::kReturnAction:
       return 0;
     case Setting::kSimplifiedKeyboardLayout:
       return -1;  // the same as 繁體中文's
@@ -255,6 +256,7 @@ const char* Settings::Name(Setting setting) {
     case Setting::kVertical: return "Vertical";
     case Setting::kJapanese: return "Japanese";
     case Setting::kSpaceAction: return "SpaceAction";
+    case Setting::kReturnAction: return "ReturnAction";
   }
   return "";
 }
@@ -1352,6 +1354,11 @@ bool Controller::handleComposing(const KeyEvent& event) {
     case Key::kReturn:
       if (empty) return false;
       if (selectAnchor_) return addSelectedWord();
+      if (env_.settings->get(Setting::kReturnAction) == 1) {  // 送出整句, as Tab
+        composer_->endOpenSyllable();
+        commitWithAssociated(composer_->text() + composer_->pendingReading());
+        return true;
+      }
       // A romanization's Return sends the letters as they were typed, as English; once a candidate was
       // picked or the composition edited otherwise, it sends what the composition shows.
       if (romanized() && !zhuyinEdited_ && !zhuyinKeys_.empty()) {

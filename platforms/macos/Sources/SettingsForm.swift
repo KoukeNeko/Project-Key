@@ -10,6 +10,7 @@ struct SettingsForm: View {
   @AppStorage(PKAssociatedPhrasesKey) private var associatedPhrases = false
   @AppStorage(PKKeypadPicksKey) private var keypadPicks = true
   @AppStorage(PKSpaceActionKey) private var spaceAction = 0
+  @AppStorage(PKReturnActionKey) private var returnAction = 0
   @AppStorage(PKRememberChoicesKey) private var rememberChoices = true
   @AppStorage(PKEnglishModeKey) private var englishMode = true
   @AppStorage(PKShiftToggleKey) private var shiftToggle = true
@@ -387,6 +388,13 @@ struct SettingsForm: View {
         } label: {
           Text("空白鍵")
           Text("組字時按空白鍵的動作；注音還沒打完時一律當作一聲，選「無動作」時按 ↓ 選字")
+        }
+        Picker(selection: $returnAction) {
+          Text("原樣送出").tag(0)
+          Text("送出整句").tag(1)
+        } label: {
+          Text("Enter 鍵")
+          Text("組字時按 Enter 的動作")
         }
       }
     case .words:
