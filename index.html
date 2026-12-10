@@ -4,18 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Project Key 大千注音輸入法</title>
-<meta name="description" content="整句打完，字就對了。依上下文選字的大千注音輸入法，支援 macOS、Windows、Linux 與 iOS。">
+<meta name="description" content="整句打完，字就對了。依上下文選字的注音與拼音輸入法，另有日文假名輸入（Beta），支援 macOS、Windows、Linux 與 iOS。">
 <!-- Carried over from the previous gh-pages landing page: Search Console verification, canonical URL, share card. -->
 <meta name="google-site-verification" content="wUlDky6BYiaTRt3bYhsLmSqYRRPMu_xpuxBMCK92nz4">
 <link rel="canonical" href="https://koukeneko.github.io/Project-Key/">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<meta name="theme-color" content="#050505">
+<meta name="theme-color" content="#F2F0EA">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Project Key">
 <meta property="og:locale" content="zh_TW">
 <meta property="og:url" content="https://koukeneko.github.io/Project-Key/">
 <meta property="og:title" content="Project Key 大千注音輸入法">
-<meta property="og:description" content="整句打完，字就對了。依上下文選字的大千注音輸入法，支援 macOS、Windows、Linux 與 iOS。">
+<meta property="og:description" content="整句打完，字就對了。依上下文選字的注音與拼音輸入法，另有日文假名輸入（Beta），支援 macOS、Windows、Linux 與 iOS。">
 <meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
@@ -43,762 +43,679 @@
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Sans+JP:wght@400;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{
-  --bg:#050505; --bezel:#0b0b0b; --line:#222; --on:#f2f2f2; --dim:#9a9a9a; --mute:#6f6f6f; --red:#ff3b2f;
-  --sans:"Noto Sans TC",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
-  --gut:clamp(16px,4vw,64px); --sec:clamp(88px,11vw,168px);
-  --t-h2:clamp(32px,4.6vw,68px); --t-body:clamp(16px,1.1vw,18px);
+  --paper:#F2F0EA; --ink:#15171C; --dim:#5F5B53; --mute:#6C675E; --line:#D6D2C8; --node:#C2BDB2;
+  /* --co is the app icon's teal (tools/icon/make-icons.ps1) */
+  --co:#14806F; --on-co:#fff; --card:#FBFAF7;
+  --sans:"Noto Sans TC",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
+  --g:48px; --rail:64px; --side:400px; --gap:72px;
 }
 *{box-sizing:border-box;margin:0;padding:0}
-html{background:var(--bg);color-scheme:dark;scroll-padding-top:64px}
-body{background:var(--bg);color:var(--on);font:400 var(--t-body)/1.7 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:hidden}
-a{color:inherit;text-decoration:none}
-button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
-canvas{display:block}
-.wrap{max-width:1480px;margin:0 auto;padding:0 var(--gut)}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.nb{display:inline-block}
+html,body{background:var(--paper);color:var(--ink)}
+html{scroll-behavior:smooth}
+body{font:400 16px/1.7 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:inherit}
+button{font:inherit;color:inherit}
+code,kbd{font-family:var(--mono)}
+:focus-visible{outline:2px solid var(--co);outline-offset:3px}
+.wrap{max-width:1440px;margin-left:auto;margin-right:auto;padding-left:var(--g);padding-right:var(--g)}
+.nb{white-space:nowrap}
+h1,h2{font-feature-settings:"palt"}
 
-/* 頂列 */
-.top{position:fixed;inset:0 0 auto;z-index:50;height:64px;background:rgba(5,5,5,.86);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-bottom:1px solid transparent;transition:border-color .3s}
-.top.scrolled{border-color:var(--line)}
-.prog{position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--red);transform:scaleX(0);transform-origin:0 50%}
-.top .wrap{height:100%;display:flex;align-items:center;gap:24px}
-.brand{display:flex;align-items:center;gap:10px;font:600 15px var(--mono);letter-spacing:.1em}
-.brand i{width:10px;height:10px;border-radius:50%;background:var(--red);box-shadow:0 0 12px var(--red)}
-.top nav{margin-left:auto;display:flex;gap:4px;font:400 13px var(--mono);letter-spacing:.06em}
-.top nav a{padding:8px 10px;color:var(--dim);border-radius:8px}
-.top nav a:hover{color:var(--on)}
-.top nav a span{color:#8a8a8a;margin-right:6px}
-.pill{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 20px;border-radius:99px;background:var(--on);color:var(--bg);font:700 15px var(--sans);transition:background .15s,transform .1s}
-.pill small{font:600 12px var(--mono)}
-.pill:hover{background:#fff}
-.pill:active{transform:translateY(1px)}
-.pill.line{background:none;color:var(--on);box-shadow:inset 0 0 0 1px #3a3a3a}
-.pill.line:hover{box-shadow:inset 0 0 0 1px var(--on)}
+/* top bar */
+.top{height:72px;display:flex;align-items:center;gap:40px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.02em;text-decoration:none}
+.brand img{display:block;width:24px;height:24px;border-radius:6px}
+.top nav{display:flex;gap:28px;font-size:14px;color:var(--dim);margin-left:auto}
+.top nav a{text-decoration:none}
+.top nav a:hover{color:var(--ink)}
+.btn{display:inline-flex;align-items:center;gap:10px;height:44px;padding:0 20px;border-radius:6px;background:var(--co);color:var(--on-co);font-weight:700;font-size:15px;text-decoration:none;border:0;cursor:pointer}
+.btn small{font:500 12px var(--mono)}
+.btn.line{background:none;color:var(--ink);border:1px solid var(--ink);font-weight:500}
+.btn.line:hover{background:var(--card)}
 
-/* 面板：所有輸出都在這種點陣板上 */
-.board{position:relative;background:#080808;border-radius:18px;padding:clamp(12px,1.8vw,26px);box-shadow:inset 0 0 0 1px #1c1c1c,0 0 0 6px var(--bezel),0 0 0 7px #1d1d1d}
-.board .tag{position:absolute;top:-9px;left:22px;padding:0 8px;background:var(--bg);font:400 11px/18px var(--mono);color:var(--dim);letter-spacing:.12em;text-transform:uppercase}
-.board .tag b{color:var(--red);font-weight:400}
+/* hero */
+.hero{display:flex;flex-direction:column}
+.modes{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px;margin:4px 0 6px}
+.modes button{font:500 14px var(--sans);color:var(--dim);background:none;border:0;border-radius:999px;height:32px;padding:0 16px;cursor:pointer}
+.modes button small{font:500 11px var(--mono);margin-left:4px;letter-spacing:.04em}
+.modes button[aria-pressed=true]{background:var(--co);color:var(--on-co)}
+.lat{display:block;width:100%;height:auto;overflow:visible}
+.zy{font:500 14px var(--sans);fill:var(--mute);letter-spacing:.06em}
+.zy.py{font:500 15px var(--mono);letter-spacing:0}
+.mesh{stroke:var(--line);stroke-width:1}
+.route{fill:none;stroke:var(--co);stroke-width:7;stroke-linejoin:round;stroke-linecap:round}
+.st{fill:var(--paper);stroke:var(--node);stroke-width:1.25}
+.st.on{fill:var(--card);stroke:var(--co);stroke-width:3}
+.ch{font:400 18px var(--sans);fill:var(--mute)}
+.ch.on{font:700 26px var(--sans);fill:var(--ink)}
+.st.on,.ch.on{transition:fill .25s,stroke .25s,stroke-width .25s}
+/* while the route is drawn, a station lights up when the line reaches it */
+.lat.pending .st.on{fill:var(--paper);stroke:var(--node);stroke-width:1.25}
+.lat.pending .ch.on{fill:var(--mute)}
+.lat.v .zy{font-size:13px}
+.lat.v .ch{font-size:14px}
+.lat.v .ch.on{font-size:19px}
+.lat.v .route{stroke-width:5}
+:lang(ja) .zy,:lang(ja) .ch{font-family:"Noto Sans JP",var(--sans)}
+.cap{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px 24px;margin-top:12px;font:400 13px var(--mono);color:var(--mute)}
+.cap b{font-weight:600;color:var(--ink)}
+.cap .res{display:flex;align-items:baseline;gap:12px}
+.cap .res strong{font:700 20px var(--sans);color:var(--ink);letter-spacing:.04em}
+.k{display:inline-block;width:22px;height:5px;background:var(--co);border-radius:3px;vertical-align:middle}
+h1{font-size:104px;font-weight:900;line-height:1.04;letter-spacing:-.01em;margin-top:30px}
+h1 br{display:none}
+.row{display:grid;grid-template-columns:calc(var(--rail) + var(--side)) minmax(0,1fr);gap:var(--gap);align-items:end;margin-top:26px}
+.row p{font-size:17px;color:var(--dim)}
+.row .go{display:flex;align-items:flex-end;justify-content:space-between;gap:40px;flex-wrap:wrap}
+.stat{font:500 13px var(--mono);color:var(--mute)}
+.stat b{display:block;font:600 44px/1.1 var(--mono);color:var(--ink);letter-spacing:-.02em}
+.stat b span{color:var(--mute);font-weight:400}
+.inst{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.inst .os{font:500 12px var(--mono);color:var(--mute);letter-spacing:.04em}
+.cmd{display:flex;align-items:center;gap:12px;font:400 13px var(--mono);color:var(--ink);padding:6px 6px 6px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card);max-width:100%}
+.cmd code{white-space:nowrap;overflow-x:auto}
+.cmd code::before{content:"$ ";color:var(--mute)}
+.copy{flex:none;height:32px;padding:0 12px;border:1px solid var(--line);border-radius:4px;background:var(--paper);font:500 13px var(--sans);cursor:pointer}
+.copy:hover{border-color:var(--ink)}
+.more{font-size:14px;color:var(--dim);text-decoration:none}
+.more:hover{color:var(--ink);text-decoration:underline}
 
-/* 首屏 */
-.hero{min-height:100svh;display:flex;flex-direction:column;padding-top:64px}
-.hero .wrap{flex:1;width:100%;display:flex;flex-direction:column;justify-content:center;gap:clamp(28px,4.5vh,56px);padding-block:clamp(28px,6vh,72px)}
-.hero-foot{display:flex;align-items:flex-end;gap:32px;flex-wrap:wrap}
-.hero-foot p{max-width:30em;color:var(--dim)}
-.hero-foot p b{color:var(--on);font-weight:500}
-.hero-foot .acts{margin-left:auto;display:flex;gap:10px;flex-wrap:wrap}
-.ticker{border-block:1px solid var(--line);overflow:hidden;white-space:nowrap;font:400 13px/44px var(--mono);color:var(--dim);letter-spacing:.08em}
-.ticker div{display:inline-block;padding-left:100%;animation:tick 38s linear infinite}
-.ticker b{color:var(--on);font-weight:400}
-.ticker i{font-style:normal;color:var(--red);margin:0 18px}
-@keyframes tick{to{transform:translateX(-100%)}}
+/* the sections hang on one line; its stations are the section numbers */
+.line{position:relative}
+.rail{position:absolute;width:6px;border-radius:3px;background:var(--line);z-index:0}
+.rail i{display:block;width:100%;height:0;border-radius:3px;background:var(--co)}
+.sec{padding-top:140px;padding-left:calc(var(--g) + var(--rail))}
+.sh{display:flex;align-items:center;gap:28px;margin:0 0 40px calc(-1 * var(--rail));font:500 13px var(--mono);color:var(--dim);letter-spacing:.06em}
+.sh b{position:relative;z-index:1;display:inline-grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;border:3px solid var(--node);background:var(--paper);font-weight:600;color:var(--mute);letter-spacing:0;transition:border-color .3s,background .3s,color .3s}
+.sh b.on{border-color:var(--co);background:var(--card);color:var(--ink)}
+.grid{display:grid;grid-template-columns:var(--side) minmax(0,1fr);gap:var(--gap);align-items:start}
+h2{font-size:44px;font-weight:900;line-height:1.22;letter-spacing:-.01em}
+.lede{margin-top:20px;font-size:17px;color:var(--dim)}
+.lede b{color:var(--ink);font-weight:700}
+.acts{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-top:28px}
+.fine{margin-top:24px;font-size:13px;line-height:1.8;color:var(--mute)}
+h3{font-size:18px;font-weight:700;line-height:1.5}
+.tag{display:inline-block;margin-left:8px;padding:0 7px;border:1px solid var(--line);border-radius:4px;font:500 11px/20px var(--mono);color:var(--dim);letter-spacing:.04em;vertical-align:2px}
+.tag.co{border-color:var(--co);background:var(--co);color:var(--on-co)}
+p code,li code{font-size:14px;padding:1px 6px;border:1px solid var(--line);border-radius:4px;background:var(--card)}
 
-/* 段落骨架：左邊編號欄，右邊內容 */
-.sec{border-top:1px solid var(--line);padding-block:var(--sec)}
-.grid{display:grid;grid-template-columns:minmax(150px,1fr) minmax(0,5fr);column-gap:clamp(24px,4vw,72px)}
-/* 直向時文字欄拆開排進格線；橫向時它是左邊那一欄 */
-.side{display:contents}
-.grid>*,.side>*{grid-column:2}
-.grid .label{grid-column:1;grid-row:1/span 9}
-.stats{order:9}
-.hint{display:none}
-.label{position:sticky;top:96px;align-self:start;font:400 13px/1.6 var(--mono);color:var(--dim);letter-spacing:.08em}
-.label b{display:block;font:600 clamp(36px,3.4vw,56px)/1 var(--mono);color:var(--red);letter-spacing:-.04em;margin-bottom:10px}
-h2{font:700 var(--t-h2)/1.15 var(--sans);letter-spacing:-.025em;text-wrap:balance}
-.lede{margin-top:22px;max-width:38em;color:var(--dim)}
-.lede b{color:var(--on);font-weight:500}
-.body{margin-top:clamp(40px,5vw,72px)}
+/* 01: three signals laid over the same sentence, each at its own reach */
+.top2{display:grid;grid-template-columns:var(--side) minmax(0,1fr);gap:var(--gap);align-items:end}
+.top2 .lede{margin-top:0;max-width:640px}
+.layers{display:grid;grid-template-columns:var(--side) repeat(11,minmax(0,1fr));column-gap:var(--gap);row-gap:10px;margin-top:56px;align-items:center}
+.layers .cells{display:contents}
+.layers .lab{grid-column:1;font-size:15px;color:var(--dim);line-height:1.6}
+.layers .lab b{display:block;font-size:18px;color:var(--ink)}
+.layers .ch2{text-align:center;font-size:30px;font-weight:700;line-height:1.2}
+.layers .ch2 small{display:block;font:500 12px var(--sans);color:var(--mute);letter-spacing:.04em;margin-bottom:6px}
+.lg{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));column-gap:8px;row-gap:8px;grid-column:2/-1;align-items:center}
+.layers .row-c{grid-column:2/-1;display:grid;grid-template-columns:repeat(11,minmax(0,1fr));column-gap:8px}
+.w{height:40px;border:3px solid var(--co);border-radius:20px;background:var(--card);display:grid;place-items:center;font-weight:700;font-size:16px}
+.t{height:7px;border-radius:4px;background:var(--co)}
+.t:nth-child(3n+2){opacity:.7}
+.t:nth-child(3n){opacity:.45}
+.wh{height:10px;border-radius:5px;background:var(--co);position:relative}
+.wh::before,.wh::after{content:"";position:absolute;top:50%;width:22px;height:22px;margin-top:-11px;border-radius:50%;border:3px solid var(--co);background:var(--card)}
+.wh::before{left:-4px}
+.wh::after{right:-4px}
+.layers .gapr{height:22px}
 
-/* 01 示範 */
-.how{height:100svh}
-.stage{height:100svh;padding-top:64px;display:flex;flex-direction:column;justify-content:center;gap:clamp(18px,3vh,36px)}
-.readout{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;font:400 13px var(--mono);color:var(--dim);letter-spacing:.06em}
-.readout .big{font:600 clamp(26px,3.4vw,52px)/1 var(--mono);color:var(--on);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-.readout .st{margin-left:auto;color:var(--on)}
-.readout .st i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-right:8px;vertical-align:1px}
-.mwrap{position:relative}
-.cnts span{position:absolute;font:400 11px/1 var(--mono);color:var(--dim);padding:3px 4px;background:#080808;border-radius:4px}
-.cnts span.ok{color:var(--on)}
-.caps{position:relative;min-height:6.2em}
-.caps p{position:absolute;inset:0 auto auto 0;max-width:30em;font:700 clamp(22px,2.4vw,36px)/1.3 var(--sans);letter-spacing:-.02em}
-.caps p span{display:block;margin-top:10px;font:400 var(--t-body)/1.7 var(--sans);color:var(--dim);letter-spacing:0}
-.fine{font:400 12px var(--mono);color:var(--dim);letter-spacing:.04em}
+/* 02 score */
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.stats dt{font-size:13px;color:var(--mute)}
+.stats dd{font:600 36px/1.2 var(--mono);letter-spacing:-.02em}
+.stats dd small{font-size:16px;font-weight:400;color:var(--mute);margin-left:4px}
+.blocks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px;margin-top:36px}
+.blocks h3{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;margin-bottom:10px}
+.blocks h3 span{font:500 14px var(--mono);color:var(--ink)}
+.blocks h3 span small{color:var(--mute);font-size:13px}
+.dots{display:grid;grid-template-columns:repeat(32,minmax(0,1fr));gap:3px}
+.dots i{aspect-ratio:1;border-radius:50%;background:var(--line)}
+.dots i.on{background:var(--co)}
+.dots i.x{background:none;box-shadow:inset 0 0 0 1.6px var(--line)}
+.dots i.x.on{box-shadow:inset 0 0 0 1.6px var(--ink)}
+.key{display:flex;gap:24px;margin-top:16px;font-size:13px;color:var(--dim)}
+.key i{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--co);margin-right:8px;vertical-align:-1px}
+.key i.x{background:none;box-shadow:inset 0 0 0 1.6px var(--ink)}
 
-/* 02 成績 */
-.score{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,4vw,64px);align-items:end}
-.score-n{display:flex;align-items:flex-end;gap:12px}
-.score-n>div{min-width:0}
-.score-n .of{font:600 clamp(24px,2.6vw,40px)/1 var(--mono);color:var(--dim);padding-bottom:6px}
-/* 一點一句：1,629 點，排成 64 欄 */
-.dots{display:grid;grid-template-columns:repeat(64,1fr);gap:clamp(1px,.2vw,3px)}
-.dots i{aspect-ratio:1;border-radius:50%;background:#161616;transition:background .25s}
-.dots i.on{background:var(--on)}
-.dots i.x.on{background:var(--red)}
-.key-row{margin-top:16px;display:flex;gap:24px;flex-wrap:wrap;font:400 12px var(--mono);color:var(--dim)}
-.key-row i{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--on);margin-right:8px;vertical-align:-1px}
-.key-row i.x{background:var(--red)}
-.stats{margin-top:clamp(36px,4vw,56px);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line)}
-.stats div{padding:20px 20px 0 0}
-.stats div+div{padding-left:20px;border-left:1px solid var(--line)}
-.stats dt{font:400 12px var(--mono);color:var(--dim);letter-spacing:.06em}
-.stats dd{margin-top:8px;font:600 clamp(22px,2vw,32px)/1.1 var(--mono);letter-spacing:-.03em}
-.stats dd small{font:400 14px var(--sans);color:var(--dim);letter-spacing:0}
-.stats dd.txt{font:500 15px/1.6 var(--sans);letter-spacing:0}
+/* 03 correction demo */
+.demo{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:28px 28px 24px}
+.demo:focus-visible{outline-offset:4px}
+.pre{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.pre .txt{font-size:34px;font-weight:500;letter-spacing:.04em;line-height:1.5}
+.pre .txt span{display:inline-block;border-radius:4px;padding:0 1px}
+.pre .txt .doubt{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:8px}
+.pre .txt .cur{box-shadow:0 0 0 2px var(--co)}
+.pre .st-t{font:500 12px var(--mono);color:var(--mute);letter-spacing:.04em}
+.pre.sent .st-t{color:var(--co)}
+.cand{display:flex;gap:4px;margin-top:10px;font-size:20px;width:max-content;padding:4px;border:1px solid var(--line);border-radius:6px;background:var(--paper)}
+.cand span{padding:0 12px;border-radius:4px}
+.cand b{font:500 12px var(--mono);color:var(--mute);margin-right:6px}
+.cand .hi{background:var(--co);color:var(--on-co)}
+.cand .hi b{color:var(--on-co)}
+.cand[data-on=false]{visibility:hidden}
+.demo .lat{margin-top:18px}
+.ring{fill:none;stroke:var(--co);stroke-width:2;stroke-dasharray:4 4}
+.ul{stroke:var(--ink);stroke-width:2.5;stroke-linecap:round}
+.lat.moved .st.old,.lat.moved .ch.old{opacity:.35}
+.lat.done .st:not(.on),.lat.done .ch:not(.on),.lat.done .mesh{opacity:.35}
+.steps{list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
+.steps button{width:100%;height:100%;display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:0;border:0;background:none;text-align:left;cursor:pointer;font-size:14px;line-height:1.5;color:var(--mute)}
+.steps button:hover{color:var(--ink)}
+.steps .keys{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.steps .keys i{font-style:normal;font-size:12px;color:var(--mute);margin:0 2px}
+.steps kbd{display:inline-block;min-width:28px;padding:0 8px;border:1px solid var(--node);border-bottom-width:2px;border-radius:4px;background:var(--paper);font:600 12px/22px var(--mono);color:var(--ink);text-align:center}
+.steps button[aria-current=step]{color:var(--ink);font-weight:500}
+.steps button[aria-current=step] kbd{border-color:var(--co);box-shadow:0 0 0 2px var(--co)}
+.steps button.past kbd{background:var(--co);border-color:var(--co);color:var(--on-co)}
+.ctl{display:flex;align-items:center;flex-wrap:wrap;gap:10px 20px;margin-top:18px}
+.ctl .btn{height:40px;font-size:14px}
+.ctl p{font-size:13px;color:var(--mute)}
 
-/* 03 選錯時 */
-.fix{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:clamp(28px,4vw,64px);align-items:center}
-.log{list-style:none;font:400 15px/1.5 var(--mono);border-left:1px solid var(--line)}
-.log li{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px;padding:12px 0 12px 20px;color:#7d7d7d;position:relative;transition:color .3s}
-.log li::before{content:"";position:absolute;left:-4px;top:19px;width:7px;height:7px;border-radius:50%;background:#262626;transition:background .3s}
-.log li.on{color:var(--on)}
-.log li.on::before{background:var(--red)}
-.log li span:first-child{font-weight:600}
-.log li span:last-child{font-family:var(--sans)}
+/* 04 features as two lines of stops */
+.lines{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap);margin-top:48px}
+.lines .lab{font:500 12px var(--mono);color:var(--mute);letter-spacing:.06em;margin-bottom:18px}
+.stops{list-style:none;position:relative;padding-left:44px}
+.stops::before{content:"";position:absolute;left:12px;top:10px;bottom:10px;width:6px;border-radius:3px;background:var(--co)}
+.stops li{position:relative;padding-bottom:34px}
+.stops li:last-child{padding-bottom:0}
+.stops li::before{content:"";position:absolute;left:-41px;top:4px;width:18px;height:18px;border-radius:50%;border:3px solid var(--co);background:var(--card)}
+.stops p{margin-top:4px;font-size:15px;color:var(--dim)}
 
-/* 04 教學 */
-.tracks{display:flex;border:1px solid var(--line);border-radius:14px;overflow:hidden;font:400 13px var(--mono)}
-.tracks button{flex:1;min-height:56px;padding:10px 16px;text-align:left;color:var(--dim);display:flex;align-items:center;gap:10px;border-left:1px solid var(--line)}
-.tracks button:first-child{border-left:0}
-.tracks button b{font:700 16px var(--sans);color:inherit}
-.tracks button .ok{margin-left:auto;font-size:12px}
-.tracks button.on{background:#111;color:var(--on)}
-.tracks button.on .n{color:var(--red)}
-.tracks button.done .ok::after{content:"✓";color:var(--on)}
-.lpad{margin-top:28px;outline:none}
-.lpad.focus{box-shadow:inset 0 0 0 1px #3a3a3a,0 0 0 6px var(--bezel),0 0 0 7px var(--dim)}
-.lgrid{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(20px,3vw,48px);align-items:center}
-.glyph{width:clamp(150px,15vw,230px)}
-.cue .k{font:600 clamp(52px,6vw,96px)/1 var(--mono);letter-spacing:-.04em}
-.cue .k small{display:block;margin-bottom:8px;font:400 12px var(--mono);color:var(--dim);letter-spacing:.1em}
-.cue .msg{margin-top:16px;min-height:3.4em;color:var(--dim);font-size:16px}
-.cue .msg.bad{color:var(--red)}
-.cue .msg.good{color:var(--on)}
-.cue .msg .tbtn{margin-left:10px;vertical-align:middle}
-.tw{margin-top:clamp(20px,2.4vw,32px);display:flex;flex-wrap:wrap;gap:2px 4px;font:700 clamp(26px,3vw,44px)/1.3 var(--sans)}
-.tw span{color:#3a3a3a;transition:color .2s}
-.tw span.done{color:var(--on)}
-.tw span.cur{color:var(--on);text-decoration:underline 2px var(--red);text-underline-offset:.22em}
-/* 沒把握的字：實際介面加底線，不變色 */
-.tw span.err{color:var(--on);text-decoration:underline 3px var(--dim);text-underline-offset:.22em}
-.tape{margin-top:14px;display:flex;flex-wrap:wrap;gap:4px 8px}
-.tw span.err.cur{text-decoration-color:var(--red)}
-.cl{margin-top:10px;min-height:1.6em;font:400 14px var(--mono);color:var(--dim);letter-spacing:.04em}
-.cl b{color:var(--on);font-weight:600;text-decoration:underline 2px var(--red);text-underline-offset:5px}
-.tape{font:500 15px var(--sans);color:#8a8a8a;letter-spacing:.12em}
-.tape i{font-style:normal;padding:0 1px}
-.tape i.done{color:var(--on)}
-.tape i.cur{color:var(--on);text-decoration:underline 2px var(--red);text-underline-offset:6px}
-.opts{margin-top:clamp(20px,2.4vw,28px);display:flex;gap:12px;flex-wrap:wrap;align-items:center}
-.opts .h{font:400 12px var(--mono);color:var(--dim);letter-spacing:.06em;margin-right:4px}
-.opt{min-width:64px;height:64px;padding:0 18px;border-radius:99px;box-shadow:inset 0 0 0 1px #3a3a3a;font:500 24px/1 var(--sans);transition:background .12s,color .12s}
-.opt:hover{box-shadow:inset 0 0 0 1px var(--on)}
-.opt.bad{background:var(--red);box-shadow:none}
-.lhint{display:none;margin-top:12px;font:400 12px var(--mono);color:var(--dim);letter-spacing:.06em}
-.lhint::before{content:"● ";color:var(--red)}
-@media (pointer:fine){.lpad:not(.focus) .lhint{display:block}}
-@media (pointer:coarse){.cue .k{font-size:32px}.opts .h{flex-basis:100%}}
+/* 05 the end of the line: install, on ink */
+.end{margin-top:140px;background:var(--ink);color:var(--paper)}
+.end .sec{padding-top:96px}
+.end .sh{color:#BDB8AE}
+.end .sh b{background:var(--ink);color:#A9A49A}
+.end .sh b.on{background:var(--ink);color:var(--paper)}
+.end .lede{color:#BDB8AE}
+.plat{border-top:1px solid var(--paper);margin-top:48px}
+.plat>div{display:grid;grid-template-columns:180px 200px minmax(0,1fr) 72px;gap:20px;align-items:center;padding:20px 0;border-bottom:1px solid #3A3D44}
+.plat h3{font-size:20px}
+.plat .req{font-size:13px;line-height:1.6;color:#BDB8AE}
+.plat pre{font:400 13px/1.7 var(--mono);padding:10px 14px;border:1px solid #3A3D44;border-radius:6px;background:#1E2128;color:var(--paper);white-space:pre-wrap;overflow-wrap:anywhere}
+.plat .note{font-size:15px;color:#BDB8AE}
+.end .copy{background:none;border-color:#4A4E57;color:var(--paper)}
+.end .copy:hover{border-color:var(--paper)}
+.end .more{color:#BDB8AE}
+.end .more:hover{color:var(--paper)}
+.after{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:center;margin-top:24px;font-size:14px;color:#BDB8AE}
+.after p{flex:1 1 360px}
+footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px 40px;margin-top:120px;padding:28px 0 64px;border-top:1px solid #3A3D44;font-size:13px;color:#A9A49A}
+footer nav{display:flex;flex-wrap:wrap;gap:24px}
+footer a{text-decoration:none}
+footer a:hover{color:var(--paper);text-decoration:underline}
 
-.more{margin-top:22px}
-.tbtn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:0 14px;border-radius:10px;font:400 13px var(--mono);color:var(--dim);box-shadow:inset 0 0 0 1px #2a2a2a}
-.tbtn:hover{color:var(--on);box-shadow:inset 0 0 0 1px var(--on)}
-.tbtn.hot{background:var(--on);color:var(--bg);box-shadow:none;font-weight:600}
-
-/* 06 功能 */
-.feats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(16px,1.6vw,24px)}
-.feat{grid-column:span 2;display:flex;flex-direction:column;gap:14px}
-.feat:nth-child(n+4){grid-column:span 3}
-.feat .mini{background:#080808;border-radius:14px;padding:clamp(16px,2vw,28px) 14px;box-shadow:inset 0 0 0 1px #1c1c1c}
-.feat .mini>div{margin:0 auto}
-.feat h3{font:700 20px/1.3 var(--sans)}
-.feat h3 small{margin-left:8px;font:400 11px var(--mono);color:var(--dim);letter-spacing:.06em;vertical-align:2px}
-.feat p{color:var(--dim);font-size:15px;line-height:1.65}
-.feat code{font:400 13px var(--mono);color:var(--on)}
-
-/* 07 安裝 */
-.depart{border:1px solid var(--line);border-radius:16px;overflow:hidden}
-.drow{display:grid;grid-template-columns:150px 200px minmax(0,1fr) auto;gap:20px;align-items:center;padding:20px 24px;border-top:1px solid var(--line)}
-.drow:first-child{border-top:0}
-.drow.head{padding-block:12px;background:#0b0b0b;font:400 11px var(--mono);color:var(--dim);letter-spacing:.12em}
-.drow h3{font:700 22px var(--sans)}
-.drow .req{font:400 13px/1.5 var(--mono);color:var(--dim)}
-.cmd{min-width:0;background:#0b0b0b;border-radius:10px;box-shadow:inset 0 0 0 1px var(--line)}
-.cmd pre{padding:12px 14px;overflow-x:auto;font:400 13px/1.6 var(--mono);white-space:pre}
-.cmd pre .p{color:var(--mute);user-select:none}
-.drow .note{font-size:14px;color:var(--dim)}
-.drow .note a{color:var(--on);text-decoration:underline;text-underline-offset:4px;text-decoration-color:#555}
-.after{margin-top:24px;display:flex;gap:20px;align-items:center;flex-wrap:wrap;color:var(--dim);font-size:15px}
-
-footer{margin-top:clamp(40px,5vw,72px);border-top:1px solid var(--line);padding-top:40px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:32px;align-items:end}
-footer .priv{font:700 clamp(22px,2.2vw,32px)/1.35 var(--sans)}
-footer .priv span{color:var(--dim);font-weight:400}
-footer .meta{text-align:right;font:400 13px/2 var(--mono);color:var(--dim)}
-footer .meta a:hover{color:var(--on)}
-
-@media (max-width:1100px){.top nav span{display:none}}
-/* 安裝表：窄螢幕和橫向都把需求疊到平台名下面，指令欄才夠寬 */
-@media (max-width:1100px),(min-width:900px) and (min-height:600px){
-  .drow{grid-template-columns:120px minmax(0,1fr) auto}
-  .drow .req{grid-column:1;grid-row:2;align-self:start}
-  .drow h3{grid-column:1;grid-row:1}
-  .drow .cmd,.drow .note{grid-column:2;grid-row:1/3}
-  .drow .tbtn,.drow>span:last-child{grid-column:3;grid-row:1/3}
-  .drow.head{display:none}
+@media (max-width:1320px){
+  .row .go{justify-content:flex-start}
 }
-@media (max-width:900px){
+@media (max-width:1100px){
+  :root{--side:minmax(0,1fr)}
+  .grid,.top2{grid-template-columns:minmax(0,1fr);gap:32px}
+  .row{grid-template-columns:minmax(0,1fr)}
+  .layers{grid-template-columns:repeat(11,minmax(0,1fr));column-gap:8px}
+  .layers .lab{grid-column:1/-1;margin-top:14px}
+  .lg,.layers .row-c{grid-column:1/-1}
   .top nav{display:none}
-  .top .pill{margin-left:auto}
-  .grid{grid-template-columns:minmax(0,1fr);gap:0}
-  .grid>*,.side>*,.grid .label{grid-column:auto;grid-row:auto}
-  .label{position:static;display:flex;align-items:baseline;gap:12px;margin-bottom:20px}
-  .label b{font-size:28px;margin:0}
-  .hero-foot .acts{margin-left:0}
-  .score,.fix{grid-template-columns:minmax(0,1fr)}
-  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .stats div:nth-child(3){padding-left:0;border-left:0}
-  .stats div{padding-bottom:16px}
-  .tracks{flex-wrap:wrap}
-  .tracks button{flex:1 1 45%;border-left:0;border-top:1px solid var(--line)}
-  .tracks button:nth-child(-n+2){border-top:0}
-  .tracks button:nth-child(even){border-left:1px solid var(--line)}
-  .glyph{width:120px}
-  .feats{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .feat,.feat:nth-child(n+4){grid-column:span 1}
-  .feat:last-child{grid-column:1/-1}
-  footer{grid-template-columns:minmax(0,1fr)}
-  footer .meta{text-align:left}
+  .top .btn{margin-left:auto}
 }
-@media (max-width:560px){
-  .feats{grid-template-columns:minmax(0,1fr)}
-  .feat:last-child{grid-column:auto}
-  .drow{grid-template-columns:minmax(0,1fr);gap:10px;padding:18px 16px}
-  .drow h3,.drow .req,.drow .cmd,.drow .note,.drow .tbtn{grid-column:auto;grid-row:auto}
-  .drow .tbtn{justify-self:start}
-  .drow>span:last-child:empty{display:none}
-  .tracks button b{font-size:15px}
-  .glyph{width:96px}
-  .cue .k{font-size:44px}
-  .board{border-radius:14px}
-  .log li{grid-template-columns:64px minmax(0,1fr);font-size:14px}
+@media (max-width:760px){
+  :root{--g:20px;--rail:0px}
+  .rail{display:none}
+  .sh b{border-color:var(--co);background:var(--card);color:var(--ink)}
+  .end .sh b{background:var(--ink);color:var(--paper)}
+  .sh{gap:14px}
+  .top{height:60px}
+  .hero h1{order:-1;margin-top:8px;font-size:52px;line-height:1.14}
+  h1 br{display:inline}
+  .board{margin-top:16px}
+  .cap .res strong{font-size:17px}
+  .row p{font-size:16px}
+  .stat b{font-size:38px}
+  .cmd{font-size:12px}
+  .cmd code{white-space:normal;overflow-wrap:anywhere}
+  .sec{padding-top:88px}
+  .sh{margin-bottom:24px}
+  h2{font-size:32px}
+  .lede{font-size:16px}
+  .layers{margin-top:32px;row-gap:8px}
+  .layers .ch2{font-size:19px}
+  .layers .ch2 small{display:none}
+  .lg,.layers .row-c{column-gap:3px;row-gap:5px}
+  .w{height:30px;font-size:13px;border-width:2px}
+  .stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  .stats dd{font-size:24px}
+  .stats dd small{font-size:13px}
+  .blocks{grid-template-columns:minmax(0,1fr)}
+  .demo{padding:20px 16px 16px}
+  .pre .txt{font-size:24px}
+  .cand{font-size:17px}
+  .steps{grid-template-columns:minmax(0,1fr)}
+  .steps button{flex-direction:row;align-items:center;gap:12px}
+  .lines{grid-template-columns:minmax(0,1fr);gap:40px;margin-top:32px}
+  .end{margin-top:88px}
+  .end .sec{padding-top:64px}
+  .plat>div{grid-template-columns:minmax(0,1fr) auto;gap:10px 16px}
+  .plat .req{grid-column:1;grid-row:2}
+  .plat .copy{grid-column:2;grid-row:1}
+  .plat pre,.plat .note{grid-column:1/-1}
+  footer{margin-top:72px}
 }
-/* 橫向：寬螢幕整頁往右捲，一段一欄文字、一塊板子（main 是捲動容器） */
-@media (min-width:900px) and (min-height:600px){
-  html,body{height:100%;overflow:hidden}
-  main{position:relative;height:100svh;display:flex;overflow:auto hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#2a2a2a transparent}
-  main>section{flex:none;height:100svh}
-  .nb{display:inline}
-  h2{font-size:clamp(30px,3vw,46px)}
-  .hero{width:100vw;min-height:0}
-  .hero .wrap{min-height:0}
-  .hero .board{width:min(100%,calc((100svh - 400px)*2.5))}
-  .ticker{flex:none}
-  .hint{display:block;font:400 14px var(--mono);color:var(--dim);letter-spacing:.06em}
-  .hint b{display:inline-block;color:var(--red);font-weight:400;animation:nudge 1.6s ease-in-out infinite}
-  @keyframes nudge{50%{transform:translateX(6px)}}
-  .how{width:calc(100vw*3.4)}
-  .how .stage{position:sticky;left:0;width:100vw;max-width:none;margin:0}
-  /* 每段一個視窗寬：從導覽跳到哪段，整段都在畫面裡；標題在每段同一高度 */
-  .sec{width:100vw;border-top:0;padding:0}
-  .sec>.wrap{height:100%;max-width:none;margin:0;padding:calc(64px + clamp(20px,4vh,48px)) var(--gut) clamp(20px,4vh,48px)}
-  .grid{display:flex;align-items:center;gap:clamp(40px,5vw,96px)}
-  .side{display:flex;flex-direction:column;flex:none;width:clamp(320px,30vw,460px);align-self:stretch;padding-top:clamp(24px,13vh,130px)}
-  .body{flex:0 1 auto;min-width:0}
-  .label{position:static;display:flex;align-items:baseline;gap:12px;margin-bottom:clamp(14px,3vh,28px)}
-  .label b{font-size:clamp(28px,2.4vw,40px);margin:0}
-  .body{margin-top:0}
-  .score{width:min(54vw,calc((100svh - 230px)*1.25));grid-template-columns:minmax(0,1fr);align-items:start}
-  .stats{margin-top:clamp(20px,4vh,40px);grid-template-columns:repeat(2,minmax(0,1fr))}
-  .stats div{padding-bottom:14px}
-  .stats div:nth-child(3){padding-left:0;border-left:0}
-  .fix{width:min(60vw,1000px)}
-  #learn .body{width:min(60vw,calc((100svh - 170px)*1.7))}
-  .glyph{width:clamp(110px,22svh,220px)}
-  #feat .body{flex:1}
-  #dl .body{width:min(68vw,1000px)}
-  #dl .side{width:clamp(260px,22vw,340px)}
-  #dl h2{word-break:keep-all}
-  .drow{padding-block:clamp(10px,1.8vh,20px);row-gap:4px}
-  .drow h3{font-size:20px}
-  #dl .body{max-height:100%;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#2a2a2a transparent}
-  .after{margin-top:clamp(12px,2.4vh,24px)}
-  .cmd pre{white-space:pre-wrap;overflow-wrap:anywhere}
-  #dl footer{margin-top:clamp(16px,3vh,32px);padding-top:clamp(14px,2.4vh,24px)}
-  footer .priv{font-size:clamp(17px,1.5vw,22px)}
-}
-@media (prefers-reduced-motion:reduce){
-  .ticker div{animation:none;padding-left:0}
-  .how{height:auto}
-  .stage{height:auto;padding-block:var(--sec)}
-  .caps{min-height:0}
-  .caps p{position:static}
-  .caps p+p{margin-top:20px}
-}
-@media (min-width:900px) and (min-height:600px) and (prefers-reduced-motion:reduce){
-  .how{width:100vw;height:100svh}
-  .how .stage{position:static;height:100%;padding-block:64px 0}
-  .hint b{animation:none}
-}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 </head>
 <body>
-<header class="top" id="top">
-  <div class="wrap">
-    <a class="brand" href="#main"><i></i>PROJECT KEY</a>
-    <nav aria-label="頁內導覽"><a href="#how"><span>01</span>示範</a><a href="#score"><span>02</span>成績</a><a href="#fix"><span>03</span>選錯時</a><a href="#learn"><span>04</span>教學</a><a href="#feat"><span>05</span>功能</a><a href="#dl"><span>06</span>安裝</a></nav>
-    <a class="pill" href="#dl">安裝 <small>v0.16.0</small></a>
-  </div>
-  <i class="prog" id="prog" aria-hidden="true"></i>
+<header class="top wrap">
+  <a class="brand" href="./"><img src="icon.svg" alt="" width="24" height="24">Project Key</a>
+  <nav aria-label="頁面章節"><a href="#how">選字方式</a><a href="#score">盲測成績</a><a href="#fix">修正選字</a><a href="#features">功能</a></nav>
+  <a class="btn" href="#install">安裝 <small>v0.16.0</small></a>
 </header>
 
-<main id="main">
-<section class="hero">
-  <div class="wrap">
-    <h1 class="sr">整句打完，字就對了。</h1>
-    <div class="board"><span class="tag">PROJECT KEY · <b>●</b> 大千注音</span><canvas id="cv-hero" aria-hidden="true"></canvas></div>
-    <div class="hero-foot">
-      <p>大千注音輸入法。<b>整句打完再一起轉換</b>，依前後文選字，多數句子不用停下來挑字。</p>
-      <div class="acts"><a class="pill" href="#dl">安裝 <small>v0.16.0</small></a></div>
-    </div>
-    <p class="hint" aria-hidden="true">滾輪往下，頁面往右 <b>→</b></p>
+<main>
+<section class="hero wrap" aria-labelledby="h1">
+  <div class="board" id="board">
+    <div class="modes" role="group" aria-label="輸入方式"><button type="button" data-mode="zy" aria-pressed="true">注音</button><button type="button" data-mode="py" aria-pressed="false">拼音</button><button type="button" data-mode="ja" aria-pressed="false">日文<small>BETA</small></button></div>
+    <svg class="lat" id="lat" role="img"></svg>
+    <div class="cap"><span class="res"><i class="k"></i><span>引擎選出</span><strong id="cap-s"></strong></span><span id="cap-n"></span></div>
   </div>
-  <div class="ticker" role="note" aria-label="盲測 1,629 句中 1,506 句整句全對，峰值記憶體約 72 MB，選字在本機運算，支援 macOS、Windows、Linux 與 iOS"><div aria-hidden="true"><b>1,506/1,629</b> 句整句全對<i>●</i>峰值記憶體約 <b>72 MB</b><i>●</i>選字在本機運算<i>●</i>MACOS · WINDOWS · LINUX FCITX5 · IOS<i>●</i><b>1,506/1,629</b> 句整句全對<i>●</i>峰值記憶體約 <b>72 MB</b><i>●</i>選字在本機運算<i>●</i>MACOS · WINDOWS · LINUX FCITX5 · IOS</div></div>
-</section>
-
-<section class="how" id="how">
-  <div class="stage wrap">
-    <div class="readout"><span>01 / 示範</span><span>可能的寫法</span><span class="big" id="m-n">7,837,516,800,000</span><span class="st" id="m-st"><i></i><span>輸入</span></span></div>
-    <div class="board"><span class="tag">BOARD 01 · 明天早上七點要去搭高鐵</span><div class="mwrap"><canvas id="cv-morph" aria-hidden="true"></canvas><div class="cnts" id="m-cnts" aria-hidden="true"></div></div></div>
-    <div class="caps">
-      <p class="cap">11 個音節，7.8 兆種寫法。<span>把詞庫裡每個音的同音字數相乘。逐字選的話，每一格都得你挑。</span></p>
-      <p class="cap">它一次比整句。<span>詞語、前後幾個字的搭配、整句讀起來順不順，一起算，挑最通順的那一種。</span></p>
-      <p class="cap">剩下一種。<span>明天早上七點要去搭高鐵。這句一個字都不用改，按 Enter 送出。</span></p>
+  <h1 id="h1">整句打完，<br>字就對了。</h1>
+  <div class="row">
+    <p>Project Key 是注音與拼音的整句輸入法，另提供日文假名輸入（Beta），支援 macOS、Windows、Linux 與 iOS。輸入整句後一次轉換，引擎依上下文在同音字組合中選出最可能的寫法，選字運算全部在本機完成。</p>
+    <div class="go">
+      <div class="stat">注音盲測整句正確<b>1,506<span>/1,629</span></b></div>
+      <div class="inst">
+        <span class="os">macOS · Homebrew</span>
+        <div class="cmd"><code id="c-hero">brew install --cask koukeneko/tap/project-key</code><button class="copy" type="button" data-copy="c-hero">複製</button></div>
+        <a class="more" href="#install">Windows、Linux 與 iOS 的安裝方式 →</a>
+      </div>
     </div>
-    <p class="fine">格子上的數字是詞庫裡這個讀音的單字數；實際比對以詞為單位。</p>
   </div>
 </section>
 
-<section class="sec" id="score">
-  <div class="wrap grid">
-    <div class="side">
-      <div class="label"><b>02</b>成績</div>
-      <h2 class="rv"><span class="nb">1,629 句盲測，</span><span class="nb">1,506 句一個字都不用改。</span></h2>
-      <p class="lede rv">測試句子收在專案裡，口語 874 句、新聞 755 句，沒有拿來訓練或調整任何輸入法。每一句都照大千鍵位從頭打到尾，中間不選字，<b>打完直接比對整句</b>。</p>
-      <p class="more rv"><a class="pill line" href="benchmark.html">和其他 7 套輸入法比較 →</a></p>
-      <dl class="stats rv">
-        <div><dt>整句全對</dt><dd>92.4%</dd></div>
-        <div><dt>字元錯誤率</dt><dd>1.04%</dd></div>
-        <div><dt>測試集</dt><dd>1,629 <small>句，2 類</small></dd></div>
-        <div><dt>選字依據</dt><dd class="txt">詞語、字元三元組與字元級 <span class="nb">GPT-2</span> 整句模型</dd></div>
+<div class="line" id="line">
+<div class="rail" aria-hidden="true"><i></i></div>
+
+<section class="sec wrap" id="how" aria-labelledby="how-h">
+  <p class="sh"><b>01</b>選字方式</p>
+  <div class="top2">
+    <h2 id="how-h">以整句為單位選字</h2>
+    <p class="lede">上方例句共 11 個音節，只計單字，詞庫中的同音組合約有 195 兆種。Project Key 在整句輸入完成後才轉換，以三種範圍的資料為候選評分，選出<b>整句分數最高的寫法</b>。</p>
+  </div>
+  <div class="layers" role="img" aria-label="同一句「明天早上七點要去搭高鐵」上的三層評分：詞語看各個詞，字元三元組看連續三個字，整句模型看整句">
+    <span></span>
+    <div class="row-c" aria-hidden="true">
+      <span class="ch2"><small>ㄇㄧㄥˊ</small>明</span><span class="ch2"><small>ㄊㄧㄢ</small>天</span><span class="ch2"><small>ㄗㄠˇ</small>早</span><span class="ch2"><small>ㄕㄤˋ</small>上</span><span class="ch2"><small>ㄑㄧ</small>七</span><span class="ch2"><small>ㄉㄧㄢˇ</small>點</span><span class="ch2"><small>ㄧㄠˋ</small>要</span><span class="ch2"><small>ㄑㄩˋ</small>去</span><span class="ch2"><small>ㄉㄚ</small>搭</span><span class="ch2"><small>ㄍㄠ</small>高</span><span class="ch2"><small>ㄊㄧㄝˇ</small>鐵</span>
+    </div>
+    <p class="lab"><b>詞語</b>依詞庫中的詞與詞頻組出候選</p>
+    <div class="lg" aria-hidden="true">
+      <span class="w" style="grid-column:1/span 2">明天</span><span class="w" style="grid-column:3/span 2">早上</span><span class="w" style="grid-column:5/span 2">七點</span><span class="w" style="grid-column:7/span 1">要</span><span class="w" style="grid-column:8/span 1">去</span><span class="w" style="grid-column:9/span 1">搭</span><span class="w" style="grid-column:10/span 2">高鐵</span>
+    </div>
+    <p class="lab"><b>字元三元組</b>評估連續三個字的搭配</p>
+    <div class="lg" aria-hidden="true" id="tri"></div>
+    <p class="lab"><b>整句模型</b>字元級 GPT-2 評估整句是否通順</p>
+    <div class="lg" aria-hidden="true"><span class="wh" style="grid-column:1/-1"></span></div>
+  </div>
+  <p class="fine">組合數為各讀音在詞庫中的單字數相乘：30 × 18 × 11 × 14 × 71 × 14 × 37 × 21 × 13 × 39 × 6 = 195,380,444,619,360。引擎實際以詞為單位比對；上圖的斷詞為示意。路線圖每欄只畫出詞頻最高的幾個字，上下位置不代表排序。詞庫源自 McBopomofo。</p>
+</section>
+
+<section class="sec wrap" id="score" aria-labelledby="score-h">
+  <p class="sh"><b>02</b>盲測成績</p>
+  <div class="grid">
+    <div>
+      <h2 id="score-h"><span class="nb">1,629 句盲測，</span><span class="nb">1,506 句整句正確</span></h2>
+      <p class="lede">測試集包含口語 874 句與新聞 755 句，未用於任何輸入法的訓練或調整。每句以大千鍵位連續輸入，中途不手動選字，輸入完成後與原句比對。</p>
+      <div class="acts">
+        <a class="btn line" href="benchmark.html">與其他 7 套輸入法比較 →</a>
+        <a class="more" href="https://github.com/KoukeNeko/Project-Key/blob/fair-eval-2026-12/reports/fair-2026-12/win-v016/README.md">重現步驟 ↗</a>
+      </div>
+    </div>
+    <div>
+      <dl class="stats">
+        <div><dt>整句正確率</dt><dd>92.4<small>%</small></dd></div>
+        <div><dt>字元錯誤率</dt><dd>1.04<small>%</small></dd></div>
+        <div><dt>記憶體峰值（約）</dt><dd>72<small>MB</small></dd></div>
       </dl>
-    </div>
-    <div class="body score">
-      <div class="board"><span class="tag">BOARD 02 · 整句全對</span><div class="score-n"><div style="flex:1"><canvas id="cv-score" aria-hidden="true"></canvas></div><span class="of">/1,629</span></div><p class="sr">1,506/1,629</p></div>
-      <div><div class="dots" id="dots" aria-hidden="true"></div>
-        <div class="key-row"><span><i></i>整句全對</span><span><i class="x"></i>有選錯的字（123 句）</span></div></div>
+      <div class="blocks" aria-hidden="true">
+        <div><h3>口語<span>837<small> / 874</small></span></h3><div class="dots" id="d-chat"></div></div>
+        <div><h3>新聞<span>669<small> / 755</small></span></h3><div class="dots" id="d-news"></div></div>
+      </div>
+      <p class="key"><span><i></i>整句正確</span><span><i class="x"></i>含錯字（123 句）</span></p>
+      <p class="fine">每點代表一句，依測試集順序排列；結果為 0.16.0。記憶體為 macOS 實裝輸入法的峰值 footprint，量測時使用引擎記憶體改動與 0.16.0 相同的開發版；0.16.0 在 Windows 評測中的峰值工作集為 74.1 MB。</p>
     </div>
   </div>
 </section>
 
-<section class="sec" id="fix">
-  <div class="wrap grid">
-    <div class="side">
-      <div class="label"><b>03</b>選錯時</div>
-      <h2 class="rv"><span class="nb">沒把握的地方會加底線，</span><span class="nb">改一個就好。</span></h2>
-      <p class="lede rv">這句引擎真的會選錯：「再買一把」打成「在買一把」。它知道這裡沒把握，所以在「在」底下加了底線，你只要動這一個字。</p>
+<section class="sec wrap" id="fix" aria-labelledby="fix-h">
+  <p class="sh"><b>03</b>修正選字</p>
+  <div class="grid">
+    <div>
+      <h2 id="fix-h">標出不確定的字，<span class="nb">只需修正一處</span></h2>
+      <p class="lede">盲測第 448 句的原句為「我明天再買一把新的還你」，0.16.0 輸出「我明天在買一把新的還你」。引擎將「在」標為不確定並加上底線；開啟候選後按 <code>Tab</code>，即可移到該字修正。</p>
     </div>
-    <div class="body fix">
-      <div class="board"><span class="tag">BOARD 03 · 標出可疑處</span><canvas id="cv-fix" aria-hidden="true"></canvas></div>
-      <ol class="log" id="log">
-        <li><span>打完</span><span>「在」底下有底線</span></li>
-        <li><span>Tab</span><span>跳到「在」</span></li>
-        <li><span>Space</span><span>打開候選：在、再、載</span></li>
-        <li><span>2</span><span>換成「再」</span></li>
-        <li><span>Enter</span><span>整句送出</span></li>
+    <div class="demo" id="demo" tabindex="0" aria-label="修正示範，可用鍵盤操作">
+      <div class="pre" id="pre"><span class="txt" id="pre-t" aria-live="polite"></span><span class="st-t" id="pre-s"></span></div>
+      <div class="cand" id="cand" data-on="false" aria-hidden="true"><span><b>1</b>在</span><span><b>2</b>再</span><span><b>3</b>載</span></div>
+      <svg class="lat" id="fixsvg" role="img" aria-label="「在、再、載」三個同音字中，路線先經過「在」，修正後改經「再」"></svg>
+      <ol class="steps" id="steps">
+        <li><button type="button" data-s="0"><span class="keys"><kbd>輸入</kbd></span><span>整句輸入完成，「在」加上底線</span></button></li>
+        <li><button type="button" data-s="1"><span class="keys"><kbd>Space</kbd><kbd>Tab</kbd></span><span>開啟候選，移到不確定的「在」</span></button></li>
+        <li><button type="button" data-s="2"><span class="keys"><kbd>2</kbd><i>或</i><kbd>→</kbd><kbd>Enter</kbd></span><span>改為「再」</span></button></li>
+        <li><button type="button" data-s="3"><span class="keys"><kbd>Enter</kbd></span><span>送出整句</span></button></li>
       </ol>
+      <div class="ctl"><button class="btn" type="button" id="next">下一步</button><p>點一下示範區，也可以直接用鍵盤照著按。</p></div>
     </div>
   </div>
 </section>
 
-<section class="sec" id="learn">
-  <div class="wrap grid">
-    <div class="side">
-      <div class="label"><b>04</b>教學</div>
-      <h2 class="rv">四課，學會整句打。</h2>
-      <p class="lede rv">照板子上的注音按鍵。有實體鍵盤就點一下板子直接打；手機上點下面的選項。</p>
+<section class="sec wrap" id="features" aria-labelledby="feat-h">
+  <p class="sh"><b>04</b>功能</p>
+  <h2 id="feat-h">輸入方式與常用功能</h2>
+  <div class="lines">
+    <div>
+      <p class="lab">輸入</p>
+      <ul class="stops">
+        <li><h3>注音與拼音</h3><p>注音支援大千、倚天、許氏、倚天 26 鍵與 IBM 共 5 種鍵盤排列，拼音與雙拼共 19 種方案。按鍵依系統鍵盤配置判讀，QWERTZ、AZERTY 等鍵盤也能使用。</p></li>
+        <li><h3>日文假名輸入<span class="tag co">BETA</span></h3><p>開啟「日文輸入」後，可用 <code>Shift</code> 切換到日文，以羅馬字或注音輸入假名，再轉換為漢字。</p></li>
+        <li><h3>省略聲調<span class="tag">設定中開啟</span></h3><p>音節結束後可直接輸入下一個，<code>ㄕㄉㄜ</code> 也能得到「是的」。</p></li>
+        <li><h3>簡拼<span class="tag">設定中開啟</span></h3><p>每個注音代表以它開頭的音節，<code>ㄎㄧ</code> 可得到「可以」。</p></li>
+      </ul>
     </div>
-    <div class="body">
-      <div class="tracks" id="tracks" role="tablist" aria-label="課程"></div>
-      <div class="board lpad" id="lpad" tabindex="0" aria-label="練習板，照提示按鍵">
-        <span class="tag" id="ltag">LESSON</span>
-        <div class="lgrid">
-          <div class="glyph"><canvas id="cv-glyph" aria-hidden="true"></canvas></div>
-          <div class="cue"><div class="k" id="lkey"></div><p class="lhint">先點一下板子，再用鍵盤打</p><p class="msg" id="lmsg" aria-live="polite"></p></div>
-        </div>
-        <div class="tw" id="ltw"></div>
-        <p class="cl" id="lcl" aria-live="polite"></p>
-        <div class="tape" id="ltape" aria-hidden="true"></div>
-        <div class="opts" id="lopts"></div>
+    <div>
+      <p class="lab">修正與個人化</p>
+      <ul class="stops">
+        <li><h3>中英互轉</h3><p>忘記切換而打出 <code>su3cl3</code> 時，按 <code>Tab</code> 轉回「你好」。</p></li>
+        <li><h3>自訂詞</h3><p>在設定中編輯 <code>phrases.txt</code>，儲存後下一句即可使用。</p></li>
+        <li><h3>選字記憶</h3><p>修正過的選字會在相同上下文優先使用，紀錄只存在本機；在密碼管理器與安全輸入狀態下自動暫停學習。</p></li>
+        <li><h3>本機語音輸入<span class="tag">選用</span></h3><p>在設定中下載語音模型後，按住右 <code>Alt</code>（macOS 為右 <code>⌥</code>）錄音、放開即辨識。辨識在本機 CPU 進行，錄音不離開電腦。</p></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<div class="end">
+<section class="sec wrap" id="install" aria-labelledby="inst-h">
+  <p class="sh"><b>05</b>安裝</p>
+  <div class="top2">
+    <h2 id="inst-h">四個平台，<span class="nb">同一套引擎</span></h2>
+    <p class="lede">macOS、Windows 與 Linux 以一行指令安裝；iOS 目前需從原始碼建置。</p>
+  </div>
+  <div>
+      <div class="plat">
+        <div><h3>macOS</h3><span class="req">13 以上<br>Apple 晶片</span><pre id="c-mac">brew install --cask koukeneko/tap/project-key</pre><button class="copy" type="button" data-copy="c-mac">複製</button></div>
+        <div><h3>Windows</h3><span class="req">Windows 11<br>x64 或 ARM64</span><pre id="c-win">scoop bucket add koukeneko https://github.com/KoukeNeko/scoop-bucket
+scoop install koukeneko/project-key</pre><button class="copy" type="button" data-copy="c-win">複製</button></div>
+        <div><h3>Linux</h3><span class="req">Fcitx5<br>以一般使用者執行</span><pre id="c-linux">curl -fsSL https://github.com/KoukeNeko/Project-Key/releases/latest/download/install.sh | sh</pre><button class="copy" type="button" data-copy="c-linux">複製</button></div>
+        <div><h3>iOS</h3><span class="req">17 以上<br>大千與拼音</span><p class="note">從原始碼建置，步驟見 <a href="https://github.com/KoukeNeko/Project-Key/tree/main/platforms/ios">platforms/ios</a>。</p><span></span></div>
       </div>
-    </div>
-  </div>
-</section>
-
-<section class="sec" id="feat">
-  <div class="wrap grid">
-    <div class="side">
-      <div class="label"><b>05</b>功能</div>
-      <h2 class="rv">少按幾個鍵也打得出來。</h2>
-    </div>
-    <div class="body feats" id="feats">
-      <article class="feat"><div class="mini"><div><canvas aria-hidden="true"></canvas></div></div><h3>省略聲調<small>設定中開啟</small></h3><p>拼完音節直接打下一個。<code>ㄕㄉㄜ</code> 也會出「是的」。</p></article>
-      <article class="feat"><div class="mini"><div><canvas aria-hidden="true"></canvas></div></div><h3>簡拼<small>設定中開啟</small></h3><p>一個注音代表以它開頭的音節。<code>ㄎㄧ</code> 出「可以」。</p></article>
-      <article class="feat"><div class="mini"><div><canvas aria-hidden="true"></canvas></div></div><h3>中英互轉</h3><p>忘了切換、打成 <code>su3cl3</code> 時，按 Tab 轉回「你好」。</p></article>
-      <article class="feat"><div class="mini"><div><canvas aria-hidden="true"></canvas></div></div><h3>自訂詞</h3><p>在設定裡編輯 <code>phrases.txt</code>，存檔後下一句就用得到。</p></article>
-      <article class="feat"><div class="mini"><div><canvas aria-hidden="true"></canvas></div></div><h3>記住你選的字</h3><p>換過一次「再」，同樣的上下文下次就先選它。學到的只存在本機。</p></article>
-    </div>
-  </div>
-</section>
-
-<section class="sec" id="dl">
-  <div class="wrap grid">
-    <div class="side">
-      <div class="label"><b>06</b>安裝</div>
-      <h2 class="rv">四個平台，同一套引擎。</h2>
-    </div>
-    <div class="body">
-      <div class="depart">
-        <div class="drow head"><span>平台</span><span>需求</span><span>指令</span><span></span></div>
-        <div class="drow"><h3>macOS</h3><span class="req">13 以上<br>Apple 晶片</span><div class="cmd"><pre><span class="p">$ </span><span class="c">brew install --cask koukeneko/tap/project-key</span></pre></div><button class="tbtn copy" type="button">複製</button></div>
-        <div class="drow"><h3>Windows</h3><span class="req">Windows 11<br>x64 或 ARM64</span><div class="cmd"><pre><span class="p">$ </span><span class="c">scoop bucket add koukeneko https://github.com/KoukeNeko/scoop-bucket
-scoop install koukeneko/project-key</span></pre></div><button class="tbtn copy" type="button">複製</button></div>
-        <div class="drow"><h3>Linux</h3><span class="req">Fcitx5<br>一般使用者執行</span><div class="cmd"><pre><span class="p">$ </span><span class="c">curl -fsSL https://github.com/KoukeNeko/Project-Key/releases/latest/download/install.sh | sh</span></pre></div><button class="tbtn copy" type="button">複製</button></div>
-        <div class="drow"><h3>iOS</h3><span class="req">17 以上<br>大千與拼音</span><p class="note">目前從原始碼建置，步驟見 <a href="https://github.com/KoukeNeko/Project-Key/tree/main/platforms/ios">platforms/ios</a>。</p><span></span></div>
+      <div class="after">
+        <p>Linux 指令不需 sudo；GNOME 需重新登入後生效。更新或移除後，自訂詞與選字紀錄會保留。</p>
+        <a class="more" href="https://koukeneko.github.io/Project-Key/tutorial.html">互動教學 →</a>
+        <a class="more" href="https://github.com/KoukeNeko/Project-Key/releases">所有版本 ↗</a>
       </div>
-      <div class="after"><a class="pill line" href="https://github.com/KoukeNeko/Project-Key/releases">所有版本 ↗</a><span>Linux 不加 sudo；GNOME 要重新登入才會生效。更新或移除後，自訂詞和選字紀錄都會留著。</span></div>
-      <footer>
-        <p class="priv">組字和選字都在本機完成。<span>學到的字只存在你的裝置裡。</span></p>
-        <div class="meta">Project Key · MIT License<br>詞庫：McBopomofo；模型另有授權<br><a href="https://github.com/KoukeNeko/Project-Key">github.com/KoukeNeko/Project-Key ↗</a></div>
-      </footer>
-    </div>
   </div>
+  <footer>
+    <span>Project Key · MIT 授權　詞庫源自 McBopomofo；模型另有授權　選字與學習紀錄皆在本機處理</span>
+    <nav aria-label="其他連結"><a href="benchmark.html">盲測結果</a><a href="https://koukeneko.github.io/Project-Key/tutorial.html">互動教學</a><a href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a></nav>
+  </footer>
 </section>
-
+</div>
+</div>
 </main>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
 <script>
-/* ================= 大千鍵位 ================= */
-const ZY={};'1ㄅ 2ㄉ 3ˇ 4ˋ 5ㄓ 6ˊ 7˙ 8ㄚ 9ㄞ 0ㄢ -ㄦ qㄆ wㄊ eㄍ rㄐ tㄔ yㄗ uㄧ iㄛ oㄟ pㄣ aㄇ sㄋ dㄎ fㄑ gㄕ hㄘ jㄨ kㄜ lㄠ ;ㄤ zㄈ xㄌ cㄏ vㄒ bㄖ nㄙ mㄩ ,ㄝ .ㄡ /ㄥ'.split(' ').forEach(s=>ZY[s[0]]=s.slice(1));ZY[' ']='ˉ';
-// 用實體鍵位（e.code）對應，Dvorak、AZERTY 也打得對
-const CODE={Space:' ',Minus:'-',Semicolon:';',Comma:',',Period:'.',Slash:'/'};
-for(const k in ZY){if(/[a-z]/.test(k))CODE['Key'+k.toUpperCase()]=k;else if(/\d/.test(k))CODE['Digit'+k]=k}
-const keyOf=e=>(e.ctrlKey||e.metaKey||e.altKey||e.isComposing)?null:(CODE[e.code]??null);
-const TONES=new Set([' ','3','4','6','7']);
-const zyOf=s=>[...s].map(k=>k===' '?'':ZY[k]).join('');
-const syllables=keys=>{const o=[];let c='';for(const k of keys){c+=k;if(TONES.has(k)){o.push(c);c=''}}if(c)o.push(c);return o};
-const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const wide=()=>innerWidth>900;
-// 和 CSS 的橫向版面同一個條件
-const HZQ='(min-width:900px) and (min-height:600px)',HZ=matchMedia(HZQ),main=document.getElementById('main');
+const NS = 'http://www.w3.org/2000/svg';
+const mk = (p, t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; };
+const narrow = matchMedia('(max-width: 760px)');
+const still = matchMedia('(prefers-reduced-motion: reduce)');
 
-/* ================= 點陣 ================= */
-const COL={on:'#f2f2f2',off:'#161616',red:'#ff3b2f',dim:'#8a8a8a'};
-const RS=new Map();
-function raster(text,G,weight=500,fit=false){
-  const key=text+'|'+G+'|'+weight+'|'+fit;if(RS.has(key))return RS.get(key);
-  const c=document.createElement('canvas');c.width=c.height=G;
-  const g=c.getContext('2d',{willReadFrequently:true});
-  let fs=G*.94;g.font=`${weight} ${fs}px "Noto Sans TC"`;
-  if(fit){const w=g.measureText(text).width;fs=Math.min(G*.6,fs*G*.9/w);g.font=`${weight} ${fs}px "Noto Sans TC"`}
-  g.fillStyle='#fff';g.textAlign='center';g.textBaseline='middle';g.fillText(text,G/2,G/2+G*.04);
-  const d=g.getImageData(0,0,G,G).data,out=new Uint8Array(G*G);
-  for(let i=0;i<out.length;i++)out[i]=d[i*4+3]>110?1:0;
-  RS.set(key,out);return out;
-}
-const CARET=new Map();
-function caretBM(G){if(CARET.has(G))return CARET.get(G);const o=new Uint8Array(G*G),x0=Math.round(G*.08),w=Math.max(2,Math.round(G*.08));for(let y=Math.round(G*.12);y<G*.88;y++)for(let x=x0;x<x0+w;x++)o[y*G+x]=1;CARET.set(G,o);return o}
-const fontsFor=t=>Promise.all(['500','700'].map(w=>document.fonts.load(`${w} 32px "Noto Sans TC"`,t))).catch(()=>{});
-
-// 一格從 a 換到 b；order<0 的格直接顯示 b。p 0→1，換的那一瞬間經過的點閃紅
-class Panel{
-  constructor(cv,span=2.5){this.cv=cv;this.span=span;this.p=1;this.dims=''}
-  set(G,lines,cols){
-    this.G=G;this.lines=lines;this.cols=cols||Math.max(1,...lines.map(l=>l.length));
-    let s=11;const rnd=()=>(s=s*16807%2147483647)/2147483647;
-    for(const c of lines.flat()){if(!c)continue;c.t=new Float32Array(G*G);for(let k=0;k<c.t.length;k++)c.t[k]=rnd()}
-    this.M=lines.flat().filter(c=>c&&c.order>=0).length;
-    const dims=[G,this.cols,lines.length,this.width()].join('|');
-    if(dims!==this.dims){this.dims=dims;this.layout()}else this.draw(this.p);
+// Columns of homophones and the engine's route through them: left to right on wide screens, top to bottom on phones.
+// cols: [reading, candidates by slot (null = empty), picked slot]. o.at(i) may return a fractional slot while the route moves.
+function lattice(svg, cols, o) {
+  const v = narrow.matches, n = cols.length, k = v ? .75 : 1, used = o.slots;
+  let W, H, P;
+  if (v) {
+    const lab = 60, sw = (360 - lab) / used, top = 40;
+    W = 360; H = top * 2 + (n - 1) * o.row;
+    P = (i, s) => [lab + sw / 2 + s * sw, top + i * o.row];
+  } else {
+    const step = o.W / n, off = ((o.geo || used) - used) / 2;
+    W = o.W; H = o.top + ((o.geo || used) - 1) * o.gap + 34;
+    P = (i, s) => [step / 2 + i * step, o.top + (s + off) * o.gap];
   }
-  width(){const el=this.cv.parentElement,cs=getComputedStyle(el);return el.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight)}
-  layout(){
-    const G=this.G,cols=this.cols,rows=this.lines.length,W=this.width();
-    const P=this.P=W/(cols*G),w=cols*G*P,h=rows*G*P,dpr=this.dpr=Math.min(devicePixelRatio||1,2);
-    this.S=G*P;this.cv.width=Math.round(w*dpr);this.cv.height=Math.round(h*dpr);this.cv.style.width=w+'px';this.cv.style.height=h+'px';
-    this.r=P*.39;
-    const bg=this.bg=document.createElement('canvas');bg.width=this.cv.width;bg.height=this.cv.height;
-    const b=bg.getContext('2d');b.scale(dpr,dpr);b.fillStyle=COL.off;const path=new Path2D();
-    for(let y=0;y<rows*G;y++)for(let x=0;x<cols*G;x++){path.moveTo(x*P+P/2+this.r,y*P+P/2);path.arc(x*P+P/2,y*P+P/2,this.r,0,6.3)}
-    b.fill(path);this.draw(this.p);
-  }
-  draw(p){
-    this.p=p;if(!this.bg)return;
-    const g=this.cv.getContext('2d'),G=this.G,P=this.P,r=this.r,span=this.span,M=this.M;
-    g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,this.cv.width,this.cv.height);g.drawImage(this.bg,0,0);g.setTransform(this.dpr,0,0,this.dpr,0,0);
-    const paths={},add=(col,x,y)=>{const q=paths[col]||(paths[col]=new Path2D());q.moveTo(x+r,y);q.arc(x,y,r,0,6.3)};
-    this.lines.forEach((line,li)=>line.forEach((c,ci)=>{
-      if(!c)return;
-      const pc=c.order<0?1:Math.min(1,Math.max(0,(p*(M-1+span)-c.order)/span)),ox=ci*G*P,oy=li*G*P;
-      for(let k=0;k<G*G;k++){
-        const a=c.a?c.a[k]:0,b=c.b?c.b[k]:0;if(!a&&!b)continue;
-        const past=pc>c.t[k],on=past?b:a,flash=a!==b&&pc>0&&pc<1&&Math.abs(pc-c.t[k])<.07;
-        if(!on&&!flash)continue;
-        add(this.tint||(flash?COL.red:(past?(c.cb||COL.on):(c.ca||COL.on))),ox+(k%G)*P+P/2,oy+Math.floor(k/G)*P+P/2);
-      }
+  const size = (t, on) => { const h = (on ? 50 : 34) * k; return [Math.max(h, ([...t].length * (on ? 26 : 18) + (on ? 24 : 20)) * k), h]; };
+  const pick = o.pick || (i => cols[i][2]), at = o.at || pick;
+  svg.replaceChildren();
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.classList.toggle('v', v);
+  const mesh = mk(svg, 'g', {}), path = mk(svg, 'path', { class: 'route' }), nodes = mk(svg, 'g', {}), over = mk(svg, 'g', {});
+  const lit = [];
+  cols.forEach(([rd, cs], i) => {
+    const [x, y] = P(i, 0);
+    mk(svg, 'text', v ? { x: 0, y: y + 5, class: 'zy' + (o.py ? ' py' : '') } : { x, y: y - 64, 'text-anchor': 'middle', class: 'zy' + (o.py ? ' py' : '') }).textContent = rd;
+    const next = cols[i + 1];
+    if (next) cs.forEach((a, s) => a && next[1].forEach((b, t) => {
+      if (!b) return;
+      const [x1, y1] = P(i, s), [x2, y2] = P(i + 1, t);
+      mk(mesh, 'line', { x1, y1, x2, y2, class: 'mesh' });
     }));
-    for(const col in paths){g.fillStyle=col;g.fill(paths[col])}
-  }
-  progress(i){const c=this.lines.flat()[i];return !c||c.order<0?1:Math.min(1,Math.max(0,(this.p*(this.M-1+this.span)-c.order)/this.span))}
-  play(dur=.3){if(RM){this.draw(1);return}const o={p:0};this.draw(0);gsap.to(o,{p:1,duration:dur,ease:'power2.out',onUpdate:()=>this.draw(o.p)})}
-  blink(col=COL.red,ms=240){this.tint=col;this.draw(this.p);clearTimeout(this.bt);this.bt=setTimeout(()=>{this.tint=null;this.draw(this.p)},ms)}
-}
-const split=(arr,sizes)=>{const out=[];let i=0;for(const n of sizes){out.push(arr.slice(i,i+n));i+=n}return out};
-const chunk=(arr,n)=>{const out=[];for(let i=0;i<arr.length;i+=n)out.push(arr.slice(i,i+n));return out};
-
-/* ================= 首屏、示範、成績、選錯時 ================= */
-// 句子和底線位置都是引擎實際輸出（tools/corpus-evaluator）；同音字數取自詞庫 data.txt
-const SENT=[['明','ㄇㄧㄥˊ',23],['天','ㄊㄧㄢ',12],['早','ㄗㄠˇ',10],['上','ㄕㄤˋ',8],['七','ㄑㄧ',45],['點','ㄉㄧㄢˇ',10],['要','ㄧㄠˋ',29],['去','ㄑㄩˋ',17],['搭','ㄉㄚ',10],['高','ㄍㄠ',32],['鐵','ㄊㄧㄝˇ',5]];
-// 盲測集 c0448，0.16.0 的實際輸出：「再」選成「在」，標成沒把握（候選依序 在、再、載）
-const FIX='我明天在買一把新的還你',FIXAT=3;
-// 字畫在格子上半，底下留兩列點當底線：實際介面用底線標出沒把握的字，不變色
-const padCell=(bm,g,G,line)=>{const o=new Uint8Array(G*G),dx=(G-g)>>1;for(let y=0;y<g;y++)for(let x=0;x<g;x++)o[y*G+x+dx]=bm[y*g+x];if(line)for(let y=G-2;y<G;y++)for(let x=dx+1;x<dx+g-1;x++)o[y*G+x]=1;return o};
-const hero=new Panel(document.getElementById('cv-hero'),5),morph=new Panel(document.getElementById('cv-morph'),2.2),score=new Panel(document.getElementById('cv-score'),3),fix=new Panel(document.getElementById('cv-fix'),1.4);
-hero.p=morph.p=score.p=fix.p=0;
-function build(){
-  const W=wide(),Gh=W?34:24;
-  hero.set(Gh,['整句打完，','字就對了。'].map((l,li)=>[...l].map((ch,i)=>({a:null,b:raster(ch,Gh,700),order:li*5+i}))));
-  const Gm=W?30:26,mc=SENT.map(([h,z],i)=>({a:raster(z,Gm,700,true),b:raster(h,Gm,500),order:i}));
-  morph.set(Gm,W?[mc]:split(mc,[4,4,3]));placeCounts();
-  score.set(28,[[...'1506'].map((ch,i)=>({a:null,b:raster(ch,28,700),order:i}))]);
-  const Gf=W?26:24,Gc=Gf+5,fc=[...FIX].map((ch,i)=>i===FIXAT?{a:padCell(raster('在',Gf),Gf,Gc,1),b:padCell(raster('再',Gf),Gf,Gc),order:0}:{a:null,b:padCell(raster(ch,Gf),Gf,Gc),order:-1});
-  fix.set(Gc,W?[fc]:split(fc,[6,5]));
-}
-function placeCounts(){
-  const S=morph.S;
-  document.getElementById('m-cnts').innerHTML=morph.lines.map((line,li)=>line.map((c,ci)=>`<span style="left:${ci*S+4}px;top:${li*S+4}px"></span>`).join('')).join('');
-  updateCounts();
-}
-const NF=new Intl.NumberFormat('en-US');
-function updateCounts(){
-  const spans=document.querySelectorAll('#m-cnts span');let prod=1;
-  SENT.forEach(([, ,n],i)=>{const ok=morph.progress(i)>=.5;prod*=ok?1:n;const s=spans[i];if(s){s.textContent=ok?'1':'×'+n;s.classList.toggle('ok',ok)}});
-  document.getElementById('m-n').textContent=NF.format(prod);
-}
-
-/* ================= 04 教學 ================= */
-const LESSONS=[
-  {t:'一個字',w:'今',steps:[...'rup '],note:'注音照順序按，最後按聲調。一聲按空白鍵。'},
-  {t:'聲調',w:'我們',steps:[...'ji3ap7'],note:'數字列的 3、4、6、7 是聲調：3 是ˇ、4 是ˋ、6 是ˊ、7 是˙。按下聲調，這個字就打完了。'},
-  {t:'一口氣打完',w:'明天早上七點要去搭高鐵',steps:[...'au/6wu0 yl3g;4fu 2u03ul4fm428 el wu,3','Enter'],note:'中間不要停下來選字，打完按 Enter。'},
-  {t:'改一個字',w:'我明天再買一把新的還你',pre:'我明天在買一把新的還你',at:3,steps:['Tab',' ','2','Enter'],note:'整句打完，「再」被選成「在」，底下加了底線。Tab 跳過去，Space 打開候選，2 選「再」，Enter 送出。'}
-];
-const SPECIAL=['Tab',' ','2','Enter','1','3'];
-const L={i:0,pos:0,done:new Set()};
-const lpad=document.getElementById('lpad'),glyph=new Panel(document.getElementById('cv-glyph'),1);
-// 第四課的數字是選第幾個候選，不是注音
-const stepGlyph=k=>k==='Enter'?'Enter':k==='Tab'?'Tab':k===' '?'空白':LESSONS[L.i].pre?k:ZY[k]??k;
-const stepKey=k=>k===' '?'Space':k.length>1?k:k.toUpperCase();
-let gPrev=null;
-function showGlyph(k){
-  const G=wide()?40:30,bm=k==null?raster('✓',G,700):raster(stepGlyph(k),G,700,stepGlyph(k).length>1);
-  glyph.set(G,[[{a:gPrev,b:bm,order:0}]]);gPrev=bm;glyph.play(.28);
-}
-function lessonTabs(){
-  const box=document.getElementById('tracks');
-  if(!box.children.length)box.innerHTML=LESSONS.map((x,i)=>`<button type="button" role="tab" data-i="${i}"><span class="n">0${i+1}</span><b>${x.t}</b><span class="ok"></span></button>`).join('');
-  [...box.children].forEach((b,i)=>{b.classList.toggle('on',i===L.i);b.classList.toggle('done',L.done.has(i));b.setAttribute('aria-selected',i===L.i)});
-}
-function lessonRender(){
-  const ls=LESSONS[L.i],k=ls.steps[L.pos];
-  lessonTabs();
-  document.getElementById('ltag').textContent=`LESSON 0${L.i+1} · ${ls.t}`;
-  document.getElementById('lkey').innerHTML=`<small>${k==null?'完成':'下一個鍵'}</small>${k==null?'✓':stepKey(k)}`;
-  // 目標字：前三課照音節點亮，第四課顯示要改的字
-  const tw=document.getElementById('ltw');
-  if(ls.pre){const fixed=L.pos>=3;tw.innerHTML=[...(fixed?ls.w:ls.pre)].map((c,i)=>`<span class="${i===ls.at&&!fixed?(L.pos>=1?'err cur':'err'):'done'}">${c}</span>`).join('')}
-  else{const syl=syllables(ls.steps.filter(s=>s.length===1).join(''));let end=0;
-    tw.innerHTML=syl.map((s,i)=>{const st=end;end+=s.length;return `<span class="${L.pos>=end?'done':L.pos>=st?'cur':''}">${[...ls.w][i]}</span>`}).join('')}
-  document.getElementById('lcl').innerHTML=ls.pre&&L.pos===2?'候選　1 在　<b>2 再</b>　3 載':'';
-  document.getElementById('ltape').innerHTML=ls.steps.map((s,i)=>`<i class="${i<L.pos?'done':i===L.pos?'cur':''}">${s===' '?'␣':stepGlyph(s)}</i>`).join('');
-  // 選項：正確的鍵加三個干擾，給沒有實體鍵盤的人點
-  const opts=document.getElementById('lopts');
-  if(k==null){opts.innerHTML='';return}
-  const pool=ls.pre||k.length>1?SPECIAL:Object.keys(ZY),picks=[k];let s=(L.i+1)*97+L.pos*31+7;
-  while(picks.length<4){s=s*16807%2147483647;const c=pool[s%pool.length];if(!picks.includes(c))picks.push(c)}
-  const r=(L.pos*3+L.i)%4;[picks[0],picks[r]]=[picks[r],picks[0]];
-  opts.innerHTML='<span class="h">或點選</span>'+picks.map(p=>`<button class="opt" type="button" data-k="${p===' '?'sp':p}" aria-label="${stepGlyph(p)}，${stepKey(p)} 鍵">${stepGlyph(p)}</button>`).join('');
-}
-function lessonMsg(html,cls=''){const m=document.getElementById('lmsg');m.className='msg '+cls;m.innerHTML=html}
-function lessonGo(i,focus=true){L.i=i;L.pos=0;gPrev=null;lessonMsg(LESSONS[i].note);lessonRender();showGlyph(LESSONS[i].steps[0]);if(focus)lpad.focus({preventScroll:true})}
-function lessonKey(k,btn){
-  const ls=LESSONS[L.i],want=ls.steps[L.pos];
-  if(want==null){if(k==='Enter'&&L.i<LESSONS.length-1)lessonGo(L.i+1);return}
-  if(k!==want){
-    glyph.blink();if(btn){btn.classList.add('bad');setTimeout(()=>btn.classList.remove('bad'),300)}
-    const got=k.length>1||ls.pre?stepKey(k):k===' '?'空白（Space）':`${ZY[k]}（${stepKey(k)}）`;
-    lessonMsg(`按到的是 ${got}。要按 ${stepGlyph(want)}，在 ${stepKey(want)}。`,'bad');return;
-  }
-  L.pos++;
-  const next=ls.steps[L.pos];
-  if(next==null){
-    L.done.add(L.i);showGlyph(null);
-    lessonMsg(`完成：「${ls.w}」。`+(L.i<LESSONS.length-1?'<button class="tbtn hot" type="button" id="lnext">下一課 ↵</button>':'<a class="tbtn hot" href="#dl">去安裝 →</a>'),'good');
-    document.getElementById('lnext')?.addEventListener('click',()=>lessonGo(L.i+1));
-  }else{lessonMsg(ls.note);showGlyph(next)}
-  lessonRender();
-}
-lpad.addEventListener('focus',()=>lpad.classList.add('focus'));lpad.addEventListener('blur',()=>lpad.classList.remove('focus'));
-lpad.addEventListener('keydown',e=>{
-  if(e.target!==lpad)return;
-  const want=LESSONS[L.i].steps[L.pos];
-  if(e.key==='Enter'){e.preventDefault();return lessonKey('Enter')}
-  if(e.key==='Tab'){if(want!=='Tab')return;e.preventDefault();return lessonKey('Tab')}
-  const k=keyOf(e);if(k===null)return;e.preventDefault();lessonKey(k);
-});
-// 點完選項把焦點還給板子，選項會重建，不還的話實體鍵盤就沒反應
-document.getElementById('lopts').addEventListener('click',e=>{const b=e.target.closest('.opt');if(!b)return;lessonKey(b.dataset.k==='sp'?' ':b.dataset.k,b);lpad.focus({preventScroll:true})});
-document.getElementById('tracks').addEventListener('click',e=>{const b=e.target.closest('button');if(b)lessonGo(+b.dataset.i)});
-
-/* ================= 06 功能 ================= */
-const FEATS=[
-  [['ㄕ','是'],['ㄉㄜ','的']],
-  [['ㄎ','可'],['ㄧ','以']],
-  [['su3','你'],['cl3','好']],
-  [['ㄒㄧㄠˇ','小'],['ㄐㄧㄢˋ','鍵']],
-  [['在','再']]
-];
-const featPanels=[...document.querySelectorAll('#feats canvas')].map(cv=>new Panel(cv,1.4));
-function buildFeats(){
-  featPanels.forEach((p,i)=>{const G=22,cells=FEATS[i].map(([a,b,ca],j)=>({a:raster(a,G,700,[...a].length>1),b:raster(b,G,500),ca,order:j}));
-    // 迷你板每格最多 72px，不撐滿卡片
-    p.cv.parentElement.style.maxWidth=cells.length*72+'px';p.set(G,[cells])});
-}
-
-/* ================= 動效 ================= */
-document.getElementById('dots').innerHTML=Array.from({length:1629},(_,i)=>`<i${i>=1506?' class="x"':''}></i>`).join('');
-gsap.registerPlugin(ScrollTrigger);
-const sweep=(panel,dur,ease='power2.inOut')=>{const o={p:0};return gsap.to(o,{p:1,duration:dur,ease,onUpdate:()=>panel.draw(o.p)})};
-
-fontsFor('整句打完，字就對了。明天早上七點要去搭高鐵ㄇㄧㄥˊㄊㄢㄗㄠˇㄕㄤˋㄑㄉㄠˋㄩㄚㄍㄝ1506我明天在再買一把新的還你今們空白EnterTab✓ㄅㄆㄈㄋㄌㄎㄏㄐㄒㄓㄔㄖㄘㄙㄨㄛㄜㄞㄟㄡㄢㄣㄤㄥㄦ˙ˉsuclㄕㄉㄜ是的可以你好小鍵').then(()=>{
-  build();buildFeats();lessonGo(0,false);
-  const mm=gsap.matchMedia();
-
-  // 橫向時觸發點量的是 main 的左右捲動：'top 88%' 變成 'left 88%'
-  mm.add({hz:HZQ,motion:'(prefers-reduced-motion: no-preference)'},ctx=>{
-    const {hz,motion}=ctx.conditions,S=hz?{scroller:main,horizontal:true}:{},at=p=>(hz?'left ':'top ')+p;
-    const top=document.getElementById('top'),prog=document.getElementById('prog');
-    ScrollTrigger.create({...S,start:0,end:'max',onUpdate:s=>{top.classList.toggle('scrolled',s.scroll()>8);prog.style.transform=`scaleX(${s.progress})`}});
-    if(!motion){
-      [hero,morph,score,fix,...featPanels].forEach(p=>p.draw(1));updateCounts();
-      document.getElementById('m-n').textContent='7,837,516,800,000 → 1';
-      document.querySelector('#m-st span').textContent='輸出';
-      document.querySelectorAll('#dots i').forEach(d=>d.classList.add('on'));
-      document.querySelectorAll('#log li').forEach(l=>l.classList.add('on'));
-      return;
-    }
-    // 首屏：點陣一格一格亮起
-    sweep(hero,1.5).delay(.15);
-    gsap.from('.hero-foot>*',{autoAlpha:0,y:12,duration:.6,ease:'power3.out',delay:1,stagger:.08});
-
-    // 示範：固定住，注音的點逐格重組成字，寫法數跟著收斂到 1；往回捲倒放
-    const caps=gsap.utils.toArray('.cap');gsap.set(caps,{autoAlpha:0,y:16});gsap.set(caps[0],{autoAlpha:1,y:0});
-    const st=document.querySelector('#m-st span'),m={p:0};
-    const upd=()=>{morph.draw(m.p);updateCounts();st.textContent=m.p<.02?'輸入':m.p<.98?'整句比對中':'輸出'};
-    morph.draw(0);updateCounts();
-    // 橫向時 #how 比視窗寬，舞台 sticky 貼在左邊，捲過這段距離就是播放進度
-    gsap.timeline({defaults:{ease:'none'},scrollTrigger:hz
-      ?{...S,trigger:'#how',start:'left left',end:'right right',scrub:.6,invalidateOnRefresh:true}
-      :{trigger:'#how',start:'top top',end:()=>'+='+innerHeight*(wide()?2.6:2),pin:true,scrub:.6,invalidateOnRefresh:true}})
-      .to({},{duration:1})
-      .to(caps[0],{autoAlpha:0,y:-16,duration:.4})
-      .to(m,{p:.5,duration:2.6,onUpdate:upd},'<')
-      .to(caps[1],{autoAlpha:1,y:0,duration:.4},'-=.3')
-      .to({},{duration:1})
-      .to(caps[1],{autoAlpha:0,y:-16,duration:.4})
-      .to(m,{p:1,duration:2.6,onUpdate:upd},'<')
-      .to(caps[2],{autoAlpha:1,y:0,duration:.4},'-=.3')
-      .to({},{duration:1.2});
-
-    gsap.utils.toArray('.rv').forEach(el=>gsap.from(el,{autoAlpha:0,y:22,duration:.7,ease:'power3.out',scrollTrigger:{...S,trigger:el,start:at('88%'),once:true}}));
-
-    // 成績：數字點陣掃亮，1,629 點依序亮（約一秒），最後 123 個是紅點
-    const dots=document.querySelectorAll('#dots i');score.draw(0);
-    ScrollTrigger.create({...S,trigger:'#score .score',start:at('78%'),once:true,onEnter:()=>{
-      sweep(score,1.1);dots.forEach((d,i)=>gsap.delayedCall(.2+i*.0006,()=>d.classList.add('on')));
-    }});
-
-    // 選錯時：記錄一行一行亮，按到 2 時「在」翻成「再」
-    const lis=gsap.utils.toArray('#log li');fix.draw(0);
-    const tl=gsap.timeline({scrollTrigger:{...S,trigger:'#fix .fix',start:at('72%'),once:true}});
-    lis.forEach((li,i)=>{tl.add(()=>li.classList.add('on'),i?'+=.7':'+=.2');if(i===3)tl.add(()=>sweep(fix,.8))});
-
-    // 功能：迷你板進場換一次，滑過再放一次
-    featPanels.forEach((p,i)=>{p.draw(0);const card=p.cv.closest('.feat');
-      ScrollTrigger.create({...S,trigger:card,start:at('85%'),once:true,onEnter:()=>gsap.delayedCall(i*.12,()=>sweep(p,.9))});
-      card.onmouseenter=()=>{if(p.p>=1)sweep(p,.9)};
+    cs.forEach((a, s) => {
+      if (!a) return;
+      const on = s === pick(i), [w, h] = size(a, on), [cx, cy] = P(i, s), extra = o.old && o.old(i, s) ? ' old' : '';
+      const r = mk(nodes, 'rect', { x: cx - w / 2, y: cy - h / 2, width: w, height: h, rx: h / 2, class: (on ? 'st on' : 'st') + extra });
+      const t = mk(nodes, 'text', { x: cx, y: cy + (on ? 9 : 6) * k, 'text-anchor': 'middle', class: (on ? 'ch on' : 'ch') + extra });
+      t.textContent = a;
+      if (on) lit.push([i, r, t]);
     });
-    gsap.from('.drow:not(.head)',{y:16,duration:.5,ease:'power3.out',stagger:.07,scrollTrigger:{...S,trigger:'.depart',start:at('85%'),once:true}});
   });
+  // The line leaves and enters every station level (or plumb on phones) and bends between stations,
+  // so it always meets a station head-on.
+  const ext = i => size(cols[i][1][pick(i)], 1)[v ? 1 : 0] / 2 + 22 * k;
+  let d = '';
+  cols.forEach((c, i) => {
+    const [x, y] = P(i, at(i));
+    if (!i) { d = v ? `M${x},${y - ext(0)} L${x},${y}` : `M${x - ext(0)},${y} L${x},${y}`; return; }
+    const [px, py] = P(i - 1, at(i - 1));
+    d += v ? ` C${px},${(py + y) / 2} ${x},${(py + y) / 2} ${x},${y}` : ` C${(px + x) / 2},${py} ${(px + x) / 2},${y} ${x},${y}`;
+  });
+  d += v ? ` l0,${ext(n - 1)}` : ` l${ext(n - 1)},0`;
+  path.setAttribute('d', d);
+  return { P, size, v, k, n, path, over, lit };
+}
 
-  let rt,lw=innerWidth;
-  addEventListener('resize',()=>{if(innerWidth===lw)return;lw=innerWidth;clearTimeout(rt);rt=setTimeout(()=>{
-    const all=[hero,morph,score,fix,...featPanels],ps=all.map(p=>p.p);build();buildFeats();all.forEach((p,i)=>p.draw(ps[i]));updateCounts();
-    gPrev=null;showGlyph(LESSONS[L.i].steps[L.pos]??null);ScrollTrigger.refresh()},150)});
-});
+// Draws the route in and lights each picked station as the line reaches it.
+function drawIn(svg, L) {
+  if (still.matches) return;
+  const len = L.path.getTotalLength(), dur = 1100;
+  L.path.style.strokeDasharray = len;
+  L.path.style.strokeDashoffset = len;
+  svg.classList.add('pending');
+  L.lit.forEach(([i, r, t]) => { const delay = `${Math.round(dur * (i + .5) / L.n)}ms`; r.style.transitionDelay = delay; t.style.transitionDelay = delay; });
+  L.path.getBoundingClientRect();
+  L.path.style.transition = `stroke-dashoffset ${dur}ms linear`;
+  L.path.style.strokeDashoffset = 0;
+  svg.classList.remove('pending');
+}
 
-/* 複製指令 */
-document.querySelectorAll('.copy').forEach(b=>b.addEventListener('click',async()=>{
-  const t=b.closest('.drow').querySelector('.c').textContent;
-  try{await navigator.clipboard.writeText(t);b.textContent='已複製'}catch{b.textContent='請手動複製'}
-  setTimeout(()=>{b.textContent='複製'},1800);
+// Hero. Candidates are the readings' most frequent single characters (Japanese: words) in the shipped lexicons,
+// placed in arbitrary slots; the picked ones are the engine's output.
+const ZH = [
+  ['ㄇㄧㄥˊ', ['名', '鳴', '明', '銘', '冥'], 2],
+  ['ㄊㄧㄢ', [null, '天', '添', null, null], 1],
+  ['ㄗㄠˇ', ['棗', '早', '澡', '藻', null], 1],
+  ['ㄕㄤˋ', [null, '尚', '上', null, null], 2],
+  ['ㄑㄧ', ['妻', '欺', '漆', '七', '棲'], 3],
+  ['ㄉㄧㄢˇ', [null, '典', '碘', '點', null], 3],
+  ['ㄧㄠˋ', ['藥', '耀', '要', '鑰', null], 2],
+  ['ㄑㄩˋ', [null, '去', '趣', '覷', null], 1],
+  ['ㄉㄚ', ['答', '搭', '瘩', '躂', null], 1],
+  ['ㄍㄠ', ['糕', '膏', '高', '羔', null], 2],
+  ['ㄊㄧㄝˇ', [null, '帖', '鐵', null, null], 2],
+];
+const PY = ['míng', 'tiān', 'zǎo', 'shàng', 'qī', 'diǎn', 'yào', 'qù', 'dā', 'gāo', 'tiě'];
+const JA = [
+  ['あした', ['朝', 'あした', '明日', '芦田'], 2],
+  ['は', ['葉', 'は', '派', '歯'], 1],
+  ['きしゃ', ['汽車', '記者', '貴社', '騎射'], 1],
+  ['に', ['二', '似', 'に', '丹'], 2],
+  ['あう', ['合う', '会う', '遭う', 'あう'], 1],
+];
+const MODES = {
+  zy: { cols: ZH, slots: 5, s: '明天早上七點要去搭高鐵', n: '<b>11</b> 個音節，單字組合 <b>195,380,444,619,360</b> 種' },
+  py: { cols: ZH.map((c, i) => [PY[i], c[1], c[2]]), slots: 5, py: 1, s: '明天早上七點要去搭高鐵', n: '拼音與雙拼共 <b>19</b> 種方案，選字方式與注音相同' },
+  ja: { cols: JA, slots: 4, ja: 1, s: '明日は記者に会う', n: '以羅馬字或注音輸入假名，再轉換為漢字' },
+};
+const lat = document.getElementById('lat');
+let mode = 'zy';
+function hero(animate) {
+  const m = MODES[mode];
+  document.getElementById('board').lang = m.ja ? 'ja' : 'zh-Hant';
+  lat.setAttribute('aria-label', `${m.s}：每一欄的同音字，以及引擎選出的路線`);
+  const L = lattice(lat, m.cols, { W: 1344, top: 92, gap: 74, geo: 5, slots: m.slots, row: 46, py: m.py });
+  document.getElementById('cap-s').textContent = m.s;
+  document.getElementById('cap-n').innerHTML = m.n;
+  if (animate) drawIn(lat, L);
+}
+document.querySelectorAll('.modes button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.modes button').forEach(o => o.setAttribute('aria-pressed', o === b));
+  mode = b.dataset.mode;
+  hero(true);
 }));
 
-/* 橫向捲動：滾輪的上下、方向鍵、PageUp/Down、空白鍵和頁內連結都變成往左右走，用同一個緩動 */
-let tx=null;
-function glide(){
-  if(tx===null)return;
-  const d=tx-main.scrollLeft,before=main.scrollLeft;
-  main.scrollLeft+=RM||Math.abs(d)<2?d:d*.2;
-  if(RM||Math.abs(d)<2||main.scrollLeft===before){tx=null;return}
-  requestAnimationFrame(glide);
+// 01: the nine three-character windows of the sentence, staggered over three rows.
+document.getElementById('tri').innerHTML = Array.from({ length: 9 }, (_, i) => `<span class="t" style="grid-column:${i + 1}/span 3;grid-row:${i % 3 + 1}"></span>`).join('');
+
+// 03: blind-test sentence c0448 and 0.16.0's actual output; the candidates are listed in the order the panel shows them.
+// Steps as the engine takes them (Controller.cpp): in composing, Space opens the candidates and Tab would send the
+// sentence; while choosing, Tab moves on to the next doubtful word, ←→ move the highlight, 1–9 or Enter pick.
+const FIX = [['ㄨㄛˇ', ['我'], 0], ['ㄇㄧㄥˊ', ['明'], 0], ['ㄊㄧㄢ', ['天'], 0], ['ㄗㄞˋ', ['在', '再', '載'], 0], ['ㄇㄞˇ', ['買'], 0],
+  ['ㄧ', ['一'], 0], ['ㄅㄚˇ', ['把'], 0], ['ㄒㄧㄣ', ['新'], 0], ['ㄉㄜ˙', ['的'], 0], ['ㄏㄨㄢˊ', ['還'], 0], ['ㄋㄧˇ', ['你'], 0]];
+const STEP_TEXT = ['組字中', '選字中', '組字中', '已送出'], LAST = 3;
+const fixsvg = document.getElementById('fixsvg');
+let step = 0, hi = 0, moving = 0, played = false, timer = 0;
+function fix(t = step >= 2 ? 1 : 0) {
+  const sel = t >= .5 ? 1 : 0;
+  const L = lattice(fixsvg, FIX, { W: 880, top: 92, gap: 64, slots: 3, row: 42, pick: i => i === 3 ? sel : 0, at: i => i === 3 ? t : 0, old: (i, s) => i === 3 && s === 0 && sel === 1 });
+  fixsvg.classList.toggle('moved', step >= 2);
+  fixsvg.classList.toggle('done', step === LAST);
+  const [x, y] = L.P(3, sel), [w, h] = L.size(FIX[3][1][sel], 1);
+  if (step <= 1) mk(L.over, 'line', { x1: x - 11 * L.k, y1: y + 15 * L.k, x2: x + 11 * L.k, y2: y + 15 * L.k, class: 'ul' });
+  if (step === 1) mk(L.over, 'rect', { x: x - w / 2 - 6, y: y - h / 2 - 6, width: w + 12, height: h + 12, rx: h / 2 + 6, class: 'ring' });
 }
-function goX(x){const was=tx;tx=Math.max(0,Math.min(main.scrollWidth-main.clientWidth,x));if(was===null)requestAnimationFrame(glide)}
-const wheelPx=(e,d)=>d*(e.deltaMode===1?40:e.deltaMode===2?main.clientWidth:1);
-// 頁頭上的滾輪也算
-addEventListener('wheel',e=>{
-  if(!HZ.matches||e.ctrlKey)return;
-  if(Math.abs(e.deltaX)>=Math.abs(e.deltaY)){tx=null;return} // 觸控板本來就會左右捲
-  for(let el=e.target;el&&el!==main;el=el.parentElement)if(el.scrollHeight>el.clientHeight+1&&/auto|scroll/.test(getComputedStyle(el).overflowY))return;
-  e.preventDefault();
-  goX((tx??main.scrollLeft)+wheelPx(e,e.deltaY));
-},{passive:false});
-main.addEventListener('pointerdown',()=>{tx=null});
-addEventListener('keydown',e=>{
-  if(!HZ.matches||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey)return;
-  if(e.target!==document.body&&e.target!==main)return; // 教學板和按鈕各自處理自己的鍵
-  const w=main.clientWidth*.85,d={ArrowDown:90,ArrowRight:90,ArrowUp:-90,ArrowLeft:-90,PageDown:w,PageUp:-w,' ':e.shiftKey?-w:w,Home:-1e9,End:1e9}[e.key];
-  if(d===undefined)return;
-  e.preventDefault();goX((tx??main.scrollLeft)+d);
+function panel() {
+  document.querySelectorAll('#cand span').forEach((s, i) => s.classList.toggle('hi', i === hi));
+}
+function setStep(s, user) {
+  if (user) { played = true; clearTimeout(timer); }
+  const from = step;
+  step = s;
+  hi = 0;
+  const ch = s >= 2 ? '再' : '在';
+  const cls = (s <= 1 ? 'doubt' : '') + (s === 1 ? ' cur' : '');
+  document.getElementById('pre-t').innerHTML = [...'我明天在買一把新的還你'].map((c, i) => i === 3 ? `<span class="${cls.trim()}">${ch}</span>` : c).join('');
+  document.getElementById('pre').classList.toggle('sent', s === LAST);
+  document.getElementById('pre-s').textContent = STEP_TEXT[s];
+  document.getElementById('cand').dataset.on = s === 1;
+  panel();
+  document.querySelectorAll('#steps button').forEach(b => {
+    const i = +b.dataset.s;
+    if (i === s) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+    b.classList.toggle('past', i < s);
+  });
+  document.getElementById('next').textContent = s === LAST ? '重新開始' : '下一步';
+  cancelAnimationFrame(moving);
+  if (from === 1 && s === 2 && !still.matches) {
+    const t0 = performance.now();
+    const tick = now => {
+      const p = Math.min(1, (now - t0) / 450), e = p < .5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2;
+      fix(e);
+      if (p < 1) moving = requestAnimationFrame(tick);
+    };
+    moving = requestAnimationFrame(tick);
+  } else fix();
+}
+document.querySelectorAll('#steps button').forEach(b => b.addEventListener('click', () => setStep(+b.dataset.s, true)));
+document.getElementById('next').addEventListener('click', () => setStep(step === LAST ? 0 : step + 1, true));
+// The real keys drive the demo while it has focus; other keys pass through.
+document.getElementById('demo').addEventListener('keydown', e => {
+  const k = e.key;
+  let handled = true;
+  if (step === 0 && (k === ' ' || k === 'ArrowDown')) setStep(1, true);
+  else if (step === 1 && k === 'Tab' && !e.shiftKey) played = true;          // already on the only doubtful word
+  else if (step === 1 && (k === 'ArrowRight' || k === 'ArrowLeft')) { played = true; hi = Math.max(0, Math.min(2, hi + (k === 'ArrowRight' ? 1 : -1))); panel(); }
+  else if (step === 1 && (k === '2' || (k === 'Enter' && hi === 1))) setStep(2, true);
+  else if (step === 2 && k === 'Enter') setStep(3, true);
+  else if (step === LAST && (k === 'Enter' || k === ' ')) setStep(0, true);
+  else handled = false;
+  if (handled) e.preventDefault();
 });
-document.addEventListener('click',e=>{
-  const a=e.target.closest('a[href^="#"]');if(!a||!HZ.matches)return;
-  const el=document.getElementById(a.getAttribute('href').slice(1));if(!el)return;
-  e.preventDefault();goX(el===main?0:el.offsetLeft);
+
+// 02: one dot per sentence in test-set order; indices of the sentences 0.16.0 got wrong (fair A+B, primary condition).
+const WRONG = {
+  chat: [5,13,20,58,91,118,140,148,185,267,287,323,327,366,371,373,386,391,447,504,522,551,564,583,600,608,611,649,650,663,682,695,703,709,780,848,849],
+  news: [5,62,70,76,85,92,165,183,192,214,218,244,263,267,268,302,361,364,365,367,369,374,376,393,400,405,408,413,418,419,424,426,427,428,429,430,440,443,445,446,450,453,461,494,506,517,520,523,526,545,547,557,572,576,577,578,585,586,599,600,607,620,621,622,637,654,662,665,666,668,671,672,695,696,698,699,700,708,709,712,718,720,722,727,732,736],
+};
+const blocks = [['chat', 874], ['news', 755]].map(([id, n]) => {
+  const bad = new Set(WRONG[id]), el = document.getElementById('d-' + id);
+  el.innerHTML = Array.from({ length: n }, (_, i) => bad.has(i) ? '<i class="x"></i>' : '<i></i>').join('');
+  return [...el.children];
 });
+// The dots fill in test-set order, both sets side by side, when the grid comes into view.
+function fillDots() {
+  if (still.matches) { blocks.flat().forEach(d => d.classList.add('on')); return; }
+  const t0 = performance.now(), done = [0, 0];
+  const tick = now => {
+    const p = Math.min(1, (now - t0) / 1400);
+    blocks.forEach((b, j) => { const to = Math.round(p * b.length); for (; done[j] < to; done[j]++) b[done[j]].classList.add('on'); });
+    if (p < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+// The sections' line fills as the page scrolls; a section's station lights up when the line reaches it.
+const lineEl = document.getElementById('line'), rail = lineEl.querySelector('.rail'), fill = rail.firstElementChild;
+const marks = [...lineEl.querySelectorAll('.sh b')];
+let centres = [];
+function measure() {
+  const lr = lineEl.getBoundingClientRect();
+  centres = marks.map(m => { const r = m.getBoundingClientRect(); return [r.left + r.width / 2 - lr.left, r.top + r.height / 2 - lr.top]; });
+  rail.style.left = `${centres[0][0] - 3}px`;
+  rail.style.top = `${centres[0][1]}px`;
+  rail.style.height = `${centres.at(-1)[1] - centres[0][1]}px`;
+  onScroll();
+}
+function onScroll() {
+  const lr = lineEl.getBoundingClientRect(), len = centres.at(-1)[1] - centres[0][1];
+  const h = still.matches ? len : Math.max(0, Math.min(len, innerHeight * .6 - lr.top - centres[0][1]));
+  fill.style.height = `${h}px`;
+  marks.forEach((m, i) => m.classList.toggle('on', narrow.matches || centres[i][1] - centres[0][1] <= h + 1));
+}
+addEventListener('scroll', () => requestAnimationFrame(onScroll), { passive: true });
+addEventListener('resize', measure);
+
+if ('IntersectionObserver' in window) {
+  const once = (el, f, threshold) => { const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); f(); } }, { threshold }); io.observe(el); };
+  once(document.querySelector('.blocks'), fillDots, .35);
+  // Plays the steps once when the demo first comes into view; any click or key takes over.
+  if (!still.matches) once(document.getElementById('demo'), () => {
+    const go = () => { if (played || step === LAST) return; setStep(step + 1); timer = setTimeout(go, 1600); };
+    timer = setTimeout(go, 900);
+  }, .35);  // the demo is taller than a phone screen, so it never gets near fully into view
+} else fillDots();
+
+document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent); b.textContent = '已複製'; }
+  catch { b.textContent = '請手動複製'; }
+  setTimeout(() => { b.textContent = '複製'; }, 1600);
+}));
+
+narrow.addEventListener('change', () => { hero(false); fix(); measure(); });
+hero(true);
+setStep(0);
+measure();
+document.fonts?.ready.then(measure);
 </script>
 </body>
 </html>

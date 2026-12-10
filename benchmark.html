@@ -201,6 +201,7 @@ footer a:hover { color: var(--on); }
       <div><dt data-i="mInput">輸入方式</dt><dd data-i="dInput"></dd></div>
       <div><dt data-i="mEnv">執行環境</dt><dd data-i="dEnv"></dd></div>
       <div><dt data-i="mMem">記憶體</dt><dd data-i="dMem"></dd></div>
+      <div><dt data-i="mRepro">如何重現</dt><dd data-i="dRepro"></dd></div>
     </dl>
   </section>
 </main>
@@ -231,6 +232,7 @@ const I18N = {
     mInput: '輸入方式', dInput: '逐鍵輸入整句注音後直接送出，不手動選字。整句與答案相同才算正確，異體字視為相同。',
     mEnv: '執行環境', dEnv: 'Project Key 為引擎層級結果（隨附模型 <code>models-2026-12-10</code>）；其餘為 macOS 27.3 安裝版實測（Apple M1 Pro）。',
     mMem: '記憶體', dMem: 'macOS 峰值 footprint；0c 為三個常駐行程合計。',
+    mRepro: '如何重現', dRepro: 'Project Key 0.16.0 的逐句輸出、計分檔與重跑指令見 <a href="https://github.com/KoukeNeko/Project-Key/tree/fair-eval-2026-12/reports/fair-2026-12/win-v016">reports/fair-2026-12/win-v016</a>；其他輸入法的 macOS 結果在同一分支的 <a href="https://github.com/KoukeNeko/Project-Key/tree/fair-eval-2026-12/reports/fair-2026-12">reports/fair-2026-12</a>。',
     fUpd: '資料更新 2026-12-10', fTest: '測試集 tests/fair ↗', fTools: '評測工具 tools/fair-eval ↗', fDl: '下載 Project Key 0.16.0 ↗',
     axX: '峰值記憶體 MB · 對數刻度', tipMem: '峰值記憶體',
   },
@@ -248,6 +250,7 @@ const I18N = {
     mInput: 'Input', dInput: 'Each sentence is typed key by key in Zhuyin and committed without manual picks. It counts only if it matches the answer; variant characters count as equal.',
     mEnv: 'Environment', dEnv: 'Project Key: engine-level results with its bundled models (<code>models-2026-12-10</code>). Others: installed builds on macOS 27.3 (Apple M1 Pro).',
     mMem: 'Memory', dMem: 'Peak macOS footprint. 0c is the sum of its three resident processes.',
+    mRepro: 'Reproduce', dRepro: 'Project Key 0.16.0\'s per-sentence output, scores and rerun commands are in <a href="https://github.com/KoukeNeko/Project-Key/tree/fair-eval-2026-12/reports/fair-2026-12/win-v016">reports/fair-2026-12/win-v016</a>. The macOS runs of the other input methods are in <a href="https://github.com/KoukeNeko/Project-Key/tree/fair-eval-2026-12/reports/fair-2026-12">reports/fair-2026-12</a> on the same branch.',
     fUpd: 'Data updated 2026-12-10', fTest: 'Test set tests/fair ↗', fTools: 'Evaluation tools tools/fair-eval ↗', fDl: 'Download Project Key 0.16.0 ↗',
     axX: 'Peak memory MB · log scale', tipMem: 'Peak memory',
   },
