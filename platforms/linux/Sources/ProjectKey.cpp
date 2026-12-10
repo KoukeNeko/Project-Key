@@ -1312,10 +1312,10 @@ class Engine : public fcitx::InputMethodEngineV2 {
       }
     }
     std::string summary = problems.empty() ? "Project Key 已安裝完成" : "Project Key 安裝有 " + std::to_string(problems.size()) + " 個問題";
-    std::string body;
-    for (const std::string& problem : problems) body += "• " + problem + "\n";
-    if (problems.empty()) body = "詞庫、英文字典、字型、候選字窗與設定程式都正常。\n";
-    body += notes;
+    // Lines between, none after: a notification server may show a trailing newline as an empty line.
+    std::string body = problems.empty() ? "詞庫、英文字典、字型、候選字窗與設定程式都正常。" : "";
+    for (const std::string& problem : problems) body += (body.empty() ? "• " : "\n• ") + problem;
+    if (!notes.empty()) body += "\n" + notes;
     FCITX_INFO() << summary << "\n" << body;
     if (fcitx::AddonInstance* notifications = this->notifications()) {
       notifications->call<fcitx::INotifications::sendNotification>("Project Key", 0, "fcitx-projectkey", summary, body,
