@@ -90,7 +90,7 @@ curl -fsSL https://github.com/KoukeNeko/Project-Key/releases/latest/download/ins
 
 ## 選字正確率
 
-盲測集 1,629 句（口語 874 句、新聞 755 句），以注音連續輸入整句、不手動選字，計算整句完全正確的比例。測試集與評測工具見 [tests/fair](tests/fair/README.md) 與 [tools/fair-eval](tools/fair-eval/README.md)；圖表與各語體排名見[盲測頁面](https://projectkey-site.koukeneko.workers.dev/benchmark.html)。
+盲測集 1,629 句（口語 874 句、新聞 755 句），以注音連續輸入整句、不手動選字，計算整句完全正確的比例。測試集與評測工具見 [tests/fair](tests/fair/README.md) 與 [tools/fair-eval](tools/fair-eval/README.md)；圖表與各語體排名見[盲測頁面](https://koukeneko.github.io/Project-Key/benchmark.html)。
 
 | 輸入法 | 全部 | 口語 | 新聞 | 記憶體 |
 |---|---:|---:|---:|---:|
