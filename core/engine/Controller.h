@@ -678,7 +678,7 @@ class Controller {
   std::optional<PinnedRow> pinnedRow_;
   std::string shown_;  // the composition as last shown, pending reading included
   bool composerPersonal_ = true;  // personal_ when composer_ was made
-  bool abbreviated_ = false, omitTones_ = false, fuzzy_ = false, rememberChoices_ = false;  // the settings composer_ was made with
+  bool abbreviated_ = false, omitTones_ = false, fuzzy_ = false, rememberChoices_ = false, openWord_ = false;  // the settings composer_ was made with
   int keyboardLayout_ = 0;
   unsigned models_ = 0;                                // and Environment::models
   uint64_t userPhrasesVersion_ = 0;                    // and Environment::userPhrasesVersion

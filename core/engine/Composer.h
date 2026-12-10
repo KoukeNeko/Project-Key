@@ -173,6 +173,8 @@ class Composer {
   // says the sentence model has paths to read. The front end shows the key's result, then calls
   // refine(), which reranks and returns whether the text changed. Call refine() before committing.
   void setDeferredRerank(bool deferred) { deferRerank_ = deferred; }
+  // The open syllable goes in the grid while it is typed, its word shown, as abbreviated has it.
+  void setOpenWord(bool openWord) { openWord_ = openWord; }
   bool refinePending() const { return refinePending_; }
   bool refine();
   // Persistent user correction memory (UserChoices.h); null turns it off.
@@ -297,6 +299,7 @@ class Composer {
   std::shared_ptr<UserChoices> userChoices_;
   std::shared_ptr<const SentenceModel> sentences_;
   bool deferRerank_ = false, refinePending_ = false, refining_ = false;
+  bool openWord_ = false;
   SentenceModel::Cache sentenceCache_;  // states for the sentences of the keys before
   bool abbreviated_;
   bool omitTones_;

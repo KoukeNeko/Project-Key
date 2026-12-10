@@ -1211,15 +1211,25 @@ int main(int argc, char** argv) {
   Type(controller, "bpjo");
   assert(HasSuffix(client.marked, "ㄨㄟ") && controller.handleKey(Special(ProjectKey::Key::kTab)));
   assert(client.marked.empty() && !Contains(client.committed.substr(client.committed.size() - 6), "ㄨ"));
-  // Enter 鍵: Enter sends ㄨㄟ as its Zhuyin (0), or a word for it as Tab does (1).
+  // Enter 鍵: Enter sends ㄨㄟ as its Zhuyin (0), or a word for it as Tab does (1), which then shows
+  // as it is typed: what Enter sends.
   client.committed.clear();
   Type(controller, "bpjo");
   assert(controller.handleKey(Special(ProjectKey::Key::kReturn)) && HasSuffix(client.committed, "ㄨㄟ"));
   settings.set(Setting::kReturnAction, 1);
   client.committed.clear();
   Type(controller, "bpjo");
+  assert(!Contains(client.marked, "ㄨ"));
+  std::string shownBeforeReturn = client.marked;
   assert(controller.handleKey(Special(ProjectKey::Key::kReturn)) && client.marked.empty());
-  assert(!client.committed.empty() && !Contains(client.committed, "ㄨ"));
+  assert(!client.committed.empty() && client.committed == shownBeforeReturn);
+  client.committed.clear();
+  Type(controller, "su3cl");  // ㄋㄧˇ ㄏㄠ
+  assert(client.marked == "你好");
+  assert(controller.handleKey(Special(ProjectKey::Key::kReturn)) && client.committed == "你好");
+  Type(controller, "su3c");  // without 簡拼, ㄏ alone is no syllable yet
+  assert(client.marked == "你ㄏ");
+  EscapeAll(controller, client);
   settings.remove(Setting::kReturnAction);
   // Once a syllable ends, the panel shows its word and stays while the next one is typed.
   Type(controller, "su3c");

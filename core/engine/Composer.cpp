@@ -942,11 +942,11 @@ bool Composer::startsSyllable(char key) const {
 }
 
 // Puts the open syllable in the grid, toneless, when the dictionary has it, so its word shows.
-// Without abbreviated only when `ending` it: until then it shows as its symbols, as the word
-// and its candidates would change with each key. A romanization's goes in anyway: its letters show
+// Without abbreviated or openWord_ only when `ending` it: until then it shows as its symbols, as the
+// word and its candidates would change with each key. A romanization's goes in anyway: its letters show
 // in the composition regardless, and it is mostly typed without tones.
 void Composer::showReading(bool ending) {
-  bool early = abbreviated_ || ending || reading_.romanized();
+  bool early = abbreviated_ || openWord_ || ending || reading_.romanized();
   if ((reading_.hasToneMarker() && !reading_.spelled()) || !early) return;
   std::string reading;
   if (!reading_.syllable().isEmpty()) reading = reading_.symbols() + (reading_.spelled() ? "" : std::string(1, kAnyTone));

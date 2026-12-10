@@ -308,12 +308,13 @@ void Controller::makeComposer() {
   bool omitTones = env_.settings->flag(Setting::kOmitTones);
   bool fuzzy = env_.settings->flag(Setting::kFuzzySounds);
   bool rememberChoices = env_.settings->flag(Setting::kRememberChoices);
+  bool openWord = env_.settings->get(Setting::kReturnAction) == 1;  // what Enter would send shows as it is typed
   int keyboardLayout = KeyboardLayoutInUse(*env_.settings);
   int japanese = JapaneseModeActive(env_) ? env_.settings->get(Setting::kJapanese) : 0;
   if (!env_.settings->flag(Setting::kFullWidthToggle)) env_.fullWidth = false;  // turned off while it was on
   ReloadUserPhrases(env_);
   // The composer keeps the words it looked up, so new user phrases need a new one.
-  if (composer_ && abbreviated == abbreviated_ && omitTones == omitTones_ && fuzzy == fuzzy_ && rememberChoices == rememberChoices_ && keyboardLayout == keyboardLayout_ && env_.models == models_ &&
+  if (composer_ && abbreviated == abbreviated_ && omitTones == omitTones_ && fuzzy == fuzzy_ && rememberChoices == rememberChoices_ && openWord == openWord_ && keyboardLayout == keyboardLayout_ && env_.models == models_ &&
       env_.userPhrasesVersion == userPhrasesVersion_ && personal_ == composerPersonal_ && japanese == japanese_) {
     return;
   }
@@ -325,6 +326,7 @@ void Controller::makeComposer() {
   omitTones_ = omitTones;
   fuzzy_ = fuzzy;
   rememberChoices_ = rememberChoices;
+  openWord_ = openWord;
   keyboardLayout_ = keyboardLayout;
   models_ = env_.models;
   composerPersonal_ = personal_;
@@ -336,6 +338,7 @@ void Controller::makeComposer() {
     return;
   }
   composer_ = makeMandarin();
+  composer_->setOpenWord(openWord_);
 }
 
 std::unique_ptr<Composer> Controller::makeMandarin() const {
@@ -2581,8 +2584,9 @@ void Controller::refresh() {
   // The syllable still open without a tone shows as its Zhuyin, so what is being typed
   // stays visible (and Enter sends it so); its word shows once the syllable closes, and
   // in the candidates. Not while choosing, where the text is what is chosen, unless the
-  // candidates are always open.
-  std::u16string open = choosing_ && !env_.candidatesAlwaysOpen ? u"" : ToUtf16(composer_->shownReading());
+  // candidates are always open, nor where Enter sends its word (openWord_).
+  bool showsWord = (choosing_ && !env_.candidatesAlwaysOpen) || (openWord_ && !japanese_);
+  std::u16string open = showsWord ? u"" : ToUtf16(composer_->shownReading());
   uint32_t openGrowth = 0;
   // That word is a guess, so the proof row shows it marked in the sentence. With no syllable
   // open, the word just typed takes its place, so the panel stays up from one syllable to the
