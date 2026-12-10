@@ -510,7 +510,7 @@ void Panel::show(fcitx::InputContext& ic, const PanelContent& content, const fci
   // 直式 with candidates: the proof row goes in a window of its own next to the text, the column beyond it.
   bool split = content.vertical && content.showsProof && !content.rows.empty();
   content_ = content;
-  content_->showsProof = !split;
+  if (split) content_->showsProof = false;
   // Measured once here, not on each pointer move: Pango lays out every candidate.
   cells_.clear();
   for (const auto& row : content_->rows) {
