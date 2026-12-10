@@ -5,6 +5,7 @@
 #include <cassert>
 #include <cstdio>
 
+#include "Common/DictationKey.h"
 #include "Common/Protocol.h"
 
 using namespace ProjectKey;
@@ -173,6 +174,82 @@ int main() {
   german.key.dead = true;
   assert(Protocol::ReadMessage(Protocol::WriteMessage(german), readMessage) && readMessage.key.characters == "\"" &&
          readMessage.key.digitKey == '2' && readMessage.key.dead);
+
+  // Dictation key resolution and matching (lone modifiers, AltGr rejection, function keys, and combos).
+  assert(ResolveVirtualKey(0x12, 0x38, true) == 0xA5u);   // extended VK_MENU -> VK_RMENU
+  assert(ResolveVirtualKey(0x12, 0x38, false) == 0xA4u);  // non-extended VK_MENU -> VK_LMENU
+  assert(ResolveVirtualKey(0x11, 0x1D, true) == 0xA3u);   // extended VK_CONTROL -> VK_RCONTROL
+  assert(ResolveVirtualKey(0x11, 0x1D, false) == 0xA2u);  // non-extended VK_CONTROL -> VK_LCONTROL
+  assert(ResolveVirtualKey(0x10, 0x2A, false) == 0xA0u);  // left shift scan code
+  assert(ResolveVirtualKey(0x10, 0x36, false) == 0xA1u);  // right shift scan code
+  assert(ResolveVirtualKey(0x10, 0, false, true, false) == 0xA1u);
+  assert(ResolveVirtualKey(0x10, 0, false, false, true) == 0xA0u);
+  assert(ResolveVirtualKey('V', 0x2F, false) == 'V');
+
+  DictationBinding rightAlt{0xA5, 0};
+  ModifierKeys none{};
+  ModifierKeys rightAltHeld{};
+  rightAltHeld.ralt = true;
+  assert(MatchesDictationDown(rightAlt, 0xA5, none));
+  assert(MatchesDictationDown(rightAlt, 0xA5, rightAltHeld));
+  assert(!MatchesDictationDown(rightAlt, 0xA4, none));  // Left Alt must not match Right Alt
+  ModifierKeys altGr{};
+  altGr.lctrl = true;
+  altGr.ralt = true;
+  assert(!MatchesDictationDown(rightAlt, 0xA5, altGr));  // AltGr sends LCtrl + RAlt
+  ModifierKeys shiftAlt{};
+  shiftAlt.lshift = true;
+  assert(!MatchesDictationDown(rightAlt, 0xA5, shiftAlt));
+  ModifierKeys winAlt{};
+  winAlt.win = true;
+  assert(!MatchesDictationDown(rightAlt, 0xA5, winAlt));
+
+  assert(MatchesDictationDown({0xA4, 0}, 0xA4, none));   // Left Alt
+  assert(!MatchesDictationDown({0xA4, 0}, 0xA5, none));
+  assert(MatchesDictationDown({0xA3, 0}, 0xA3, none));   // Right Ctrl
+  assert(!MatchesDictationDown({0xA3, 0}, 0xA2, none));
+  assert(MatchesDictationDown({0xA2, 0}, 0xA2, none));   // Left Ctrl
+  assert(!MatchesDictationDown({0xA2, 0}, 0xA3, none));
+  assert(MatchesDictationDown({0xA1, 0}, 0xA1, none));   // Right Shift
+  assert(!MatchesDictationDown({0xA1, 0}, 0xA0, none));
+  assert(MatchesDictationDown({0xA0, 0}, 0xA0, none));   // Left Shift
+  assert(!MatchesDictationDown({0xA0, 0}, 0xA1, none));
+
+  // Lone function/special keys.
+  assert(MatchesDictationDown({0x77, 0}, 0x77, none));   // F8
+  assert(!MatchesDictationDown({0x77, 0}, 0x77, shiftAlt));
+  assert(MatchesDictationDown({0x7C, 0}, 0x7C, none));   // F13
+  assert(MatchesDictationDown({0x5D, 0}, 0x5D, none));   // Apps / Menu key
+  assert(MatchesDictationDown({0x2D, 0}, 0x2D, none));   // Insert
+
+  // Modifier combinations.
+  DictationBinding ctrlAltV{'V', kModControl | kModAlt};
+  ModifierKeys ctrlAlt{};
+  ctrlAlt.lctrl = true;
+  ctrlAlt.lalt = true;
+  assert(MatchesDictationDown(ctrlAltV, 'V', ctrlAlt));
+  assert(!MatchesDictationDown(ctrlAltV, 'V', none));
+  ModifierKeys ctrlAltShift = ctrlAlt;
+  ctrlAltShift.lshift = true;
+  assert(!MatchesDictationDown(ctrlAltV, 'V', ctrlAltShift));  // extra modifier rejected
+  ctrlAltShift.win = true;
+  assert(!MatchesDictationDown({'V', kModControl | kModAlt | kModShift}, 'V', ctrlAltShift));  // Win rejected
+
+  ModifierKeys altOnly{};
+  altOnly.lalt = true;
+  assert(MatchesDictationDown({0x20, kModAlt}, 0x20, altOnly));  // Alt+Space
+
+  ModifierKeys ctrlShift{};
+  ctrlShift.rctrl = true;
+  ctrlShift.lshift = true;
+  assert(MatchesDictationDown({0x20, kModControl | kModShift}, 0x20, ctrlShift));  // Ctrl+Shift+Space
+
+  assert(MatchesDictationDown({0x70, kModShift}, 0x70, shiftAlt));  // Shift+F1
+
+  // Key-up matches the held VK without re-checking modifiers.
+  assert(MatchesDictationUp('V', 'V'));
+  assert(!MatchesDictationUp('V', 0xA4));
+  assert(!MatchesDictationUp(0, 'V'));
 
   std::printf("ProtocolTest passed\n");
   return 0;

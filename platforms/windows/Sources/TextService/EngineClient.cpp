@@ -115,12 +115,12 @@ void EngineClient::disconnect() {
   pipe_ = INVALID_HANDLE_VALUE;
 }
 
-std::optional<std::string> EngineClient::transact(const std::string& request) {
+std::optional<std::string> EngineClient::transact(const std::string& request, DWORD timeoutMs) {
   enum Result { kDone, kMore, kFailed };
-  // Waits for an overlapped operation, at most kTimeoutMs.
+  // Waits for an overlapped operation, at most timeoutMs.
   auto finish = [&](BOOL ok, OVERLAPPED& overlapped, DWORD& transferred) {
     if (!ok && GetLastError() == ERROR_IO_PENDING) {
-      if (WaitForSingleObject(event_, kTimeoutMs) != WAIT_OBJECT_0) {
+      if (WaitForSingleObject(event_, timeoutMs) != WAIT_OBJECT_0) {
         CancelIoEx(pipe_, &overlapped);
         GetOverlappedResult(pipe_, &overlapped, &transferred, TRUE);
         return kFailed;
@@ -161,10 +161,12 @@ std::optional<std::string> EngineClient::transact(const std::string& request) {
 
 std::optional<Protocol::Reply> EngineClient::send(const Protocol::Message& message) {
   std::string request = Protocol::WriteMessage(message);
+  // Opening the audio capture device on kDictationKey can take slightly longer than kTimeoutMs.
+  DWORD timeoutMs = message.type == Protocol::Request::kDictationKey ? 2000 : kTimeoutMs;
   // A server restarted since the last request drops the old connection: reconnect once.
   for (int attempt = 0; attempt < 2; attempt++) {
     if (!connect()) return std::nullopt;
-    std::optional<std::string> bytes = transact(request);
+    std::optional<std::string> bytes = transact(request, timeoutMs);
     if (bytes) {
       Protocol::Reply reply;
       if (Protocol::ReadReply(*bytes, reply)) return reply;

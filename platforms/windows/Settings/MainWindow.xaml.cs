@@ -8,6 +8,7 @@ using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Principal;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -90,18 +91,33 @@ public sealed partial class MainWindow : Window {
     CheckForReleases(ModelsReleases(Models));
 #if ADVANCED_MODEL
     VoiceItem.Visibility = Visibility.Visible;
+    Dictation.Toggled += (_, _) => {
+      if (!restoring) SendToServer(11);  // Protocol.h: Request::kReloadModels syncs dictation on/off
+    };
+    BindDictationKey();
     CheckForReleases(AddOnReleases(Speech, SpeechModel));
 #endif
     CheckForUpdate();
 
+    Activated += (_, args) => {
+      if (args.WindowActivationState == WindowActivationState.Deactivated) StopKeyRecording();
+    };
+    Closed += (_, _) => StopKeyRecording();
     Root.Loaded += (_, _) => PinPageHeight();
     WindowFit.Follow(this, Root, Width);
+  }
+
+  private void StopKeyRecording() {
+#if ADVANCED_MODEL
+    stopRecording?.Invoke();
+#endif
   }
 
   private StackPanel[] AllPages => [MethodPage, ModePage, TypingPage, VoicePage, WindowPage, ChoosePage, WordsPage, AboutPage];
 
   // Shows the page the pane's item names by its Tag, under the item's name.
   private void OnPage(NavigationView sender, NavigationViewSelectionChangedEventArgs args) {
+    StopKeyRecording();
     if (args.SelectedItem is not NavigationViewItem item) return;
     foreach (StackPanel page in AllPages) page.Visibility = page.Name == (string)item.Tag ? Visibility.Visible : Visibility.Collapsed;
     sender.Header = item.Content;
@@ -167,7 +183,283 @@ public sealed partial class MainWindow : Window {
   private static string UserFolder(string name) => Path.Combine(UserDataFolder(), name);
 
   internal static readonly AddOn SpeechModel =
-      new(UserFolder("speech"), "speech-", ["speech.gguf", "speech-encoder.gguf"], "移除語音模型？", "按住右 Alt 不再錄音輸入。");
+      new(UserFolder("speech"), "speech-", ["speech.gguf", "speech-encoder.gguf"], "移除語音模型？", "按住語音輸入鍵不再錄音輸入。");
+
+#if ADVANCED_MODEL
+  private const int ModControl = 1;
+  private const int ModAlt = 2;
+  private const int ModShift = 4;
+  private const int DefaultDictationVk = 0xA5;
+  private const string RecordingKeyProp = "ProjectKeyRecordingKey";
+  private delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
+  private HookProc? keyHookProc;
+  private IntPtr keyHook;
+  private Action? stopRecording;
+
+  private void BindDictationKey() {
+    int savedVk = Read("DictationKey", DefaultDictationVk);
+    if (savedVk == 0) savedVk = DefaultDictationVk;
+    int savedMods = Read("DictationModifiers", 0) & (ModControl | ModAlt | ModShift);
+    bool recording = false;
+    bool updatingButton = false;
+    IntPtr recordedHwnd = IntPtr.Zero;
+    var heldModVks = new HashSet<int>();
+    int pendingModifierVk = 0;
+
+    void SetButton(bool isChecked, string text) {
+      updatingButton = true;
+      DictationKeyButton.IsChecked = isChecked;
+      DictationKeyButton.Content = text;
+      updatingButton = false;
+    }
+
+    void Unhook() {
+      if (keyHook != IntPtr.Zero) {
+        UnhookWindowsHookEx(keyHook);
+        keyHook = IntPtr.Zero;
+      }
+      keyHookProc = null;
+      if (recordedHwnd != IntPtr.Zero) {
+        RemovePropW(recordedHwnd, RecordingKeyProp);
+        recordedHwnd = IntPtr.Zero;
+      }
+      recording = false;
+      heldModVks.Clear();
+      pendingModifierVk = 0;
+    }
+
+    void StopRecording() {
+      if (!recording && keyHook == IntPtr.Zero) return;
+      Unhook();
+      SetButton(false, FormatHotkey(savedVk, savedMods));
+    }
+
+    void FinishCapture(int vk, int mods) {
+      Unhook();
+      Write("DictationKey", vk);
+      Write("DictationModifiers", mods);
+      savedVk = vk;
+      savedMods = mods;
+      DispatcherQueue.TryEnqueue(() => SetButton(false, FormatHotkey(savedVk, savedMods)));
+    }
+
+    void CancelCapture() {
+      Unhook();
+      DispatcherQueue.TryEnqueue(() => SetButton(false, FormatHotkey(savedVk, savedMods)));
+    }
+
+    IntPtr OnRecordHook(int code, IntPtr wParam, IntPtr lParam) {
+      if (code != 0) return CallNextHookEx(IntPtr.Zero, code, wParam, lParam);  // HC_ACTION = 0
+      int rawVk = wParam.ToInt32();
+      if (rawVk == 0xFF) return CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
+      if (rawVk is 0x5B or 0x5C) return CallNextHookEx(IntPtr.Zero, code, wParam, lParam);  // let OS handle Win key
+
+      long lp = lParam.ToInt64();
+      bool up = (lp & (1L << 31)) != 0;
+      bool repeat = !up && (lp & (1L << 30)) != 0;
+      bool extended = (lp & (1L << 24)) != 0;
+      uint scan = (uint)((lp >> 16) & 0xFF);
+      int vk = ResolveRecordedVk(rawVk, scan, extended);
+
+      if (!up) {
+        if (repeat) return (IntPtr)1;
+        if (vk is >= 0xA0 and <= 0xA5) {
+          heldModVks.Add(vk);
+          if (heldModVks.Count == 1) {
+            pendingModifierVk = vk;
+            string preview = FormatKeyName(vk) + "…";
+            DispatcherQueue.TryEnqueue(() => { if (recording) DictationKeyButton.Content = preview; });
+          } else {
+            pendingModifierVk = 0;
+            string preview = FormatModifiersPrefix(ModifiersFrom(heldModVks)) + "…";
+            DispatcherQueue.TryEnqueue(() => { if (recording) DictationKeyButton.Content = preview; });
+          }
+          return (IntPtr)1;
+        }
+        pendingModifierVk = 0;
+        int mods = ModifiersFrom(heldModVks) | CurrentModifiers();
+        if (vk == 0x1B && mods == 0) {
+          CancelCapture();
+          return (IntPtr)1;
+        }
+        if (IsAcceptableHotkey(vk, mods)) {
+          FinishCapture(vk, mods);
+        } else {
+          DispatcherQueue.TryEnqueue(() => { if (recording) DictationKeyButton.Content = "請改用功能鍵、修飾鍵或組合鍵"; });
+        }
+        return (IntPtr)1;
+      }
+
+      if (vk is >= 0xA0 and <= 0xA5) {
+        heldModVks.Remove(vk);
+        if (pendingModifierVk == vk && heldModVks.Count == 0) {
+          FinishCapture(vk, 0);
+        } else {
+          string preview = heldModVks.Count > 0 ? FormatModifiersPrefix(ModifiersFrom(heldModVks)) + "…" : "請按快速鍵…";
+          DispatcherQueue.TryEnqueue(() => { if (recording) DictationKeyButton.Content = preview; });
+        }
+        return (IntPtr)1;
+      }
+      return (IntPtr)1;
+    }
+
+    stopRecording = StopRecording;
+    SetButton(false, FormatHotkey(savedVk, savedMods));
+
+    DictationKeyButton.Checked += (_, _) => {
+      if (updatingButton) return;
+      recordedHwnd = Microsoft.UI.Win32Interop.GetWindowFromWindowId(AppWindow.Id);
+      if (recordedHwnd != IntPtr.Zero) SetPropW(recordedHwnd, RecordingKeyProp, (IntPtr)1);
+      heldModVks.Clear();
+      pendingModifierVk = 0;
+      recording = true;
+      keyHookProc = OnRecordHook;
+      keyHook = SetWindowsHookExW(2, keyHookProc, IntPtr.Zero, GetCurrentThreadId());  // WH_KEYBOARD = 2
+      if (keyHook == IntPtr.Zero) {
+        Unhook();
+        SetButton(false, FormatHotkey(savedVk, savedMods));
+        return;
+      }
+      DictationKeyButton.Content = "請按快速鍵…";
+    };
+
+    DictationKeyButton.Unchecked += (_, _) => {
+      if (updatingButton) return;
+      StopRecording();
+    };
+
+    showDefaults.Add(() => {
+      StopRecording();
+      savedVk = DefaultDictationVk;
+      savedMods = 0;
+      SetButton(false, FormatHotkey(savedVk, savedMods));
+    });
+  }
+
+  private static int ResolveRecordedVk(int vk, uint scan, bool extended) => vk switch {
+    0x12 => extended ? 0xA5 : 0xA4,
+    0x11 => extended ? 0xA3 : 0xA2,
+    0x10 => MapVirtualKeyW(scan, 3) is uint mapped and (0xA0 or 0xA1) ? (int)mapped : (scan == 0x36 ? 0xA1 : 0xA0),
+    _ => vk,
+  };
+
+  private static int ModifiersFrom(HashSet<int> heldModVks) {
+    int mods = 0;
+    if (heldModVks.Contains(0xA2) || heldModVks.Contains(0xA3)) mods |= ModControl;
+    if (heldModVks.Contains(0xA4) || heldModVks.Contains(0xA5)) mods |= ModAlt;
+    if (heldModVks.Contains(0xA0) || heldModVks.Contains(0xA1)) mods |= ModShift;
+    return mods;
+  }
+
+  private static int CurrentModifiers() {
+    int mods = 0;
+    if ((GetKeyState(0x11) & 0x8000) != 0) mods |= ModControl;
+    if ((GetKeyState(0x12) & 0x8000) != 0) mods |= ModAlt;
+    if ((GetKeyState(0x10) & 0x8000) != 0) mods |= ModShift;
+    return mods;
+  }
+
+  private static bool IsAcceptableHotkey(int vk, int mods) {
+    if (vk is 0x00 or 0x2C or 0xE7 or 0xFF) return false;
+    if (vk is >= 0x10 and <= 0x12 or 0x5B or 0x5C or (>= 0xA0 and <= 0xA5)) return false;
+    if (mods == ModAlt && vk is 0x73 or 0x09 or 0x1B) return false;  // Alt+F4, Alt+Tab, Alt+Esc
+    if ((mods & (ModControl | ModAlt)) != 0) return true;
+    return vk is (>= 0x70 and <= 0x87) or 0x5D or 0x2D or 0x2E or 0x24 or 0x23 or 0x21 or 0x22 or 0x91 or 0x13 or 0x90 or 0x14
+        or (>= 0xA6 and <= 0xB7);
+  }
+
+  private static string FormatModifiersPrefix(int mods) {
+    var parts = new List<string>();
+    if ((mods & ModControl) != 0) parts.Add("Ctrl");
+    if ((mods & ModAlt) != 0) parts.Add("Alt");
+    if ((mods & ModShift) != 0) parts.Add("Shift");
+    return parts.Count > 0 ? string.Join("+", parts) + "+" : "";
+  }
+
+  private static string FormatHotkey(int vk, int mods) =>
+      mods == 0 ? FormatKeyName(vk) : FormatModifiersPrefix(mods) + FormatKeyName(vk);
+
+  private static string FormatKeyName(int vk) {
+    switch (vk) {
+      case 0xA5: return "右 Alt";
+      case 0xA4: return "左 Alt";
+      case 0x12: return "Alt";
+      case 0xA3: return "右 Ctrl";
+      case 0xA2: return "左 Ctrl";
+      case 0x11: return "Ctrl";
+      case 0xA1: return "右 Shift";
+      case 0xA0: return "左 Shift";
+      case 0x10: return "Shift";
+      case 0x5D: return "選單鍵";
+      case 0x2D: return "Insert";
+      case 0x2E: return "Delete";
+      case 0x24: return "Home";
+      case 0x23: return "End";
+      case 0x21: return "Page Up";
+      case 0x22: return "Page Down";
+      case 0x91: return "Scroll Lock";
+      case 0x13: return "Pause";
+      case 0x14: return "Caps Lock";
+      case 0x90: return "Num Lock";
+      case 0x20: return "Space";
+      case 0x09: return "Tab";
+      case 0x0D: return "Enter";
+      case 0x08: return "Backspace";
+      case 0x1B: return "Esc";
+      case 0x25: return "←";
+      case 0x26: return "↑";
+      case 0x27: return "→";
+      case 0x28: return "↓";
+      case >= 0x70 and <= 0x87: return $"F{vk - 0x6F}";
+      case >= 0x30 and <= 0x39: return ((char)vk).ToString();
+      case >= 0x41 and <= 0x5A: return ((char)vk).ToString();
+      case >= 0x60 and <= 0x69: return $"Num {vk - 0x60}";
+      case 0x6A: return "Num *";
+      case 0x6B: return "Num +";
+      case 0x6D: return "Num -";
+      case 0x6E: return "Num .";
+      case 0x6F: return "Num /";
+    }
+    uint ch = MapVirtualKeyW((uint)vk, 2);  // MAPVK_VK_TO_CHAR
+    char c = (char)(ch & 0x7FFF);
+    if (ch > 0 && !char.IsControl(c) && !char.IsWhiteSpace(c)) return c.ToString();
+    uint scan = MapVirtualKeyW((uint)vk, 0);
+    if (scan != 0) {
+      int lParam = (int)(scan << 16);
+      if (vk is >= 0x21 and <= 0x2E or 0x5D or 0x6F or 0x90 or 0xA3 or 0xA5 or (>= 0xA6 and <= 0xB7)) lParam |= 1 << 24;
+      var buf = new StringBuilder(64);
+      if (GetKeyNameTextW(lParam, buf, buf.Capacity) > 0) return buf.ToString();
+    }
+    return $"0x{vk:X2}";
+  }
+
+  [DllImport("user32.dll", SetLastError = true)]
+  private static extern IntPtr SetWindowsHookExW(int idHook, HookProc lpfn, IntPtr hMod, uint dwThreadId);
+
+  [DllImport("user32.dll", SetLastError = true)]
+  private static extern bool UnhookWindowsHookEx(IntPtr hhk);
+
+  [DllImport("user32.dll")]
+  private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+
+  [DllImport("kernel32.dll")]
+  private static extern uint GetCurrentThreadId();
+
+  [DllImport("user32.dll")]
+  private static extern short GetKeyState(int nVirtKey);
+
+  [DllImport("user32.dll")]
+  private static extern uint MapVirtualKeyW(uint uCode, uint uMapType);
+
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+  private static extern int GetKeyNameTextW(int lParam, StringBuilder lpString, int cchSize);
+
+  [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+  private static extern bool SetPropW(IntPtr hWnd, string lpString, IntPtr hData);
+
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+  private static extern IntPtr RemovePropW(IntPtr hWnd, string lpString);
+#endif
 
   // The newest release of it this window downloaded, chosen as for the models; empty when there is none.
   private static string AddOnVersion(AddOn addOn) {
@@ -615,6 +907,7 @@ public sealed partial class MainWindow : Window {
   // 一併刪除資料 also removes the user's files and the choices the server holds. The downloaded
   // models stay.
   private async void OnRestore(object sender, RoutedEventArgs e) {
+    StopKeyRecording();
     var dialog = new ContentDialog {
       XamlRoot = Content.XamlRoot,
       Title = "恢復原廠設定？",
@@ -630,6 +923,7 @@ public sealed partial class MainWindow : Window {
     restoring = true;
     foreach (Action showDefault in showDefaults) showDefault();
     restoring = false;
+    SendToServer(11);  // Protocol.h: Request::kReloadModels drops/reloads dictation on default reset
     if (result != ContentDialogResult.Secondary) return;
     try {
       foreach (string name in new[] { "phrases.txt", "exclude-phrases.txt", "personal.txt", "choices.txt" }) {

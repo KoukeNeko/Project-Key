@@ -27,7 +27,7 @@ class EngineClient {
 
  private:
   bool connect();
-  std::optional<std::string> transact(const std::string& request);
+  std::optional<std::string> transact(const std::string& request, DWORD timeoutMs);
 
   HANDLE pipe_ = INVALID_HANDLE_VALUE;
   HANDLE event_ = nullptr;

@@ -61,6 +61,43 @@ bool IsDown(int key) {
   return (GetKeyState(key) & 0x8000) != 0;
 }
 
+ModifierKeys CurrentModifierKeys() {
+  ModifierKeys mods;
+  mods.lctrl = IsDown(VK_LCONTROL);
+  mods.rctrl = IsDown(VK_RCONTROL);
+  mods.lalt = IsDown(VK_LMENU);
+  mods.ralt = IsDown(VK_RMENU);
+  mods.lshift = IsDown(VK_LSHIFT);
+  mods.rshift = IsDown(VK_RSHIFT);
+  mods.win = IsDown(VK_LWIN) || IsDown(VK_RWIN);
+  return mods;
+}
+
+UINT ResolveEventVk(WPARAM wParam, LPARAM lParam) {
+  UINT vk = static_cast<UINT>(wParam);
+  UINT scan = (static_cast<UINT>(lParam) >> 16) & 0xFF;
+  if (vk == VK_SHIFT && scan) {
+    UINT mapped = MapVirtualKeyW(scan, MAPVK_VSC_TO_VK_EX);
+    if (mapped == VK_LSHIFT || mapped == VK_RSHIFT) return mapped;
+  }
+  bool extended = (lParam & (1 << 24)) != 0;
+  return ResolveVirtualKey(vk, scan, extended, IsDown(VK_RSHIFT), IsDown(VK_LSHIFT));
+}
+
+bool IsSettingsRecording() {
+  HWND fg = GetForegroundWindow();
+  HWND active = GetActiveWindow();
+  return (fg && GetPropW(fg, kRecordingKeyProp) != nullptr) || (active && GetPropW(active, kRecordingKeyProp) != nullptr);
+}
+
+void SuppressAltMenu() {
+  INPUT keys[2] = {};
+  keys[0].type = keys[1].type = INPUT_KEYBOARD;
+  keys[0].ki.wVk = keys[1].ki.wVk = static_cast<WORD>(kDummyMenuCancelVk);
+  keys[1].ki.dwFlags = KEYEVENTF_KEYUP;
+  SendInput(2, keys, sizeof(INPUT));
+}
+
 // What the system's layout types with the key, which the app gets when the key passes through;
 // `dead` for a dead key, which types with the next key instead.
 std::string LayoutText(WPARAM vk, UINT scanCode, bool* dead) {
@@ -205,12 +242,24 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* threadMgr, TfClientId clientI
   }
   updateLangBar();
   syncCapsLock(/*leaving=*/false);
+  refreshDictationConfig(true);
+  previousActive_ = activeService_;
+  activeService_ = this;
+  keyHook_ = SetWindowsHookExW(WH_KEYBOARD, &TextService::KeyHookProc, nullptr, GetCurrentThreadId());
   return S_OK;
 }
 
 STDMETHODIMP TextService::Deactivate() {
-  if (dictationTimer_) KillTimer(nullptr, dictationTimer_);
+  if (keyHook_) {
+    UnhookWindowsHookEx(keyHook_);
+    keyHook_ = nullptr;
+  }
+  if (activeService_ == this) activeService_ = previousActive_;
+  previousActive_ = nullptr;
+  if (dictatingService_ == this) dictatingService_ = nullptr;
+  if (dictationTimer_) KillTimer(clickWindow_, dictationTimer_);
   dictationTimer_ = 0;
+  releaseDictationHold(/*updateUi=*/false);
   SafeRelease(dictationContext_);
   if (composition_) request(compositionContext_, {Protocol::Request::kDeactivate});
   hideWindows();
@@ -262,6 +311,7 @@ STDMETHODIMP TextService::Deactivate() {
 
 // Focus moved to another document: commit, as the macOS version does when the client changes.
 STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
+  refreshDictationConfig(true);
   if (composition_) {
     request(compositionContext_, {Protocol::Request::kDeactivate});
   } else {
@@ -279,6 +329,7 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
 
 // The app lost focus to another app.
 STDMETHODIMP TextService::OnKillThreadFocus() {
+  releaseDictationHold(/*updateUi=*/true);
   if (composition_) request(compositionContext_, {Protocol::Request::kDeactivate});
   if (candidateList_) candidateList_->end(threadMgr_);
   hideWindows();
@@ -386,7 +437,7 @@ STDMETHODIMP TextService::OnKeyDown(ITfContext* context, WPARAM wParam, LPARAM l
   }
   if (testedDown_ == wParam) {  // the test already handled it and left it to the app
     testedDown_ = 0;
-    *eaten = IsDictationKey(wParam, lParam) && dictationHeld_;
+    *eaten = !keyHook_ && dictationHeld_ && MatchesDictationUp(dictationHeldVk_, ResolveEventVk(wParam, lParam));
     return S_OK;
   }
   keyDown(context, wParam, lParam, eaten, false);
@@ -405,7 +456,7 @@ STDMETHODIMP TextService::OnKeyUp(ITfContext* context, WPARAM wParam, LPARAM lPa
   *eaten = FALSE;
   if (testedUp_ == wParam) {
     testedUp_ = 0;
-    *eaten = IsDictationKey(wParam, lParam) && std::exchange(dictationUpEaten_, false);
+    *eaten = !keyHook_ && std::exchange(dictationUpEaten_, false);
     return S_OK;
   }
   keyUp(context, wParam, lParam, eaten);
@@ -413,8 +464,33 @@ STDMETHODIMP TextService::OnKeyUp(ITfContext* context, WPARAM wParam, LPARAM lPa
 }
 
 void TextService::keyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOOL* eaten, bool testing) {
-  if (!context || keyboardDisabled(context)) return;
+  if (wParam == kDummyMenuCancelVk || !context || keyboardDisabled(context)) return;
   bool repeat = (lParam & (1 << 30)) != 0;
+  UINT vk = ResolveEventVk(wParam, lParam);
+  if (!keyHook_ && !IsSettingsRecording()) {
+    if (!repeat) refreshDictationConfig();
+    if (dictationEnabled_) {
+      if (repeat && dictationHeld_ && MatchesDictationUp(dictationHeldVk_, vk)) {
+        *eaten = TRUE;
+        return;
+      }
+      if (!repeat && matchesDictationDown(vk)) {
+        std::optional<Protocol::Reply> reply = engine_.send({Protocol::Request::kDictationKey, {}, true});
+        if (reply && reply->handled) {
+          dictationHeld_ = true;
+          dictationHeldVk_ = vk;
+          *eaten = TRUE;
+          if (testing) {
+            pending_ = std::move(reply);
+            pendingKey_ = wParam;
+          } else {
+            apply(context, *reply);
+          }
+          return;
+        }
+      }
+    }
+  }
   switch (wParam) {
     case VK_SHIFT:
       if (!repeat) request(context, {Protocol::Request::kShift, {}, true});
@@ -447,16 +523,6 @@ void TextService::keyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOO
       }
       break;
     case VK_MENU:
-      if (IsDictationKey(wParam, lParam)) {
-        if (!repeat) {
-          std::optional<Protocol::Reply> reply = request(context, {Protocol::Request::kDictationKey, {}, true});
-          dictationHeld_ = reply && reply->handled;
-        }
-        *eaten = dictationHeld_;
-        return;
-      }
-      if (!repeat) engine_.send({Protocol::Request::kOtherModifier});
-      return;
     case VK_CONTROL:
     case VK_LWIN:
     case VK_RWIN:
@@ -491,43 +557,179 @@ void TextService::keyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOO
 }
 
 void TextService::keyUp(ITfContext* context, WPARAM wParam, LPARAM lParam, BOOL* eaten) {
-  if (IsDictationKey(wParam, lParam) && dictationHeld_) {
+  if (!keyHook_ && dictationHeld_ && MatchesDictationUp(dictationHeldVk_, ResolveEventVk(wParam, lParam))) {
     dictationHeld_ = false;
+    dictationHeldVk_ = 0;
     *eaten = dictationUpEaten_ = true;
-    if (!context) return;
-    request(context, {Protocol::Request::kDictationKey, {}, false});
+    Protocol::Message msg{Protocol::Request::kDictationKey, {}, false};
+    if (context) {
+      request(context, msg);
+    } else {
+      engine_.send(msg);
+    }
     return;
   }
   if (wParam != VK_SHIFT || !context || keyboardDisabled(context)) return;
   request(context, {Protocol::Request::kShift, {}, false});
 }
 
-// The right Alt: an extended VK_MENU. AltGr sends it with a Control press of its own first, so it is left to the layout.
-bool TextService::IsDictationKey(WPARAM wParam, LPARAM lParam) {
-  return wParam == VK_MENU && (lParam & (1 << 24)) && !IsDown(VK_CONTROL);
+thread_local TextService* TextService::dictatingService_ = nullptr;
+thread_local TextService* TextService::activeService_ = nullptr;
+
+void TextService::refreshDictationConfig(bool force) {
+  ULONGLONG now = GetTickCount64();
+  if (!force && dictationConfigAt_ && now - dictationConfigAt_ < 250) return;
+  dictationConfigAt_ = now;
+  dictationEnabled_ = false;
+  dictationBinding_ = {};
+  HKEY key = nullptr;
+  if (RegOpenKeyExW(HKEY_CURRENT_USER, kSettingsKey, 0, KEY_QUERY_VALUE, &key) != ERROR_SUCCESS) return;
+  DWORD value = 0, size = sizeof(value), type = 0;
+  if (RegQueryValueExW(key, L"Dictation", nullptr, &type, reinterpret_cast<LPBYTE>(&value), &size) == ERROR_SUCCESS &&
+      type == REG_DWORD) {
+    dictationEnabled_ = value != 0;
+  }
+  size = sizeof(value);
+  if (RegQueryValueExW(key, kDictationKeyValue, nullptr, &type, reinterpret_cast<LPBYTE>(&value), &size) == ERROR_SUCCESS &&
+      type == REG_DWORD && value != 0) {
+    dictationBinding_.vk = value;
+  }
+  size = sizeof(value);
+  if (RegQueryValueExW(key, kDictationModifiersValue, nullptr, &type, reinterpret_cast<LPBYTE>(&value), &size) == ERROR_SUCCESS &&
+      type == REG_DWORD) {
+    dictationBinding_.modifiers = value & kModMask;
+  }
+  RegCloseKey(key);
 }
 
-thread_local TextService* TextService::dictatingService_ = nullptr;
+bool TextService::matchesDictationDown(UINT resolvedVk) const {
+  return MatchesDictationDown(dictationBinding_, resolvedVk, CurrentModifierKeys());
+}
+
+ITfContext* TextService::focusedContext() {
+  ITfDocumentMgr* document = nullptr;
+  ITfContext* context = nullptr;
+  if (threadMgr_ && SUCCEEDED(threadMgr_->GetFocus(&document)) && document) {
+    document->GetTop(&context);
+    document->Release();
+  }
+  if (!context && compositionContext_) {
+    context = compositionContext_;
+    context->AddRef();
+  }
+  return context;
+}
+
+void TextService::releaseDictationHold(bool updateUi) {
+  if (!dictationHeld_) return;
+  dictationHeld_ = false;
+  dictationHeldVk_ = 0;
+  dictationUpEaten_ = false;
+  Protocol::Message msg{Protocol::Request::kDictationKey, {}, false};
+  if (updateUi && dictationContext_) {
+    request(dictationContext_, msg);
+  } else {
+    engine_.send(msg);
+  }
+}
+
+LRESULT CALLBACK TextService::KeyHookProc(int code, WPARAM wParam, LPARAM lParam) {
+  if (code == HC_ACTION && activeService_ && activeService_->handleHookKey(wParam, lParam)) return 1;
+  return CallNextHookEx(nullptr, code, wParam, lParam);
+}
+
+bool TextService::handleHookKey(WPARAM wParam, LPARAM lParam) {
+  if (inHook_) return false;
+  inHook_ = true;
+  struct Guard {
+    bool& flag;
+    ~Guard() { flag = false; }
+  } guard{inHook_};
+
+  if (wParam == kDummyMenuCancelVk || IsSettingsRecording()) return false;
+  bool up = (lParam & (1u << 31)) != 0;
+  bool repeat = !up && (lParam & (1u << 30)) != 0;
+  UINT vk = ResolveEventVk(wParam, lParam);
+  if (up) {
+    if (!dictationHeld_ || !MatchesDictationUp(dictationHeldVk_, vk)) return false;
+    dictationHeld_ = false;
+    dictationHeldVk_ = 0;
+    ITfContext* context = focusedContext();
+    if (!context && dictationContext_) {
+      context = dictationContext_;
+      context->AddRef();
+    }
+    Protocol::Message msg{Protocol::Request::kDictationKey, {}, false};
+    if (context) {
+      request(context, msg);
+      context->Release();
+    } else {
+      engine_.send(msg);
+    }
+    return true;
+  }
+  if (repeat) return dictationHeld_ && MatchesDictationUp(dictationHeldVk_, vk);
+  refreshDictationConfig();
+  if (!dictationEnabled_) return false;
+  if (matchesDictationDown(vk)) {
+    ITfContext* context = focusedContext();
+    if (!context || keyboardDisabled(context)) {
+      SafeRelease(context);
+      return false;
+    }
+    std::optional<Protocol::Reply> reply = request(context, {Protocol::Request::kDictationKey, {}, true});
+    context->Release();
+    if (!reply || !reply->handled) return false;
+    dictationHeld_ = true;
+    dictationHeldVk_ = vk;
+    if ((dictationBinding_.modifiers & kModAlt) != 0) SuppressAltMenu();
+    return true;
+  }
+  if (dictationHeld_) {
+    if (ITfContext* context = focusedContext()) {
+      request(context, {Protocol::Request::kOtherModifier});
+      context->Release();
+    } else if (dictationContext_) {
+      request(dictationContext_, {Protocol::Request::kOtherModifier});
+    } else {
+      engine_.send({Protocol::Request::kOtherModifier});
+    }
+  }
+  return false;
+}
 
 // Asks the server for dictation's level and what was said, into this document wherever the focus is by
 // then, while a reply shows dictation.
 void TextService::pollDictation(ITfContext* context) {
-  if (dictationTimer_ || !context) return;
-  dictationContext_ = context;
-  context->AddRef();
-  dictatingService_ = this;
-  dictationTimer_ = SetTimer(nullptr, 0, kDictationPollMs, &TextService::OnDictationTimer);
+  if (!context) return;
+  if (context != dictationContext_) {
+    SafeRelease(dictationContext_);
+    dictationContext_ = context;
+    dictationContext_->AddRef();
+  }
+  if (dictationTimer_) return;
+  if (clickWindow_) {
+    dictationTimer_ = SetTimer(clickWindow_, kDictationTimer, kDictationPollMs, nullptr);
+  } else {
+    dictatingService_ = this;
+    dictationTimer_ = SetTimer(nullptr, 0, kDictationPollMs, &TextService::OnDictationTimer);
+  }
+}
+
+void TextService::tickDictation() {
+  if (!dictationContext_) return;
+  std::optional<Protocol::Reply> reply = request(dictationContext_, {Protocol::Request::kDictated});
+  if (reply && reply->handled) return;  // still dictating
+  if (dictationTimer_) {
+    KillTimer(clickWindow_, dictationTimer_);
+    dictationTimer_ = 0;
+  }
+  SafeRelease(dictationContext_);
+  dictationShown_ = false;  // ended by another app, or the server went away
 }
 
 void CALLBACK TextService::OnDictationTimer(HWND, UINT, UINT_PTR, DWORD) {
-  TextService* self = dictatingService_;
-  if (!self || !self->dictationContext_) return;
-  std::optional<Protocol::Reply> reply = self->request(self->dictationContext_, {Protocol::Request::kDictated});
-  if (reply && reply->handled) return;  // still dictating
-  KillTimer(nullptr, self->dictationTimer_);
-  self->dictationTimer_ = 0;
-  SafeRelease(self->dictationContext_);
-  self->dictationShown_ = false;  // ended by another app, or the server went away
+  if (TextService* self = dictatingService_) self->tickDictation();
 }
 
 LRESULT CALLBACK TextService::ClickProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
@@ -537,6 +739,10 @@ LRESULT CALLBACK TextService::ClickProc(HWND hwnd, UINT message, WPARAM wParam, 
     // After the key's own reply was drawn (a timer comes after painting): the sentence model's turn.
     KillTimer(hwnd, kRefineTimer);
     if (self->compositionContext_) self->request(self->compositionContext_, {Protocol::Request::kRefine});
+    return 0;
+  }
+  if (message == WM_TIMER && wParam == kDictationTimer && self) {
+    self->tickDictation();
     return 0;
   }
   if (message == clickMessage && self) {
@@ -631,10 +837,12 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply) {
   // timed out): it knows nothing of the composition in the document, so that
   // text stays as typed instead of being replaced by the new session's.
   bool orphaned = engine_.takeNewSession() && composition_;
+  bool writesDocument = orphaned;
   bool needsDocument = orphaned;
   for (const Protocol::Operation& o : reply.operations) {
-    needsDocument |= o.op == Protocol::Op::kInsertText || o.op == Protocol::Op::kSetComposition || o.op == Protocol::Op::kShowPanel ||
-                     o.op == Protocol::Op::kIndicator;
+    bool writes = o.op == Protocol::Op::kInsertText || o.op == Protocol::Op::kSetComposition;
+    writesDocument |= writes;
+    needsDocument |= writes || o.op == Protocol::Op::kShowPanel || o.op == Protocol::Op::kIndicator;
     if (o.op == Protocol::Op::kBeep) MessageBeep(MB_OK);
     // Dictation is placed when it starts; its ticks redraw it where it is.
     bool dictating = o.op == Protocol::Op::kDictation && o.dictation.state != DictationView::kHidden;
@@ -648,18 +856,21 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply) {
   // An app may run the session later, once the caller has let go of the context.
   context->AddRef();
   std::shared_ptr<ITfContext> held(context, [](ITfContext* c) { c->Release(); });
-  editSession(composition_ ? compositionContext_ : context, TF_ES_READWRITE, [this, held, reply, orphaned](TfEditCookie cookie) {
+  HRESULT hr = editSession(composition_ ? compositionContext_ : context, writesDocument ? TF_ES_READWRITE : TF_ES_READ,
+                           [this, held, reply, orphaned, writesDocument](TfEditCookie cookie) {
     // An app may run the session later, after Deactivate let go of the composition and sinks.
     if (!threadMgr_) return;
     if (orphaned && composition_) keepComposition(cookie);
     ITfContext* target = composition_ ? compositionContext_ : held.get();
     target->AddRef();
     watchLayout(target);
-    for (const Protocol::Operation& o : reply.operations) {
-      if (o.op == Protocol::Op::kInsertText) {
-        insertText(cookie, target, Widen(o.text));
-      } else if (o.op == Protocol::Op::kSetComposition) {
-        setComposition(cookie, target, o.composition);
+    if (writesDocument) {
+      for (const Protocol::Operation& o : reply.operations) {
+        if (o.op == Protocol::Op::kInsertText) {
+          insertText(cookie, target, Widen(o.text));
+        } else if (o.op == Protocol::Op::kSetComposition) {
+          setComposition(cookie, target, o.composition);
+        }
       }
     }
     // The windows follow the composition, so they are placed after the document changed.
@@ -668,6 +879,7 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply) {
     placeReply(reply, target, &anchor, window);
     target->Release();
   });
+  if (FAILED(hr)) placeReply(reply, context, nullptr, nullptr);
 }
 
 void TextService::placeReply(const Protocol::Reply& reply, ITfContext* context, const RECT* anchor, HWND window) {
@@ -680,7 +892,7 @@ void TextService::placeReply(const Protocol::Reply& reply, ITfContext* context, 
     hasWindows |= shows || o.op == Protocol::Op::kHidePanel || o.op == Protocol::Op::kShowHint || o.op == Protocol::Op::kHideHint ||
                   o.op == Protocol::Op::kDictation;
     windowsShown_ |= shows;
-    if (o.op == Protocol::Op::kDictation) dictationShown_ = o.dictation.state != DictationView::kHidden && (anchor || dictationShown_);
+    if (o.op == Protocol::Op::kDictation) dictationShown_ = o.dictation.state != DictationView::kHidden;
   }
   // An app that draws the candidates itself (CandidateList) keeps the window hidden.
   bool appDraws = false;

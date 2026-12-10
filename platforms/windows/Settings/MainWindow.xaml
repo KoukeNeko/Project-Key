@@ -121,8 +121,11 @@
         </StackPanel>
         <!-- Listed when build.ps1 built the server with llama.cpp (ADVANCED_MODEL). -->
         <StackPanel x:Name="VoicePage" Spacing="4" Visibility="Collapsed">
-          <tk:SettingsCard x:Name="DictationCard" Header="語音輸入（Alpha）" Description="按住右 Alt 說話，放開後輸入；連按兩下則持續錄音">
+          <tk:SettingsCard x:Name="DictationCard" Header="語音輸入（Alpha）" Description="按住語音輸入鍵說話，放開後輸入；連按兩下則持續錄音">
             <ToggleSwitch x:Name="Dictation" OffContent="關閉" OnContent="開啟" />
+          </tk:SettingsCard>
+          <tk:SettingsCard Header="語音輸入鍵" Description="點擊後按下想設定的單鍵或組合鍵（Esc 取消）；開啟語音輸入時，這個鍵只用來錄音，App 收不到">
+            <ToggleButton x:Name="DictationKeyButton" MinWidth="160" />
           </tk:SettingsCard>
           <tk:SettingsCard x:Name="Speech" Header="語音模型" />
         </StackPanel>

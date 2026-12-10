@@ -2,6 +2,7 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <deque>
 #include <functional>
 #include <mutex>
@@ -65,6 +66,29 @@ void ShowPanel(Windows& w, const PanelContent& content, const RECT& anchor, HWND
   w.proof.showProof(proof, w.candidates, rows, anchor, owner, w.appearance);
 }
 
+RECT FallbackAnchor(HWND owner) {
+  RECT area{};
+  HMONITOR monitor = owner ? MonitorFromWindow(owner, MONITOR_DEFAULTTONEAREST) : nullptr;
+  MONITORINFO info{sizeof(info)};
+  if (monitor && GetMonitorInfoW(monitor, &info)) {
+    area = info.rcWork;
+  } else {
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0);
+  }
+  RECT window{};
+  if (owner && IsWindow(owner) && GetWindowRect(owner, &window) && window.right > window.left && window.bottom > window.top) {
+    RECT clipped{};
+    if (IntersectRect(&clipped, &window, &area)) {
+      LONG x = clipped.left + (clipped.right - clipped.left) / 2;
+      LONG bottom = std::max(clipped.top + 20, clipped.bottom - 48);
+      return {x, bottom - 20, x, bottom};
+    }
+  }
+  LONG x = area.left + (area.right - area.left) / 2;
+  LONG bottom = std::max(area.top + 20, area.bottom - 48);
+  return {x, bottom - 20, x, bottom};
+}
+
 void Show(Windows& w, uint64_t connection, const std::vector<Protocol::Operation>& operations, const Protocol::Place& place) {
   static const UINT clickMessage = RegisterWindowMessageW(Protocol::kClickMessage);
   RECT anchorRect{place.left, place.top, place.right, place.bottom};
@@ -118,16 +142,24 @@ void Show(Windows& w, uint64_t connection, const std::vector<Protocol::Operation
   } else if (hint) {
     w.hint.hide();
   }
-  if (indicator && anchor) {
-    RECT frame = w.candidates.frame();
-    w.badge.show(Widen(indicator->text), *anchor, owner, w.candidates.visible() ? &frame : nullptr, w.appearance);
+  if (indicator) {
+    const RECT* badgeAnchor = anchor;
+    RECT fallback{};
+    if (!badgeAnchor && !ModeGlyphOf(indicator->text).has_value()) {
+      fallback = FallbackAnchor(owner);
+      badgeAnchor = &fallback;
+    }
+    if (badgeAnchor) {
+      RECT frame = w.candidates.frame();
+      w.badge.show(Widen(indicator->text), *badgeAnchor, owner, w.candidates.visible() ? &frame : nullptr, w.appearance);
+    }
   }
   // Dictation is placed when it starts; its ticks redraw it where it is.
   if (dictation && dictation->dictation.state == DictationView::kHidden) {
     w.badge.hideDictation();
-  } else if (dictation && (anchor || w.badge.dictating())) {
-    if (anchor && !w.badge.dictating()) {
-      w.dictationAnchor = *anchor;
+  } else if (dictation) {
+    if (!w.badge.dictating()) {
+      w.dictationAnchor = anchor ? *anchor : FallbackAnchor(owner);
       w.dictationOwner = owner;
     }
     RECT frame = w.candidates.frame();

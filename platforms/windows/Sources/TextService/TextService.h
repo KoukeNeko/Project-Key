@@ -13,6 +13,7 @@
 #include <memory>
 #include <optional>
 
+#include "Common/DictationKey.h"
 #include "Common/Protocol.h"
 #include "PanelMetrics.h"
 #include "TextService/CandidateList.h"
@@ -118,19 +119,35 @@ class TextService : public ITfTextInputProcessorEx,
   // Takes the server's clicks on the candidates (Protocol::kClickMessage) on this thread.
   static LRESULT CALLBACK ClickProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
   HWND clickWindow_ = nullptr;
-  // On clickWindow_: asks the server to rerank (Protocol::Request::kRefine) once a key's reply is drawn.
+  // On clickWindow_: asks the server to rerank (Protocol::Request::kRefine) once a key's reply is drawn,
+  // and polls dictation (kDictationTimer).
   static constexpr UINT_PTR kRefineTimer = 1;
+  static constexpr UINT_PTR kDictationTimer = 2;
   void updateLangBar();
   void syncCapsLock(bool leaving);
   // A request from the language bar, for the document in focus, or for the server alone without one.
   void requestForFocus(const Protocol::Message& message);
-  // Dictation (Protocol::Request::kDictationKey, kDictated): the server takes the right Alt, the app
-  // never sees it; while dictation shows, the server is asked for its level and what was said.
-  static bool IsDictationKey(WPARAM wParam, LPARAM lParam);
+  // Dictation (Protocol::Request::kDictationKey, kDictated): a thread-local WH_KEYBOARD hook takes the
+  // configured hotkey (including Alt/WM_SYSKEYDOWN that TSF sinks miss), with TSF fallback when unhooked.
+  static LRESULT CALLBACK KeyHookProc(int code, WPARAM wParam, LPARAM lParam);
+  bool handleHookKey(WPARAM wParam, LPARAM lParam);
+  void refreshDictationConfig(bool force = false);
+  bool matchesDictationDown(UINT resolvedVk) const;
+  ITfContext* focusedContext();
+  void tickDictation();
+  void releaseDictationHold(bool updateUi = true);
   void pollDictation(ITfContext* context);
   static void CALLBACK OnDictationTimer(HWND, UINT, UINT_PTR, DWORD);
   static thread_local TextService* dictatingService_;
-  bool dictationHeld_ = false;   // the server took the right Alt's press
+  static thread_local TextService* activeService_;
+  TextService* previousActive_ = nullptr;
+  HHOOK keyHook_ = nullptr;
+  bool inHook_ = false;
+  bool dictationEnabled_ = false;
+  DictationBinding dictationBinding_{};
+  ULONGLONG dictationConfigAt_ = 0;
+  UINT dictationHeldVk_ = 0;
+  bool dictationHeld_ = false;   // the server took the dictation key's press
   bool dictationUpEaten_ = false;  // and its release, which OnKeyUp eats too after OnTestKeyUp
   UINT_PTR dictationTimer_ = 0;
   ITfContext* dictationContext_ = nullptr;  // the document it was said in

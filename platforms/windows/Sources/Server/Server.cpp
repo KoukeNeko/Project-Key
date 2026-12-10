@@ -254,8 +254,9 @@ class Dictation {
   // Still loading the model, after dictation was turned on or a download replaced it.
   bool loading() const { return served_ < requests_; }
   // Loads the newest download while dictation is on, or drops the model.
-  void reload() {
+  void reload(bool on) {
     std::lock_guard lock(mutex_);
+    on_ = on;
     reload_ = true;
     requests_++;
     wake_.notify_all();
@@ -492,7 +493,7 @@ void Serve(HANDLE pipe) {
         case Protocol::Request::kReloadModels:
           if (!FromSettings(pipe)) break;
           if (!UseNewestModels()) Log(L"cannot load the downloaded models");
-          Dictation::Shared().reload();  // after the speech model was downloaded or removed too
+          Dictation::Shared().reload(gSettings.flag(Setting::kDictation));  // after the speech model was downloaded or removed, or dictation toggled
           break;
         case Protocol::Request::kDictationKey:
           // A sandboxed app has no microphone permission of its own, so it cannot have the server record for it.
@@ -500,6 +501,7 @@ void Serve(HANDLE pipe) {
             if (message.down) controller->handleOtherModifier();  // an ordinary Alt
             break;
           }
+          Dictation::Shared().turn(true);
           recorder.reply.handled = true;
           if (Dictation::Shared().loaded()) {
             controller->dictationKey(message.down);
