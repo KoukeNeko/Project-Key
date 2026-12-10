@@ -916,6 +916,9 @@ int main(int argc, char** argv) {
     bool whole = true;
     assert(Reading::Parse(Romanization::kHanyu, "zh", &whole).size() == 1 && parse(Romanization::kHanyu, "zh") == "ㄓ" && !whole);
     assert(parse(Romanization::kWadeGiles, "ch").empty() && parse(Romanization::kHanyu, "zho").empty());
+    // 簡拼 types a syllable's first letter: 漢語拼音's z, c and s alone also stand for zh, ch and sh.
+    assert(parse(Romanization::kHanyu, "z") == "ㄗ/ㄓ" && parse(Romanization::kHanyu, "c") == "ㄘ/ㄔ");
+    assert(parse(Romanization::kHanyu, "s") == "ㄙ/ㄕ" && parse(Romanization::kHanyu, "sh") == "ㄕ");
     // 郵政式 spells several syllables alike; 國語羅馬字 spells tones 2 to 4, its first standing for any.
     assert(parse(Romanization::kPostal, "king") == "ㄐㄧㄥ/ㄑㄧㄥ");
     assert(parse(Romanization::kGwoyeu, "haur") == "ㄏㄠˊ" && parse(Romanization::kGwoyeu, "hau") == "ㄏㄠ");
@@ -1003,6 +1006,18 @@ int main(int argc, char** argv) {
     full.clear();
     type(full, "wu");  // a lone vowel spells its syllable, not any it begins
     assert(readings(full) == "ㄨ*");
+    Composer abbreviated = pinyin(Romanization::kHanyu);
+    type(abbreviated, "wsm");
+    {
+      std::vector<std::string> words = abbreviated.candidates(abbreviated.segments().front());
+      assert(std::find(words.begin(), words.end(), "為什麼") != words.end());
+    }
+    abbreviated.clear();
+    type(abbreviated, "zd");
+    {
+      std::vector<std::string> words = abbreviated.candidates(abbreviated.segments().front());
+      assert(std::find(words.begin(), words.end(), "知道") != words.end());
+    }
     Composer abbreviatedWu = pinyin(Romanization::kHanyu);
     type(abbreviatedWu, "wu");
     assert(abbreviatedWu.text() != "我");

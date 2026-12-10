@@ -106,6 +106,13 @@ std::vector<BopomofoSyllable> Reading::Parse(Romanization romanization, const st
     for (const std::string& symbols : syllables->second) found.push_back(BopomofoSyllable::FromComposedString(symbols));
   } else if (auto initial = spellings.initials.find(letters); initial != spellings.initials.end()) {
     found.push_back(BopomofoSyllable::FromComposedString(initial->second));
+    // 簡拼 types each syllable's first letter, so 漢語拼音's z, c and s stand for zh, ch and sh too.
+    // shortcut: 漢語拼音 only; the other systems' initials are still to be gone through.
+    if (romanization == Romanization::kHanyu) {
+      if (auto retroflex = spellings.initials.find(letters + 'h'); retroflex != spellings.initials.end()) {
+        found.push_back(BopomofoSyllable::FromComposedString(retroflex->second));
+      }
+    }
   }
   if (whole) *whole = syllables != spellings.whole.end();
   return found;
