@@ -318,7 +318,7 @@ footer a:hover{color:var(--paper);text-decoration:underline}
 <header class="top wrap">
   <a class="brand" href="./"><img src="icon.svg" alt="" width="24" height="24">Project Key</a>
   <nav aria-label="頁面章節"><a href="#how">選字方式</a><a href="#score">盲測成績</a><a href="#fix">修正選字</a><a href="#features">功能</a></nav>
-  <a class="btn" href="#install">安裝 <small>v0.16.0</small></a>
+  <a class="btn" href="#install">安裝 <small data-version>v0.16.0</small></a>
 </header>
 
 <main>
@@ -452,12 +452,12 @@ footer a:hover{color:var(--paper);text-decoration:underline}
   <div>
       <div class="plat">
         <div><h3>macOS</h3><span class="req">13 以上<br>Apple 晶片</span><pre id="c-mac">brew install --cask koukeneko/tap/project-key</pre><button class="copy" type="button" data-copy="c-mac">複製</button>
-          <p class="dl"><b>單檔安裝</b><a href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.16.0/ProjectKey-0.16.0-macos.pkg">ProjectKey-0.16.0-macos.pkg</a>（131 MB），按兩下開啟安裝程式。</p></div>
+          <p class="dl"><b>單檔安裝</b><a data-asset="-macos\.pkg$" data-name href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.16.0/ProjectKey-0.16.0-macos.pkg">ProjectKey-0.16.0-macos.pkg</a>（<span class="sz">131 MB</span>），按兩下開啟安裝程式。</p></div>
         <div><h3>Windows</h3><span class="req">Windows 11<br>x64 或 ARM64</span><pre id="c-win">scoop bucket add koukeneko https://github.com/KoukeNeko/scoop-bucket
 scoop install koukeneko/project-key</pre><button class="copy" type="button" data-copy="c-win">複製</button>
-          <p class="dl"><b>單檔安裝</b><a href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.16.0/ProjectKey-0.16.0-windows-x64.zip">x64</a>（159 MB）或 <a href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.16.0/ProjectKey-0.16.0-windows-arm64.zip">ARM64</a>（155 MB）壓縮檔，解壓縮後以 PowerShell 執行 <code>install.ps1</code>。</p></div>
+          <p class="dl"><b>單檔安裝</b><a data-asset="-windows-x64\.zip$" href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.16.0/ProjectKey-0.16.0-windows-x64.zip">x64</a>（<span class="sz">159 MB</span>）或 <a data-asset="-windows-arm64\.zip$" href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.16.0/ProjectKey-0.16.0-windows-arm64.zip">ARM64</a>（<span class="sz">155 MB</span>）壓縮檔，解壓縮後以 PowerShell 執行 <code>install.ps1</code>。</p></div>
         <div><h3>Linux</h3><span class="req">Fcitx5<br>以一般使用者執行</span><pre id="c-linux">curl -fsSL https://github.com/KoukeNeko/Project-Key/releases/latest/download/install.sh | sh</pre><button class="copy" type="button" data-copy="c-linux">複製</button>
-          <p class="dl"><b>單檔安裝</b>Arch 可下載 <a href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.16.0/fcitx5-projectkey-0.16.0-1-x86_64.pkg.tar.zst">fcitx5-projectkey-0.16.0-1-x86_64.pkg.tar.zst</a>（139 MB），以 <code>sudo pacman -U</code> 安裝；Debian、Ubuntu 與 Fedora 的套件需另裝資料套件，請用上方指令。</p></div>
+          <p class="dl"><b>單檔安裝</b>Arch 可下載 <a data-asset="\.pkg\.tar\.zst$" data-name href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.16.0/fcitx5-projectkey-0.16.0-1-x86_64.pkg.tar.zst">fcitx5-projectkey-0.16.0-1-x86_64.pkg.tar.zst</a>（<span class="sz">139 MB</span>），以 <code>sudo pacman -U</code> 安裝；Debian、Ubuntu 與 Fedora 的套件需另裝資料套件，請用上方指令。</p></div>
         <div><h3>iOS</h3><span class="req">17 以上<br>大千與拼音</span><p class="note">從原始碼建置，步驟見 <a href="https://github.com/KoukeNeko/Project-Key/tree/main/platforms/ios">platforms/ios</a>。</p><span></span></div>
       </div>
       <div class="after">
@@ -720,6 +720,25 @@ document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click'
   catch { b.textContent = '請手動複製'; }
   setTimeout(() => { b.textContent = '複製'; }, 1600);
 }));
+
+// The version label and the single-file links follow the latest release, as the old landing page did;
+// the values written in the HTML stay when the GitHub API can't be reached.
+fetch('https://api.github.com/repos/KoukeNeko/Project-Key/releases/latest')
+  .then(r => (r.ok ? r.json() : Promise.reject(r.status)))
+  .then(rel => {
+    const v = String(rel.tag_name || '').replace(/^v/, '');
+    if (!/^\d+\.\d+\.\d+$/.test(v)) return;
+    document.querySelectorAll('[data-version]').forEach(e => { e.textContent = 'v' + v; });
+    document.querySelectorAll('a[data-asset]').forEach(a => {
+      const f = (rel.assets || []).find(x => new RegExp(a.dataset.asset).test(x.name));
+      if (!f) return;
+      a.href = f.browser_download_url;
+      if ('name' in a.dataset) a.textContent = f.name;
+      const sz = a.nextElementSibling;
+      if (sz && sz.classList.contains('sz')) sz.textContent = `${Math.round(f.size / 1e6)} MB`;
+    });
+  })
+  .catch(() => {});
 
 narrow.addEventListener('change', () => { hero(false); fix(); measure(); });
 hero(true);
