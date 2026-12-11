@@ -157,7 +157,7 @@ footer a:hover { color: var(--on); }
     <div class="head">
       <div>
         <h1 data-i="title">注音輸入法盲測</h1>
-        <p class="meta"><span data-i="m2">8 套輸入法</span><span data-i="m3">連續輸入，不手動選字</span><span>2026-12-10</span></p>
+        <p class="meta"><span data-i="m2">8 套輸入法</span><span data-i="m3">連續輸入，不手動選字</span><span>2026-12-11</span></p>
       </div>
       <div class="seg" role="group" data-i-label="segLabel" aria-label="語體">
         <button type="button" data-reg="all" aria-pressed="true"><svg viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4.5"/></svg><span data-i="all">全部</span> <span class="mono">1,629</span></button>
@@ -169,9 +169,9 @@ footer a:hover { color: var(--on); }
       <svg id="sc" role="img" data-i-label="chartLabel" aria-label="各輸入法的峰值記憶體與整句正確率"></svg>
       <div class="readout" aria-live="polite">
         <div class="k" id="ro-k"></div>
-        <div class="big"><span id="ro-acc">92.4</span><small>%</small></div>
+        <div class="big"><span id="ro-acc">93.0</span><small>%</small></div>
         <dl class="stats">
-          <div><dt data-i="stErr">錯誤句數</dt><dd id="ro-err">123</dd></div>
+          <div><dt data-i="stErr">錯誤句數</dt><dd id="ro-err">114</dd></div>
           <div><dt data-i="stRank">名次</dt><dd id="ro-rank">1 / 8</dd><dd class="lead" id="ro-lead"></dd></div>
           <div><dt data-i="stMem">峰值記憶體</dt><dd>76.7 MB</dd></div>
         </dl>
@@ -208,7 +208,7 @@ footer a:hover { color: var(--on); }
 </main>
 
 <footer>
-  <span data-i="fUpd">資料更新 2026-12-10</span>
+  <span data-i="fUpd">資料更新 2026-12-11</span>
   <a href="https://github.com/KoukeNeko/Project-Key/tree/fair-eval-2026-12/tests/fair" data-i="fTest">測試集 tests/fair ↗</a>
   <a href="https://github.com/KoukeNeko/Project-Key/tree/fair-eval-2026-12/tools/fair-eval" data-i="fTools">評測工具 tools/fair-eval ↗</a>
   <a href="https://github.com/KoukeNeko/Project-Key/releases/latest" data-i="fDl">下載 Project Key 0.16.0 ↗</a>
@@ -229,12 +229,12 @@ const I18N = {
     board: '排行榜', boardMeta: (r, n) => `依「${r}」整句正確率排序 · ${n} 句`,
     thName: '輸入法', thErr: '錯誤句數', thMem: '峰值記憶體 MB',
     method: '方法', methodMeta: '測試集與評測工具皆已公開',
-    mTest: '測試集', dTest: '1,629 句，口語 874 句、新聞 755 句；未用於任何輸入法的訓練或調校。讀音依教育部辭典。',
+    mTest: '測試集', dTest: '1,629 句，口語 874 句、新聞 755 句。讀音依教育部辭典。Project Key 的模型 models-2026-12-11 沒有用這些句子訓練，但加入政府新聞稿是看過這份測試集的結果後才決定的，發布前也有七個候選模型在這份測試集上計分。',
     mInput: '輸入方式', dInput: '逐鍵輸入整句注音後直接送出，不手動選字。整句與答案相同才算正確，異體字視為相同。',
-    mEnv: '執行環境', dEnv: '皆為 macOS 27.3 安裝版實測（Apple M1 Pro）。Project Key 0.16.0 在 Windows 評測驅動程式上的逐句輸出與 macOS 安裝版相同。',
-    mMem: '記憶體', dMem: 'macOS 峰值 footprint；0c 為三個常駐行程合計。Project Key 0.16.0 另給前文時最高 92.9 MB。',
-    mRepro: '如何重現', dRepro: 'Project Key 0.16.0 的逐句輸出、計分檔與重跑指令見 <a href="https://github.com/KoukeNeko/Project-Key/tree/fair-eval-2026-12/reports/fair-2026-12/win-v016">reports/fair-2026-12/win-v016</a>；macOS 安裝版的執行與其他輸入法的結果在同一分支的 <a href="https://github.com/KoukeNeko/Project-Key/tree/fair-eval-2026-12/reports/fair-2026-12">reports/fair-2026-12</a>。',
-    fUpd: '資料更新 2026-12-10', fTest: '測試集 tests/fair ↗', fTools: '評測工具 tools/fair-eval ↗', fDl: '下載 Project Key 0.16.0 ↗',
+    mEnv: '執行環境', dEnv: 'Project Key 0.16.0（模型 models-2026-12-11）與善解 1.1.0 為引擎層級結果，善解口語句用聊天設定、新聞句用書面設定；其餘為 macOS 27.3 安裝版實測（Apple M1 Pro）。另給游標前的文字時，Project Key 為 94.2%，善解為 91.3%。',
+    mMem: '記憶體', dMem: 'macOS 峰值 footprint；0c 為三個常駐行程合計。Project Key 的數值以 models-2026-12-10 量得，另給前文時最高 92.9 MB。',
+    mRepro: '如何重現', dRepro: 'Project Key 與善解的逐句輸出、計分檔與重跑指令見 <a href="https://github.com/KoukeNeko/Project-Key/tree/fair-eval-2026-12/reports/fair-2026-12/linux-models-2026-12-11">reports/fair-2026-12/linux-models-2026-12-11</a>；macOS 安裝版的執行與其他輸入法的結果在同一分支的 <a href="https://github.com/KoukeNeko/Project-Key/tree/fair-eval-2026-12/reports/fair-2026-12">reports/fair-2026-12</a>。',
+    fUpd: '資料更新 2026-12-11', fTest: '測試集 tests/fair ↗', fTools: '評測工具 tools/fair-eval ↗', fDl: '下載 Project Key 0.16.0 ↗',
     axX: '峰值記憶體 MB · 對數刻度', tipMem: '峰值記憶體',
   },
   en: {
@@ -247,12 +247,12 @@ const I18N = {
     board: 'Leaderboard', boardMeta: (r, n) => `Sorted by ${r} sentence accuracy · ${n} sentences`,
     thName: 'Input method', thErr: 'Wrong', thMem: 'Peak memory MB',
     method: 'Method', methodMeta: 'The test set and the evaluation tools are public',
-    mTest: 'Test set', dTest: '1,629 sentences: 874 chat and 755 news. Never used to train or tune any input method. Readings follow the Ministry of Education dictionaries.',
+    mTest: 'Test set', dTest: '1,629 sentences: 874 chat and 755 news. Readings follow the Ministry of Education dictionaries. Project Key\'s models-2026-12-11 were not trained on these sentences, but the decision to add government press releases was made after seeing results on this set, and seven candidate models were scored on it before release.',
     mInput: 'Input', dInput: 'Each sentence is typed key by key in Zhuyin and committed without manual picks. It counts only if it matches the answer; variant characters count as equal.',
-    mEnv: 'Environment', dEnv: 'All installed builds on macOS 27.3 (Apple M1 Pro). Project Key 0.16.0 gives the same per-sentence output in the Windows evaluation driver.',
-    mMem: 'Memory', dMem: 'Peak macOS footprint. 0c is the sum of its three resident processes. Project Key 0.16.0 peaks at 92.9 MB when also given the preceding text.',
-    mRepro: 'Reproduce', dRepro: 'Project Key 0.16.0\'s per-sentence output, scores and rerun commands are in <a href="https://github.com/KoukeNeko/Project-Key/tree/fair-eval-2026-12/reports/fair-2026-12/win-v016">reports/fair-2026-12/win-v016</a>. The macOS runs of Project Key and the other input methods are in <a href="https://github.com/KoukeNeko/Project-Key/tree/fair-eval-2026-12/reports/fair-2026-12">reports/fair-2026-12</a> on the same branch.',
-    fUpd: 'Data updated 2026-12-10', fTest: 'Test set tests/fair ↗', fTools: 'Evaluation tools tools/fair-eval ↗', fDl: 'Download Project Key 0.16.0 ↗',
+    mEnv: 'Environment', dEnv: 'Project Key 0.16.0 (with models-2026-12-11) and BopoMola 1.1.0 are engine-level results; BopoMola uses its chat settings for chat sentences and its formal settings for news. The others are installed builds on macOS 27.3 (Apple M1 Pro). When the text before the caret is also given, Project Key scores 94.2% and BopoMola 91.3%.',
+    mMem: 'Memory', dMem: 'Peak macOS footprint. 0c is the sum of its three resident processes. Project Key was measured with models-2026-12-10, and peaks at 92.9 MB when also given the preceding text.',
+    mRepro: 'Reproduce', dRepro: 'The per-sentence output, scores and rerun commands of Project Key and BopoMola are in <a href="https://github.com/KoukeNeko/Project-Key/tree/fair-eval-2026-12/reports/fair-2026-12/linux-models-2026-12-11">reports/fair-2026-12/linux-models-2026-12-11</a>. The macOS runs of Project Key and the other input methods are in <a href="https://github.com/KoukeNeko/Project-Key/tree/fair-eval-2026-12/reports/fair-2026-12">reports/fair-2026-12</a> on the same branch.',
+    fUpd: 'Data updated 2026-12-11', fTest: 'Test set tests/fair ↗', fTools: 'Evaluation tools tools/fair-eval ↗', fDl: 'Download Project Key 0.16.0 ↗',
     axX: 'Peak memory MB · log scale', tipMem: 'Peak memory',
   },
 };
@@ -261,12 +261,12 @@ const nm = s => typeof s.name === 'object' ? s.name[lang] : s.name;
 const sh = s => typeof s.short === 'object' ? s.short[lang] : s.short;
 // side: where the label sits next to the active point (l, r, b); short: label on phones
 const SYS = [
-  { id: 'pk16', name: 'Project Key', ver: '0.16.0', pk: 1, cur: 1, mb: 76.7, mbl: '76.7', all: 1506, chat: 837, news: 669, side: 'l', short: 'Project Key' },
+  { id: 'pk16', name: 'Project Key', ver: '0.16.0', pk: 1, cur: 1, mb: 76.7, mbl: '76.7', all: 1515, chat: 836, news: 679, side: 'l', short: 'Project Key' },
   { id: 'pk15', name: 'Project Key', ver: '0.15.0', pk: 1, mb: 92.3, mbl: '92.3', all: 1500, chat: 834, news: 666, side: 'b', tag: '0.15.0' },
   { id: 'pk14', name: 'Project Key', ver: '0.14.0', pk: 1, mb: 144.3, mbl: '144.3', all: 1438, chat: 797, news: 641, side: { all: 'r', chat: 'r', news: 'b' }, tag: '0.14.0' },
   { id: 'zc', name: { zh: '0c 靈犀注音', en: '0c' }, ver: '0.2.17', mb: 543.2, mbl: '543.2', all: 1480, chat: 807, news: 673, side: 'r', short: '0c',
     procs: [['0c', 27.4], ['0c-server', 192.9], ['python3', 322.9]] },
-  { id: 'sj', name: { zh: '善解 BopoMola', en: 'BopoMola' }, ver: '1.1.0', mb: 254.9, mbl: '254.9', all: 1471, chat: 838, news: 633, side: 'l', short: { zh: '善解', en: 'BopoMola' }, phoneSide: { all: 'l', chat: 't', news: 'l' } },
+  { id: 'sj', name: { zh: '善解 BopoMola', en: 'BopoMola' }, ver: '1.1.0', mb: 254.9, mbl: '254.9', all: 1465, chat: 832, news: 633, side: 'l', short: { zh: '善解', en: 'BopoMola' }, phoneSide: { all: 'l', chat: 't', news: 'l' } },
   { id: 'mac', name: { zh: 'macOS 內建注音', en: 'macOS Zhuyin' }, ver: '27.3', mb: 21.3, mbl: '21.3', all: 1337, chat: 808, news: 529, side: { all: 'r', chat: 'l', news: 'r' }, short: 'macOS' },
   { id: 'wy', name: { zh: '唯音', en: 'vChewing' }, ver: '5.1.4', mb: 51.5, mbl: '51.5', all: 1052, chat: 634, news: 418, side: 'r', short: { zh: '唯音', en: 'vChewing' } },
   { id: 'mb', name: { zh: '小麥注音', en: 'McBopomofo' }, ver: '3.1.1', mb: 13.2, mbl: '13.2', all: 1044, chat: 618, news: 426, side: { all: 'r', chat: 'br', news: 'r' }, phoneSide: { all: 'r', chat: 'b', news: 'r' }, short: { zh: '小麥', en: 'McBopomofo' } },
