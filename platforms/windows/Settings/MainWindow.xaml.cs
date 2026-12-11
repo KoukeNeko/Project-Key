@@ -303,7 +303,7 @@ public sealed partial class MainWindow : Window {
         if (pendingModifierVk == vk && heldModVks.Count == 0) {
           FinishCapture(vk, 0);
         } else {
-          string preview = heldModVks.Count > 0 ? FormatModifiersPrefix(ModifiersFrom(heldModVks)) + "…" : "請按下快速鍵…";
+          string preview = heldModVks.Count > 0 ? FormatModifiersPrefix(ModifiersFrom(heldModVks)) + "…" : "請按壓組合鍵";
           DispatcherQueue.TryEnqueue(() => { if (recording) DictationKeyButton.Content = preview; });
         }
         return (IntPtr)1;
@@ -328,7 +328,7 @@ public sealed partial class MainWindow : Window {
         SetButton(false, FormatHotkey(savedVk, savedMods));
         return;
       }
-      DictationKeyButton.Content = "請按下快速鍵…";
+      DictationKeyButton.Content = "請按壓組合鍵";
     };
 
     DictationKeyButton.Unchecked += (_, _) => {

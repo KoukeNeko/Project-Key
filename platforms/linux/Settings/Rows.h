@@ -371,7 +371,7 @@ inline std::string RecordedKey(bool shortcut, const std::string& name, bool modi
 // What a recording row shows: the modifiers held so far, as KeyLabel names them, while it waits for the rest.
 inline std::string RecordingLabel(bool control, bool alt, bool super, bool shift) {
   std::string held = std::string(control ? "Ctrl+" : "") + (alt ? "Alt+" : "") + (super ? "Super+" : "") + (shift ? "Shift+" : "");
-  return (held.empty() ? "請按下快速鍵" : held) + "…";
+  return held.empty() ? "請按壓組合鍵" : held + "…";
 }
 
 // On 關於, under 更新, rather than in a group of its own (Setting::kCheckForUpdates).
