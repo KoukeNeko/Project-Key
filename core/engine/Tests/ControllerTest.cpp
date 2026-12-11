@@ -2185,7 +2185,7 @@ int main(int argc, char** argv) {
     std::vector<std::string> first = client.panel.rows[0];
     settings.set(Setting::kWheelScroll, 0);
     assert(!controller.scrollCandidates(1) && client.panel.rows[0] == first);
-    settings.remove(Setting::kWheelScroll);
+    settings.set(Setting::kWheelScroll, 1);  // off by default on Windows
     assert(controller.scrollCandidates(1));
     assert(client.panel.rows[0] != first);
     assert(controller.scrollCandidates(-1));
@@ -2198,6 +2198,7 @@ int main(int argc, char** argv) {
     assert(client.panel.rows[0] == last && last != first);
     controller.scrollCandidates(-INT_MAX / 2);
     assert(client.panel.rows[0] == first);
+    settings.remove(Setting::kWheelScroll);
   }
   controller.toggleGrid();
   clicked = client.panel.rows.back().back();
