@@ -137,8 +137,8 @@ Invoke-Native lib.exe /nologo "/OUT:$Obj\engine.lib" @engineObjects
 
 # Tests: the engine tests shared with macOS, and the pipe protocol.
 $tests = @(
-  @{ Name = 'ComposerTest'; Source = "$Core\Tests\ComposerTest.cpp" },
-  @{ Name = 'ControllerTest'; Source = "$Core\Tests\ControllerTest.cpp" },
+  @{ Name = 'ComposerTest'; Source = "$Core\Tests\ComposerTest.cpp", "$PSScriptRoot\Tests\CrashReport.cpp" },
+  @{ Name = 'ControllerTest'; Source = "$Core\Tests\ControllerTest.cpp", "$PSScriptRoot\Tests\CrashReport.cpp" },
   @{ Name = 'ProtocolTest'; Source = "$PSScriptRoot\Tests\ProtocolTest.cpp" },
   # KeyOdds.mm is plain C++ (/TP); the wasm bridge is the C ABI the test calls.
   @{ Name = 'UpgradesTest'; Source = "$Core\Tests\UpgradesTest.cpp", "$PSScriptRoot\..\..\tools\wasm\wasm_bridge.cpp", "$PSScriptRoot\..\ios\Keyboard\KeyOdds.mm"
