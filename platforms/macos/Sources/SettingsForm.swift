@@ -95,7 +95,7 @@ struct SettingsForm: View {
   }
   private static let inputMethods = [
     InputMethod(name: "注音", layoutsTitle: "鍵盤排列", first: 0, layouts: ["大千", "倚天", "許氏", "倚天 26 鍵", "IBM"]),
-    InputMethod(name: "拼音", layoutsTitle: "方案", first: 5, layouts: ["漢語拼音", "注音二式", "耶魯拼音", "華羅拼音", "通用拼音", "威妥瑪拼音", "國語羅馬字", "拉丁化新文字", "郵政式拼音", "法式拼音", "德式拼音"]),
+    InputMethod(name: "拼音（Beta）", layoutsTitle: "方案", first: 5, layouts: ["漢語拼音", "注音二式", "耶魯拼音", "華羅拼音", "通用拼音", "威妥瑪拼音", "國語羅馬字", "拉丁化新文字", "郵政式拼音", "法式拼音", "德式拼音"]),
     InputMethod(name: "雙拼", layoutsTitle: "方案", first: 16, layouts: ["微軟", "搜狗", "小鶴", "自然碼", "紫光", "智能 ABC", "拼音加加", "國標"]),
   ]
 

@@ -860,7 +860,7 @@ public sealed partial class MainWindow : Window {
   private sealed record InputMethodChoice(string Name, string LayoutsTitle, int First, string[] Layouts);
   private static readonly InputMethodChoice[] InputMethods = [
     new("注音", "鍵盤排列", 0, ["大千", "倚天", "許氏", "倚天 26 鍵", "IBM"]),
-    new("拼音", "方案", 5, ["漢語拼音", "注音二式", "耶魯拼音", "華羅拼音", "通用拼音", "威妥瑪拼音", "國語羅馬字", "拉丁化新文字", "郵政式拼音", "法式拼音", "德式拼音"]),
+    new("拼音（Beta）", "方案", 5, ["漢語拼音", "注音二式", "耶魯拼音", "華羅拼音", "通用拼音", "威妥瑪拼音", "國語羅馬字", "拉丁化新文字", "郵政式拼音", "法式拼音", "德式拼音"]),
     new("雙拼", "方案", 16, ["微軟", "搜狗", "小鶴", "自然碼", "紫光", "智能 ABC", "拼音加加", "國標"]),
   ];
 
