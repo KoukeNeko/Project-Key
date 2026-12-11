@@ -1989,7 +1989,9 @@ int main(int argc, char** argv) {
   assert(std::find(controller.candidates().begin(), controller.candidates().end(), "Ａ") != controller.candidates().end());
   assert(controller.handleKey(Special(ProjectKey::Key::kEscape)) && client.marked.empty());
 
-  // Emoji: a word's reading offers its emoji after the words, and ~ opens the groups after ～, a group its emoji.
+  // Emoji: a word's reading offers its emoji after the words, and ~ opens the groups after ～, a group its emoji,
+  // once 表情符號表 is on (off by default).
+  settings.set(Setting::kEmojiList, 1);
   std::string emojiPath = (std::filesystem::path(env.userPhrasesPath).parent_path() / "ControllerTest-emoji.txt").string();
   std::ofstream(emojiPath) << "G\t表情\t😀 😃\nG\t動物\t🐶 🐱\nK\tㄨㄛˇ\t😀\n";
   env.lm->loadEmoji(emojiPath);
@@ -2017,11 +2019,14 @@ int main(int argc, char** argv) {
   Type(controller, "~~");
   assert(client.marked == "～～" && (!controller.panel() || controller.panel()->segments.empty() || controller.panel()->segments[0] != "Emoji"));
   KeyEvent emojiKey = Press(";");
-  emojiKey.control = emojiKey.emojiList = true;  // a key of the platform's own for them, Ctrl+;
-  assert(controller.handleKey(emojiKey) && controller.panel()->segments[0] == "Emoji");
-  assert(controller.handleKey(Press("1")) && client.marked == "～～～");
+  emojiKey.control = emojiKey.emojiList = true;  // a key of the platform's own for them, Ctrl+;: the groups alone, typing nothing
+  assert(controller.handleKey(emojiKey) && controller.panel()->segments[0] == "Emoji" && client.marked == "～～");
+  assert((controller.candidates() == std::vector<std::string>{"表情", "動物"}));
+  assert(controller.handleKey(Press("2")) && controller.handleKey(Special(ProjectKey::Key::kEscape)));  // back to them
+  assert((controller.candidates() == std::vector<std::string>{"表情", "動物"}) && controller.panel()->selection == 1);
+  assert(controller.handleKey(Press("2")) && controller.handleKey(Press("1")) && client.marked == "～～🐶");
   EscapeAll(controller, client);
-  settings.remove(Setting::kEmojiList);
+  settings.set(Setting::kEmojiList, 1);
   env.lm->loadEmoji("");
   std::filesystem::remove(emojiPath);
 
@@ -2044,6 +2049,7 @@ int main(int argc, char** argv) {
   EscapeAll(controller, client);
   env.lm->loadEmoji("");
   std::filesystem::remove(emojiPath);
+  settings.remove(Setting::kEmojiList);
 
   // 聯想詞, off by default: Enter commits 輸入 and nothing follows.
   Type(controller, "gj bj4");

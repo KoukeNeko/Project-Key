@@ -593,6 +593,7 @@ class Controller {
   // Takes an open symbol or emoji list, never picked from, back out of the composition.
   void dropSymbolList();
   std::string symbolReading_;  // while choosing from such a list, its reading
+  std::string emojiGroups_;    // the groups' reading a group's emoji go back to: with ～ for ~, alone for a key of its own
   bool excludeConfirm_ = false;  // Delete was pressed once on the selected candidate
   std::string notice_;           // shown in the proof row until the next key, after a word was excluded
   std::string undoLine_;         // the line that Backspace takes out again, while notice_ is shown,

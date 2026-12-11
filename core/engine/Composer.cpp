@@ -759,7 +759,8 @@ void Lexicon::loadUserPhrases(const std::string& path, const std::string& exclud
 namespace {
 // Below any word of the dictionary, so an emoji is offered but never the default.
 constexpr double kEmojiScore = -10;
-constexpr char kEmojiGroups[] = "_emoji_groups", kEmojiList[] = "_emoji_list_";
+// The groups alone, for a key of the platform's own that opens them (KeyEvent::emojiList): it typed no ～.
+constexpr char kEmojiGroups[] = "_emoji_groups", kEmojiGroupsAlone[] = "_emoji_groups_alone", kEmojiList[] = "_emoji_list_";
 // Text no reading spells, such as German's ü, is its own word.
 constexpr char kLiteral[] = "_literal_";
 // One reading of it, not a span that begins with one: the readings after it are words of their own.
@@ -800,10 +801,12 @@ std::vector<Formosa::Gramambular2::LanguageModel::Unigram> Lexicon::getUnigrams(
     for (size_t i = 0; i < values.size(); i++) unigrams.emplace_back(values[i], -1e-4 * static_cast<double>(i));
     return unigrams;
   };
-  if (key == kEmojiGroups) {
+  if (key == kEmojiGroups || key == kEmojiGroupsAlone) {
     // What ~ types without the list (～) goes first, as the list takes its key.
     std::vector<std::string> names;
-    for (const Unigram& symbol : McBopomofoLM::getUnigrams("_punctuation_~")) names.push_back(symbol.value());
+    if (key == kEmojiGroups) {
+      for (const Unigram& symbol : McBopomofoLM::getUnigrams("_punctuation_~")) names.push_back(symbol.value());
+    }
     for (const auto& group : emojiGroups_) names.push_back(group.first);
     return list(names);
   }
@@ -844,7 +847,7 @@ bool Lexicon::isUserPhrase(const std::string& reading, const std::string& value)
 }
 
 bool Lexicon::hasUnigrams(const std::string& key) {
-  if (key == kEmojiGroups) return !emojiGroups_.empty();
+  if (key == kEmojiGroups || key == kEmojiGroupsAlone) return !emojiGroups_.empty();
   if (key.rfind(kEmojiList, 0) == 0) return std::strtoul(key.c_str() + sizeof(kEmojiList) - 1, nullptr, 10) < emojiGroups_.size();
   if (key.rfind(kLiteral, 0) == 0) return IsLiteral(key);
   return McBopomofoLM::hasUnigrams(key) || emojiByReading_.count(key);

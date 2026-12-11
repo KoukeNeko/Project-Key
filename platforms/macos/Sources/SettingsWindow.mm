@@ -191,7 +191,7 @@ void PKRevealInputMethodInFinder(void) {
     PKAbbreviatedKey : @NO,
     PKOmitTonesKey : @NO,
     PKFuzzySoundsKey : @NO,
-    PKEmojiListKey : @YES,
+    PKEmojiListKey : @NO,
     PKAssociatedPhrasesKey : @NO,
     PKRememberChoicesKey : @YES,
     PKEnglishModeKey : @YES,

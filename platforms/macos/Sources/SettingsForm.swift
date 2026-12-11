@@ -7,7 +7,7 @@ struct SettingsForm: View {
   @AppStorage(PKOmitTonesKey) private var omitTones = false
   @AppStorage(PKAbbreviatedKey) private var abbreviated = false
   @AppStorage(PKFuzzySoundsKey) private var fuzzySounds = false
-  @AppStorage(PKEmojiListKey) private var emojiList = true
+  @AppStorage(PKEmojiListKey) private var emojiList = false
   @AppStorage(PKAssociatedPhrasesKey) private var associatedPhrases = false
   @AppStorage(PKKeypadPicksKey) private var keypadPicks = true
   @AppStorage(PKSpaceActionKey) private var spaceAction = 0

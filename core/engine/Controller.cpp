@@ -203,6 +203,7 @@ int Settings::DefaultValue(Setting setting) {
     case Setting::kSpeechModel:
     case Setting::kSpaceAction:
     case Setting::kReturnAction:
+    case Setting::kEmojiList:
       return 0;
     case Setting::kSimplifiedKeyboardLayout:
       return -1;  // the same as 繁體中文's
@@ -1015,7 +1016,7 @@ bool Controller::handleKeyEvent(const KeyEvent& original) {
     event.shift = false;
   }
 
-  if (event.emojiList && !env_.englishMode && !choosing_ && !composer_->hasPendingReading() && openSymbolList("_emoji_groups")) {
+  if (event.emojiList && !env_.englishMode && !choosing_ && !composer_->hasPendingReading() && openSymbolList("_emoji_groups_alone")) {
     return true;
   }
   if (event.control || event.alt || event.win) {
@@ -1686,7 +1687,7 @@ bool Controller::handleChoosing(const KeyEvent& event) {
       } else if (symbolReading_.rfind("_emoji_list_", 0) == 0) {  // back to the groups, on the one it was
         int group = std::atoi(symbolReading_.c_str() + std::strlen("_emoji_list_"));
         composer_->backspace();
-        if (openSymbolList("_emoji_groups") && choosing_ && group < static_cast<int>(env_.lm->emojiGroupCount())) {
+        if (openSymbolList(emojiGroups_) && choosing_ && group < static_cast<int>(env_.lm->emojiGroupCount())) {
           selection_ = static_cast<int>(candidates_.size() - env_.lm->emojiGroupCount()) + group;  // after ～
           refresh();
         }
@@ -1949,6 +1950,7 @@ bool Controller::openSymbolList(const std::string& reading) {
     return true;
   }
   symbolReading_ = reading;
+  if (reading.rfind("_emoji_groups", 0) == 0) emojiGroups_ = reading;
   expanded_ = true;  // the whole list, not a row of it
   refresh();
   return true;
@@ -2134,7 +2136,7 @@ void Controller::toggleGrid() {
 }
 
 void Controller::pick(int index, bool moveOn) {
-  if (symbolReading_ == "_emoji_groups") {
+  if (symbolReading_.rfind("_emoji_groups", 0) == 0) {
     // The symbols before the groups (～) are picked as any; a group's emoji take the place of the groups.
     int symbols = static_cast<int>(candidates_.size() - env_.lm->emojiGroupCount());
     if (index >= symbols) {
@@ -2619,7 +2621,8 @@ void Controller::refresh() {
   std::optional<size_t> typing = choosing_ ? std::nullopt : openSegment();
   if (!typing && !choosing_ && typed_) typing = segmentBeforeCursor();
   for (const Segment& segment : composer_->segments()) {
-    std::u16string text = ToUtf16(segment.text);
+    // The groups a key of their own opened are no text: the composition shows what is picked from them.
+    std::u16string text = segment.reading == "_emoji_groups_alone" ? u"" : ToUtf16(segment.text);
     uint32_t length = static_cast<uint32_t>(text.size());
     size_t at = cursor - 1 - segment.start;  // the open syllable's place in this segment
     bool spliced = !open.empty() && cursor > segment.start && at < segment.length && length == segment.length;
@@ -2795,7 +2798,7 @@ void Controller::refresh() {
       content.showsProof = true;
       content.excluding = excludeConfirm_;
     } else if (!symbolReading_.empty()) {  // what the list is, in the proof row, not the word the composition holds meanwhile
-      std::string title = symbolReading_ == "_emoji_groups" ? "Emoji"
+      std::string title = symbolReading_.rfind("_emoji_groups", 0) == 0 ? "Emoji"
                           : symbolReading_.rfind("_emoji_list_", 0) == 0
                               ? env_.lm->emojiGroupName(std::atoi(symbolReading_.c_str() + std::strlen("_emoji_list_")))
                               : "符號";
