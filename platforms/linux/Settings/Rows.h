@@ -466,7 +466,7 @@ inline const std::vector<Group>& Groups() {
 #ifdef PROJECTKEY_ADVANCED_MODEL
       {"語音輸入", "audio-input-microphone-symbolic",
        {
-           {Row::kToggle, "Dictation", "語音輸入（Alpha）", "按住語音輸入鍵說話，放開後輸入；連按兩下則持續錄音"},
+           {Row::kToggle, "Dictation", "語音輸入（Beta）", "按住語音輸入鍵說話，放開後輸入；連按兩下則持續錄音"},
            {Row::kKey, "DictationKey", "語音輸入鍵", "開啟語音輸入時只用來錄音，App 收不到"},
            {Row::kChoice, "SpeechModel", "語音模型", "語音輸入使用的模型；可兩個都下載，切換後立即改用", {"台灣黑熊", "Qwen3-ASR"}},
            // AddOnRow: its version, or a download

@@ -303,7 +303,7 @@ struct SettingsForm: View {
     case .voice:
       Section {
         Toggle(isOn: $dictation) {
-          Text("語音輸入（Alpha）")
+          Text("語音輸入（Beta）")
           Text("按住右 ⌥ 說話，放開後輸入；連按兩下則持續錄音")
         }
         Picker(selection: $speechModel) {
