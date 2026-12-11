@@ -314,6 +314,7 @@ class Composer {
   Formosa::Gramambular2::ReadingGrid grid_;
   std::vector<std::string> typed_;  // typedLetters() of each of grid_'s readings
   Reading reading_;
+  bool afterApostrophe_ = false;  // the open syllable began after ' ended the one before
   bool readingShown_ = false;  // the open syllable is in the grid, toneless, right before the cursor
   std::string hanBefore_;      // the Han characters right before the composition, at most kSentenceBeforeLength
   std::vector<uint32_t> sentenceBefore_;  // the text before as the sentence model was trained on it; 0 ends a sentence

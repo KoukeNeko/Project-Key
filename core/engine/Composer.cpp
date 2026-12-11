@@ -310,18 +310,16 @@ class TonelessModel : public LanguageModel {
     }
     // 簡拼: a syllable typed whole without a tone, with more of the word after it, also stands for a shorter one
     // and the next one's initial (bangs: ban g s for 辦公室, as well as bang s for 幫手), below it as typed.
-    if (abbreviated_) {
-      size_t before = unigrams.size();
-      for (const std::string& split : initialSplits(reading)) {
-        for (const auto& [key, unigram] : matches(split)) {
-          if (!values.insert(unigram.value()).second) continue;
-          unigrams.emplace_back(unigram.value(), unigram.score() - kInitialSplitPenalty, unigram.rawValue());
-          if (IsMacro(unigram)) macroReadings_.push_back(reading);
-        }
+    size_t asTyped = unigrams.size();
+    for (const std::string& split : initialSplits(reading)) {
+      for (const auto& [key, unigram] : matches(split)) {
+        if (!values.insert(unigram.value()).second) continue;
+        unigrams.emplace_back(unigram.value(), unigram.score() - kInitialSplitPenalty, unigram.rawValue());
+        if (IsMacro(unigram)) macroReadings_.push_back(reading);
       }
-      if (unigrams.size() > before) {
-        std::stable_sort(unigrams.begin(), unigrams.end(), [](const Unigram& a, const Unigram& b) { return a.score() > b.score(); });
-      }
+    }
+    if (unigrams.size() > asTyped) {
+      std::stable_sort(unigrams.begin(), unigrams.end(), [](const Unigram& a, const Unigram& b) { return a.score() > b.score(); });
     }
     if (cache_.size() >= kCacheSize) cache_.clear();
     return cache_.emplace(reading, std::move(unigrams)).first->second;
@@ -393,6 +391,26 @@ class TonelessModel : public LanguageModel {
     return !getUnigrams(reading).empty();
   }
 
+  // `reading` with one of its syllables but the last split as Reading::InitialSplits splits it (ㄅㄤ*-ㄙ* as
+  // ㄅㄢ*-ㄍ*-ㄙ*): only a whole syllable typed without a tone, which the letters after it ended; 簡拼 only.
+  std::vector<std::string> initialSplits(const std::string& reading) const {
+    std::vector<std::string> splits;
+    if (!abbreviated_) return splits;
+    for (size_t start = 0;;) {
+      size_t end = reading.find(kSeparator, start);
+      if (end == std::string::npos) break;
+      std::string syllable = reading.substr(start, end - start);
+      if (syllable.size() > 1 && syllable.back() == Composer::kAnyTone && syllable[0] != '_' && syllable.find(Reading::kOr) == std::string::npos) {
+        syllable.pop_back();
+        for (const auto& [first, initials] : Reading::InitialSplits(romanization_, syllable)) {
+          splits.push_back(reading.substr(0, start) + first + Composer::kAnyTone + kSeparator + initials + Composer::kAnyTone + reading.substr(end));
+        }
+      }
+      start = end + 1;
+    }
+    return splits;
+  }
+
   // Drops the cached words of the readings with a macro (InputMacro.h) among them, so a new
   // composition gets the date and time anew rather than those of the first lookup.
   void forgetMacros() {
@@ -408,25 +426,6 @@ class TonelessModel : public LanguageModel {
   static constexpr size_t kCacheSize = 4096;
 
   static bool IsMacro(const Unigram& unigram) { return unigram.rawValue().starts_with(kMacroPrefix); }
-
-  // `reading` with one of its syllables but the last split as Reading::InitialSplits splits it (ㄅㄤ*-ㄙ* as
-  // ㄅㄢ*-ㄍ*-ㄙ*): only a whole syllable typed without a tone, which the letters after it ended.
-  std::vector<std::string> initialSplits(const std::string& reading) const {
-    std::vector<std::string> splits;
-    for (size_t start = 0;;) {
-      size_t end = reading.find(kSeparator, start);
-      if (end == std::string::npos) break;
-      std::string syllable = reading.substr(start, end - start);
-      if (syllable.size() > 1 && syllable.back() == Composer::kAnyTone && syllable[0] != '_' && syllable.find(Reading::kOr) == std::string::npos) {
-        syllable.pop_back();
-        for (const auto& [first, initials] : Reading::InitialSplits(romanization_, syllable)) {
-          splits.push_back(reading.substr(0, start) + first + Composer::kAnyTone + kSeparator + initials + Composer::kAnyTone + reading.substr(end));
-        }
-      }
-      start = end + 1;
-    }
-    return splits;
-  }
 
   // A grid reading's syllable: exact, without a tone, or a lone symbol without a tone.
   struct Typed {
@@ -942,6 +941,7 @@ Composer::KeyResult Composer::typeReadingKey(char key) {
     if (!shown) showReading(/*ending=*/true);
     if (!readingShown_) return KeyResult::kInvalid;
     endReading();
+    afterApostrophe_ = true;
     if (!shown) walk();
     return KeyResult::kHandled;
   }
@@ -1076,11 +1076,12 @@ bool Composer::startsSyllable(char key) const {
 bool Composer::moveInitialForward(char key) {
   Romanization romanization = reading_.romanization();
   if (romanization == Romanization::kNone || romanization == Romanization::kGwoyeu || romanization >= Romanization::kMicrosoft) return false;
+  if (afterApostrophe_) return false;  // the syllables were cut where ' said
   size_t open = readingShown_ ? 1 : 0;
   if (grid_.cursor() < open + 1) return false;
   size_t previous = grid_.cursor() - open - 1;
   const std::string& before = grid_.readings()[previous];
-  const std::string& letters = typed_[previous];
+  const std::string letters = typed_[previous];  // a copy: the syllable goes out of typed_ below
   // Letters as the composer spells them: each goes on spelling the syllable, which is `whole` at the end.
   auto spell = [romanization](const std::string& keys, bool whole) -> std::optional<Reading> {
     Reading probe(nullptr, romanization);
@@ -1159,6 +1160,7 @@ void Composer::hideReading() {
 // Closes the open syllable; a shown one stays in the grid without a tone.
 void Composer::endReading() {
   readingShown_ = false;
+  afterApostrophe_ = false;
   reading_.clear();
 }
 
@@ -1258,6 +1260,7 @@ bool Composer::backspace() {
     return true;
   }
   if (grid_.length() == 0) return false;
+  afterApostrophe_ = false;  // the syllable spelled again open follows no '
   // A romanization's syllable, shown as its letters, loses its last one: hao3 becomes hao, then ha.
   // A word picked from the candidates, shown as itself, goes whole.
   std::string letters;
@@ -2702,8 +2705,14 @@ std::optional<std::pair<std::string, std::string>> Composer::wordIn(size_t from,
 
 std::string Composer::ownReading(const std::string& reading, const std::string& word) const {
   if (reading.find(kAnyTone) == std::string::npos && reading.find(Reading::kOr) == std::string::npos) return reading;
-  for (const auto& [toned, unigram] : static_cast<TonelessModel&>(*dictionary_).matches(reading)) {
+  auto& dictionary = static_cast<TonelessModel&>(*dictionary_);
+  for (const auto& [toned, unigram] : dictionary.matches(reading)) {
     if (unigram.value() == word) return toned;  // the likeliest, as matches() comes best first
+  }
+  for (const std::string& split : dictionary.initialSplits(reading)) {  // 辦公室 for ㄅㄤ*-ㄙ/ㄕ*, a syllable more
+    for (const auto& [toned, unigram] : dictionary.matches(split)) {
+      if (unigram.value() == word) return toned;
+    }
   }
   return "";
 }

@@ -1057,6 +1057,8 @@ int main(int argc, char** argv) {
       std::vector<std::string> words = abbreviated.candidates(abbreviated.segments().front());
       assert(std::find(words.begin(), words.end(), "辦公室") != words.end() && std::find(words.begin(), words.end(), "幫手") != words.end());
     }
+    // Its own reading is the dictionary's, for the word files: three syllables, not the two typed.
+    assert(abbreviated.ownReading(abbreviated.segments().front().reading, "辦公室") == "ㄅㄢˋ-ㄍㄨㄥ-ㄕˋ");
     abbreviated.clear();
     type(abbreviated, "bangshou");
     assert(abbreviated.text() == "幫手");
@@ -1069,6 +1071,16 @@ int main(int argc, char** argv) {
       cut.clear();
       type(cut, "fangan");
       assert(readings(cut) == "ㄈㄤ*-ㄢ*" && cut.text() == "方案");
+      // Typed in the middle, the syllables after keep their letters.
+      cut.clear();
+      type(cut, "banghao");
+      cut.setCursor(1);
+      type(cut, "ong");
+      assert(cut.text() == "辦公好" && cut.typedLetters(0) == "ban" && cut.typedLetters(1) == "gong" && cut.typedLetters(2) == "hao");
+      // ' says where the syllables end.
+      cut.clear();
+      type(cut, "bang'ong");
+      assert(cut.typedLetters(0) == "bang" && readings(cut) != "ㄅㄢ*-ㄍㄨㄥ*");
     }
     // A word typed without tones is the user's to add with its whole reading, the likeliest one.
     hanyu.clear();
