@@ -774,9 +774,14 @@ void Lexicon::loadUserPhrases(const std::string& path, const std::string& exclud
     return zhuyin;
   };
   std::string phrases = ReadUserFile(path), excluded = ReadUserFile(excludedPath);
-  userPhrasesText_ = inZhuyin(phrases);
+  std::string phrasesText = inZhuyin(phrases), excludedText = inZhuyin(excluded);
+  // McBopomofo's dictionaries are keyed by views into the texts, and MSVC's unordered_map hashes its keys again as
+  // it clears: they let go of the texts before these are freed.
+  userPhrases_.close();
+  excludedPhrases_.close();
+  userPhrasesText_ = std::move(phrasesText);
   McBopomofoLM::loadUserPhrases(userPhrasesText_.data(), userPhrasesText_.size());  // which keeps pointing into the text
-  excludedPhrasesText_ = inZhuyin(excluded);
+  excludedPhrasesText_ = std::move(excludedText);
   McBopomofoLM::loadExcludedPhrases(excludedPhrasesText_.data(), excludedPhrasesText_.size());
   userPhrasesProblem_ = FirstBadLine(phrases, "自訂詞", romanization);
   if (userPhrasesProblem_.empty()) userPhrasesProblem_ = FirstBadLine(excluded, "排除詞", romanization);
