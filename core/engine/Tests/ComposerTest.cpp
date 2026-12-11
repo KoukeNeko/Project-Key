@@ -758,6 +758,14 @@ int main(int argc, char** argv) {
   learning.clear();
   type(learning, "xu,4g6");
   assert(learning.text() == "獵食");
+  // Punctuation picked is not learned: ， stays the comma.
+  assert(learning.insertPunctuation('<') && learning.text() == "獵食，");
+  std::vector<std::string> commas = learning.candidates(learning.segments().back());
+  auto otherComma = std::find_if(commas.begin(), commas.end(), [](const std::string& comma) { return comma != "，"; });
+  assert(otherComma != commas.end() && learning.choose(learning.segments().back(), *otherComma));
+  learning.clear();
+  type(learning, "xu,4g6");
+  assert(learning.insertPunctuation('<') && learning.text() == "獵食，");
 
   // 近似音: ㄗㄨㄥˇ also offers the words of ㄓㄨㄥˇ, after its own; ㄗㄥˇ those of ㄗㄣˇ. Not unless asked.
   {

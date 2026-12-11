@@ -1565,7 +1565,7 @@ void Composer::walk() {
   const double now = Now();
   const int64_t today = userChoices_ ? UserChoices::Today() : 0;
   auto learned = [&](int previous, const Choice& choice) {
-    if (!userModel_ || choice.node->isOverridden()) return false;
+    if (!userModel_ || choice.node->isOverridden() || choice.node->reading()[0] == '_') return false;  // punctuation is not learned
     const std::string empty;
     const Choice* before = previous >= 0 ? &choices[previous] : nullptr;
     std::string key = UserKey(before ? before->node->reading() : empty, before ? before->value : empty, choice.node->reading());
@@ -2686,6 +2686,7 @@ bool Composer::choose(const Segment& segment, const std::string& value, bool fro
           previousValue = before.text;
         }
       }
+      if (candidate.reading[0] == '_') return true;  // punctuation picked is not learned
       if (userModel_) {
         userModel_->observe(UserKey(previousReading, previousValue, candidate.reading), value, Now());
       }
