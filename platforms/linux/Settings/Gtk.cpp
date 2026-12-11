@@ -157,7 +157,19 @@ gboolean RecordedKeyEvent(GtkEventControllerKey* keys, guint keyval, GdkModifier
     bool modifier = (keyval >= GDK_KEY_Shift_L && keyval <= GDK_KEY_Hyper_R) || keyval == GDK_KEY_ISO_Level3_Shift;
     recorded = RecordedKey(row->kind == Row::kShortcut, name ? name : "", modifier, released, gdk_keyval_to_unicode(keyval) != 0,
                            state & GDK_CONTROL_MASK, state & GDK_ALT_MASK, state & GDK_SUPER_MASK, state & GDK_SHIFT_MASK);
-    if (recorded.empty()) return TRUE;
+    if (recorded.empty()) {
+      // The state is from before the event, so a modifier pressed or released is counted here.
+      auto holds = [&](GdkModifierType mask, std::initializer_list<guint> keys) {
+        bool own = std::find(keys.begin(), keys.end(), keyval) != keys.end();
+        return own ? !released : (state & mask) != 0;
+      };
+      gtk_button_set_label(button, RecordingLabel(holds(GDK_CONTROL_MASK, {GDK_KEY_Control_L, GDK_KEY_Control_R}),
+                                                  holds(GDK_ALT_MASK, {GDK_KEY_Alt_L, GDK_KEY_Alt_R, GDK_KEY_Meta_L, GDK_KEY_Meta_R}),
+                                                  holds(GDK_SUPER_MASK, {GDK_KEY_Super_L, GDK_KEY_Super_R}),
+                                                  holds(GDK_SHIFT_MASK, {GDK_KEY_Shift_L, GDK_KEY_Shift_R}))
+                                       .c_str());
+      return TRUE;
+    }
   } else if (released) {
     return TRUE;
   }
@@ -178,7 +190,7 @@ void RecordKey(GtkButton* button, gpointer data) {
   g_object_set_data(G_OBJECT(keys), "button", button);
   g_object_set_data(G_OBJECT(button), "recording", keys);
   g_object_set_data_full(G_OBJECT(button), "shown", g_strdup(gtk_button_get_label(button)), g_free);
-  gtk_button_set_label(button, "請按一個鍵");
+  gtk_button_set_label(button, RecordingLabel(false, false, false, false).c_str());
   g_signal_connect(keys, "key-pressed", G_CALLBACK((+[](GtkEventControllerKey* keys, guint keyval, guint, GdkModifierType state, gpointer data) -> gboolean {
                      return RecordedKeyEvent(keys, keyval, state, false, static_cast<const Row*>(data));
                    })),

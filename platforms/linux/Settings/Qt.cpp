@@ -112,7 +112,7 @@ class KeyButton : public QPushButton {
   KeyButton(QDBusInterface& controller, QString key, bool shortcut) : controller_(controller), key_(std::move(key)), shortcut_(shortcut) {
     connect(this, &QPushButton::clicked, this, [this] {
       recording_ = true;
-      setText("請按一個鍵");
+      setText(QString::fromStdString(RecordingLabel(false, false, false, false)));
       grabKeyboard();
     });
   }
@@ -144,7 +144,16 @@ class KeyButton : public QPushButton {
       name = QString::fromStdString(RecordedKey(shortcut_, keysym, kModifiers.count(event->key()) > 0, released, types,
                                                 held & Qt::ControlModifier, held & Qt::AltModifier, held & Qt::MetaModifier,
                                                 held & Qt::ShiftModifier));
-      if (name.isEmpty()) return;
+      if (name.isEmpty()) {
+        // The modifiers held once this event is through: whether the platform counts the key's own varies.
+        auto holds = [&](Qt::KeyboardModifier modifier, std::initializer_list<int> keys) {
+          bool own = std::find(keys.begin(), keys.end(), event->key()) != keys.end();
+          return own ? !released : bool(held & modifier);
+        };
+        return setText(QString::fromStdString(RecordingLabel(holds(Qt::ControlModifier, {Qt::Key_Control}), holds(Qt::AltModifier, {Qt::Key_Alt}),
+                                                             holds(Qt::MetaModifier, {Qt::Key_Meta, Qt::Key_Super_L, Qt::Key_Super_R}),
+                                                             holds(Qt::ShiftModifier, {Qt::Key_Shift}))));
+      }
     }
     recording_ = false;
     releaseKeyboard();
