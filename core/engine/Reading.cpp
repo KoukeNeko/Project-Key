@@ -19,7 +19,7 @@ constexpr const char* kTable =
 
 struct Spellings {
   std::unordered_map<std::string, std::vector<std::string>> whole;  // letters -> the syllables they spell
-  std::unordered_map<std::string, std::string> initials;            // letters -> initial, unshared
+  std::vector<std::pair<std::string, std::string>> initials;       // letters and the initial they spell, in the table's order
   std::unordered_set<std::string> prefixes;                         // of every spelling, whole or initial
   std::unordered_map<std::string, std::vector<std::string>> spelledBy;  // a syllable -> its spellings, toneless
   std::unordered_map<std::string, std::string> toned;     // 國語羅馬字: a syllable and tone mark -> its first spelling
@@ -29,7 +29,6 @@ struct Spellings {
 const std::array<Spellings, kRomanizations>& Tables() {
   static const std::array<Spellings, kRomanizations> tables = [] {
     std::array<Spellings, kRomanizations> made;
-    std::array<std::unordered_set<std::string>, kRomanizations> shared;
     std::istringstream rows(kTable);
     std::string row;
     while (std::getline(rows, row)) {
@@ -57,16 +56,11 @@ const std::array<Spellings, kRomanizations>& Tables() {
               spellings.toned.emplace(syllable + Reading::ToneMark(tone), letters);
             } else {
               spellings.initialSpelled.emplace(syllable, letters);
-              if (!spellings.initials.emplace(letters, syllable).second) {
-                shared[system].insert(letters);  // 威妥瑪's ch is ㄐ and ㄓ: neither alone
-              }
+              spellings.initials.emplace_back(letters, syllable);
             }
           }
         }
       }
-    }
-    for (size_t system = 0; system < kRomanizations; system++) {
-      for (const std::string& letters : shared[system]) made[system].initials.erase(letters);
     }
     return made;
   }();
@@ -104,15 +98,20 @@ std::vector<BopomofoSyllable> Reading::Parse(Romanization romanization, const st
   auto syllables = spellings.whole.find(letters);
   if (syllables != spellings.whole.end()) {
     for (const std::string& symbols : syllables->second) found.push_back(BopomofoSyllable::FromComposedString(symbols));
-  } else if (auto initial = spellings.initials.find(letters); initial != spellings.initials.end()) {
-    found.push_back(BopomofoSyllable::FromComposedString(initial->second));
-    // 簡拼 types each syllable's first letter, so 漢語拼音's z, c and s stand for zh, ch and sh too.
-    // shortcut: 漢語拼音 only; the other systems' initials are still to be gone through.
-    if (romanization == Romanization::kHanyu) {
-      if (auto retroflex = spellings.initials.find(letters + 'h'); retroflex != spellings.initials.end()) {
-        found.push_back(BopomofoSyllable::FromComposedString(retroflex->second));
+  } else if (!letters.empty()) {
+    // 簡拼 types each syllable's first letters, so they stand for every initial they begin: 漢語拼音's s for
+    // ㄙ and ㄕ (sh), 威妥瑪's p for ㄅ and ㄆ (p'), ch for the four initials spelled ch and ch'. Those spelled
+    // just so come first.
+    std::vector<std::string> initials;
+    for (bool exact : {true, false}) {
+      for (const auto& [spelling, initial] : spellings.initials) {
+        if ((exact ? spelling == letters : spelling.starts_with(letters)) &&
+            std::find(initials.begin(), initials.end(), initial) == initials.end()) {
+          initials.push_back(initial);
+        }
       }
     }
+    for (const std::string& initial : initials) found.push_back(BopomofoSyllable::FromComposedString(initial));
   }
   if (whole) *whole = syllables != spellings.whole.end();
   return found;

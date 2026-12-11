@@ -899,7 +899,7 @@ int main(int argc, char** argv) {
     lm->setMacroConverter([](const std::string& value) { return ProjectKey::ConvertMacro(value); });
   }
 
-  // Romanizations: each system's spelling of 中, and the initial alone unless two initials share it.
+  // Romanizations: each system's spelling of 中, and the initials letters alone begin.
   {
     using ProjectKey::Reading;
     using ProjectKey::Romanization;
@@ -915,10 +915,13 @@ int main(int argc, char** argv) {
     assert(parse(Romanization::kUniversal, "syue") == "ㄒㄩㄝ" && parse(Romanization::kWadeGiles, "hsveh") == "ㄒㄩㄝ");
     bool whole = true;
     assert(Reading::Parse(Romanization::kHanyu, "zh", &whole).size() == 1 && parse(Romanization::kHanyu, "zh") == "ㄓ" && !whole);
-    assert(parse(Romanization::kWadeGiles, "ch").empty() && parse(Romanization::kHanyu, "zho").empty());
-    // 簡拼 types a syllable's first letter: 漢語拼音's z, c and s alone also stand for zh, ch and sh.
+    assert(parse(Romanization::kHanyu, "zho").empty() && parse(Romanization::kHanyu, "").empty());
+    // 簡拼 types a syllable's first letters, which stand for every initial they begin, those spelled so first:
+    // 漢語拼音's z, c and s also for zh, ch and sh, 威妥瑪's p for p', and a spelling two initials share for both.
     assert(parse(Romanization::kHanyu, "z") == "ㄗ/ㄓ" && parse(Romanization::kHanyu, "c") == "ㄘ/ㄔ");
     assert(parse(Romanization::kHanyu, "s") == "ㄙ/ㄕ" && parse(Romanization::kHanyu, "sh") == "ㄕ");
+    assert(parse(Romanization::kWadeGiles, "p") == "ㄅ/ㄆ" && parse(Romanization::kWadeGiles, "ch") == "ㄐ/ㄓ/ㄑ/ㄔ");
+    assert(parse(Romanization::kUniversal, "s") == "ㄒ/ㄙ/ㄕ" && parse(Romanization::kSecondary, "c") == "ㄑ/ㄔ");
     // 郵政式 spells several syllables alike; 國語羅馬字 spells tones 2 to 4, its first standing for any.
     assert(parse(Romanization::kPostal, "king") == "ㄐㄧㄥ/ㄑㄧㄥ");
     assert(parse(Romanization::kGwoyeu, "haur") == "ㄏㄠˊ" && parse(Romanization::kGwoyeu, "hau") == "ㄏㄠ");
@@ -1024,6 +1027,12 @@ int main(int argc, char** argv) {
     assert(hanyu.wordIn(0, 2) == std::make_pair(std::string("你好"), std::string("ㄋㄧˇ-ㄏㄠˇ")));
     assert(hanyu.ownReading("ㄋㄧ*-ㄏㄠ*", "你好") == "ㄋㄧˇ-ㄏㄠˇ" && hanyu.ownReading("ㄋㄧˇ-ㄏㄠˇ", "你好") == "ㄋㄧˇ-ㄏㄠˇ");
     assert(hanyu.ownReading("ㄋㄧ*-ㄏㄠ*", "鍵小").empty());
+    Composer abbreviatedWadeGiles = pinyin(Romanization::kWadeGiles);
+    type(abbreviatedWadeGiles, "tw");  // t'ai-wan
+    {
+      std::vector<std::string> words = abbreviatedWadeGiles.candidates(abbreviatedWadeGiles.segments().front());
+      assert(std::find(words.begin(), words.end(), "台灣") != words.end());
+    }
     Composer abbreviatedWu = pinyin(Romanization::kHanyu);
     type(abbreviatedWu, "wu");
     assert(abbreviatedWu.text() != "我");

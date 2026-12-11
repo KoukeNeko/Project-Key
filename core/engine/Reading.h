@@ -68,9 +68,8 @@ class Reading : public Formosa::Mandarin::BopomofoReadingBuffer {
   // Whether the tone is the spelling's (國語羅馬字's haur for ㄏㄠˊ), so no digit follows it.
   bool spelled() const { return spelled_; }
 
-  // The syllables `letters` spell, toneless but for 國語羅馬字's, or the initial they spell alone
-  // (簡拼) unless two initials share that spelling, 漢語拼音's z, c and s also standing for zh, ch
-  // and sh; none for neither. `whole` tells which.
+  // The syllables `letters` spell, toneless but for 國語羅馬字's, or else the initials whose spelling
+  // they begin (簡拼: 漢語拼音's z for ㄗ and ㄓ); none for neither. `whole` tells which.
   static std::vector<Formosa::Mandarin::BopomofoSyllable> Parse(Romanization romanization, const std::string& letters,
                                                                 bool* whole = nullptr);
   // The syllables whose spelling `letters` begin, toneless and split by kOr (tia: ㄊㄧㄠ/ㄊㄧㄢ), as Rime
