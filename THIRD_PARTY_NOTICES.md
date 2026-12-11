@@ -148,8 +148,8 @@ SOFTWARE.
 ### 2.2 上下文語言模型（`bigram.bin`、`chars.bin`、`sentence.bin`）
 
 - **授權條款**：`CC-BY-SA-4.0`（<https://creativecommons.org/licenses/by-sa/4.0/>）
-- **檔案內容說明**：僅包含詞雙連／三連統計（`bigram.bin`）、字元三元組統計（`chars.bin`）以及約 2,970 萬參數之字元級 GPT-2 權重（`sentence.bin`；8 層、寬度 512、8 位元整數量化，以知識蒸餾自本專案另外兩個只以這些來源訓練之模型，最後以 Gemma 4 E4B 的評分微調），**不含任何原始訓練文本**。
-- **訓練語料來源**（臺灣繁體中文多源混合語料，總計約 **1.37 億字**；標示「僅 `sentence.bin`」者只用於該檔，`sentence.bin` 起始模型的訓練語料連同其餘來源約 **7.8 億字**（含重複採樣））：
+- **檔案內容說明**：僅包含詞雙連／三連統計（`bigram.bin`）、字元三元組統計（`chars.bin`）以及約 2,970 萬參數之字元級 GPT-2 權重（`sentence.bin`；8 層、寬度 512、8 位元整數量化，以知識蒸餾自本專案另外兩個只以這些來源訓練之模型，以 Gemma 4 E4B 的評分微調，最後以政府新聞稿繼續訓練並與先前的權重加權平均），**不含任何原始訓練文本**。
+- **訓練語料來源**（臺灣繁體中文多源混合語料，總計約 **1.64 億字**；標示「僅 `sentence.bin`」者只用於該檔，`sentence.bin` 起始模型的訓練語料連同其餘來源約 **7.8 億字**（含重複採樣））：
 
 | 類別 | 資料集／來源名稱 | 上游來源連結 | 授權條款（SPDX） | 用途與處理說明 |
 |---|---|---|---|---|
@@ -161,6 +161,7 @@ SOFTWARE.
 | **Hugging Face 資料集** | `wikimedia/wikipedia`（`20231101.zh` 第一分片） | <https://huggingface.co/datasets/wikimedia/wikipedia> | `CC-BY-SA-4.0` | 維基百科貢獻者；經移除行政區劃模板並以 OpenCC 轉為臺灣正體後限制比重納入 |
 | **Hugging Face 模型（改寫）** | `MediaTek-Research/Breeze-7B-Instruct-v1_0` | <https://huggingface.co/MediaTek-Research/Breeze-7B-Instruct-v1_0> | `Apache-2.0` | 聯發創新基地模型；用於將立法院公報段落改寫為臺灣日常口語文本 |
 | **政府開放資料** | 立法院公報（資料提供者：立法院） | <https://ppg.ly.gov.tw>（經 [g0v 立法院 API](https://v2.ly.govapi.tw) 取得） | 政府資料開放授權條款第 1 版（與 `CC-BY-4.0` 相容） | 國會議事與近期公報文本，原典及改寫口語文本均有納入 |
+| **政府開放資料** | 政府機關的新聞稿與公告（20 個提供機關、48 個資料集，清單見 [`MODELS-NOTICE.txt`](tools/bigram-trainer/MODELS-NOTICE.txt)） | <https://data.gov.tw> | 政府資料開放授權條款第 1 版（與 `CC-BY-4.0` 相容） | 約 2,760 萬字，發布日期在 2026-11-07 之前；任一來源不超過這部分文字的 20% |
 | **作者授權語料**（僅 `sentence.bin`） | 毛哥EM資訊密技、`elvismao.com`、中文維基百科 `Template:User_Edit_Mr.` | <https://emtech.cc/>、<https://elvismao.com/zh-Hant/>、<https://zh.wikipedia.org/zh-tw/Template:User_Edit_Mr.> | 作者本人授權用於模型訓練（維基百科條目另採 `CC-BY-SA-4.0`） | 由作者毛哥EM（Elvis Dragon Mao，<https://github.com/elvisdragonmao>）授權納入之現代科技與設計教學語料 |
 | **Hugging Face 資料集**（僅 `sentence.bin`） | `wikimedia/wikipedia`（`20231101.zh` 第二、第三分片） | <https://huggingface.co/datasets/wikimedia/wikipedia> | `CC-BY-SA-4.0` | 維基百科貢獻者；以 OpenCC 轉為臺灣正體 |
 | **政府開放資料**（僅 `sentence.bin`） | 《重編國語辭典修訂本》（`dict_revised_2015_20260929`）、《國語辭典簡編本》（`dict_concised_2014_20260929`），中華民國教育部 | <https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/dict_reviseddict_download.html>、<https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/dict_concised_download.html> | `CC-BY-ND-3.0-TW` | 釋義與例句（不含單獨成行的詞目） |

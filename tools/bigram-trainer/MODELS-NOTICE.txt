@@ -7,7 +7,7 @@ McBopomofo's dictionary and ranking without them.
 
 bigram.bin, chars.bin
   Word and character n-gram statistics trained on a Taiwan Traditional Chinese
-  corpus (~136.7M characters) composed from:
+  corpus (~164M characters) composed from:
   - Taiwan Traditional Chinese web text from agentlans/fineweb2-chinese
     (https://huggingface.co/datasets/agentlans/fineweb2-chinese,
     TAIWAN.jsonl.zst, derived from HuggingFaceFW/fineweb-2), under the Open
@@ -47,10 +47,16 @@ bigram.bin, chars.bin
     by Wikipedia contributors, under CC BY-SA 4.0
     (https://creativecommons.org/licenses/by-sa/4.0/), converted to Taiwan
     Traditional Chinese with OpenCC.
+  - Press releases and announcements that government agencies of Taiwan
+    publish as open data on data.gov.tw (about 27.6M characters, dated
+    before 2026-11-07), under the Open Government Data License, version 1.0
+    (https://data.gov.tw/license). The agencies and datasets are listed at
+    the end of this notice. No single source makes up more than 20% of this
+    text.
   From both web sources, pages of news and magazine sites and pages carrying
   a news byline (such as 記者…／ or 中央社) were removed, and so was any line
-  that also appears on such a page. Openly licensed news (Wikinews, above) is
-  kept.
+  that also appears on such a page. Openly licensed news (Wikinews, above) and the
+  government press releases are kept.
   No source text is included. These two files are licensed under CC BY-SA 4.0.
 
 sentence.bin
@@ -65,7 +71,11 @@ sentence.bin
   Apache License 2.0 according to its model card,
   https://ai.google.dev/gemma/docs/gemma_4_license) to those of the two
   models. Gemma only scored candidate sentences: no text it wrote was trained
-  on, and it is not included.
+  on, and it is not included. The result was then trained further on the
+  government press releases listed above, mixed with an equal amount of the
+  other text and held close to its earlier outputs, and its weights were
+  averaged with the earlier ones (70% new, 30% earlier). A last short pass
+  repeated one sentence a user reported as mistyped.
   - Blog and personal site texts from 毛哥EM資訊密技 (https://emtech.cc/),
     elvismao.com (https://elvismao.com/zh-Hant/), and Chinese Wikipedia
     Template:User_Edit_Mr.
@@ -140,7 +150,7 @@ Project Key：詞庫與上下文模型
 與排序。
 
 bigram.bin、chars.bin
-  由臺灣繁體中文混合語料（約 1.37 億字）訓練之詞與字元 n-gram 統計模型，來源
+  由臺灣繁體中文混合語料（約 1.64 億字）訓練之詞與字元 n-gram 統計模型，來源
   包含：
   - 臺灣繁體中文網頁語料：agentlans/fineweb2-chinese
     （https://huggingface.co/datasets/agentlans/fineweb2-chinese，
@@ -173,9 +183,13 @@ bigram.bin、chars.bin
     https://huggingface.co/datasets/wikimedia/wikipedia），維基百科貢獻者，
     採 CC BY-SA 4.0 授權（https://creativecommons.org/licenses/by-sa/4.0/），
     經 OpenCC 轉為臺灣正體。
+  - 政府機關在政府資料開放平臺（data.gov.tw）以開放資料釋出的新聞稿與公告
+    （約 2,760 萬字，發布日期在 2026-11-07 之前），採政府資料開放授權條款
+    第 1 版（https://data.gov.tw/license）。提供機關與資料集列於本檔最後。
+    任一來源不超過這部分文字的 20%。
   兩個網頁來源皆已排除新聞與雜誌媒體網站的頁面、帶有新聞署名（如「記者…／」、
   「中央社」）的頁面，以及也出現在這類頁面上的文字行；採開放授權的維基新聞
-  （見上）保留。
+  （見上）與政府新聞稿保留。
   不含原文。這兩個檔案以 CC BY-SA 4.0 授權。
 
 sentence.bin
@@ -186,7 +200,10 @@ sentence.bin
   微調，目標為這兩個模型的評分加上 Gemma 4 E4B（google/gemma-4-E4B，
   https://huggingface.co/google/gemma-4-E4B，Google DeepMind，依其模型說明
   採 Apache License 2.0，https://ai.google.dev/gemma/docs/gemma_4_license）
-  的評分。Gemma 只為候選句評分：沒有用它寫出的文字訓練，也不隨附。
+  的評分。Gemma 只為候選句評分：沒有用它寫出的文字訓練，也不隨附。之後再以
+  上列政府新聞稿混合等量的其他語料繼續訓練，訓練時讓輸出貼近先前的模型，
+  再與先前的權重加權平均（新 70%、舊 30%）。最後以一句使用者回報打錯的句子
+  短暫重複訓練。
   - 毛哥EM資訊密技（https://emtech.cc/）、elvismao.com
     （https://elvismao.com/zh-Hant/）與中文維基百科 Template:User_Edit_Mr.
     （https://zh.wikipedia.org/zh-tw/Template:User_Edit_Mr.）之文章與介紹文字，
@@ -239,3 +256,51 @@ data.txt
     （https://data.gov.tw/license）。
   這個檔案以 LGPL-2.1-or-later 授權，條文見 LICENSE-LGPL-2.1.txt。檔案本身
   即為原始形式，tools/bigram-trainer/train.sh 可重新建置。
+
+---
+
+Government press releases and announcements / 政府新聞稿與公告
+
+Used for bigram.bin, chars.bin and sentence.bin. Each line names the
+providing agency, then its datasets with their data.gov.tw dataset numbers
+(https://data.gov.tw/dataset/<number>).
+用於 bigram.bin、chars.bin 與 sentence.bin。每行為提供機關與其資料集，括號內
+為政府資料開放平臺的資料集編號（https://data.gov.tw/dataset/<編號>）。
+
+資料來源：下列提供機關與資料集（政府資料開放平臺 data.gov.tw），依政府資料
+開放授權條款第 1 版釋出。
+
+  - 新北市政府研究發展考核委員會：新北市政府新聞稿_下載附件版（139722）、新北
+    市政府活動訊息_下載附件版（139723）、新北市政府焦點新聞（147821）、新北市
+    政府市政公告（122948）、新北市政府近期活動（123038）
+  - 環境部：環保新聞（6298）、國際環保新聞週報（135928）
+  - 衛生福利部食品藥物管理署：本署新聞公告資料集（11060）、食藥闢謠專區資料集
+    （17148）、食藥好文網懶人包集合資料集（43135）
+  - 農業部：農業部農業新聞（95057）、農業部林業及自然保育署-林業新聞
+    （44954）、漁業署新聞稿（25848）、農業部新聞澄清稿（95144）、農業部爭議訊息澄清專區
+    含食安（95143）、水產試驗所新聞稿（68551）
+  - 行政院：行政院即時新聞（6420）、重要政策（97958）、行政院院會議案
+    （97965）、行政院院會決議（6419）、行政院消費者保護會-消費者保護新聞稿（6421）、行
+    政院南部聯合服務中心-中心新聞（48659）、行政院雲嘉南區聯合服務中心-焦點新
+    聞（48504）、行政院中部聯合服務中心-最新消息（25135）、行政院東部聯合服務
+    中心-焦點新聞（48672）、行政院東部聯合服務中心-工作概況（48671）、行政院中
+    部聯合服務中心-工作概況（9503）
+  - 中央研究院資訊服務處：中央研究院院新聞稿（94024）、中央研究院近期研究成果
+    （94021）、中央研究院學術行政（94022）
+  - 國家科學及技術委員會：國家科學及技術委員會科技大觀園新知專欄（41257）
+  - 經濟部水利署：水利署電子報（25775）
+  - 客家委員會：客家委員會新聞稿(語料庫)（178226）、客委會全球資訊網最新消息
+    （145870）
+  - 外交部：外交部全球資訊網-中文版-新聞稿（30143）、外交部全球資訊網重要言論
+    （147866）
+  - 大陸委員會：陸委會新聞稿（55229）
+  - 警政署：各警察機關新聞發布（7505）
+  - 台灣中油股份有限公司：台灣中油公司新聞稿（175903）
+  - 經濟部能源署：能源資訊相關報導（32855）
+  - 衛生福利部：衛生福利部真相說明（43602）
+  - 交通部：懶人包（6934）
+  - 國家發展委員會：國家發展委員會新聞稿（22927）
+  - 國立科學工藝博物館：國立科學工藝博物館即時新聞（173797）
+  - 財政部關務署：財政部關務署新聞稿（95226）
+  - 勞動部勞動力發展署：勞動力發展署─新聞稿（11205）、勞動力發展署─最新消息
+    （11204）、就業好伙伴電子報月刊（6611）
