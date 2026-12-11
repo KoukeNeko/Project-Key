@@ -27,6 +27,7 @@ FOUNDATION_EXPORT NSString *const PKTabInterceptKey;     // macOS CGEventTap int
 FOUNDATION_EXPORT NSString *const PKCandidatePositionKey;  // candidates for the word: 0 after the cursor, 1 before it
 FOUNDATION_EXPORT NSString *const PKNextDoubtfulKey;       // picking a candidate moves on to the next doubtful word
 FOUNDATION_EXPORT NSString *const PKKeypadPicksKey;        // the keypad's digits pick from the row shown while typing
+FOUNDATION_EXPORT NSString *const PKWheelScrollKey;        // the wheel or a swipe over the candidate window moves a row at a time
 FOUNDATION_EXPORT NSString *const PKSpaceActionKey;        // Space with a composition: 0 選字, 1 輸入空白, 2 送出整句, 3 無動作
 FOUNDATION_EXPORT NSString *const PKReturnActionKey;       // Return with a composition: 0 原樣送出, 1 送出整句
 FOUNDATION_EXPORT NSString *const PKGridColumnsKey;        // candidates per row: 0 to 3 for 6 to 9

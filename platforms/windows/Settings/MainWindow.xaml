@@ -255,6 +255,9 @@
           <tk:SettingsCard Header="數字鍵盤選字" Description="打字時用數字鍵盤選候選列的字">
             <ToggleSwitch x:Name="KeypadPicks" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
+          <tk:SettingsCard Header="滾輪捲動候選列" Description="暫不支援" IsEnabled="False">
+            <ToggleSwitch OffContent="關閉" OnContent="開啟" IsOn="False" />
+          </tk:SettingsCard>
           <tk:SettingsCard Header="空白鍵" Description="組字時按空白鍵的動作；注音還沒打完時一律當作一聲，選「無動作」時按 ↓ 選字">
             <ComboBox x:Name="SpaceAction" MinWidth="160">
               <x:String>選字</x:String>

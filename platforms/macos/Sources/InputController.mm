@@ -29,6 +29,7 @@ using ProjectKey::Key;
 
 @interface PKInputController : IMKInputController
 - (void)clickCandidateRow:(NSInteger)row index:(NSInteger)index;  // row -1: the chevron
+- (BOOL)scrollCandidates:(NSInteger)rows;
 - (BOOL)dictate:(ProjectKey::DictationStep)step;
 - (BOOL)willInterceptTabWithShift:(BOOL)shift;
 - (BOOL)handleInterceptedTabWithShift:(BOOL)shift;
@@ -746,6 +747,9 @@ class ClientAdapter : public ProjectKey::Client {
     PKCandidatePanel.shared.clicked = ^(NSInteger row, NSInteger index) {
       [owner clickCandidateRow:row index:index];
     };
+    PKCandidatePanel.shared.scrolled = ^BOOL(NSInteger rows) {
+      return [owner scrollCandidates:rows];
+    };
     CGFloat textSize;
     NSRect line = lineRect(&textSize);
     if (!panel.vertical || !panel.showsProof) {
@@ -1153,6 +1157,11 @@ static SEL MenuAction(ProjectKey::MenuCommand command) {
   } else {
     _controller->clickCandidate(static_cast<int>(row), static_cast<int>(index));
   }
+}
+
+- (BOOL)scrollCandidates:(NSInteger)rows {
+  [self syncContextPolicy:_client->client];
+  return _controller->scrollCandidates(static_cast<int>(rows));
 }
 
 // Runs a controller action guarded against both Objective-C and C++ exceptions. On failure, resets

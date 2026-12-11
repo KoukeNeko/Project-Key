@@ -541,6 +541,7 @@ void Serve(HANDLE pipe) {
         case Protocol::Request::kToggleFullWidth: controller->toggleFullWidth(); break;
         case Protocol::Request::kClickCandidate: controller->clickCandidate(message.row, message.index); break;
         case Protocol::Request::kToggleGrid: controller->toggleGrid(); break;
+        case Protocol::Request::kScrollCandidates: controller->scrollCandidates(message.row); break;
         case Protocol::Request::kShowMode:
           controller->showMode();
           Dictation::Shared().turn(gSettings.flag(Setting::kDictation));  // turned on or off in the settings since

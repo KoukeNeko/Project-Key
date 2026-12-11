@@ -67,6 +67,7 @@ enum class Request : uint8_t {
   // it has applied such a reply it asks kRefine, and that reply sets the composition again if the
   // model changed it. A server without it never sets Reply::refine, so it is never asked.
   kRefine = 23,
+  kScrollCandidates = 24,  // the wheel over the candidates: Message::row rows on, back when negative
 };
 
 // Where the windows go (Request::kPlace), in physical screen pixels.
@@ -76,10 +77,13 @@ struct Place {
   uint64_t window = 0;     // the app's top-level window, for its monitor's DPI
   bool appDraws = false;   // the app draws the candidates itself (CandidateList): the window stays hidden
   uint64_t clicks = 0;     // the text service's window that takes clicks on the candidates (kClickMessage)
+  bool scrolls = false;    // it takes the wheel too (kScrolled); absent from text services from before it
 };
 
 // Posted to Place::clicks: wParam the PanelHit kind, lParam its row (high word) and index (low word).
 constexpr const wchar_t* kClickMessage = L"ProjectKeyCandidateClick";
+// kClickMessage's wParam for the wheel, with the rows in lParam; any other is a Metrics::PanelHit::Kind.
+constexpr unsigned kScrolled = 100;
 
 // What the text service does with the document and windows, in order.
 enum class Op : uint8_t {
@@ -257,7 +261,7 @@ struct Message {
   KeyEvent key;         // kKeyDown
   bool down = false;    // kShift, kDictationKey, kToggleSimplified
   std::string context;  // kKeyDown: text before the caret, for Tab in 英 and for a composition the key may start in 中
-  int row = 0, index = 0;  // kClickCandidate
+  int row = 0, index = 0;  // kClickCandidate; row: kScrollCandidates
   Place place;             // kPlace
   bool refines = false;    // as read: the text service asks kRefine after a reply with Reply::refine
   uint32_t version = kVersion;  // as read: the version the text service wrote it in
@@ -284,6 +288,7 @@ inline std::string WriteMessage(const Message& m) {
   w.u32(static_cast<uint32_t>(m.place.clicks));
   w.u32(static_cast<uint32_t>(m.place.clicks >> 32));
   w.boolean(true);  // refines
+  w.boolean(m.place.scrolls);
   return w.bytes();
 }
 
@@ -315,6 +320,7 @@ inline bool ReadMessage(const std::string& bytes, Message& m) {
     m.place.clicks |= static_cast<uint64_t>(r.u32()) << 32;
   }
   if (r.more()) m.refines = r.boolean();  // absent from a text service from before deferred reranking
+  if (r.more()) m.place.scrolls = r.boolean();
   return r.ok();
 }
 

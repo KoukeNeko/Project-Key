@@ -2183,11 +2183,14 @@ int main(int argc, char** argv) {
   // The wheel turns the rows and stops at either end.
   {
     std::vector<std::string> first = client.panel.rows[0];
-    controller.scrollCandidates(1);
+    settings.set(Setting::kWheelScroll, 0);
+    assert(!controller.scrollCandidates(1) && client.panel.rows[0] == first);
+    settings.remove(Setting::kWheelScroll);
+    assert(controller.scrollCandidates(1));
     assert(client.panel.rows[0] != first);
-    controller.scrollCandidates(-1);
+    assert(controller.scrollCandidates(-1));
     assert(client.panel.rows[0] == first);
-    controller.scrollCandidates(-1);
+    assert(!controller.scrollCandidates(-1));
     assert(client.panel.rows[0] == first);
     controller.scrollCandidates(INT_MAX / 2);
     std::vector<std::string> last = client.panel.rows[0];

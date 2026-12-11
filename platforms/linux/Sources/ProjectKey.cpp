@@ -167,6 +167,7 @@ FCITX_CONFIGURATION(
         this, "BadgeColor", "切換提示色", static_cast<BadgeColor>(Settings::DefaultValue(Setting::kBadgeColor))};
     fcitx::Option<fcitx::Color> customBadgeColor{this, "CustomBadgeColor", "自訂切換提示色", RgbColor(Settings::DefaultValue(Setting::kCustomBadgeColor))};
     fcitx::Option<bool> nextDoubtful{this, "NextDoubtful", "選完跳到下一個可疑處", DefaultFlag(Setting::kNextDoubtful)};
+    fcitx::Option<bool> wheelScroll{this, "WheelScroll", "滾輪捲動候選列", DefaultFlag(Setting::kWheelScroll)};
     fcitx::Option<bool> omitTones{this, "OmitTones", "省略聲調", DefaultFlag(Setting::kOmitTones)};
     fcitx::Option<bool> abbreviated{this, "Abbreviated", "簡拼", DefaultFlag(Setting::kAbbreviated)};
     fcitx::Option<bool> fuzzySounds{this, "FuzzySounds", "近似音", DefaultFlag(Setting::kFuzzySounds)};
@@ -250,6 +251,7 @@ class ConfigSettings : public Settings {
       case Setting::kZhuyinToEnglish: return *config_.zhuyinToEnglish;
       case Setting::kCandidatePosition: return static_cast<int>(*config_.candidatePosition);
       case Setting::kNextDoubtful: return *config_.nextDoubtful;
+      case Setting::kWheelScroll: return *config_.wheelScroll;
       case Setting::kAppearance: return static_cast<int>(*config_.appearance);
       case Setting::kGridColumns: return static_cast<int>(*config_.gridColumns);
       case Setting::kRowWidth: return static_cast<int>(*config_.rowWidth);

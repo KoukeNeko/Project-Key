@@ -10,6 +10,7 @@ struct SettingsForm: View {
   @AppStorage(PKEmojiListKey) private var emojiList = false
   @AppStorage(PKAssociatedPhrasesKey) private var associatedPhrases = false
   @AppStorage(PKKeypadPicksKey) private var keypadPicks = true
+  @AppStorage(PKWheelScrollKey) private var wheelScroll = true
   @AppStorage(PKSpaceActionKey) private var spaceAction = 0
   @AppStorage(PKReturnActionKey) private var returnAction = 0
   @AppStorage(PKRememberChoicesKey) private var rememberChoices = true
@@ -395,6 +396,10 @@ struct SettingsForm: View {
         Toggle(isOn: $keypadPicks) {
           Text("數字鍵盤選字")
           Text("打字時用數字鍵盤選候選列的字")
+        }
+        Toggle(isOn: $wheelScroll) {
+          Text("滾輪捲動候選列")
+          Text("在候選視窗上捲動時逐列移動")
         }
         Picker(selection: $spaceAction) {
           Text("選字").tag(0)

@@ -495,6 +495,7 @@ inline const std::vector<Group>& Groups() {
            {Row::kToggle, "NextDoubtful", "選完跳到下一個可疑處", "選字後移到下一個可能選錯的字"},
            {Row::kToggle, "AssociatedPhrases", "聯想詞", "送出後列出常接的詞，Shift 加數字選取"},
            {Row::kToggle, "KeypadPicks", "數字鍵盤選字", "打字時用數字鍵盤選候選列的字"},
+           {Row::kToggle, "WheelScroll", "滾輪捲動候選列", "在候選視窗上捲動時逐列移動"},
            {Row::kChoice, "SpaceAction", "空白鍵", "組字時按空白鍵的動作；注音還沒打完時一律當作一聲，選「無動作」時按 ↓ 選字",
             {"選字", "輸入空白", "送出整句", "無動作"}},
            {Row::kChoice, "ReturnAction", "Enter 鍵", "組字時按 Enter 的動作；送出整句會把沒加聲調的音節也換成字", {"原樣送出", "送出整句"}},

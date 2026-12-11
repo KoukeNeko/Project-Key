@@ -102,6 +102,10 @@ void Show(Windows& w, uint64_t connection, const std::vector<Protocol::Operation
   w.candidates.clicked = [clicks](const Metrics::PanelHit& hit) {
     if (clicks) PostMessageW(clicks, clickMessage, hit.kind, MAKELPARAM(hit.index, hit.row));
   };
+  bool scrolls = place.scrolls;
+  w.candidates.scrolled = [clicks, scrolls](int rows) {
+    if (clicks && scrolls) PostMessageW(clicks, clickMessage, Protocol::kScrolled, rows);
+  };
   if (operations.empty()) {  // the document laid out again
     if (!anchor) return;
     if (w.candidates.visible() && w.candidates.content()) {

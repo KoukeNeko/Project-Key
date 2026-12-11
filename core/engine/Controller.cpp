@@ -214,6 +214,12 @@ int Settings::DefaultValue(Setting setting) {
       return 0x14806f;
     case Setting::kBadgeColor:
       return Metrics::Colors::kFollowTheme;
+    case Setting::kWheelScroll:
+#ifdef _WIN32
+      return 0;
+#else
+      return 1;
+#endif
     default:
       return 1;  // every switch is on by default
   }
@@ -261,6 +267,7 @@ const char* Settings::Name(Setting setting) {
     case Setting::kSpaceAction: return "SpaceAction";
     case Setting::kReturnAction: return "ReturnAction";
     case Setting::kEmojiList: return "EmojiList";
+    case Setting::kWheelScroll: return "WheelScroll";
   }
   return "";
 }
@@ -2141,15 +2148,16 @@ void Controller::toggleGrid() {
   refresh();
 }
 
-void Controller::scrollCandidates(int rows) {
-  if (!associated_.empty()) return;  // one row
+bool Controller::scrollCandidates(int rows) {
+  if (!env_.settings->flag(Setting::kWheelScroll) || !associated_.empty()) return false;  // associated: one row
   if (!choosing_ && rowSegment_) startChoosingAt(*rowSegment_);
-  if (!choosing_) return;
+  if (!choosing_) return false;
   int row = rowOf(selection_);
   int to = std::clamp(row + rows, 0, static_cast<int>(rowStarts_.size()) - 1);
-  if (to == row) return;
+  if (to == row) return false;
   selection_ = expanded_ ? indexInRow(to, columns_[selection_]) : rowStarts_[to];
   refresh();
+  return true;
 }
 
 void Controller::pick(int index, bool moveOn) {

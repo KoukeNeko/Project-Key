@@ -128,8 +128,16 @@ int main() {
   bytes = Protocol::WriteMessage(message);
   Protocol::Message readMessage;
   assert(Protocol::ReadMessage(bytes, readMessage) && readMessage.type == Protocol::Request::kShift && readMessage.context == "abc");
-  // A text service from before deferred reranking (1 byte less) gets its keys reranked as they are typed; the lengths below are its.
-  assert(readMessage.refines);
+  // A text service from before the wheel (1 byte less) gets no kScrolled.
+  assert(readMessage.refines && !readMessage.place.scrolls);
+  Protocol::Message scrolls{Protocol::Request::kPlace};
+  scrolls.place.scrolls = true;
+  Protocol::Message readScrolls;
+  assert(Protocol::ReadMessage(Protocol::WriteMessage(scrolls), readScrolls) && readScrolls.place.scrolls);
+  bytes.pop_back();
+  Protocol::Message withoutScrolls;
+  assert(Protocol::ReadMessage(bytes, withoutScrolls) && withoutScrolls.refines && !withoutScrolls.place.scrolls);
+  // One from before deferred reranking (1 byte less again) gets its keys reranked as they are typed; the lengths below are its.
   bytes.pop_back();
   Protocol::Message withoutRefines;
   assert(Protocol::ReadMessage(bytes, withoutRefines) && !withoutRefines.refines);
@@ -164,6 +172,10 @@ int main() {
   click.row = 2;
   click.index = 3;
   assert(Protocol::ReadMessage(Protocol::WriteMessage(click), readMessage) && readMessage.row == 2 && readMessage.index == 3);
+  Protocol::Message scroll{Protocol::Request::kScrollCandidates};
+  scroll.row = -2;
+  assert(Protocol::ReadMessage(Protocol::WriteMessage(scroll), readMessage) && readMessage.type == Protocol::Request::kScrollCandidates &&
+         readMessage.row == -2);
   Protocol::Message keypad{Protocol::Request::kKeyDown, {}, false, ""};
   keypad.key.characters = "1";
   keypad.key.numpad = true;

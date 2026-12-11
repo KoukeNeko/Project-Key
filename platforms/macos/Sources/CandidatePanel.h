@@ -63,6 +63,9 @@ extern const NSInteger PKMaxGridColumns;
 @property(nonatomic, readonly) NSRect anchorRect;
 // A left click on the candidate at rows[row][index], or on the chevron (row -1). While nil, clicks go to the app.
 @property(nonatomic, copy, nullable) void (^clicked)(NSInteger row, NSInteger index);
+// The wheel or a two-finger swipe over it, while it takes clicks: that many rows on, back when negative.
+// Returns whether the selection moved, which a trackpad then feels.
+@property(nonatomic, copy, nullable) BOOL (^scrolled)(NSInteger rows);
 // Renders the window without showing it, at 2x, for design review.
 + (NSData *)pngForContent:(PKPanelContent *)content proofBelow:(BOOL)proofBelow;
 @end

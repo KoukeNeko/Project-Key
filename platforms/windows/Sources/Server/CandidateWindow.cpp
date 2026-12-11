@@ -208,7 +208,10 @@ LRESULT CALLBACK CandidateWindow::WindowProc(HWND hwnd, UINT message, WPARAM wPa
       }
       return 0;
     case WM_MOUSELEAVE:
-      if (self) self->hoverAt({-1, -1});
+      if (self) {
+        self->hoverAt({-1, -1});
+        self->wheelRest_ = 0;
+      }
       return 0;
     case WM_LBUTTONDOWN:
       if (self) self->pressed_ = self->hitAt({static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))});
@@ -218,6 +221,14 @@ LRESULT CALLBACK CandidateWindow::WindowProc(HWND hwnd, UINT message, WPARAM wPa
         PanelHit hit = self->hitAt({static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))});
         PanelHit pressed = std::exchange(self->pressed_, {});
         if (hit.kind != PanelHit::kNone && hit.kind == pressed.kind && hit.row == pressed.row && hit.index == pressed.index) self->clicked(hit);
+      }
+      return 0;
+    case WM_MOUSEWHEEL:
+      if (self && self->scrolled && self->clicked && self->content_ && !self->hiding_) {
+        self->wheelRest_ += GET_WHEEL_DELTA_WPARAM(wParam);
+        int notches = self->wheelRest_ / WHEEL_DELTA;
+        self->wheelRest_ -= notches * WHEEL_DELTA;
+        if (notches) self->scrolled(-notches);  // turned away from the user: back
       }
       return 0;
     case WM_NCACTIVATE:

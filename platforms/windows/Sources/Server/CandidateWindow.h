@@ -45,6 +45,8 @@ class CandidateWindow {
   const std::optional<PanelContent>& content() const { return content_; }
   // A left click on a candidate or the chevron; unset, clicks go to the app.
   std::function<void(const Metrics::PanelHit&)> clicked;
+  // The wheel over it: that many rows on, back when negative. Only while it takes clicks.
+  std::function<void(int rows)> scrolled;
 
  private:
   static LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
@@ -106,6 +108,7 @@ class CandidateWindow {
   ULONGLONG fadeStart_ = 0;
   Metrics::PanelHit pressed_;  // what the left button went down on
   Metrics::PanelHit hover_;
+  int wheelRest_ = 0;  // what the wheel turned short of a notch (WHEEL_DELTA), as a precise touchpad sends it
   std::vector<std::vector<Metrics::CellBox>> cells_;  // where content_'s candidates sit, for drawing and hitAt
   std::wstring announced_;  // what screen readers last heard of the selection; empty while typing or hidden
 };

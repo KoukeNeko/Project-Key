@@ -634,12 +634,14 @@ static CGFloat ProofRowHeight(PKPanelContent *content) {
 // Never the key window, so it hears of a click here rather than through its views' responder chain.
 @interface PKClickablePanel : NSPanel
 @property(nonatomic, copy) void (^released)(NSPoint location);
+@property(nonatomic, copy) void (^wheeled)(NSEvent *event);
 @end
 
 @implementation PKClickablePanel
 
 - (void)sendEvent:(NSEvent *)event {
   if (event.type == NSEventTypeLeftMouseUp && self.released) self.released(event.locationInWindow);
+  if (event.type == NSEventTypeScrollWheel && self.wheeled) self.wheeled(event);
   [super sendEvent:event];
 }
 
@@ -655,6 +657,7 @@ static CGFloat ProofRowHeight(PKPanelContent *content) {
   NSTimer *_morphTimer;  // moves and resizes the window to _target, with the view's progress
   NSString *_announced;  // what VoiceOver last read of the selection; nil while typing or hidden
   CGFloat _scale;  // the size the container's corners were made for
+  CGFloat _wheelRest;  // what the wheel or swipe moved short of a row
 }
 
 + (instancetype)shared {
@@ -696,6 +699,22 @@ static CGFloat ProofRowHeight(PKPanelContent *content) {
   if (hit.kind == PanelHit::kChevron) self.clicked(-1, -1);
 }
 
+// Down the list as the system scrolls a document, so natural scrolling holds here too.
+- (void)wheeled:(NSEvent *)event {
+  if (_hiding || !self.clicked || !self.scrolled) return;
+  if (event.momentumPhase != NSEventPhaseNone) return;  // a flick's coasting would run on past the row it aimed at
+  if (event.phase == NSEventPhaseBegan) _wheelRest = 0;
+  CGFloat step = event.hasPreciseScrollingDeltas ? 24 : 1;  // points from a trackpad, lines from a wheel
+  _wheelRest -= event.scrollingDeltaY;
+  NSInteger rows = static_cast<NSInteger>(_wheelRest / step);
+  if (rows == 0) return;
+  _wheelRest -= rows * step;
+  if (self.scrolled(rows) && event.hasPreciseScrollingDeltas) {
+    [NSHapticFeedbackManager.defaultPerformer performFeedbackPattern:NSHapticFeedbackPatternGeneric
+                                                     performanceTime:NSHapticFeedbackPerformanceTimeNow];
+  }
+}
+
 - (instancetype)init {
   if ((self = [super init])) {
     PKClickablePanel *clickable = [PKClickablePanel alloc];
@@ -711,6 +730,9 @@ static CGFloat ProofRowHeight(PKPanelContent *content) {
     _panel.ignoresMouseEvents = YES;
     clickable.released = ^(NSPoint location) {
       [weakSelf releasedAt:location];
+    };
+    clickable.wheeled = ^(NSEvent *event) {
+      [weakSelf wheeled:event];
     };
     // "Hide Others" in the app being typed into hides this background process too.
     _panel.canHide = NO;

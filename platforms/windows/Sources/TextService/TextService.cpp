@@ -745,6 +745,12 @@ LRESULT CALLBACK TextService::ClickProc(HWND hwnd, UINT message, WPARAM wParam, 
     self->tickDictation();
     return 0;
   }
+  if (message == clickMessage && self && wParam == Protocol::kScrolled) {
+    Protocol::Message scroll{Protocol::Request::kScrollCandidates};
+    scroll.row = static_cast<int>(lParam);
+    if (self->compositionContext_) self->request(self->compositionContext_, scroll);
+    return 0;
+  }
   if (message == clickMessage && self) {
     Metrics::PanelHit hit;
     hit.kind = wParam == Metrics::PanelHit::kChevron ? Metrics::PanelHit::kChevron : Metrics::PanelHit::kCandidate;
@@ -910,6 +916,7 @@ void TextService::place(const RECT* anchor, HWND window, bool appDraws) {
   message.place.window = reinterpret_cast<uintptr_t>(owner);
   message.place.appDraws = appDraws;
   message.place.clicks = reinterpret_cast<uintptr_t>(clickWindow_);
+  message.place.scrolls = true;
   if (anchor && anchor->bottom > anchor->top) {
     // The server draws at physical pixels; an app that is not per-monitor DPI aware measures in its own.
     POINT corners[2] = {{anchor->left, anchor->top}, {anchor->right, anchor->bottom}};

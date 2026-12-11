@@ -147,6 +147,8 @@ enum class Setting {
                         // BlackBear-ASR, 1 Qwen3-ASR
   kEmojiList,           // 表情符號表: ~ opens the emoji groups; off, it types ～ as any punctuation. A platform with a
                         // key of its own for them turns this off and sets KeyEvent::emojiList
+  kWheelScroll,         // 滾輪捲動候選列: the wheel over the candidate window moves a row at a time (scrollCandidates);
+                        // off on Windows, which does not offer it yet
 };
 
 // The folder, under the platform's user data, of the speech model Setting::kSpeechModel names; the
@@ -495,7 +497,8 @@ class Controller {
   void clickCandidate(int row, int index);
   void toggleGrid();
   // The wheel over the candidate window: that many rows on, or back when negative, stopping at the ends.
-  void scrollCandidates(int rows);
+  // Whether the selection moved.
+  bool scrollCandidates(int rows);
 
   static constexpr int kExpandedRows = 5;  // rows the expanded grid shows at once
 
