@@ -201,6 +201,9 @@ class WaylandScreen final : public Screen {
   // shortcut: niri told by XDG_CURRENT_DESKTOP; add any other smithay compositor that moves its popups.
   bool placesBelow_ = false;
   bool popupCoords_ = false;
+  // Chromium enables text input with an empty caret, (0, 0, 0, 0), and tells the real one only
+  // as it moves; until then the compositor puts popups at the window's corner.
+  bool caretKnown_ = true;
   // Smithay keeps one popup per input method, the newest: only it follows the caret and moves
   // to the window typed in. The window showing makes its popup the newest again (WaylandWindow::map).
   WaylandWindow* newestPopup_ = nullptr;
@@ -520,7 +523,12 @@ const zwp_input_popup_surface_v2_listener WaylandWindow::kPopupListener = {
           bool above = aboveInPopup;
           int caretHeight = inPopup || window->screen_.placesBelow_ ? 0 : height;
           int caretX = inPopup ? std::max(0, x) : 0;
-          if (above == window->above_ && caretHeight == window->screen_.caretHeight_ && caretX == window->screen_.caretX_) return;
+          bool known = y != 0 || height != 0;
+          if (above == window->above_ && caretHeight == window->screen_.caretHeight_ && caretX == window->screen_.caretX_ &&
+              known == window->screen_.caretKnown_) {
+            return;
+          }
+          window->screen_.caretKnown_ = known;
           window->above_ = above;
           window->screen_.caretHeight_ = caretHeight;
           window->screen_.caretX_ = caretX;
@@ -610,6 +618,15 @@ void WaylandWindow::release() {
 // bottom, above it it ends at the caret's top.
 cairo_t* WaylandWindow::beginPaint() {
   if (!mapped || !surface_) return nullptr;
+  if (needsCaret && !screen_.caretKnown_) {
+    if (surfaceHeight_) {  // hidden until the caret arrives, which places it again (moved_)
+      wl_surface_attach(surface_, nullptr, 0, 0);
+      wl_surface_commit(surface_);
+      flush();
+      surfaceWidth_ = surfaceHeight_ = 0;
+    }
+    return nullptr;
+  }
   int left = std::min(0, frame.x), top = std::min(0, frame.y);
   int width = std::max(1, std::max(0, frame.x + frame.width) - left);
   int height = std::max(1, std::max(0, frame.y + frame.height) - top);

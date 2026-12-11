@@ -1066,6 +1066,7 @@ void Panel::openBadge(fcitx::InputContext& ic, const fcitx::Rect& anchor) {
                                      paintBadge();
                                    });
   }
+  badge_->needsCaret = !dictation_;  // dictation shows wherever it can, as it records
   placeBadge(screen_->caret(ic, anchor));
   badgeStart_ = NowMs();
   // Without a compositor a window cannot fade or round its corners: it shows square at full strength.
