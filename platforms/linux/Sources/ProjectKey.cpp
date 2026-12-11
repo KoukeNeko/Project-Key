@@ -1019,7 +1019,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
     fcitx::Key key = event.rawKey();
     fcitx::KeySym sym = key.sym();
     if (!event.isRelease() && settings_.flag(Setting::kSimplified) && settings_.flag(Setting::kSimplifiedToggle) &&
-        event.key().check(*config_.simplifiedKey)) {
+        event.key().check(config_.simplifiedKey->normalize())) {
       controller.toggleSimplified();
       syncMenu(event.inputContext());
       event.filterAndAccept();
@@ -1067,7 +1067,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
     k.win = states.test(fcitx::KeyState::Super);
     k.capsLock = states.test(fcitx::KeyState::CapsLock);
     k.isP = sym == FcitxKey_p || sym == FcitxKey_P;
-    k.emojiList = *config_.emojiList && *config_.emojiKey != fcitx::Key(FcitxKey_asciitilde) && event.key().check(*config_.emojiKey);
+    k.emojiList = *config_.emojiList && *config_.emojiKey != fcitx::Key(FcitxKey_asciitilde) && event.key().check(config_.emojiKey->normalize());
     k.numpad = (sym >= FcitxKey_KP_Multiply && sym <= FcitxKey_KP_9) || sym == FcitxKey_KP_Equal;
     switch (sym) {
       case FcitxKey_space: k.key = Key::kSpace; k.characters = " "; break;
@@ -1175,9 +1175,12 @@ class Engine : public fcitx::InputMethodEngineV2 {
  private:
   // The dictation key pressed or released: a lone key whatever is held with it; a combination
   // (Ctrl+Space) pressed as itself, and then its key, repeating or released, whatever is let go first.
+  // The settings save a letter as typed (Control+d); the event's key is normalized (Control+D), and its
+  // raw letter is either case as Shift goes.
   bool isDictationKey(const fcitx::KeyEvent& event) {
-    const fcitx::Key& key = *config_.dictationKey;
-    if (event.rawKey().sym() != key.sym()) return false;
+    const fcitx::Key key = config_.dictationKey->normalize();
+    auto upper = [](fcitx::KeySym sym) { return sym >= FcitxKey_a && sym <= FcitxKey_z ? static_cast<fcitx::KeySym>(sym - FcitxKey_a + FcitxKey_A) : sym; };
+    if (upper(event.rawKey().sym()) != upper(key.sym())) return false;
     if (!key.states()) return true;
     bool held = dictationComboHeld_;
     dictationComboHeld_ = !event.isRelease() && (held || event.key().check(key));
