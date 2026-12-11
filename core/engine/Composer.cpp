@@ -964,8 +964,9 @@ Composer::KeyResult Composer::insertPendingSyllable(const Reading& untoned) {
 // Symbols typed out of order, without abbreviated (ㄧㄚㄐ for ㄐㄧㄚ, ㄛㄨㄗˋ for ㄗㄨㄛˋ): a whole syllable
 // ends the open one before a symbol that goes before its own, so each of these began a syllable. When
 // the tone comes, the toneless syllables just before it (at most two, as a syllable has three places)
-// join the toned one, if their symbols fill different places, together make a syllable with words, and
-// as typed make no word (ㄩㄌㄜˋ stays 娛樂). Not on each key, which would undo toneless typing (ㄖㄣㄨㄟ).
+// join the toned one, if their symbols fill different places and together make a syllable with words
+// (ㄜㄓˋ is 這, as fast typing swaps symbols, though 遏制 is a word too). With tones omitted, only if as
+// typed they make no word (ㄨㄗˋ stays 污漬). Not on each key, which would undo toneless typing (ㄖㄣㄨㄟ).
 bool Composer::joinPrevious(const BopomofoSyllable& toned) {
   if (abbreviated_ || reading_.romanized()) return false;  // a romanization's letters are in order
   auto hasWord = [this](const std::string& reading) {
@@ -990,7 +991,7 @@ bool Composer::joinPrevious(const BopomofoSyllable& toned) {
       joined = symbols + joined;
       typed = previous + kSeparator + typed;
     }
-    if (!fits || hasWord(typed) || !hasWord(joined.composedString())) continue;
+    if (!fits || (omitTones_ && hasWord(typed)) || !hasWord(joined.composedString())) continue;
     for (size_t i = 0; i < count; i++) deleteReadingBeforeCursor();
     return insertReading(joined.composedString());
   }

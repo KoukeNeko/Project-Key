@@ -298,6 +298,8 @@ int main(int argc, char** argv) {
            {"ijy4", "ㄗㄨㄛˋ"},    // ㄛㄨㄗˋ, although ㄗˋ is a word: 喔無字 is none
            {";j5 ", "ㄓㄨㄤ"},     // ㄤㄨㄓ
            {"0u23", "ㄉㄧㄢˇ"},    // ㄢㄧㄉˇ
+           {"k54", "ㄓㄜˋ"},      // ㄜㄓˋ, although 遏制 is a word
+           {"jy4", "ㄗㄨˋ"},      // ㄨㄗˋ, likewise 污漬
        }) {
     plain.clear();
     type(plain, keys);
@@ -311,10 +313,13 @@ int main(int argc, char** argv) {
     type(plain, keys);
     assert(plain.readingCount() == 2 && plain.text() == text);
   }
-  // ㄨㄗˋ would be ㄗㄨˋ, which has words, but as typed it is one too (污漬), so it stays two syllables.
-  plain.clear();
-  type(plain, "jy4");
-  assert(plain.readingCount() == 2 && !find(plain, "ㄗㄨˋ"));
+  // With tones omitted, ㄨㄗˋ is typed so on purpose: as typed it is a word (污漬), so it stays two syllables.
+  {
+    Composer toneless(lm, nullptr, nullptr, Composer::kContextWeight, Composer::kTrigramWeight, nullptr, Composer::kCharWeight,
+                      nullptr, /*abbreviated=*/false, /*omitTones=*/true);
+    type(toneless, "jy4");
+    assert(toneless.readingCount() == 2 && !find(toneless, "ㄗㄨˋ"));
+  }
   composer.clear();
   type(composer, "u8r");
   composer.completeWithFirstTone();
