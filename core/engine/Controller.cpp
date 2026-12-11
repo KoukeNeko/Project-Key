@@ -2135,6 +2135,17 @@ void Controller::toggleGrid() {
   refresh();
 }
 
+void Controller::scrollCandidates(int rows) {
+  if (!associated_.empty()) return;  // one row
+  if (!choosing_ && rowSegment_) startChoosingAt(*rowSegment_);
+  if (!choosing_) return;
+  int row = rowOf(selection_);
+  int to = std::clamp(row + rows, 0, static_cast<int>(rowStarts_.size()) - 1);
+  if (to == row) return;
+  selection_ = expanded_ ? indexInRow(to, columns_[selection_]) : rowStarts_[to];
+  refresh();
+}
+
 void Controller::pick(int index, bool moveOn) {
   if (symbolReading_.rfind("_emoji_groups", 0) == 0) {
     // The symbols before the groups (～) are picked as any; a group's emoji take the place of the groups.

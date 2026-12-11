@@ -215,7 +215,12 @@ void X11Screen::sync() {
     } else if (type == XCB_BUTTON_RELEASE) {
       auto* button = reinterpret_cast<xcb_button_release_event_t*>(event);
       for (X11Window* window : windows_) {
-        if (window->id_ == button->event && button->detail == XCB_BUTTON_INDEX_1 && window->clicked) window->clicked(button->event_x, button->event_y);
+        if (window->id_ != button->event) continue;
+        if (button->detail == XCB_BUTTON_INDEX_1 && window->clicked) window->clicked(button->event_x, button->event_y);
+        // The wheel is buttons 4 (up) and 5 (down), one press and release a notch.
+        if ((button->detail == XCB_BUTTON_INDEX_4 || button->detail == XCB_BUTTON_INDEX_5) && window->scrolled) {
+          window->scrolled(button->detail == XCB_BUTTON_INDEX_5 ? 1 : -1);
+        }
       }
     } else if (type == XCB_MOTION_NOTIFY) {
       auto* motion = reinterpret_cast<xcb_motion_notify_event_t*>(event);

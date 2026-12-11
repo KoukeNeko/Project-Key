@@ -494,6 +494,9 @@ void Panel::show(fcitx::InputContext& ic, const PanelContent& content, const fci
                                    });
     panel_->clicked = [this](int x, int y) { clickPanel(x, y); };
     panel_->moved = [this](int x, int y) { hoverPanel(x, y); };
+    panel_->scrolled = [this](int notches) {
+      if (scrolled && owner_ && content_ && !panelFade_.hiding()) scrolled(*owner_, notches);
+    };
   }
   bool wasVisible = panel_->mapped && !panelFade_.hiding();
   // One window changing shape: it moves and resizes to the new content, across the text when it

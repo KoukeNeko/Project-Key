@@ -494,6 +494,8 @@ class Controller {
   // as the keypad's digits pick from the row shown while typing, or the chevron.
   void clickCandidate(int row, int index);
   void toggleGrid();
+  // The wheel over the candidate window: that many rows on, or back when negative, stopping at the ends.
+  void scrollCandidates(int rows);
 
   static constexpr int kExpandedRows = 5;  // rows the expanded grid shows at once
 

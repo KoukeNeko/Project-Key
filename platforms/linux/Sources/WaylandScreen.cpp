@@ -98,6 +98,7 @@ struct Globals {
   wl_pointer* pointer = nullptr;
   wl_surface* pointerSurface = nullptr;  // the pointer is over this one of Fcitx5's connection's surfaces
   int pointerX = 0, pointerY = 0;        // on it
+  double scrollRest = 0;                 // of the wheel, short of a notch
 };
 
 // Hyprland blurs input method popups itself while its decoration:blur:input_methods is on;
@@ -374,6 +375,7 @@ const wl_pointer_listener WaylandScreen::kPointerListener = {
         [](void* data, wl_pointer*, uint32_t, wl_surface* surface, wl_fixed_t x, wl_fixed_t y) {
           auto* globals = static_cast<Globals*>(data);
           globals->pointerSurface = surface;
+          globals->scrollRest = 0;
           globals->pointerX = wl_fixed_to_int(x);
           globals->pointerY = wl_fixed_to_int(y);
           for (WaylandWindow* window : globals->screen->windows_) {
@@ -406,7 +408,19 @@ const wl_pointer_listener WaylandScreen::kPointerListener = {
             if (window->surface() == globals->pointerSurface) window->click(globals->pointerX, globals->pointerY);
           }
         },
-    .axis = [](void*, wl_pointer*, uint32_t, uint32_t, wl_fixed_t) {},
+    .axis =
+        [](void* data, wl_pointer*, uint32_t, uint32_t axis, wl_fixed_t value) {
+          auto* globals = static_cast<Globals*>(data);
+          if (axis != WL_POINTER_AXIS_VERTICAL_SCROLL || !globals->pointerSurface) return;
+          constexpr double kNotch = 10;  // what a wheel's click sends; a touchpad sends less at a time
+          globals->scrollRest += wl_fixed_to_double(value);
+          int notches = static_cast<int>(globals->scrollRest / kNotch);
+          if (!notches) return;
+          globals->scrollRest -= notches * kNotch;
+          for (WaylandWindow* window : globals->screen->windows_) {
+            if (window->surface() == globals->pointerSurface && window->mapped && window->scrolled) window->scrolled(notches);
+          }
+        },
 };
 
 WaylandScreen::WaylandScreen(fcitx::AddonInstance* wayland, fcitx::AddonInstance* waylandim) : waylandim_(waylandim) {

@@ -59,6 +59,8 @@ class Panel {
   void hideHint();
   // A click on a candidate or the chevron of the window ic shows.
   std::function<void(fcitx::InputContext& ic, const Metrics::PanelHit& hit)> clicked;
+  // The wheel over that window: rows to go on, or back when negative.
+  std::function<void(fcitx::InputContext& ic, int rows)> scrolled;
 
  private:
   struct Rect {

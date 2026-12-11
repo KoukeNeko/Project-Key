@@ -51,6 +51,8 @@ class Window {
   std::function<void(int x, int y)> clicked;
   // The pointer over it, likewise; (-1, -1) as it leaves.
   std::function<void(int x, int y)> moved;
+  // The wheel over it: notches, down positive.
+  std::function<void(int notches)> scrolled;
   // Shown only once the app has told its caret, not at the corner of its window.
   bool needsCaret = false;
   Frame frame;

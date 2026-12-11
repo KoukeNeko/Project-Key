@@ -58,12 +58,14 @@ class PanelHost : public fcitx::dbus::ObjectVTable<PanelHost> {
                 double scale, int32_t x11StageWidth);
   void clicked(const std::string& id, int32_t x, int32_t y);  // in pixels from the window's corner
   void moved(const std::string& id, int32_t x, int32_t y);    // likewise; (-1, -1) as the pointer leaves
+  void scrolled(const std::string& id, int32_t notches);      // the wheel over it, down positive
 
  private:
   GnomeScreen& screen_;
   FCITX_OBJECT_VTABLE_METHOD(geometry, "Geometry", "iiiiiidi", "");
   FCITX_OBJECT_VTABLE_METHOD(clicked, "Clicked", "sii", "");
   FCITX_OBJECT_VTABLE_METHOD(moved, "Moved", "sii", "");
+  FCITX_OBJECT_VTABLE_METHOD(scrolled, "Scrolled", "si", "");
 };
 
 class GnomeWindow;
@@ -258,6 +260,12 @@ class GnomeWindow final : public Window {
 void PanelHost::clicked(const std::string& id, int32_t x, int32_t y) {
   for (GnomeWindow* window : screen_.shown) {
     if (window->id() == id && window->mapped && window->clicked) window->clicked(x, y);
+  }
+}
+
+void PanelHost::scrolled(const std::string& id, int32_t notches) {
+  for (GnomeWindow* window : screen_.shown) {
+    if (window->id() == id && window->mapped && window->scrolled) window->scrolled(notches);
   }
 }
 

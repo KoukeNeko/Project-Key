@@ -2170,6 +2170,22 @@ int main(int argc, char** argv) {
   assert(client.panel.expanded && client.panel.rows.size() > 1);
   controller.toggleGrid();
   assert(!client.panel.expanded);
+  // The wheel turns the rows and stops at either end.
+  {
+    std::vector<std::string> first = client.panel.rows[0];
+    controller.scrollCandidates(1);
+    assert(client.panel.rows[0] != first);
+    controller.scrollCandidates(-1);
+    assert(client.panel.rows[0] == first);
+    controller.scrollCandidates(-1);
+    assert(client.panel.rows[0] == first);
+    controller.scrollCandidates(INT_MAX / 2);
+    std::vector<std::string> last = client.panel.rows[0];
+    controller.scrollCandidates(1);
+    assert(client.panel.rows[0] == last && last != first);
+    controller.scrollCandidates(-INT_MAX / 2);
+    assert(client.panel.rows[0] == first);
+  }
   controller.toggleGrid();
   clicked = client.panel.rows.back().back();
   controller.clickCandidate(static_cast<int>(client.panel.rows.size()) - 1, static_cast<int>(client.panel.rows.back().size()) - 1);

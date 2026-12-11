@@ -100,6 +100,7 @@ export default class ProjectKeyExtension extends Extension {
             actor.connect('button-release-event', (_, event) => this._clicked(id, actor, event));
             actor.connect('motion-event', (_, event) => this._moved(id, actor, event));
             actor.connect('leave-event', () => this._send('Moved', id, -1, -1));
+            actor.connect('scroll-event', (_, event) => this._scrolled(id, event));
             actor._blur = new St.Widget();
             actor._image = new St.Widget();
             actor.add_child(actor._blur);
@@ -206,6 +207,17 @@ export default class ProjectKeyExtension extends Extension {
     _moved(id, actor, event) {
         this._send('Moved', id, ...this._pixels(actor, event));
         return Clutter.EVENT_PROPAGATE;
+    }
+
+    // The wheel over the window, a notch at a time; the smooth events that come with them are left out.
+    _scrolled(id, event) {
+        const direction = event.get_scroll_direction();
+        if (direction !== Clutter.ScrollDirection.UP && direction !== Clutter.ScrollDirection.DOWN)
+            return Clutter.EVENT_PROPAGATE;
+        Gio.DBus.session.call('org.fcitx.Fcitx5', '/projectkey/panel', 'org.projectkey.PanelHost3', 'Scrolled',
+            new GLib.Variant('(si)', [id, direction === Clutter.ScrollDirection.DOWN ? 1 : -1]),
+            null, Gio.DBusCallFlags.NO_AUTO_START, -1, null, null);
+        return Clutter.EVENT_STOP;
     }
 
     // An event's place in pixels from the window's corner.

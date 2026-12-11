@@ -948,6 +948,11 @@ class Engine : public fcitx::InputMethodEngineV2 {
         session->controller.clickCandidate(hit.row, hit.index);
       }
     };
+    panel_.scrolled = [this](fcitx::InputContext& ic, int rows) {
+      Session* session = ic.propertyFor(&factory_);
+      Active active(session);
+      session->controller.scrollCandidates(rows);
+    };
     // Not at once: Fcitx5 starts with the session, often before the network is up.
     updateTimer_ = instance_->eventLoop().addTimeEvent(
         CLOCK_MONOTONIC, fcitx::now(CLOCK_MONOTONIC) + kFirstUpdateCheckUs, 0, [this](fcitx::EventSourceTime* timer, uint64_t) {
