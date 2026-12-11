@@ -147,8 +147,29 @@ void LayoutChanged(AdwComboRow* layout, GParamSpec*, gpointer data) {
   Unsaved(GTK_WIDGET(layout));
 }
 
-// A kKey or kShortcut row's button: once clicked, the next key pressed in the window that the row
-// takes (RecordedKey) becomes its key; Escape gives up.
+// A key pressed or released while a kKey or kShortcut row records: the first that the row takes
+// (RecordedKey) becomes its key; Escape gives up.
+gboolean RecordedKeyEvent(GtkEventControllerKey* keys, guint keyval, GdkModifierType state, bool released, const Row* row) {
+  auto* button = GTK_BUTTON(g_object_get_data(G_OBJECT(keys), "button"));
+  std::string recorded;
+  if (keyval != GDK_KEY_Escape) {
+    const char* name = gdk_keyval_name(keyval);
+    bool modifier = (keyval >= GDK_KEY_Shift_L && keyval <= GDK_KEY_Hyper_R) || keyval == GDK_KEY_ISO_Level3_Shift;
+    recorded = RecordedKey(row->kind == Row::kShortcut, name ? name : "", modifier, released, gdk_keyval_to_unicode(keyval) != 0,
+                           state & GDK_CONTROL_MASK, state & GDK_ALT_MASK, state & GDK_SUPER_MASK, state & GDK_SHIFT_MASK);
+    if (recorded.empty()) return TRUE;
+  } else if (released) {
+    return TRUE;
+  }
+  bool saved = !recorded.empty() && WriteConfig(row->key, recorded.c_str());
+  gtk_button_set_label(button, saved ? KeyLabel(recorded).c_str() : static_cast<const char*>(g_object_get_data(G_OBJECT(button), "shown")));
+  g_object_set_data(G_OBJECT(button), "recording", nullptr);
+  gtk_widget_remove_controller(gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(keys)), GTK_EVENT_CONTROLLER(keys));
+  if (!recorded.empty() && !saved) Unsaved(GTK_WIDGET(button));
+  return TRUE;
+}
+
+// A kKey or kShortcut row's button: once clicked, records its key (RecordedKeyEvent).
 void RecordKey(GtkButton* button, gpointer data) {
   GtkWidget* window = GTK_WIDGET(gtk_widget_get_root(GTK_WIDGET(button)));
   if (g_object_get_data(G_OBJECT(button), "recording")) return;
@@ -159,23 +180,11 @@ void RecordKey(GtkButton* button, gpointer data) {
   g_object_set_data_full(G_OBJECT(button), "shown", g_strdup(gtk_button_get_label(button)), g_free);
   gtk_button_set_label(button, "請按一個鍵");
   g_signal_connect(keys, "key-pressed", G_CALLBACK((+[](GtkEventControllerKey* keys, guint keyval, guint, GdkModifierType state, gpointer data) -> gboolean {
-                     const Row* row = static_cast<const Row*>(data);
-                     auto* button = GTK_BUTTON(g_object_get_data(G_OBJECT(keys), "button"));
-                     std::string recorded;
-                     if (keyval != GDK_KEY_Escape) {
-                       const char* name = gdk_keyval_name(keyval);
-                       bool modifier = (keyval >= GDK_KEY_Shift_L && keyval <= GDK_KEY_Hyper_R) || keyval == GDK_KEY_ISO_Level3_Shift;
-                       recorded = RecordedKey(row->kind == Row::kShortcut, name ? name : "", modifier, gdk_keyval_to_unicode(keyval) != 0,
-                                              state & GDK_CONTROL_MASK, state & GDK_ALT_MASK, state & GDK_SUPER_MASK, state & GDK_SHIFT_MASK);
-                       if (recorded.empty()) return TRUE;
-                     }
-                     bool saved = !recorded.empty() && WriteConfig(row->key, recorded.c_str());
-                     gtk_button_set_label(button, saved ? KeyLabel(recorded).c_str()
-                                                        : static_cast<const char*>(g_object_get_data(G_OBJECT(button), "shown")));
-                     g_object_set_data(G_OBJECT(button), "recording", nullptr);
-                     gtk_widget_remove_controller(gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(keys)), GTK_EVENT_CONTROLLER(keys));
-                     if (!recorded.empty() && !saved) Unsaved(GTK_WIDGET(button));
-                     return TRUE;
+                     return RecordedKeyEvent(keys, keyval, state, false, static_cast<const Row*>(data));
+                   })),
+                   data);
+  g_signal_connect(keys, "key-released", G_CALLBACK((+[](GtkEventControllerKey* keys, guint keyval, guint, GdkModifierType state, gpointer data) {
+                     RecordedKeyEvent(keys, keyval, state, true, static_cast<const Row*>(data));
                    })),
                    data);
   gtk_widget_add_controller(window, keys);

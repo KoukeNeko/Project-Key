@@ -1999,6 +1999,15 @@ int main(int argc, char** argv) {
   Type(controller, "~");  // ～, the list's first, as the key typed it before the list
   assert(controller.handleKey(Press("1")) && client.marked == "～");
   EscapeAll(controller, client);
+  settings.set(Setting::kEmojiList, 0);  // off, ~ types ～ and goes on typing
+  Type(controller, "~~");
+  assert(client.marked == "～～" && (!controller.panel() || controller.panel()->segments.empty() || controller.panel()->segments[0] != "Emoji"));
+  KeyEvent emojiKey = Press(";");
+  emojiKey.control = emojiKey.emojiList = true;  // a key of the platform's own for them, Ctrl+;
+  assert(controller.handleKey(emojiKey) && controller.panel()->segments[0] == "Emoji");
+  assert(controller.handleKey(Press("1")) && client.marked == "～～～");
+  EscapeAll(controller, client);
+  settings.remove(Setting::kEmojiList);
   env.lm->loadEmoji("");
   std::filesystem::remove(emojiPath);
 

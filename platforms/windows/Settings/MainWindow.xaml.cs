@@ -47,6 +47,7 @@ public sealed partial class MainWindow : Window {
     Bind(OmitTones, "OmitTones", false);
     Bind(Abbreviated, "Abbreviated", false);
     Bind(FuzzySounds, "FuzzySounds", false);
+    Bind(EmojiList, "EmojiList");
     Bind(AssociatedPhrases, "AssociatedPhrases", false);
     Bind(KeypadPicks, "KeypadPicks");
     Bind(SpaceAction, "SpaceAction", 0);

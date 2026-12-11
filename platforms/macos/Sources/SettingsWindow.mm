@@ -9,6 +9,7 @@ NSString *const PKChoosingProofKey = @"ChoosingProof";
 NSString *const PKAbbreviatedKey = @"Abbreviated";
 NSString *const PKOmitTonesKey = @"OmitTones";
 NSString *const PKFuzzySoundsKey = @"FuzzySounds";
+NSString *const PKEmojiListKey = @"EmojiList";
 NSString *const PKAssociatedPhrasesKey = @"AssociatedPhrases";
 NSString *const PKRememberChoicesKey = @"RememberChoices";
 NSString *const PKEnglishModeKey = @"EnglishMode";
@@ -190,6 +191,7 @@ void PKRevealInputMethodInFinder(void) {
     PKAbbreviatedKey : @NO,
     PKOmitTonesKey : @NO,
     PKFuzzySoundsKey : @NO,
+    PKEmojiListKey : @YES,
     PKAssociatedPhrasesKey : @NO,
     PKRememberChoicesKey : @YES,
     PKEnglishModeKey : @YES,

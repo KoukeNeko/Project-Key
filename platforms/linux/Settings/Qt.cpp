@@ -105,8 +105,8 @@ void Unsaved(QWidget* control) {
   QMessageBox::warning(control->window(), "Project Key 設定", "無法儲存：Fcitx5 沒有回應，設定沒有改變。");
 }
 
-// A kKey or kShortcut row's button: once clicked, the next key pressed that the row takes
-// (RecordedKey) becomes its key; Escape gives up.
+// A kKey or kShortcut row's button: once clicked, the first key pressed or released that the row
+// takes (RecordedKey) becomes its key; Escape gives up.
 class KeyButton : public QPushButton {
  public:
   KeyButton(QDBusInterface& controller, QString key, bool shortcut) : controller_(controller), key_(std::move(key)), shortcut_(shortcut) {
@@ -124,6 +124,15 @@ class KeyButton : public QPushButton {
  protected:
   void keyPressEvent(QKeyEvent* event) override {
     if (!recording_) return QPushButton::keyPressEvent(event);
+    record(event, false);
+  }
+  void keyReleaseEvent(QKeyEvent* event) override {
+    if (!recording_) return QPushButton::keyReleaseEvent(event);
+    if (event->key() != Qt::Key_Escape) record(event, true);
+  }
+
+ private:
+  void record(QKeyEvent* event, bool released) {
     QString name;
     if (event->key() != Qt::Key_Escape) {
       // Qt gives the X keysym as the native key, on Wayland too.
@@ -132,8 +141,9 @@ class KeyButton : public QPushButton {
                                                Qt::Key_Super_L, Qt::Key_Super_R, Qt::Key_Hyper_L, Qt::Key_Hyper_R};
       Qt::KeyboardModifiers held = event->modifiers();
       bool types = !event->text().isEmpty() && event->text()[0].isPrint();
-      name = QString::fromStdString(RecordedKey(shortcut_, keysym, kModifiers.count(event->key()) > 0, types, held & Qt::ControlModifier,
-                                                held & Qt::AltModifier, held & Qt::MetaModifier, held & Qt::ShiftModifier));
+      name = QString::fromStdString(RecordedKey(shortcut_, keysym, kModifiers.count(event->key()) > 0, released, types,
+                                                held & Qt::ControlModifier, held & Qt::AltModifier, held & Qt::MetaModifier,
+                                                held & Qt::ShiftModifier));
       if (name.isEmpty()) return;
     }
     recording_ = false;
@@ -144,7 +154,6 @@ class KeyButton : public QPushButton {
     Unsaved(this);
   }
 
- private:
   QDBusInterface& controller_;
   QString key_, name_;
   bool shortcut_;

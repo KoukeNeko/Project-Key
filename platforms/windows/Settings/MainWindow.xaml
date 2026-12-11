@@ -118,6 +118,9 @@
           <tk:SettingsCard Header="近似音" Description="ㄓ/ㄗ、ㄣ/ㄥ 等的字也列出">
             <ToggleSwitch x:Name="FuzzySounds" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
+          <tk:SettingsCard Header="表情符號表" Description="按 ~ 開啟；關閉時直接打出～">
+            <ToggleSwitch x:Name="EmojiList" OffContent="關閉" OnContent="開啟" />
+          </tk:SettingsCard>
         </StackPanel>
         <!-- Listed when build.ps1 built the server with llama.cpp (ADVANCED_MODEL). -->
         <StackPanel x:Name="VoicePage" Spacing="4" Visibility="Collapsed">

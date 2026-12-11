@@ -259,6 +259,7 @@ const char* Settings::Name(Setting setting) {
     case Setting::kSpeechModel: return "SpeechModel";
     case Setting::kSpaceAction: return "SpaceAction";
     case Setting::kReturnAction: return "ReturnAction";
+    case Setting::kEmojiList: return "EmojiList";
   }
   return "";
 }
@@ -1012,6 +1013,9 @@ bool Controller::handleKeyEvent(const KeyEvent& original) {
     event.shift = false;
   }
 
+  if (event.emojiList && !env_.englishMode && !choosing_ && !composer_->hasPendingReading() && openSymbolList("_emoji_groups")) {
+    return true;
+  }
   if (event.control || event.alt || event.win) {
     forgetEnglishRun();
     bool proofToggle = event.control && event.shift && event.isP;
@@ -1505,7 +1509,7 @@ bool Controller::handleComposing(const KeyEvent& event) {
       refresh();
       return true;
     }
-    if (!composer_->hasPendingReading() && ((key == '`' && openSymbolList("_punctuation_list")) || (key == '~' && openSymbolList("_emoji_groups")))) {
+    if (!composer_->hasPendingReading() && ((key == '`' && openSymbolList("_punctuation_list")) || (key == '~' && env_.settings->flag(Setting::kEmojiList) && openSymbolList("_emoji_groups")))) {
       return true;
     }
     // Apple's Zhuyin keyboard prints 、 on the \ key; McBopomofo's table has it on ', where ' is no Zhuyin.

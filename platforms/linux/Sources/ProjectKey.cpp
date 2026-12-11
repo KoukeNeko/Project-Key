@@ -170,6 +170,10 @@ FCITX_CONFIGURATION(
     fcitx::Option<bool> omitTones{this, "OmitTones", "省略聲調", DefaultFlag(Setting::kOmitTones)};
     fcitx::Option<bool> abbreviated{this, "Abbreviated", "簡拼", DefaultFlag(Setting::kAbbreviated)};
     fcitx::Option<bool> fuzzySounds{this, "FuzzySounds", "近似音", DefaultFlag(Setting::kFuzzySounds)};
+    fcitx::Option<bool> emojiList{this, "EmojiList", "表情符號表", DefaultFlag(Setting::kEmojiList)};
+    // ~, the engine's own (Setting::kEmojiList), or any other the settings record (Settings/Rows.h's RecordedKey).
+    fcitx::Option<fcitx::Key, fcitx::KeyConstrain> emojiKey{
+        this, "EmojiKey", "表情符號表鍵", fcitx::Key(FcitxKey_asciitilde), fcitx::KeyConstrain(fcitx::KeyConstrainFlag::AllowModifierLess)};
     fcitx::Option<bool> associatedPhrases{this, "AssociatedPhrases", "聯想詞", DefaultFlag(Setting::kAssociatedPhrases)};
     fcitx::Option<bool> keypadPicks{this, "KeypadPicks", "數字鍵盤選字", DefaultFlag(Setting::kKeypadPicks)};
     fcitx::OptionWithAnnotation<SpaceAction, SpaceActionI18NAnnotation> spaceAction{
@@ -205,7 +209,7 @@ FCITX_CONFIGURATION(
     fcitx::OptionWithAnnotation<SpeechModelChoice, SpeechModelChoiceI18NAnnotation> speechModel{
         this, "SpeechModel", "語音模型", static_cast<SpeechModelChoice>(Settings::DefaultValue(Setting::kSpeechModel))};
     fcitx::Option<bool> checkForUpdates{this, "CheckForUpdates", "自動檢查更新", DefaultFlag(Setting::kCheckForUpdates)};
-    // Held to dictate: a modifier alone, or a key that types nothing (Settings/Gtk.cpp and Qt.cpp record it).
+    // Held to dictate: a modifier alone, a key that types nothing, or a combination (Settings/Rows.h's RecordedKey).
     fcitx::Option<fcitx::Key, fcitx::KeyConstrain> dictationKey{
         this, "DictationKey", "語音輸入鍵", fcitx::Key(FcitxKey_Alt_R),
         fcitx::KeyConstrain({fcitx::KeyConstrainFlag::AllowModifierLess, fcitx::KeyConstrainFlag::AllowModifierOnly})};
@@ -228,6 +232,8 @@ class ConfigSettings : public Settings {
       case Setting::kAbbreviated: return *config_.abbreviated;
       case Setting::kOmitTones: return *config_.omitTones;
       case Setting::kFuzzySounds: return *config_.fuzzySounds;
+      // The engine opens the list on ~ itself; another key is KeyEvent::emojiList.
+      case Setting::kEmojiList: return *config_.emojiList && *config_.emojiKey == fcitx::Key(FcitxKey_asciitilde);
       case Setting::kAssociatedPhrases: return *config_.associatedPhrases;
       case Setting::kKeypadPicks: return *config_.keypadPicks;
       case Setting::kSpaceAction: return static_cast<int>(*config_.spaceAction);
@@ -1020,7 +1026,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
       return;
     }
     // While dictation is on, its key is Project Key's, pressed and released.
-    if (kDictates && sym == config_.dictationKey->sym() && settings_.flag(Setting::kDictation)) {
+    if (kDictates && settings_.flag(Setting::kDictation) && isDictationKey(event)) {
       if (dictation_.loaded()) {
         controller.dictationKey(!event.isRelease());
       } else if (!event.isRelease()) {
@@ -1061,6 +1067,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
     k.win = states.test(fcitx::KeyState::Super);
     k.capsLock = states.test(fcitx::KeyState::CapsLock);
     k.isP = sym == FcitxKey_p || sym == FcitxKey_P;
+    k.emojiList = *config_.emojiList && *config_.emojiKey != fcitx::Key(FcitxKey_asciitilde) && event.key().check(*config_.emojiKey);
     k.numpad = (sym >= FcitxKey_KP_Multiply && sym <= FcitxKey_KP_9) || sym == FcitxKey_KP_Equal;
     switch (sym) {
       case FcitxKey_space: k.key = Key::kSpace; k.characters = " "; break;
@@ -1166,6 +1173,17 @@ class Engine : public fcitx::InputMethodEngineV2 {
   void reloadConfig() override { fcitx::readAsIni(config_, kConfigPath); }
 
  private:
+  // The dictation key pressed or released: a lone key whatever is held with it; a combination
+  // (Ctrl+Space) pressed as itself, and then its key, repeating or released, whatever is let go first.
+  bool isDictationKey(const fcitx::KeyEvent& event) {
+    const fcitx::Key& key = *config_.dictationKey;
+    if (event.rawKey().sym() != key.sym()) return false;
+    if (!key.states()) return true;
+    bool held = dictationComboHeld_;
+    dictationComboHeld_ = !event.isRelease() && (held || event.key().check(key));
+    return event.isRelease() ? held : dictationComboHeld_;
+  }
+
   // The input method menu (InputMenu.h), then 檢查 Project Key 安裝, Linux's own; each item's action is
   // made the first time it shows.
   void syncMenu(fcitx::InputContext* ic) {
@@ -1343,6 +1361,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
   std::string newerRelease_;  // the version the menu offers to update to, once found
   std::unique_ptr<fcitx::EventSourceTime> updateTimer_;
   Dictation dictation_{instance_->eventLoop()};
+  bool dictationComboHeld_ = false;  // isDictationKey's
   Session::Dictate dictate_ = [this](DictationStep step, fcitx::InputContext& ic) { return dictate(step, ic); };
   fcitx::TrackableObjectReference<fcitx::InputContext> dictating_;  // where the recording started
   std::optional<std::string> unfocusedDictation_;  // said while no field of Project Key's had the focus

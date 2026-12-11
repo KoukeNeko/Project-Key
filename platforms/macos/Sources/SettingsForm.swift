@@ -7,6 +7,7 @@ struct SettingsForm: View {
   @AppStorage(PKOmitTonesKey) private var omitTones = false
   @AppStorage(PKAbbreviatedKey) private var abbreviated = false
   @AppStorage(PKFuzzySoundsKey) private var fuzzySounds = false
+  @AppStorage(PKEmojiListKey) private var emojiList = true
   @AppStorage(PKAssociatedPhrasesKey) private var associatedPhrases = false
   @AppStorage(PKKeypadPicksKey) private var keypadPicks = true
   @AppStorage(PKSpaceActionKey) private var spaceAction = 0
@@ -293,6 +294,10 @@ struct SettingsForm: View {
         Toggle(isOn: $fuzzySounds) {
           Text("近似音")
           Text("ㄓ/ㄗ、ㄣ/ㄥ 等的字也列出")
+        }
+        Toggle(isOn: $emojiList) {
+          Text("表情符號表")
+          Text("按 ~ 開啟；關閉時直接打出～")
         }
       }
     case .voice:

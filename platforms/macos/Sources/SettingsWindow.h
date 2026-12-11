@@ -12,6 +12,7 @@ FOUNDATION_EXPORT NSString *const PKChoosingProofKey;    // the row under the ca
 FOUNDATION_EXPORT NSString *const PKAbbreviatedKey;      // 簡拼: a lone symbol stands for a syllable
 FOUNDATION_EXPORT NSString *const PKOmitTonesKey;        // a key in the place a whole syllable ends in starts the next
 FOUNDATION_EXPORT NSString *const PKFuzzySoundsKey;       // 近似音: the words of a near sound are offered too
+FOUNDATION_EXPORT NSString *const PKEmojiListKey;         // 表情符號表: ~ opens the emoji; off, it types ～
 FOUNDATION_EXPORT NSString *const PKAssociatedPhrasesKey;  // 聯想詞: after a commit, the phrases that follow it are offered
 FOUNDATION_EXPORT NSString *const PKRememberChoicesKey;  // the user override model
 FOUNDATION_EXPORT NSString *const PKEnglishModeKey;      // 英文模式: 英 can be switched to, by the two keys below

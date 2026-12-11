@@ -145,6 +145,8 @@ enum class Setting {
                         // Zhuyin), 1 送出整句 commits as Tab does
   kSpeechModel,         // 語音模型 dictation uses, each downloaded into a folder of its own (SpeechFolder): 0 台灣黑熊
                         // BlackBear-ASR, 1 Qwen3-ASR
+  kEmojiList,           // 表情符號表: ~ opens the emoji groups; off, it types ～ as any punctuation. A platform with a
+                        // key of its own for them turns this off and sets KeyEvent::emojiList
 };
 
 // The folder, under the platform's user data, of the speech model Setting::kSpeechModel names; the
@@ -401,6 +403,7 @@ struct KeyEvent {
   bool numpad = false;  // a key on the numeric keypad
   char digitKey = 0;    // '1' to '9' for the digit row's keys, whatever the layout types with them
   bool dead = false;    // the system's layout types nothing with it alone, but with the key after it (^ then e: ê)
+  bool emojiList = false;  // the platform's own key for the emoji groups, which opens them where ~ would (Setting::kEmojiList)
 };
 
 class Controller {

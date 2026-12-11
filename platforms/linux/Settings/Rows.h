@@ -6,6 +6,8 @@
 #pragma once
 
 #include <algorithm>
+#include <cctype>
+#include <iterator>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -335,20 +337,35 @@ inline std::string KeyLabel(const std::string& key) {
       if (part == std::string(prefix) + "_L") shown = std::string("左 ") + name;
       if (part == std::string(prefix) + "_R") shown = std::string("右 ") + name;
     }
+    // ASCII's symbols by their keysym names, in the order of kSymbolNames.
+    static const char kSymbols[] = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~";
+    static const char* const kSymbolNames[] = {
+        "exclam",      "quotedbl",  "numbersign",   "dollar",     "percent",     "ampersand", "apostrophe", "parenleft",
+        "parenright",  "asterisk",  "plus",         "comma",      "minus",       "period",    "slash",      "colon",
+        "semicolon",   "less",      "equal",        "greater",    "question",    "at",        "bracketleft", "backslash",
+        "bracketright", "asciicircum", "underscore", "grave",     "braceleft",   "bar",       "braceright", "asciitilde"};
+    for (size_t i = 0; i < std::size(kSymbolNames); ++i) {
+      if (part == kSymbolNames[i]) shown = std::string(1, kSymbols[i]);
+    }
     label += (label.empty() ? "" : "+") + shown;
     start = end + 1;
   }
   return label;
 }
 
-// What a key pressed while a row records becomes, in the config's form; empty while the row waits
-// for another. A kKey row is held alone: a modifier, or a key that types nothing (it would no longer
-// type). A kShortcut row is pressed with Ctrl, Alt or Super, or is a key that types nothing.
-inline std::string RecordedKey(bool shortcut, const std::string& name, bool modifier, bool types, bool control, bool alt,
-                               bool super, bool shift) {
-  if (!shortcut) return modifier || !types ? name : "";
-  if (modifier || (types && !control && !alt && !super)) return "";
-  return std::string(control ? "Control+" : "") + (alt ? "Alt+" : "") + (super ? "Super+" : "") + (shift ? "Shift+" : "") + name;
+// What a key pressed, or a modifier released, while a row records becomes, in the config's form;
+// empty while the row waits for another. A key that would no longer type is taken only with Ctrl,
+// Alt or Super. A kKey row is held: a modifier released with no key after it, so that it can start
+// a combination too, a key that types nothing, or a combination. A kShortcut row is a key that types
+// nothing, a combination, or a symbol typed with Shift (~).
+inline std::string RecordedKey(bool shortcut, const std::string& name, bool modifier, bool released, bool types, bool control,
+                               bool alt, bool super, bool shift) {
+  if (modifier) return released && !shortcut ? name : "";
+  bool letter = name.size() == 1 && std::isalpha(static_cast<unsigned char>(name[0]));
+  if (released || (types && !control && !alt && !super && !(shortcut && shift && !letter))) return "";
+  // A symbol's keysym has Shift in it already (colon, not Shift+semicolon), as Fcitx5 matches it.
+  return std::string(control ? "Control+" : "") + (alt ? "Alt+" : "") + (super ? "Super+" : "") +
+         (shift && (letter || !types) ? "Shift+" : "") + name;
 }
 
 // On 關於, under 更新, rather than in a group of its own (Setting::kCheckForUpdates).
@@ -437,6 +454,8 @@ inline const std::vector<Group>& Groups() {
            {Row::kToggle, "OmitTones", "省略聲調", "ㄕㄉㄜ 直接成「是的」"},
            {Row::kToggle, "Abbreviated", "簡拼", "ㄨㄇ 成「我們」"},
            {Row::kToggle, "FuzzySounds", "近似音", "ㄓ/ㄗ、ㄣ/ㄥ 等的字也列出"},
+           {Row::kToggle, "EmojiList", "表情符號表"},
+           {Row::kShortcut, "EmojiKey", "表情符號表鍵", nullptr, {}, {}, "EmojiList"},
        }},
 #ifdef PROJECTKEY_ADVANCED_MODEL
       {"語音輸入", "audio-input-microphone-symbolic",
