@@ -1771,9 +1771,15 @@ int main(int argc, char** argv) {
   controller.toggleFullWidth();
   assert(client.indicator == "拼半");  // the badge tells pinyin from Zhuyin
   // The composition shows the syllables as their letters, spaced apart, and the proof row the sentence.
-  Type(controller, "ni3hao3,");
-  assert(client.marked == "ni3 hao3，" && client.panelVisible && Joined(client.panel.segments) == nihao + "，");
-  EscapeAll(controller, client);
+  Type(controller, "ni3hao3");
+  assert(client.marked == "ni3 hao3" && client.panelVisible && Joined(client.panel.segments) == nihao);
+  // Punctuation sends the sentence with it; alone, it goes without opening the window.
+  committedBefore = client.committed;
+  Type(controller, ",");
+  assert(client.committed == committedBefore + nihao + "，" && client.marked.empty() && !client.panelVisible);
+  Type(controller, ".");
+  assert(client.committed == committedBefore + nihao + "，。" && client.marked.empty() && !client.panelVisible);
+  client.committed = committedBefore;
   // Without tones, the caret after the syllable it is moved to, and letters that spell no syllable yet
   // as they are, spaced from the rest.
   Type(controller, "nihao");
@@ -1931,9 +1937,13 @@ int main(int argc, char** argv) {
   // 微軟雙拼's ; spells ing after an initial (j; for jing) and is punctuation with nothing open.
   settings.set(Setting::kKeyboardLayout, 4 + static_cast<int>(ProjectKey::Romanization::kMicrosoft));
   // Its composition spells 漢語拼音, which reads better than the keys.
-  Type(controller, "bzj;;");
-  assert(client.marked == "bei jing；" && Joined(client.panel.segments) == "北京；");
+  Type(controller, "bzj;bz");
+  assert(client.marked.starts_with("bei jing ") && Joined(client.panel.segments).starts_with("北京"));
   EscapeAll(controller, client);
+  client.committed.clear();
+  Type(controller, "bzj;;");
+  assert(client.committed == "北京；" && client.marked.empty());
+  client.committed.clear();
   // German's ; is Shift with a key, which ; keeps.
   Type(controller, "bzj;");
   std::string jing = client.marked;

@@ -1518,7 +1518,13 @@ bool Controller::handleComposing(const KeyEvent& event) {
     // Apple's Zhuyin keyboard prints 、 on the \ key; McBopomofo's table has it on ', where ' is no Zhuyin.
     if (key == '\\' && !event.shift && !composer_->isReadingKey('\'')) key = '\'';
     if (composer_->insertPunctuation(key)) {
-      refresh();
+      // A romanization's punctuation sends the sentence with it, as pinyin input methods do: the
+      // composition shows letters, so punctuation kept in it would open the window for itself.
+      if (romanized()) {
+        commit();
+      } else {
+        refresh();
+      }
       return true;
     }
   }
