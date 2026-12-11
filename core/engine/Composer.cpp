@@ -1302,9 +1302,10 @@ double Composer::wordScore(uint32_t first, uint32_t second, uint32_t word, doubl
 // them), which is exactly gramambular2's own walk.
 void Composer::walk() {
   refinePending_ = false;
-#ifdef _WIN32
-  // On Windows every page of data.txt a lookup reads stays in the working set until clear(), and the lookups of
-  // one long composition read nearly all of it (17 MB): what the keys before read goes back at every walk.
+#ifndef __APPLE__
+  // Every page of data.txt a lookup reads stays in the process until clear(), and the lookups of one long
+  // composition read nearly all of it (17 MB): what the keys before read goes back at every walk. The Mac
+  // counts footprint, which leaves these clean pages out.
   if (auto* lexicon = dynamic_cast<Lexicon*>(lm_.get())) lexicon->releasePages();
 #endif
   using State = WalkState;

@@ -104,8 +104,8 @@ bool CharModel::load(const std::string& path) {
     table->groups.reserve((count + kGroup - 1) / kGroup);
     for (size_t i = 0; i < count; i += kGroup) {
       table->groups.push_back(KeyAt(table->data + i * sizeof(Record)));
-      // Every 16 MB read goes back, or the whole file is in memory at once while a program starts.
-      if (i / kGroup % 4096 == 4095) reads_.release(0, table->data + i * sizeof(Record) - file_.data());
+      // Every 1 MB read goes back, or the whole file is in memory at once while a program starts.
+      if (i / kGroup % 256 == 255) reads_.release(0, table->data + i * sizeof(Record) - file_.data());
     }
     at += sizeof count + count * sizeof(Record);
   }
