@@ -433,10 +433,12 @@ void ReloadUserPhrases(Environment& env) {
   std::string excludedPath = ExcludedPhrasesPath(env);
   auto stamp = stampOf(env.userPhrasesPath);
   auto excludedStamp = stampOf(excludedPath);
-  if (stamp == env.userPhrasesStamp && excludedStamp == env.excludedPhrasesStamp) return;
+  Romanization romanization = RomanizationOf(KeyboardLayoutInUse(*env.settings));
+  if (stamp == env.userPhrasesStamp && excludedStamp == env.excludedPhrasesStamp && romanization == env.userPhrasesRomanization) return;
   env.userPhrasesStamp = stamp;
   env.excludedPhrasesStamp = excludedStamp;
-  env.lm->loadUserPhrases(env.userPhrasesPath, excludedPath);
+  env.userPhrasesRomanization = romanization;
+  env.lm->loadUserPhrases(env.userPhrasesPath, excludedPath, romanization);
   env.userPhrasesVersion++;
 }
 

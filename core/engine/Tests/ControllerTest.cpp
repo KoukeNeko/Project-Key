@@ -1503,6 +1503,20 @@ int main(int argc, char** argv) {
   Type(controller, "vul3ru04");
   assert(client.marked != "鍵小");
   EscapeAll(controller, client);
+  // A reading spelled in the romanization typed with, without tones standing for any: read again when the layout
+  // changes, and of no effect in a Zhuyin one.
+  std::ofstream(env.userPhrasesPath) << "鍵小 xiao-jian\n";
+  settings.set(Setting::kKeyboardLayout, 5);
+  for (const char* keys : {"xiaojian ", "xiao2jian3 "}) {
+    size_t typedBefore = client.committed.size();
+    Type(controller, keys);
+    assert(client.committed.substr(typedBefore) == "鍵小");
+  }
+  settings.set(Setting::kKeyboardLayout, 0);
+  Type(controller, "vul3ru04");
+  assert(client.marked != "鍵小");
+  EscapeAll(controller, client);
+  std::filesystem::remove(env.userPhrasesPath);
 
   // Shift+Space switches full-width: letters, symbols and spaces outside a composition, in 中 and
   // in 英, are typed full-width until it is pressed again.

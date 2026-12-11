@@ -45,8 +45,9 @@ class Lexicon : public McBopomofo::McBopomofoLM {
   void loadLanguageModel(const char* path);
   // The user's own words, one "word reading" line each (小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ), '#' starting a
   // comment; they win over the dictionary's words of the same reading. The words of the excluded
-  // file, in the same form, are never offered. A missing file has none.
-  void loadUserPhrases(const std::string& path, const std::string& excludedPath);
+  // file, in the same form, are never offered. A missing file has none. With a romanization, a reading
+  // may be spelled in it instead (xiao3-jian4), a syllable without a tone digit standing for any tone.
+  void loadUserPhrases(const std::string& path, const std::string& excludedPath, Romanization romanization = Romanization::kNone);
   // What is wrong with the first line of those files that has no effect, for the user; empty for none.
   const std::string& userPhrasesProblem() const { return userPhrasesProblem_; }
   // The emoji (core/data/emoji.txt; a missing file has none): each word's reading offers its emoji

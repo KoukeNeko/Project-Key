@@ -632,9 +632,39 @@ std::string ReadUserFile(const std::string& path) {
   return text;
 }
 
+// ASCII only: a locale's isalpha may take a byte of ㄒ's UTF-8 for a letter.
+bool IsRomanized(const std::string& reading) {
+  char first = reading.empty() ? 0 : reading[0];
+  return (first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z');
+}
+
+// A user file's romanized reading (xiao3-jian4) as the grid takes it typed: each syllable's symbols, split by
+// Reading::kOr when its spelling stands for several, then its tone, or Composer::kAnyTone without a digit
+// (ㄒㄧㄠˇ-ㄐㄧㄢ*). 雙拼 reads 漢語拼音's, as Reading::Spell shows it. Empty when a syllable spells none.
+std::string GridReading(Romanization romanization, std::string reading) {
+  if (romanization == Romanization::kNone) return "";
+  if (romanization >= Romanization::kMicrosoft) romanization = Romanization::kHanyu;
+  for (char& c : reading) c = c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;  // Taiwan
+  std::string grid;
+  std::istringstream syllables(reading);
+  for (std::string letters; std::getline(syllables, letters, '-');) {
+    char last = letters.empty() ? 0 : letters.back();
+    bool toned = last == '1' || Reading::ToneOf(last);
+    if (toned) letters.pop_back();
+    Reading probe(nullptr, romanization);
+    for (char key : letters) {
+      if ((!probe.isEmpty() && !probe.continues(key)) || !probe.combineKey(key)) return "";
+    }
+    if (!probe.isWhole() || (toned && probe.spelled())) return "";
+    std::string tone = toned ? Reading::ToneMark(Reading::ToneOf(last)) : probe.spelled() ? "" : std::string(1, Composer::kAnyTone);
+    grid += (grid.empty() ? "" : "-") + probe.symbols() + tone;
+  }
+  return grid;
+}
+
 // The first line of a user file whose reading McBopomofo cannot use, which it would skip without
 // a word: a lookalike such as 一 for ㄧ, or more syllables than a word can span. Empty for none.
-std::string FirstBadLine(const std::string& text, const std::string& name) {
+std::string FirstBadLine(const std::string& text, const std::string& name, Romanization romanization) {
   std::istringstream lines(text);
   std::string line;
   for (int number = 1; std::getline(lines, line); number++) {
@@ -651,19 +681,68 @@ std::string FirstBadLine(const std::string& text, const std::string& name) {
       return name + "第 " + std::to_string(number) + " 行超過 " +
              std::to_string(Formosa::Gramambular2::ReadingGrid::kMaximumSpanLength) + " 個字，不會出現";
     }
-    if (!valid) return name + "第 " + std::to_string(number) + " 行的注音「" + reading + "」無法辨識，不會出現";
+    std::string where = name + "第 " + std::to_string(number) + " 行的";
+    if (IsRomanized(reading)) {
+      if (romanization == Romanization::kNone) return where + "拼音「" + reading + "」用注音時不會出現";
+      if (GridReading(romanization, reading).empty()) return where + "拼音「" + reading + "」無法辨識，不會出現";
+    } else if (!valid) {
+      return where + "注音「" + reading + "」無法辨識，不會出現";
+    }
   }
   return "";
 }
 }  // namespace
 
-void Lexicon::loadUserPhrases(const std::string& path, const std::string& excludedPath) {
-  userPhrasesText_ = ReadUserFile(path);
+void Lexicon::loadUserPhrases(const std::string& path, const std::string& excludedPath, Romanization romanization) {
+  // McBopomofo reads Zhuyin: a romanized line goes to it as a line for each reading it stands for, a syllable
+  // without a tone digit in each tone the dictionary has it in.
+  auto inZhuyin = [&](const std::string& text) {
+    if (romanization == Romanization::kNone) return text;
+    std::istringstream lines(text);
+    std::string zhuyin;
+    for (std::string line; std::getline(lines, line);) {
+      std::istringstream columns(line);
+      std::string word, reading;
+      std::string grid = columns >> word >> reading && word[0] != '#' && IsRomanized(reading) ? GridReading(romanization, reading) : "";
+      if (grid.empty()) {
+        zhuyin += line + '\n';
+        continue;
+      }
+      // shortcut: a line's first kMaxUserReadings readings only, which a long one without tones outgrows (4 tones
+      // over 6 syllables); typing it without tones still finds it, with tones it may not. Index the tones if it matters.
+      constexpr size_t kMaxUserReadings = 1024;
+      for (const std::string& alternative : Alternatives(grid)) {
+        std::vector<std::string> readings{""};
+        std::istringstream syllables(alternative);
+        for (std::string syllable; std::getline(syllables, syllable, kSeparator);) {
+          std::vector<std::string> toned;
+          if (syllable.back() == Composer::kAnyTone) {
+            syllable.pop_back();
+            for (const char* mark : {"", "ˊ", "ˇ", "ˋ", "˙"}) {
+              if (languageModel_.hasUnigrams(syllable + mark)) toned.push_back(syllable + mark);
+            }
+          }
+          if (toned.empty()) toned.push_back(syllable);
+          std::vector<std::string> next;
+          for (const std::string& before : readings) {
+            for (const std::string& one : toned) {
+              if (next.size() < kMaxUserReadings) next.push_back(before.empty() ? one : before + kSeparator + one);
+            }
+          }
+          readings = std::move(next);
+        }
+        for (const std::string& one : readings) zhuyin += word + ' ' + one + '\n';
+      }
+    }
+    return zhuyin;
+  };
+  std::string phrases = ReadUserFile(path), excluded = ReadUserFile(excludedPath);
+  userPhrasesText_ = inZhuyin(phrases);
   McBopomofoLM::loadUserPhrases(userPhrasesText_.data(), userPhrasesText_.size());  // which keeps pointing into the text
-  excludedPhrasesText_ = ReadUserFile(excludedPath);
+  excludedPhrasesText_ = inZhuyin(excluded);
   McBopomofoLM::loadExcludedPhrases(excludedPhrasesText_.data(), excludedPhrasesText_.size());
-  userPhrasesProblem_ = FirstBadLine(userPhrasesText_, "自訂詞");
-  if (userPhrasesProblem_.empty()) userPhrasesProblem_ = FirstBadLine(excludedPhrasesText_, "排除詞");
+  userPhrasesProblem_ = FirstBadLine(phrases, "自訂詞", romanization);
+  if (userPhrasesProblem_.empty()) userPhrasesProblem_ = FirstBadLine(excluded, "排除詞", romanization);
   userReadings_.clear();
   std::istringstream lines(userPhrasesText_);
   std::string line;

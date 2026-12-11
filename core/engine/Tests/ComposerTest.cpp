@@ -800,6 +800,7 @@ int main(int argc, char** argv) {
   // A user file's line McBopomofo would skip without a word is named (McBopomofo #650, #242):
   // 一 typed for ㄧ, or more syllables than a word spans. Comments, CRLF and _punctuation_ readings are fine.
   {
+    using ProjectKey::Romanization;
     std::string phrases = tempPath("ComposerTest-phrases.txt");
     std::ofstream(phrases, std::ios::binary) << "# 註解 ㄓㄨˋ\r\n輕量 ㄑㄧㄥ-ㄌㄧㄤˋ\r\n# _punctuation_#\r\n輕量 ㄑㄧㄥ-ㄌ一ㄤˋ\r\n";
     lm->loadUserPhrases(phrases, "");
@@ -810,6 +811,20 @@ int main(int argc, char** argv) {
     std::ofstream(phrases, std::ios::binary) << "輕量 ㄑㄧㄥ-ㄌㄧㄤˋ\n" << "$$$$ _punctuation_#\n" << "嗎 ㄇㄚ˙\n";
     lm->loadUserPhrases(phrases, "");
     assert(lm->userPhrasesProblem().empty());
+    // Spelled in the romanization typed with: a tone digit (1 the first) gives the syllable's, none stands for any;
+    // in Zhuyin, or spelling no syllable, the line is named.
+    std::ofstream(phrases, std::ios::binary) << "小鍵 xiao3-jian4\n鍵盤王 Jian-pan1-wang\n# 註解 zhu4-jie3\n";
+    lm->loadUserPhrases(phrases, "", Romanization::kHanyu);
+    assert(lm->userPhrasesProblem().empty() && lm->isUserPhrase("ㄒㄧㄠˇ-ㄐㄧㄢˋ", "小鍵") && !lm->isUserPhrase("ㄒㄧㄠ-ㄐㄧㄢˋ", "小鍵"));
+    assert(lm->isUserPhrase("ㄐㄧㄢ-ㄆㄢ-ㄨㄤˊ", "鍵盤王") && lm->isUserPhrase("ㄐㄧㄢˋ-ㄆㄢ-ㄨㄤˋ", "鍵盤王"));
+    assert(!lm->isUserPhrase("ㄐㄧㄢˋ-ㄆㄢˊ-ㄨㄤˊ", "鍵盤王"));
+    lm->loadUserPhrases(phrases, "", Romanization::kWadeGiles);
+    assert(lm->userPhrasesProblem() == "自訂詞第 1 行的拼音「xiao3-jian4」無法辨識，不會出現");
+    lm->loadUserPhrases(phrases, "");
+    assert(lm->userPhrasesProblem() == "自訂詞第 1 行的拼音「xiao3-jian4」用注音時不會出現" && !lm->isUserPhrase("ㄒㄧㄠˇ-ㄐㄧㄢˋ", "小鍵"));
+    std::ofstream(phrases, std::ios::binary) << "小鍵 hsiao3-chien4\n";
+    lm->loadUserPhrases(phrases, "", Romanization::kWadeGiles);
+    assert(lm->userPhrasesProblem().empty() && lm->isUserPhrase("ㄒㄧㄠˇ-ㄐㄧㄢˋ", "小鍵"));
     lm->loadUserPhrases("", "");
     std::filesystem::remove(phrases);
   }

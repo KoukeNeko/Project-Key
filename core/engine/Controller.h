@@ -224,6 +224,7 @@ struct Environment {
   // write within one tick of a coarse clock (Windows') changes the length, if not the time.
   std::optional<std::pair<std::filesystem::file_time_type, std::uintmax_t>> userPhrasesStamp, excludedPhrasesStamp;
   uint64_t userPhrasesVersion = 0;  // changes with each load
+  Romanization userPhrasesRomanization = Romanization::kNone;  // the layout's they were read in (Lexicon::loadUserPhrases)
   Settings* settings = nullptr;
   // Whether text (letters and spaces) is correctly spelled English.
   std::function<bool(const std::string&)> isEnglish;

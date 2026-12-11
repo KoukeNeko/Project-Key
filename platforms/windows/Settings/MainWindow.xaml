@@ -269,7 +269,7 @@
               <ToggleSwitch x:Name="RememberChoices" OffContent="關閉" OnContent="開啟" />
             </StackPanel>
           </tk:SettingsCard>
-          <tk:SettingsCard Margin="0,22,0,0" Header="自訂詞" Description="每行一個詞和注音，如 小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ">
+          <tk:SettingsCard Margin="0,22,0,0" Header="自訂詞" Description="每行一個詞和注音或拼音，如 小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ">
             <Button x:Name="EditPhrases" Click="OnEditPhrases" Content="編輯…" />
           </tk:SettingsCard>
           <tk:SettingsCard Header="排除詞" Description="選字時按 Delete 也會加入">
