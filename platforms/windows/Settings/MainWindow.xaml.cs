@@ -31,7 +31,7 @@ namespace ProjectKey.Settings;
 // Changes are written at once, as on macOS; there is no Apply button.
 public sealed partial class MainWindow : Window {
   private const string Key = @"Software\ProjectKey";
-  private const double Width = 760;  // the pane's 200 and the page's 560
+  private const double Width = 700;  // macOS's: the pane's 190 and the page's 510
 
   public MainWindow() {
     InitializeComponent();
@@ -108,7 +108,6 @@ public sealed partial class MainWindow : Window {
       if (args.WindowActivationState == WindowActivationState.Deactivated) StopKeyRecording();
     };
     Closed += (_, _) => StopKeyRecording();
-    Root.Loaded += (_, _) => PinPageHeight();
     WindowFit.Follow(this, Root, Width);
   }
 
@@ -126,23 +125,6 @@ public sealed partial class MainWindow : Window {
     if (args.SelectedItem is not NavigationViewItem item) return;
     foreach (StackPanel page in AllPages) page.Visibility = page.Name == (string)item.Tag ? Visibility.Visible : Visibility.Collapsed;
     sender.Header = item.Content;
-  }
-
-  // Measures every page at the window's fixed width and holds the page area at the tallest, so the
-  // window keeps one height whichever page is open. Not at the width it has: at Loaded the window has
-  // not yet narrowed to Width, and its wider lines would measure the pages short.
-  private void PinPageHeight() {
-    StackPanel[] pages = AllPages;
-    Visibility[] before = pages.Select(p => p.Visibility).ToArray();
-    var available = new Size(Width - Pages.OpenPaneLength - PageHost.Padding.Left - PageHost.Padding.Right, double.PositiveInfinity);
-    double tallest = 0;
-    foreach (StackPanel page in pages) {
-      page.Visibility = Visibility.Visible;
-      page.Measure(available);
-      tallest = Math.Max(tallest, page.DesiredSize.Height);
-    }
-    for (int i = 0; i < pages.Length; i++) pages[i].Visibility = before[i];
-    PageHost.MinHeight = tallest + PageHost.Padding.Top + PageHost.Padding.Bottom;
   }
 
   private static int Read(string name, int fallback) =>

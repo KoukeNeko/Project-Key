@@ -29,7 +29,7 @@ public sealed partial class WelcomeWindow : Window {
       presenter.IsResizable = false;
       presenter.IsMaximizable = false;
     }
-    WindowFit.Follow(this, Root, 560);  // as wide as the settings window, so the cards keep their content beside the header
+    WindowFit.Follow(this, Root, 560);  // wide enough that the cards keep their content beside the header
     // Neither the language list nor the keyboard in use tells anyone when it changes.
     poll.Tick += (_, _) => Refresh();
     poll.Start();

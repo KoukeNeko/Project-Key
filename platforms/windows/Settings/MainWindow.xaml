@@ -8,18 +8,25 @@
   <Window.SystemBackdrop>
     <MicaBackdrop />
   </Window.SystemBackdrop>
-  <StackPanel x:Name="Root" VerticalAlignment="Top">
-    <Grid x:Name="TitleBar" Height="48">
+  <!-- The window is macOS's size, 700 by 500 under the title bar (WindowFit fits it to Root); a longer page scrolls. -->
+  <Grid x:Name="Root" Height="548" VerticalAlignment="Top">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="48" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+    <Grid x:Name="TitleBar">
       <TextBlock Margin="16,0,0,0" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Text="Project Key 設定" />
     </Grid>
     <!-- The pages in a pane as in the Settings app; their runs as on macOS, set apart by separators. -->
-    <NavigationView x:Name="Pages" PaneDisplayMode="Left" OpenPaneLength="200" IsBackButtonVisible="Collapsed"
+    <NavigationView x:Name="Pages" Grid.Row="1" PaneDisplayMode="Left" OpenPaneLength="190" IsBackButtonVisible="Collapsed"
                     IsPaneToggleButtonVisible="False" IsSettingsVisible="False" AlwaysShowHeader="True" Header="輸入方式"
                     SelectionChanged="OnPage">
       <NavigationView.Resources>
         <!-- Align the page title with PageHost's 24px horizontal padding and give breathing room above the first card. -->
         <Thickness x:Key="NavigationViewHeaderMargin">24,24,24,16</Thickness>
         <Thickness x:Key="NavigationViewMinimalHeaderMargin">24,24,24,16</Thickness>
+        <!-- The page is 462px wide inside its padding, under the cards' 476px default: their controls stay beside the header. -->
+        <x:Double x:Key="SettingsCardWrapThreshold">400</x:Double>
       </NavigationView.Resources>
       <NavigationView.MenuItems>
         <NavigationViewItem Content="輸入方式" Tag="MethodPage" IsSelected="True">
@@ -49,6 +56,7 @@
           <NavigationViewItem.Icon><FontIcon Glyph="&#xE946;" /></NavigationViewItem.Icon>
         </NavigationViewItem>
       </NavigationView.MenuItems>
+      <ScrollViewer>
       <Grid x:Name="PageHost" Padding="24,0,24,24">
         <StackPanel x:Name="MethodPage" Spacing="4">
           <TextBlock Margin="0,0,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="繁體中文" />
@@ -303,6 +311,7 @@
           </tk:SettingsCard>
         </StackPanel>
       </Grid>
+      </ScrollViewer>
     </NavigationView>
-  </StackPanel>
+  </Grid>
 </Window>
