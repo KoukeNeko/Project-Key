@@ -1049,6 +1049,27 @@ int main(int argc, char** argv) {
       std::vector<std::string> words = abbreviated.candidates(abbreviated.segments().front());
       assert(std::find(words.begin(), words.end(), "知道") != words.end());
     }
+    // 簡拼 also splits a whole syllable into a shorter one and the next one's initial: bangs is ban g s (辦公室)
+    // as well as bang s (幫手); bangshou stays 幫手.
+    abbreviated.clear();
+    type(abbreviated, "bangs");
+    {
+      std::vector<std::string> words = abbreviated.candidates(abbreviated.segments().front());
+      assert(std::find(words.begin(), words.end(), "辦公室") != words.end() && std::find(words.begin(), words.end(), "幫手") != words.end());
+    }
+    abbreviated.clear();
+    type(abbreviated, "bangshou");
+    assert(abbreviated.text() == "幫手");
+    // A syllable without an initial that cannot go on (o, then n) began with the whole one's last letter instead:
+    // bangong is ban gong (辦公), with 簡拼 or without; fangan, where an goes on, stays fang an (方案).
+    for (bool abbreviates : {true, false}) {
+      Composer cut = pinyin(Romanization::kHanyu, abbreviates);
+      type(cut, "bangong");
+      assert(readings(cut) == "ㄅㄢ*-ㄍㄨㄥ*" && cut.text() == "辦公");
+      cut.clear();
+      type(cut, "fangan");
+      assert(readings(cut) == "ㄈㄤ*-ㄢ*" && cut.text() == "方案");
+    }
     // A word typed without tones is the user's to add with its whole reading, the likeliest one.
     hanyu.clear();
     type(hanyu, "nihao");

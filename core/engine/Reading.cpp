@@ -153,6 +153,31 @@ std::vector<std::pair<std::string, std::string>> Reading::Splits(Romanization ro
   return found;
 }
 
+std::vector<std::pair<std::string, std::string>> Reading::InitialSplits(Romanization romanization, const std::string& symbols) {
+  std::vector<std::pair<std::string, std::string>> found;
+  if (romanization == Romanization::kNone || romanization == Romanization::kGwoyeu || romanization >= Romanization::kMicrosoft) {
+    return found;
+  }
+  const Spellings& spellings = SpellingsOf(romanization);
+  auto spelled = spellings.spelledBy.find(symbols);
+  if (spelled == spellings.spelledBy.end()) return found;
+  for (const std::string& letters : spelled->second) {
+    for (size_t cut = 1; cut < letters.size(); cut++) {
+      auto first = spellings.whole.find(letters.substr(0, cut));
+      if (first == spellings.whole.end()) continue;
+      bool whole = false;
+      std::vector<BopomofoSyllable> initials = Parse(romanization, letters.substr(cut), &whole);
+      if (whole || initials.empty()) continue;
+      std::string second;
+      for (const BopomofoSyllable& initial : initials) second += (second.empty() ? "" : std::string(1, kOr)) + initial.composedString();
+      for (const std::string& a : first->second) {
+        if (std::find(found.begin(), found.end(), std::make_pair(a, second)) == found.end()) found.emplace_back(a, second);
+      }
+    }
+  }
+  return found;
+}
+
 std::string Reading::Spell(Romanization romanization, const std::string& syllable) {
   if (romanization == Romanization::kNone) return "";
   if (romanization >= Romanization::kMicrosoft) romanization = Romanization::kHanyu;

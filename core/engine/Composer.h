@@ -264,6 +264,7 @@ class Composer {
  private:
   KeyResult insertPendingSyllable(const Reading& untoned);
   bool startsSyllable(char key) const;
+  bool moveInitialForward(char key);
   bool joinPrevious(const Formosa::Mandarin::BopomofoSyllable& toned);
   void showReading(bool ending = false);
   void hideReading();
