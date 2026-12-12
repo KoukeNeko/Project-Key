@@ -884,7 +884,10 @@ static NSRect VisibleFrame(NSRect lineRect) {
   }
   if (content.rows.count) {
     _latchedFirstRowTop = NSMaxY(frame) - rowOffset;
-    _latchedAnchor = lineRect;
+    // Keep the anchor fixed while the latch holds: advancing it on every show would let a line
+    // creeping by a point at a time drift the panel arbitrarily far from the text. Relatch only
+    // when a new latch is established (no latch yet, outside tolerance, or a fresh show).
+    if (!sameLine || !continuing) _latchedAnchor = lineRect;
     _hasLatchedFirstRow = YES;
   } else {
     _hasLatchedFirstRow = NO;
