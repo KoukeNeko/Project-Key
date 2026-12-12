@@ -658,6 +658,9 @@ static CGFloat ProofRowHeight(PKPanelContent *content) {
   NSString *_announced;  // what VoiceOver last read of the selection; nil while typing or hidden
   CGFloat _scale;  // the size the container's corners were made for
   CGFloat _wheelRest;  // what the wheel or swipe moved short of a row
+  CGFloat _latchedFirstRowTop;  // screen MaxY of the first candidate cell while the window stays up
+  NSRect _latchedAnchor;  // the line that first row was latched to; a new line relatches it
+  BOOL _hasLatchedFirstRow;
 }
 
 + (instancetype)shared {
@@ -815,8 +818,12 @@ static NSRect VisibleFrame(NSRect lineRect) {
   } else {
     [self hide];
   }
-  // On the text's side of the column, which decides whether both go above the text.
-  BOOL above = rows ? _view.proofBelow : NSMinY(lineRect) - kGapToText - size.height < NSMinY(visible);
+  // On the text's side of the column, which decides whether both go above the text. With no
+  // column the proof window keeps its own side while it stays up (PanelAboveText).
+  BOOL above = rows ? _view.proofBelow
+                    : PanelAboveText(size.height, NSMinY(lineRect) - kGapToText - NSMinY(visible),
+                                     NSMaxY(visible) - NSMaxY(lineRect) - kGapToText, window->_panel.visible,
+                                     window->_view.proofBelow);
   CGFloat y = above ? NSMaxY(lineRect) + kGapToText : NSMinY(lineRect) - kGapToText - size.height;
   CGFloat x = MAX(NSMinX(visible), MIN(NSMinX(lineRect) - kAnchorInset, NSMaxX(visible) - size.width));
   window->_view.proofBelow = above;
@@ -847,10 +854,41 @@ static NSRect VisibleFrame(NSRect lineRect) {
   _view.content = content;
   NSSize size = [_view fittingSize];
   NSRect visible = VisibleFrame(lineRect);
+  // The side is latched while the window stays up (PanelAboveText), and the first candidate row
+  // keeps the place it was first shown at on its line (_latchedFirstRowTop): what is added
+  // (the proof row, more candidates on a page) takes the room from there toward the text or the
+  // screen's edge instead of pushing the candidates being read around, until that room runs out
+  // and the row has to give way. A new line relatches, so the window still follows the caret.
+  BOOL continuing = _panel.visible;
+  _view.proofBelow = PanelAboveText(size.height, NSMinY(lineRect) - kGapToText - after - NSMinY(visible),
+                                    NSMaxY(visible) - NSMaxY(lineRect) - kGapToText - after, continuing, _view.proofBelow);
   NSRect frame = NSMakeRect(NSMinX(lineRect) - kAnchorInset, NSMinY(lineRect) - kGapToText - after - size.height, size.width, size.height);
-  _view.proofBelow = NSMinY(frame) < NSMinY(visible);
   if (_view.proofBelow) frame.origin.y = NSMaxY(lineRect) + kGapToText + after;
   frame.origin.x = MAX(NSMinX(visible), MIN(NSMinX(frame), NSMaxX(visible) - size.width));
+  BOOL both = content.showsProof && content.rows;
+  CGFloat rowTop = _view.proofBelow ? 0 : (content.showsProof ? ProofRowHeight(content) : 0) + (both ? 1 : 0);
+  CGFloat rowOffset = (rowTop + kRowTop) * ScaleFor(content);
+  CGFloat anchorDy = NSMinY(lineRect) - NSMinY(_latchedAnchor), anchorBottomDy = NSMaxY(lineRect) - NSMaxY(_latchedAnchor);
+  BOOL sameLine = _hasLatchedFirstRow && anchorDy <= 1 && anchorDy >= -1 && anchorBottomDy <= 1 && anchorBottomDy >= -1;
+  if (content.rows.count && continuing && sameLine) {
+    frame.origin.y = _latchedFirstRowTop - size.height + rowOffset;
+    if (NSMinY(frame) < NSMinY(visible)) frame.origin.y = NSMinY(visible);
+    if (NSMaxY(frame) > NSMaxY(visible)) frame.origin.y = NSMaxY(visible) - size.height;
+    if (_view.proofBelow) {
+      CGFloat limit = NSMaxY(lineRect) + kGapToText + after;
+      if (NSMinY(frame) < limit) frame.origin.y = limit;
+    } else {
+      CGFloat limit = NSMinY(lineRect) - kGapToText - after;
+      if (NSMaxY(frame) > limit) frame.origin.y = limit - size.height;
+    }
+  }
+  if (content.rows.count) {
+    _latchedFirstRowTop = NSMaxY(frame) - rowOffset;
+    _latchedAnchor = lineRect;
+    _hasLatchedFirstRow = YES;
+  } else {
+    _hasLatchedFirstRow = NO;
+  }
   _anchorRect = lineRect;
   _target = frame;
   [PKModeIndicator.shared avoid:frame];  // both sit under the caret

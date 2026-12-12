@@ -121,6 +121,29 @@ inline float CellsRight(const std::vector<std::vector<CellBox>>& rows, bool page
   return right;
 }
 
+// Which side of the text the candidate window sits on; true is above the text -- what the views
+// call proofBelow, the proof row last, next to the text. spaceBelow and spaceAbove are the
+// distances from the window's near edge (the text's edge, the gaps and any proof window beyond
+// it counted) to the visible frame's edge on each side, in the direction away from the text.
+// While the window stays on screen its side is latched: it crosses the text only when its own
+// side no longer fits the current height and the other side does. Height changes at the screen's
+// edge (a page of candidates more or fewer, the proof row coming and going) therefore move the
+// window at most once across the text instead of swinging it back and forth at every keystroke,
+// and the candidates already being read keep their place. A new window goes below unless below
+// has no room; when neither side fits, a showing window stays where it is and a new one takes
+// the side with more room.
+inline bool PanelAboveText(float height, float spaceBelow, float spaceAbove, bool wasVisible, bool wasAbove) {
+  bool fitsBelow = height <= spaceBelow;
+  bool fitsAbove = height <= spaceAbove;
+  if (wasVisible) {
+    if (wasAbove ? fitsAbove : fitsBelow) return wasAbove;
+    if (fitsAbove != fitsBelow) return fitsAbove;
+    return wasAbove;
+  }
+  if (fitsBelow) return false;
+  return fitsAbove || spaceAbove > spaceBelow;
+}
+
 // Widest page label for the current total page count (e.g. "1/26" -> "99/99", "1/6" -> "9/9"),
 // so the tail does not change as the page does within one list.
 inline std::string ReservedPageLabel(std::string_view pageLabel) {

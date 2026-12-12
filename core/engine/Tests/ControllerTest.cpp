@@ -2327,6 +2327,19 @@ int main(int argc, char** argv) {
     assert(packed[0][1].left == Metrics::kRowLeft + 100.0f + Metrics::kCellGap);
     float packedRight = Metrics::CellsRight(packed, true, false, kColumnWidth, kColumns);
     assert(packedRight == packed[0][1].left + 60.0f && packedRight < rightEdge);
+
+    // The window's side latches while it stays up: near the screen's edge a height that grows
+    // and shrinks with each keystroke crosses the text at most once, not back and forth.
+    assert(!Metrics::PanelAboveText(80, 200, 500, false, false));  // new: below when it fits there
+    assert(Metrics::PanelAboveText(80, 50, 500, false, false));    // new: above when below has no room
+    assert(!Metrics::PanelAboveText(80, 200, 500, true, false));   // showing below: below still fits, stays
+    assert(Metrics::PanelAboveText(120, 100, 500, true, false));   // showing below: grown past the edge, crosses once
+    assert(Metrics::PanelAboveText(80, 200, 500, true, true));     // showing above: above still fits, stays above
+    assert(!Metrics::PanelAboveText(120, 500, 100, true, true));   // showing above: grown past the top, crosses once
+    assert(Metrics::PanelAboveText(300, 100, 200, true, true));    // neither fits: a showing window stays
+    assert(!Metrics::PanelAboveText(300, 200, 100, true, false));
+    assert(Metrics::PanelAboveText(300, 100, 200, false, false));  // neither fits: a new window takes the roomier side
+    assert(!Metrics::PanelAboveText(300, 200, 100, false, true));
   }
 
   // Plain English typing and Backspace in English mode must not query textBeforeCaret() unless
