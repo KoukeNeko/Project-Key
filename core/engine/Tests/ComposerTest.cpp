@@ -639,6 +639,25 @@ int main(int argc, char** argv) {
   proposed.setSentenceModel(nullptr);
   proposing.reset();
   std::remove(proposingPath.c_str());
+  // A model too weak to change the sentence still moves 誓 up the candidates of its syllable.
+  {
+    auto placeOf = [](Composer& composer, const char* word) {
+      std::vector<std::string> offered = composer.candidates(composer.segments().back());
+      return std::find(offered.begin(), offered.end(), word) - offered.begin();
+    };
+    Composer plain(lm, contextModel);
+    type(plain, "c.4vm03g4");
+    std::string leaningPath = tempPath("ComposerTest-sentence-lean.bin");
+    WriteSentenceModel(leaningPath, {"候", "選", "是", "事", "市", "式", "示", "視", "世", "士", "識", "試", "誓"}, "誓", /*logit=*/0x3E00);
+    auto leaning = std::make_shared<ProjectKey::SentenceModel>();
+    assert(leaning->load(leaningPath));
+    Composer leaned(lm, contextModel);
+    leaned.setSentenceModel(leaning);
+    type(leaned, "c.4vm03g4");
+    assert(leaned.text() == plain.text() && placeOf(leaned, "誓") < placeOf(plain, "誓"));
+    leaned.setSentenceModel(nullptr);
+    std::remove(leaningPath.c_str());
+  }
   // 開的 is one word of the dictionary: 得 for its 的 is a word it does not have, read on the model's word.
   std::string particlePath = tempPath("ComposerTest-sentence-particle.bin");
   WriteSentenceModel(particlePath, {"候", "選", "後", "侯", "開", "的", "地", "得"}, "得");

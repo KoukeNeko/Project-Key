@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -169,6 +170,8 @@ class LatticeDecoder {
   bool deferRerank_ = false;
   bool refinePending_ = false;
   SentenceModel::Cache sentenceCache_;
+  // What the sentence model made of each word of a page and the character after it (decode).
+  std::unordered_map<std::u32string, std::vector<double>> followingMemo_;
   std::string hanBefore_;
   std::vector<uint32_t> sentenceBefore_;
   std::unordered_set<uint64_t> recurBigrams_;
