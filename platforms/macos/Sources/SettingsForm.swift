@@ -1783,6 +1783,14 @@ private func installUpdate(_ file: ModelsUpdater.File, progress: @escaping @Main
     }
     progress(1)
     if file.name.hasSuffix(".pkg") {
+      if let team = developerIDTeam {
+        // pkgutil prints the chain it trusted, the leaf first: "1. Developer ID Installer: <name> (<team>)".
+        let signature = try await run("/usr/sbin/pkgutil", ["--check-signature", archive.path])
+        guard signature.contains("signed by a developer certificate issued by Apple"),
+              signature.range(of: #"(?m)^\s*1\. Developer ID Installer: .*\(\#(team)\)$"#, options: .regularExpression) != nil else {
+          throw CocoaError(.executableLoad)
+        }
+      }
       // package.sh builds a CurrentUserHomeDirectory pkg whose postinstall stops, registers, and reopens ProjectKey.app.
       try await run("/usr/sbin/installer", ["-pkg", archive.path, "-target", "CurrentUserHomeDirectory"])
       try? fileManager.removeItem(at: work)
@@ -1790,10 +1798,11 @@ private func installUpdate(_ file: ModelsUpdater.File, progress: @escaping @Main
     }
     let app = work.appendingPathComponent("ProjectKey.app")
     try await run("/usr/bin/ditto", ["-x", "-k", archive.path, work.path])
-    // Verify bundle code-signature integrity before stripping quarantine and replacing the installed app.
-    try await run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path])
+    // Verify the bundle's seal, and its signer, before stripping quarantine and replacing the installed app.
+    let signer = developerIDTeam.map { ["-R=" + developerIDRequirement(team: $0)] } ?? []
+    try await run("/usr/bin/codesign", ["--verify", "--deep", "--strict"] + signer + [app.path])
     // Ad-hoc signed and not notarized: Gatekeeper refuses it while quarantined (as the cask's postflight says).
-    try? await run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", app.path])
+    _ = try? await run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", app.path])
     _ = try fileManager.replaceItemAt(bundle, withItemAt: app)
     updateSettingsApp(from: bundle, work: work)
     try await run(bundle.appendingPathComponent("Contents/MacOS/ProjectKey").path, ["--register"])
@@ -1834,15 +1843,43 @@ private func updateSettingsApp(from bundle: URL, work: URL) {
   }
 }
 
-// Runs a program to its end; throws when it fails.
-private func run(_ program: String, _ arguments: [String]) async throws {
+// Code signed with a Developer ID Application certificate of `team`, as a code requirement.
+private func developerIDRequirement(team: String) -> String {
+  "anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists"
+      + " and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"\(team)\""
+}
+
+// The Developer ID team that signed this app. An update must be signed by it too, so a release
+// someone else put in its place is not installed. nil for an ad-hoc or development build, which
+// has no such team and updates on the SHA-256 alone.
+private let developerIDTeam: String? = {
+  var code: SecCode?
+  var onDisk: SecStaticCode?
+  var info: CFDictionary?
+  guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
+        SecCodeCopyStaticCode(code, [], &onDisk) == errSecSuccess, let onDisk,
+        SecCodeCopySigningInformation(onDisk, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
+        let team = (info as NSDictionary?)?[kSecCodeInfoTeamIdentifier] as? String else { return nil }
+  var requirement: SecRequirement?
+  guard SecRequirementCreateWithString(developerIDRequirement(team: team) as CFString, [], &requirement) == errSecSuccess,
+        let requirement, SecCodeCheckValidity(code, [], requirement) == errSecSuccess else { return nil }
+  return team
+}()
+
+// Runs a program to its end and returns what it printed; throws when it fails.
+@discardableResult
+private func run(_ program: String, _ arguments: [String]) async throws -> String {
   try await Task.detached {
     let process = Process()
+    let output = Pipe()
     process.executableURL = URL(fileURLWithPath: program)
     process.arguments = arguments
+    process.standardOutput = output
     try process.run()
+    let printed = output.fileHandleForReading.readDataToEndOfFile()  // before waiting: a full pipe would block the program
     process.waitUntilExit()
     guard process.terminationStatus == 0 else { throw CocoaError(.executableLoad) }
+    return String(decoding: printed, as: UTF8.self)
   }.value
 }
 
