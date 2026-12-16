@@ -1,19 +1,19 @@
 Package: fcitx5-projectkey
-Version: 0.18.2-1~jammy
+Version: 0.19.0-1~jammy
 Architecture: amd64
 Maintainer: KoukeNeko <noreply@users.noreply.github.com>
-Installed-Size: 9532
-Depends: libc6 (>= 2.34), libcairo2 (>= 1.14.0), libenchant-2-2 (>= 2.2.3), libfcitx5config6 (>= 5.0.14), libfcitx5core7 (>= 5.0.14), libfcitx5utils2 (>= 5.0.14), libgcc-s1 (>= 3.4), libglib2.0-0 (>= 2.39.4), libpango-1.0-0 (>= 1.22.0), libpangocairo-1.0-0 (>= 1.14.0), libqt6core6 (>= 6.2.0), libqt6dbus6 (>= 6.1.2), libqt6gui6 (>= 6.1.2), libqt6network6 (>= 6.1.2), libqt6widgets6 (>= 6.1.2), libstdc++6 (>= 12), libwayland-client0 (>= 1.20.0), libxcb-xkb1, libxcb1, fcitx5, hunspell-en-us, fcitx5-projectkey-data (= 2026.12.11+mcbd2ab27f-1)
+Installed-Size: 10945
+Depends: libc6 (>= 2.34), libcairo2 (>= 1.14.0), libfcitx5config6 (>= 5.0.14), libfcitx5core7 (>= 5.0.14), libfcitx5utils2 (>= 5.0.14), libgcc-s1 (>= 3.4), libglib2.0-0 (>= 2.39.4), libpango-1.0-0 (>= 1.22.0), libpangocairo-1.0-0 (>= 1.14.0), libqt6core6 (>= 6.2.0), libqt6dbus6 (>= 6.1.2), libqt6gui6 (>= 6.1.2), libqt6network6 (>= 6.1.2), libqt6widgets6 (>= 6.1.2), libstdc++6 (>= 12), libwayland-client0 (>= 1.20.0), libxcb-xkb1, libxcb1, fcitx5, fcitx5-projectkey-data (= 2026.12.11+mcbd2ab27f-1)
 Recommends: fonts-noto-cjk
 Replaces: fcitx5-projectkey-data
 Homepage: https://github.com/KoukeNeko/Project-Key
 Priority: optional
 Section: utils
-Filename: pool/main/f/fcitx5-projectkey/fcitx5-projectkey_0.18.2-1~jammy_amd64.deb
-Size: 3237500
-SHA256: 1ca3eccf88c80596aaa727eed1a9ec8c74eb6c402cfa3ff4de8684503a64a823
-SHA1: a2ac532ea31b3ac4ecbede956b5eb1f14c75dbce
-MD5sum: 67cae3a7c8414eb9f896c860949d1361
+Filename: pool/main/f/fcitx5-projectkey/fcitx5-projectkey_0.19.0-1~jammy_amd64.deb
+Size: 3700184
+SHA256: 3d128e48de6f4be0a362d044d55280a69fdf489c89056ca1577c25f162cf0843
+SHA1: 097f422ecdd72fec34849ebacd8ce387835de503
+MD5sum: 7a10a808a411b1bf507580672d27a42b
 Description: Zhuyin input method for Fcitx5
  Project Key, a Zhuyin (Bopomofo) input method with sentence prediction,
  for Fcitx5 on GNOME, KDE and other desktops.
