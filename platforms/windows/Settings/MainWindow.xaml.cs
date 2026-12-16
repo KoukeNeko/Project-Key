@@ -875,7 +875,7 @@ public sealed partial class MainWindow : Window {
             files.Add(new ModelsFile(name, asset.GetProperty("size").GetInt64(), digest.GetString()!, url));
           }
         }
-        if (releasesOf.Required.All(name => files.Any(file => file.Name == name))) {
+        if (releasesOf.Required.Concat(Signing).All(name => files.Any(file => file.Name == name))) {
           newestTag = tag;
           newestFiles = files;
         }
@@ -923,6 +923,7 @@ public sealed partial class MainWindow : Window {
       }
       // Off the UI thread: a continuation there for every read slows the download to a crawl.
       await Task.Run(() => Download(files, partial, progress));
+      if (!IsSigned(releasesOf.Prefix + date, files, partial)) throw new InvalidDataException("SHA256SUMS");
       // Written last: a folder with it is complete.
       File.WriteAllText(Path.Combine(partial, "models-version.txt"), date + "\n");
       if (Directory.Exists(folder)) Directory.Move(folder, previous);
@@ -940,6 +941,31 @@ public sealed partial class MainWindow : Window {
       try { if (lease != null) Directory.Delete(partial, true); } catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException) { }
       ShowRetry(releasesOf, false);
     } finally { lease?.Dispose(); }
+  }
+
+  // A release is taken only with SHA256SUMS, each of its other files' SHA-256, and SHA256SUMS.sig, the
+  // models key's signature (ECDSA P-256, SHA-256) over the tag's line and SHA256SUMS, as
+  // tools/sign-models.sh writes them: GitHub's digests say what GitHub serves, not who put it there.
+  // The key's public half, X.509 in base64, as in Rows.h and SettingsForm.swift.
+  private const string ModelsKey =
+      "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEH8FghTaUHxtEnw3GrD09VWO4NqosGp0WpElXpnPLyxsv0CQYpOhfJGfLLSli8h2EvgW1hOXW/NXbFRT0qoH8zQ==";
+  private static readonly string[] Signing = ["SHA256SUMS", "SHA256SUMS.sig"];
+
+  // Whether the files downloaded into folder are a release the models key signed: the signature holds,
+  // and SHA256SUMS gives every other file the SHA-256 its download was checked against.
+  private static bool IsSigned(string tag, List<ModelsFile> files, string folder) {
+    byte[] sums = File.ReadAllBytes(Path.Combine(folder, "SHA256SUMS"));
+    using var key = ECDsa.Create();
+    key.ImportSubjectPublicKeyInfo(Convert.FromBase64String(ModelsKey), out _);
+    byte[] signed = [.. Encoding.UTF8.GetBytes(tag + "\n"), .. sums];
+    byte[] signature = File.ReadAllBytes(Path.Combine(folder, "SHA256SUMS.sig"));
+    if (!key.VerifyData(signed, signature, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence)) return false;
+    var listed = new Dictionary<string, string>();  // a file's name to its sha256:<hex>
+    foreach (string line in Encoding.UTF8.GetString(sums).Split('\n')) {
+      string[] parts = line.Split("  ", 2);
+      if (parts.Length == 2) listed[parts[1]] = "sha256:" + parts[0];
+    }
+    return files.All(file => Signing.Contains(file.Name) || (listed.TryGetValue(file.Name, out string? sum) && sum == file.Digest));
   }
 
   // Each file into partial, checked against GitHub's SHA-256, reporting the bytes so far at each whole percent.

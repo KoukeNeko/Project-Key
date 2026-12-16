@@ -41,6 +41,38 @@ int main() {
     std::ofstream(file) << old << "# 我的說明\n" << entries;
     assert(MadeUserFile(name) == file && read() == old + "# 我的說明\n" + entries);
   }
+  // A release is taken only as the models key signed it: tools/sign-models.sh's SHA256SUMS and
+  // signature for test-2026-12-11, two files holding "test".
+  {
+    const std::string sum = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", url = "https://github.com/";
+    const unsigned char signature[] = {
+        0x30, 0x46, 0x02, 0x21, 0x00, 0xfd, 0x98, 0x36, 0xba, 0x5c, 0x51, 0xa8, 0x81, 0xd6, 0x02, 0x0b, 0xa9, 0x51,
+        0xf3, 0xf1, 0xd1, 0x98, 0x8f, 0x88, 0xf4, 0xf9, 0x3d, 0xd8, 0xa2, 0x20, 0x07, 0x9c, 0x77, 0x30, 0x0a, 0xc4,
+        0x24, 0x02, 0x21, 0x00, 0xb4, 0x10, 0xd7, 0xd9, 0xab, 0x9e, 0x2b, 0x1a, 0xf3, 0xeb, 0xf1, 0x2f, 0x2c, 0xee,
+        0x7c, 0xfc, 0xea, 0xaa, 0x97, 0xf4, 0x94, 0x82, 0xd9, 0xe9, 0xe5, 0x1f, 0xfe, 0xe8, 0x20, 0xb9, 0x99, 0x68,
+    };
+    const auto folder = std::filesystem::path(temp) / "signed";
+    std::filesystem::create_directories(folder);
+    std::ofstream(folder / kSums) << sum << "  speech.gguf\n" << sum << "  speech-encoder.gguf\n";
+    std::ofstream(folder / kSumsSignature, std::ios::binary).write(reinterpret_cast<const char*>(signature), sizeof(signature));
+    const std::vector<ModelsFile> files{{"speech.gguf", "sha256:" + sum, url, 4}, {"speech-encoder.gguf", "sha256:" + sum, url, 4},
+                                        {kSums, "", url, 0}, {kSumsSignature, "", url, 0}};
+    const NewerModels release = FindNewer({{"test-2026-12-11", false, files}}, "test-", {"speech.gguf"}, "");
+    assert(release.tag == "test-2026-12-11" && SignedModels(release, folder));
+    assert(std::distance(std::filesystem::directory_iterator(folder), {}) == 2);  // the check leaves nothing behind
+    NewerModels other = release;
+    other.tag = "test-2026-12-12";  // another release's files and signature
+    assert(!SignedModels(other, folder));
+    other = release;
+    other.files[0].digest = "sha256:" + std::string(64, 'a');  // not the file that was signed
+    assert(!SignedModels(other, folder));
+    other = release;
+    other.files.push_back({"extra.bin", "sha256:" + sum, url, 4});  // a file the list lacks
+    assert(!SignedModels(other, folder));
+    auto unsignedFiles = files;
+    unsignedFiles.pop_back();
+    assert(FindNewer({{"test-2026-12-11", false, unsignedFiles}}, "test-", {"speech.gguf"}, "").date.empty());
+  }
   const auto& speech = SpeechAddOn("blackbear");
   const auto folder = speech.downloaded();
   assert(InstalledAddOnText(speech) == "未下載");

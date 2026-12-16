@@ -658,7 +658,7 @@ struct ModelsDownload : QObject {
 
   void next() {
     if (index == models.files.size()) {
-      if (!stage.finish()) return fail();
+      if (!SignedModels(models, stage.path) || !stage.finish()) return fail();
       QDBusInterface(kFcitx, "/projectkey", "org.projectkey.Engine").call("ReloadModels");
       label->setText(QString::fromStdString(addOn ? InstalledAddOnText(*addOn) : InstalledModelsText()));
       if (showRemove) showRemove(true);

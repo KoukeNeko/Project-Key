@@ -10,7 +10,7 @@ Source0:        pk.tar.gz
 BuildRequires:  cmake, ninja-build, gcc-c++, python3, git, curl, pkgconf-pkg-config
 BuildRequires:  fcitx5-devel, libxcb-devel, cairo-devel, pango-devel, wayland-devel
 BuildRequires:  qt6-qtbase-devel, libadwaita-devel, libsoup3-devel, json-glib-devel
-Requires:       fcitx5, fcitx5-projectkey-data = %{data_version}-3
+Requires:       fcitx5, openssl, fcitx5-projectkey-data = %{data_version}-3
 Recommends:     google-noto-sans-cjk-fonts
 
 %global debug_package %{nil}

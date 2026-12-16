@@ -844,7 +844,7 @@ void ReadModelsFile(ModelsDownload* download) {
 
 void NextModelsFile(ModelsDownload* download) {
   if (download->index == download->models.files.size()) {
-    bool done = download->stage.finish();
+    bool done = SignedModels(download->models, download->stage.path) && download->stage.finish();
     if (done) {
       g_dbus_connection_call(Bus(), kFcitx, "/projectkey", "org.projectkey.Engine", "ReloadModels", nullptr, nullptr,
                              G_DBUS_CALL_FLAGS_NONE, -1, nullptr, nullptr, nullptr);

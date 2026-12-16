@@ -8,14 +8,18 @@
 #    (the old one: the data.txt fetch-mcbopomofo.sh builds at the MCBOPOMOFO_COMMIT the release was trained on),
 #    then supplement.py readings <the result> <McBopomofo's new data.txt> reading-shares.tsv, as rebase
 #    brings back McBopomofo's scores for single characters.
-# 2. Publish them as a pre-release under a new date tag, so the settings window's update check
-#    (GitHub's latest release) never finds it:
-#    gh release create models-YYYY-MM-DD --prerelease --latest=false --title "Models YYYY-MM-DD" \
+# 2. Sign them with the models key, then publish them as a pre-release under a new date tag, so the
+#    settings window's update check (GitHub's latest release) never finds it:
+#    ../sign-models.sh models-YYYY-MM-DD \
 #      .cache/data.txt .cache/bigram.bin .cache/chars.bin .cache/sentence.bin MODELS-NOTICE.txt LICENSE-LGPL-2.1.txt
+#    gh release create models-YYYY-MM-DD --prerelease --latest=false --title "Models YYYY-MM-DD" \
+#      .cache/data.txt .cache/bigram.bin .cache/chars.bin .cache/sentence.bin MODELS-NOTICE.txt LICENSE-LGPL-2.1.txt \
+#      .cache/SHA256SUMS .cache/SHA256SUMS.sig
 #    From then on the settings windows offer it to anyone with older models: they take the newest
-#    models-* release with data.txt, bigram.bin and chars.bin, check each file against the SHA-256
-#    GitHub lists, and the engine switches to it (core/engine/model/Models.h). The models' file formats
-#    must stay readable by the releases already installed; a format change needs a new tag prefix.
+#    models-* release with data.txt, bigram.bin, chars.bin and that signature, check each file against
+#    the SHA-256 GitHub lists and the signed one, and the engine switches to it (core/engine/model/Models.h).
+#    The models' file formats must stay readable by the releases already installed; a format change needs
+#    a new tag prefix.
 # 3. Set TAG below to the new tag, so new installs bundle it, update the checksums with
 #    (cd .cache && shasum -a 256 data.txt bigram.bin chars.bin sentence.bin) > models.sha256
 #    and commit both.

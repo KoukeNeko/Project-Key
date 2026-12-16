@@ -9,8 +9,12 @@
 #include <algorithm>
 #include <cctype>
 #include <iterator>
+#include <map>
 #include <memory>
+#include <spawn.h>
+#include <sstream>
 #include <sys/file.h>
+#include <sys/wait.h>
 #include <fcntl.h>
 #include <cstdio>
 #include <cstdlib>
@@ -165,6 +169,7 @@ struct ModelsRelease {
 
 struct NewerModels {
   std::string date;  // empty when nothing newer is published
+  std::string tag;
   std::vector<ModelsFile> files;
   long long bytes() const {
     long long total = 0;
@@ -187,7 +192,16 @@ inline bool SafeFile(const ModelsFile& file) {
          file.url.rfind("https://", 0) == 0;
 }
 
-// The newest <prefix>YYYY-MM-DD release with all the files named, when newer than inUse.
+// A release is taken only with SHA256SUMS, each of its other files' SHA-256, and SHA256SUMS.sig, the
+// models key's signature (ECDSA P-256, SHA-256) over the tag's line and SHA256SUMS, as
+// tools/sign-models.sh writes them: GitHub's digests say what GitHub serves, not who put it there.
+// The key's public half, X.509 in base64, as in SettingsForm.swift and MainWindow.xaml.cs.
+inline constexpr char kModelsKey[] =
+    "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEH8FghTaUHxtEnw3GrD09VWO4NqosGp0WpElXpnPLyxsv0CQYpOhfJGfLLSli8h2EvgW1hOXW/NXbFRT0qoH8zQ==";
+inline constexpr char kSums[] = "SHA256SUMS";
+inline constexpr char kSumsSignature[] = "SHA256SUMS.sig";
+
+// The newest <prefix>YYYY-MM-DD release with all the files named and the two that sign it, when newer than inUse.
 inline NewerModels FindNewer(const std::vector<ModelsRelease>& releases, const std::string& prefix,
                              const std::vector<std::string>& required, const std::string& inUse) {
   NewerModels newest;
@@ -198,6 +212,7 @@ inline NewerModels FindNewer(const std::vector<ModelsRelease>& releases, const s
     };
     if (release.tag.rfind(prefix, 0) != 0 || release.draft || release.tag <= newestTag) continue;
     if (!SafeDate(release.tag.substr(prefix.size())) || !std::all_of(required.begin(), required.end(), has)) continue;
+    if (!has(kSums) || !has(kSumsSignature)) continue;
     newestTag = release.tag;
     newest.files.clear();
     for (const ModelsFile& file : release.files) {
@@ -206,7 +221,39 @@ inline NewerModels FindNewer(const std::vector<ModelsRelease>& releases, const s
   }
   newest.date = newestTag.empty() ? "" : newestTag.substr(prefix.size());
   if (newest.date <= inUse) return {};
+  newest.tag = newestTag;
   return newest;
+}
+
+// Whether the files downloaded into folder are a release the models key signed: SHA256SUMS.sig signs
+// the tag and SHA256SUMS, which gives every other file the SHA-256 its download was checked against.
+// shortcut: runs the openssl program, as updating runs curl and sha256sum; link libcrypto if a distribution ships without it.
+inline bool SignedModels(const NewerModels& models, const std::filesystem::path& folder) {
+  std::ifstream in(folder / kSums, std::ios::binary);
+  const std::string sums(std::istreambuf_iterator<char>(in), {});
+  std::map<std::string, std::string> listed;  // a file's name to its sha256:<hex>
+  std::istringstream lines(sums);
+  for (std::string line; std::getline(lines, line);) {
+    if (line.size() > 66 && line.compare(64, 2, "  ") == 0) listed[line.substr(66)] = "sha256:" + line.substr(0, 64);
+  }
+  for (const ModelsFile& file : models.files) {
+    if (file.name == kSums || file.name == kSumsSignature) continue;
+    auto entry = listed.find(file.name);
+    if (entry == listed.end() || entry->second != file.digest) return false;
+  }
+  const std::string key = folder / "models-key.pem", message = folder / "SHA256SUMS.signed", signature = folder / kSumsSignature;
+  const std::string base64 = kModelsKey;  // PEM's lines hold 64 characters
+  std::ofstream(key) << "-----BEGIN PUBLIC KEY-----\n" << base64.substr(0, 64) << '\n' << base64.substr(64) << "\n-----END PUBLIC KEY-----\n";
+  std::ofstream(message, std::ios::binary) << models.tag << '\n' << sums;
+  const char* arguments[] = {"openssl", "dgst", "-sha256", "-verify", key.c_str(), "-signature", signature.c_str(), message.c_str(), nullptr};
+  pid_t child;
+  int status = -1;
+  bool ran = posix_spawnp(&child, "openssl", nullptr, nullptr, const_cast<char* const*>(arguments), environ) == 0 &&
+             waitpid(child, &status, 0) == child;
+  std::error_code error;
+  std::filesystem::remove(key, error);
+  std::filesystem::remove(message, error);
+  return ran && WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
 // The newest models-YYYY-MM-DD release fetch-models.sh published with all three files, when newer

@@ -2002,7 +2002,7 @@ final class ModelsUpdater: ObservableObject {
     let complete = releases.filter { release in
       release.tag_name.hasPrefix(prefix) && !release.draft
           && String(release.tag_name.dropFirst(prefix.count)).range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil
-          && required.allSatisfy { name in release.assets.contains { $0.name == name && $0.digest != nil && isSafe($0) } }
+          && (required + Self.signing).allSatisfy { name in release.assets.contains { $0.name == name && $0.digest != nil && isSafe($0) } }
     }
     guard let newest = complete.max(by: { $0.tag_name < $1.tag_name }) else {
       if kind != .models && version.isEmpty { state = .checkFailed }
@@ -2011,6 +2011,31 @@ final class ModelsUpdater: ObservableObject {
     let date = String(newest.tag_name.dropFirst(prefix.count))
     let verifiedFiles = newest.assets.filter { $0.digest != nil && isSafe($0) }
     state = date > version ? .available(Release(date: date, files: verifiedFiles)) : .current
+  }
+
+  // A release is taken only with SHA256SUMS, each of its other files' SHA-256, and SHA256SUMS.sig, the
+  // models key's signature (ECDSA P-256, SHA-256) over the tag's line and SHA256SUMS, as
+  // tools/sign-models.sh writes them: GitHub's digests say what GitHub serves, not who put it there.
+  // The key's public half, X.509 in base64, as in Rows.h and MainWindow.xaml.cs.
+  private static let modelsKey =
+      "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEH8FghTaUHxtEnw3GrD09VWO4NqosGp0WpElXpnPLyxsv0CQYpOhfJGfLLSli8h2EvgW1hOXW/NXbFRT0qoH8zQ=="
+  private static let signing = ["SHA256SUMS", "SHA256SUMS.sig"]
+
+  // Whether the files downloaded into folder are a release the models key signed: the signature holds,
+  // and SHA256SUMS gives every other file the SHA-256 its download was checked against.
+  private func isSigned(_ release: Release, in folder: URL) throws -> Bool {
+    let sums = try Data(contentsOf: folder.appendingPathComponent("SHA256SUMS"))
+    let signature = try P256.Signing.ECDSASignature(derRepresentation: Data(contentsOf: folder.appendingPathComponent("SHA256SUMS.sig")))
+    let key = try P256.Signing.PublicKey(derRepresentation: Data(base64Encoded: Self.modelsKey) ?? Data())
+    guard key.isValidSignature(signature, for: Data((prefix + release.date + "\n").utf8) + sums) else { return false }
+    var listed: [String: String] = [:]  // a file's name to its sha256:<hex>
+    for line in String(decoding: sums, as: UTF8.self).split(separator: "\n") {
+      let parts = line.components(separatedBy: "  ")
+      if parts.count == 2 { listed[parts[1]] = "sha256:" + parts[0] }
+    }
+    return release.files.allSatisfy { file in
+      Self.signing.contains(file.name) || (file.digest != nil && listed[file.name] == file.digest)
+    }
   }
 
   // After another speech model is chosen (PKSpeechModelKey): the input method loads that one.
@@ -2066,6 +2091,7 @@ final class ModelsUpdater: ObservableObject {
           }
           done += file.size
         }
+        guard try isSigned(release, in: partial) else { throw URLError(.badServerResponse) }
         // Written last: a folder with it is complete (core/engine/model/Models.h).
         try Data((release.date + "\n").utf8).write(to: partial.appendingPathComponent("models-version.txt"))
         let target = downloads.appendingPathComponent(release.date, isDirectory: true)
