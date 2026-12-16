@@ -137,6 +137,9 @@ data.txt
     edition), 資料提供者：內政部戶政司 (https://data.gov.tw/dataset/35321), under
     the Open Government Data License, version 1.0
     (https://data.gov.tw/license).
+  A character's readings are scored by how often it is read each way in the
+  training text, as tagged by g2pW (https://github.com/GitYCC/g2pW,
+  Apache-2.0); the counts are in tools/bigram-trainer/reading-shares.tsv.
   This file is licensed under LGPL-2.1-or-later; the license text is in
   LICENSE-LGPL-2.1.txt. Its source form is the file itself, and
   tools/bigram-trainer/train.sh rebuilds it.
@@ -254,6 +257,9 @@ data.txt
   - 全國路名資料（115 年版）的路名與鄉鎮市區名，資料提供者：內政部戶政司
     （https://data.gov.tw/dataset/35321），政府資料開放授權條款第 1 版
     （https://data.gov.tw/license）。
+  單字各讀音的分數依訓練文字中各讀音出現的比例訂定，讀音由 g2pW
+  （https://github.com/GitYCC/g2pW，Apache-2.0）標註，次數見
+  tools/bigram-trainer/reading-shares.tsv。
   這個檔案以 LGPL-2.1-or-later 授權，條文見 LICENSE-LGPL-2.1.txt。檔案本身
   即為原始形式，tools/bigram-trainer/train.sh 可重新建置。
 

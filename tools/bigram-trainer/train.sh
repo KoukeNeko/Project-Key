@@ -1,7 +1,8 @@
 #!/bin/sh
 # Builds .cache/data.txt, McBopomofo's dictionary with the words it lacks added
 # from libchewing-data (LGPL-2.1-or-later), from the training text
-# (supplement.py, mine.cpp) and from the national road-name list, and trains .cache/bigram.bin on it from one
+# (supplement.py, mine.cpp) and from the national road-name list, and a character's readings scored by how
+# often it is read each way (reading-shares.tsv), and trains .cache/bigram.bin on it from one
 # Chinese Wikipedia shard (CC BY-SA 4.0),
 # converted to Taiwan Traditional with OpenCC s2twp. OpenCC writes 佈 臺 賬
 # where everyday Taiwanese text and McBopomofo's dictionary use 布 台 帳, so
@@ -56,7 +57,9 @@ python3 -I supplement.py merge "$DATA" "$CACHE/chewing.txt" > "$CACHE/data-chewi
 python3 -I supplement.py mined "$CACHE/data-chewing.txt" "$CACHE/candidates.tsv" > "$CACHE/mined.txt"
 python3 -I supplement.py merge "$CACHE/data-chewing.txt" "$CACHE/mined.txt" > "$CACHE/data-mined.txt"
 python3 -I supplement.py places "$CACHE/data-mined.txt" "$CACHE/roads.csv" > "$CACHE/places.txt"
-python3 -I supplement.py merge "$CACHE/data-mined.txt" "$CACHE/places.txt" > "$CACHE/data.txt"
+python3 -I supplement.py merge "$CACHE/data-mined.txt" "$CACHE/places.txt" > "$CACHE/data-places.txt"
+# Last, on McBopomofo's scores for single characters: a second run would lower them again.
+python3 -I supplement.py readings "$CACHE/data-places.txt" "$DATA" reading-shares.tsv > "$CACHE/data.txt"
 wc -l "$CACHE/chewing.txt" "$CACHE/mined.txt" "$CACHE/places.txt"
 python3 -I ../check-dictionary.py "$CACHE/data.txt"
 "$CACHE/train" "$CACHE/data.txt" "$MIN_COUNT" "$CACHE/bigram.bin" < "$TEXT"
