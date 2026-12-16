@@ -4314,6 +4314,28 @@ int main(int argc, char** argv) {
     assert(!controller.englishMode());
   }
 
+  // A sensitive field (Secure Input, a password manager) is not read: neither a composition's
+  // start nor the English run's Tab offer asks the client for the text before the caret.
+  {
+    controller.setPersonalEnabled(false);
+    client.textBeforeCaretCalls = 0;
+    for (std::string key : {"j", "i", "3"}) controller.handleKey(Press(key));
+    controller.reset();
+    TapShift(controller);
+    for (std::string key : {"j", "i", "3"}) {
+      assert(!controller.handleKey(Press(key)));
+      client.committed += key;
+    }
+    assert(!controller.willHandleTab(false));
+    assert(client.textBeforeCaretCalls == 0);
+    controller.reset();
+    TapShift(controller);
+    controller.setPersonalEnabled(true);
+    for (std::string key : {"j", "i", "3"}) controller.handleKey(Press(key));
+    assert(client.textBeforeCaretCalls > 0);
+    controller.reset();
+  }
+
   std::printf("ControllerTest passed\n");
   return 0;
 }

@@ -270,6 +270,8 @@ class Controller {
   // Text the composition put in the document, for what the user typed (Environment::personal).
   void learn(const std::string& committed);
   void rememberCommitted(const std::string& text);
+  // The client's text before the caret; a sensitive field (setPersonalEnabled) is not read.
+  std::string textBeforeCaret() { return personal_ ? client_.textBeforeCaret() : ""; }
   void refresh();
   // A romanization's composition: the syllables as their letters, spaced apart, but the words
   // picked from the candidates and punctuation as they are; the proof row has the sentence.

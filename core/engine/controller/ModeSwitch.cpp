@@ -289,7 +289,7 @@ void Controller::showEnglishHint() {
   // Tab replaces the keys only where the app shows them before the caret (convertEnglishRun); the
   // key just passed through may not have reached the app yet.
   std::string typed = offer->keys + std::string(offer->spaces, ' ');
-  std::string before = client_.textBeforeCaret();
+  std::string before = textBeforeCaret();
   size_t shown = before.ends_with(typed)                                                           ? typed.size()
                  : typed.size() > 1 && before.ends_with(typed.substr(0, typed.size() - 1)) ? typed.size() - 1
                                                                                              : 0;
@@ -499,7 +499,7 @@ bool Controller::convertEnglishRun() {
   if (!offer) return false;
   std::string typed = offer->keys + std::string(offer->spaces, ' ');
   // The keys must still be right before the caret: the app may have moved it.
-  std::string before = client_.textBeforeCaret();
+  std::string before = textBeforeCaret();
   if (!before.ends_with(typed) || (offer->mode == InputMode::kJapanese && !WordStarts(before, typed.size()))) return false;
   // The composition takes the English's place.
   replacing_ = static_cast<uint32_t>(typed.size());

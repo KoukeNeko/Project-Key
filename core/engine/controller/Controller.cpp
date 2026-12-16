@@ -714,8 +714,8 @@ bool Controller::handleComposing(const KeyEvent& event) {
                (letter || (!roman_.literal && !empty && composer_->isReadingKey(key)));
     if (run || (!japanese_ && !event.shift && !event.control && composer_->isReadingKey(key))) {
       if (empty) {
-        std::string before = client_.textBeforeCaret();
-        if (before.empty() && !client_.knowsTextBeforeCaret()) before = recentText_;
+        std::string before = textBeforeCaret();
+        if (before.empty() && (!personal_ || !client_.knowsTextBeforeCaret())) before = recentText_;
         composer_->setTextBefore(before);
         if (capital_ && zhuyinComposer()) zhuyinComposer()->setLeadingCapital(capital_);
       }
