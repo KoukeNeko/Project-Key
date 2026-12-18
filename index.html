@@ -372,25 +372,27 @@ footer a:hover{color:var(--paper);text-decoration:underline}
   <p class="sh"><b>02</b>盲測成績</p>
   <div class="grid">
     <div>
-      <h2 id="score-h"><span class="nb">1,629 句盲測，</span><span class="nb">1,506 句整句正確</span></h2>
-      <p class="lede">測試集包含口語 874 句與新聞 755 句，未用於任何輸入法的訓練或調整。每句以大千鍵位連續輸入，中途不手動選字，輸入完成後與原句比對。</p>
+      <h2 id="score-h"><span class="nb">5,700 句盲測，</span><span class="nb">5,040 句整句正確</span></h2>
+      <p class="lede">第三批測試集涵蓋 19 個分類共 5,700 句（真實語料 4 類 1,200 句、生成語料 15 類 4,500 句），未用於任何輸入法的訓練或調整。每句以大千鍵位連續輸入，中途不手動選字，輸入完成後與原句比對。</p>
       <div class="acts">
-        <a class="btn line" href="benchmark.html">與其他 7 套輸入法比較 →</a>
-        <a class="more" href="https://github.com/KoukeNeko/Project-Key/blob/fair-eval-2026-12/reports/fair-2026-12/win-v016/README.md">重現步驟 ↗</a>
+        <a class="btn line" href="benchmark.html">與其他 10 套輸入法比較 →</a>
+        <a class="more" href="https://github.com/KoukeNeko/Project-Key/blob/fair-eval-2026-12/reports/fair-2026-12/mac-c/README.md">完整報告與重現 ↗</a>
       </div>
     </div>
     <div>
       <dl class="stats">
-        <div><dt>整句正確率</dt><dd>93.0<small>%</small></dd></div>
-        <div><dt>字元錯誤率</dt><dd>0.93<small>%</small></dd></div>
-        <div><dt>記憶體峰值</dt><dd>76.7<small>MB</small></dd></div>
+        <div><dt>整句正確率</dt><dd>88.4<small>%</small></dd></div>
+        <div><dt>字元錯誤率</dt><dd>1.37<small>%</small></dd></div>
+        <div><dt>記憶體峰值</dt><dd>28.1<small>MB</small></dd></div>
       </dl>
       <div class="blocks" aria-hidden="true">
-        <div><h3>口語<span>837<small> / 874</small></span></h3><div class="dots" id="d-chat"></div></div>
-        <div><h3>新聞<span>669<small> / 755</small></span></h3><div class="dots" id="d-news"></div></div>
+        <div><h3>衛教 health<span>277<small> / 300</small></span></h3><div class="dots" id="d-health"></div></div>
+        <div><h3>演講 speech<span>280<small> / 300</small></span></h3><div class="dots" id="d-speech"></div></div>
+        <div><h3>新聞 news<span>267<small> / 300</small></span></h3><div class="dots" id="d-news"></div></div>
+        <div><h3>維基 wiki<span>215<small> / 300</small></span></h3><div class="dots" id="d-wiki"></div></div>
       </div>
-      <p class="key"><span><i></i>整句正確</span><span><i class="x"></i>含錯字（123 句）</span></p>
-      <p class="fine">每點代表一句，依測試集順序排列；結果為 0.16.0。記憶體為 macOS 實裝版在盲測中的峰值 footprint；另給前文時最高 92.9 MB。</p>
+      <p class="key"><span><i></i>整句正確</span><span><i class="x"></i>含錯字（真實 4 類 161 句）</span></p>
+      <p class="fine">上圖展示真實語料 4 類共 1,200 句（整句正確 1,039 句、86.6%）；其餘 15 個生成分類共 4,500 句為 88.9%。結果為 Project Key 0.19.3（models-2026-12-18）macOS 實裝版實測；另給前文時全體正確率 90.3%，峰值 footprint 28.1 MB（含日文功能之開發版為 28.2 MB）。</p>
     </div>
   </div>
 </section>
@@ -662,20 +664,22 @@ document.getElementById('demo').addEventListener('keydown', e => {
   if (handled) e.preventDefault();
 });
 
-// 02: one dot per sentence in test-set order; indices of the sentences 0.16.0 got wrong (fair A+B, primary condition).
+// 02: one dot per sentence in test-set order; indices of the sentences 0.19.3 got wrong (batch C real-world corpora, primary condition).
 const WRONG = {
-  chat: [5,13,20,58,91,118,140,148,185,267,287,323,327,366,371,373,386,391,447,504,522,551,564,583,600,608,611,649,650,663,682,695,703,709,780,848,849],
-  news: [5,62,70,76,85,92,165,183,192,214,218,244,263,267,268,302,361,364,365,367,369,374,376,393,400,405,408,413,418,419,424,426,427,428,429,430,440,443,445,446,450,453,461,494,506,517,520,523,526,545,547,557,572,576,577,578,585,586,599,600,607,620,621,622,637,654,662,665,666,668,671,672,695,696,698,699,700,708,709,712,718,720,722,727,732,736],
+  health: [11,26,73,75,87,119,123,127,137,149,156,189,191,225,232,236,262,273,276,284,288,296,297],
+  speech: [0,38,42,46,57,81,91,118,122,123,141,142,143,165,166,175,198,206,234,259],
+  news: [2,9,15,28,54,76,102,105,117,132,152,174,177,181,188,203,206,219,229,230,235,240,247,253,255,258,260,262,264,267,288,289,299],
+  wiki: [1,5,6,8,11,20,24,29,31,35,37,39,40,41,44,46,52,54,56,58,77,79,80,88,90,95,100,103,112,113,114,116,117,122,124,125,131,132,136,138,141,143,157,159,160,161,165,179,181,183,184,185,188,191,192,197,199,201,204,205,212,222,224,226,231,233,243,248,249,264,267,270,272,273,274,276,277,280,287,288,289,290,293,296,298],
 };
-const blocks = [['chat', 874], ['news', 755]].map(([id, n]) => {
+const blocks = [['health', 300], ['speech', 300], ['news', 300], ['wiki', 300]].map(([id, n]) => {
   const bad = new Set(WRONG[id]), el = document.getElementById('d-' + id);
   el.innerHTML = Array.from({ length: n }, (_, i) => bad.has(i) ? '<i class="x"></i>' : '<i></i>').join('');
   return [...el.children];
 });
-// The dots fill in test-set order, both sets side by side, when the grid comes into view.
+// The dots fill in test-set order, all four sets side by side, when the grid comes into view.
 function fillDots() {
   if (still.matches) { blocks.flat().forEach(d => d.classList.add('on')); return; }
-  const t0 = performance.now(), done = [0, 0];
+  const t0 = performance.now(), done = blocks.map(() => 0);
   const tick = now => {
     const p = Math.min(1, (now - t0) / 1400);
     blocks.forEach((b, j) => { const to = Math.round(p * b.length); for (; done[j] < to; done[j]++) b[done[j]].classList.add('on'); });
