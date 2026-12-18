@@ -1,0 +1,17 @@
+{
+  "system": "mac",
+  "testset": "fresh-2026-12-c-written.tsv",
+  "testset_sha256": "0cc6ad9d177cf104c988e0673dd1a4228ec23c2a6faea10a27b3f5d01adf56ba",
+  "context": false,
+  "binary": "imedrive.app",
+  "binary_sha256": "aa4172bc05a7bc96d65f18e1334f79f0b92e3466378abd03f41714487747d86a",
+  "started": "2026-12-17T16:32:34+08:00",
+  "source": "com.nyanako.inputmethod.shanjie.shanjie.zhuyin",
+  "commit_wait_ms": 200,
+  "commit_wait_check": {
+    "rows": 390,
+    "changed": []
+  },
+  "finished": "2026-12-17T18:28:30+08:00",
+  "rows": 3900
+}

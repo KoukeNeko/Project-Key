@@ -1,0 +1,24 @@
+{
+  "system": "mac",
+  "testset": "fresh-2026-12-c-written-typed.tsv",
+  "testset_sha256": "c794ea675d79e077dc04ded16a09d89b38e4c513ca8fe50d3366830471f254d3",
+  "context": false,
+  "binary": "imedrive.app",
+  "binary_sha256": "aa4172bc05a7bc96d65f18e1334f79f0b92e3466378abd03f41714487747d86a",
+  "started": "2026-12-18T01:26:48+08:00",
+  "source": "org.projectkey.inputmethod.ProjectKey.ProjectKey.Bopomofo",
+  "commit_wait_ms": 200,
+  "chat_binary": "imedrive-chat.app",
+  "chat_binary_sha256": "e61558f797a3ea99a9802422bb13b12f56826acc0a5e317105f3b141c81101bc",
+  "primary": {
+    "file": "projectkey.tsv",
+    "sha256": "4158ee30d7672fd6cd8decdb3ed5af43d5a278497b15b540f50ff7381c58baa5"
+  },
+  "typed_rows": 251,
+  "commit_wait_check": {
+    "rows": 26,
+    "changed": []
+  },
+  "finished": "2026-12-18T01:34:49+08:00",
+  "rows": 3900
+}

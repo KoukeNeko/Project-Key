@@ -1,0 +1,24 @@
+{
+  "system": "mac",
+  "testset": "fresh-2026-12-c-wiki-typed.tsv",
+  "testset_sha256": "b785363938a4107b5576e9cbfce99995b48d24041c94fe7f44716578f87a4c25",
+  "context": false,
+  "binary": "imedrive.app",
+  "binary_sha256": "aa4172bc05a7bc96d65f18e1334f79f0b92e3466378abd03f41714487747d86a",
+  "started": "2026-12-16T01:15:28+08:00",
+  "source": "com.biggo.inputmethod.0c.Bopomofo",
+  "commit_wait_ms": 200,
+  "chat_binary": "imedrive-chat.app",
+  "chat_binary_sha256": "e61558f797a3ea99a9802422bb13b12f56826acc0a5e317105f3b141c81101bc",
+  "primary": {
+    "file": "lingxi.tsv",
+    "sha256": "4457ee03cbef3fbf1fb8b218016de4ef6c7b1c9a54f2a11d523e18cb546fd46a"
+  },
+  "typed_rows": 4,
+  "commit_wait_check": {
+    "rows": 1,
+    "changed": []
+  },
+  "finished": "2026-12-16T01:15:39+08:00",
+  "rows": 300
+}

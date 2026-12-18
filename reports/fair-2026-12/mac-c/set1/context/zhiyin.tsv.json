@@ -1,0 +1,28 @@
+{
+  "system": "mac",
+  "testset": "fresh-2026-12-c-written.tsv",
+  "testset_sha256": "0cc6ad9d177cf104c988e0673dd1a4228ec23c2a6faea10a27b3f5d01adf56ba",
+  "context": true,
+  "binary": "imedrive.app",
+  "binary_sha256": "aa4172bc05a7bc96d65f18e1334f79f0b92e3466378abd03f41714487747d86a",
+  "started": "2026-12-15T08:04:18+08:00",
+  "source": "org.zhiyin.inputmethod.Zhiyin",
+  "commit_wait_ms": 200,
+  "chat_binary": "imedrive-chat.app",
+  "chat_binary_sha256": "e61558f797a3ea99a9802422bb13b12f56826acc0a5e317105f3b141c81101bc",
+  "primary": {
+    "file": "zhiyin.tsv",
+    "sha256": "b075203e229118c03a9e52e03f5b2284b6af3f7dadd772a4d640ee4583f40f87"
+  },
+  "probe": {
+    "rows": 300,
+    "differing": 1
+  },
+  "typed_rows": 2793,
+  "commit_wait_check": {
+    "rows": 281,
+    "changed": []
+  },
+  "finished": "2026-12-15T09:27:31+08:00",
+  "rows": 3900
+}

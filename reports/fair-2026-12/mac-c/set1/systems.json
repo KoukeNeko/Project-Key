@@ -1,0 +1,153 @@
+{
+ "recorded": "2026-12-14T00:11:06+08:00",
+ "sw_vers": "ProductName:\t\tmacOS\nProductVersion:\t\t27.3\nBuildVersion:\t\t26C60\n",
+ "hw_model": "MacBookPro18,3",
+ "pmset_batt": "Now drawing from 'AC Power'\n -InternalBattery-0 (id=36896867)\t92%; AC attached; not charging present: true\n",
+ "systems": {
+  "lingxi": {
+   "bundle_path": "~/Library/Input Methods/0c.app",
+   "bundle_id": "com.biggo.inputmethod.0c",
+   "version": "0.2.19",
+   "build": "100.2.199000000",
+   "executable_sha256": "1599a88de88d651ee3b1fd8d047cc25a5bba7e2290f94790d1e7411d8f9a8d3c",
+   "resources_tree_sha256": "a55136a156a90a4b3334372a283ad3a6042488574fa1e9da3107b790da65bcd0",
+   "resources_file_count": 25
+  },
+  "zingime": {
+   "bundle_path": "~/Library/Input Methods/ZingIME.app",
+   "bundle_id": "tw.zingime.inputmethod.ZingIME",
+   "version": "3.5",
+   "build": "2026120401",
+   "executable_sha256": "4176b0ed31982b879dfce316aae81aaa65b7a5390a7af380792a1a87e618de9e",
+   "resources_tree_sha256": "62da98bc77518bcdf3c12356661c7dedce97572b004bb7070948fd16767b66c6",
+   "resources_file_count": 74
+  },
+  "vchewing": {
+   "bundle_path": "~/Library/Input Methods/vChewing.app",
+   "bundle_id": "org.atelierInmu.inputmethod.vChewing",
+   "version": "5.1.5",
+   "build": "5150",
+   "executable_sha256": "fc34c6dc4e9a99a14996158e2050915642f687619d82e9786860661351804bd7",
+   "resources_tree_sha256": "f3a41769cedc436b9e787bddaa4b384ff917ba5c7c393a8191fdae57801b0995",
+   "resources_file_count": 72
+  },
+  "mcbopomofo": {
+   "bundle_path": "~/Library/Input Methods/McBopomofo.app",
+   "bundle_id": "org.openvanilla.inputmethod.McBopomofo",
+   "version": "3.1.1",
+   "build": "2510",
+   "executable_sha256": "48897f06c71706507ffc2193499d2dcb3de00c9e65c442e882ff1ff1e0fd53ff",
+   "resources_tree_sha256": "d2d46523b89f3ad0a5a660e46532ee2399f11cad28e2810480b401941bd5a814",
+   "resources_file_count": 54
+  },
+  "plainbopomofo": {
+   "bundle_path": "~/Library/Input Methods/McBopomofo.app",
+   "bundle_id": "org.openvanilla.inputmethod.McBopomofo",
+   "version": "3.1.1",
+   "build": "2510",
+   "executable_sha256": "48897f06c71706507ffc2193499d2dcb3de00c9e65c442e882ff1ff1e0fd53ff",
+   "resources_tree_sha256": "d2d46523b89f3ad0a5a660e46532ee2399f11cad28e2810480b401941bd5a814",
+   "resources_file_count": 54
+  },
+  "chewing": {
+   "bundle_path": "/Library/Input Methods/ChaozhuyinMacOS.app",
+   "bundle_id": "tw.superime.inputmethod.ChaozhuyinMacOS",
+   "version": "2.3.0",
+   "build": "11",
+   "executable_sha256": "a8e85908453e84d9ca9abca3437c02bb63fddf2721804cbdb0d01ac8b26586f3",
+   "resources_tree_sha256": "c9bf0225f78723367699857755db149acefd16cbac5b58b5d6190f1c6949a2f8",
+   "resources_file_count": 219
+  },
+  "bpmhalf": {
+   "bundle_path": "/Library/Input Methods/BopomofoHalf.app",
+   "bundle_id": "com.waynesan.inputmethod.BopomofoHalf",
+   "version": "1.0",
+   "build": "2",
+   "executable_sha256": "2d0bd62bc07b865aab5e5593890a427c45564aa479ddd05250523e6086dcd9e2",
+   "resources_tree_sha256": "041a67d31b8e14c7d74e4581c2f9b47b005b80c79249d05f3a63797623322e90",
+   "resources_file_count": 5
+  },
+  "apple": {
+   "bundle_path": "/System/Library/Input Methods/TCIM.app",
+   "bundle_id": "com.apple.TCIM-Container",
+   "version": "104",
+   "build": "519",
+   "executable_sha256": "e2f35c4bb370e0a7591af1431c710bb3d654b1c2a5dfa9c3a5f4457cd2bfaedc",
+   "resources_tree_sha256": "5eba9e9a837cf5d8f36ce4ab54d5b85afd9ad43777fdac8f64cc57d980d9be08",
+   "resources_file_count": 3
+  },
+  "taipo": {
+   "bundle_path": "~/Library/Input Methods/TaipoIME.app",
+   "bundle_id": "com.unknowntpo.inputmethod.Taipo",
+   "version": "0.1.0-beta",
+   "build": "202612111146",
+   "executable_sha256": "a358ce3fcc0db43e707bc4f629f9029761264571ba5ba37e24e026ebeaafe7ca",
+   "resources_tree_sha256": "43629b90e672624aca506e0e7d485e4a3585fc3e048b1a5c927ae51284c118f5",
+   "resources_file_count": 35
+  },
+  "chiakey": {
+   "bundle_path": "~/Library/Input Methods/ChiaKey.app",
+   "bundle_id": "com.chiakey.inputmethod.ChiaKey",
+   "version": null,
+   "build": "1.2.10",
+   "executable_sha256": "c8e9b7a6ddf266fb9869f15f42613e08c1737520acfab05d5c35ef25e33440a9",
+   "resources_tree_sha256": "bbe64747d1f7e8e7688e04c41c920b6cc39001de37ef3f4cd78f792599ed47f6",
+   "resources_file_count": 54
+  },
+  "ruhi": {
+   "bundle_path": "/Library/Input Methods/RuhI.app",
+   "bundle_id": "org.ruhos.ruhi.inputmethod.RuhI",
+   "version": "0.9.9.12.6",
+   "build": "0.9.9.12.6",
+   "executable_sha256": "6154c5dd96fe0a7a158499d79332ae630188d5e9f268d79d18c2449ee1f8d34e",
+   "resources_tree_sha256": "0c729884ceabfabdd985819d795afd511e5c61376c50f0efcfedecf57216a65f",
+   "resources_file_count": 98
+  },
+  "gouge": {
+   "bundle_path": "/Library/Input Methods/狗哥智慧輸入法.app",
+   "bundle_id": "tw.local.inputmethod.GougeSmartInput",
+   "version": "1.7.0",
+   "build": "445",
+   "executable_sha256": "fdafbac46852f299543ff8875e7ddea824f7588edc5d1f1d38f99e105dc3826c",
+   "resources_tree_sha256": "bae75a4b15fec31f9f273a06ceeb9aa4871110edba23b2eea5301b7769a06558",
+   "resources_file_count": 20
+  },
+  "zhiyin": {
+   "bundle_path": "/Library/Input Methods/Zhiyin.app",
+   "bundle_id": "org.zhiyin.inputmethod.Zhiyin",
+   "version": "0.1.9",
+   "build": "0.1.9",
+   "executable_sha256": "3e1b76b93ee7558f4089c6a823507897285705855bdaf866c3ca8122eb670bfa",
+   "resources_tree_sha256": "fd76fa5b2654c03f214a8a9e91979445e8e51a61b63243a87cb97619f008adfa",
+   "resources_file_count": 11434
+  },
+  "bopomola-chat": {
+   "bundle_path": "~/Library/Input Methods/善解輸入法.app",
+   "bundle_id": "com.nyanako.inputmethod.shanjie",
+   "version": "1.2.1",
+   "build": "1.2.1",
+   "executable_sha256": "17cf0add0d1e6226f871998bde692c5bc718c0e245a7a0e5b550b57ddce47ccd",
+   "resources_tree_sha256": "5cd153c4099f3d2013152842b7ce2711a6b529caf376ca780b25aaa81514d798",
+   "resources_file_count": 68
+  },
+  "bopomola-formal": {
+   "bundle_path": "~/Library/Input Methods/善解輸入法.app",
+   "bundle_id": "com.nyanako.inputmethod.shanjie",
+   "version": "1.2.2",
+   "build": "1.2.2",
+   "executable_sha256": "17cf0add0d1e6226f871998bde692c5bc718c0e245a7a0e5b550b57ddce47ccd",
+   "resources_tree_sha256": "5cd153c4099f3d2013152842b7ce2711a6b529caf376ca780b25aaa81514d798",
+   "resources_file_count": 68,
+   "note": "Updated to 1.2.2 on 2026-12-17 and run with default settings without sandbox isolation"
+  },
+  "projectkey": {
+   "bundle_path": "~/Library/Input Methods/ProjectKey.app",
+   "bundle_id": "org.projectkey.inputmethod.ProjectKey",
+   "version": "0.17.4",
+   "build": "30",
+   "executable_sha256": "26f61f4757449a4b2beb7f6bdf99c038659007d6719a77caa2343ea1d1d03e4d",
+   "resources_tree_sha256": "bcfc3df321ca6f045a7fec48f136060a5fc8c7f7d19d9a5d7f4fac52400b9d93",
+   "resources_file_count": 28
+  }
+ }
+}

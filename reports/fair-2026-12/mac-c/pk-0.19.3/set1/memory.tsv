@@ -1,0 +1,4 @@
+condition	code	process	pid	peak_rss_mb	peak_footprint_mb	samples
+primary	projectkey	ProjectKey	17552	87.5	27.9	7310
+context	projectkey	ProjectKey	17552	70.0	28.0	5310
+typed	projectkey	ProjectKey	17552	67.3	27.5	484

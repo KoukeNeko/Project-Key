@@ -1,0 +1,24 @@
+{
+  "system": "mac",
+  "testset": "fresh-2026-12-c-wiki-typed.tsv",
+  "testset_sha256": "b785363938a4107b5576e9cbfce99995b48d24041c94fe7f44716578f87a4c25",
+  "context": false,
+  "binary": "imedrive.app",
+  "binary_sha256": "aa4172bc05a7bc96d65f18e1334f79f0b92e3466378abd03f41714487747d86a",
+  "started": "2026-12-16T01:31:34+08:00",
+  "source": "org.atelierInmu.inputmethod.vChewing.IMECHT",
+  "commit_wait_ms": 200,
+  "chat_binary": "imedrive-chat.app",
+  "chat_binary_sha256": "e61558f797a3ea99a9802422bb13b12f56826acc0a5e317105f3b141c81101bc",
+  "primary": {
+    "file": "vchewing.tsv",
+    "sha256": "314854f643e6e471d9134539654499073c1ddb1629d4075b51ede567aee7bd5f"
+  },
+  "typed_rows": 4,
+  "commit_wait_check": {
+    "rows": 1,
+    "changed": []
+  },
+  "finished": "2026-12-16T01:31:44+08:00",
+  "rows": 300
+}

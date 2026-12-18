@@ -1,0 +1,19 @@
+{
+  "system": "mac",
+  "testset": "fresh-2026-12-c-wiki.tsv",
+  "testset_sha256": "e073bd0c6c855c2b38c26da78c28d8905dbec11706d7a30480b35eb9735742e8",
+  "context": false,
+  "binary": "imedrive.app",
+  "binary_sha256": "aa4172bc05a7bc96d65f18e1334f79f0b92e3466378abd03f41714487747d86a",
+  "started": "2026-12-16T02:22:34+08:00",
+  "source": "com.chiakey.inputmethod.ChiaKey.Hant",
+  "commit_wait_ms": 200,
+  "chat_binary": "imedrive-chat.app",
+  "chat_binary_sha256": "e61558f797a3ea99a9802422bb13b12f56826acc0a5e317105f3b141c81101bc",
+  "commit_wait_check": {
+    "rows": 30,
+    "changed": []
+  },
+  "finished": "2026-12-16T02:31:00+08:00",
+  "rows": 300
+}
