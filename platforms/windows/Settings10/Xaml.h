@@ -90,6 +90,7 @@ class XamlWindow {
   void BindTitleBar();
   void Resize(int width, int height);
   void Fit();
+  void Center();
   double Scale() const;
 
   Hosting::DesktopWindowXamlSource source_;

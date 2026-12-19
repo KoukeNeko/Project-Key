@@ -283,10 +283,22 @@ void XamlWindow::SetTitle(const hstring& title) { SetWindowTextW(hwnd, title.c_s
 
 double XamlWindow::Scale() const { return GetDpiForWindow(hwnd) / 96.0; }
 
-// Centered on the screen with the mouse, which is where it was opened from.
 void XamlWindow::Show() {
-  if (shown_ || (fit_ && !fitted_)) return;  // a window that fits its content shows once it has
+  if (shown_) return;
+  // A window that fits its content shows once it has. Windows 10 may lay out a window never shown only
+  // minutes later, or not at all: it shows at its title bar's height then, and grows when it is (Fit).
+  if (fit_ && !fitted_) {
+    Fit();
+    return;
+  }
   shown_ = true;
+  Center();
+  ShowWindow(hwnd, SW_SHOW);
+  SetForegroundWindow(hwnd);
+}
+
+// Centered on the screen with the mouse, which is where it was opened from.
+void XamlWindow::Center() {
   RECT frame;
   GetWindowRect(hwnd, &frame);
   POINT cursor;
@@ -297,8 +309,6 @@ void XamlWindow::Show() {
   int width = frame.right - frame.left, height = std::min<int>(frame.bottom - frame.top, area.bottom - area.top);
   SetWindowPos(hwnd, nullptr, area.left + (area.right - area.left - width) / 2, area.top + (area.bottom - area.top - height) / 2,
                width, height, SWP_NOZORDER);
-  ShowWindow(hwnd, SW_SHOW);
-  SetForegroundWindow(hwnd);
 }
 
 void XamlWindow::Close() { PostMessageW(hwnd, WM_CLOSE, 0, 0); }
@@ -308,7 +318,11 @@ void XamlWindow::Fit() {
   RECT client;
   GetClientRect(hwnd, &client);
   int height = static_cast<int>(std::ceil((kTitleBar + content.ActualHeight()) * Scale()));
-  if (height != client.bottom) Resize(client.right, height);
+  bool unsized = client.bottom <= static_cast<int>(std::ceil(kTitleBar * Scale()));  // shown before it was laid out (Show)
+  if (height != client.bottom) {
+    Resize(client.right, height);
+    if (shown_ && unsized) Center();
+  }
   fitted_ = true;
   Show();
 }
