@@ -9,8 +9,48 @@
 
 #include "engines/Composer.h"
 #include "DiagLog.h"
+#include "IntlDataCache.h"
 #include "model/MixedWords.h"
 #include "model/UserChoices.h"
+
+// Bundle ID, resolved bundle path, and visible input mode IDs that must appear in a sandboxed
+// app's TIS cache index.
+static std::vector<std::string> IntlCacheMarkers(NSBundle *bundle, NSURL *bundleURL) {
+  std::vector<std::string> markers;
+  if (NSString *bundleID = bundle.bundleIdentifier; bundleID.length) {
+    markers.emplace_back(bundleID.UTF8String);
+  }
+  if (NSURL *resolved = bundleURL.URLByResolvingSymlinksInPath) {
+    if (const char *fsPath = resolved.fileSystemRepresentation; fsPath && fsPath[0] != '\0') {
+      std::string path(fsPath);
+      while (path.size() > 1 && path.back() == '/') path.pop_back();
+      markers.push_back(std::move(path));
+    }
+  }
+  NSDictionary *modes = bundle.infoDictionary[@"ComponentInputModeDict"];
+  if ([modes isKindOfClass:NSDictionary.class]) {
+    NSArray *ordered = modes[@"tsVisibleInputModeOrderedArrayKey"];
+    if ([ordered isKindOfClass:NSArray.class]) {
+      for (id mode in ordered) {
+        if ([mode isKindOfClass:NSString.class] && [(NSString *)mode length]) {
+          markers.emplace_back([(NSString *)mode UTF8String]);
+        }
+      }
+    }
+  }
+  return markers;
+}
+
+// Registers the bundle with TIS and invalidates stale per-app sandboxed HIToolbox caches that
+// predate Project Key so sandboxed apps (e.g. App Store apps) rebuild their index on next launch.
+static OSStatus RegisterInputSource(NSBundle *fallbackBundle, NSURL *bundleURL) {
+  OSStatus status = TISRegisterInputSource((__bridge CFURLRef)bundleURL);
+  if (status == noErr) {
+    NSBundle *target = [NSBundle bundleWithURL:bundleURL] ?: fallbackBundle;
+    ProjectKey::InvalidateStaleSandboxedIntlCaches(IntlCacheMarkers(target, bundleURL));
+  }
+  return status;
+}
 
 // Whether Project Key is already an enabled input source, checked without loading SwiftUI.
 static bool IsInputSourceEnabled(NSString *bundleID) {
@@ -110,7 +150,7 @@ static bool InstallFromOutside(NSBundle *bundle) {
   }
   [files removeItemAtURL:stage error:nil];
   [files removeItemAtURL:settingsStage error:nil];
-  OSStatus status = copied ? TISRegisterInputSource((__bridge CFURLRef)dest) : noErr;
+  OSStatus status = copied ? RegisterInputSource(bundle, dest) : noErr;
   if (!copied || status != noErr) {
     NSAlert *failed = [[NSAlert alloc] init];
     failed.messageText = @"無法安裝";
@@ -134,7 +174,7 @@ int main(int argc, const char *argv[]) {
     // `ProjectKey --register` makes the installed bundle known to the system,
     // so it appears under System Settings > Keyboard > Input Sources.
     if (argc > 1 && strcmp(argv[1], "--register") == 0) {
-      OSStatus status = TISRegisterInputSource((__bridge CFURLRef)bundle.bundleURL);
+      OSStatus status = RegisterInputSource(bundle, bundle.bundleURL);
       if (status != noErr) fprintf(stderr, "TISRegisterInputSource failed: %d\n", (int)status);
       return status == noErr ? 0 : 1;
     }

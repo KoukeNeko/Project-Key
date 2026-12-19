@@ -9,8 +9,10 @@
 #import "../Sources/Hotkey.h"
 #import "../Sources/SettingsWindow.h"
 
+#include "../Sources/IntlDataCache.h"
 #include <cassert>
 #include <cstdio>
+#include <fstream>
 #include <initializer_list>
 
 @interface PKInputController : IMKInputController
@@ -940,6 +942,202 @@ int main() {
     assert([keypad handleEvent:Key(@"1", kVK_ANSI_1) client:keypadClient]);
     assert([keypadClient.marked isEqualToString:@"ㄅ"]);
     [keypad handleEvent:Key(@"\x1b", kVK_Escape) client:keypadClient];
+
+    // Sandboxed per-app IntlDataCache invalidation (Issue #77): removes only stale per-app pairs
+    // missing Project Key NUL-terminated markers while leaving global, up-to-date, unrelated,
+    // non-regular, unreadable, oversized, and symlinked files alone.
+    {
+      namespace fs = std::filesystem;
+      fs::path systemCacheDir = ProjectKey::DarwinUserCacheDirectory();
+      assert(!systemCacheDir.empty() && fs::is_directory(systemCacheDir));
+
+      std::string tmpl = (fs::temp_directory_path() / "projectkey-intlcache-XXXXXX").string();
+      char *created = mkdtemp(tmpl.data());
+      assert(created != nullptr);
+      fs::path root(created);
+      auto writeBytes = [](const fs::path &path, const std::string &bytes) {
+        std::ofstream out(path, std::ios::binary);
+        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        assert(out.good());
+      };
+
+      const std::string bundleID = "org.projectkey.inputmethod.ProjectKey";
+      const std::string bundlePath = "/Users/test/Library/Input Methods/ProjectKey.app";
+      const std::string modeID = "org.projectkey.inputmethod.ProjectKey.Bopomofo";
+      const std::vector<std::string> markers = {bundleID, bundlePath, modeID};
+
+      // Top-level global cache (missing markers) must never be removed.
+      writeBytes(root / ProjectKey::kIntlDataCacheHeader, "global-header");
+      writeBytes(root / ProjectKey::kIntlDataCacheIndex, "global-stale-index");
+
+      // 1. Stale sandboxed app cache: both .le and .le.kbdx removed; sibling files preserved.
+      fs::path staleApp = root / "com.example.stale";
+      fs::create_directory(staleApp);
+      writeBytes(staleApp / ProjectKey::kIntlDataCacheHeader, "stale-header");
+      writeBytes(staleApp / ProjectKey::kIntlDataCacheIndex, std::string("hdr\0other.ime\0", 14));
+      writeBytes(staleApp / "com.apple.scriptmanager2.le.cache", "keep-me");
+
+      // 2. Prefix collision / relocated bundle path: modeID alone must not satisfy bundleID, and
+      //    old /Library path or .app.staging suffix must not satisfy bundlePath.
+      fs::path prefixApp = root / "com.example.prefix";
+      fs::create_directory(prefixApp);
+      writeBytes(prefixApp / ProjectKey::kIntlDataCacheHeader, "prefix-header");
+      std::string prefixIndex("\x18\0", 2);
+      prefixIndex += modeID;
+      prefixIndex.push_back('\0');
+      prefixIndex += bundlePath + ".staging";
+      prefixIndex.push_back('\0');
+      writeBytes(prefixApp / ProjectKey::kIntlDataCacheIndex, prefixIndex);
+
+      fs::path relocatedApp = root / "com.example.relocated";
+      fs::create_directory(relocatedApp);
+      writeBytes(relocatedApp / ProjectKey::kIntlDataCacheHeader, "reloc-header");
+      std::string relocatedIndex;
+      relocatedIndex += bundleID;
+      relocatedIndex.push_back('\0');
+      relocatedIndex += modeID;
+      relocatedIndex.push_back('\0');
+      relocatedIndex += "/Library/Input Methods/ProjectKey.app";
+      relocatedIndex.push_back('\0');
+      writeBytes(relocatedApp / ProjectKey::kIntlDataCacheIndex, relocatedIndex);
+
+      // 3. Up-to-date sandboxed app cache (binary NULs and non-NUL padding before strings): preserved.
+      fs::path freshApp = root / "com.example.fresh";
+      fs::create_directory(freshApp);
+      writeBytes(freshApp / ProjectKey::kIntlDataCacheHeader, "fresh-header");
+      std::string freshIndex("\0\0hdr\x18", 6);
+      freshIndex += bundleID;
+      freshIndex.push_back('\0');
+      freshIndex += bundlePath;
+      freshIndex.push_back('\0');
+      freshIndex += modeID;
+      freshIndex.push_back('\0');
+      writeBytes(freshApp / ProjectKey::kIntlDataCacheIndex, freshIndex);
+
+      // 4. Incomplete pairs (orphan .le, orphan .le.kbdx) and 0-byte .le.kbdx: removed.
+      fs::path orphanHeaderApp = root / "com.example.orphan.le";
+      fs::create_directory(orphanHeaderApp);
+      writeBytes(orphanHeaderApp / ProjectKey::kIntlDataCacheHeader, "orphan-header");
+
+      fs::path orphanIndexApp = root / "com.example.orphan.kbdx";
+      fs::create_directory(orphanIndexApp);
+      writeBytes(orphanIndexApp / ProjectKey::kIntlDataCacheIndex, freshIndex);
+
+      fs::path emptyIndexApp = root / "com.example.empty";
+      fs::create_directory(emptyIndexApp);
+      writeBytes(emptyIndexApp / ProjectKey::kIntlDataCacheHeader, "empty-header");
+      writeBytes(emptyIndexApp / ProjectKey::kIntlDataCacheIndex, "");
+
+      // 5. Unrelated app dir and depth-2 nested cache: untouched (1-level scan only).
+      fs::path otherApp = root / "com.example.nocache";
+      fs::create_directory(otherApp);
+      writeBytes(otherApp / "other.dat", "data");
+      fs::path nestedDir = otherApp / "nested";
+      fs::create_directory(nestedDir);
+      writeBytes(nestedDir / ProjectKey::kIntlDataCacheHeader, "nested-header");
+      writeBytes(nestedDir / ProjectKey::kIntlDataCacheIndex, "nested-stale");
+
+      // 6. Symlinked subdirectory, symlinked cache files, mixed symlink+regular pairs, and
+      //    non-regular cache entry (directory): never followed or unlinked.
+      std::string extTmpl = (fs::temp_directory_path() / "projectkey-intlcache-ext-XXXXXX").string();
+      char *extCreated = mkdtemp(extTmpl.data());
+      assert(extCreated != nullptr);
+      fs::path extDir(extCreated);
+      writeBytes(extDir / ProjectKey::kIntlDataCacheHeader, "ext-header");
+      writeBytes(extDir / ProjectKey::kIntlDataCacheIndex, "ext-stale");
+      fs::create_directory_symlink(extDir, root / "com.example.symlinkdir");
+
+      fs::path symFileApp = root / "com.example.symlinkfile";
+      fs::create_directory(symFileApp);
+      fs::create_symlink(extDir / ProjectKey::kIntlDataCacheHeader, symFileApp / ProjectKey::kIntlDataCacheHeader);
+      fs::create_symlink(extDir / ProjectKey::kIntlDataCacheIndex, symFileApp / ProjectKey::kIntlDataCacheIndex);
+
+      fs::path mixedHeaderSymApp = root / "com.example.mixed.headersym";
+      fs::create_directory(mixedHeaderSymApp);
+      fs::create_symlink(extDir / ProjectKey::kIntlDataCacheHeader,
+                         mixedHeaderSymApp / ProjectKey::kIntlDataCacheHeader);
+      writeBytes(mixedHeaderSymApp / ProjectKey::kIntlDataCacheIndex, std::string("hdr\0other.ime\0", 14));
+
+      fs::path mixedIndexSymApp = root / "com.example.mixed.indexsym";
+      fs::create_directory(mixedIndexSymApp);
+      writeBytes(mixedIndexSymApp / ProjectKey::kIntlDataCacheHeader, "mixed-header");
+      fs::create_symlink(extDir / ProjectKey::kIntlDataCacheIndex,
+                         mixedIndexSymApp / ProjectKey::kIntlDataCacheIndex);
+
+      fs::path dirEntryApp = root / "com.example.direntry";
+      fs::create_directory(dirEntryApp);
+      writeBytes(dirEntryApp / ProjectKey::kIntlDataCacheHeader, "dir-entry-header");
+      fs::create_directory(dirEntryApp / ProjectKey::kIntlDataCacheIndex);
+
+      // 7. Oversized .le.kbdx (> kMaxIntlDataCacheIndexBytes): skipped rather than deleted.
+      fs::path oversizedApp = root / "com.example.oversized";
+      fs::create_directory(oversizedApp);
+      writeBytes(oversizedApp / ProjectKey::kIntlDataCacheHeader, "oversized-header");
+      fs::path oversizedIndex = oversizedApp / ProjectKey::kIntlDataCacheIndex;
+      writeBytes(oversizedIndex, "x");
+      assert(truncate(oversizedIndex.c_str(), static_cast<off_t>(ProjectKey::kMaxIntlDataCacheIndexBytes + 1)) == 0);
+
+      // 8. Unreadable .le.kbdx: skipped rather than deleted blindly (when not running as root).
+      fs::path unreadableApp = root / "com.example.unreadable";
+      if (geteuid() != 0) {
+        fs::create_directory(unreadableApp);
+        writeBytes(unreadableApp / ProjectKey::kIntlDataCacheHeader, "unreadable-header");
+        writeBytes(unreadableApp / ProjectKey::kIntlDataCacheIndex, "unreadable-index");
+        assert(chmod((unreadableApp / ProjectKey::kIntlDataCacheIndex).c_str(), 0) == 0);
+      }
+
+      // Guard checks: empty root, non-existent root, empty markers, all-empty markers.
+      assert(ProjectKey::InvalidateStaleSandboxedIntlCachesIn({}, markers) == 0);
+      assert(ProjectKey::InvalidateStaleSandboxedIntlCachesIn(root / "does-not-exist", markers) == 0);
+      assert(ProjectKey::InvalidateStaleSandboxedIntlCachesIn(root, {}) == 0);
+      assert(ProjectKey::InvalidateStaleSandboxedIntlCachesIn(root, {"", ""}) == 0);
+
+      size_t count = ProjectKey::InvalidateStaleSandboxedIntlCachesIn(root, markers);
+      assert(count == 6);  // staleApp, prefixApp, relocatedApp, orphanHeaderApp, orphanIndexApp, emptyIndexApp
+
+      assert(fs::exists(root / ProjectKey::kIntlDataCacheHeader));
+      assert(fs::exists(root / ProjectKey::kIntlDataCacheIndex));
+      assert(!fs::exists(staleApp / ProjectKey::kIntlDataCacheHeader));
+      assert(!fs::exists(staleApp / ProjectKey::kIntlDataCacheIndex));
+      assert(fs::exists(staleApp / "com.apple.scriptmanager2.le.cache"));
+      assert(!fs::exists(prefixApp / ProjectKey::kIntlDataCacheHeader));
+      assert(!fs::exists(prefixApp / ProjectKey::kIntlDataCacheIndex));
+      assert(!fs::exists(relocatedApp / ProjectKey::kIntlDataCacheHeader));
+      assert(!fs::exists(relocatedApp / ProjectKey::kIntlDataCacheIndex));
+      assert(fs::exists(freshApp / ProjectKey::kIntlDataCacheHeader));
+      assert(fs::exists(freshApp / ProjectKey::kIntlDataCacheIndex));
+      assert(!fs::exists(orphanHeaderApp / ProjectKey::kIntlDataCacheHeader));
+      assert(!fs::exists(orphanIndexApp / ProjectKey::kIntlDataCacheIndex));
+      assert(!fs::exists(emptyIndexApp / ProjectKey::kIntlDataCacheHeader));
+      assert(!fs::exists(emptyIndexApp / ProjectKey::kIntlDataCacheIndex));
+      assert(fs::exists(otherApp / "other.dat"));
+      assert(fs::exists(nestedDir / ProjectKey::kIntlDataCacheHeader));
+      assert(fs::exists(nestedDir / ProjectKey::kIntlDataCacheIndex));
+      assert(fs::exists(extDir / ProjectKey::kIntlDataCacheHeader));
+      assert(fs::exists(extDir / ProjectKey::kIntlDataCacheIndex));
+      assert(fs::is_symlink(symFileApp / ProjectKey::kIntlDataCacheHeader));
+      assert(fs::is_symlink(symFileApp / ProjectKey::kIntlDataCacheIndex));
+      assert(fs::is_symlink(mixedHeaderSymApp / ProjectKey::kIntlDataCacheHeader));
+      assert(fs::exists(mixedHeaderSymApp / ProjectKey::kIntlDataCacheIndex));
+      assert(fs::exists(mixedIndexSymApp / ProjectKey::kIntlDataCacheHeader));
+      assert(fs::is_symlink(mixedIndexSymApp / ProjectKey::kIntlDataCacheIndex));
+      assert(fs::exists(dirEntryApp / ProjectKey::kIntlDataCacheHeader));
+      assert(fs::is_directory(dirEntryApp / ProjectKey::kIntlDataCacheIndex));
+      assert(fs::exists(oversizedApp / ProjectKey::kIntlDataCacheHeader));
+      assert(fs::exists(oversizedIndex));
+      if (geteuid() != 0) {
+        assert(fs::exists(unreadableApp / ProjectKey::kIntlDataCacheHeader));
+        assert(fs::exists(unreadableApp / ProjectKey::kIntlDataCacheIndex));
+      }
+
+      // Second pass is a no-op once stale caches are cleared.
+      assert(ProjectKey::InvalidateStaleSandboxedIntlCachesIn(root, markers) == 0);
+
+      if (geteuid() != 0) chmod((unreadableApp / ProjectKey::kIntlDataCacheIndex).c_str(), 0600);
+      std::error_code ec;
+      fs::remove_all(root, ec);
+      fs::remove_all(extDir, ec);
+    }
     std::printf("IMKControllerTest passed\n");
   }
   return 0;
