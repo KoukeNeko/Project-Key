@@ -985,9 +985,15 @@ int main() {
       std::string prefixIndex("\x18\0", 2);
       prefixIndex += modeID;
       prefixIndex.push_back('\0');
-      prefixIndex += bundlePath + ".staging";
+      prefixIndex += bundlePath;
       prefixIndex.push_back('\0');
       writeBytes(prefixApp / ProjectKey::kIntlDataCacheIndex, prefixIndex);
+
+      fs::path stagingApp = root / "com.example.staging";
+      fs::create_directory(stagingApp);
+      writeBytes(stagingApp / ProjectKey::kIntlDataCacheHeader, "staging-header");
+      writeBytes(stagingApp / ProjectKey::kIntlDataCacheIndex,
+                 bundleID + '\0' + modeID + '\0' + bundlePath + ".staging" + '\0');
 
       fs::path relocatedApp = root / "com.example.relocated";
       fs::create_directory(relocatedApp);
@@ -1093,7 +1099,7 @@ int main() {
       assert(ProjectKey::InvalidateStaleSandboxedIntlCachesIn(root, {"", ""}) == 0);
 
       size_t count = ProjectKey::InvalidateStaleSandboxedIntlCachesIn(root, markers);
-      assert(count == 6);  // staleApp, prefixApp, relocatedApp, orphanHeaderApp, orphanIndexApp, emptyIndexApp
+      assert(count == 7);  // Four stale pairs, two orphans, and one empty index.
 
       assert(fs::exists(root / ProjectKey::kIntlDataCacheHeader));
       assert(fs::exists(root / ProjectKey::kIntlDataCacheIndex));
@@ -1102,6 +1108,8 @@ int main() {
       assert(fs::exists(staleApp / "com.apple.scriptmanager2.le.cache"));
       assert(!fs::exists(prefixApp / ProjectKey::kIntlDataCacheHeader));
       assert(!fs::exists(prefixApp / ProjectKey::kIntlDataCacheIndex));
+      assert(!fs::exists(stagingApp / ProjectKey::kIntlDataCacheHeader));
+      assert(!fs::exists(stagingApp / ProjectKey::kIntlDataCacheIndex));
       assert(!fs::exists(relocatedApp / ProjectKey::kIntlDataCacheHeader));
       assert(!fs::exists(relocatedApp / ProjectKey::kIntlDataCacheIndex));
       assert(fs::exists(freshApp / ProjectKey::kIntlDataCacheHeader));

@@ -82,11 +82,10 @@ inline IntlCacheStatus CheckIntlDataCacheIndex(int dirFd, const std::vector<std:
   // trailing NUL so prefixes (e.g. bundle ID vs mode ID, or .app vs .app.staging) do not match.
   for (const std::string &marker : markers) {
     if (marker.empty()) continue;
-    std::string terminated;
-    terminated.reserve(marker.size() + 1);
-    terminated.append(marker);
-    terminated.push_back('\0');
-    if (contents.find(terminated) == std::string::npos) return IntlCacheStatus::kStale;
+    // Include the terminator already provided by c_str().
+    if (contents.find(marker.c_str(), 0, marker.size() + 1) == std::string::npos) {
+      return IntlCacheStatus::kStale;
+    }
   }
   return IntlCacheStatus::kUpToDate;
 }
