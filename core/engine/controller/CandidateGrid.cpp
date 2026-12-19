@@ -260,7 +260,11 @@ bool Controller::handleChoosing(const KeyEvent& event) {
         composer_->backspace();
         symbolReading_.clear();
         if (!event.numpad && symbols && c && openSymbolList("_punctuation_list_" + std::string(1, c))) return true;
-      } else if (boBan() && !event.numpad) {
+      } else if (boBan()) {
+        if (event.numpad && c) {
+          pick(selection_);
+          return handleComposing(event);
+        }
         client_.beep();
         return true;
       }

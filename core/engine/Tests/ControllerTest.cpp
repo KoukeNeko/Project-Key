@@ -608,13 +608,14 @@ int main(int argc, char** argv) {
 
     // In ㄅ半, keypad selection still wins, but the host types other keypad characters.
     isolated.appTypesUnhandledKeys = true;
-    for (auto key : {"0", "+", "2"}) {
+    for (auto key : {"0", "+", "1"}) {
       Type(controller, "su3");
       assert(client.panelVisible);
+      assert(controller.handleKey(Special(Key::kRight)) && client.panel.selection == 1);
       auto event = Press(key);
       event.numpad = true;
-      bool selects = key[0] == '2';
-      auto expected = client.committed + client.panel.rows[0][selects ? 1 : 0];
+      bool selects = key[0] == '1';
+      auto expected = client.committed + client.panel.rows[0][selects ? 0 : 1];
       assert(controller.handleKey(event) == selects);
       assert(client.committed == expected && client.marked.empty() && !client.panelVisible);
     }
