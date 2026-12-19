@@ -128,7 +128,8 @@ $stale = Get-Process | ForEach-Object {
   $handle = [ProjectKeyInstall.Native]::OpenProcess(0x0410, $false, $process.Id)
   $header = [byte[]]::new(4096)
   $read = [System.UIntPtr]::Zero
-  if ([ProjectKeyInstall.Native]::ReadProcessMemory($handle, $module.BaseAddress, $header, [System.UIntPtr]4096, [ref]$read) -and (Get-Stamp $header) -ne $current) {
+  # [uint32] first: Windows PowerShell 5.1, which the setup window runs this with, cannot cast an int to UIntPtr.
+  if ([ProjectKeyInstall.Native]::ReadProcessMemory($handle, $module.BaseAddress, $header, [UIntPtr][uint32]4096, [ref]$read) -and (Get-Stamp $header) -ne $current) {
     $process.ProcessName
   }
   [void][ProjectKeyInstall.Native]::CloseHandle($handle)
