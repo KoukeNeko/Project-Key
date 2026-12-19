@@ -246,7 +246,7 @@ bool Controller::handleChoosing(const KeyEvent& event) {
       return true;
     default: {
       char c = SingleCharacter(event);
-      if (c == '+' && symbolReading_.empty()) {
+      if (!event.numpad && c == '+' && symbolReading_.empty()) {
         promoteSelected();
         return true;
       }
@@ -260,7 +260,7 @@ bool Controller::handleChoosing(const KeyEvent& event) {
         composer_->backspace();
         symbolReading_.clear();
         if (!event.numpad && symbols && c && openSymbolList("_punctuation_list_" + std::string(1, c))) return true;
-      } else if (boBan()) {
+      } else if (boBan() && !event.numpad) {
         client_.beep();
         return true;
       }
