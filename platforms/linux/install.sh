@@ -315,7 +315,9 @@ elif [ "$suse" = true ]; then
       # And GNOME Shell's own fields, which use IBus whatever the variables say: with the frontend off,
       # they have no input method instead of crashing the session.
       fcitx_config=$config/fcitx5/config
-      if ! grep -qx '[0-9]*=ibusfrontend' "$fcitx_config" 2>/dev/null; then
+      # Fcitx5 drops an addon in DisabledAddons even when EnabledAddons lists it too.
+      if ! awk '/^\[/ { section = $0 } section == "[Behavior/DisabledAddons]" && /^[0-9]+=ibusfrontend$/ { found = 1 }
+                END { exit !found }' "$fcitx_config" 2>/dev/null; then
         mkdir -p "$config/fcitx5"
         touch "$fcitx_config"
         awk '
