@@ -346,6 +346,7 @@ void SettingsWindow::LoadBundledChangelog() {
 fire_and_forget SettingsWindow::CheckForUpdate() {
   update_.header.Text(Tr("正在檢查更新…"));
   update_.description.Text(Tr("目前版本 v") + version_);
+  update_.header.Visibility(Visibility::Visible);  // the card starts empty, so AddCard collapsed both
   update_.description.Visibility(Visibility::Visible);
   update_.slot.Content(Text(Tr("檢查中…")));
   updateWhatsNew_.Visibility(Visibility::Collapsed);
