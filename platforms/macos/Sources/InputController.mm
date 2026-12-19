@@ -1302,6 +1302,23 @@ ProjectKey::KeyEvent KeyEventFrom(NSEvent *event) {
     case kVK_F8: key.key = Key::kF8; break;
     case kVK_F9: key.key = Key::kF9; break;
     case kVK_F10: key.key = Key::kF10; break;
+    // By key code too: keys sent by Deskflow arrive without NSEventModifierFlagNumericPad.
+    case kVK_ANSI_Keypad0:
+    case kVK_ANSI_Keypad1:
+    case kVK_ANSI_Keypad2:
+    case kVK_ANSI_Keypad3:
+    case kVK_ANSI_Keypad4:
+    case kVK_ANSI_Keypad5:
+    case kVK_ANSI_Keypad6:
+    case kVK_ANSI_Keypad7:
+    case kVK_ANSI_Keypad8:
+    case kVK_ANSI_Keypad9:
+    case kVK_ANSI_KeypadDecimal:
+    case kVK_ANSI_KeypadMultiply:
+    case kVK_ANSI_KeypadPlus:
+    case kVK_ANSI_KeypadDivide:
+    case kVK_ANSI_KeypadMinus:
+    case kVK_ANSI_KeypadEquals: key.numpad = true; break;
     default: break;
   }
   key.shift = flags & NSEventModifierFlagShift;
@@ -1325,7 +1342,7 @@ ProjectKey::KeyEvent KeyEventFrom(NSEvent *event) {
       key.emojiList = true;
     }
   }
-  key.numpad = flags & NSEventModifierFlagNumericPad;  // arrows carry it too; handleComposing handles them before characters
+  if (flags & NSEventModifierFlagNumericPad) key.numpad = true;  // arrows carry it too; handleComposing handles them before characters
   return key;
 }
 

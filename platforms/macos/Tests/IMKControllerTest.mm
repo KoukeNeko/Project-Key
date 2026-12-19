@@ -921,6 +921,25 @@ int main() {
     for (NSString *key in @[PKKeyboardLayoutKey, PKTypingCandidatesKey, PKDigitPicksKey, PKCompositionLimitKey]) {
       [prefs removeObjectForKey:key];
     }
+    // Keypad keys type themselves even without the numeric pad flag, as Deskflow sends them;
+    // the digit row stays Zhuyin.
+    FakeClient *keypadClient = [FakeClient new];
+    PKInputController *keypad = [[PKInputController alloc] init];
+    struct { NSString *characters; unsigned short keyCode; } keypadKeys[] = {
+        {@"0", kVK_ANSI_Keypad0}, {@"1", kVK_ANSI_Keypad1}, {@"2", kVK_ANSI_Keypad2}, {@"3", kVK_ANSI_Keypad3},
+        {@"4", kVK_ANSI_Keypad4}, {@"5", kVK_ANSI_Keypad5}, {@"6", kVK_ANSI_Keypad6}, {@"7", kVK_ANSI_Keypad7},
+        {@"8", kVK_ANSI_Keypad8}, {@"9", kVK_ANSI_Keypad9}, {@".", kVK_ANSI_KeypadDecimal},
+        {@"*", kVK_ANSI_KeypadMultiply}, {@"+", kVK_ANSI_KeypadPlus}, {@"/", kVK_ANSI_KeypadDivide},
+        {@"-", kVK_ANSI_KeypadMinus}, {@"=", kVK_ANSI_KeypadEquals}};
+    for (auto &key : keypadKeys) {
+      for (NSEventModifierFlags flags : {NSEventModifierFlags(0), NSEventModifierFlags(NSEventModifierFlagNumericPad)}) {
+        assert(![keypad handleEvent:Key(key.characters, key.keyCode, flags) client:keypadClient]);
+        assert(!keypadClient.marked.length);
+      }
+    }
+    assert([keypad handleEvent:Key(@"1", kVK_ANSI_1) client:keypadClient]);
+    assert([keypadClient.marked isEqualToString:@"ㄅ"]);
+    [keypad handleEvent:Key(@"\x1b", kVK_Escape) client:keypadClient];
     std::printf("IMKControllerTest passed\n");
   }
   return 0;
