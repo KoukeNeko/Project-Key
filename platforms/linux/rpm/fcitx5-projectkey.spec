@@ -7,11 +7,18 @@ URL:            https://github.com/KoukeNeko/Project-Key
 # Made by package-rpm.sh, which also puts McBopomofo, llama.cpp and the models in it.
 Source0:        pk.tar.gz
 
-BuildRequires:  cmake, ninja-build, gcc-c++, python3, git, curl, pkgconf-pkg-config
+# Fedora and openSUSE: where their package names differ (ninja-build and ninja, qt6-qtbase-devel and
+# qt6-base-devel, libsoup3-devel and libsoup-devel), what both packages provide.
+BuildRequires:  cmake, /usr/bin/ninja, gcc-c++, python3, git, curl, pkgconf-pkg-config
 BuildRequires:  fcitx5-devel, libxcb-devel, cairo-devel, pango-devel, wayland-devel
-BuildRequires:  qt6-qtbase-devel, libadwaita-devel, libsoup3-devel, json-glib-devel
+BuildRequires:  cmake(Qt6Widgets), cmake(Qt6DBus), cmake(Qt6Network)
+BuildRequires:  libadwaita-devel, pkgconfig(libsoup-3.0), json-glib-devel
 Requires:       fcitx5, fcitx5-projectkey-data = %{data_version}-3
 Recommends:     google-noto-sans-cjk-fonts
+%if 0%{?suse_version}
+# openSUSE's fcitx5 brings none of its toolkits' modules, which apps on GNOME need (install.sh).
+Recommends:     fcitx5-gtk3, fcitx5-gtk4, fcitx5-qt6
+%endif
 
 %global debug_package %{nil}
 
@@ -51,8 +58,8 @@ rm -f %{buildroot}/usr/share/icons/hicolor/icon-theme.cache
 
 %files
 /usr/bin/projectkey-settings*
-/usr/lib64/fcitx5/projectkey.so
-/usr/lib64/fcitx5/projectkey-speech
+%{_libdir}/fcitx5/projectkey.so
+%{_libdir}/fcitx5/projectkey-speech
 /usr/share/applications/projectkey-settings.desktop
 /usr/share/fcitx5/addon/projectkey.conf
 /usr/share/fcitx5/inputmethod/projectkey.conf

@@ -36,11 +36,12 @@ curl -fsSL https://github.com/KoukeNeko/Project-Key/releases/latest/download/ins
 | Debian 13 | 套件庫 | GNOME（Wayland） |
 | Pop!_OS 24.04 | 套件庫 | COSMIC |
 | Fedora 43 | 套件庫 | — |
+| openSUSE Leap 16.0 | 自原始碼建置（數分鐘） | GNOME（Wayland） |
 | Arch 及其衍生版、其他 Debian／Ubuntu／Fedora 版本 | 自原始碼建置（數分鐘） | — |
 
 \* 0.12.2 起；更早的版本須自原始碼建置。sway、Hyprland、niri 等其他 Wayland 合成器與 X11 視窗管理員亦可使用，尚未逐一測試。
 
-Arch Linux 亦可下載[最新發行版](https://github.com/KoukeNeko/Project-Key/releases/latest)的 `.pkg.tar.zst`。手動設定 apt、dnf 或 Homebrew 請參閱 [Linux 進階安裝](https://github.com/KoukeNeko/Project-Key/wiki/Linux-Desktop-Guide)。
+Arch Linux 亦可下載[最新發行版](https://github.com/KoukeNeko/Project-Key/releases/latest)的 `.pkg.tar.zst`，openSUSE Leap 16.0 亦可下載其中的 `opensuse` `.rpm` 與 `fcitx5-projectkey-data` `.rpm`，以 `sudo zypper install --allow-unsigned-rpm` 一併安裝。手動設定 apt、dnf 或 Homebrew 請參閱 [Linux 進階安裝](https://github.com/KoukeNeko/Project-Key/wiki/Linux-Desktop-Guide)。
 
 ### iOS（開發中）
 

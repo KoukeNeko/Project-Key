@@ -23,9 +23,9 @@ if command -v dpkg-query >/dev/null; then
     awk '$1 == "ii" { print $2 }' | tr '\n' ' ')
   # needrestart (Ubuntu 22.04) only lists the services, as in install.sh, rather than asking to restart gdm3.
   remove="sudo env NEEDRESTART_MODE=l apt-get remove -y"
-elif command -v rpm >/dev/null && command -v dnf >/dev/null; then
+elif command -v rpm >/dev/null && { command -v zypper >/dev/null || command -v dnf >/dev/null; }; then
   packages=$(rpm -q --qf '%{NAME}\n' fcitx5-projectkey fcitx5-projectkey-data 2>/dev/null | grep -v 'not installed' | tr '\n' ' ' || true)
-  remove="sudo dnf remove -y"
+  if command -v zypper >/dev/null; then remove="sudo zypper -n remove"; else remove="sudo dnf remove -y"; fi
 elif command -v pacman >/dev/null; then
   packages=$(pacman -Qq fcitx5-projectkey 2>/dev/null || true)
   remove="sudo pacman -R --noconfirm"
@@ -84,5 +84,9 @@ if [ -e "$data" ] || [ -e "$config" ]; then
   note "保留了自訂詞、排除詞、選字紀錄與設定；不再需要時執行："
   note "  rm -rf '$data' '$config'"
 fi
-note "Fcitx5 仍是輸入法框架。要改回 IBus：im-config -w ibus（較舊的 im-config 為 -n ibus），"
-note "並刪除 ~/.config/autostart/org.fcitx.Fcitx5.desktop（若有）。"
+if grep -q '^export INPUT_METHOD=fcitx5$' "$HOME/.i18n" 2>/dev/null; then  # openSUSE (install.sh)
+  note "Fcitx5 仍是輸入法框架。要停用：刪除 ~/.i18n 中 INPUT_METHOD、GTK_IM_MODULE、QT_IM_MODULE 與 XMODIFIERS 的設定。"
+else
+  note "Fcitx5 仍是輸入法框架。要改回 IBus：im-config -w ibus（較舊的 im-config 為 -n ibus），"
+  note "並刪除 ~/.config/autostart/org.fcitx.Fcitx5.desktop（若有）。"
+fi

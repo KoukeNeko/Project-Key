@@ -3,7 +3,7 @@
 #   curl -fsSL https://github.com/KoukeNeko/Project-Key/releases/latest/download/install.sh | sh
 # 1. The program, as a package the package manager can remove again: from the apt or dnf
 #    repository where one is built for the system (Debian 13, Ubuntu 24.04 and 22.04, Fedora 43 on
-#    x86_64); anywhere else built here from the latest release's source (apt, dnf or pacman).
+#    x86_64); anywhere else built here from the latest release's source (apt, dnf, zypper or pacman).
 # 2. What a package cannot do for the user: Fcitx5 as the input method and started at login,
 #    Project Key in Fcitx5's input methods, and on GNOME the extension turned on.
 # Run it as yourself, not with sudo: it asks for the password where it needs one, through sudo
@@ -54,6 +54,7 @@ command -v curl >/dev/null || die "需要 curl。"
 # shellcheck disable=SC1091
 . /etc/os-release
 arch=$(uname -m)
+case " ${ID:-} ${ID_LIKE:-} " in *suse*) suse=true ;; *) suse=false ;; esac  # Leap and Tumbleweed
 work=$(mktemp -d "${TMPDIR:-/tmp}/projectkey.XXXXXX")
 chmod 755 "$work"  # apt reads the downloaded package as its own user
 # A command that fails stops the script (set -e) without a word of its own: say so, not end silently.
@@ -183,17 +184,30 @@ build_deb() {
   as_root 'apt-get install -y --reinstall "$@"' "$src"/platforms/linux/dist/*.deb
 }
 
-build_rpm() {
+build_rpm() {  # $1: dnf or zypper
   step "安裝建置所需的套件"
-  as_root '
-    dnf install -y rpm-build make tar gzip findutils git curl cmake ninja-build gcc-c++ python3 pkgconf-pkg-config \
-      fcitx5-devel libxcb-devel cairo-devel pango-devel wayland-devel qt6-qtbase-devel libadwaita-devel \
-      libsoup3-devel json-glib-devel'
+  if [ "$1" = zypper ]; then
+    as_root '
+      zypper -n install rpm-build make tar gzip findutils git curl cmake ninja gcc-c++ python3 pkgconf-pkg-config \
+        fcitx5-devel libxcb-devel cairo-devel pango-devel wayland-devel qt6-base-devel libadwaita-devel \
+        libsoup-devel json-glib-devel'
+  else
+    as_root '
+      dnf install -y rpm-build make tar gzip findutils git curl cmake ninja-build gcc-c++ python3 pkgconf-pkg-config \
+        fcitx5-devel libxcb-devel cairo-devel pango-devel wayland-devel qt6-qtbase-devel libadwaita-devel \
+        libsoup3-devel json-glib-devel'
+  fi
   fetch_source
   step "建置套件（下載詞庫與模型，需要數分鐘）"
   sh "$src/platforms/linux/package-rpm.sh" >"$work/build.log" 2>&1 || build_failed
   step "安裝套件"
-  as_root 'dnf install -y "$@"' "$src"/platforms/linux/dist/*.rpm
+  if [ "$1" = zypper ]; then
+    # Built here, so signed by no one. The recommended toolkit modules (rpm/fcitx5-projectkey.spec)
+    # even where zypper is set to install only what is required.
+    as_root 'zypper -n install --allow-unsigned-rpm --recommends "$@"' "$src"/platforms/linux/dist/*.rpm
+  else
+    as_root 'dnf install -y "$@"' "$src"/platforms/linux/dist/*.rpm
+  fi
 }
 
 build_arch() {
@@ -228,21 +242,24 @@ if command -v apt-get >/dev/null; then
   else
     build_deb
   fi
+# Before dnf: openSUSE can have dnf too, but its packages go by openSUSE's names, not build_rpm's Fedora ones.
+elif command -v zypper >/dev/null; then
+  build_rpm zypper
 elif command -v dnf >/dev/null; then
   if [ "$repository" = true ] && [ "${ID:-}" = fedora ] && [ "${VERSION_ID:-}" = 43 ]; then
     if signed_data_package rpm; then
       install_from_dnf_repository
     else
       unsigned
-      build_rpm
+      build_rpm dnf
     fi
   else
-    build_rpm
+    build_rpm dnf
   fi
 elif command -v pacman >/dev/null; then
   build_arch
 else
-  die "不支援這個發行版（需要 apt、dnf 或 pacman）。可依 https://github.com/$REPO/tree/main/platforms/linux 自行建置。"
+  die "不支援這個發行版（需要 apt、dnf、zypper 或 pacman）。可依 https://github.com/$REPO/tree/main/platforms/linux 自行建置。"
 fi
 
 # ---- 2. The user's setup ----
@@ -279,6 +296,41 @@ if command -v im-config >/dev/null; then
   fi
 elif command -v imsettings-switch >/dev/null; then
   imsettings-switch -q fcitx5 || true  # Fedora
+elif [ "$suse" = true ]; then
+  # openSUSE: Fcitx5's autostart entry starts it only for INPUT_METHOD=fcitx5, which ~/.i18n sets
+  # (read by the login shell the session starts from). On GNOME the toolkits' variables too: apps
+  # left to GNOME's IBus reach Fcitx5's IBus frontend, whose preedit crashes GNOME Shell on Leap 16.0
+  # (fcitx5 5.1.13, libibus 1.5.33).
+  i18n=$HOME/.i18n
+  {
+    if [ -f "$i18n" ]; then grep -Ev '^(export +)?(INPUT_METHOD|GTK_IM_MODULE|QT_IM_MODULE|XMODIFIERS)=' "$i18n" || true; fi
+    echo 'export INPUT_METHOD=fcitx5'
+    case ":$desktop:" in
+      *:GNOME:*) printf '%s\n' 'export GTK_IM_MODULE=fcitx' 'export QT_IM_MODULE=fcitx' 'export XMODIFIERS=@im=fcitx' ;;
+    esac
+  } >"$i18n.new"
+  mv "$i18n.new" "$i18n"
+  case ":$desktop:" in
+    *:GNOME:*)
+      # And GNOME Shell's own fields, which use IBus whatever the variables say: with the frontend off,
+      # they have no input method instead of crashing the session.
+      fcitx_config=$config/fcitx5/config
+      if ! grep -qx '[0-9]*=ibusfrontend' "$fcitx_config" 2>/dev/null; then
+        mkdir -p "$config/fcitx5"
+        touch "$fcitx_config"
+        awk '
+          /^\[/ { if (section == "[Behavior/DisabledAddons]") { print n + 0 "=ibusfrontend"; added = 1 } section = $0 }
+          section == "[Behavior/DisabledAddons]" && /^[0-9]+=/ { n++ }
+          { print }
+          END {
+            if (section == "[Behavior/DisabledAddons]") print n + 0 "=ibusfrontend"
+            else if (!added) printf "\n[Behavior/DisabledAddons]\n0=ibusfrontend\n"
+          }
+        ' "$fcitx_config" >"$fcitx_config.new"
+        mv "$fcitx_config.new" "$fcitx_config"
+      fi
+      ;;
+  esac
 fi
 kwin_starts_it=false
 case ":$desktop:" in

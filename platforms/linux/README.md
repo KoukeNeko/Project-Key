@@ -1,6 +1,6 @@
 # Linux 輸入法
 
-以 Fcitx5 實作的注音與拼音輸入法，與其他平台共用 `../../core/engine`。已測試環境涵蓋 Ubuntu 24.04／22.04（GNOME 與 KDE Plasma，X11 與 Wayland）、Debian 13（GNOME Wayland）與 Pop!_OS 24.04（COSMIC）。
+以 Fcitx5 實作的注音與拼音輸入法，與其他平台共用 `../../core/engine`。已測試環境涵蓋 Ubuntu 24.04／22.04（GNOME 與 KDE Plasma，X11 與 Wayland）、Debian 13（GNOME Wayland）、openSUSE Leap 16.0（GNOME Wayland）與 Pop!_OS 24.04（COSMIC）。
 
 ## 安裝與移除
 

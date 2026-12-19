@@ -232,6 +232,26 @@ jobs:
           name: rpm
           path: platforms/linux/dist/*.rpm
 
+  # The program for openSUSE, attached to the release; its data package is the Fedora job's, which is noarch.
+  linux-rpm-opensuse:
+    needs: version
+    runs-on: ubuntu-latest
+    container: opensuse/leap:16.0
+    steps:
+      - run: zypper -n install rpm-build make tar gzip findutils git curl cmake ninja gcc-c++ python3 pkgconf-pkg-config fcitx5-devel libxcb-devel cairo-devel pango-devel wayland-devel qt6-base-devel libadwaita-devel libsoup-devel json-glib-devel
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: python3 tools/fetch-contributors.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      # openSUSE has no dist tag, so the file is named for the system it is built for.
+      - run: |
+          sh platforms/linux/package-rpm.sh
+          mv platforms/linux/dist/fcitx5-projectkey-[0-9]*.rpm "fcitx5-projectkey-${{ needs.version.outputs.version }}-1.opensuse-leap16.0.x86_64.rpm"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: opensuse
+          path: fcitx5-projectkey-*.opensuse-*.rpm
+
   # Signed apt and dnf repositories on the gh-pages branch (platforms/linux/publish-repos.sh).
   # REPO_GPG_PRIVATE_KEY: the armored private key, without a passphrase.
   # A test release (a tag with a suffix) stays out of the repositories and the package managers.
@@ -279,7 +299,7 @@ jobs:
           git commit -m "Linux repositories for ${{ needs.version.outputs.version }}"
           git push
   release:
-    needs: [version, macos, windows, arch]
+    needs: [version, macos, windows, arch, linux-rpm-opensuse]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -292,7 +312,7 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           merge-multiple: true
-      - run: sha256sum ProjectKey-*.pkg ProjectKey-*.zip ProjectKey-*-setup.exe *.pkg.tar.zst > SHA256SUMS
+      - run: sha256sum ProjectKey-*.pkg ProjectKey-*.zip ProjectKey-*-setup.exe *.pkg.tar.zst *.opensuse-*.rpm > SHA256SUMS
       - env:
           GH_TOKEN: ${{ github.token }}
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
@@ -311,19 +331,20 @@ jobs:
                 *-windows-arm64-setup.exe) target='Windows 10 1903 or later ARM64 · installer' ;;
                 *.zip) continue ;;
                 *.pkg.tar.zst) target='Arch Linux x86_64 · Fcitx 5' ;;
+                *.opensuse-*.rpm) target='openSUSE Leap 16.0 x86_64 · Fcitx 5' ;;
                 *) echo "::error::no target for $file" >&2; exit 1 ;;
               esac
               printf '| [`%s`](https://github.com/%s/releases/download/%s/%s) | %s | `%s` |\n' "$file" "$GITHUB_REPOSITORY" "$TAG" "$file" "$target" "$sum"
             done < SHA256SUMS
           } >> notes.md
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" ProjectKey-*.zip ProjectKey-*-setup.exe ProjectKey-*.pkg *.pkg.tar.zst SHA256SUMS platforms/linux/install.sh --clobber
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" ProjectKey-*.zip ProjectKey-*-setup.exe ProjectKey-*.pkg *.pkg.tar.zst *.opensuse-*.rpm SHA256SUMS platforms/linux/install.sh --clobber
             if [ -f "$notes" ]; then gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md; fi
           else
             flags=()
             if [ "$PRERELEASE" = true ]; then flags=(--prerelease --latest=false); fi
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Project Key ${TAG#v}" "${flags[@]}" \
-              "${from[@]}" ProjectKey-*.zip ProjectKey-*-setup.exe ProjectKey-*.pkg *.pkg.tar.zst SHA256SUMS platforms/linux/install.sh
+              "${from[@]}" ProjectKey-*.zip ProjectKey-*-setup.exe ProjectKey-*.pkg *.pkg.tar.zst *.opensuse-*.rpm SHA256SUMS platforms/linux/install.sh
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

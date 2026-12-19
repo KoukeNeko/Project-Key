@@ -28,7 +28,7 @@
 | --- | --- |
 | macOS 13 以上（Apple 晶片） | 下載 [`.pkg` 安裝程式][release]，或執行 `brew install --cask koukeneko/tap/project-key` |
 | Windows 10 1903 以上（x64／ARM64） | 下載[對應架構的 `setup.exe`][release]，或使用 [Scoop](#windows-scoop) 安裝 |
-| Linux（Fcitx5） | Debian、Ubuntu、Fedora、Arch 及其衍生版可使用下方指令 |
+| Linux（Fcitx5） | Debian、Ubuntu、Fedora、openSUSE、Arch 及其衍生版可使用下方指令 |
 
 **iOS 版仍在開發中，尚無可用版本。**
 
@@ -56,6 +56,7 @@ curl -fsSL https://github.com/KoukeNeko/Project-Key/releases/latest/download/ins
 | --- | --- |
 | Ubuntu、Kubuntu 22.04 與 24.04、Debian 13、Pop!_OS 24.04、Fedora 43 | 透過套件庫安裝 |
 | Arch Linux 及其衍生版 | 從原始碼建置，亦可自行下載 [`.pkg.tar.zst` 套件][release] |
+| openSUSE Leap 16.0 | 從原始碼建置，亦可自行下載 [`.rpm` 套件][release]（連同 `fcitx5-projectkey-data`） |
 | 其他 Debian、Ubuntu、Fedora 版本 | 從原始碼建置 |
 
 [已測試的桌面環境](docs/installation.md#linuxfcitx5) · [手動設定套件庫與桌面整合](https://github.com/KoukeNeko/Project-Key/wiki/Linux-Desktop-Guide)
