@@ -322,7 +322,8 @@ elif [ "$suse" = true ]; then
         touch "$fcitx_config"
         awk '
           /^\[/ { if (section == "[Behavior/DisabledAddons]") { print n + 0 "=ibusfrontend"; added = 1 } section = $0 }
-          section == "[Behavior/DisabledAddons]" && /^[0-9]+=/ { n++ }
+          # The index after the largest: indices can skip (1=foo alone).
+          section == "[Behavior/DisabledAddons]" && /^[0-9]+=/ { i = substr($0, 1, index($0, "=") - 1) + 0; if (i >= n) n = i + 1 }
           { print }
           END {
             if (section == "[Behavior/DisabledAddons]") print n + 0 "=ibusfrontend"

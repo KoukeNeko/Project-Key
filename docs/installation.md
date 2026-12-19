@@ -41,7 +41,7 @@ curl -fsSL https://github.com/KoukeNeko/Project-Key/releases/latest/download/ins
 
 \* 0.12.2 起；更早的版本須自原始碼建置。sway、Hyprland、niri 等其他 Wayland 合成器與 X11 視窗管理員亦可使用，尚未逐一測試。
 
-Arch Linux 亦可下載[最新發行版](https://github.com/KoukeNeko/Project-Key/releases/latest)的 `.pkg.tar.zst`，openSUSE Leap 16.0 亦可下載其中的 `opensuse` `.rpm` 與 `fcitx5-projectkey-data` `.rpm`，以 `sudo zypper install --allow-unsigned-rpm` 一併安裝。手動設定 apt、dnf 或 Homebrew 請參閱 [Linux 進階安裝](https://github.com/KoukeNeko/Project-Key/wiki/Linux-Desktop-Guide)。
+Arch Linux 亦可下載[最新發行版](https://github.com/KoukeNeko/Project-Key/releases/latest)的 `.pkg.tar.zst`，openSUSE Leap 16.0 亦可下載其中的 `opensuse` `.rpm` 與 `fcitx5-projectkey-data` `.rpm`，以 `sudo zypper install --allow-unsigned-rpm --recommends` 一併安裝；此方式不設定輸入法框架，須另於 `~/.i18n` 加入 `export INPUT_METHOD=fcitx5`，GNOME 另加 `export GTK_IM_MODULE=fcitx`、`export QT_IM_MODULE=fcitx`、`export XMODIFIERS=@im=fcitx`，並在 `~/.config/fcitx5/config` 加入 `[Behavior/DisabledAddons]` 與 `0=ibusfrontend`（Leap 16.0 的 GNOME Shell 經 IBus 收到組字即當掉），再重新登入。手動設定 apt、dnf 或 Homebrew 請參閱 [Linux 進階安裝](https://github.com/KoukeNeko/Project-Key/wiki/Linux-Desktop-Guide)。
 
 ### iOS（開發中）
 
