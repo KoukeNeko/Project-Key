@@ -59,24 +59,22 @@ inline IntlCacheStatus CheckIntlDataCacheIndex(int dirFd, const std::vector<std:
     return IntlCacheStatus::kSkip;
   }
 
-  std::string contents;
-  if (st.st_size > 0) contents.reserve(static_cast<size_t>(st.st_size));
-  char chunk[16384];
-  for (;;) {
-    ssize_t n = read(fd, chunk, sizeof(chunk));
-    if (n < 0) {
-      if (errno == EINTR) continue;
+  std::string contents(static_cast<size_t>(st.st_size), '\0');
+  size_t offset = 0;
+  while (offset < contents.size()) {
+    ssize_t n = pread(fd, contents.data() + offset, contents.size() - offset,
+                      static_cast<off_t>(offset));
+    if (n < 0 && errno == EINTR) continue;
+    if (n <= 0) {
       close(fd);
       return IntlCacheStatus::kSkip;
     }
-    if (n == 0) break;
-    if (contents.size() + static_cast<size_t>(n) > kMaxIntlDataCacheIndexBytes) {
-      close(fd);
-      return IntlCacheStatus::kSkip;
-    }
-    contents.append(chunk, static_cast<size_t>(n));
+    offset += static_cast<size_t>(n);
   }
+  // Leave a cache being rebuilt alone if its size changed during the read.
+  bool unchanged = fstat(fd, &st) == 0 && st.st_size == static_cast<off_t>(contents.size());
   close(fd);
+  if (!unchanged) return IntlCacheStatus::kSkip;
 
   if (contents.empty()) return IntlCacheStatus::kStale;
 
