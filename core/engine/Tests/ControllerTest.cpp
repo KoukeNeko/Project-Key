@@ -437,6 +437,42 @@ int main(int argc, char** argv) {
   FakeClient client;
   Controller controller(env, client);
 
+  // A host may synchronously end the session while receiving a reviewable commit.
+  enum class Reentry { Reset, Deactivate, TypeAgain };
+  auto checkReentrantCommit = [&](ProjectKey::Key key, Reentry action) {
+    struct ReentrantClient : FakeClient {
+      Controller* input = nullptr;
+      Reentry action = Reentry::Reset;
+      int inserts = 0;
+      void insertText(const std::string& text) override {
+        FakeClient::insertText(text);
+        if (++inserts != 1) return;
+        if (action == Reentry::TypeAgain) Type(*input, "t/6g4");
+        else if (action == Reentry::Deactivate) input->deactivate();
+        else input->reset();
+      }
+    } host;
+    MemorySettings prefs;
+    prefs.set(Setting::kAssociatedPhrases, 0);
+    prefs.set(Setting::kRememberChoices, 1);
+    Environment local = env;
+    local.settings = &prefs;
+    local.personal = std::make_shared<PersonalModel>();
+    Controller input(local, host);
+    host.input = &input;
+    host.action = action;
+    Type(input, "t/6g4");
+    assert(input.handleReviewableCommit(Special(key)));
+    assert(host.inserts == 1 && !host.committed.empty() && input.reviewText().empty());
+    assert(input.isComposing() == (action == Reentry::TypeAgain));
+    PersonalModel expected;
+    expected.learn(host.committed);
+    assert(!expected.empty() && local.personal->counts() == expected.counts());
+  };
+  for (auto key : {ProjectKey::Key::kReturn, ProjectKey::Key::kTab}) {
+    for (auto action : {Reentry::Reset, Reentry::Deactivate, Reentry::TypeAgain}) checkReentrantCommit(key, action);
+  }
+
   // Only an acknowledged proposal changes learning and the spaced history.
   {
     using ProjectKey::CommitReview;
@@ -460,6 +496,8 @@ int main(int argc, char** argv) {
       auto result = std::move(review).finish(applied);
       assert(result.learningText == (applied ? "X乙丙" : "X甲"));
       assert(result.corrected.has_value() == applied);
+      auto duplicate = std::move(review).finish(true);
+      assert(!duplicate.corrected && duplicate.learningText.empty());
       if (applied) assert(result.previous == "前" && *result.corrected == "X 乙丙");
     }
     CommitReview cancelled("甲", "甲", "", {{"甲", "a"}});

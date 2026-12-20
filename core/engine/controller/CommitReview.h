@@ -60,9 +60,10 @@ class CommitReview {
   };
 
   Result finish(bool applied) && {
-    if (!applied || !pending_) return {std::move(original_), {}, std::nullopt};
+    auto pending = std::exchange(pending_, std::nullopt);
+    if (!applied || !pending) return {std::exchange(original_, {}), {}, std::nullopt};
     original_.replace(target_.rawStart, target_.length, choices_.selected());
-    return {std::move(original_), std::move(previous_), std::move(pending_)};
+    return {std::exchange(original_, {}), std::move(previous_), std::move(pending)};
   }
 
  private:

@@ -262,8 +262,33 @@ bool Controller::reviewKey(const KeyEvent& event, std::string& replacement) {
   return false;
 }
 
+bool Controller::trySendReviewable(const std::string& text, const std::vector<Segment>& segments) {
+  if (!captureReview_ || segments.empty() || segments.size() > 64 || composer_->readingCount() > 64 ||
+      !pendingLearn_.empty() || text.size() > 1024 || composer_->hasPendingReading() || text != composer_->text())
+    return false;
+
+  const auto captured = CommitReview::Clock::now();
+  size_t bytes = 0;
+  for (const auto& segment : segments) bytes += segment.reading.size() + segment.text.size();
+  if (bytes > 4096) return false;
+
+  // The host can reset or deactivate synchronously in insertText. Transfer learning
+  // to the review and retire the composition first. Keep the outgoing text alive
+  // independently of both objects, since the callback can clear them.
+  const auto sent = composedText(text);
+  review_.emplace(text, sent, recentText_, segments, captured);
+  composer_->clear();
+  rememberCommitted(sent);  // A reset during insertion must leave the history empty.
+  insertText(sent);
+  return true;
+}
+
+std::string Controller::composedText(const std::string& text) const {
+  return !japanese_ && env_.settings->flag(Setting::kCjkSpacing) ? CjkSpaced(text, recentText_) : text;
+}
+
 void Controller::sendComposed(const std::string& text) {
-  std::string sent = !japanese_ && env_.settings->flag(Setting::kCjkSpacing) ? CjkSpaced(text, recentText_) : text;
+  const auto sent = composedText(text);
   insertText(sent);
   rememberCommitted(sent);
 }
@@ -1165,20 +1190,14 @@ void Controller::commitWithAssociated(const std::string& text) {
       for (size_t i = 0; i < scored.size(); i++) phrases[i] = std::move(scored[i].second);
     }
   }
-  if (captureReview_ && phrases.empty() && !segments.empty() && segments.size() <= 64 &&
-      composer_->readingCount() <= 64 && pendingLearn_.empty() && text.size() <= 1024 &&
-      !composer_->hasPendingReading() && text == composer_->text()) {
-    const auto captured = CommitReview::Clock::now();
-    size_t bytes = 0;
-    for (const auto& s : segments) bytes += s.reading.size() + s.text.size();
-    if (bytes <= 4096) {
-      auto sent = env_.settings->flag(Setting::kCjkSpacing) ? CjkSpaced(text, recentText_) : text;
-      review_.emplace(text, std::move(sent), recentText_, segments, captured);
-    }
+  if (phrases.empty() && trySendReviewable(text, segments)) {
+    // A synchronous host callback may have started the next composition.
+    if (!composer_->isEmpty()) return;
+  } else {
+    sendComposed(text);
+    learn(std::exchange(pendingLearn_, "") + text);
+    composer_->clear();
   }
-  sendComposed(text);
-  if (!review_) learn(std::exchange(pendingLearn_, "") + text);
-  composer_->clear();
   commit();
   if (phrases.empty()) return;
   candidates_ = std::move(phrases);
