@@ -437,6 +437,26 @@ int main(int argc, char** argv) {
   FakeClient client;
   Controller controller(env, client);
 
+  // The last review page can be partial. Unused digits must not confirm a choice.
+  {
+    ProjectKey::ReviewCandidates choices;
+    using Action = ProjectKey::ReviewCandidates::Action;
+    for (int i = 0; i <= 8; ++i) choices.add(std::to_string(i), "0");
+    choices.add("8", "0");
+    assert(choices.handle(Special(ProjectKey::Key::kLeft)) == Action::Update);
+    auto page = choices.panel("a原b", 1, 3);
+    assert(page.pageLabel == "2/2" && page.selection == 1 && page.rows.at(0).size() == 2);
+    assert(page.segments.at(1) == "8");
+    KeyEvent digit;
+    digit.characters = "3";
+    assert(choices.handle(digit) == Action::Ignore && choices.selected() == "8");
+    digit.characters = "1";
+    assert(choices.handle(digit) == Action::Confirm && choices.selected() == "7");
+    for (int i = 9; i <= 61; ++i) choices.add(std::to_string(i), "0");
+    assert(choices.full());
+    assert(choices.panel("a原b", 1, 3).pageLabel == "2/10");
+  }
+
   for (auto key : {ProjectKey::Key::kReturn, ProjectKey::Key::kTab}) {
     MemorySettings prefs;
     prefs.set(Setting::kAssociatedPhrases, 0);
@@ -455,6 +475,10 @@ int main(int argc, char** argv) {
     std::string replacement;
     assert(input.reviewKey(shortcut, replacement));
     assert(host.panelVisible && host.marked.empty() && replacement.empty());
+    const auto firstChoice = host.panel.segments.at(1);
+    assert(input.reviewKey(Special(ProjectKey::Key::kLeft), replacement));
+    assert(input.reviewKey(Special(ProjectKey::Key::kRight), replacement));
+    assert(host.panel.selection == 0 && host.panel.segments.at(1) == firstChoice);
     assert(input.reviewKey(Special(ProjectKey::Key::kReturn), replacement));
     assert(!replacement.empty() && replacement != host.committed);
     assert(local.personal->empty());

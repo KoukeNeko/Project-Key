@@ -231,8 +231,8 @@ void Controller::finishReview(bool applied) {
   review_.reset();
   if (!r.choices.empty()) client_.hidePanel();
   if (applied && r.confirming) {
-    r.original.replace(r.rawStart, r.length, r.choices[r.selected]);
-    r.sent.replace(r.sentStart, r.length, r.choices[r.selected]);
+    r.original.replace(r.rawStart, r.length, r.choices.selected());
+    r.sent.replace(r.sentStart, r.length, r.choices.selected());
     recentText_ = std::move(r.previous);
     rememberCommitted(r.sent);
   }
@@ -273,45 +273,28 @@ bool Controller::reviewKey(const KeyEvent& event, std::string& replacement) {
       raw += s.text.size();
     }
     if (reading.empty() || raw != r.original.size() || sent != r.sent.size()) return false;
+    const auto original = r.original.substr(r.rawStart, r.length);
     for (const auto& u : env_.lm->getUnigrams(reading)) {
-      const auto& word = u.value();
-      if (word.empty() || word.size() > 256 || word == r.original.substr(r.rawStart, r.length) ||
-          std::find(r.choices.begin(), r.choices.end(), word) != r.choices.end()) continue;
-      r.choices.push_back(word);
-      if (r.choices.size() == 60) break;
+      r.choices.add(u.value(), original);
+      if (r.choices.full()) break;
     }
     if (r.choices.empty()) return false;
-  } else if (event.key == Key::kEscape) {
-    finishReview(false);
-    return true;
-  } else if (event.key == Key::kLeft || event.key == Key::kUp) {
-    r.selected = (r.selected + r.choices.size() - 1) % r.choices.size();
-  } else if (event.key == Key::kRight || event.key == Key::kDown) {
-    r.selected = (r.selected + 1) % r.choices.size();
   } else {
-    if (event.key == Key::kCharacter && event.characters.size() == 1 &&
-        event.characters[0] >= '1' && event.characters[0] <= '6') {
-      size_t index = r.selected / 6 * 6 + event.characters[0] - '1';
-      if (index >= r.choices.size()) return true;
-      r.selected = index;
-    } else if (event.key != Key::kReturn) return false;
-    r.confirming = true;
-    replacement = r.sent;
-    replacement.replace(r.sentStart, r.length, r.choices[r.selected]);
-    return true;
+    switch (r.choices.handle(event)) {
+      case ReviewCandidates::Action::Cancel:
+        finishReview(false);
+        return true;
+      case ReviewCandidates::Action::Confirm:
+        r.confirming = true;
+        replacement = r.sent;
+        replacement.replace(r.sentStart, r.length, r.choices.selected());
+        return true;
+      case ReviewCandidates::Action::Ignore: return true;
+      case ReviewCandidates::Action::PassThrough: return false;
+      case ReviewCandidates::Action::Update: break;
+    }
   }
-  PanelContent panel;
-  panel.showsProof = true;
-  panel.segments = {r.sent.substr(0, r.sentStart), r.choices[r.selected], r.sent.substr(r.sentStart + r.length)};
-  panel.doubtful = {false,false,false};
-  panel.activeSegment = 1;
-  size_t first = r.selected / 6 * 6;
-  panel.rows.emplace_back(r.choices.begin() + first, r.choices.begin() + std::min(first + 6, r.choices.size()));
-  panel.selection = r.selected % 6;
-  panel.labels = "123456";
-  if (r.choices.size() > 6)
-    panel.pageLabel = std::to_string(first / 6 + 1) + "/" + std::to_string((r.choices.size() + 5) / 6);
-  client_.showPanel(panel);
+  client_.showPanel(r.choices.panel(r.sent, r.sentStart, r.length));
   return true;
 }
 
