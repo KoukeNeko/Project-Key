@@ -439,7 +439,8 @@ int main(int argc, char** argv) {
   Controller controller(env, client);
 
   // A host may synchronously end the session while receiving a reviewable commit.
-  enum class Reentry { Reset, Deactivate, TypeAgain };
+  enum class Reentry { Reset, Deactivate, TypeAgain, Lookup };
+  const std::string reentryPhrases = TestRoot().string() + "/ControllerTest-reentry-phrases.txt";
   auto checkReentrantCommit = [&](ProjectKey::Key key, Reentry action) {
     struct ReentrantClient : FakeClient {
       Controller* input = nullptr;
@@ -449,6 +450,11 @@ int main(int argc, char** argv) {
         FakeClient::insertText(text);
         if (++inserts != 1) return;
         if (action == Reentry::TypeAgain) Type(*input, "t/6g4");
+        else if (action == Reentry::Lookup) {
+          KeyEvent lookup = Shifted(":");
+          lookup.control = true;
+          assert(input->handleKey(lookup));
+        }
         else if (action == Reentry::Deactivate) input->deactivate();
         else input->reset();
       }
@@ -459,20 +465,23 @@ int main(int argc, char** argv) {
     Environment local = env;
     local.settings = &prefs;
     local.personal = std::make_shared<PersonalModel>();
+    local.userPhrasesPath = reentryPhrases;
     Controller input(local, host);
     host.input = &input;
     host.action = action;
     Type(input, "t/6g4");
     assert(input.handleReviewableCommit(Special(key)));
     assert(host.inserts == 1 && !host.committed.empty() && input.reviewText().empty());
-    assert(input.isComposing() == (action == Reentry::TypeAgain));
+    assert(input.isComposing() == (action == Reentry::TypeAgain || action == Reentry::Lookup));
     PersonalModel expected;
     expected.learn(host.committed);
     assert(!expected.empty() && local.personal->counts() == expected.counts());
   };
+  std::ofstream(reentryPhrases) << "東京 dong1-jing1 @key=tokyo\n";  // the phrase lookup opens only with phrases
   for (auto key : {ProjectKey::Key::kReturn, ProjectKey::Key::kTab}) {
-    for (auto action : {Reentry::Reset, Reentry::Deactivate, Reentry::TypeAgain}) checkReentrantCommit(key, action);
+    for (auto action : {Reentry::Reset, Reentry::Deactivate, Reentry::TypeAgain, Reentry::Lookup}) checkReentrantCommit(key, action);
   }
+  std::filesystem::remove(reentryPhrases);
 
   // Only an acknowledged proposal changes learning and the spaced history.
   {

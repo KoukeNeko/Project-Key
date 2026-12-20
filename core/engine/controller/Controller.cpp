@@ -1149,8 +1149,8 @@ void Controller::commitWithAssociated(const std::string& text) {
     phrases = AssociatedSuggestions(text, segments, *env_.lm, env_.chars.get(), env_.personal.get());
   }
   if (phrases.empty() && trySendReviewable(text, segments)) {
-    // A synchronous host callback may have started the next composition.
-    if (!composer_->isEmpty()) return;
+    // A synchronous host callback may have started the next composition or a phrase lookup.
+    if (isComposing()) return;
   } else {
     sendComposed(text);
     learn(std::exchange(pendingLearn_, "") + text);
