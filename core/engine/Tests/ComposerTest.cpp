@@ -887,6 +887,32 @@ int main(int argc, char** argv) {
   for (uint64_t learned = 0; learned < ProjectKey::PersonalModel::kHalfLife; learned += 3) fading.learn("你好");
   assert(fading.blend(1e-4, ProjectKey::CharModel::kBoundary, c("我"), c("們")) == 1e-4);  // the 我們 typed once is gone
   assert(fading.blend(1e-4, ProjectKey::CharModel::kBoundary, c("你"), c("好")) > 1e-4);   // the 你好 typed often is not
+  // Grow through multiple probe-table sizes, then remove a batch with
+  // duplicates. All remaining counts and both backoff levels must survive.
+  ProjectKey::PersonalModel edited;
+  for (uint32_t i = 0; i < 1024; ++i) {
+    std::string word = "今天";
+    ProjectKey::AppendUtf8(word, 0x4e00 + i);
+    edited.learn(word);
+  }
+  assert(edited.counts().size() == 2050);
+  auto beforeForget = edited.version();
+  assert(edited.forget({"今天一", "今天一", "今天丁", "bad input"}));
+  assert(!edited.forget({"今天一", "今天丁"}));
+  assert(edited.version() == beforeForget + 1);
+  assert(edited.counts().size() == 2048);
+  auto score = [&](uint32_t next) { return edited.blend(0, c("今"), c("天"), next); };
+  assert(score(0x4e00) == 0 && score(0x4e01) == 0);
+  const double weight = 1022.0 / (1022 + ProjectKey::PersonalModel::kConfidence);
+  for (uint32_t i = 2; i < 1024; ++i) {
+    assert(std::abs(score(0x4e00 + i) - (2 - weight) * weight / 1022) < 1e-15);
+  }
+  assert(edited.save(personalPath));
+  assert(loaded.load(personalPath) && loaded.counts() == edited.counts());
+  edited.clear();
+  assert(edited.empty() && score(0x4e02) == 0);
+  edited.learn("今天一");
+  assert(edited.counts().size() == 4 && score(0x4e00) > 0);
   std::remove(personalPath.c_str());
   assert(loaded.load(personalPath) && loaded.empty());
 

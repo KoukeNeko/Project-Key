@@ -6,9 +6,10 @@
 #include <cstdint>
 #include <mutex>
 #include <string>
-#include <unordered_map>
 #include <utility>
 #include <vector>
+
+#include "model/PersonalCounts.h"
 
 namespace ProjectKey {
 
@@ -57,13 +58,13 @@ class PersonalModel {
   // Commits may learn while a cancelled worker finishes a blend. Other edits require an idle worker.
   mutable std::mutex countsMutex_;
   void add(uint64_t triple, uint32_t count);
-  void rebuild();
+  void rebuild(uint32_t divisor = 1, uint32_t minimum = 0);
   void halve();
 
-  std::unordered_map<uint64_t, uint32_t> triples_;   // a << 42 | b << 21 | c
-  std::unordered_map<uint64_t, uint32_t> pairs_;     // b << 21 | c, over every a
-  std::unordered_map<uint64_t, uint32_t> contexts_;  // a << 21 | b, over every c
-  std::unordered_map<uint32_t, uint32_t> singles_;   // b, over every b c
+  PersonalCounts<uint64_t> triples_;   // a << 42 | b << 21 | c
+  PersonalCounts<uint64_t> pairs_;     // b << 21 | c, over every a
+  PersonalCounts<uint64_t> contexts_;  // a << 21 | b, over every c
+  PersonalCounts<uint32_t> singles_;   // b, over every b c
   uint64_t version_ = 0;
   uint64_t sinceHalving_ = 0;  // triples learned since the counts were last halved; saved with them
 };
