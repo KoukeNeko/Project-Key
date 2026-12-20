@@ -14,11 +14,10 @@
 #include <utility>
 #include <vector>
 
+#include "controller/CommitReview.h"
 #include "controller/DictationController.h"
 #include "controller/Environment.h"
 #include "controller/PhraseLookup.h"
-#include "controller/ReviewCandidates.h"
-#include "controller/ReviewTarget.h"
 #include "engines/Composer.h"
 #include "engines/zhuyin/ZhuyinComposer.h"
 
@@ -332,15 +331,7 @@ class Controller {
   Client& client_;  // output_
   DictationController dictation_;
   std::unique_ptr<IComposer> composer_;
-  struct Review {
-    std::chrono::steady_clock::time_point expires;
-    std::vector<Segment> segments;
-    std::string original, sent, previous;
-    ReviewTarget target{};
-    ReviewCandidates choices;
-    bool confirming = false;
-  };
-  std::optional<Review> review_;
+  std::optional<CommitReview> review_;
   bool captureReview_ = false;
   bool choosing_ = false;
   std::vector<ZhuyinComposer::Correction> corrections_;

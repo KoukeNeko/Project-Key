@@ -222,60 +222,44 @@ bool Controller::handleReviewableCommit(const KeyEvent& event) {
 }
 
 std::string Controller::reviewText() const {
-  return review_ ? review_->sent : std::string{};
+  return review_ ? review_->sent() : std::string{};
 }
 
 void Controller::finishReview(bool applied) {
   if (!review_) return;
-  Review r = std::move(*review_);
+  auto review = std::move(*review_);
   review_.reset();
-  if (!r.choices.empty()) client_.hidePanel();
-  if (applied && r.confirming) {
-    r.original.replace(r.target.rawStart, r.target.length, r.choices.selected());
-    r.sent.replace(r.target.sentStart, r.target.length, r.choices.selected());
-    recentText_ = std::move(r.previous);
-    rememberCommitted(r.sent);
+  if (review.showing()) client_.hidePanel();
+  auto result = std::move(review).finish(applied);
+  if (result.corrected) {
+    recentText_ = std::move(result.previous);
+    rememberCommitted(*result.corrected);
   }
-  learn(r.original);
+  learn(result.learningText);
 }
 
 bool Controller::reviewKey(const KeyEvent& event, std::string& replacement) {
   replacement.clear();
   if (!review_ || japanese_ || romanized() || boBan() || !personal_ || isComposing() || choosing_ || associated_ ||
       CurrentMode(env_) != InputMode::kChinese || WritesSimplified(env_) ||
-      event.control || event.alt || event.win || std::chrono::steady_clock::now() >= review_->expires)
+      event.control || event.alt || event.win || review_->expired(CommitReview::Clock::now()))
     return false;
   shiftAlone_ = false;
-  auto& r = *review_;
-  r.confirming = false;
-  if (r.choices.empty()) {
-    if (!event.shift || event.key != Key::kBackspace) return false;
-    auto target = FindReviewTarget(r.original, r.sent, r.segments);
-    if (!target) return false;
-    r.target = std::move(*target);
-    const auto original = r.original.substr(r.target.rawStart, r.target.length);
-    for (const auto& u : env_.lm->getUnigrams(r.target.reading)) {
-      r.choices.add(u.value(), original);
-      if (r.choices.full()) break;
-    }
-    if (r.choices.empty()) return false;
-  } else {
-    switch (r.choices.handle(event)) {
-      case ReviewCandidates::Action::Cancel:
-        finishReview(false);
-        return true;
-      case ReviewCandidates::Action::Confirm:
-        r.confirming = true;
-        replacement = r.sent;
-        replacement.replace(r.target.sentStart, r.target.length, r.choices.selected());
-        return true;
-      case ReviewCandidates::Action::Ignore: return true;
-      case ReviewCandidates::Action::PassThrough: return false;
-      case ReviewCandidates::Action::Update: break;
-    }
+  auto lookup = [this](const std::string& reading) { return env_.lm->getUnigrams(reading); };
+  switch (review_->handle(event, lookup)) {
+    case CommitReview::Action::Cancel:
+      finishReview(false);
+      return true;
+    case CommitReview::Action::Confirm:
+      replacement = review_->replacement();
+      return true;
+    case CommitReview::Action::Ignore: return true;
+    case CommitReview::Action::PassThrough: return false;
+    case CommitReview::Action::Update:
+      client_.showPanel(review_->panel());
+      return true;
   }
-  client_.showPanel(r.choices.panel(r.sent, r.target.sentStart, r.target.length));
-  return true;
+  return false;
 }
 
 void Controller::sendComposed(const std::string& text) {
@@ -1184,16 +1168,12 @@ void Controller::commitWithAssociated(const std::string& text) {
   if (captureReview_ && phrases.empty() && !segments.empty() && segments.size() <= 64 &&
       composer_->readingCount() <= 64 && pendingLearn_.empty() && text.size() <= 1024 &&
       !composer_->hasPendingReading() && text == composer_->text()) {
-    Review r;
-    r.expires = std::chrono::steady_clock::now() + std::chrono::seconds(10);
-    r.original = text;
-    r.previous = recentText_;
-    r.sent = env_.settings->flag(Setting::kCjkSpacing) ? CjkSpaced(text, recentText_) : text;
+    const auto captured = CommitReview::Clock::now();
     size_t bytes = 0;
     for (const auto& s : segments) bytes += s.reading.size() + s.text.size();
     if (bytes <= 4096) {
-      r.segments = segments;
-      review_ = std::move(r);
+      auto sent = env_.settings->flag(Setting::kCjkSpacing) ? CjkSpaced(text, recentText_) : text;
+      review_.emplace(text, std::move(sent), recentText_, segments, captured);
     }
   }
   sendComposed(text);

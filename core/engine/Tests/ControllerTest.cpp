@@ -437,6 +437,38 @@ int main(int argc, char** argv) {
   FakeClient client;
   Controller controller(env, client);
 
+  // Only an acknowledged proposal changes learning and the spaced history.
+  {
+    using ProjectKey::CommitReview;
+    using Action = CommitReview::Action;
+    struct Word { std::string value() const { return "乙丙"; } };
+    auto now = CommitReview::Clock::time_point{};
+    auto shortcut = Special(ProjectKey::Key::kBackspace);
+    shortcut.shift = true;
+    auto lookup = [](const std::string& reading) {
+      assert(reading == "a");
+      return std::vector<Word>(1);
+    };
+    for (bool applied : {false, true}) {
+      CommitReview review("X甲", "X 甲", "前", {{"X", ""}, {"甲", "a"}}, now);
+      assert(!review.expired(now) && review.expired(now + std::chrono::seconds(10)));
+      auto empty = [](const auto&) { return std::vector<Word>{}; };
+      assert(review.handle(shortcut, empty) == Action::PassThrough && !review.showing());
+      assert(review.handle(shortcut, lookup) == Action::Update);
+      assert(review.handle(Special(ProjectKey::Key::kReturn), lookup) == Action::Confirm);
+      assert(review.replacement() == "X 乙丙" && review.sent() == "X 甲");
+      auto result = std::move(review).finish(applied);
+      assert(result.learningText == (applied ? "X乙丙" : "X甲"));
+      assert(result.corrected.has_value() == applied);
+      if (applied) assert(result.previous == "前" && *result.corrected == "X 乙丙");
+    }
+    CommitReview cancelled("甲", "甲", "", {{"甲", "a"}});
+    assert(cancelled.handle(shortcut, lookup) == Action::Update);
+    assert(cancelled.handle(Special(ProjectKey::Key::kReturn), lookup) == Action::Confirm);
+    assert(cancelled.handle(Special(ProjectKey::Key::kEscape), lookup) == Action::Cancel);
+    assert(!std::move(cancelled).finish(true).corrected);
+  }
+
   // Review offsets count UTF-8 bytes in the original and spaced texts separately.
   {
     using ProjectKey::FindReviewTarget;
