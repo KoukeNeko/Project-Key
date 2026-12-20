@@ -386,7 +386,6 @@ int main(int argc, char** argv) {
   assert(titles(InputMenu(true, true, true, "1.2.3", true, true, true)) ==
          "✓簡體中文|✓全形|" + (kOnScreenKeyboardInMenu ? "✓" + keyboard : "") + "|更新到 1.2.3|設定…|編輯自訂詞…|編輯排除詞…|");
 
-  // 語音模型 台灣黑熊 without it downloaded becomes the Qwen3-ASR downloaded, as an install from before 台灣黑熊 has.
   for (int mask = 0; mask < 8; ++mask) {
     SpeechPreferences speech{false, mask & 1, (mask >> 1) & 1, (mask >> 2) & 1};
     for (bool automatic : {false, true, false}) {
@@ -411,6 +410,7 @@ int main(int argc, char** argv) {
     for (int invalid : {-1, 3}) assert(ResolveSpeechModel(invalid, mode, true, true) == -1);
   }
 
+  // 語音模型 台灣黑熊 without it downloaded becomes the Qwen3-ASR downloaded, as an install from before 台灣黑熊 has.
   {
     MemorySettings speech;
     KeepQwen3ASR(speech, [](int) { return false; });
