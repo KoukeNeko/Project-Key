@@ -2884,6 +2884,11 @@ int main(int argc, char** argv) {
     Type(controller, "city");
     assert(controller.willHandleTab(false));
     assert(controller.handleKey(Special(ProjectKey::Key::kTab)) && Contains(client.marked, "京都"));
+    assert(controller.handleKey(Special(ProjectKey::Key::kTab)) && Contains(client.marked, "東京  1/2"));
+    assert(controller.handleKey(Special(ProjectKey::Key::kTab)));
+    assert(controller.handleKey(Special(ProjectKey::Key::kBackspace)));
+    assert(controller.handleKey(Special(ProjectKey::Key::kSpace)) && controller.isComposing());
+    assert(controller.handleKey(Shifted("Y")) && Contains(client.marked, "東京  1/2"));
     controller.setPersonalEnabled(false);
     assert(!controller.isComposing() && client.marked.empty());
     controller.setPersonalEnabled(true);

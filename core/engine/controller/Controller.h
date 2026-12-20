@@ -11,12 +11,12 @@
 #include <chrono>
 #include <optional>
 #include <string>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include "controller/DictationController.h"
 #include "controller/Environment.h"
+#include "controller/PhraseLookup.h"
 #include "engines/Composer.h"
 #include "engines/zhuyin/ZhuyinComposer.h"
 
@@ -215,11 +215,6 @@ class Controller {
   void flushDictation();
   std::string dictated_;
   bool handleKeyEvent(const KeyEvent& event);
-  struct PhraseLookup {
-    std::unordered_map<std::string, std::vector<std::string>> index;
-    std::string keys;
-    size_t selection = 0;
-  };
   std::optional<PhraseLookup> lookup_;
   bool lookupKey(const KeyEvent& event);
   void endLookup();

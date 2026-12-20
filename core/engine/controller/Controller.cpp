@@ -8,7 +8,7 @@
 
 #include "common/TypingStats.h"
 #include "common/PhraseFile.h"
-#include "common/SharedPhrases.h"
+#include "controller/PhraseIndex.h"
 #include "controller/LearningStore.h"
 #include "controller/Typing.h"
 #include "engines/japanese/JapaneseComposer.h"
@@ -524,20 +524,6 @@ bool Controller::settleRefine() {
   return composer_->refine();  // nothing to rerank, or a composer that reranks only in refine()
 }
 
-namespace {
-std::string CangjieCode(char32_t cp) {
-  // Upper bits are the code point, low 25 bits are five little-endian letters.
-  static constexpr uint64_t table[] = {
-#include "../../data/cangjie5.inc"
-  };
-  auto it = std::lower_bound(std::begin(table), std::end(table), uint64_t(cp) << 25);
-  if (it == std::end(table) || (*it >> 25) != cp) return {};
-  std::string result;
-  for (auto bits = *it & 0x1ffffff; bits; bits >>= 5) result += char('a' - 1 + (bits & 31));
-  return result;
-}
-}  // namespace
-
 void Controller::endLookup() {
   if (!lookup_) return;
   lookup_.reset();
@@ -547,70 +533,33 @@ void Controller::endLookup() {
 bool Controller::lookupKey(const KeyEvent& event) {
   if (!lookup_) {
     auto text = ReadWholeFile(env_.userPhrasesPath);
-    PhraseLookup lookup;
-    std::unordered_map<char32_t, std::string> codes;
-    std::istringstream lines(text);
-    for (std::string line; std::getline(lines, line);) {
-      SharedPhrase phrase(line);
-      if (phrase.word.empty() || !phrase.zhuyin || !phrase.pinyin) continue;
-      for (size_t i = 0; i < phrase.word.size();) {
-        auto cp = NextCodePoint(phrase.word, i);
-        if (!codes.contains(cp)) codes.emplace(cp, CangjieCode(cp));
-      }
-      if (!phrase.shortcut.empty()) {
-        auto& matches = lookup.index[phrase.shortcut];
-        if (std::find(matches.begin(), matches.end(), phrase.word) == matches.end()) matches.push_back(phrase.word);
-      }
-    }
-    for (bool quick : {false, true}) {
-      for (auto& [key, words] : ShapePhrases(text, codes, quick)) {
-        auto joined = key;
-        std::erase(joined, '-');
-        auto& matches = lookup.index[joined];
-        for (const auto& word : words)
-          if (std::find(matches.begin(), matches.end(), word) == matches.end()) matches.push_back(word);
-      }
-    }
-    if (lookup.index.empty()) return false;
-    lookup_ = std::move(lookup);
+    auto index = BuildPhraseIndex(text);
+    if (index.empty()) return false;
+    lookup_.emplace(std::move(index));
     hidePanel();
-  } else if (event.control || event.alt || event.win || event.dead || event.key == Key::kEscape) {
-    endLookup();
-    return event.key == Key::kEscape;
-  } else if (event.key == Key::kBackspace) {
-    if (lookup_->keys.empty()) { endLookup(); return true; }
-    lookup_->keys.pop_back();
-    lookup_->selection = 0;
-  } else if (event.key == Key::kCharacter) {
-    auto key = Lowercase(event.characters);
-    if (key.size() != 1 || key[0] < 'a' || key[0] > 'z') { endLookup(); return false; }
-    if (lookup_->keys.size() < 64) lookup_->keys += key;
-    lookup_->selection = 0;
-  } else if (event.key == Key::kTab) {
-    ++lookup_->selection;
-  } else if (event.key != Key::kReturn && event.key != Key::kSpace) {
-    endLookup();
-    return false;
-  }
-  auto& state = *lookup_;
-  std::string marked = "詞庫 " + state.keys;
-  auto it = state.index.find(state.keys);
-  bool confirm = event.key == Key::kReturn || event.key == Key::kSpace;
-  if (it != state.index.end()) {
-    auto& matches = it->second;
-    state.selection %= matches.size();
-    auto word = matches[state.selection];
-    if (confirm) {
-      endLookup();
-      insertText(word);
-      rememberCommitted(word);
-      return true;
+  } else {
+    switch (lookup_->handle(event)) {
+      case PhraseLookup::Action::Cancel:
+        endLookup();
+        return true;
+      case PhraseLookup::Action::PassThrough:
+        endLookup();
+        return false;
+      case PhraseLookup::Action::Commit: {
+        auto word = lookup_->selected();
+        endLookup();
+        insertText(word);
+        rememberCommitted(word);
+        return true;
+      }
+      case PhraseLookup::Action::NoMatch:
+        client_.beep();
+        break;
+      case PhraseLookup::Action::Update:
+        break;
     }
-    marked += "  " + word;
-    if (matches.size() > 1) marked += "  " + std::to_string(state.selection + 1) + "/" + std::to_string(matches.size());
-  } else if (confirm) {
-    client_.beep();
   }
+  auto marked = lookup_->markedText();
   Composition shown;
   shown.text = marked;
   shown.caret = Utf16Length(marked);
