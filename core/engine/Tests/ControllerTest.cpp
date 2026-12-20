@@ -1739,6 +1739,26 @@ int main(int argc, char** argv) {
   TapShift(controller);
   assert(!controller.englishMode());
 
+  // A word forgotten while the English goes on is gone from what Tab makes of the keys before it.
+  {
+    MemorySettings settings;
+    Environment learning;
+    learning.lm = env.lm;
+    learning.settings = &settings;
+    learning.userModel = ProjectKey::NewUserModel();
+    learning.userChoices = std::make_shared<UserChoices>();
+    learning.personal = std::make_shared<PersonalModel>();
+    learning.isEnglish = env.isEnglish;
+    learning.columnsSpannedBy = Span;
+    FakeClient client;
+    Controller controller(learning, client);
+    assert(learning.userChoices->learnNewWord("ㄨㄟˊ-ㄐㄧ", "圍機"));
+    Type(controller, "jo6ru hello");
+    assert(learning.userChoices->forget("ㄨㄟˊ-ㄐㄧ", "圍機"));
+    assert(controller.handleKey(Special(ProjectKey::Key::kTab)));
+    assert(HasSuffix(client.committed, "hello") && !Contains(client.committed, "圍機"));
+  }
+
   // Off by default, Caps Lock leaves 中/英 alone.
   controller.handleCapsLock();
   assert(!controller.englishMode());

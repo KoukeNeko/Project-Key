@@ -214,6 +214,8 @@ class ZhuyinComposer final : public GridComposer {
   struct FallbackWords {
     std::string keys;
     bool includeMultiSegment = false;
+    // The user choices' version, standing in for userModel_, which has none: picks teach both.
+    uint64_t learned = 0;
     std::vector<std::string> words;
   };
   mutable std::optional<FallbackWords> fallbackWords_;

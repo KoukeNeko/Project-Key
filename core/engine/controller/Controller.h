@@ -174,6 +174,8 @@ class Controller {
   // What mandarin() made of keys typed before English in this composition (englishTyped), which every redraw
   // asks for again while the English goes on.
   std::vector<std::pair<std::string, std::string>> mandarinWords_;
+  // The user choices' and personal counts' versions mandarin_ and mandarinWords_ were made with.
+  std::pair<uint64_t, uint64_t> mandarinLearned_;
   // A new composition reads the models anew: picks and learning since the last one may change mandarin()'s words.
   void dropMandarin();
   // composer_ as the engine it is, for what only that engine does; null while it is another.

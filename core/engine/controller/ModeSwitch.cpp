@@ -371,10 +371,10 @@ std::vector<std::pair<std::string, std::string>> Controller::englishTyped() {
   std::vector<std::pair<std::string, std::string>> found;
   if (zhuyinEdited_ || japanese_ || !env_.settings->flag(Setting::kZhuyinToEnglish)) return found;
   auto wordsOf = [&](const std::string& keys) {
+    IComposer& words = mandarin();  // first: it drops mandarinWords_ when they are out of date
     for (const auto& [typed, text] : mandarinWords_) {
       if (typed == keys) return text;
     }
-    IComposer& words = mandarin();
     words.typeKeys(keys);
     std::string text = words.text();
     words.clear();
@@ -588,6 +588,11 @@ std::string Controller::japaneseText(const std::string& kana) const {
 }
 
 IComposer& Controller::mandarin() {
+  // Its lookups and words follow what was learned: picks and forgetting in the choices, commits in the counts.
+  const auto& choices = RomanizationOf(spec_.keyboardLayout) != Romanization::kNone ? env_.pinyinUserChoices
+                                                                                     : env_.userChoices;
+  std::pair<uint64_t, uint64_t> learned{choices ? choices->version() : 0, env_.personal ? env_.personal->version() : 0};
+  if (std::exchange(mandarinLearned_, learned) != learned) dropMandarin();
   if (!mandarin_) {
     mandarin_ = makeMandarin();
     if (auto* zhuyin = dynamic_cast<ZhuyinComposer*>(mandarin_.get())) zhuyin->setScratch(true);

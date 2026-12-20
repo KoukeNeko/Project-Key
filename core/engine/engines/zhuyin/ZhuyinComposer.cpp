@@ -1625,7 +1625,9 @@ std::optional<std::string> ZhuyinComposer::englishOf(const std::string& typed, c
 std::vector<std::string> ZhuyinComposer::zhuyinFallbackCandidates(const std::string& rawKeys,
                                                                    bool includeMultiSegment) const {
   if (rawKeys.empty()) return {};
-  if (fallbackWords_ && fallbackWords_->keys == rawKeys && fallbackWords_->includeMultiSegment == includeMultiSegment) {
+  uint64_t learned = userChoices_ ? userChoices_->version() : 0;
+  if (fallbackWords_ && fallbackWords_->keys == rawKeys && fallbackWords_->includeMultiSegment == includeMultiSegment &&
+      fallbackWords_->learned == learned) {
     return fallbackWords_->words;
   }
   if (!fallback_) {
@@ -1648,7 +1650,7 @@ std::vector<std::string> ZhuyinComposer::zhuyinFallbackCandidates(const std::str
       for (const std::string& w : temp.candidates(temp.segments_.back(), false)) push(w);
     }
   }
-  fallbackWords_ = FallbackWords{rawKeys, includeMultiSegment, out};
+  fallbackWords_ = FallbackWords{rawKeys, includeMultiSegment, learned, out};
   return out;
 }
 
