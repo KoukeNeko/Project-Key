@@ -191,6 +191,7 @@ class ZhuyinModel : public LanguageModel {
     userChoices_ = std::move(choices);
     fuzzyCache_.clear();
     clearMatches();
+    hasWords_.clear();
   }
 
   std::vector<Unigram> lookup(const std::string& reading) {
@@ -265,6 +266,15 @@ class ZhuyinModel : public LanguageModel {
       if (lm_->hasUnigrams(reading)) return true;
       return userChoices_ && !reading.empty() && reading[0] != '_' && !userChoices_->newWordsFor(reading).empty();
     }
+    // A reading with a toneless syllable, as lookup has it. Whether it has words is kept apart from the words: an
+    // open syllable (ㄓ*) matches thousands, which empty matches' budget, so every key would look them all up again.
+    if (!fuzzy_ && reading[0] != '_') {
+      auto known = hasWords_.find(reading);
+      if (known != hasWords_.end()) return known->second;
+      bool any = !matches(reading).words.empty();
+      if (hasWords_.size() >= kCacheSize) hasWords_.clear();
+      return hasWords_.emplace(reading, any).first->second;
+    }
     return !getUnigrams(reading).empty();
   }
 
@@ -276,6 +286,7 @@ class ZhuyinModel : public LanguageModel {
   void clearLookups() {
     decltype(fuzzyCache_)().swap(fuzzyCache_);
     clearMatches();
+    decltype(hasWords_)().swap(hasWords_);
     decltype(macroReadings_)().swap(macroReadings_);
   }
 
@@ -332,6 +343,7 @@ class ZhuyinModel : public LanguageModel {
   std::unordered_map<std::string, std::vector<Unigram>> fuzzyCache_;
   std::unordered_map<std::string, MatchesByWord> matchCache_;
   size_t cachedWords_ = 0;
+  std::unordered_map<std::string, bool> hasWords_;
   void clearMatches() {
     decltype(matchCache_)().swap(matchCache_);
     cachedWords_ = 0;
@@ -496,6 +508,16 @@ IComposer::KeyResult ZhuyinComposer::completeWithFirstTone() {
     reparseActiveRun(/*forceWalk=*/true);
   }
   return res;
+}
+
+// What each key leaves the composition as is read only by the next one, never by the walk: walking once after the
+// last gives the same words.
+bool ZhuyinComposer::typeKeys(const std::string& keys) {
+  deferWalks_ = true;
+  bool valid = IComposer::typeKeys(keys);
+  deferWalks_ = false;
+  if (std::exchange(walkDeferred_, false)) walk();
+  return valid;
 }
 
 // After reparseActiveRun, whether the run ends in a toned Zhuyin syllable, nothing left open.
@@ -949,23 +971,37 @@ void ZhuyinComposer::clear() {
   sentenceAlternatives_.clear();
   refined_ = false;
   revision_++;
+  fallback_.reset();
+  fallbackWords_.reset();
   auto& model = static_cast<ZhuyinModel&>(*dictionary_);
-  model.clearLookups();
   model.clearMixedDisplays();
-  if (!FileReads::kComposersKeepPages) {
+  if (scratch_) {
+    model.forgetMacros();  // a date or time they give is looked up anew
+  } else {
+    model.clearLookups();
+  }
+  if (!FileReads::kComposersKeepPages && !scratch_) {
     if (chars_) chars_->releasePages();
     if (sentences_) sentences_->releasePages();
   }
   // A running job owns its decoder until it exits. Never take its decode lock here.
   if (refiner_.use_count() > 1) refiner_ = decoder_.newRefiner();
   else refiner_->clearMemory();
-  releaseMemory();
+  if (scratch_) {
+    decoder_.clearMemory();
+  } else {
+    releaseMemory();
+  }
 }
 
 void ZhuyinComposer::walk() {
+  if (deferWalks_) {
+    walkDeferred_ = true;
+    return;
+  }
 #ifndef _WIN32
   // On Windows VirtualUnlock walks 18 MB of page tables in kernel mode on every walk(); clear() still releases pages when idle.
-  if (lm_ && !FileReads::kComposersKeepPages) lm_->releasePages();
+  if (lm_ && !FileReads::kComposersKeepPages && !scratch_) lm_->releasePages();
 #endif
   if (grid_.length() == 0) static_cast<ZhuyinModel&>(*dictionary_).forgetMacros();
   show(decoder_.decode(walkLattice()));
@@ -1183,6 +1219,8 @@ std::string ZhuyinComposer::readingOf(const Segment& segment, const std::string&
 }
 
 void ZhuyinComposer::reloadWords() {
+  fallback_.reset();
+  fallbackWords_.reset();
   std::vector<std::string> readings = grid_.readings();
   size_t cursor = grid_.cursor();
   auto model = std::make_shared<ZhuyinModel>(lm_, abbreviated_, fuzzy_);
@@ -1211,6 +1249,7 @@ void ZhuyinComposer::reloadWords() {
 }
 
 bool ZhuyinComposer::forgetLearnedWord(const Segment& segment, const std::string& value, bool fromEnd) {
+  fallbackWords_.reset();
   if (!userChoices_) return false;
   if (segment.length == 1 && segment.start < meta_.size() && meta_[segment.start].isMixed) {
     MixedSlot& mixed = meta_[segment.start].mixed;
@@ -1242,6 +1281,7 @@ bool ZhuyinComposer::forgetLearnedWord(const Segment& segment, const std::string
 }
 
 bool ZhuyinComposer::choose(const Segment& segment, const std::string& value, bool fromEnd) {
+  fallbackWords_.reset();  // a pick teaches the user model, which the fallback's words follow
   auto insertLockedMixed = [&](size_t at, size_t eraseCount, MixedSlot mixed) {
     auto& model = static_cast<ZhuyinModel&>(*dictionary_);
     grid_.setCursor(at + eraseCount);
@@ -1585,27 +1625,30 @@ std::optional<std::string> ZhuyinComposer::englishOf(const std::string& typed, c
 std::vector<std::string> ZhuyinComposer::zhuyinFallbackCandidates(const std::string& rawKeys,
                                                                    bool includeMultiSegment) const {
   if (rawKeys.empty()) return {};
-  ZhuyinComposer temp(lm_, bigram_, userModel_, LatticeDecoder::kContextWeight, LatticeDecoder::kTrigramWeight,
-                      chars_, LatticeDecoder::kCharWeight, nullptr, abbreviated_, omitTones_, fuzzy_,
-                      reading_.keyboardLayout());
-  for (char c : rawKeys) {
-    auto kr = (c == ' ') ? temp.completeWithFirstTone() : temp.typeReadingKey(c);
-    if (kr == KeyResult::kInvalid) return {};
+  if (fallbackWords_ && fallbackWords_->keys == rawKeys && fallbackWords_->includeMultiSegment == includeMultiSegment) {
+    return fallbackWords_->words;
   }
-  temp.endOpenSyllable();
-  if (temp.hasPendingReading() || temp.segments_.empty()) return {};
-  if (!includeMultiSegment && temp.segments_.size() > 1) return {};
+  if (!fallback_) {
+    fallback_ = std::make_unique<ZhuyinComposer>(lm_, bigram_, userModel_, LatticeDecoder::kContextWeight,
+                                                 LatticeDecoder::kTrigramWeight, chars_, LatticeDecoder::kCharWeight,
+                                                 nullptr, abbreviated_, omitTones_, fuzzy_, reading_.keyboardLayout());
+    fallback_->setScratch(true);
+  }
+  ZhuyinComposer& temp = *fallback_;
+  temp.clear();
   std::vector<std::string> out;
-  std::unordered_set<std::string> seen;
-  auto push = [&](const std::string& s) {
-    if (!s.empty() && seen.insert(s).second) out.push_back(s);
-  };
-  push(temp.text());
-  if (temp.segments_.size() == 1) {
-    for (const std::string& w : temp.candidates(temp.segments_.front(), false)) push(w);
-  } else {
-    for (const std::string& w : temp.candidates(temp.segments_.back(), false)) push(w);
+  if (temp.typeKeys(rawKeys)) {
+    temp.endOpenSyllable();
+    if (!temp.hasPendingReading() && !temp.segments_.empty() && (includeMultiSegment || temp.segments_.size() == 1)) {
+      std::unordered_set<std::string> seen;
+      auto push = [&](const std::string& s) {
+        if (!s.empty() && seen.insert(s).second) out.push_back(s);
+      };
+      push(temp.text());
+      for (const std::string& w : temp.candidates(temp.segments_.back(), false)) push(w);
+    }
   }
+  fallbackWords_ = FallbackWords{rawKeys, includeMultiSegment, out};
   return out;
 }
 

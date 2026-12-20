@@ -142,7 +142,7 @@ void Controller::makeComposer() {
   env_.refines->drop(refineGeneration_);  // a rerank shows its result in the composer it was made from
   spec_ = next;
   japanese_ = japanese;
-  mandarin_.reset();
+  dropMandarin();
   if (japanese_) {  // its lexicon's words by themselves: the other models are Mandarin's, but for the user
     // model, whose kana readings never meet Zhuyin's.
     // On the layout's keys, which trackZhuyin keeps for Tab to make 中 of.

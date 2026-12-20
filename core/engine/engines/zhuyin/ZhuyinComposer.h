@@ -51,6 +51,7 @@ class ZhuyinComposer final : public GridComposer {
 
   KeyResult typeReadingKey(char key, bool singleSyllable = false) override;
   KeyResult completeWithFirstTone() override;
+  bool typeKeys(const std::string& keys) override;
   bool insertPunctuation(char key, bool control = false) override;
   bool hasPunctuation(char key, bool control = false) const override { return !punctuationReading(key, control).empty(); }
   std::string punctuationReading(char key, bool control = false) const override;
@@ -78,6 +79,9 @@ class ZhuyinComposer final : public GridComposer {
   void setUserChoices(std::shared_ptr<UserChoices> userChoices) override;
   bool forgetLearnedWord(const Segment& segment, const std::string& value, bool fromEnd = false) override;
   void setMixedConfig(ZhuyinMixedConfig config);
+  // For a composer that only retypes another's keys to read the result: clear() keeps the words it looked up,
+  // and it leaves the shared lexicon's pages and the allocator to the composer it serves.
+  void setScratch(bool scratch) { scratch_ = scratch; }
   // Inline English: a capital typed before the keys (Shift+P, then "roject"), and whether the composition ends
   // in an English word that Space can follow with another.
   void setLeadingCapital(char capital);
@@ -202,6 +206,17 @@ class ZhuyinComposer final : public GridComposer {
   std::vector<SinglePick> recentSinglePicks_;
   std::vector<SentenceAlternative> sentenceAlternatives_;
   bool keepMemo_ = false;
+  bool scratch_ = false;
+  bool deferWalks_ = false;    // typeKeys walks once, after the last key
+  bool walkDeferred_ = false;
+  // What zhuyinFallbackCandidates retypes the keys with, and its last answer, which a redraw asks for again.
+  mutable std::unique_ptr<ZhuyinComposer> fallback_;
+  struct FallbackWords {
+    std::string keys;
+    bool includeMultiSegment = false;
+    std::vector<std::string> words;
+  };
+  mutable std::optional<FallbackWords> fallbackWords_;
 };
 
 }  // namespace ProjectKey

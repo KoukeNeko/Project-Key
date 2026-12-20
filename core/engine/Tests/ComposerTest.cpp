@@ -1730,6 +1730,24 @@ int main(int argc, char** argv) {
     assert(z.text() == "github");
     assert(z.forgetLearnedWord(z.segments().front(), "github"));
     assert(z.text() == "GitHub");
+
+    // 7. typeKeys walks once, after the last key (#85): the same composition and candidates as walking after each.
+    for (bool abbreviated : {false, true}) {
+      for (const char* keys : {"ji3m/4github", "up next", "cp56", "su3ja", "ji3m/4githubej/ n m/4gitlab", "hello world"}) {
+        auto make = [&] {
+          auto composer = std::make_unique<ProjectKey::ZhuyinComposer>(
+              lm, nullptr, nullptr, Composer::kContextWeight, Composer::kTrigramWeight, nullptr, Composer::kCharWeight,
+              nullptr, abbreviated, false, false);
+          composer->setMixedConfig({mixed, isEng, /*englishEnabled=*/true, /*englishPhraseFirst=*/false});
+          return composer;
+        };
+        auto once = make(), each = make();
+        once->typeKeys(keys);
+        for (const char* k = keys; *k; k++) (*k == ' ') ? each->completeWithFirstTone() : each->typeReadingKey(*k);
+        assert(once->text() == each->text() && once->segments() == each->segments());
+        for (const ProjectKey::Segment& segment : once->segments()) assert(once->candidates(segment) == each->candidates(segment));
+      }
+    }
   }
 
   // #60: toneless-pinyin homophones ranked past kWordsPerNode (e.g. 寄 at #28 under ㄐㄧ*) must be
