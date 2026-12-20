@@ -3,6 +3,7 @@
 // Usage: ControllerTest <path to data.txt>, with associated-phrases-v2.txt beside it
 #undef NDEBUG
 #include "common/SharedPhrases.h"
+#include "controller/AssociatedSuggestions.h"
 #include "SentenceModelFile.h"
 #include "TestDirectory.h"
 #include <algorithm>
@@ -4867,6 +4868,28 @@ int main(int argc, char** argv) {
   Type(controller, "gj bj4");
   assert(client.marked == "輸入");
   assert(controller.handleKey(Special(ProjectKey::Key::kReturn)) && !client.panelVisible);
+  // Broad lookups can match unrelated words and multiple readings of the same suffix.
+  {
+    auto suffixes = ProjectKey::AssociatedSuffixes("輸入", {{"輸入", {}}, {"輸出法", {}}, {"輸入法", {}},
+        {"輸入法", {"other"}}, {"輸入中", {}}, {"輸入文字", {}}});
+    assert((suffixes == std::vector<std::string>{"法", "中", "文字"}));
+    ProjectKey::RankAssociatedSuffixes("輸入", suffixes, [](uint32_t first, uint32_t second, uint32_t next) {
+      if (next == U'字') {
+        assert(first == U'入' && second == U'文');
+        return 0.9;
+      }
+      assert(first == U'輸' && second == U'入');
+      return next == U'文' ? 0.9 : 0.1;
+    });
+    assert((suffixes == std::vector<std::string>{"文字", "法", "中"}));
+    auto suggest = [&](const std::string& reading) {
+      return ProjectKey::AssociatedSuggestions("輸入", {{"輸入", reading}}, *env.lm, nullptr, nullptr);
+    };
+    assert(suggest("_punct").empty());
+    assert(!suggest("a*").empty() && suggest("a*") == suggest("a/b"));
+    assert(ProjectKey::AssociatedSuggestions("輸入X", {{"輸入", "a*"}}, *env.lm, nullptr, nullptr).empty());
+  }
+
   // On, a row without digit labels offers what follows the word committed; Shift with a digit commits
   // one, as do a click and, when they pick, the keypad's digits.
   settings.set(Setting::kAssociatedPhrases, 1);
