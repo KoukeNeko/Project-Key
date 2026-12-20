@@ -18,6 +18,7 @@
 #include "controller/Environment.h"
 #include "controller/PhraseLookup.h"
 #include "controller/ReviewCandidates.h"
+#include "controller/ReviewTarget.h"
 #include "engines/Composer.h"
 #include "engines/zhuyin/ZhuyinComposer.h"
 
@@ -335,7 +336,7 @@ class Controller {
     std::chrono::steady_clock::time_point expires;
     std::vector<Segment> segments;
     std::string original, sent, previous;
-    size_t rawStart = 0, sentStart = 0, length = 0;
+    ReviewTarget target{};
     ReviewCandidates choices;
     bool confirming = false;
   };

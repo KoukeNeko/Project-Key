@@ -231,8 +231,8 @@ void Controller::finishReview(bool applied) {
   review_.reset();
   if (!r.choices.empty()) client_.hidePanel();
   if (applied && r.confirming) {
-    r.original.replace(r.rawStart, r.length, r.choices.selected());
-    r.sent.replace(r.sentStart, r.length, r.choices.selected());
+    r.original.replace(r.target.rawStart, r.target.length, r.choices.selected());
+    r.sent.replace(r.target.sentStart, r.target.length, r.choices.selected());
     recentText_ = std::move(r.previous);
     rememberCommitted(r.sent);
   }
@@ -250,31 +250,11 @@ bool Controller::reviewKey(const KeyEvent& event, std::string& replacement) {
   r.confirming = false;
   if (r.choices.empty()) {
     if (!event.shift || event.key != Key::kBackspace) return false;
-    // Align once on demand. Spacing only inserts ASCII spaces, including at the left boundary.
-    size_t raw = 0, sent = 0;
-    std::string reading;
-    for (const auto& s : r.segments) {
-      if (r.original.compare(raw, s.text.size(), s.text) != 0) return false;
-      size_t start = sent;
-      for (size_t i = 0; i < s.text.size(); ++i) {
-        if (s.text[i] != ' ' && sent < r.sent.size() && r.sent[sent] == ' ') ++sent;
-        if (!i) start = sent;
-        if (sent >= r.sent.size() || r.sent[sent++] != s.text[i]) return false;
-      }
-      if (!s.reading.empty() && s.reading.front() != '_' && !s.text.empty() &&
-          s.reading.find(Composer::kAnyTone) == std::string::npos &&
-          s.reading.find(Reading::kOr) == std::string::npos &&
-          sent - start == s.text.size() && static_cast<unsigned char>(s.text.front()) >= 0x80) {
-        r.rawStart = raw;
-        r.sentStart = start;
-        r.length = s.text.size();
-        reading = s.reading;
-      }
-      raw += s.text.size();
-    }
-    if (reading.empty() || raw != r.original.size() || sent != r.sent.size()) return false;
-    const auto original = r.original.substr(r.rawStart, r.length);
-    for (const auto& u : env_.lm->getUnigrams(reading)) {
+    auto target = FindReviewTarget(r.original, r.sent, r.segments);
+    if (!target) return false;
+    r.target = std::move(*target);
+    const auto original = r.original.substr(r.target.rawStart, r.target.length);
+    for (const auto& u : env_.lm->getUnigrams(r.target.reading)) {
       r.choices.add(u.value(), original);
       if (r.choices.full()) break;
     }
@@ -287,14 +267,14 @@ bool Controller::reviewKey(const KeyEvent& event, std::string& replacement) {
       case ReviewCandidates::Action::Confirm:
         r.confirming = true;
         replacement = r.sent;
-        replacement.replace(r.sentStart, r.length, r.choices.selected());
+        replacement.replace(r.target.sentStart, r.target.length, r.choices.selected());
         return true;
       case ReviewCandidates::Action::Ignore: return true;
       case ReviewCandidates::Action::PassThrough: return false;
       case ReviewCandidates::Action::Update: break;
     }
   }
-  client_.showPanel(r.choices.panel(r.sent, r.sentStart, r.length));
+  client_.showPanel(r.choices.panel(r.sent, r.target.sentStart, r.target.length));
   return true;
 }
 

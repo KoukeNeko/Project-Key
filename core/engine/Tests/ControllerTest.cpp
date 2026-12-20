@@ -437,6 +437,22 @@ int main(int argc, char** argv) {
   FakeClient client;
   Controller controller(env, client);
 
+  // Review offsets count UTF-8 bytes in the original and spaced texts separately.
+  {
+    using ProjectKey::FindReviewTarget;
+    const std::vector<ProjectKey::Segment> parts = {{"甲", "a"}, {"X", ""}, {"乙", "b"}, {"。", "_punct"}};
+    auto target = FindReviewTarget("甲X乙。", " 甲 X 乙。", parts);
+    assert(target && target->reading == "b" && target->rawStart == 4 && target->sentStart == 7 && target->length == 3);
+    assert(!FindReviewTarget("甲X乙。", "甲 X 乙！", parts));
+    assert(!FindReviewTarget("甲X乙。", "甲 X 乙", parts));
+    assert(!FindReviewTarget("甲X乙。", "甲 X 乙。 ", parts));
+    assert(!FindReviewTarget("甲X乙", "甲 X 乙。", parts));
+    assert(!FindReviewTarget("甲X", "甲 X", {{"甲X", "a"}}));
+    assert(!FindReviewTarget("甲", "  甲", {{"甲", "a"}}));
+    auto fallback = FindReviewTarget("甲乙丙", "甲乙丙", {{"甲", "a"}, {"乙", "b*"}, {"丙", "c/d"}});
+    assert(fallback && fallback->reading == "a");
+  }
+
   // The last review page can be partial. Unused digits must not confirm a choice.
   {
     ProjectKey::ReviewCandidates choices;
