@@ -1,19 +1,19 @@
 Package: fcitx5-projectkey
-Version: 0.20.0-1~trixie
+Version: 0.21.1-1~trixie
 Architecture: amd64
 Maintainer: KoukeNeko <noreply@users.noreply.github.com>
-Installed-Size: 15108
+Installed-Size: 15693
 Depends: libadwaita-1-0 (>= 1.7~alpha), libc6 (>= 2.38), libcairo2 (>= 1.14.0), libfcitx5config6 (>= 5.1.12), libfcitx5core7 (>= 5.1.12), libfcitx5utils2 (>= 5.1.12), libgcc-s1 (>= 3.4), libglib2.0-0t64 (>= 2.44.0), libgtk-4-1 (>= 4.12.0), libjson-glib-1.0-0 (>= 1.5.2), libpango-1.0-0 (>= 1.22.0), libpangocairo-1.0-0 (>= 1.14.0), libqt6core6t64 (>= 6.8.2), libqt6dbus6 (>= 6.4.0), libqt6gui6 (>= 6.1.2), libqt6network6 (>= 6.1.2), libqt6widgets6 (>= 6.1.2), libsecret-1-0 (>= 0.7), libsoup-3.0-0 (>= 3.0.3), libssl3t64 (>= 3.0.0), libstdc++6 (>= 14), libwayland-client0 (>= 1.20.0), libxcb-xkb1, libxcb1, fcitx5, fcitx5-projectkey-data (= 2026.12.18+mcb154a553-1)
 Recommends: fonts-noto-cjk, libnotify-bin, gnome-keyring
 Replaces: fcitx5-projectkey-data
 Homepage: https://github.com/KoukeNeko/Project-Key
 Priority: optional
 Section: utils
-Filename: pool/main/f/fcitx5-projectkey/fcitx5-projectkey_0.20.0-1~trixie_amd64.deb
-Size: 5432112
-SHA256: f3c7a7e6c3fdf1c9c6a1b86da10ecd69cf1110d1ccb430a7dc47542cf1f0e308
-SHA1: 87c1e43beb89e6bb81b067d8c29ca7d9c3c98d35
-MD5sum: 92f9fd694be42f38e5eb5dbee44745af
+Filename: pool/main/f/fcitx5-projectkey/fcitx5-projectkey_0.21.1-1~trixie_amd64.deb
+Size: 5684116
+SHA256: 7a1e3e02d4cc23f362c4861db79e0ee202193c286875399faf9a976c27c4d1ca
+SHA1: 78f4ea89d40e13911604f9a1db89543be6371358
+MD5sum: 7aaef7bbff0b2d73bba0ca63778e1e6d
 Description: Zhuyin input method for Fcitx5
  Project Key, a Zhuyin (Bopomofo) input method with sentence prediction,
  for Fcitx5 on GNOME, KDE and other desktops.
