@@ -171,7 +171,7 @@ bool Controller::handleCorrection(const KeyEvent& event) {
     auto segment = activeSegment();
     std::vector<ZhuyinComposer::Correction> options;
     if (segment && segment->length) {
-      size_t at = segment->start + (choosesFromEnd() ? segment->length - 1 : 0);
+      size_t at = segment->start + (choosesFromEnd(segment->start) ? segment->length - 1 : 0);
       if (!corrections_.empty()) {
         size_t offset = corrections_.front().at - segment->start;
         at = segment->start + (offset + (event.key == earlier ? segment->length - 1 : 1)) % segment->length;
@@ -470,8 +470,14 @@ std::optional<size_t> Controller::doubtfulAfter(size_t start, bool backwards) co
   return doubtful.front();
 }
 
-bool Controller::choosesFromEnd() const {
-  return !choosingPrefix() && env_.settings->get(Setting::kCandidatePosition) == 1;
+bool Controller::choosesFromEnd(size_t start) const {
+  if (choosingPrefix()) return false;
+  if (env_.settings->get(Setting::kCandidatePosition) == 1) return true;
+  // After the cursor, with nothing after it but just typed: the last word lists as the word before
+  // it would, 就在 then 在's characters, as 新注音 (#93).
+  const auto& segments = composer_->segments();
+  return !japanese_ && !cursorMoved_ && !segments.empty() && composer_->cursor() == composer_->readingCount() &&
+         start == segments.back().start;
 }
 
 bool Controller::keepPinnedRow(const Segment& segment) const {
@@ -487,7 +493,7 @@ bool Controller::keepPinnedRow(const Segment& segment) const {
 }
 
 std::vector<std::string> Controller::choicesFor(const Segment& segment, int* readingIndex) const {
-  std::vector<std::string> candidates = composer_->candidates(segment, choosesFromEnd());
+  std::vector<std::string> candidates = composer_->candidates(segment, choosesFromEnd(segment.start));
   if (env_.candidatesAlwaysOpen) {
     // The first candidate is what Space takes, so it is the text as shown: the longest candidate
     // the text ends with (你好, not 好; 現 of 要現, not the phrase 藥線).
@@ -594,7 +600,7 @@ void Controller::openListAt(size_t start, bool render, const std::string& promot
   size_t cursor = composer_->cursor();
   // Choosing the word before the cursor, with the cursor inside a phrase, is choosing the
   // phrase's part before it: 打 of 打|字.
-  if (!japanese_ && choosesFromEnd() && whole && start < cursor && cursor < whole->start + whole->length) activeEnd_ = cursor;
+  if (!japanese_ && choosesFromEnd(start) && whole && start < cursor && cursor < whole->start + whole->length) activeEnd_ = cursor;
   std::optional<Segment> segment = activeSegment();
   if (!segment) return;
   // After an explicit +, the new user phrase takes priority over the automatic prediction.
@@ -669,7 +675,7 @@ void Controller::forgetSelectedLearned() {
   std::string word = candidates_[selection_];
   bool isRoman = romanCandidate(selection_);
   bool forgotten = isRoman ? (env_.userChoices && env_.userChoices->forget("latin:" + Lowercase(roman_.keys), word))
-                           : composer_->forgetLearnedWord(*segment, word, choosesFromEnd());
+                           : composer_->forgetLearnedWord(*segment, word, choosesFromEnd(segment->start));
   if (!forgotten) {
     client_.beep();
     return;
@@ -699,7 +705,7 @@ void Controller::excludeSelected() {
   }
   std::string word = candidates_[selection_];
   // Typed without a tone, the file's line needs the word's whole reading, or it excludes nothing.
-  std::string reading = composer_->ownReading(composer_->readingOf(*segment, word, choosesFromEnd()), word);
+  std::string reading = composer_->ownReading(composer_->readingOf(*segment, word, choosesFromEnd(segment->start)), word);
   if (reading.empty() || reading.find('_') != std::string::npos) {  // punctuation (_punctuation_…) is no word either
     client_.beep();
     return;
@@ -744,7 +750,7 @@ void Controller::promoteSelected() {
     return;
   }
   std::string word = candidates_[selection_];
-  std::string reading = composer_->readingOf(*segment, word, choosesFromEnd());
+  std::string reading = composer_->readingOf(*segment, word, choosesFromEnd(segment->start));
   if (reading.empty() && spec_.fuzzy) {  // the only word that has none: one of a near sound, which the typed Zhuyin does not read as
     notice_ = "「" + word + "」是近似音，不能加入自訂詞";
     refresh();
@@ -920,7 +926,7 @@ void Controller::pick(int index, bool moveOn) {
     if (std::string reading = japanese_ ? composer_->readingOf(*segment, candidates_[index]) : ""; !reading.empty()) {
       pickedLength = std::ranges::count(reading, '-') + 1;
     }
-    composer_->choose(*segment, candidates_[index], choosesFromEnd());
+    composer_->choose(*segment, candidates_[index], choosesFromEnd(segment->start));
     if (activeChoices && activeChoices->version() != beforeVer) {
       if (romanized()) env_.pinyinUserChoicesDirty = true;
       else env_.userChoicesDirty = true;

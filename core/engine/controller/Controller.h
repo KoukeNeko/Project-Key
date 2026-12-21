@@ -275,9 +275,9 @@ class Controller {
   bool keepPinnedRow(const Segment& segment) const;
   // The segment's candidates as the grid lists them, with its Zhuyin at *readingIndex (-1 for none).
   std::vector<std::string> choicesFor(const Segment& segment, int* readingIndex) const;
-  // Choosing the word before the cursor (Setting::kCandidatePosition 1), whose shorter
-  // candidates are the ones that end at the cursor.
-  bool choosesFromEnd() const;
+  // Choosing the word before the cursor (Setting::kCandidatePosition 1, or the last word with
+  // the cursor at the end), whose shorter candidates are the ones that end at the cursor.
+  bool choosesFromEnd(size_t start) const;
   // The segment being chosen: from activeStart_, up to activeEnd_.
   std::optional<Segment> activeSegment() const;
   // words packed into grid rows: where each row starts, and the column each word starts at.

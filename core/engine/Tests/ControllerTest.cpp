@@ -1042,6 +1042,16 @@ int main(int argc, char** argv) {
   assert(controller.handleKey(Special(ProjectKey::Key::kSpace)));
   assert(Utf16Length(client.panel.rows[0][0]) == 1);
   EscapeAll(controller, client);
+  // Just typed, Down lists the last word as the word before the cursor (#93): 今天, then 天's
+  // characters, so the last one can be replaced alone.
+  Type(controller, "rup wu0 ");
+  assert(controller.handleKey(Special(ProjectKey::Key::kDown)));
+  assert(client.panel.rows[0][0] == "今天");
+  std::string last = client.panel.rows[0][1];
+  assert(Utf16Length(last) == 1 && last != "今");
+  assert(controller.handleKey(Press("2")));
+  assert(client.marked == "今" + last);
+  EscapeAll(controller, client);
 
   // Right, with nothing after the cursor, opens the candidates on the second one (the first, the
   // guess, is highlighted while typing), where Down opens them on the first; before the end it moves the cursor.
@@ -1181,7 +1191,7 @@ int main(int argc, char** argv) {
   assert(controller.handleKey(Special(ProjectKey::Key::kDown)));
   std::string secondRowLast = client.panel.rows[1].back();  // the first is the Zhuyin, which commits
   assert(controller.handleKey(Press(std::to_string(client.panel.rows[1].size()))));
-  assert(client.marked.rfind(secondRowLast, 0) == 0);
+  assert(HasSuffix(client.marked, secondRowLast));  // a character of the last word's end (#93)
   assert(controller.handleKey(Special(ProjectKey::Key::kEscape)));
   assert(client.marked.empty() && client.committed.size() == before);
 

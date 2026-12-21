@@ -121,7 +121,7 @@ void Controller::spell(Composition& composition) const {
       bool selected = choosing_ && activeStart_ == segment.start && static_cast<size_t>(selection_) < candidates_.size();
       if (selected && !keys) {
         const auto& word = candidates_[selection_];
-        auto candSpell = pinyinComposer() ? pinyinComposer()->candidateSpelling(segment, word, choosesFromEnd())
+        auto candSpell = pinyinComposer() ? pinyinComposer()->candidateSpelling(segment, word, choosesFromEnd(segment.start))
                                           : std::vector<std::string>{};
         if (!candSpell.empty()) {
           // Display the highlighted candidate's own syllable cut (e.g. `bang s` for 幫手 vs `ban g s` for 辦公室).
@@ -454,7 +454,7 @@ void Controller::refresh() {
     if (!corrections_.empty()) content.keyHint = "Enter 確認　Esc 返回";
     if (auto* zh = zhuyinComposer(); zh && symbolReading_.empty() && notice_.empty() && !excludeConfirm_) {
       if (auto span = activeSegment(); span && span->length &&
-          zh->canCorrect(span->start + (choosesFromEnd() ? span->length - 1 : 0)))
+          zh->canCorrect(span->start + (choosesFromEnd(span->start) ? span->length - 1 : 0)))
         content.keyHint = "Shift+↵ 修正讀音";
     }
     content.labels = SelectionKeys(*env_.settings);
