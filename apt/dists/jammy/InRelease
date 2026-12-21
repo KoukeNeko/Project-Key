@@ -4,25 +4,25 @@ Hash: SHA512
 Origin: Project Key
 Label: Project Key
 Codename: jammy
-Date: Mon, 21 Dec 2026 05:29:16 UTC
+Date: Mon, 21 Dec 2026 10:49:30 UTC
 Architectures: amd64
 Components: main
 MD5Sum:
- af3fca5cec16cfb1fd33aa08a5a90c40 1300 main/binary-amd64/Packages
- 362ac357ca499177cd0d3e57d1b80897 725 main/binary-amd64/Packages.gz
+ 35e96800c69588b01173d138b99ce804 1300 main/binary-amd64/Packages
+ 042b1320ab2df20dc5b203a19c80cc41 724 main/binary-amd64/Packages.gz
  3d983cefd907751fc7be098599d00958 75 main/binary-amd64/Release
 SHA1:
- fcd2cebfcc757d545cc84826b509e434aa057a29 1300 main/binary-amd64/Packages
- 883ce8249812dd4dc148a1684865ebcf3381398a 725 main/binary-amd64/Packages.gz
+ 7c9a250ba7597f76c8cd949f45cc33c2c316d7a4 1300 main/binary-amd64/Packages
+ 2229c888d00d13b93e9000b383e1e9b5a71fc808 724 main/binary-amd64/Packages.gz
  98c05fe6c462b0ac1e1450f7884cf3c9658a1e92 75 main/binary-amd64/Release
 SHA256:
- e8a667cc41420ce6731833a6c5a519d3d8fdc313713f4f04e9aa353ba61d9c39 1300 main/binary-amd64/Packages
- 8edcef3519c1a2d0352d8b12b8e595b2f167091456c38c46cd88769825593554 725 main/binary-amd64/Packages.gz
+ fb3132e0c9d1871f6377f556dc08001a653f2e18a4d716728a8bce082c17e5ac 1300 main/binary-amd64/Packages
+ ae22da6d48599f625548f3f060a8afc465f179a500ace18b38f129b777a653d6 724 main/binary-amd64/Packages.gz
  3607a1a94c098b2a50fa62f3eafdc0469ef9aebeca7ff087027fed92e1e491a8 75 main/binary-amd64/Release
 -----BEGIN PGP SIGNATURE-----
 
-iHUEARYKAB0WIQRBmIkPCjqsUPEXNb/gmbtexz/r/gUCayi5LAAKCRDgmbtexz/r
-/p8DAQDG0qqQYUbnn4HpIdnD/JhajGdbwCHyjuCGl5RLdtej0AD/b3GPzrwa3536
-hjAr1sWNyP6Jqyptm3AhSjnJlFl6bwI=
-=jJGu
+iHUEARYKAB0WIQRBmIkPCjqsUPEXNb/gmbtexz/r/gUCaykEOgAKCRDgmbtexz/r
+/pk4AP941sFB5THExHwJZ5uWm8vchovdGo3bE1B1lRFzWgNVqQEAsSFfhUYt34SO
+HokosLK/UbhQHqrs0hQ0k2ouDwXoAQ0=
+=HlXy
 -----END PGP SIGNATURE-----
