@@ -1,0 +1,22 @@
+{
+  "system": "mac",
+  "testset": "fresh-2026-12-c-typed.tsv",
+  "testset_sha256": "2711d71478c0c79a66381e0d0d097bcb99d987b52b029486a28111927f801333",
+  "context": false,
+  "binary": "imedrive.app",
+  "binary_sha256": "aa4172bc05a7bc96d65f18e1334f79f0b92e3466378abd03f41714487747d86a",
+  "started": "2026-12-21T10:21:56+08:00",
+  "source": "com.nyanako.inputmethod.shanjie.shanjie.zhuyin",
+  "commit_wait_ms": 200,
+  "primary": {
+    "file": "bopomola-formal.tsv",
+    "sha256": "a8a169c9fe3895dd2405192c656b2dc2f3f1caa856158beaa22415782687672b"
+  },
+  "typed_rows": 61,
+  "commit_wait_check": {
+    "rows": 7,
+    "changed": []
+  },
+  "finished": "2026-12-21T10:23:54+08:00",
+  "rows": 1500
+}

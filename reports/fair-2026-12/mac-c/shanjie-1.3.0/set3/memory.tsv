@@ -1,0 +1,4 @@
+condition	code	process	pid	peak_rss_mb	peak_footprint_mb	samples
+primary	bopomola-formal	shanjie	70944	130.1	249.9	511
+context	bopomola-formal	shanjie	70944	127.5	252.6	435
+typed	bopomola-formal	shanjie	70944	127.2	252.9	14
