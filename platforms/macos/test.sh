@@ -30,3 +30,4 @@ c++ $CXXFLAGS $IME_CXXFLAGS -fobjc-arc $ENGINE $IME_SPEECH Sources/CandidatePane
   $STORAGE_LINK -framework Cocoa -framework QuartzCore -framework InputMethodKit -framework Carbon -framework ApplicationServices -framework Accelerate -framework IOKit -framework UserNotifications -o $BUILD/IMKControllerTest
 if ! out=$($BUILD/IMKControllerTest 2>&1); then echo "$out" >&2; exit 1; fi
 echo "$out" | grep -v 'Keyboard Layouts\|TISFileInterrogator' || true  # system noise from loading input sources
+python3 Tests/RegisterHelperTest.py

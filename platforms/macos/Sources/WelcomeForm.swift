@@ -52,34 +52,12 @@ final class InputSourceState: ObservableObject {
     selected = Property(of: TISCopyCurrentKeyboardInputSource().takeRetainedValue(), kTISPropertyBundleID) == bundleID
   }
 
-  // macOS asks in System Settings before it enables a new input source, but the keyboard pane there
-  // keeps its own list of installed ones that registering Project Key does not refresh: with a list
-  // from before the install it asks nothing and nothing is added. Quitting it and dropping that list
-  // has it read the current one.
+  // Contents/Helpers/ProjectKeyRegister refreshes the global TIS cache and clears stale
+  // KeyboardSettings.appex caches outside App Sandbox at install time; inside App Sandbox this
+  // app can neither terminate System Settings nor touch peer cache directories.
   func enable() {
-    Task {
-      for settings in NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences") {
-        settings.terminate()
-        for _ in 0..<30 where !settings.isTerminated { try? await Task.sleep(nanoseconds: 100_000_000) }
-      }
-      Self.dropKeyboardSettingsCache()
-      for source in sources { TISEnableInputSource(source) }
-      refresh()
-    }
-  }
-
-  private static func dropKeyboardSettingsCache() {
-    var path = [CChar](repeating: 0, count: Int(PATH_MAX))
-    guard confstr(_CS_DARWIN_USER_CACHE_DIR, &path, path.count) > 0 else { return }
-    let folder = URL(fileURLWithPath: String(cString: path)).appendingPathComponent("com.apple.Keyboard-Settings.extension")
-    for name in ["com.apple.IntlDataCache.le", "com.apple.IntlDataCache.le.kbdx"] {
-      do {
-        try FileManager.default.removeItem(at: folder.appendingPathComponent(name))
-      } catch CocoaError.fileNoSuchFile {
-      } catch {
-        NSLog("Project Key: cannot remove %@: %@", name, error.localizedDescription)
-      }
-    }
+    for source in sources { TISEnableInputSource(source) }
+    refresh()
   }
 }
 

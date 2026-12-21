@@ -14,6 +14,7 @@
 #include <unistd.h>
 
 #include <cstddef>
+#include <cstring>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -22,7 +23,13 @@ namespace ProjectKey {
 
 constexpr const char *kIntlDataCacheHeader = "com.apple.IntlDataCache.le";
 constexpr const char *kIntlDataCacheIndex = "com.apple.IntlDataCache.le.kbdx";
+constexpr const char *kKeyboardSettingsBundleID = "com.apple.Keyboard-Settings.extension";
 constexpr size_t kMaxIntlDataCacheIndexBytes = 16 * 1024 * 1024;
+
+struct IntlCacheInvalidationResult {
+  size_t invalidated = 0;
+  bool keyboardSettingsInvalidated = false;
+};
 
 inline std::filesystem::path DarwinUserCacheDirectory() {
   size_t length = confstr(_CS_DARWIN_USER_CACHE_DIR, nullptr, 0);
@@ -90,71 +97,149 @@ inline IntlCacheStatus CheckIntlDataCacheIndex(int dirFd, const std::vector<std:
   return IntlCacheStatus::kUpToDate;
 }
 
-}  // namespace detail
-
-// Removes stale com.apple.IntlDataCache.le{,.kbdx} pairs in immediate subdirectories of cacheRoot
-// that do not contain every non-empty NUL-terminated marker string. Returns the number of app
-// caches invalidated. Never follows child symlinks and never touches the top-level global cache.
-inline size_t InvalidateStaleSandboxedIntlCachesIn(const std::filesystem::path &cacheRoot,
-                                                   const std::vector<std::string> &markers) {
-  if (cacheRoot.empty()) return 0;
-  bool hasMarker = false;
+inline bool HasValidMarker(const std::vector<std::string> &markers) {
   for (const std::string &marker : markers) {
-    if (!marker.empty()) {
-      hasMarker = true;
-      break;
+    if (!marker.empty()) return true;
+  }
+  return false;
+}
+
+inline bool IsValidAppSubdirName(const char *bundleID) {
+  return bundleID != nullptr && bundleID[0] != '\0' && std::strchr(bundleID, '/') == nullptr &&
+         std::strcmp(bundleID, ".") != 0 && std::strcmp(bundleID, "..") != 0;
+}
+
+inline bool InvalidateStaleIntlCacheInDir(int dirFd, const char *subdirName,
+                                          const std::vector<std::string> &markers) {
+  int subFd = openat(dirFd, subdirName, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+  if (subFd < 0) return false;
+
+  auto headerKind = ClassifyIntlCacheEntry(subFd, kIntlDataCacheHeader);
+  auto indexKind = ClassifyIntlCacheEntry(subFd, kIntlDataCacheIndex);
+  bool skip = headerKind == IntlCacheEntryKind::kOther || indexKind == IntlCacheEntryKind::kOther;
+  bool hasHeader = headerKind == IntlCacheEntryKind::kRegular;
+  bool hasIndex = indexKind == IntlCacheEntryKind::kRegular;
+
+  bool removed = false;
+  if (!skip && (hasHeader || hasIndex)) {
+    auto status = (hasHeader && hasIndex) ? CheckIntlDataCacheIndex(subFd, markers)
+                                          : IntlCacheStatus::kStale;
+    if (status == IntlCacheStatus::kStale) {
+      if (hasHeader && unlinkat(subFd, kIntlDataCacheHeader, 0) == 0) removed = true;
+      if (hasIndex && unlinkat(subFd, kIntlDataCacheIndex, 0) == 0) removed = true;
     }
   }
-  if (!hasMarker) return 0;
+  close(subFd);
+  return removed;
+}
+
+}  // namespace detail
+
+// Returns true only when cacheRoot/bundleID holds a complete regular .le{,.kbdx} pair whose index
+// already contains every non-empty NUL-terminated marker string.
+inline bool IsSandboxedIntlCacheUpToDateForAppIn(const std::filesystem::path &cacheRoot,
+                                                 const char *bundleID,
+                                                 const std::vector<std::string> &markers) {
+  if (cacheRoot.empty() || !detail::IsValidAppSubdirName(bundleID) ||
+      !detail::HasValidMarker(markers)) {
+    return false;
+  }
 
   int rootFd = open(cacheRoot.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-  if (rootFd < 0) return 0;
+  if (rootFd < 0) return false;
+  int subFd = openat(rootFd, bundleID, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+  close(rootFd);
+  if (subFd < 0) return false;
+
+  bool upToDate =
+      detail::ClassifyIntlCacheEntry(subFd, kIntlDataCacheHeader) ==
+          detail::IntlCacheEntryKind::kRegular &&
+      detail::ClassifyIntlCacheEntry(subFd, kIntlDataCacheIndex) ==
+          detail::IntlCacheEntryKind::kRegular &&
+      detail::CheckIntlDataCacheIndex(subFd, markers) == detail::IntlCacheStatus::kUpToDate;
+  close(subFd);
+  return upToDate;
+}
+
+inline bool IsSandboxedIntlCacheUpToDateForApp(const char *bundleID,
+                                               const std::vector<std::string> &markers) {
+  return IsSandboxedIntlCacheUpToDateForAppIn(DarwinUserCacheDirectory(), bundleID, markers);
+}
+
+// Removes a stale com.apple.IntlDataCache.le{,.kbdx} pair for a single sandboxed app directory
+// directly under cacheRoot. Returns true if at least one file was unlinked.
+inline bool InvalidateStaleSandboxedIntlCacheForAppIn(const std::filesystem::path &cacheRoot,
+                                                      const char *bundleID,
+                                                      const std::vector<std::string> &markers) {
+  if (cacheRoot.empty() || !detail::IsValidAppSubdirName(bundleID) ||
+      !detail::HasValidMarker(markers)) {
+    return false;
+  }
+
+  int rootFd = open(cacheRoot.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+  if (rootFd < 0) return false;
+  bool removed = detail::InvalidateStaleIntlCacheInDir(rootFd, bundleID, markers);
+  close(rootFd);
+  return removed;
+}
+
+inline bool InvalidateStaleSandboxedIntlCacheForApp(const char *bundleID,
+                                                    const std::vector<std::string> &markers) {
+  return InvalidateStaleSandboxedIntlCacheForAppIn(DarwinUserCacheDirectory(), bundleID, markers);
+}
+
+// Removes stale com.apple.IntlDataCache.le{,.kbdx} pairs in immediate subdirectories of cacheRoot
+// that do not contain every non-empty NUL-terminated marker string. Reports both the total number
+// of app caches invalidated and whether KeyboardSettings.appex's cache was among them. Never
+// follows child symlinks and never touches the top-level global cache.
+inline IntlCacheInvalidationResult InvalidateStaleSandboxedIntlCachesDetailedIn(
+    const std::filesystem::path &cacheRoot, const std::vector<std::string> &markers) {
+  IntlCacheInvalidationResult result;
+  if (cacheRoot.empty() || !detail::HasValidMarker(markers)) return result;
+
+  int rootFd = open(cacheRoot.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+  if (rootFd < 0) return result;
   DIR *dir = fdopendir(rootFd);
   if (!dir) {
     close(rootFd);
-    return 0;
+    return result;
   }
 
   int dirFd = dirfd(dir);
   if (dirFd < 0) {
     closedir(dir);
-    return 0;
+    return result;
   }
 
-  size_t invalidated = 0;
   while (struct dirent *entry = readdir(dir)) {
     const char *name = entry->d_name;
     if (name[0] == '.' && (name[1] == '\0' || (name[1] == '.' && name[2] == '\0'))) continue;
     if (entry->d_type != DT_DIR && entry->d_type != DT_UNKNOWN) continue;
 
-    int subFd = openat(dirFd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    if (subFd < 0) continue;
-
-    auto headerKind = detail::ClassifyIntlCacheEntry(subFd, kIntlDataCacheHeader);
-    auto indexKind = detail::ClassifyIntlCacheEntry(subFd, kIntlDataCacheIndex);
-    bool skip = headerKind == detail::IntlCacheEntryKind::kOther || indexKind == detail::IntlCacheEntryKind::kOther;
-    bool hasHeader = headerKind == detail::IntlCacheEntryKind::kRegular;
-    bool hasIndex = indexKind == detail::IntlCacheEntryKind::kRegular;
-
-    if (!skip && (hasHeader || hasIndex)) {
-      auto status = (hasHeader && hasIndex) ? detail::CheckIntlDataCacheIndex(subFd, markers)
-                                            : detail::IntlCacheStatus::kStale;
-      if (status == detail::IntlCacheStatus::kStale) {
-        bool removed = false;
-        if (hasHeader && unlinkat(subFd, kIntlDataCacheHeader, 0) == 0) removed = true;
-        if (hasIndex && unlinkat(subFd, kIntlDataCacheIndex, 0) == 0) removed = true;
-        if (removed) ++invalidated;
+    if (detail::InvalidateStaleIntlCacheInDir(dirFd, name, markers)) {
+      ++result.invalidated;
+      if (std::strcmp(name, kKeyboardSettingsBundleID) == 0) {
+        result.keyboardSettingsInvalidated = true;
       }
     }
-    close(subFd);
   }
 
   closedir(dir);  // also closes rootFd
-  return invalidated;
+  return result;
+}
+
+inline IntlCacheInvalidationResult InvalidateStaleSandboxedIntlCachesDetailed(
+    const std::vector<std::string> &markers) {
+  return InvalidateStaleSandboxedIntlCachesDetailedIn(DarwinUserCacheDirectory(), markers);
+}
+
+inline size_t InvalidateStaleSandboxedIntlCachesIn(const std::filesystem::path &cacheRoot,
+                                                   const std::vector<std::string> &markers) {
+  return InvalidateStaleSandboxedIntlCachesDetailedIn(cacheRoot, markers).invalidated;
 }
 
 inline size_t InvalidateStaleSandboxedIntlCaches(const std::vector<std::string> &markers) {
-  return InvalidateStaleSandboxedIntlCachesIn(DarwinUserCacheDirectory(), markers);
+  return InvalidateStaleSandboxedIntlCachesDetailed(markers).invalidated;
 }
 
 }  // namespace ProjectKey

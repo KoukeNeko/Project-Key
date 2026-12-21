@@ -4,7 +4,7 @@
 
 ## App Sandbox
 
-輸入法和設定 App 都啟用 App Sandbox，語音子程序繼承輸入法的限制。輸入法與語音子程序沒有對外網路權限。輸入法啟動時及每天透過獨立的沙盒 XPC 服務查詢更新，設定 App 可下載更新及語音模型。只有輸入法可在使用者授權後錄音。
+輸入法和設定 App 都啟用 App Sandbox，語音子程序繼承輸入法的限制。輸入法與語音子程序沒有對外網路權限。輸入法啟動時及每天透過獨立的沙盒 XPC 服務查詢更新，設定 App 可下載更新及語音模型。只有輸入法可在使用者授權後錄音。安裝套件、Homebrew Cask 與 `install.sh` 另外透過非沙盒的 `Contents/Helpers/ProjectKeyRegister` 註冊輸入法並清除過期的沙盒輸入來源快取，無須放寬主程式的沙盒權限。
 
 兩個 App 透過沙盒例外共用 `org.projectkey.SharedSettings` 偏好設定和 `~/Library/Application Support/ProjectKey/` 下的詞庫、學習紀錄與模型。輸入法可讀取 `~/Applications/Project Key 設定.app/`，設定 App 可讀取 `~/Library/Input Methods/ProjectKey.app/`。XPC 服務使用 Sparkle 2 驗證更新清單簽章和套件版本。設定 App 依清單核對下載套件的 SHA-256，再交由 macOS 安裝程式完成安裝。
 

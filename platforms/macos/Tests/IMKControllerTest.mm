@@ -1297,6 +1297,49 @@ int main() {
       // Second pass is a no-op once stale caches are cleared.
       assert(ProjectKey::InvalidateStaleSandboxedIntlCachesIn(root, markers) == 0);
 
+      // Detailed invalidation reports whether KeyboardSettings.appex was stale (Issue #96),
+      // and single-app invalidation targets only the named directory safely.
+      fs::path keyboardSettingsDir = root / ProjectKey::kKeyboardSettingsBundleID;
+      fs::create_directory(keyboardSettingsDir);
+      writeBytes(keyboardSettingsDir / ProjectKey::kIntlDataCacheHeader, "ks-stale-header");
+      writeBytes(keyboardSettingsDir / ProjectKey::kIntlDataCacheIndex, std::string("hdr\0other\0", 10));
+      auto detailedStale = ProjectKey::InvalidateStaleSandboxedIntlCachesDetailedIn(root, markers);
+      assert(detailedStale.invalidated == 1);
+      assert(detailedStale.keyboardSettingsInvalidated);
+      assert(!fs::exists(keyboardSettingsDir / ProjectKey::kIntlDataCacheHeader));
+      assert(!fs::exists(keyboardSettingsDir / ProjectKey::kIntlDataCacheIndex));
+
+      // Up-to-date KeyboardSettings cache must not trigger keyboardSettingsInvalidated.
+      assert(!ProjectKey::IsSandboxedIntlCacheUpToDateForAppIn(
+          root, ProjectKey::kKeyboardSettingsBundleID, markers));
+      std::string keyboardSettingsFreshIndex;
+      for (const std::string &marker : markers) {
+        keyboardSettingsFreshIndex += marker;
+        keyboardSettingsFreshIndex.push_back('\0');
+      }
+      writeBytes(keyboardSettingsDir / ProjectKey::kIntlDataCacheHeader, "ks-fresh-header");
+      writeBytes(keyboardSettingsDir / ProjectKey::kIntlDataCacheIndex, keyboardSettingsFreshIndex);
+      assert(ProjectKey::IsSandboxedIntlCacheUpToDateForAppIn(
+          root, ProjectKey::kKeyboardSettingsBundleID, markers));
+      auto detailedFresh = ProjectKey::InvalidateStaleSandboxedIntlCachesDetailedIn(root, markers);
+      assert(detailedFresh.invalidated == 0);
+      assert(!detailedFresh.keyboardSettingsInvalidated);
+      assert(fs::exists(keyboardSettingsDir / ProjectKey::kIntlDataCacheHeader));
+      assert(fs::exists(keyboardSettingsDir / ProjectKey::kIntlDataCacheIndex));
+
+      // Single-app helpers reject path traversal and remove only stale caches.
+      assert(!ProjectKey::IsSandboxedIntlCacheUpToDateForAppIn(root, "../escape", markers));
+      assert(!ProjectKey::InvalidateStaleSandboxedIntlCacheForAppIn(root, "../escape", markers));
+      assert(!ProjectKey::InvalidateStaleSandboxedIntlCacheForAppIn(root, ".", markers));
+      assert(!ProjectKey::InvalidateStaleSandboxedIntlCacheForAppIn(root, "..", markers));
+      assert(!ProjectKey::InvalidateStaleSandboxedIntlCacheForAppIn(
+          root, ProjectKey::kKeyboardSettingsBundleID, markers));
+      writeBytes(keyboardSettingsDir / ProjectKey::kIntlDataCacheIndex, std::string("stale\0", 6));
+      assert(ProjectKey::InvalidateStaleSandboxedIntlCacheForAppIn(
+          root, ProjectKey::kKeyboardSettingsBundleID, markers));
+      assert(!fs::exists(keyboardSettingsDir / ProjectKey::kIntlDataCacheHeader));
+      assert(!fs::exists(keyboardSettingsDir / ProjectKey::kIntlDataCacheIndex));
+
       if (geteuid() != 0) chmod((unreadableApp / ProjectKey::kIntlDataCacheIndex).c_str(), 0600);
       std::error_code ec;
       fs::remove_all(root, ec);

@@ -413,8 +413,6 @@ jobs:
               app = "#{Dir.home}/Library/Input Methods/ProjectKey.app"
               # Ad-hoc signed and not notarized: Gatekeeper refuses it while quarantined.
               system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", app]
-              system_command "#{app}/Contents/MacOS/ProjectKey", args: ["--register"]
-              system_command "/usr/bin/open", args: ["-g", app]
               # The settings app it carries, in ~/Applications as the pkg puts it.
               helper = "#{app}/Contents/Helpers/Project Key 設定.app"
               settings = "#{Dir.home}/Applications/Project Key 設定.app"
@@ -424,6 +422,8 @@ jobs:
                 FileUtils.cp_r helper, settings
                 system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", settings]
               end
+              system_command "#{app}/Contents/Helpers/ProjectKeyRegister"
+              system_command "/usr/bin/open", args: ["-g", app]
             end
 
             uninstall quit:   ["org.projectkey.inputmethod.ProjectKey", "org.projectkey.Settings"],

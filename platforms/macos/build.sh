@@ -128,6 +128,17 @@ echo "built $SETTINGS"
 # Nested code is signed before the bundle that holds it.
 mkdir -p "$APP/Contents/Helpers"
 cp -R "$SETTINGS" "$APP/Contents/Helpers/"
+
+# Unsandboxed registration helper invoked by pkg/postinstall, Homebrew postflight, and install.sh
+# so TISRegisterInputSource updates the top-level TIS cache and clears stale sandboxed app caches.
+# Signed with Hardened Runtime (when $SIGN carries it) and without App Sandbox entitlements.
+# shellcheck disable=SC2086
+c++ $CXXFLAGS -fobjc-arc -ISources Sources/RegisterHelper/main.mm \
+  -framework AppKit -framework Carbon -framework Foundation -o "$APP/Contents/Helpers/ProjectKeyRegister"
+# shellcheck disable=SC2086
+codesign --force $SIGN "$APP/Contents/Helpers/ProjectKeyRegister"
+echo "built $APP/Contents/Helpers/ProjectKeyRegister"
+
 if [ -n "${PROJECTKEY_LLAMA:-}" ]; then
   # shellcheck disable=SC2086
   c++ $CXXFLAGS $SPEECH_CXXFLAGS $CORE/speech/SpeechModel.cpp $CORE/speech/BlackBear.cpp $CORE/speech/SpeechHelper.cpp $LLAMA_LIBS \
