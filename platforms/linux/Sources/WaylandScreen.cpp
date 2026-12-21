@@ -790,7 +790,10 @@ cairo_t* WaylandWindow::beginPaint() {
     }
     return nullptr;
   }
-  auto [width, height] = surfaceExtent();
+  // KWin's input panel (v1) never tells the side it chose, and room kept for the far side would
+  // show as a gap to the text when it goes above: the gap to the caret (frame.y), mirrored, instead.
+  auto [width, height] = surfaceExtent(!panelSurface_);
+  if (panelSurface_) height += frame.y;
   surfaceWidth_ = width;
   if (height > 0 && height != surfaceHeight_) {
     recentHeights_[recentHeightNext_++ % recentHeights_.size()] = height;

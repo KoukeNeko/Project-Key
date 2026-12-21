@@ -78,7 +78,8 @@ class Window {
 
   Frame proofFrame, hintFrame;
 
-  std::pair<int, int> surfaceExtent() const {
+  // padHeight: with minimumSurfaceHeight, room that only helps a window told its side (above()).
+  std::pair<int, int> surfaceExtent(bool padHeight = true) const {
     int left = std::min(0, frame.x), top = std::min(0, frame.y);
     int width = std::max(1, std::max(0, frame.x + frame.width) - left);
     int height = std::max(1, std::max(0, frame.y + frame.height) - top);
@@ -88,7 +89,7 @@ class Window {
       height = std::max(height, row.y < 0 ? -row.y : row.y + row.height);
     }
     width = std::max(width, minimumSurfaceWidth);
-    height = std::max(height, minimumSurfaceHeight);
+    if (padHeight) height = std::max(height, minimumSurfaceHeight);
     return {width, height};
   }
   bool mapped = false;
