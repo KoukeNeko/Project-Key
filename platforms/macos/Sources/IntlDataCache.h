@@ -166,6 +166,41 @@ inline bool IsSandboxedIntlCacheUpToDateForApp(const char *bundleID,
   return IsSandboxedIntlCacheUpToDateForAppIn(DarwinUserCacheDirectory(), bundleID, markers);
 }
 
+// Returns true when cacheRoot/bundleID still holds a stale or unremovable cache entry (including
+// symlinked or inaccessible app cache directories). Missing caches and up-to-date pairs return
+// false.
+inline bool HasStaleSandboxedIntlCacheForAppIn(const std::filesystem::path &cacheRoot,
+                                               const char *bundleID,
+                                               const std::vector<std::string> &markers) {
+  if (cacheRoot.empty() || !detail::IsValidAppSubdirName(bundleID) ||
+      !detail::HasValidMarker(markers)) {
+    return false;
+  }
+
+  int rootFd = open(cacheRoot.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+  if (rootFd < 0) return false;
+  int subFd = openat(rootFd, bundleID, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+  int openErr = errno;
+  close(rootFd);
+  if (subFd < 0) return openErr != ENOENT;
+
+  auto headerKind = detail::ClassifyIntlCacheEntry(subFd, kIntlDataCacheHeader);
+  auto indexKind = detail::ClassifyIntlCacheEntry(subFd, kIntlDataCacheIndex);
+  bool clean =
+      (headerKind == detail::IntlCacheEntryKind::kMissing &&
+       indexKind == detail::IntlCacheEntryKind::kMissing) ||
+      (headerKind == detail::IntlCacheEntryKind::kRegular &&
+       indexKind == detail::IntlCacheEntryKind::kRegular &&
+       detail::CheckIntlDataCacheIndex(subFd, markers) == detail::IntlCacheStatus::kUpToDate);
+  close(subFd);
+  return !clean;
+}
+
+inline bool HasStaleSandboxedIntlCacheForApp(const char *bundleID,
+                                             const std::vector<std::string> &markers) {
+  return HasStaleSandboxedIntlCacheForAppIn(DarwinUserCacheDirectory(), bundleID, markers);
+}
+
 // Removes a stale com.apple.IntlDataCache.le{,.kbdx} pair for a single sandboxed app directory
 // directly under cacheRoot. Returns true if at least one file was unlinked.
 inline bool InvalidateStaleSandboxedIntlCacheForAppIn(const std::filesystem::path &cacheRoot,

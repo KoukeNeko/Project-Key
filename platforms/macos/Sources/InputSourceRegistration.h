@@ -5,8 +5,9 @@
 #import <Carbon/Carbon.h>
 #import <Foundation/Foundation.h>
 
+#include <errno.h>
 #include <signal.h>
-#include <unistd.h>
+#include <stdio.h>
 
 #include <string>
 #include <vector>
@@ -18,24 +19,34 @@ namespace ProjectKey {
 constexpr int kKeyboardSettingsGracePolls = 5;
 constexpr int kKeyboardSettingsSigtermPolls = 10;
 constexpr int kKeyboardSettingsForcePolls = 5;
-constexpr useconds_t kKeyboardSettingsTerminatePollIntervalUs = 100000;
+constexpr NSTimeInterval kKeyboardSettingsTerminatePollIntervalSec = 0.1;
 
 namespace detail {
 
+inline bool IsRunningAppAlive(NSRunningApplication *app) {
+  if (app.isTerminated) return false;
+  pid_t pid = app.processIdentifier;
+  if (pid > 0 && kill(pid, 0) != 0 && errno == ESRCH) return false;
+  return true;
+}
+
 inline bool WaitForAppsToTerminate(NSArray<NSRunningApplication *> *apps, int maxPolls) {
+  NSRunLoop *runLoop = [NSRunLoop currentRunLoop];
   for (int poll = 0; poll < maxPolls; ++poll) {
     bool anyAlive = false;
     for (NSRunningApplication *app in apps) {
-      if (!app.isTerminated) {
+      if (IsRunningAppAlive(app)) {
         anyAlive = true;
         break;
       }
     }
     if (!anyAlive) return true;
-    usleep(kKeyboardSettingsTerminatePollIntervalUs);
+    // Pump the run loop in default mode so NSRunningApplication.isTerminated updates promptly.
+    [runLoop runMode:NSDefaultRunLoopMode
+          beforeDate:[NSDate dateWithTimeIntervalSinceNow:kKeyboardSettingsTerminatePollIntervalSec]];
   }
   for (NSRunningApplication *app in apps) {
-    if (!app.isTerminated) return false;
+    if (IsRunningAppAlive(app)) return false;
   }
   return true;
 }
@@ -85,14 +96,14 @@ inline bool TerminateKeyboardSettingsExtension() {
     // ExtensionKit appex processes may return YES from -terminate while ignoring kAEQuitApplication;
     // escalate to SIGTERM and then forceTerminate for any instance still alive.
     for (NSRunningApplication *app in running) {
-      if (!app.isTerminated) {
+      if (detail::IsRunningAppAlive(app)) {
         pid_t pid = app.processIdentifier;
         if (pid > 0) kill(pid, SIGTERM);
       }
     }
     if (!detail::WaitForAppsToTerminate(running, kKeyboardSettingsSigtermPolls)) {
       for (NSRunningApplication *app in running) {
-        if (!app.isTerminated) [app forceTerminate];
+        if (detail::IsRunningAppAlive(app)) [app forceTerminate];
       }
       detail::WaitForAppsToTerminate(running, kKeyboardSettingsForcePolls);
     }
@@ -119,6 +130,10 @@ inline OSStatus RegisterInputSourceAndRefreshCaches(NSBundle *fallbackBundle, NS
       !IsSandboxedIntlCacheUpToDateForApp(kKeyboardSettingsBundleID, markers);
   if (keyboardSettingsNeedsReload && TerminateKeyboardSettingsExtension()) {
     InvalidateStaleSandboxedIntlCacheForApp(kKeyboardSettingsBundleID, markers);
+  }
+  if (HasStaleSandboxedIntlCacheForApp(kKeyboardSettingsBundleID, markers)) {
+    fprintf(stderr,
+            "ProjectKeyRegister: KeyboardSettings cache remains stale and could not be cleared.\n");
   }
   return noErr;
 }

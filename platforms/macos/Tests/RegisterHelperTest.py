@@ -1,6 +1,4 @@
-"""Verify ProjectKeyRegister entitlements, confinement, and (in CI / --live-tis) live TIS refresh."""
-import os
-from pathlib import Path
+"""Verify ProjectKeyRegister entitlements, confinement, and (with --live-tis) live TIS refresh."""
 import plistlib
 import secrets
 import shutil
@@ -8,12 +6,18 @@ import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 app = root / "build/ProjectKey.app"
 settings_app = root / "build/Project Key 設定.app"
 helper = app / "Contents/Helpers/ProjectKeyRegister"
 main_bin = app / "Contents/MacOS/ProjectKey"
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise AssertionError(message)
 
 
 def run(*args, check=True, **kwargs):
@@ -30,41 +34,44 @@ def read_entitlements(target: Path) -> dict:
 
 def check_signatures_and_entitlements():
     for bundle in (app, settings_app):
-        assert bundle.is_dir(), f"Missing built bundle: {bundle}; run platforms/macos/build.sh first"
+        require(bundle.is_dir(), f"Missing built bundle: {bundle}; run platforms/macos/build.sh first")
         run("codesign", "--verify", "--deep", "--strict", str(bundle))
-    assert helper.is_file(), f"Missing helper: {helper}"
+    require(helper.is_file(), f"Missing helper: {helper}")
 
     app_ent = read_entitlements(app)
-    assert app_ent.get("com.apple.security.app-sandbox") is True, f"ProjectKey.app not sandboxed: {app_ent}"
-    assert "com.apple.security.temporary-exception.files.absolute-path.read-write" not in app_ent
-    assert "com.apple.security.temporary-exception.apple-events" not in app_ent
+    require(app_ent.get("com.apple.security.app-sandbox") is True, f"ProjectKey.app not sandboxed: {app_ent}")
+    require("com.apple.security.temporary-exception.files.absolute-path.read-write" not in app_ent,
+            "ProjectKey.app must not have absolute-path read-write exception")
+    require("com.apple.security.temporary-exception.apple-events" not in app_ent,
+            "ProjectKey.app must not have AppleEvents exception")
 
     settings_ent = read_entitlements(settings_app)
-    assert settings_ent.get("com.apple.security.app-sandbox") is True, f"Settings app not sandboxed: {settings_ent}"
-    assert "com.apple.security.temporary-exception.files.absolute-path.read-write" not in settings_ent
-    assert "com.apple.security.temporary-exception.apple-events" not in settings_ent
+    require(settings_ent.get("com.apple.security.app-sandbox") is True, f"Settings app not sandboxed: {settings_ent}")
+    require("com.apple.security.temporary-exception.files.absolute-path.read-write" not in settings_ent,
+            "Settings app must not have absolute-path read-write exception")
+    require("com.apple.security.temporary-exception.apple-events" not in settings_ent,
+            "Settings app must not have AppleEvents exception")
 
     helper_ent = read_entitlements(helper)
-    assert helper_ent.get("com.apple.security.app-sandbox") is not True, (
-        f"ProjectKeyRegister must not be sandboxed: {helper_ent}"
-    )
+    require(helper_ent.get("com.apple.security.app-sandbox") is not True,
+            f"ProjectKeyRegister must not be sandboxed: {helper_ent}")
 
 
 def check_argument_rejection():
-    proc = run(str(helper), "/tmp/unexpected", check=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    assert proc.returncode == 2, f"Expected exit 2 for unexpected arg, got {proc.returncode}"
-    assert "takes no arguments" in proc.stderr
+    proc = run(str(helper), "unexpected-arg", check=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    require(proc.returncode == 2, f"Expected exit 2 for unexpected arg, got {proc.returncode}")
+    require("takes no arguments" in proc.stderr, f"Expected argument error on stderr, got: {proc.stderr!r}")
 
 
 def check_sandboxed_register_rejected():
     proc = run(str(main_bin), "--register", check=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    assert proc.returncode == 1, f"Expected exit 1 from sandboxed --register, got {proc.returncode}"
-    assert "ProjectKeyRegister" in proc.stderr, f"Expected sandbox error on stderr, got: {proc.stderr!r}"
+    require(proc.returncode == 1, f"Expected exit 1 from sandboxed --register, got {proc.returncode}")
+    require("ProjectKeyRegister" in proc.stderr, f"Expected sandbox error on stderr, got: {proc.stderr!r}")
 
 
 def check_unsandboxed_registration_and_invalidation():
     cache_root = Path(run("getconf", "DARWIN_USER_CACHE_DIR", stdout=subprocess.PIPE).stdout.strip())
-    assert cache_root.is_dir(), f"Missing DARWIN_USER_CACHE_DIR: {cache_root}"
+    require(cache_root.is_dir(), f"Missing DARWIN_USER_CACHE_DIR: {cache_root}")
     global_index = cache_root / "com.apple.IntlDataCache.le.kbdx"
 
     token = secrets.token_hex(6)
@@ -93,21 +100,20 @@ def check_unsandboxed_registration_and_invalidation():
         time.sleep(0.05)
 
         proc = run(str(helper), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        assert proc.returncode == 0
+        require(proc.returncode == 0, f"ProjectKeyRegister failed: {proc.stderr!r}")
 
         # TISRegisterInputSource refreshes the top-level global cache when called unsandboxed
         # (HIToolbox only indexes bundles inside ~/Library/Input Methods or /Library/Input Methods,
         # so build/ProjectKey.app refreshes the global file's mtime without adding its build path).
-        assert global_index.is_file(), f"Missing global IntlDataCache index: {global_index}"
+        require(global_index.is_file(), f"Missing global IntlDataCache index: {global_index}")
         after_mtime = global_index.stat().st_mtime
-        assert after_mtime > before_mtime, (
-            f"Global IntlDataCache index was not refreshed ({before_mtime} -> {after_mtime})"
-        )
-        assert not (stale_dir / "com.apple.IntlDataCache.le").exists(), "Stale header was not removed"
-        assert not (stale_dir / "com.apple.IntlDataCache.le.kbdx").exists(), "Stale index was not removed"
-        assert (stale_dir / "keep.dat").exists(), "Unrelated file in stale dir was removed"
-        assert (fresh_dir / "com.apple.IntlDataCache.le").exists(), "Fresh header was removed"
-        assert (fresh_dir / "com.apple.IntlDataCache.le.kbdx").exists(), "Fresh index was removed"
+        require(after_mtime > before_mtime,
+                f"Global IntlDataCache index was not refreshed ({before_mtime} -> {after_mtime})")
+        require(not (stale_dir / "com.apple.IntlDataCache.le").exists(), "Stale header was not removed")
+        require(not (stale_dir / "com.apple.IntlDataCache.le.kbdx").exists(), "Stale index was not removed")
+        require((stale_dir / "keep.dat").exists(), "Unrelated file in stale dir was removed")
+        require((fresh_dir / "com.apple.IntlDataCache.le").exists(), "Fresh header was removed")
+        require((fresh_dir / "com.apple.IntlDataCache.le.kbdx").exists(), "Fresh index was removed")
     finally:
         shutil.rmtree(stale_dir, ignore_errors=True)
         shutil.rmtree(fresh_dir, ignore_errors=True)
@@ -161,12 +167,10 @@ def check_no_sandbox_escape():
             (stale_dir / "com.apple.IntlDataCache.le").write_bytes(b"hdr")
             (stale_dir / "com.apple.IntlDataCache.le.kbdx").write_bytes(b"other\x00")
             run(str(parent_bin), str(helper), check=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            assert (stale_dir / "com.apple.IntlDataCache.le").exists(), (
-                "Sandboxed parent unexpectedly cleared peer cache via ProjectKeyRegister!"
-            )
-            assert (stale_dir / "com.apple.IntlDataCache.le.kbdx").exists(), (
-                "Sandboxed parent unexpectedly cleared peer cache index via ProjectKeyRegister!"
-            )
+            require((stale_dir / "com.apple.IntlDataCache.le").exists(),
+                    "Sandboxed parent unexpectedly cleared peer cache via ProjectKeyRegister!")
+            require((stale_dir / "com.apple.IntlDataCache.le.kbdx").exists(),
+                    "Sandboxed parent unexpectedly cleared peer cache index via ProjectKeyRegister!")
         finally:
             shutil.rmtree(stale_dir, ignore_errors=True)
             shutil.rmtree(probe_cache, ignore_errors=True)

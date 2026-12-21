@@ -1312,6 +1312,8 @@ int main() {
       // Up-to-date KeyboardSettings cache must not trigger keyboardSettingsInvalidated.
       assert(!ProjectKey::IsSandboxedIntlCacheUpToDateForAppIn(
           root, ProjectKey::kKeyboardSettingsBundleID, markers));
+      assert(!ProjectKey::HasStaleSandboxedIntlCacheForAppIn(
+          root, ProjectKey::kKeyboardSettingsBundleID, markers));
       std::string keyboardSettingsFreshIndex;
       for (const std::string &marker : markers) {
         keyboardSettingsFreshIndex += marker;
@@ -1321,6 +1323,8 @@ int main() {
       writeBytes(keyboardSettingsDir / ProjectKey::kIntlDataCacheIndex, keyboardSettingsFreshIndex);
       assert(ProjectKey::IsSandboxedIntlCacheUpToDateForAppIn(
           root, ProjectKey::kKeyboardSettingsBundleID, markers));
+      assert(!ProjectKey::HasStaleSandboxedIntlCacheForAppIn(
+          root, ProjectKey::kKeyboardSettingsBundleID, markers));
       auto detailedFresh = ProjectKey::InvalidateStaleSandboxedIntlCachesDetailedIn(root, markers);
       assert(detailedFresh.invalidated == 0);
       assert(!detailedFresh.keyboardSettingsInvalidated);
@@ -1329,13 +1333,18 @@ int main() {
 
       // Single-app helpers reject path traversal and remove only stale caches.
       assert(!ProjectKey::IsSandboxedIntlCacheUpToDateForAppIn(root, "../escape", markers));
+      assert(!ProjectKey::HasStaleSandboxedIntlCacheForAppIn(root, "../escape", markers));
       assert(!ProjectKey::InvalidateStaleSandboxedIntlCacheForAppIn(root, "../escape", markers));
       assert(!ProjectKey::InvalidateStaleSandboxedIntlCacheForAppIn(root, ".", markers));
       assert(!ProjectKey::InvalidateStaleSandboxedIntlCacheForAppIn(root, "..", markers));
       assert(!ProjectKey::InvalidateStaleSandboxedIntlCacheForAppIn(
           root, ProjectKey::kKeyboardSettingsBundleID, markers));
       writeBytes(keyboardSettingsDir / ProjectKey::kIntlDataCacheIndex, std::string("stale\0", 6));
+      assert(ProjectKey::HasStaleSandboxedIntlCacheForAppIn(
+          root, ProjectKey::kKeyboardSettingsBundleID, markers));
       assert(ProjectKey::InvalidateStaleSandboxedIntlCacheForAppIn(
+          root, ProjectKey::kKeyboardSettingsBundleID, markers));
+      assert(!ProjectKey::HasStaleSandboxedIntlCacheForAppIn(
           root, ProjectKey::kKeyboardSettingsBundleID, markers));
       assert(!fs::exists(keyboardSettingsDir / ProjectKey::kIntlDataCacheHeader));
       assert(!fs::exists(keyboardSettingsDir / ProjectKey::kIntlDataCacheIndex));
