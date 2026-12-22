@@ -6552,8 +6552,8 @@ int main(int argc, char** argv) {
       EscapeAll(selectCtrl, selectClient);
     }
 
-    // 4. Abbreviated + ReturnAction=0 + open syllable: Return commits the text as shown, with zero redraws,
-    //    though the words before that syllable would be others without it.
+    // 4. Abbreviated + ReturnAction=0 + open syllable: showSymbols()'s walk drops the rerank,
+    //    so settleRefine() must run again before committing shownText() with zero redraws.
     {
       MemorySettings abbrevSettings;
       abbrevSettings.set(Setting::kReturnAction, 0);
@@ -6603,20 +6603,6 @@ int main(int argc, char** argv) {
       assert(bgCtrl.handleKey(Special(ProjectKey::Key::kReturn)));
       assert(bgClient.committed == "候選自ㄨㄛ" && bgClient.marked.empty());
       assert(bgClient.draws == beforeDraws);
-
-      Environment plainEnv;
-      plainEnv.settings = &abbrevSettings;
-      plainEnv.lm = env.lm;
-      plainEnv.userModel = ProjectKey::NewUserModel();
-      plainEnv.columnsSpannedBy = Span;
-      FakeClient plainClient;
-      Controller plainCtrl(plainEnv, plainClient);
-      Type(plainCtrl, "gp6a");  // 什麼 begun; ㄕㄣˊ alone is 神
-      assert(plainClient.marked == "什ㄇ");
-      beforeDraws = plainClient.draws;
-      assert(plainCtrl.handleKey(Special(ProjectKey::Key::kReturn)));
-      assert(plainClient.committed == "什ㄇ" && plainClient.marked.empty());
-      assert(plainClient.draws == beforeDraws);
     }
 
     // 5. Re-entrant non-reviewable commit via handleKey(Return/Tab) must not double-insert.

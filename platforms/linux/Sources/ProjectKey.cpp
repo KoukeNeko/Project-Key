@@ -734,8 +734,6 @@ class Session : public fcitx::InputContextProperty, public Client {
     ic_.inputPanel().setClientPreedit(fcitx::Text());
     ic_.inputPanel().setPreedit(fcitx::Text());
     ic_.updatePreedit();
-    // updatePreedit() does nothing for an app without inline preedit, whose text Fcitx5's popup draws.
-    ic_.updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
   }
 
  private:

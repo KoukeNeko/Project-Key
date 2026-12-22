@@ -1024,7 +1024,7 @@ bool Controller::handleComposing(const KeyEvent& event) {
       commitSentence();
       return true;
     }
-    case Key::kReturn: {
+    case Key::kReturn:
       if (empty) return false;
       if (selectAnchor_) return addSelectedWord();
       if (!boBan() && env_.settings->get(Setting::kReturnAction) == 1) {
@@ -1045,17 +1045,12 @@ bool Controller::handleComposing(const KeyEvent& event) {
         commitText(text);
         return true;
       }
-      // The text as shown, a syllable still open without a tone as its Zhuyin: taken before showSymbols(), whose
-      // walk without that syllable may change the words before it.
-      std::string shown = shownText();
+      // The text as shown, except that a syllable still open without a tone goes as its
+      // Zhuyin, which is a candidate of its own; Zhuyin that is no word yet goes as it is.
       composer_->showSymbols();
-      if (!composer_->hasPendingReading()) {  // nothing was open, or the keys made an acronym, which goes instead
-        settleRefine();
-        shown = shownText();
-      }
-      commitText(shown);
+      settleRefine();  // hideReading()'s walk dropped the deferred reranking the text was shown with
+      commitText(shownText());
       return true;
-    }
     case Key::kBackspace:
       if (empty) return false;
       if (undoChoice()) return true;
