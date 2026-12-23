@@ -34,9 +34,9 @@
 #include <QUrl>
 
 #include <algorithm>
-#include <cstring>
 #include <memory>
 #include <set>
+#include <string_view>
 
 #include <fcitx-utils/key.h>
 
@@ -344,7 +344,7 @@ class InputColumns : public QWidget {
 class MarkButton : public QAbstractButton {
  public:
   explicit MarkButton(const char* const (&mark)[3]) : mark_(mark) {
-    setFixedSize(std::strlen(mark[1]) > 1 ? 72 : 36, 36);  // （） takes two boxes
+    setFixedSize(std::string_view(mark[1]).size() > 1 ? 72 : 36, 36);  // （） takes two boxes
     setFocusPolicy(Qt::StrongFocus);
     setAttribute(Qt::WA_Hover);
   }

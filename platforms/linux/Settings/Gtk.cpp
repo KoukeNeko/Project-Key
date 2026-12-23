@@ -415,7 +415,7 @@ GtkWidget* WidthMarksRow(GtkWidget* row, const std::string& saved) {
     for (int i = kMarkGroups[group].first; i < kMarkGroups[group].last; i++) {
       GtkWidget* button = gtk_button_new_with_label("");
       gtk_widget_add_css_class(button, "pk-mark");
-      if (std::strlen(kWidthMarks[i][1]) > 1) gtk_widget_add_css_class(button, "wide");  // （）
+      if (std::string_view(kWidthMarks[i][1]).size() > 1) gtk_widget_add_css_class(button, "wide");  // （）
       gtk_widget_set_halign(button, GTK_ALIGN_START);
       g_signal_connect(button, "clicked", G_CALLBACK(MarksClicked), widths);
       widths->marks.push_back(button);
