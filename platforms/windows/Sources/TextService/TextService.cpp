@@ -927,9 +927,12 @@ void TextService::keyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOO
     if (auto before = textBeforeCaret(context)) message.context = std::move(*before);
     else message.contextUnknown = true;
   }
-  // On every key, as the engine remembers the ones such an app types itself. Text it did give is still known.
+  // On every key, as the engine remembers the ones such an app types itself. One that does give its text is
+  // known all the same: a key in 英, which sends no text, reads it for this alone.
   const bool transitory = isTransitory(context);
-  if (transitory && message.context.empty()) message.contextUnknown = true;
+  if (transitory && message.context.empty()) {
+    message.contextUnknown = !englishMode_ || !typing || textBeforeCaret(context).value_or("").empty();
+  }
   std::optional<Protocol::Reply> reply = sendKey(message, wParam);
   if (!reply) return;
   // In 英, the preview offers to turn Zhuyin into a composition, which needs the
