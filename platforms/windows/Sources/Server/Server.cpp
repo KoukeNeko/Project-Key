@@ -735,9 +735,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
   }
   // The owning pipe delivers under gLock with its Recorder active.
   if (backgroundRefine) gEnvironment.refines->setPost([] {});
-  Dictation::Shared().turn(gSettings.flag(Setting::kDictation));
+  // Before dictation, which picks its model through the environment's settings.
   gFonts = std::make_unique<Layout::Fonts>();
   ConfigureEnvironment(gEnvironment, gSettings, *gFonts);
+  Dictation::Shared().turn(gSettings.flag(Setting::kDictation));
   std::thread(CheckForUpdates).detach();
   // Starting up read the whole dictionary and much else once; typing reads back the little it needs.
   SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1));
