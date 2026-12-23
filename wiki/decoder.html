@@ -51,8 +51,59 @@
 <h2 id="輸入與輸出">輸入與輸出</h2>
 <p><code>Lattice</code> 是一組節點。每個 <code>LatticeNode</code> 有起點、長度、讀音、候選詞，以及標點、扣分與使用者指定等屬性。日文引擎還可以提供標記與轉移函式，把詞類連接分數接進相同的搜尋。</p>
 <p>解碼結果 <code>DecodeResult</code> 包含依序排列的 <code>Segment</code> 與每段的候選詞。段落另記錄是否由使用者選定、是否存疑；存疑的段落可以提供其他切法或寫法。</p>
+<figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">classDiagram
+  class LatticeDecoder {
+    -lexicon_ Lexicon
+    -bigram_ Bigram
+    -chars_ CharModel
+    -sentences_ SentenceModel
+    -personal_ PersonalModel
+    -userChoices_ UserChoices
+    +setTextBefore(text)
+    +decode(lattice, cancel) DecodeResult
+    +rankSegmentFollowing(index, words) bool
+    +newRefiner() LatticeDecoder
+  }
+  class Lattice {
+    &lt;&lt;struct&gt;&gt;
+    +length size_t
+    +unitReadings string[]
+    +isRomanized bool
+    +refining bool
+  }
+  class LatticeNode {
+    &lt;&lt;struct&gt;&gt;
+    +start size_t
+    +length size_t
+    +reading string
+    +overridden bool
+    +extraPenalty double
+  }
+  class DecodeResult {
+    &lt;&lt;struct&gt;&gt;
+    +segmentWords string[][]
+    +refinePending bool
+  }
+  class Segment {
+    &lt;&lt;struct&gt;&gt;
+    +text string
+    +reading string
+    +doubtful bool
+    +chosen bool
+  }
+  class SentenceAlternative {
+    &lt;&lt;struct&gt;&gt;
+    +text string
+    +reading string
+  }
+  LatticeDecoder ..&gt; Lattice : 輸入
+  LatticeDecoder ..&gt; DecodeResult : 輸出
+  Lattice *-- &quot;*&quot; LatticeNode
+  DecodeResult *-- &quot;*&quot; Segment
+  DecodeResult *-- &quot;*&quot; SentenceAlternative
+</pre></figure>
 <p>詞格由<a href="zhuyin.html">注音</a>、<a href="pinyin.html">拼音</a>與<a href="japanese.html">日文</a>引擎各自建立，解碼器不處理按鍵。</p>
-<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/model/LatticeDecoder.h#L30-L93" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.h<wbr><span>:30-93</span></a></p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/model/LatticeDecoder.h#L30-L93" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.h<wbr><span>:30-93</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/model/LatticeDecoder.h#L142-L161" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.h<wbr><span>:142-161</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/model/LatticeDecoder.h#L199-L212" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.h<wbr><span>:199-212</span></a></p>
 <h2 id="解碼步驟">解碼步驟</h2>
 <p><code>LatticeDecoder::decode()</code> 依序執行各步驟，並持有模型、學習資料與跨次解碼的快取。單次解碼的狀態放在兩個內部類別：</p>
 <div class="table"><table>

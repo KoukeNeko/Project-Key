@@ -43,10 +43,10 @@
     <p class="stamp">索引於 2026-12-23<br><a href="https://github.com/KoukeNeko/Project-Key/tree/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c">1ffb41f</a></p>
   </nav>
   <main id="main">
-    <details class="files"><summary>相關原始檔 <small>5</small></summary><ul><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/ComposingKeys.cpp">core/<wbr>engine/<wbr>controller/<wbr>ComposingKeys.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.cpp">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.h">core/<wbr>engine/<wbr>controller/<wbr>Controller.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Environment.h">core/<wbr>engine/<wbr>controller/<wbr>Environment.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/InPlaceReview.h">core/<wbr>engine/<wbr>controller/<wbr>InPlaceReview.h</a></li></ul></details>
+    <details class="files"><summary>相關原始檔 <small>8</small></summary><ul><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/CommitReview.h">core/<wbr>engine/<wbr>controller/<wbr>CommitReview.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/ComposingKeys.cpp">core/<wbr>engine/<wbr>controller/<wbr>ComposingKeys.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.cpp">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.h">core/<wbr>engine/<wbr>controller/<wbr>Controller.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/DictationController.h">core/<wbr>engine/<wbr>controller/<wbr>DictationController.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Environment.h">core/<wbr>engine/<wbr>controller/<wbr>Environment.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/InPlaceReview.h">core/<wbr>engine/<wbr>controller/<wbr>InPlaceReview.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/RefineCoordinator.h">core/<wbr>engine/<wbr>controller/<wbr>RefineCoordinator.h</a></li></ul></details>
     <article>
 <h1>控制器與按鍵處理</h1>
-<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#職責與檔案">職責與檔案</a></li><li class="h2"><a href="#建立組字引擎">建立組字引擎</a></li><li class="h2"><a href="#按鍵分派順序">按鍵分派順序</a></li><li class="h2"><a href="#組字中的按鍵">組字中的按鍵</a></li><li class="h2"><a href="#送出">送出</a></li><li class="h2"><a href="#重排與按鍵延遲">重排與按鍵延遲</a></li><li class="h2"><a href="#讓應用程式保持一致">讓應用程式保持一致</a></li></ul></details>
+<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#職責與檔案">職責與檔案</a></li><li class="h2"><a href="#類別關係">類別關係</a></li><li class="h2"><a href="#建立組字引擎">建立組字引擎</a></li><li class="h2"><a href="#按鍵分派順序">按鍵分派順序</a></li><li class="h2"><a href="#組字中的按鍵">組字中的按鍵</a></li><li class="h2"><a href="#送出">送出</a></li><li class="h2"><a href="#重排與按鍵延遲">重排與按鍵延遲</a></li><li class="h2"><a href="#讓應用程式保持一致">讓應用程式保持一致</a></li></ul></details>
 <p><code>Controller</code> 是平台與組字引擎之間的狀態機：每個按鍵都從 <code>handleKey</code> 進入，由它決定交給引擎、操作候選視窗、切換模式，或放行給應用程式。本頁說明分派順序、組字中的按鍵、送出流程，以及重排如何避免卡住按鍵。</p>
 <h2 id="職責與檔案">職責與檔案</h2>
 <p>類別宣告集中在 <code>Controller.h</code>，實作依主題分成五個檔案。</p>
@@ -82,6 +82,61 @@
 </table></div>
 <p>macOS、Linux 與 iOS 的按鍵先經過 <code>InPlaceReview</code>，由它決定交給送出後重選或 <code>handleKey</code>，見<a href="candidates.html">候選字、顯示與送出後重選</a>。平台除了 <code>handleKey</code>，還會呼叫幾個專用入口：<code>handleShift</code>、<code>handleCapsLock</code> 與 <code>setOpen</code> 處理模式鍵，<code>clickCandidate</code>、<code>toggleGrid</code> 與 <code>scrollCandidates</code> 處理滑鼠，<code>deactivate</code> 與 <code>reset</code> 處理焦點離開，<code>setPersonalEnabled</code> 讓敏感欄位停用學習。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.h#L1-L54" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.h<wbr><span>:1-54</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.h#L86-L113" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.h<wbr><span>:86-113</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.h#L157-L171" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.h<wbr><span>:157-171</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/InPlaceReview.h#L13-L29" class="cite">core/<wbr>engine/<wbr>controller/<wbr>InPlaceReview.h<wbr><span>:13-29</span></a></p>
+<h2 id="類別關係">類別關係</h2>
+<p><code>Controller</code> 擁有自己的組字引擎、語音輸入狀態機與送出後重選的紀錄；<code>Environment</code> 與 <code>Client</code> 由平台建立，它只保存參考。實心菱形表示擁有，空心菱形表示共用。</p>
+<figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">classDiagram
+  class Controller {
+    +handleKey(event) bool
+    +handleShift(down, key)
+    +refine()
+    -makeMandarin() IComposer
+    -refresh()
+  }
+  class Client {
+    &lt;&lt;interface&gt;&gt;
+    +insertText(text)*
+    +setComposition(composition)*
+    +showPanel(content)*
+    +textBeforeCaret()* string
+  }
+  class Environment {
+    &lt;&lt;struct&gt;&gt;
+    +lm Lexicon
+    +sentences SentenceModel
+    +userChoices UserChoices
+    +personal PersonalModel
+    +settings Settings
+    +englishMode bool
+  }
+  class IComposer {
+    &lt;&lt;interface&gt;&gt;
+  }
+  class RefineCoordinator {
+    +setPost(post)
+    +submit(job, ready) uint64
+    +cancelAndWait()
+    +deliver()
+  }
+  class InPlaceReview {
+    -controller_ Controller
+    -client_ Client
+  }
+  class DictationController {
+    -state_ DictationState
+  }
+  class CommitReview {
+    -targets_ ReviewTarget[]
+  }
+  InPlaceReview --&gt; Controller
+  InPlaceReview --&gt; Client
+  Controller *-- IComposer
+  Controller *-- DictationController
+  Controller *-- &quot;0..1&quot; CommitReview
+  Controller --&gt; Client
+  Controller --&gt; Environment
+  Environment o-- RefineCoordinator
+</pre></figure>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.h#L30-L46" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.h<wbr><span>:30-46</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.h#L428-L437" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.h<wbr><span>:428-437</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Environment.h#L65-L157" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Environment.h<wbr><span>:65-157</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/RefineCoordinator.h#L26-L97" class="cite">core/<wbr>engine/<wbr>controller/<wbr>RefineCoordinator.h<wbr><span>:26-97</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/InPlaceReview.h#L96-L98" class="cite">core/<wbr>engine/<wbr>controller/<wbr>InPlaceReview.h<wbr><span>:96-98</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/DictationController.h#L44-L45" class="cite">core/<wbr>engine/<wbr>controller/<wbr>DictationController.h<wbr><span>:44-45</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/CommitReview.h#L93-L99" class="cite">core/<wbr>engine/<wbr>controller/<wbr>CommitReview.h<wbr><span>:93-99</span></a></p>
 <h2 id="建立組字引擎">建立組字引擎</h2>
 <p>組字為空時，下一個按鍵會先呼叫 <code>makeComposer</code>。它讀取鍵盤配置與各項開關，重新檢查自訂詞與學習檔案是否變更，然後把影響引擎行為的條件收進 <code>ComposerSpec</code>。若規格與上次相同就沿用原引擎，否則丟棄並重建。因此影響引擎的設定變更只在組字為空時生效，正在輸入的句子不會中途換規則。</p>
 <p>幾項開關互斥：ㄅ半模式會關閉簡拼、省略聲調與中英混打，簡拼開啟時省略聲調無效。編號 0 到 4 的鍵盤配置使用注音引擎，5 以上使用拼音引擎；日文模式則優先於兩者。各引擎取得的學習資料也不同：拼音使用自己的選字紀錄，日文不使用中文的個人字元模型。</p>
@@ -208,7 +263,7 @@
     </article>
     <nav class="near" aria-label="前後頁"><a class="prev" rel="prev" href="engine.html"><small>上一頁</small>核心引擎架構</a><a class="next" rel="next" href="candidates.html"><small>下一頁</small>候選字、顯示與送出後重選</a></nav>
   </main>
-  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#職責與檔案">職責與檔案</a></li><li class="h2"><a href="#建立組字引擎">建立組字引擎</a></li><li class="h2"><a href="#按鍵分派順序">按鍵分派順序</a></li><li class="h2"><a href="#組字中的按鍵">組字中的按鍵</a></li><li class="h2"><a href="#送出">送出</a></li><li class="h2"><a href="#重排與按鍵延遲">重排與按鍵延遲</a></li><li class="h2"><a href="#讓應用程式保持一致">讓應用程式保持一致</a></li></ul></nav>
+  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#職責與檔案">職責與檔案</a></li><li class="h2"><a href="#類別關係">類別關係</a></li><li class="h2"><a href="#建立組字引擎">建立組字引擎</a></li><li class="h2"><a href="#按鍵分派順序">按鍵分派順序</a></li><li class="h2"><a href="#組字中的按鍵">組字中的按鍵</a></li><li class="h2"><a href="#送出">送出</a></li><li class="h2"><a href="#重排與按鍵延遲">重排與按鍵延遲</a></li><li class="h2"><a href="#讓應用程式保持一致">讓應用程式保持一致</a></li></ul></nav>
 </div>
 <dialog class="view" aria-label="架構圖">
   <form method="dialog"><button>關閉</button></form>

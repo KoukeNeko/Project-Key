@@ -85,29 +85,39 @@
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/common/Client.h#L1-L41" class="cite">core/<wbr>engine/<wbr>common/<wbr>Client.h<wbr><span>:1-41</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/common/Client.h#L59-L122" class="cite">core/<wbr>engine/<wbr>common/<wbr>Client.h<wbr><span>:59-122</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.h#L1-L38" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.h<wbr><span>:1-38</span></a></p>
 <h2 id="系統全貌">系統全貌</h2>
 <figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">flowchart TD
-  APP[&quot;應用程式&quot;]
-  MAC[&quot;macOS&lt;br/&gt;InputMethodKit&quot;]
-  WIN[&quot;Windows&lt;br/&gt;TSF DLL&quot;]
-  SRV[&quot;ProjectKeyServer.exe&quot;]
-  LIN[&quot;Linux&lt;br/&gt;Fcitx5 附加元件&quot;]
-  IOS[&quot;iOS&lt;br/&gt;鍵盤擴充功能&quot;]
-  CTL[&quot;Controller&lt;br/&gt;按鍵、模式、候選字&quot;]
-  CMP[&quot;Composer&lt;br/&gt;注音、拼音、日文&quot;]
-  ENV[&quot;Environment&lt;br/&gt;模型、學習紀錄、設定&quot;]
-  DATA[&quot;詞庫與模型檔&quot;]
-  APP --&gt; MAC
-  APP --&gt; WIN
-  APP --&gt; LIN
-  APP --&gt; IOS
-  WIN --&gt;|&quot;named pipe&quot;| SRV
+  subgraph APPS[&quot;應用程式的行程&quot;]
+    APP[&quot;應用程式&quot;]
+    DLL[&quot;TextService&lt;br/&gt;ProjectKey.dll（Windows）&quot;]
+  end
+  subgraph HOSTS[&quot;載入引擎的行程&quot;]
+    MAC[&quot;macOS&lt;br/&gt;PKInputController&quot;]
+    SRV[&quot;Windows&lt;br/&gt;ProjectKeyServer.exe&quot;]
+    LIN[&quot;Linux&lt;br/&gt;Fcitx5 與 projectkey.so&quot;]
+    IOS[&quot;iOS&lt;br/&gt;KeyboardViewController&quot;]
+  end
+  subgraph CORE[&quot;core/engine&quot;]
+    CTL[&quot;controller&lt;br/&gt;Controller、Environment&quot;]
+    ENG[&quot;engines&lt;br/&gt;注音、拼音、日文&quot;]
+    MOD[&quot;model&lt;br/&gt;Lexicon、LatticeDecoder、SentenceModel&quot;]
+  end
+  subgraph FILES[&quot;本機檔案&quot;]
+    DATA[&quot;詞庫與模型&lt;br/&gt;data.txt、bigram.bin、chars.bin、sentence.bin&quot;]
+    USER[&quot;個人資料&lt;br/&gt;phrases.txt、choices.txt、personal.txt&quot;]
+  end
+  APP --&gt; DLL
+  DLL --&gt;|&quot;named pipe&quot;| SRV
+  APP --&gt;|&quot;InputMethodKit&quot;| MAC
+  APP --&gt;|&quot;Fcitx5&quot;| LIN
+  APP --&gt;|&quot;鍵盤擴充功能&quot;| IOS
   MAC --&gt; CTL
   SRV --&gt; CTL
   LIN --&gt; CTL
   IOS --&gt; CTL
-  CTL --&gt; CMP
-  CTL --&gt; ENV
-  CMP --&gt; DATA
-  ENV --&gt; DATA
+  CTL --&gt; ENG
+  CTL --&gt; MOD
+  ENG --&gt; MOD
+  MOD --&gt; DATA
+  MOD --&gt; USER
 </pre></figure>
 <p>macOS、Linux 與 iOS 的前端在自己的行程內建立 <code>Controller</code>。Windows 的文字服務是載入每個應用程式的 DLL，詞庫與模型則由每位使用者一個的伺服器行程持有，兩者以 named pipe 溝通，應用程式因此不必各自載入一份模型。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Sources/InputController.mm#L1492" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>InputController.mm<wbr><span>:1492</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/windows/Sources/Server/Server.cpp#L550" class="cite">platforms/<wbr>windows/<wbr>Sources/<wbr>Server/<wbr>Server.cpp<wbr><span>:550</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/ios/Keyboard/KeyboardViewController.mm#L759" class="cite">platforms/<wbr>ios/<wbr>Keyboard/<wbr>KeyboardViewController.mm<wbr><span>:759</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/ProjectKey.cpp#L856-L867" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp<wbr><span>:856-867</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/windows/README.md#L7-L13" class="cite">platforms/<wbr>windows/<wbr>README.md<wbr><span>:7-13</span></a></p>
