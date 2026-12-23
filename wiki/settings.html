@@ -94,7 +94,7 @@
 <p>macOS 另將 <code>CandidatePosition</code> 的預設值改為 1；iOS 固定使用 1，並預設開啟 <code>Abbreviated</code>。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/core/engine/common/Settings.h#L114-L158" class="cite">core/<wbr>engine/<wbr>common/<wbr>Settings.h<wbr><span>:114-158</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/core/engine/common/Settings.cpp#L7-L85" class="cite">core/<wbr>engine/<wbr>common/<wbr>Settings.cpp<wbr><span>:7-85</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/platforms/macos/Sources/SettingsWindow.mm#L529-L560" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>SettingsWindow.mm<wbr><span>:529-560</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/core/engine/controller/ComposingKeys.cpp#L300-L315" class="cite">core/<wbr>engine/<wbr>controller/<wbr>ComposingKeys.cpp<wbr><span>:300-315</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/platforms/ios/Keyboard/KeyboardViewController.mm#L66-L77" class="cite">platforms/<wbr>ios/<wbr>Keyboard/<wbr>KeyboardViewController.mm<wbr><span>:66-77</span></a></p>
 <h2 id="設定介面的一致性">設定介面的一致性</h2>
-<p>各平台使用自己的介面技術，但下列三類內容由工具產生，避免分別維護：</p>
+<p>各平台使用自己的介面技術，但下列四類內容由工具產生，避免分別維護：</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -119,9 +119,15 @@
 <td><code>messages.txt</code></td>
 <td>繁體中文、簡體中文、英文與日文介面文字</td>
 </tr>
+<tr>
+<td><code>tools/licenses.py</code></td>
+<td><code>THIRD_PARTY_NOTICES.md</code> 與 <code>LICENSE</code></td>
+<td>「關於」頁的授權內容，寫入 <code>core/data/licenses.json</code></td>
+</tr>
 </tbody>
 </table></div>
 <p>例如 <code>canOmitTones</code> 表示有注音整句輸入且未開啟簡拼，四個介面取得相同的判斷式。CI 執行 <code>settings-rules.py --check</code>，除了確認產出內容，也比對 Windows 與 iOS 介面的預設值是否與 <code>Settings.cpp</code> 一致；<code>settings-search.py --check</code> 確認 macOS 清單沒有過期。</p>
+<p>授權頁的內容隨程式安裝，不需連線。修改 <code>THIRD_PARTY_NOTICES.md</code> 後執行 <code>tools/licenses.py</code>；遇到不支援的 Markdown 寫法、缺漏的欄位，或版本與 <code>MCBOPOMOFO_COMMIT</code> 等版本檔不一致時，工具會指出行號並停止。CI 以 <code>licenses.py --check</code> 確認 <code>licenses.json</code> 沒有過期。</p>
 <p>簡體中文由 <code>uconv</code> 轉換後再依序套用用語對照。產生器會拒絕空白譯文與 <code>%s</code> 數量不一致的項目。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/tools/settings-rules.py#L9-L48" class="cite">tools/<wbr>settings-rules.py<wbr><span>:9-48</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/tools/settings-rules.py#L90-L131" class="cite">tools/<wbr>settings-rules.py<wbr><span>:90-131</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/tools/ui/generate.py#L1-L10" class="cite">tools/<wbr>ui/<wbr>generate.py<wbr><span>:1-10</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/tools/ui/generate.py#L37-L71" class="cite">tools/<wbr>ui/<wbr>generate.py<wbr><span>:37-71</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/tools/settings-search.py#L1-L20" class="cite">tools/<wbr>settings-search.py<wbr><span>:1-20</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/.github/workflows/ci.yml#L122-L123" class="cite">.github/<wbr>workflows/<wbr>ci.yml<wbr><span>:122-123</span></a></p>
 <h2 id="設定搜尋">設定搜尋</h2>
