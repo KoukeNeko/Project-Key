@@ -94,7 +94,7 @@ macOS、Linux 與 iOS 的前端在自己的行程內建立 `Controller`。Window
 
 中文詞庫、雙字組、字元與整句模型不在儲存庫內，建置前由 `fetch-models.sh` 從模型發行版下載，並核對 SHA-256。
 
-來源：[core/engine]() [core/data]() [tools/bigram-trainer/fetch-models.sh:1-47]() [MCBOPOMOFO_COMMIT]() [LLAMA_RELEASE]() [AGENTS.md:8-16]() [SECURITY.md]()
+來源：[core/engine]() [core/data]() [tools/bigram-trainer/fetch-models.sh:1-40]() [MCBOPOMOFO_COMMIT]() [LLAMA_RELEASE]() [AGENTS.md:8-16]() [SECURITY.md]()
 
 ## 外部元件
 

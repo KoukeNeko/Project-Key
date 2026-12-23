@@ -53,7 +53,7 @@ McBopomofo 是必要相依元件，由 macOS、Linux 與 iOS 的建置指令碼�
 
 下載後以 `models.sha256` 與 `japanese.sha256` 核對，不符就停止。最後把標籤日期寫入 `models-version.txt`，供引擎判斷模型新舊。
 
-來源：[tools/fetch-mcbopomofo.sh:5-17]() [tools/fetch-llama.sh:1-15]() [tools/bigram-trainer/fetch-models.sh:31-47]()
+來源：[tools/fetch-mcbopomofo.sh:5-17]() [tools/fetch-llama.sh:1-15]() [tools/bigram-trainer/fetch-models.sh:24-40]()
 
 ## 建置時產生的資料
 

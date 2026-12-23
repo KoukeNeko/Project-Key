@@ -103,7 +103,7 @@ python3 tools/lm-trainer/export.py <模型目錄> tools/bigram-trainer/.cache/se
 
 日文整句模型使用相同的訓練與匯出程式，但由 `prepare_japanese.py` 保留漢字、平假名與片假名。訓練文字會排除測試集的句子，降低評測受污染的風險。
 
-來源：[tools/bigram-trainer/JAPANESE.md:1-30]() [tools/bigram-trainer/jmnedict.py:1-6]() [tools/bigram-trainer/fetch-models.sh:29-42]() [tools/lm-trainer/JAPANESE.md:1-30]() [tools/lm-trainer/prepare_japanese.py:1-22]()
+來源：[tools/bigram-trainer/JAPANESE.md:1-30]() [tools/bigram-trainer/jmnedict.py:1-6]() [tools/bigram-trainer/fetch-models.sh:22-35]() [tools/lm-trainer/JAPANESE.md:1-30]() [tools/lm-trainer/prepare_japanese.py:1-22]()
 
 ## 發布與更新
 
@@ -123,4 +123,4 @@ flowchart TD
 
 模型變更後應以固定題組比較結果，見[選字評測](benchmark.md)。程式版本的流程見[發行與更新](release.md)。
 
-來源：[tools/bigram-trainer/fetch-models.sh:1-47]() [core/engine/model/Models.h:13-44]() [core/engine/controller/Environment.cpp:68-120]()
+來源：[tools/bigram-trainer/fetch-models.sh:1-40]() [core/engine/model/Models.h:13-44]() [core/engine/controller/Environment.cpp:68-120]()

@@ -32,7 +32,7 @@ flowchart TD
 | 等價回放 | 效能修改意外改變選字 | 否 |
 | 選字評測 | 模型或排序修改造成選字退步 | 否 |
 
-來源：[.github/workflows/ci.yml:18-175]() [tools/bigram-trainer/fetch-models.sh:31-47]() [tools/fair-eval/compare-engine.py:1-88]()
+來源：[.github/workflows/ci.yml:18-175]() [tools/bigram-trainer/fetch-models.sh:24-40]() [tools/fair-eval/compare-engine.py:1-88]()
 
 ## 行為測試
 
@@ -57,7 +57,7 @@ flowchart TD
 
 除了回報詞與排除詞，其餘在 CI 對發行用的詞典執行。回報詞與排除詞只在 `train.sh` 產生新詞典時執行。
 
-來源：[tools/check-dictionary.py:1-52]() [tools/check-dictionary.py:55-164]() [tools/bigram-trainer/train.sh:63-66]() [.github/workflows/ci.yml:127-129]()
+來源：[tools/check-dictionary.py:1-51]() [tools/check-dictionary.py:54-144]() [tools/bigram-trainer/train.sh:63-66]() [.github/workflows/ci.yml:127-129]()
 
 ## 避免重複定義失去同步
 
