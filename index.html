@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Project Key 大千注音輸入法</title>
-<meta name="description" content="整句打完，字就對了。依上下文選字的注音與拼音輸入法，另有日文假名輸入（Beta），支援 macOS、Windows、Linux 與 iOS。">
+<title>Project Key 注音與拼音輸入法｜macOS、Windows、Linux</title>
+<meta name="description" content="整句打完，字就對了。依上下文選字的注音與拼音輸入法，另有日文假名輸入（Beta），支援 macOS、Windows 與 Linux。">
 <!-- Carried over from the previous gh-pages landing page: Search Console verification, canonical URL, share card. -->
 <meta name="google-site-verification" content="wUlDky6BYiaTRt3bYhsLmSqYRRPMu_xpuxBMCK92nz4">
 <link rel="canonical" href="https://koukeneko.github.io/Project-Key/">
@@ -14,8 +14,8 @@
 <meta property="og:site_name" content="Project Key">
 <meta property="og:locale" content="zh_TW">
 <meta property="og:url" content="https://koukeneko.github.io/Project-Key/">
-<meta property="og:title" content="Project Key 大千注音輸入法">
-<meta property="og:description" content="整句打完，字就對了。依上下文選字的注音與拼音輸入法，另有日文假名輸入（Beta），支援 macOS、Windows、Linux 與 iOS。">
+<meta property="og:title" content="Project Key 注音與拼音輸入法｜macOS、Windows、Linux">
+<meta property="og:description" content="整句打完，字就對了。依上下文選字的注音與拼音輸入法，另有日文假名輸入（Beta），支援 macOS、Windows 與 Linux。">
 <meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
@@ -27,11 +27,11 @@
   "@type": "SoftwareApplication",
   "name": "Project Key",
   "alternateName": "Project Key 注音與拼音輸入法",
-  "description": "免費、公開原始碼的注音與拼音輸入法，支援 macOS、Windows、Linux（Fcitx5）與 iOS。整句打完再一起選字，依上下文排序並標出可能選錯的詞；支援大千、倚天、許氏、漢語拼音、雙拼共 24 種排列，並可選配本機離線語音輸入。",
+  "description": "免費、公開原始碼的注音與拼音輸入法，支援 macOS、Windows 與 Linux（Fcitx5）。整句打完再一起選字，依上下文排序並標出可能選錯的詞；支援大千、倚天、許氏、漢語拼音、雙拼共 24 種排列，並可選配本機離線語音輸入。",
   "url": "https://koukeneko.github.io/Project-Key/",
   "image": "https://koukeneko.github.io/Project-Key/og.png",
   "applicationCategory": "UtilitiesApplication",
-  "operatingSystem": "macOS 13+, Windows 10 1903+, Linux (Fcitx5), iOS 17+",
+  "operatingSystem": "macOS 13+, Windows 10 1809+, Linux (Fcitx5)",
   "inLanguage": "zh-Hant-TW",
   "isAccessibleForFree": true,
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "TWD" },
@@ -43,7 +43,9 @@
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Sans+JP:wght@400;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<!-- The font CSS is over 100 KB, so it loads without holding up the first paint. -->
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Sans+JP:wght@400;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Sans+JP:wght@400;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
 <link rel="stylesheet" href="theme.css">
 <script src="theme.js"></script>
 <style>
@@ -332,7 +334,7 @@ footer a:hover{color:var(--ink);text-decoration:underline}
   </div>
   <h1 id="h1">整句打完，<br>字就對了。</h1>
   <div class="row">
-    <p>Project Key 是注音與拼音的整句輸入法，另提供日文假名輸入（Beta），支援 macOS、Windows、Linux 與 iOS。輸入整句後一次轉換，引擎依上下文在同音字組合中選出最可能的寫法，選字運算全部在本機完成。</p>
+    <p>Project Key 是注音與拼音的整句輸入法，另提供日文假名輸入（Beta），支援 macOS、Windows 與 Linux。輸入整句後一次轉換，引擎依上下文在同音字組合中選出最可能的寫法，選字運算全部在本機完成。</p>
     <div class="go">
       <div class="stat">注音盲測整句正確<b>1,506<span>/1,629</span></b></div>
       <div class="inst">
@@ -458,7 +460,7 @@ footer a:hover{color:var(--ink);text-decoration:underline}
       <div class="plat">
         <div><h3>macOS</h3><span class="req">13 以上<br>Apple 晶片</span><pre id="c-mac">brew install --cask koukeneko/tap/project-key</pre><button class="copy" type="button" data-copy="c-mac">複製</button>
           <p class="dl"><b>單檔安裝</b><a data-asset="-macos\.pkg$" data-name href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.21.4/ProjectKey-0.21.4-macos.pkg">ProjectKey-0.21.4-macos.pkg</a>（<span class="sz">186 MB</span>），按兩下開啟安裝程式。</p></div>
-        <div><h3>Windows</h3><span class="req">Windows 10 1903 以上<br>x64 或 ARM64</span><pre id="c-win">scoop bucket add koukeneko https://github.com/KoukeNeko/scoop-bucket
+        <div><h3>Windows</h3><span class="req">Windows 10 1809 以上<br>x64 或 ARM64</span><pre id="c-win">scoop bucket add koukeneko https://github.com/KoukeNeko/scoop-bucket
 scoop install koukeneko/project-key</pre><button class="copy" type="button" data-copy="c-win">複製</button>
           <p class="dl"><b>單檔安裝</b><a data-asset="-windows-x64-setup\.exe$" href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.21.4/ProjectKey-0.21.4-windows-x64-setup.exe">x64</a>（<span class="sz">226 MB</span>）或 <a data-asset="-windows-arm64-setup\.exe$" href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.21.4/ProjectKey-0.21.4-windows-arm64-setup.exe">ARM64</a>（<span class="sz">222 MB</span>）安裝程式，按兩下執行。</p></div>
         <div><h3>Linux</h3><span class="req">Fcitx5<br>以一般使用者執行</span><pre id="c-linux">curl -fsSL https://github.com/KoukeNeko/Project-Key/releases/latest/download/install.sh | sh</pre><button class="copy" type="button" data-copy="c-linux">複製</button>
@@ -750,7 +752,7 @@ narrow.addEventListener('change', () => { hero(false); fix(); measure(); });
 hero(true);
 setStep(0);
 measure();
-document.fonts?.ready.then(measure);
+document.fonts?.addEventListener('loadingdone', measure);
 </script>
 </body>
 </html>

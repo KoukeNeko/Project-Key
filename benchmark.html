@@ -4,12 +4,26 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>注音輸入法盲測 · Project Key</title>
+<meta name="description" content="12 套注音輸入法的選字盲測：19 個分類共 5,700 句，以 macOS 實裝版逐鍵輸入、不手動選字，比較整句正確率、字元錯誤率與記憶體用量。">
 <link rel="canonical" href="https://koukeneko.github.io/Project-Key/benchmark.html">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <meta name="theme-color" content="#F2F0EA">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Project Key">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/benchmark.html">
+<meta property="og:title" content="注音輸入法盲測 · Project Key">
+<meta property="og:description" content="12 套注音輸入法的選字盲測：19 個分類共 5,700 句，以 macOS 實裝版逐鍵輸入、不手動選字，比較整句正確率、字元錯誤率與記憶體用量。">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Project Key 的候選視窗：整句預覽標出可疑的「程式」，下方為候選列">
+<meta name="twitter:card" content="summary_large_image">
+<!-- The font CSS is over 100 KB, so it loads without holding up the first paint. -->
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
 <link rel="stylesheet" href="theme.css">
 <script src="theme.js"></script>
 <style>
@@ -285,9 +299,10 @@ footer a:hover { color: var(--on); }
   <a href="https://github.com/KoukeNeko/Project-Key/blob/fair-eval-2026-12/reports/fair-2026-12/mac-c/README.md" data-i="fRep">完整報告 README ↗</a>
   <a href="https://github.com/KoukeNeko/Project-Key/tree/main/tests/fair" data-i="fTest">測試集 tests/fair ↗</a>
   <a href="https://github.com/KoukeNeko/Project-Key/tree/main/tools/fair-eval" data-i="fTools">評測工具 tools/fair-eval ↗</a>
+  <a href="wiki/benchmark.html" data-i="fWiki">Wiki：選字評測</a>
   <a href="https://github.com/KoukeNeko/Project-Key/releases/latest" data-i="fDl">下載 Project Key 0.19.3 ↗</a>
 </footer>
-<div id="tip" role="tooltip"></div>
+<div id="tip" aria-hidden="true"></div>
 
 <script>
 const N = { all: 5700, real: 1200, gen: 4500 };
@@ -341,7 +356,7 @@ const I18N = {
     mEnv: '執行環境', dEnv: '<a href="https://polobread.github.io/KeyKeyWeb/benchmark.html">琦琦 1.5.6（開發者實測）</a>使用 M2 Pro、macOS 27.2.1，第一組寫入一筆 Bigram 學習記錄，後兩組為空。打字習慣版未公布分類與句長明細（—）。主批次 11 套皆為 macOS 實裝版實測；除善解因沙盒容器受保護以既有預設設定跑單一組外，其餘各套執行前均以 iso.sh 隔離並關閉學習。主批次基準為 Project Key 0.17.4（88.1%），0.19.3 與含日文功能的 main（072c1a4）為同集加測；善解為 1.3.0 同集加測（主批次 1.2.2 為 85.4%）；知音 0.1.9 因前端 40 符號上限截斷長句（4–8 字為 78.8%）。',
     mMem: '記憶體', dMem: '主要條件三組測試集中的 macOS 峰值 footprint 與 RSS；多行程系統為常駐行程加總。Project Key 由 0.17.4 的 71.9 MB 降至 0.19.3 的 28.1 MB；含 162 MB 日文資源之最新 main 為 28.2 MB（RSS 82.5 MB）。',
     mRepro: '如何重現', dRepro: '完整報告、11 套逐句輸出、計分與記憶體紀錄見 <a href="https://github.com/KoukeNeko/Project-Key/blob/fair-eval-2026-12/reports/fair-2026-12/mac-c/README.md">reports/fair-2026-12/mac-c</a>；凍結測試集與隔離腳本位於 main 分支的 <a href="https://github.com/KoukeNeko/Project-Key/tree/main/tests/fair">tests/fair</a> 與 <a href="https://github.com/KoukeNeko/Project-Key/tree/main/tools/fair-eval">tools/fair-eval</a>。',
-    fUpd: '資料更新 2026-12-18', fRep: '完整報告 README ↗', fTest: '測試集 tests/fair ↗', fTools: '評測工具 tools/fair-eval ↗', fDl: '下載 Project Key 0.19.3 ↗',
+    fUpd: '資料更新 2026-12-18', fRep: '完整報告 README ↗', fTest: '測試集 tests/fair ↗', fTools: '評測工具 tools/fair-eval ↗', fWiki: 'Wiki：選字評測', fDl: '下載 Project Key 0.19.3 ↗',
     axX: '峰值記憶體 footprint MB · 對數刻度', tipMem: '峰值 footprint', tipRss: '峰值 RSS',
   },
   en: {
@@ -365,7 +380,7 @@ const I18N = {
     mEnv: 'Environment', dEnv: '<a href="https://polobread.github.io/KeyKeyWeb/benchmark.html">KeyKey 1.5.6</a> was tested by its developer on M2 Pro, macOS 27.2.1. Set 1 recorded one learned bigram, sets 2–3 none. Typed register and length breakdowns are unavailable (—). The original 11 systems are installed macOS builds isolated with learning off, except BopoMola (sandboxed container; default settings). Main baseline is Project Key 0.17.4 (88.1%); 0.19.3 and Japanese-enabled main (072c1a4) are follow-ups on the same sets; BopoMola 1.3.0 is a follow-up too (main batch 1.2.2: 85.4%). Zhiyin 0.1.9 truncates sentences over 40 symbols (78.8% on 4–8 chars).',
     mMem: 'Memory', dMem: 'Peak macOS footprint and RSS across the 3 primary runs (multi-process summed). Project Key dropped from 71.9 MB in 0.17.4 to 28.1 MB in 0.19.3; Japanese-enabled main (162 MB JP assets) measures 28.2 MB (RSS 82.5 MB).',
     mRepro: 'Reproduce', dRepro: 'Full report, per-sentence outputs, scores and memory logs are in <a href="https://github.com/KoukeNeko/Project-Key/blob/fair-eval-2026-12/reports/fair-2026-12/mac-c/README.md">reports/fair-2026-12/mac-c</a>; frozen test sets and scripts are in <a href="https://github.com/KoukeNeko/Project-Key/tree/main/tests/fair">tests/fair</a> and <a href="https://github.com/KoukeNeko/Project-Key/tree/main/tools/fair-eval">tools/fair-eval</a>.',
-    fUpd: 'Data updated 2026-12-18', fRep: 'Full report README ↗', fTest: 'Test set tests/fair ↗', fTools: 'Evaluation tools tools/fair-eval ↗', fDl: 'Download Project Key 0.19.3 ↗',
+    fUpd: 'Data updated 2026-12-18', fRep: 'Full report README ↗', fTest: 'Test set tests/fair ↗', fTools: 'Evaluation tools tools/fair-eval ↗', fWiki: 'Wiki: evaluation (Chinese)', fDl: 'Download Project Key 0.19.3 ↗',
     axX: 'Peak memory footprint MB · log scale', tipMem: 'Peak footprint', tipRss: 'Peak RSS',
   },
 };
