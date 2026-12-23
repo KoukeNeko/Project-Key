@@ -4,6 +4,7 @@ const $ = s => document.querySelector(s);
 
 // Diagrams: mermaid needs resolved colours, so it draws again when the theme changes.
 const diagrams = [...document.querySelectorAll('.mermaid')].map(el => [el, el.textContent]);
+const titles = [...document.querySelectorAll('article :is(h1, h2, h3, h4)')];
 function colour(name) {
   const probe = document.body.appendChild(document.createElement('i'));
   probe.style.color = `var(--${name})`;
@@ -27,8 +28,12 @@ async function draw() {
     },
   });
   for (const [i, [el, source]] of diagrams.entries()) {
-    try { el.innerHTML = (await mermaid.render(`dia-${i}`, source)).svg; el.previousElementSibling.hidden = false; }
-    catch (error) { console.error(error); el.textContent = source; }
+    try {
+      el.innerHTML = (await mermaid.render(`dia-${i}`, source)).svg;
+      const heading = titles.findLast(h => h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+      el.firstElementChild.setAttribute('aria-label', `${heading.textContent}：架構圖`);
+      el.previousElementSibling.hidden = false;
+    } catch (error) { console.error(error); el.textContent = source; }
   }
 }
 if (diagrams.length) {
