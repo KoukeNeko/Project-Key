@@ -247,7 +247,8 @@ void Show(Windows& w, uint64_t connection, const std::vector<Protocol::Operation
   if (w.proof.visible()) w.badge.avoid(w.proof.frame());  // beside both windows
 }
 
-void ThreadMain(HANDLE ready) {
+void ThreadMain(HANDLE ready, HDESK desktop) {
+  SetThreadDesktop(desktop);  // before the thread has any window, which would pin it elsewhere
   PrioritizeTypingThread();
   HRESULT coInit = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);  // UI Automation, for screen readers (CandidateWindow::announceSelection)
   SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);  // windows at the apps' physical pixels
@@ -278,8 +279,9 @@ void ThreadMain(HANDLE ready) {
 void Start() {
   HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
   if (!ready) return;
-  std::thread([ready] {
-    ThreadMain(ready);
+  HDESK desktop = GetThreadDesktop(GetCurrentThreadId());
+  std::thread([ready, desktop] {
+    ThreadMain(ready, desktop);
   }).detach();
   WaitForSingleObject(ready, INFINITE);
   CloseHandle(ready);

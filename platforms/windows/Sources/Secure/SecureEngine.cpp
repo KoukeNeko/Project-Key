@@ -1,0 +1,89 @@
+#include "Secure/SecureEngine.h"
+
+#include <windows.h>
+
+#include <memory>
+#include <mutex>
+#include <string>
+
+#include "Common/Layout.h"
+#include "Common/Protocol.h"
+#include "Common/Win.h"
+#include "Server/CandidateWindow.h"  // gInstance, which this DLL sets for its windows
+#include "Server/Panels.h"
+#include "Server/Session.h"
+#include "model/Models.h"
+
+namespace ProjectKey {
+namespace {
+
+// Everything the sessions share, made on the first one and kept for the life of the process.
+struct Host {
+  std::mutex lock;
+  RegistrySettings settings;  // SYSTEM's own, the defaults unless someone set them
+  Layout::Fonts fonts;
+  Environment environment;
+  bool loaded = false;
+
+  Host() {
+    // The installed models only: what the user downloaded is in a profile anyone's programs can write.
+    loaded = UseNewestModels(environment, Narrow(ModuleDirectory(gInstance)), "");
+    if (!loaded) return;
+    Panels::Start();
+    environment.userModel = NewUserModel();
+    environment.personal = std::make_shared<PersonalModel>();
+    environment.userChoices = std::make_shared<UserChoices>();
+    ConfigureEnvironment(environment, settings, fonts);
+  }
+
+  static Host& Shared() {
+    static Host* host = new Host();  // never destroyed: its windows' thread outlives every session
+    return *host;
+  }
+};
+
+class SecureSession : public Session {
+ public:
+  explicit SecureSession(Host& host)
+      : Session(host.environment, host.settings, host.lock, GetCurrentProcessId(), /*plainApp=*/true, /*learns=*/false, "") {}
+};
+
+}  // namespace
+}  // namespace ProjectKey
+
+using namespace ProjectKey;
+
+BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
+  if (reason == DLL_PROCESS_ATTACH) {
+    gInstance = instance;  // Panels' window classes belong to this module, not to the app
+    DisableThreadLibraryCalls(instance);
+  }
+  return TRUE;
+}
+
+// An exception must not cross into consent.exe or LogonUI: each export reports failure instead,
+// and the keys then reach the app as without an input method.
+extern "C" void* ProjectKeyOpenSession() {
+  try {
+    Host& host = Host::Shared();
+    return host.loaded ? new SecureSession(host) : nullptr;
+  } catch (...) {
+    return nullptr;
+  }
+}
+
+extern "C" bool ProjectKeySend(void* session, const char* request, size_t size, SecureReplySink sink, void* context) {
+  try {
+    Protocol::Message message;
+    if (!session || !Protocol::ReadMessage(std::string(request, size), message)) return false;
+    const std::string reply = static_cast<SecureSession*>(session)->answer(message);
+    sink(context, reply.data(), reply.size());
+    return true;
+  } catch (...) {
+    return false;
+  }
+}
+
+extern "C" void ProjectKeyCloseSession(void* session) {
+  delete static_cast<SecureSession*>(session);
+}

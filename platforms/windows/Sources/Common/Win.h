@@ -81,6 +81,9 @@ inline const wchar_t* SettingsExe() {
 
 int InterfaceLanguageIndex();
 
+// LocalSystem, which consent.exe (UAC) and LogonUI run as.
+constexpr const wchar_t* kLocalSystemSid = L"S-1-5-18";
+
 // Starts the settings window installed in `directory` (with a trailing backslash).
 bool LaunchSettings(const std::wstring& directory, const wchar_t* option = L"");
 

@@ -48,7 +48,10 @@ if ($Elevated) {
     Start-Sleep -Milliseconds 300
     New-Item -ItemType Directory -Force $Dest | Out-Null
     Get-ChildItem $Dest -Filter '*.old' | ForEach-Object { Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue }
-    if (Test-Path "$Dest\ProjectKey.dll") { Move-Item "$Dest\ProjectKey.dll" "$Dest\ProjectKey.$([guid]::NewGuid()).old" }
+    # Both may be loaded in a running program, which keeps a DLL from being overwritten but not renamed.
+    foreach ($dll in 'ProjectKey', 'ProjectKeySecure') {
+      if (Test-Path "$Dest\$dll.dll") { Move-Item "$Dest\$dll.dll" "$Dest\$dll.$([guid]::NewGuid()).old" }
+    }
     # robocopy, not Copy-Item, which flattens subfolders into odd names when they exist.
     # The server goes last (after registration), so an app that starts it finds every model
     # in place and a failed install restores the previous server. A locked file fails the

@@ -1,0 +1,5 @@
+LIBRARY ProjectKeySecure
+EXPORTS
+  ProjectKeyOpenSession PRIVATE
+  ProjectKeySend PRIVATE
+  ProjectKeyCloseSession PRIVATE

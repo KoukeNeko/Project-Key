@@ -33,6 +33,7 @@
 #include "Common/Protocol.h"
 #include "Common/Win.h"
 #include "Server/Panels.h"
+#include "Server/Session.h"
 #ifdef PROJECTKEY_ADVANCED_MODEL
 #include "speech/Microphone.h"
 #include "speech/SpeechModel.h"
@@ -45,154 +46,6 @@
 using namespace ProjectKey;
 
 namespace {
-
-// A text setting under HKCU\Software\ProjectKey; empty when there is none.
-std::string RegistryText(const char* name) {
-  wchar_t text[256];
-  DWORD size = sizeof(text);
-  if (RegGetValueW(HKEY_CURRENT_USER, kSettingsKey, Widen(name).c_str(), RRF_RT_REG_SZ, nullptr, text, &size) != ERROR_SUCCESS) {
-    return {};
-  }
-  return Narrow(text);
-}
-
-// Settings as DWORD values under HKCU\Software\ProjectKey, named as on macOS.
-// Cached in memory and invalidated via RegNotifyChangeKeyValue so keystrokes do zero registry opens.
-class RegistrySettings : public Settings {
- public:
-  RegistrySettings() {
-    changed_ = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    reopen();
-  }
-  ~RegistrySettings() override {
-    if (key_) RegCloseKey(key_);
-    if (changed_) CloseHandle(changed_);
-  }
-
-  std::optional<DWORD> readDword(const wchar_t* name) const {
-    DWORD value = 0, size = sizeof(value);
-    if (key_) {
-      if (RegGetValueW(key_, nullptr, name, RRF_RT_REG_DWORD, nullptr, &value, &size) != ERROR_SUCCESS) {
-        return std::nullopt;
-      }
-      return value;
-    }
-    if (RegGetValueW(HKEY_CURRENT_USER, kSettingsKey, name, RRF_RT_REG_DWORD, nullptr, &value, &size) != ERROR_SUCCESS) {
-      return std::nullopt;
-    }
-    return value;
-  }
-
-  void invalidate() const {
-    std::lock_guard lock(cacheLock_);
-    reopen();
-  }
-
-  std::optional<int> stored(Setting setting) const override {
-    std::lock_guard lock(cacheLock_);
-    if (!key_ || !notifyArmed_) {
-      reopen();
-    } else if (changed_ && WaitForSingleObject(changed_, 0) == WAIT_OBJECT_0) {
-      // Reopen in case the registry key was deleted and recreated (e.g. Restore Defaults).
-      reopen();
-    }
-    size_t idx = static_cast<size_t>(setting);
-    if (notifyArmed_ && idx < cached_.size() && cached_[idx]) return values_[idx];
-    std::optional<DWORD> raw = readDword(Widen(Name(setting)).c_str());
-    std::optional<int> out;
-    if (raw) {
-      int value = static_cast<int>(*raw);
-      if (setting == Setting::kEmojiList && value != 0) {
-        DictationBinding emoji{kDefaultEmojiVk, kDefaultEmojiMods};
-        if (std::optional<DWORD> vk = readDword(kEmojiKeyValue); vk && *vk != 0) emoji.vk = *vk;
-        if (std::optional<DWORD> mods = readDword(kEmojiModifiersValue)) emoji.modifiers = *mods & kModMask;
-        if (!IsDefaultEmojiHotkey(emoji)) value = 0;  // custom EmojiKey: ~ types ～ as normal punctuation
-      }
-      out = value;
-    }
-    if (notifyArmed_ && idx < cached_.size()) {
-      cached_[idx] = true;
-      values_[idx] = out;
-    }
-    return out;
-  }
-  std::string customSelectionKeys() const override { return RegistryText(kCustomSelectionKeys); }
-  void set(Setting setting, int value) override {
-    DWORD v = static_cast<DWORD>(value);
-    RegSetKeyValueW(HKEY_CURRENT_USER, kSettingsKey, Widen(Name(setting)).c_str(), REG_DWORD, &v, sizeof(v));
-    invalidate();
-  }
-
- private:
-  void reopen() const {
-    cached_.fill(false);
-    notifyArmed_ = false;
-    if (key_) {
-      RegCloseKey(key_);
-      key_ = nullptr;
-    }
-    if (changed_) ResetEvent(changed_);
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, kSettingsKey, 0, KEY_READ, &key_) == ERROR_SUCCESS && changed_) {
-      // Thread-agnostic so connection threads exiting never cancel the registry notification.
-      if (RegNotifyChangeKeyValue(key_, FALSE, REG_NOTIFY_CHANGE_LAST_SET | REG_NOTIFY_THREAD_AGNOSTIC, changed_, TRUE) ==
-          ERROR_SUCCESS) {
-        notifyArmed_ = true;
-      }
-    }
-  }
-
-  mutable std::mutex cacheLock_;
-  mutable HKEY key_ = nullptr;
-  HANDLE changed_ = nullptr;
-  mutable bool notifyArmed_ = false;
-  mutable std::array<bool, static_cast<size_t>(Setting::kCount)> cached_{};
-  mutable std::array<std::optional<int>, static_cast<size_t>(Setting::kCount)> values_{};
-};
-
-// Records what the controller does as reply operations.
-class Recorder : public Client {
- public:
-  Protocol::Reply reply;
-  std::string context;
-
-  void insertText(const std::string& text) override { add({Protocol::Op::kInsertText, text}); }
-  void setComposition(const Composition& composition) override {
-    Protocol::Operation o;
-    o.op = Protocol::Op::kSetComposition;
-    o.composition = composition;
-    add(std::move(o));
-  }
-  void showPanel(const PanelContent& content) override {
-    reply.columns = content.columns;
-    Protocol::Operation o;
-    o.op = Protocol::Op::kShowPanel;
-    o.panel = content;
-    add(std::move(o));
-  }
-  void hidePanel() override { add({Protocol::Op::kHidePanel}); }
-  void showHint(const PanelContent& content) override {
-    Protocol::Operation o;
-    o.op = Protocol::Op::kShowHint;
-    o.panel = content;
-    add(std::move(o));
-  }
-  void hideHint() override { add({Protocol::Op::kHideHint}); }
-  void showIndicator(const std::string& label) override { add({Protocol::Op::kIndicator, label}); }
-  void beep() override { add({Protocol::Op::kBeep}); }
-  std::string textBeforeCaret() override { return context; }
-  void showDictation(const DictationView& view) override {
-    Protocol::Operation o;
-    o.op = Protocol::Op::kDictation;
-    o.dictation = view;
-    add(std::move(o));
-  }
-  // Its connection carries out dictation's steps (Serve).
-  std::function<bool(DictationStep)> dictateStep;
-  bool dictate(DictationStep step) override { return dictateStep(step); }
-
- private:
-  void add(Protocol::Operation operation) { reply.operations.push_back(std::move(operation)); }
-};
 
 std::mutex gLock;  // the shared environment; held for each request
 // Each app's text service holds a connection, but so may any app in a sandbox, without limit: past
@@ -540,33 +393,19 @@ bool ExperimentFlag(const wchar_t* name) {
          value == 1;
 }
 
-// One text service's end of the pipe: its controller, and what it has asked for that is still to come.
-class Connection {
+// One text service's end of the pipe: its Session, and what only the server serves.
+class Connection : public Session {
  public:
-  explicit Connection(HANDLE pipe) : pipe_(pipe) {
-    GetNamedPipeClientProcessId(pipe_, &clientProcess_);
-    const std::wstring program = ClientProgram(pipe_);
-    std::lock_guard lock(gLock);
-    controller_ = std::make_unique<Controller>(gEnvironment, recorder_, plainApp_ && !HoldsSecrets(program));
-    if (gEnvironment.refines->background()) controller_->requireSettledRefine(/*incremental=*/true);
-    controller_->setApp(Narrow(program));
-    if (IsChat(program)) controller_->setProfile(Composer::Profile::kChat);
-    recorder_.dictateStep = [this](DictationStep step) { return dictate(step); };
-  }
+  explicit Connection(HANDLE pipe) : Connection(pipe, ClientProcess(pipe), ClientProgram(pipe), FromPlainApp(pipe)) {}
 
-  ~Connection() {
-    {
-      std::lock_guard lock(gLock);
-      if ((recording_ || dictated_) && dictatingConnection_ == connection_) {
-        // Only stop global dictation if this connection still owns it.
-        dictatingConnection_ = 0;
-        Dictation::Shared().stop();
-        gEnvironment.dictation = {};
-      }
-      controller_->finishReview(false);
-      controller_.reset();
+  ~Connection() override {
+    std::lock_guard lock(gLock);
+    if ((recording_ || dictated_) && dictatingConnection_ == connection_) {
+      // Only stop global dictation if this connection still owns it.
+      dictatingConnection_ = 0;
+      Dictation::Shared().stop();
+      gEnvironment.dictation = {};
     }
-    Panels::Hide(connection_);
   }
 
   void run() {
@@ -574,7 +413,7 @@ class Connection {
     while (ReadMessage(pipe_, bytes)) {
       Protocol::Message message;
       if (!Protocol::ReadMessage(bytes, message)) break;
-      std::string reply = answer(message);
+      std::string reply = serve(message);
       DWORD written = 0;
       if (!WriteFile(pipe_, reply.data(), static_cast<DWORD>(reply.size()), &written, nullptr)) break;
     }
@@ -582,6 +421,20 @@ class Connection {
 
  private:
   using Clock = std::chrono::steady_clock;
+
+  Connection(HANDLE pipe, DWORD client, const std::wstring& program, bool plainApp)
+      : Session(gEnvironment, gSettings, gLock, client, plainApp, plainApp && !HoldsSecrets(program), Narrow(program)),
+        pipe_(pipe) {
+    std::lock_guard lock(gLock);
+    if (IsChat(program)) controller_->setProfile(Composer::Profile::kChat);
+    recorder_.dictateStep = [this](DictationStep step) { return dictate(step); };
+  }
+
+  static DWORD ClientProcess(HANDLE pipe) {
+    ULONG client = 0;
+    GetNamedPipeClientProcessId(pipe, &client);
+    return client;
+  }
 
   bool dictate(DictationStep step) {
     switch (step) {
@@ -613,72 +466,20 @@ class Connection {
     return false;
   }
 
-  std::string answer(Protocol::Message& message) {
-    std::string reply;
+  std::string serve(Protocol::Message& message) {
     showSettings_ = false;
-    prefixTicket_ = 0;
     const auto received = trace_ ? Clock::now() : Clock::time_point{};
-    Clock::time_point acquired{};
-    {
-      std::lock_guard lock(gLock);
-      if (trace_) acquired = Clock::now();
-      recorder_.reply = {};
-      recorder_.context = message.context;
-      controller_->setDeferredRerank(message.refines);
-      if (message.type != Protocol::Request::kRefine && message.type != Protocol::Request::kPlace &&
-          message.type != Protocol::Request::kState) awaitingRefine_ = false;
-      handle(message);
-      if (message.version >= Protocol::kFirstFramed) {
-        for (const Protocol::Operation& o : recorder_.reply.operations) {
-          if (Panels::IsWindowOperation(o.op)) {
-            if (unplaced_.size() >= 64) unplaced_.erase(unplaced_.begin());
-            unplaced_.push_back(o);
-          }
-        }
-      }
-      fillState(message.type);
-      reply = Protocol::WriteReply(recorder_.reply, message.version);
-    }
-    // Only the deferred request can yield to the first batch. Never hold gLock
-    // while waiting, and never retry the wait on a timer poll.
-    if (prefixTicket_) gEnvironment.refines->waitForPrefix(prefixTicket_);
+    std::string reply = answer(message);
     if (trace_ && (message.type == Protocol::Request::kKeyDown || message.type == Protocol::Request::kRefine)) {
-      traceTimes(message, received, acquired);
+      traceTimes(message, received, acquired_);
     }
     if (showSettings_) OpenSettings();
     return reply;
   }
 
-  void handle(Protocol::Message& message) {
+  void handle(Protocol::Message& message) override {
+    if (trace_) acquired_ = Clock::now();
     switch (message.type) {
-      case Protocol::Request::kKeyDown:
-        if (message.reviewable) {
-          recorder_.reply.handled = controller_->handleReviewableCommit(message.key);
-          recorder_.reply.reviewText = controller_->reviewText();
-        } else recorder_.reply.handled = controller_->handleKey(message.key);
-        break;
-      case Protocol::Request::kReview:
-        recorder_.reply.handled = controller_->reviewKey(message.key, recorder_.reply.replacement);
-        break;
-      case Protocol::Request::kFinishReview:
-        controller_->finishReview(message.down);
-        break;
-      case Protocol::Request::kShift:
-        controller_->setCapsLock(message.key.capsLock);
-        controller_->handleShift(message.down, Protocol::ShiftSide(message.key));
-        break;
-      case Protocol::Request::kCapsLock:
-        controller_->handleCapsLock(message.key.capsLock);
-        break;
-      case Protocol::Request::kOtherModifier: controller_->handleOtherModifier(); break;
-      case Protocol::Request::kDeactivate:
-        unplaced_.clear();
-        controller_->deactivate();
-        break;
-      case Protocol::Request::kReset:
-        unplaced_.clear();
-        controller_->reset();
-        break;
       case Protocol::Request::kClearChoices:
         if (FromSettings(pipe_)) ClearChoices(gEnvironment);
         break;
@@ -690,37 +491,21 @@ class Connection {
         break;
       case Protocol::Request::kDictationKey: dictationKey(message.down); break;
       case Protocol::Request::kDictated: tickDictation(); break;
-      case Protocol::Request::kPause:
-      case Protocol::Request::kRanked:
-        break;  // retired: leaving both unhandled tells older text services to stop asking
-      case Protocol::Request::kToggleMode: controller_->toggleMode(); break;
-      case Protocol::Request::kOpen: controller_->setOpen(message.down); break;
-      case Protocol::Request::kToggleSimplified:
-        // The shortcut or 簡體中文 is off: the app's Ctrl+Shift+F.
-        if (message.down && !(SwitchesScript(gSettings) && gSettings.flag(Setting::kSimplifiedToggle))) break;
-        controller_->toggleSimplified();
-        recorder_.reply.handled = true;
-        break;
-      case Protocol::Request::kToggleFullWidth: controller_->toggleFullWidth(); break;
-      case Protocol::Request::kToggleKeyboard: Panels::ToggleKeyboard(gSettings.get(Setting::kKeyboardLayout) >= 5); break;
-      case Protocol::Request::kClickCandidate: controller_->clickCandidate(message.row, message.index); break;
-      case Protocol::Request::kToggleGrid: controller_->toggleGrid(); break;
-      case Protocol::Request::kScrollCandidates: controller_->scrollCandidates(message.row); break;
       case Protocol::Request::kShowMode:
-        controller_->setCapsLock(message.key.capsLock);
-        controller_->showMode();
+        Session::handle(message);
         Dictation::Shared().turn(gSettings.flag(Setting::kDictation));  // turned on or off in the settings since
         break;
       case Protocol::Request::kShowSettings:
         showSettings_ = true;  // rate-limited by kSettingsInterval; needed from sandboxed apps too
         break;
-      case Protocol::Request::kState: break;
-      case Protocol::Request::kPlace: place(message.place); break;
-      case Protocol::Request::kHideWindows:
-        unplaced_.clear();
-        Panels::Hide(connection_);
-        break;
-      case Protocol::Request::kRefine: refine(message.pollsRefine); break;
+      default: Session::handle(message); break;
+    }
+  }
+
+  void fillHostState(Protocol::Reply& reply) override {
+    if (gSettings.flag(Setting::kCheckForUpdates)) {  // turning it off takes the menu item away at once
+      std::lock_guard update(gUpdateLock);
+      reply.update = gUpdate;
     }
   }
 
@@ -760,63 +545,6 @@ class Connection {
     recorder_.reply.handled = recording_ || dictated_;
   }
 
-  // Shows what the replies since the last one put on the windows, where the app says.
-  void place(Protocol::Place& place) {
-    // Clicks and window ownership must belong to the app at the other end of the pipe.
-    DWORD owner = 0;
-    HWND clicks = reinterpret_cast<HWND>(static_cast<uintptr_t>(place.clicks));
-    if (clicks && (!GetWindowThreadProcessId(clicks, &owner) || owner != clientProcess_)) place.clicks = 0;
-    HWND target = reinterpret_cast<HWND>(static_cast<uintptr_t>(place.window));
-    if (target) {
-      DWORD targetPid = 0;
-      if (!GetWindowThreadProcessId(target, &targetPid) || targetPid != clientProcess_) {
-        unplaced_.clear();
-        Panels::Hide(connection_);
-        return;
-      }
-      place.window = reinterpret_cast<uintptr_t>(GetAncestor(target, GA_ROOT));
-    } else if (!plainApp_) {
-      // A sandboxed app without a verified own HWND cannot place topmost overlays arbitrarily.
-      unplaced_.clear();
-      Panels::Hide(connection_);
-      return;
-    }
-    Panels::Place(connection_, std::exchange(unplaced_, {}), place, gSettings.get(Setting::kAppearance),
-                  gSettings.get(Setting::kThemeColor), static_cast<uint32_t>(gSettings.get(Setting::kCustomThemeColor)));
-  }
-
-  void refine(bool polls) {
-    // A displaced poll must not requeue and evict another connection's newer job.
-    if (polls && (awaitingRefine_ || controller_->refining())) {
-      awaitingRefine_ = controller_->pollRefine();
-    } else if (controller_->canRefine()) {
-      controller_->refine(!polls);
-      awaitingRefine_ = controller_->refining();
-      prefixTicket_ = controller_->prefixTicket();
-    }
-  }
-
-  // What every reply tells of the settings and modes.
-  void fillState(Protocol::Request type) {
-    if (!gSettings.flag(Setting::kEnglishMode)) gEnvironment.englishMode = false;
-    recorder_.reply.englishMode = EnglishModeActive(gEnvironment);
-    recorder_.reply.widthOffered = gSettings.flag(Setting::kFullWidthToggle);
-    recorder_.reply.fullWidth = gEnvironment.fullWidth;
-    recorder_.reply.simplified = WritesSimplified(gEnvironment);
-    recorder_.reply.simplifiedOffered = SwitchesScript(gSettings);
-    recorder_.reply.romanized = RomanizationOf(KeyboardLayoutInUse(gEnvironment)) != Romanization::kNone;
-    recorder_.reply.appearance = gSettings.get(Setting::kAppearance);
-    recorder_.reply.themeColor = gSettings.get(Setting::kThemeColor);
-    recorder_.reply.customThemeColor = static_cast<uint32_t>(gSettings.get(Setting::kCustomThemeColor));
-    recorder_.reply.capsLockSwitch = SwitchesMode(gSettings, Setting::kCapsLockToggle);
-    recorder_.reply.refine = type == Protocol::Request::kRefine ? awaitingRefine_ : controller_->canRefine();
-    recorder_.reply.japanese = JapaneseModeActive(gEnvironment);
-    if (gSettings.flag(Setting::kCheckForUpdates)) {  // turning it off takes the menu item away at once
-      std::lock_guard update(gUpdateLock);
-      recorder_.reply.update = gUpdate;
-    }
-  }
-
   // For RefineTrace.py: only with TraceRefine on.
   void traceTimes(const Protocol::Message& message, Clock::time_point received, Clock::time_point acquired) const {
     const auto end = Clock::now();
@@ -841,25 +569,15 @@ class Connection {
     }
   }
 
-  static inline std::atomic<uint64_t> nextConnection_{1};
   static inline SpeechChoice recordingModel_;  // shared like the microphone, protected by gLock
   static inline uint64_t dictatingConnection_ = 0;  // protected by gLock
   const HANDLE pipe_;
   const bool trace_ = ExperimentFlag(L"TraceRefine");
-  const bool plainApp_ = FromPlainApp(pipe_);
-  const uint64_t connection_ = nextConnection_++;
-  ULONG clientProcess_ = 0;
-  Recorder recorder_;
-  std::unique_ptr<Controller> controller_;
   std::shared_ptr<Dictation::Job> dictated_;  // what it recorded, while it is transcribed
   bool recording_ = false;                    // the microphone is this connection's
-  // Text services of version 5 on leave the windows to the server (Panels): what a reply shows waits
-  // here for the kPlace that says where.
-  std::vector<Protocol::Operation> unplaced_;
-  bool awaitingRefine_ = false;
   // What the message being answered asks for once gLock is released.
   bool showSettings_ = false;
-  uint64_t prefixTicket_ = 0;
+  Clock::time_point acquired_{};
 };
 
 void Serve(HANDLE pipe) {
@@ -1015,14 +733,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
     if (!LearningFile::Read(Narrow(UserData() + L"typing-stats.txt"), data, true, LearningFile::Format::Statistics))
       Log(L"Cannot load protected typing statistics");
   }
-  gEnvironment.settings = &gSettings;
-  gEnvironment.systemSwitch = true;  // Ctrl+Space (Protocol::Request::kOpen)
   // The owning pipe delivers under gLock with its Recorder active.
   if (backgroundRefine) gEnvironment.refines->setPost([] {});
   Dictation::Shared().turn(gSettings.flag(Setting::kDictation));
-  gEnvironment.hintWindow = true;
   gFonts = std::make_unique<Layout::Fonts>();
-  gEnvironment.columnsSpannedBy = [](const std::string& candidate) { return gFonts->ok() ? gFonts->span(candidate) : 1; };
+  ConfigureEnvironment(gEnvironment, gSettings, *gFonts);
   std::thread(CheckForUpdates).detach();
   // Starting up read the whole dictionary and much else once; typing reads back the little it needs.
   SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1));

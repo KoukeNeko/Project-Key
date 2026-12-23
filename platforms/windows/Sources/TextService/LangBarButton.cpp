@@ -155,6 +155,18 @@ STDMETHODIMP LangBarButton::GetTooltipString(BSTR* tooltip) {
   return *tooltip ? S_OK : E_OUTOFMEMORY;
 }
 
+// Without what opens the settings window on the secure desktop, where none is started.
+std::vector<MenuItem> LangBarButton::menuItems() const {
+  std::vector<MenuItem> items = InputMenu(simplifiedOffered_, simplified_, fullWidth_, release_, widthOffered_, true, FindWindowW(L"ProjectKey.Keyboard", nullptr) != nullptr);
+  if (service_ && service_->secure()) {
+    std::erase_if(items, [](const MenuItem& item) {
+      return item.command == MenuCommand::kSettings || item.command == MenuCommand::kEditPhrases ||
+             item.command == MenuCommand::kEditExcluded || item.command == MenuCommand::kUpdate;
+    });
+  }
+  return items;
+}
+
 STDMETHODIMP LangBarButton::OnClick(TfLBIClick click, POINT point, const RECT*) {
   if (click == TF_LBI_CLK_LEFT) {
     if (service_) service_->toggleMode();
@@ -162,7 +174,7 @@ STDMETHODIMP LangBarButton::OnClick(TfLBIClick click, POINT point, const RECT*) 
   }
   HMENU menu = CreatePopupMenu();
   const int language = InterfaceLanguageIndex();
-  for (const MenuItem& item : InputMenu(simplifiedOffered_, simplified_, fullWidth_, release_, widthOffered_, true, FindWindowW(L"ProjectKey.Keyboard", nullptr) != nullptr)) {
+  for (const MenuItem& item : menuItems()) {
     if (item.command == MenuCommand::kSeparator) {
       AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     } else {
@@ -179,7 +191,7 @@ STDMETHODIMP LangBarButton::OnClick(TfLBIClick click, POINT point, const RECT*) 
 STDMETHODIMP LangBarButton::InitMenu(ITfMenu* menu) {
   if (!menu) return E_INVALIDARG;
   const int language = InterfaceLanguageIndex();
-  for (const MenuItem& item : InputMenu(simplifiedOffered_, simplified_, fullWidth_, release_, widthOffered_, true, FindWindowW(L"ProjectKey.Keyboard", nullptr) != nullptr)) {
+  for (const MenuItem& item : menuItems()) {
     if (item.command == MenuCommand::kSeparator) {
       menu->AddMenuItem(0, TF_LBMENUF_SEPARATOR, nullptr, nullptr, nullptr, 0, nullptr);
       continue;

@@ -94,6 +94,8 @@ class TextService : public ITfTextInputProcessorEx,
   void toggleFullWidth();
   void toggleKeyboard();
   bool englishMode() const { return englishMode_; }
+  // On the secure desktop (UAC, sign-in): the engine runs in this process and nothing else is started.
+  bool secure() const { return secure_; }
   // Asks the server to open the settings window: an app in a sandbox could
   // only start it inside the sandbox.
   void showSettings();
@@ -145,6 +147,7 @@ class TextService : public ITfTextInputProcessorEx,
   HWND clickWindow_ = nullptr;
   // In an immersive app (TF_TMF_IMMERSIVEMODE), the server's windows shown again above the app's.
   bool immersive_ = false;
+  bool secure_ = false;  // TF_TMF_SECUREMODE
   Mirror mirror_;
   // On clickWindow_: asks the server to rerank (Protocol::Request::kRefine) right after a key's reply
   // (RefineMessage), or once the keys typed ahead are handled (kRefineTimer), and polls dictation (kDictationTimer).
