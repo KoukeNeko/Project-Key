@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Linux 中文輸入法教學：Fcitx5 注音與拼音安裝 · Project Key</title>
+<meta name="description" content="在 Ubuntu、Debian、Fedora 與 Arch 以 Fcitx5 輸入注音和拼音：如何選擇輸入法、安裝步驟，以及 GNOME 候選視窗等常見問題。">
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/linux-chinese-input.html">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F2F0EA">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Project Key">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/linux-chinese-input.html">
+<meta property="og:title" content="Linux 中文輸入法教學：Fcitx5 注音與拼音安裝 · Project Key">
+<meta property="og:description" content="在 Ubuntu、Debian、Fedora 與 Arch 以 Fcitx5 輸入注音和拼音：如何選擇輸入法、安裝步驟，以及 GNOME 候選視窗等常見問題。">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="guide.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<header><a class="brand" href="./"><img src="icon.svg" alt="" width="24" height="24">Project Key</a><a class="wide" href="benchmark.html">盲測結果</a><a class="wide" href="wiki/">Wiki</a><button class="theme" type="button" aria-label="暗色模式"></button></header>
+<main>
+<h1>Linux 中文輸入法：用 Fcitx5 輸入注音與拼音</h1>
+<p class="intro">在 Linux 輸入中文需要兩個部分：負責與應用程式溝通的輸入法框架，以及負責選字的輸入法。本頁以 Fcitx5 為例，說明如何選擇、安裝與排除問題。</p>
+<h2>選擇輸入法</h2>
+<div class="tbl"><table>
+<thead><tr><th>輸入法</th><th>輸入方式</th><th>Debian、Ubuntu 套件</th></tr></thead>
+<tbody>
+<tr><td>新酷音</td><td>注音</td><td><code>fcitx5-chewing</code></td></tr>
+<tr><td>Fcitx5 中文附加元件</td><td>拼音、雙拼與碼表</td><td><code>fcitx5-chinese-addons</code></td></tr>
+<tr><td>Rime</td><td>依方案而定，可自訂</td><td><code>fcitx5-rime</code></td></tr>
+<tr><td>Project Key</td><td>注音、拼音、雙拼、日文（Beta）</td><td>使用下方安裝指令</td></tr>
+</tbody></table></div>
+<p>想用發行版官方套件庫、設定簡單，可選前兩者。想完全自訂方案，可選 Rime。想以整句上下文自動選字，可試 Project Key。</p>
+<h2>從官方套件庫安裝 Fcitx5</h2>
+<p>以 Debian 與 Ubuntu 的新酷音為例：</p>
+<pre><code>sudo apt install fcitx5 fcitx5-chewing
+im-config -n fcitx5</code></pre>
+<p>重新登入後，開啟「Fcitx 5 設定」，把輸入法加入清單。預設以 <kbd>Ctrl</kbd>＋<kbd>空白鍵</kbd> 切換。</p>
+<h2>安裝 Project Key</h2>
+<p>以一般使用者執行，不加 <code>sudo</code>。需要管理員權限時，安裝程式會要求密碼。</p>
+<pre><code>curl -fsSL https://github.com/KoukeNeko/Project-Key/releases/latest/download/install.sh | sh</code></pre>
+<p>這行指令會安裝套件、選用 Fcitx5、設定自動啟動，並加入 Project Key。執行前可以先<a href="https://github.com/KoukeNeko/Project-Key/blob/main/platforms/linux/install.sh">查看安裝程式的內容</a>。</p>
+<div class="tbl"><table>
+<thead><tr><th>發行版</th><th>安裝方式</th></tr></thead>
+<tbody>
+<tr><td>Ubuntu 22.04、24.04，Debian 13，Pop!_OS 24.04</td><td>apt 套件庫（x86_64）</td></tr>
+<tr><td>Fedora 43</td><td>dnf 套件庫（x86_64）</td></tr>
+<tr><td>Arch Linux、openSUSE Leap 16.0、Gentoo</td><td>從原始碼建置</td></tr>
+<tr><td>其他 Debian、Ubuntu、Fedora 版本</td><td>從原始碼建置，通常需要數分鐘</td></tr>
+</tbody></table></div>
+<h2>常見問題</h2>
+<h3>GNOME 沒有顯示候選視窗</h3>
+<p>GNOME 需要「Project Key」擴充功能，而且只在登入時載入。首次安裝與更新後都要重新登入。仍未顯示時，執行下列指令後再登入一次：</p>
+<pre><code>gnome-extensions enable project-key@koukeneko.github.io</code></pre>
+<h3>候選字變成方框</h3>
+<p>系統可能缺少中文字型。Debian 與 Ubuntu 可安裝 <code>fonts-noto-cjk</code>。</p>
+<h3>想知道哪裡沒設定好</h3>
+<p>一般 Fcitx5 問題可執行 <code>fcitx5-diagnose</code>。使用 Project Key 時，在 Fcitx5 的 Project Key 選單選「檢查 Project Key 安裝」。</p>
+<h2>更新與移除</h2>
+<p>再次執行安裝指令即可更新。移除時執行：</p>
+<pre><code>curl -fsSL https://raw.githubusercontent.com/KoukeNeko/Project-Key/main/platforms/linux/uninstall.sh | sh</code></pre>
+<p>各桌面環境的支援情況、手動設定套件庫與套件簽章驗證，請見 <a href="wiki/linux-desktop-guide.html">Linux 桌面整合與進階安裝</a>。</p>
+</main>
+<footer><a href="./">Project Key 首頁</a><a href="mac-chinese-input.html">Mac 安裝教學</a><a href="windows-chinese-input.html">Windows 安裝教學</a><a href="https://github.com/KoukeNeko/Project-Key">GitHub</a></footer>
+</body>
+</html>

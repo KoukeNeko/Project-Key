@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Windows 11 中文輸入法教學：新增注音、拼音與ㄅ半 · Project Key</title>
+<meta name="description" content="在 Windows 11 與 Windows 10 新增 Microsoft 注音、改用漢語拼音、切換中英文與使用ㄅ半的步驟，以及 Project Key 安裝方式。">
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/windows-chinese-input.html">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F2F0EA">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Project Key">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/windows-chinese-input.html">
+<meta property="og:title" content="Windows 11 中文輸入法教學：新增注音、拼音與ㄅ半 · Project Key">
+<meta property="og:description" content="在 Windows 11 與 Windows 10 新增 Microsoft 注音、改用漢語拼音、切換中英文與使用ㄅ半的步驟，以及 Project Key 安裝方式。">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="guide.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<header><a class="brand" href="./"><img src="icon.svg" alt="" width="24" height="24">Project Key</a><a class="wide" href="benchmark.html">盲測結果</a><a class="wide" href="wiki/">Wiki</a><button class="theme" type="button" aria-label="暗色模式"></button></header>
+<main>
+<h1>Windows 中文輸入法：新增注音、拼音與切換方式</h1>
+<p class="intro">本頁說明如何在 Windows 11 與 Windows 10 加入 Microsoft 注音、用拼音輸入繁體中文、使用ㄅ半，以及安裝其他輸入法。</p>
+<h2>新增 Microsoft 注音</h2>
+<h3>Windows 11</h3>
+<ol>
+<li>開啟「設定 → 時間與語言 → 語言與地區」。</li>
+<li>按「中文（繁體，台灣）」旁的「…」，選「語言選項」。清單中沒有這個語言時，先按「新增語言」。</li>
+<li>在「鍵盤」按「新增鍵盤」，選「Microsoft 注音」。</li>
+</ol>
+<h3>Windows 10</h3>
+<ol>
+<li>在開始功能表搜尋「語言設定」並開啟。</li>
+<li>選取中文，按「選項」。</li>
+<li>按「新增鍵盤」，選「Microsoft 注音」。</li>
+</ol>
+<h2>用拼音輸入繁體中文</h2>
+<p>Microsoft 注音可以改用漢語拼音。進入 Microsoft 注音的「鍵盤選項」，在「按鍵指派」將鍵盤配置改為「漢語拼音」。同一處也能選擇標準與倚天等注音排列。</p>
+<h2>切換輸入法與中英文</h2>
+<ul>
+<li><kbd>Win</kbd>＋<kbd>空白鍵</kbd>：切換輸入法。</li>
+<li><kbd>Shift</kbd>：在 Microsoft 注音中切換中文與英文。</li>
+<li><kbd>Shift</kbd>＋<kbd>空白鍵</kbd>：切換全形與半形。</li>
+</ul>
+<p>要指定預設輸入法，搜尋並開啟「進階鍵盤設定」，在「覆寫預設輸入法」選擇。</p>
+<h2>Windows 11 還能用ㄅ半嗎</h2>
+<p>Windows 11 的新增鍵盤清單沒有傳統的ㄅ半注音。網路上常見的做法是匯入登錄檔找回它，步驟可參考<a href="https://www.kocpc.com.tw/archives/406994">電腦王阿達的教學</a>。登錄檔會修改系統設定，匯入前請先用記事本確認內容並備份。</p>
+<p>不想修改登錄檔時，可以改用提供逐字選字的輸入法。Project Key 在「設定 → 打字」有「ㄅ半模式」。</p>
+<h2>輸入法出現問題時</h2>
+<p>Microsoft 注音在某些程式中無法正常輸入時，可在它的「一般」設定開啟「使用舊版的 Microsoft 注音」，再重新測試。</p>
+<h2>安裝 Project Key</h2>
+<p>Project Key 是免費、公開原始碼的輸入法，支援注音、拼音、雙拼與日文輸入（Beta）。它會依整句上下文選字，並以底線標出可能選錯的詞。需要 Windows 10 1809 以上。</p>
+<ol>
+<li>在「設定 → 系統 → 系統資訊」查看「系統類型」，確認電腦是 x64 還是 ARM。</li>
+<li>從<a href="https://github.com/KoukeNeko/Project-Key/releases/latest">最新發行版</a>下載檔名含 <code>windows-x64-setup.exe</code> 或 <code>windows-arm64-setup.exe</code> 的安裝程式並執行。</li>
+<li>安裝程式會自動加入輸入法。按 <kbd>Win</kbd>＋<kbd>空白鍵</kbd> 切換到 Project Key。</li>
+</ol>
+<p>使用 Scoop 時，執行下列兩行：</p>
+<pre><code>scoop bucket add koukeneko https://github.com/KoukeNeko/scoop-bucket
+scoop install koukeneko/project-key</code></pre>
+<p>移除時，在「設定 → 應用程式」解除安裝。自訂詞與選字紀錄會保留。</p>
+<p>各輸入法的選字正確率可參考我們在 macOS 上進行的<a href="benchmark.html">注音盲測</a>，該測試不包含 Microsoft 注音。</p>
+<p class="intro">內建輸入法的步驟依 <a href="https://support.microsoft.com/zh-tw/windows/hardware/input-devices/microsoft-traditional-chinese-ime">Microsoft</a> 與 <a href="https://www.asus.com/tw/support/faq/1044329/">ASUS</a> 的說明整理，不同版本的名稱可能略有差異。</p>
+</main>
+<footer><a href="./">Project Key 首頁</a><a href="mac-chinese-input.html">Mac 安裝教學</a><a href="linux-chinese-input.html">Linux 安裝教學</a><a href="https://github.com/KoukeNeko/Project-Key">GitHub</a></footer>
+</body>
+</html>

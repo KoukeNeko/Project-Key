@@ -1,0 +1,26 @@
+/* Shared by the three platform guides; the palette is theme.css. */
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 17px/1.8 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:var(--co-ink);text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--co);outline-offset:3px}
+header,main,footer{max-width:808px;margin:0 auto;padding:0 24px}
+header{display:flex;align-items:center;gap:20px;height:72px;font-size:14px}
+header a{color:var(--dim);text-decoration:none;white-space:nowrap}
+header a:hover{color:var(--ink)}
+header .brand{display:flex;align-items:center;gap:10px;margin-right:auto;color:var(--ink);font-size:16px;font-weight:700}
+h1{margin:40px 0 16px;font-size:clamp(30px,6vw,44px);font-weight:900;line-height:1.25}
+h2{margin:56px 0 12px;font-size:26px;line-height:1.4}
+h3{margin:32px 0 8px;font-size:19px}
+p,ul,ol{margin:0 0 16px}
+li{margin-bottom:6px}
+.intro{color:var(--dim)}
+.note{padding:14px 18px;border:1px solid var(--line);border-radius:6px;background:var(--card);font-size:15px}
+.tbl{overflow-x:auto;margin-bottom:16px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:10px 12px 10px 0;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dim);font-weight:500;white-space:nowrap}
+pre{overflow-x:auto;padding:12px 16px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+code,kbd{font:14px var(--mono)}
+kbd{padding:1px 6px;border:1px solid var(--node);border-radius:4px;background:var(--card);white-space:nowrap}
+footer{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:80px;padding-top:24px;padding-bottom:56px;font-size:14px}
+@media (max-width:480px){header .wide{display:none}}

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mac 中文輸入法教學與比較：注音、拼音設定與切換 · Project Key</title>
+<meta name="description" content="在 Mac 加入與切換注音、拼音輸入法的步驟，並以 5,700 句盲測比較內建注音、小麥注音、唯音、善解與 Project Key。">
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/mac-chinese-input.html">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F2F0EA">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Project Key">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/mac-chinese-input.html">
+<meta property="og:title" content="Mac 中文輸入法教學與比較：注音、拼音設定與切換 · Project Key">
+<meta property="og:description" content="在 Mac 加入與切換注音、拼音輸入法的步驟，並以 5,700 句盲測比較內建注音、小麥注音、唯音、善解與 Project Key。">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="guide.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<header><a class="brand" href="./"><img src="icon.svg" alt="" width="24" height="24">Project Key</a><a class="wide" href="benchmark.html">盲測結果</a><a class="wide" href="wiki/">Wiki</a><button class="theme" type="button" aria-label="暗色模式"></button></header>
+<main>
+<h1>Mac 中文輸入法：注音與拼音的設定、切換與比較</h1>
+<p class="intro">macOS 內建注音與拼音，不必另外安裝就能使用。本頁說明如何加入與切換，並比較幾套可另外安裝的輸入法。</p>
+<h2>加入內建的注音或拼音</h2>
+<ol>
+<li>打開蘋果選單，選「系統設定」，在側邊欄按「鍵盤」。</li>
+<li>在「文字輸入」按「編輯」。</li>
+<li>按「加入」按鈕，選「繁體中文」，再選注音、拼音或其他輸入方式。</li>
+<li>按「加入」完成。</li>
+</ol>
+<h2>切換中文與英文</h2>
+<ul>
+<li><kbd>Control</kbd>＋<kbd>空白鍵</kbd>：切換到上一個輸入方式。</li>
+<li><kbd>Control</kbd>＋<kbd>Option</kbd>＋<kbd>空白鍵</kbd>：切換到選單中的下一個輸入方式。</li>
+<li><kbd>Fn</kbd> 或地球鍵：在「系統設定 → 鍵盤」設為「更改輸入方式」後可用。</li>
+<li><kbd>Caps Lock</kbd>：在「文字輸入 → 編輯」開啟以大寫鎖定鍵切換的選項後可用。</li>
+</ul>
+<p>以上步驟依 <a href="https://support.apple.com/zh-tw/guide/mac-help/mchlp1406/mac">Apple 的 macOS 使用手冊</a>，舊版 macOS 的名稱可能不同。</p>
+<h2>Mac 注音輸入法比較</h2>
+<p class="note">本頁由 Project Key 專案發布，正確率為我們自行測試的結果。題目、程式與原始輸出均已公開，可以重現。</p>
+<div class="tbl"><table>
+<thead><tr><th>輸入法</th><th>費用</th><th>系統需求</th><th>整句正確率</th></tr></thead>
+<tbody>
+<tr><td>Project Key 0.19.3</td><td>免費，公開原始碼</td><td>macOS 13 以上，Apple 晶片</td><td>88.4%</td></tr>
+<tr><td><a href="https://bopomola.dev/">善解輸入法</a> 1.3.0</td><td>免費，開源</td><td>macOS 14 以上，Apple 晶片</td><td>85.5%</td></tr>
+<tr><td>macOS 內建注音</td><td>內建</td><td>隨系統提供</td><td>74.9%</td></tr>
+<tr><td><a href="https://vchewing.github.io/">唯音輸入法</a> 5.1.5</td><td>免費，開源</td><td>請見官網</td><td>54.0%</td></tr>
+<tr><td><a href="https://mcbopomofo.openvanilla.org/">小麥注音</a> 3.1.1</td><td>免費，開源</td><td>macOS 13 以上</td><td>52.2%</td></tr>
+</tbody></table></div>
+<p>測試共 5,700 句，在 macOS 上逐鍵輸入，中途不選字，整句與原文完全相同才算正確。這項測試只看自動選字，不包含拼音，也不反映手動選字的手感、詞庫管理或學習後的表現。習慣邊打邊選字的人，實際感受可能與表中的差距不同。<a href="benchmark.html">全部輸入法的盲測結果</a>另列出各類語料與記憶體用量。</p>
+<h3>怎麼選</h3>
+<ul>
+<li>只偶爾打中文：先用內建輸入法，不必安裝。</li>
+<li>使用 Intel Mac：Project Key 與善解輸入法都只支援 Apple 晶片，可考慮小麥注音或唯音，安裝前請在官網確認。</li>
+<li>常打長句、不想逐字選字：可試 Project Key 或善解輸入法。</li>
+<li>需要漢語拼音、雙拼或日文：Project Key 可在同一套輸入法中使用，其中日文為 Beta。</li>
+</ul>
+<h2>在 Mac 安裝 Project Key</h2>
+<ol>
+<li>下載<a href="https://github.com/KoukeNeko/Project-Key/releases/latest">最新版的 <code>.pkg</code> 安裝程式</a>，或在終端機執行下方指令。</li>
+<li>安裝後會出現歡迎視窗，按「加入」將 Project Key 加入系統輸入法。</li>
+<li>用上面的切換方式選到 Project Key，即可開始輸入。</li>
+</ol>
+<pre><code>brew install --cask koukeneko/tap/project-key</code></pre>
+<p>更新時執行 <code>brew upgrade --cask project-key</code>，移除時執行 <code>brew uninstall --cask project-key</code>。自訂詞與選字紀錄會保留。</p>
+<p>注音排列、拼音與雙拼方案請見<a href="wiki/input-methods.html">輸入方式與組字規則</a>。</p>
+</main>
+<footer><a href="./">Project Key 首頁</a><a href="windows-chinese-input.html">Windows 安裝教學</a><a href="linux-chinese-input.html">Linux 安裝教學</a><a href="https://github.com/KoukeNeko/Project-Key">GitHub</a></footer>
+</body>
+</html>

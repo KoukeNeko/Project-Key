@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Project Key 注音與拼音輸入法｜macOS、Windows、Linux</title>
-<meta name="description" content="整句打完，字就對了。依上下文選字的注音與拼音輸入法，另有日文假名輸入（Beta），支援 macOS、Windows 與 Linux。">
+<title>Project Key 免費中文輸入法｜注音、拼音、日文，支援 Mac、Windows、Linux</title>
+<meta name="description" content="Project Key 是免費的中文輸入法，支援注音、拼音、雙拼與日文輸入（Beta），依整句上下文選字，選字運算全部在本機完成。適用於 macOS、Windows 與 Linux。">
 <!-- Carried over from the previous gh-pages landing page: Search Console verification, canonical URL, share card. -->
 <meta name="google-site-verification" content="wUlDky6BYiaTRt3bYhsLmSqYRRPMu_xpuxBMCK92nz4">
 <link rel="canonical" href="https://koukeneko.github.io/Project-Key/">
@@ -14,8 +14,8 @@
 <meta property="og:site_name" content="Project Key">
 <meta property="og:locale" content="zh_TW">
 <meta property="og:url" content="https://koukeneko.github.io/Project-Key/">
-<meta property="og:title" content="Project Key 注音與拼音輸入法｜macOS、Windows、Linux">
-<meta property="og:description" content="整句打完，字就對了。依上下文選字的注音與拼音輸入法，另有日文假名輸入（Beta），支援 macOS、Windows 與 Linux。">
+<meta property="og:title" content="Project Key 免費中文輸入法｜注音、拼音、日文，支援 Mac、Windows、Linux">
+<meta property="og:description" content="Project Key 是免費的中文輸入法，支援注音、拼音、雙拼與日文輸入（Beta），依整句上下文選字，選字運算全部在本機完成。適用於 macOS、Windows 與 Linux。">
 <meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
@@ -26,8 +26,8 @@
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Project Key",
-  "alternateName": "Project Key 注音與拼音輸入法",
-  "description": "免費、公開原始碼的注音與拼音輸入法，支援 macOS、Windows 與 Linux（Fcitx5）。整句打完再一起選字，依上下文排序並標出可能選錯的詞；支援大千、倚天、許氏、漢語拼音、雙拼共 24 種排列，並可選配本機離線語音輸入。",
+  "alternateName": "Project Key 輸入法",
+  "description": "免費、公開原始碼的中文輸入法，提供注音、拼音、雙拼與日文輸入（Beta），支援 macOS、Windows 與 Linux（Fcitx5）。整句打完再一起選字，依上下文排序並標出可能選錯的詞；支援大千、倚天、許氏、漢語拼音、雙拼共 24 種排列，並可選配本機離線語音輸入。",
   "url": "https://koukeneko.github.io/Project-Key/",
   "image": "https://koukeneko.github.io/Project-Key/og.png",
   "applicationCategory": "UtilitiesApplication",
@@ -63,7 +63,7 @@ code,kbd{font-family:var(--mono)}
 :focus-visible{outline:2px solid var(--co);outline-offset:3px}
 .wrap{max-width:1440px;margin-left:auto;margin-right:auto;padding-left:var(--g);padding-right:var(--g)}
 .nb{white-space:nowrap}
-h1,h2{font-feature-settings:"palt"}
+h1,h2,.slogan{font-feature-settings:"palt"}
 
 /* top bar */
 .top{height:72px;display:flex;align-items:center;gap:40px}
@@ -106,8 +106,9 @@ h1,h2{font-feature-settings:"palt"}
 .cap .res{display:flex;align-items:baseline;gap:12px}
 .cap .res strong{font:700 20px var(--sans);color:var(--ink);letter-spacing:.04em}
 .k{display:inline-block;width:22px;height:5px;background:var(--co);border-radius:3px;vertical-align:middle}
-h1{font-size:104px;font-weight:900;line-height:1.04;letter-spacing:-.01em;margin-top:30px}
-h1 br{display:none}
+h1{font-size:22px;font-weight:700;line-height:1.4;margin-top:30px}
+.slogan{font-size:104px;font-weight:900;line-height:1.04;letter-spacing:-.01em;margin-top:6px}
+.slogan br{display:none}
 .row{display:grid;grid-template-columns:calc(var(--rail) + var(--side)) minmax(0,1fr);gap:var(--gap);align-items:end;margin-top:26px}
 .row p{font-size:17px;color:var(--dim)}
 .row .go{display:flex;align-items:flex-end;justify-content:space-between;gap:40px;flex-wrap:wrap}
@@ -278,8 +279,10 @@ footer a:hover{color:var(--ink);text-decoration:underline}
   .top{height:60px;gap:12px}
   .brand,.top .btn{white-space:nowrap}
   .top .btn{padding:0 14px}
-  .hero h1{order:-1;margin-top:8px;font-size:52px;line-height:1.14}
-  h1 br{display:inline}
+  .head{order:-1}
+  h1{margin-top:8px;font-size:18px}
+  .slogan{font-size:52px;line-height:1.14}
+  .slogan br{display:inline}
   .board{margin-top:16px}
   .cap .res strong{font-size:17px}
   .row p{font-size:16px}
@@ -314,6 +317,7 @@ footer a:hover{color:var(--ink);text-decoration:underline}
   .plat .dl{margin-top:0}
   footer{margin-top:72px}
 }
+@media (max-width:360px){.top .btn small{display:none}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 </head>
@@ -332,11 +336,14 @@ footer a:hover{color:var(--ink);text-decoration:underline}
     <svg class="lat" id="lat" role="img"></svg>
     <div class="cap"><span class="res"><i class="k"></i><span>引擎選出</span><strong id="cap-s"></strong></span><span id="cap-n"></span></div>
   </div>
-  <h1 id="h1">整句打完，<br>字就對了。</h1>
+  <div class="head">
+    <h1 id="h1">注音、拼音與日文輸入法</h1>
+    <p class="slogan">整句打完，<br>字就對了。</p>
+  </div>
   <div class="row">
-    <p>Project Key 是注音與拼音的整句輸入法，另提供日文假名輸入（Beta），支援 macOS、Windows 與 Linux。輸入整句後一次轉換，引擎依上下文在同音字組合中選出最可能的寫法，選字運算全部在本機完成。</p>
+    <p>Project Key 是免費的中文輸入法，支援注音、拼音與雙拼，另提供日文輸入（Beta），適用於 macOS、Windows 與 Linux。輸入整句後一次轉換，引擎依上下文在同音字組合中選出最可能的寫法，選字運算全部在本機完成。</p>
     <div class="go">
-      <div class="stat">注音盲測整句正確<b>1,506<span>/1,629</span></b></div>
+      <div class="stat">注音盲測整句正確<b>5,040<span>/5,700</span></b></div>
       <div class="inst">
         <span class="os">macOS · Homebrew</span>
         <div class="cmd"><code id="c-hero">brew install --cask koukeneko/tap/project-key</code><button class="copy" type="button" data-copy="c-hero">複製</button></div>
@@ -474,7 +481,7 @@ scoop install koukeneko/project-key</pre><button class="copy" type="button" data
   </div>
   <footer>
     <span>Project Key · MITNC-1.0 授權　詞庫源自 McBopomofo；模型另有授權　選字與學習紀錄皆在本機處理</span>
-    <nav aria-label="其他連結"><a href="benchmark.html">盲測結果</a><a href="wiki/">Wiki</a><a href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a></nav>
+    <nav aria-label="其他連結"><a href="mac-chinese-input.html">Mac 安裝教學</a><a href="windows-chinese-input.html">Windows 安裝教學</a><a href="linux-chinese-input.html">Linux 安裝教學</a><a href="benchmark.html">盲測結果</a><a href="wiki/">Wiki</a><a href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a></nav>
   </footer>
 </section>
 </div>
