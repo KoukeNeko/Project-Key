@@ -207,7 +207,7 @@ DLL 與伺服器共用 `Session` 與 `Panels`。視窗執行緒會加入呼叫�
 
 此模式不學習、不提供語音輸入與送出後重選，也不啟動其他程式。`LaunchSettings` 在 SYSTEM 身分下直接拒絕，語言列選單不列出開啟設定的項目，避免開出 SYSTEM 權限的設定視窗。
 
-能否啟用由 Windows 決定：系統帳戶啟用著同語言的微軟鍵盤 IME（例如微軟注音）時，第三方輸入法可能無法在安全桌面打字。
+能否啟用由 Windows 決定：系統帳戶啟用著同語言的微軟鍵盤 IME（例如微軟注音）時，第三方輸入法可能無法在安全桌面打字。實測只從系統帳戶的輸入法清單移除微軟注音並不夠，重新開機後會被加回；解除安裝微軟注音後可以打字。
 
 來源：[platforms/windows/Sources/Secure/SecureEngine.cpp:20-93]() [platforms/windows/Sources/TextService/EngineClient.cpp:53-77]() [platforms/windows/Sources/TextService/TextService.cpp:208]() [platforms/windows/Sources/TextService/TextService.cpp:257]() [platforms/windows/Sources/Common/Win.cpp:72-76]() [platforms/windows/README.md:15-18]()
 
