@@ -341,10 +341,13 @@ static void CheckModeIndicatorAnchor() {
 
 int main() {
   @autoreleasepool {
+    // A failed assert ends a run before it takes its settings back, and they stay for the next run on this Mac.
+    for (NSString *key in NSUserDefaults.standardUserDefaults.dictionaryRepresentation) {
+      [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
+    }
     [NSApplication sharedApplication];
     CheckCandidateAnchor();
     CheckModeIndicatorAnchor();
-    [NSUserDefaults.standardUserDefaults removeObjectForKey:@"ProofPreview"];
     // These steps choose after the cursor; macOS defaults to before it.
     [NSUserDefaults.standardUserDefaults setInteger:0 forKey:@"CandidatePosition"];
     // These steps type toneless syllables in a row.
