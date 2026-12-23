@@ -1,5 +1,5 @@
 Package: fcitx5-projectkey
-Version: 0.21.3-1~jammy
+Version: 0.21.4-1~jammy
 Architecture: amd64
 Maintainer: KoukeNeko <noreply@users.noreply.github.com>
 Installed-Size: 12447
@@ -9,11 +9,11 @@ Replaces: fcitx5-projectkey-data
 Homepage: https://github.com/KoukeNeko/Project-Key
 Priority: optional
 Section: utils
-Filename: pool/main/f/fcitx5-projectkey/fcitx5-projectkey_0.21.3-1~jammy_amd64.deb
-Size: 4667572
-SHA256: 2c462517365a092f1860062135af4750333666da9b16297f7cbc5fd9ff620ef0
-SHA1: aa9f3d5d7146bd3267ac53da556725bc87e25c1e
-MD5sum: a2bc517fd22addc3aa910b9c42a3e125
+Filename: pool/main/f/fcitx5-projectkey/fcitx5-projectkey_0.21.4-1~jammy_amd64.deb
+Size: 4667556
+SHA256: e41e352cb60a7a9f46bae8257466a708a038fe427a7a6a3b1f84e8d239191fe3
+SHA1: 5222f4a4c2d4f7c172b0ef43a95cd70779c596ed
+MD5sum: 2af26c8b0a1aa26882358d73b3a234df
 Description: Zhuyin input method for Fcitx5
  Project Key, a Zhuyin (Bopomofo) input method with sentence prediction,
  for Fcitx5 on GNOME, KDE and other desktops.
