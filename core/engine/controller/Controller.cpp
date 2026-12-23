@@ -693,13 +693,19 @@ bool Controller::normalizeKey(KeyEvent& event) {
 
 bool Controller::handleKeyEvent(const KeyEvent& original) {
   if (!env_.lm) return false;  // no dictionary loaded, even the bundled one: the keys go to the app
-  if (lookup_ || (original.control && original.shift && !original.alt && !original.win &&
-                  (original.characters == ";" || original.characters == ":") && personal_ &&
-                  CurrentMode(env_) == InputMode::kChinese && composer_->isEmpty() &&
-                  !choosing_ && !env_.userPhrasesPath.empty())) {
+  const bool lookupShortcut = original.control && original.shift && !original.alt && !original.win &&
+                              (original.characters == ";" || original.characters == ":");
+  const bool lookupOpen = lookup_.has_value();
+  // Pressed again before anything is looked up, or with no phrases to look up, the shortcut is the key it is
+  // without the lookup: ： with Ctrl's punctuation.
+  if (lookupOpen && lookup_->empty() && lookupShortcut) {
+    endLookup();
+  } else if (lookupOpen || (lookupShortcut && personal_ && CurrentMode(env_) == InputMode::kChinese && composer_->isEmpty() &&
+                            !choosing_ && !env_.userPhrasesPath.empty())) {
     shiftAlone_ = false;
     dictation_.interrupt();
-    return lookupKey(original);
+    const bool handled = lookupKey(original);
+    if (handled || lookupOpen) return handled;
   }
   settleBeforeKey(original);
   KeyEvent event = original;

@@ -3575,6 +3575,36 @@ int main(int argc, char** argv) {
     assert(controller.handleKey(lookup));
     Type(controller, "dw");
     assert(controller.handleKey(Special(ProjectKey::Key::kEscape)) && client.marked.empty());
+    // #182: pressed again with nothing looked up, the shortcut types ： with Ctrl's punctuation, and is the app's without.
+    int punctuation = settings.get(Setting::kControlPunctuation);
+    for (const char* mark : {":", ";"}) {  // the character with Shift applied, or not
+      lookup.characters = mark;
+      settings.set(Setting::kControlPunctuation, 0);
+      auto before = client.committed.size();
+      assert(controller.handleKey(lookup) && controller.isComposing());
+      assert(!controller.handleKey(lookup) && !controller.isComposing() && client.marked.empty());
+      assert(client.committed.size() == before);
+    }
+    lookup.characters = ":";
+    settings.set(Setting::kControlPunctuation, 1);
+    for (int i = 0; i < 2; i++) {  // and the lookup opens again after it
+      auto before = client.committed.size();
+      assert(controller.handleKey(lookup) && Contains(client.marked, "詞庫"));
+      assert(controller.handleKey(lookup) && !Contains(client.marked, "詞庫"));
+      if (controller.isComposing()) assert(controller.handleKey(Special(ProjectKey::Key::kReturn)));
+      assert(client.committed.substr(before) == "：" && client.marked.empty());
+    }
+    assert(controller.handleKey(lookup));
+    Type(controller, "dw");
+    auto typed = client.committed.size();
+    assert(!controller.handleKey(lookup) && !controller.isComposing() && client.committed.size() == typed);
+    std::filesystem::remove(env.userPhrasesPath);  // with no phrases, the first press types it
+    typed = client.committed.size();
+    assert(controller.handleKey(lookup) && !controller.isComposing() && client.committed.substr(typed) == "：");
+    settings.set(Setting::kControlPunctuation, 0);
+    typed = client.committed.size();
+    assert(!controller.handleKey(lookup) && !controller.isComposing() && client.committed.size() == typed);
+    settings.set(Setting::kControlPunctuation, punctuation);
     std::ofstream(env.userPhrasesPath) << "東京 dong1-jing1 @key=city\n京都 jing1-du1 @key=city\n";
     assert(controller.handleKey(lookup));
     Type(controller, "city");

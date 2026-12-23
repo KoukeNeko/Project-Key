@@ -46,6 +46,8 @@ class PhraseLookup {
     return Action::Update;
   }
 
+  bool empty() const { return keys_.empty(); }
+
   std::string selected() const { return matches().at(selection_); }
 
   std::string markedText() const {
