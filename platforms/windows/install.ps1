@@ -55,7 +55,8 @@ if ($Elevated) {
     Get-Process ProjectKeyServer, ProjectKeySettings -ErrorAction SilentlyContinue | Where-Object Path -like "$Dest\*" | Stop-Process -Force
     Start-Sleep -Milliseconds 300
     New-Item -ItemType Directory -Force $Dest | Out-Null
-    Get-ChildItem $Dest -Filter '*.old' | ForEach-Object { Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue }
+    # Not the server just moved aside: a failed install needs it back.
+    Get-ChildItem $Dest -Filter '*.old' | Where-Object FullName -notin $moved.Values | ForEach-Object { Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue }
     # A running program may hold the DLLs, and the secure engine inside one the models: neither can be
     # overwritten then, but both can be renamed.
     Move-Aside "$Dest\ProjectKey.dll"
