@@ -345,6 +345,8 @@ int main() {
     CheckCandidateAnchor();
     CheckModeIndicatorAnchor();
     [NSUserDefaults.standardUserDefaults removeObjectForKey:@"ProofPreview"];
+    // An aborted run can leave this behind.
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:PKControlPunctuationKey];
     // These steps choose after the cursor; macOS defaults to before it.
     [NSUserDefaults.standardUserDefaults setInteger:0 forKey:@"CandidatePosition"];
     // These steps type toneless syllables in a row.
@@ -1227,14 +1229,12 @@ int main() {
       CGEventSetFlags(press, static_cast<CGEventFlags>(kCGEventFlagMaskControl | kCGEventFlagMaskShift));
       NSEvent *colon = [NSEvent eventWithCGEvent:press];
       CFRelease(press);
-      Type(controller, client, @"rup wu0 ");
-      assert([controller handleEvent:colon client:client]);
-      std::printf("Ctrl+Shift+;: the system gives \"%s\", typed %s\n", colon.characters.UTF8String, client.marked.UTF8String);
-      std::fflush(stdout);
-      assert([client.marked isEqualToString:@"今天："]);
+      Type(controller, client, @"2u04sl3");  // 電腦, not 今天, which can expand to a date
+      BOOL handled = [controller handleEvent:colon client:client];
+      [NSUserDefaults.standardUserDefaults removeObjectForKey:PKControlPunctuationKey];
+      assert(handled && [client.marked isEqualToString:@"電腦："]);
       assert([controller handleEvent:Key(@"\x1b", kVK_Escape) client:client]);
       assert(client.marked.length == 0);
-      [NSUserDefaults.standardUserDefaults removeObjectForKey:PKControlPunctuationKey];
     }
 
     // Custom EmojiKey: ~ commits standalone ～ immediately, while custom Ctrl+E sets KeyEvent::emojiList.
