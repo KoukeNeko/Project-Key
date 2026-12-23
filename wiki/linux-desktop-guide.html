@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Linux 桌面整合與進階安裝 · Project Key Wiki</title>
+<meta name="description" content="Linux 版是 Fcitx5 的附加元件，可在 X11 與 Wayland 使用。本頁說明各桌面環境的顯示方式與限制、設定和檢查安裝的方法，以及手動加入套件庫、使用 Homebrew 或從原始碼建置的步驟。">
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/wiki/linux-desktop-guide.html">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F2F0EA">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Project Key Wiki">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/wiki/linux-desktop-guide.html">
+<meta property="og:title" content="Linux 桌面整合與進階安裝">
+<meta property="og:description" content="Linux 版是 Fcitx5 的附加元件，可在 X11 與 Wayland 使用。本頁說明各桌面環境的顯示方式與限制、設定和檢查安裝的方法，以及手動加入套件庫、使用 Homebrew 或從原始碼建置的步驟。">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="../theme.js"></script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+<header class="top">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="tree">目錄</button>
+  <a class="brand" href="../"><img src="../icon.svg" alt="" width="24" height="24">Project Key</a>
+  <a class="wiki" href="./">Wiki</a>
+  <button class="find" type="button">搜尋 <kbd>/</kbd></button>
+  <a class="gh" href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a>
+  <button class="theme" type="button" aria-label="暗色模式"></button>
+</header>
+<div class="cols">
+  <nav class="tree" id="tree" aria-label="Wiki 頁面">
+    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="input-methods.html">輸入方式與組字規則</a><ul><li><a href="keybindings.html">完整按鍵表</a></li><li><a href="settings-and-privacy.html">設定、隱私與本機資料</a></li><li><a href="linux-desktop-guide.html" aria-current="page">Linux 桌面整合與進階安裝</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li></ul>
+    <p class="stamp">索引於 2026-12-23<br><a href="https://github.com/KoukeNeko/Project-Key/tree/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c">1ffb41f</a></p>
+  </nav>
+  <main id="main">
+    <details class="files"><summary>相關原始檔 <small>21</small></summary><ul><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/.github/workflows/release.yml">.github/<wbr>workflows/<wbr>release.yml</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/docs/installation.md">docs/<wbr>installation.md</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/CMakeLists.txt">platforms/<wbr>linux/<wbr>CMakeLists.txt</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/README.md">platforms/<wbr>linux/<wbr>README.md</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/GtkUpdates.cpp">platforms/<wbr>linux/<wbr>Settings/<wbr>GtkUpdates.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Rows.h">platforms/<wbr>linux/<wbr>Settings/<wbr>Rows.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/GnomeScreen.cpp">platforms/<wbr>linux/<wbr>Sources/<wbr>GnomeScreen.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/Panel.cpp">platforms/<wbr>linux/<wbr>Sources/<wbr>Panel.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/ProjectKey.cpp">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/WaylandScreen.cpp">platforms/<wbr>linux/<wbr>Sources/<wbr>WaylandScreen.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/X11Screen.cpp">platforms/<wbr>linux/<wbr>Sources/<wbr>X11Screen.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/build.sh">platforms/<wbr>linux/<wbr>build.sh</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/debian/control">platforms/<wbr>linux/<wbr>debian/<wbr>control</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/gnome-shell/project-key@koukeneko.github.io/metadata.json">platforms/<wbr>linux/<wbr>gnome-shell/<wbr>project-key@koukeneko.github.io/<wbr>metadata.json</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/install.sh">platforms/<wbr>linux/<wbr>install.sh</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/projectkey-settings">platforms/<wbr>linux/<wbr>projectkey-settings</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/publish-repos.sh">platforms/<wbr>linux/<wbr>publish-repos.sh</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/rpm/fcitx5-projectkey.spec">platforms/<wbr>linux/<wbr>rpm/<wbr>fcitx5-projectkey.spec</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/theme/theme.conf">platforms/<wbr>linux/<wbr>theme/<wbr>theme.conf</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/uninstall.sh">platforms/<wbr>linux/<wbr>uninstall.sh</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/tools/fetch-llama.sh">tools/<wbr>fetch-llama.sh</a></li></ul></details>
+    <article>
+<h1>Linux 桌面整合與進階安裝</h1>
+<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#視窗顯示與各桌面支援">視窗顯示與各桌面支援</a></li><li class="h3"><a href="#外觀-深淺色與模糊">外觀、深淺色與模糊</a></li><li class="h3"><a href="#gnome-擴充功能">GNOME 擴充功能</a></li><li class="h3"><a href="#fcitx5-主題與切換提示">Fcitx5 主題與切換提示</a></li><li class="h3"><a href="#左-shift-與-caps-lock">左 Shift 與 Caps Lock</a></li><li class="h2"><a href="#設定視窗與診斷">設定視窗與診斷</a></li><li class="h2"><a href="#一行指令安裝的完整流程">一行指令安裝的完整流程</a></li><li class="h2"><a href="#手動安裝套件">手動安裝套件</a></li><li class="h3"><a href="#debian-與-ubuntu-x86_64">Debian 與 Ubuntu（x86_64）</a></li><li class="h3"><a href="#fedora-43-x86_64">Fedora 43（x86_64）</a></li><li class="h3"><a href="#其他發行版">其他發行版</a></li><li class="h3"><a href="#安裝套件後的設定">安裝套件後的設定</a></li><li class="h2"><a href="#homebrew-linux">Homebrew（Linux）</a></li><li class="h2"><a href="#更新與移除">更新與移除</a></li><li class="h2"><a href="#從原始碼建置與語音輸入支援">從原始碼建置與語音輸入支援</a></li></ul></details>
+<p>Linux 版是 Fcitx5 的附加元件，可在 X11 與 Wayland 使用。本頁說明各桌面環境的顯示方式與限制、設定和檢查安裝的方法，以及手動加入套件庫、使用 Homebrew 或從原始碼建置的步驟。</p>
+<p>一般安裝只需要一行指令，以一般使用者執行，不加 <code>sudo</code>：</p>
+<pre><code>curl -fsSL https://github.com/KoukeNeko/Project-Key/releases/latest/download/install.sh | sh
+</code></pre>
+<p>程式架構見 <a href="linux.html">Linux（Fcitx5）</a>。</p>
+<h2 id="視窗顯示與各桌面支援">視窗顯示與各桌面支援</h2>
+<p>候選視窗、中／英標記與提示由 Project Key 自行繪製，可用滑鼠點選。無法把視窗放到游標旁時，候選字改用 Fcitx5 的面板顯示。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>桌面或合成器</th>
+<th>顯示方式</th>
+<th>模糊外觀</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>X11 桌面</td>
+<td>X11 視窗</td>
+<td>KDE Plasma 啟用 KWin 模糊特效時可用</td>
+</tr>
+<tr>
+<td>KDE Plasma（Wayland）</td>
+<td>KWin 輸入面板</td>
+<td>KWin 6.7 以上</td>
+</tr>
+<tr>
+<td>GNOME（Wayland）</td>
+<td>GNOME Shell 擴充功能「Project Key」</td>
+<td>可用</td>
+</tr>
+<tr>
+<td>niri</td>
+<td>輸入法 popup</td>
+<td>niri 26.04 以上</td>
+</tr>
+<tr>
+<td>Hyprland</td>
+<td>輸入法 popup</td>
+<td>須開啟輸入法模糊</td>
+</tr>
+<tr>
+<td>sway、COSMIC 等其他 Wayland 合成器</td>
+<td>輸入法 popup</td>
+<td>取決於合成器是否支援，否則不透明</td>
+</tr>
+</tbody>
+</table></div>
+<p>GNOME 以外的 Wayland 桌面執行 X11 App 時，使用 X11 視窗顯示候選字。</p>
+<p>需要讀取游標前文字的功能，例如英文轉中文與送出後重選，取決於 App 是否向 Fcitx5 提供周圍文字。App 沒有提供時，<code>Tab</code> 照常交給 App。</p>
+<p>純 Wayland 的協定只有一個游標位置，因此輸入注音時，候選視窗會跟著未完成的注音移動。開啟「獨立輸入視窗」可避免移動。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/Panel.cpp#L258-L270" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>Panel.cpp<wbr><span>:258-270</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/X11Screen.cpp#L261-L269" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>X11Screen.cpp<wbr><span>:261-269</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/WaylandScreen.cpp#L93-L95" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>WaylandScreen.cpp<wbr><span>:93-95</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/WaylandScreen.cpp#L108-L145" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>WaylandScreen.cpp<wbr><span>:108-145</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/GnomeScreen.cpp#L86-L113" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>GnomeScreen.cpp<wbr><span>:86-113</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/ProjectKey.cpp#L740-L753" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp<wbr><span>:740-753</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/README.md#L44-L46" class="cite">platforms/<wbr>linux/<wbr>README.md<wbr><span>:44-46</span></a></p>
+<h3 id="外觀-深淺色與模糊">外觀、深淺色與模糊</h3>
+<p>「外觀與顯示 → 外觀」有自動、淺色、深色與模糊。自動與模糊依桌面的深淺色設定顯示。深淺色與「跟隨系統」主題色取自 XDG Desktop Portal。沒有 portal 提供深淺色時，改讀 GNOME 的 <code>color-scheme</code> 設定。</p>
+<p>Hyprland 須在設定檔開啟下列兩項，模糊外觀才會生效：</p>
+<pre><code>decoration {
+  blur {
+    enabled = true
+    input_methods = true
+  }
+}
+</code></pre>
+<p>合成器不支援模糊時，視窗以不透明底色顯示。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Rows.h#L1463-L1464" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Rows.h<wbr><span>:1463-1464</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/Panel.cpp#L59-L111" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>Panel.cpp<wbr><span>:59-111</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/Panel.cpp#L375-L416" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>Panel.cpp<wbr><span>:375-416</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/WaylandScreen.cpp#L108-L145" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>WaylandScreen.cpp<wbr><span>:108-145</span></a></p>
+<h3 id="gnome-擴充功能">GNOME 擴充功能</h3>
+<p>Mutter 不讓輸入法自行放置視窗，因此 GNOME 需要「Project Key」擴充功能。安裝指令會啟用它，但 GNOME 在登入時才載入擴充功能，所以首次安裝與每次更新後都要重新登入。</p>
+<p>擴充功能支援 GNOME 42 至 51。沒有執行時，候選字會出現在 Fcitx5 的面板。可在「擴充功能」App 開啟，或執行下列指令後重新登入：</p>
+<pre><code>gnome-extensions enable project-key@koukeneko.github.io
+</code></pre>
+<p>從原始碼建置時，擴充功能的格式依系統的 GLib 版本決定：早於 2.78 時產生 GNOME 42 至 44 的版本。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/GnomeScreen.cpp#L86-L113" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>GnomeScreen.cpp<wbr><span>:86-113</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/gnome-shell/project-key@koukeneko.github.io/metadata.json" class="cite">platforms/<wbr>linux/<wbr>gnome-shell/<wbr>project-key@koukeneko.github.io/<wbr>metadata.json</a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/CMakeLists.txt#L174-L196" class="cite">platforms/<wbr>linux/<wbr>CMakeLists.txt<wbr><span>:174-196</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/install.sh#L492-L511" class="cite">platforms/<wbr>linux/<wbr>install.sh<wbr><span>:492-511</span></a></p>
+<h3 id="fcitx5-主題與切換提示">Fcitx5 主題與切換提示</h3>
+<p>安裝內容包含 Fcitx5 主題「Project Key」，讓 Fcitx5 面板與其他輸入法使用相近的外觀。在 Fcitx5 設定的「附加元件 → 經典使用者介面 → 主題」選取。</p>
+<p>切換到 Project Key 時，游標旁顯示中／英標記。從 Project Key 切換到其他輸入法時，標記顯示該輸入法的名稱。COSMIC 的系統匣使用單色圖示，因為它會把彩色圖示染成單一顏色。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/CMakeLists.txt#L197-L198" class="cite">platforms/<wbr>linux/<wbr>CMakeLists.txt<wbr><span>:197-198</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/theme/theme.conf#L1-L12" class="cite">platforms/<wbr>linux/<wbr>theme/<wbr>theme.conf<wbr><span>:1-12</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/ProjectKey.cpp#L1548-L1577" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp<wbr><span>:1548-1577</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/ProjectKey.cpp#L1363-L1368" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp<wbr><span>:1363-1368</span></a></p>
+<h3 id="左-shift-與-caps-lock">左 Shift 與 Caps Lock</h3>
+<p>Fcitx5 預設以左 Shift 切換輸入法。使用 Project Key 時，左右 Shift 都由 Project Key 處理，不會觸發 Fcitx5 的切換。關閉「單按 Shift 切換語言」後，單按 Shift 沒有作用，也不會交回 Fcitx5。切換到其他輸入法後，Fcitx5 恢復原本的行為。</p>
+<p>開啟「Caps Lock 切換英文」時，鍵盤的 Caps Lock 燈只在 X11 工作階段反映中／英狀態。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/ProjectKey.cpp#L1514-L1540" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp<wbr><span>:1514-1540</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/ProjectKey.cpp#L417-L422" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp<wbr><span>:417-422</span></a></p>
+<h2 id="設定視窗與診斷">設定視窗與診斷</h2>
+<p>從應用程式選單開啟「Project Key 設定」，或執行：</p>
+<pre><code>projectkey-settings
+</code></pre>
+<p>KDE 與 LXQt 開啟 Qt 版視窗，其他桌面開啟 GTK 版。未建置 GTK 版時使用 Qt 版。設定透過 Fcitx5 讀寫，Fcitx5 沒有回應時無法變更。設定檔位於 <code>~/.config/fcitx5/conf/projectkey.conf</code>，各項說明見<a href="settings-and-privacy.html">設定、隱私與本機資料</a>。</p>
+<p>加上 <code>--welcome</code> 可開啟歡迎視窗，將 Project Key 加入輸入法並試打：</p>
+<pre><code>projectkey-settings --welcome
+</code></pre>
+<p>候選字沒有正常顯示時，在 Fcitx5 的 Project Key 選單執行「檢查 Project Key 安裝」。它以通知回報下列問題：</p>
+<ul>
+<li>詞庫或英文詞表沒有載入。</li>
+<li>找不到設定程式。</li>
+<li>無法連線到顯示環境，或 GNOME 擴充功能沒有執行。</li>
+<li>缺少候選視窗使用的 Noto CJK 字型。Debian 與 Ubuntu 的套件為 <code>fonts-noto-cjk</code>。</li>
+<li>目前的 App 使用 Fcitx5 面板，但 Fcitx5 主題不是 Project Key。</li>
+</ul>
+<p>詞庫與學習紀錄以鑰匙圈中的金鑰加密，因此桌面必須提供 Secret Service，例如 GNOME Keyring。鑰匙圈無法使用時，會出現通知，新紀錄也可能無法儲存。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/projectkey-settings" class="cite">platforms/<wbr>linux/<wbr>projectkey-settings</a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Rows.h#L1-L42" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Rows.h<wbr><span>:1-42</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/ProjectKey.cpp#L1403-L1412" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp<wbr><span>:1403-1412</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/ProjectKey.cpp#L1733-L1765" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp<wbr><span>:1733-1765</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/Panel.cpp#L318-L334" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>Panel.cpp<wbr><span>:318-334</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/README.md#L5-L7" class="cite">platforms/<wbr>linux/<wbr>README.md<wbr><span>:5-7</span></a></p>
+<h2 id="一行指令安裝的完整流程">一行指令安裝的完整流程</h2>
+<p>再次執行安裝指令會更新程式並修復設定。<code>install.sh</code> 依序執行：</p>
+<ol>
+<li><strong>安裝套件</strong>。依發行版選擇來源，見下表。</li>
+<li><strong>移除舊連結</strong>。先前使用 Homebrew 版時，刪除 <code>projectkey-link</code> 在 <code>~/.local/share</code> 建立的連結。</li>
+<li><strong>設定輸入法框架</strong>。使用 <code>im-config</code>、<code>imsettings-switch</code> 或 openSUSE 的 <code>~/.i18n</code> 選擇 Fcitx5。KDE 另將 Fcitx5 設為 KWin 的虛擬鍵盤。</li>
+<li><strong>設定自動啟動</strong>。系統沒有 Fcitx5 的自動啟動項目，且不是由 KWin 啟動時，在 <code>~/.config/autostart</code> 建立一份。</li>
+<li><strong>加入輸入法</strong>。將 Project Key 寫入 <code>~/.config/fcitx5/profile</code> 並設為預設，再重新啟動 Fcitx5。</li>
+<li><strong>啟用 GNOME 擴充功能</strong>。僅在 GNOME 執行。</li>
+<li><strong>開啟視窗</strong>。首次安裝開啟歡迎視窗，更新時開啟更新摘要。</li>
+</ol>
+<div class="table"><table>
+<thead>
+<tr>
+<th>系統</th>
+<th>套件來源</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Debian 13、Ubuntu 24.04 與 22.04（x86_64），含 Pop!_OS、Linux Mint 等以這些 Ubuntu 為基礎的系統</td>
+<td>apt 套件庫</td>
+</tr>
+<tr>
+<td>Fedora 43（x86_64）</td>
+<td>dnf 套件庫</td>
+</tr>
+<tr>
+<td>其他使用 apt、dnf 或 zypper 的系統與架構</td>
+<td>從最新發行版的原始碼建置套件</td>
+</tr>
+<tr>
+<td>Arch Linux 及其衍生版</td>
+<td>以 <code>makepkg</code> 從原始碼建置</td>
+</tr>
+<tr>
+<td>Gentoo</td>
+<td>透過 Portage 從原始碼建置</td>
+</tr>
+</tbody>
+</table></div>
+<p>openSUSE 的 GNOME 另會寫入 <code>GTK_IM_MODULE</code> 等變數，並停用 Fcitx5 的 <code>ibusfrontend</code>，以避免 Leap 16.0 的 GNOME Shell 當掉。因此 GNOME Shell 自己的輸入欄無法使用輸入法。</p>
+<p>要從本機的原始碼安裝，設定 <code>PROJECTKEY_SOURCE</code>：</p>
+<pre><code>PROJECTKEY_SOURCE=/path/to/Project-Key sh /path/to/Project-Key/platforms/linux/install.sh
+</code></pre>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/install.sh#L1-L65" class="cite">platforms/<wbr>linux/<wbr>install.sh<wbr><span>:1-65</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/install.sh#L134-L155" class="cite">platforms/<wbr>linux/<wbr>install.sh<wbr><span>:134-155</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/install.sh#L295-L333" class="cite">platforms/<wbr>linux/<wbr>install.sh<wbr><span>:295-333</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/install.sh#L343-L511" class="cite">platforms/<wbr>linux/<wbr>install.sh<wbr><span>:343-511</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/install.sh#L533-L541" class="cite">platforms/<wbr>linux/<wbr>install.sh<wbr><span>:533-541</span></a></p>
+<h2 id="手動安裝套件">手動安裝套件</h2>
+<p>套件分成程式 <code>fcitx5-projectkey</code> 與資料 <code>fcitx5-projectkey-data</code>。資料套件包含詞庫與模型，約 150 MB，因此只附在 GitHub 發行版，不在套件庫中。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>檔案</th>
+<th>驗證方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>apt 與 dnf 套件庫</td>
+<td>索引以專案的 GPG 金鑰簽章，套件管理員自動驗證</td>
+</tr>
+<tr>
+<td>資料套件 <code>.deb</code> 與 Fedora 的 <code>.rpm</code></td>
+<td>發行版附有同名的 <code>.asc</code> 簽章，使用同一把金鑰，須自行驗證</td>
+</tr>
+</tbody>
+</table></div>
+<p>下列指令會在簽章不符時停止，不安裝套件。金鑰匯入暫時的資料夾，不影響使用者的 GPG 鑰匙圈。請在空的資料夾執行，避免指令選到舊的下載檔。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/publish-repos.sh#L1-L42" class="cite">platforms/<wbr>linux/<wbr>publish-repos.sh<wbr><span>:1-42</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/.github/workflows/release.yml#L306-L318" class="cite">.github/<wbr>workflows/<wbr>release.yml<wbr><span>:306-318</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/install.sh#L86-L132" class="cite">platforms/<wbr>linux/<wbr>install.sh<wbr><span>:86-132</span></a></p>
+<h3 id="debian-與-ubuntu-x86_64">Debian 與 Ubuntu（x86_64）</h3>
+<p>第二行的 <code>suite</code> 依系統設定：Debian 13 為 <code>trixie</code>，Ubuntu 24.04 為 <code>noble</code>，Ubuntu 22.04 為 <code>jammy</code>。</p>
+<pre><code>sudo apt install curl gpg
+suite=trixie
+sudo mkdir -p /etc/apt/keyrings
+curl -fsSL https://koukeneko.github.io/Project-Key/apt/key.asc | sudo tee /etc/apt/keyrings/projectkey.asc &gt;/dev/null
+echo &quot;deb [signed-by=/etc/apt/keyrings/projectkey.asc] https://koukeneko.github.io/Project-Key/apt $suite main&quot; | sudo tee /etc/apt/sources.list.d/projectkey.list
+sudo apt update
+
+url=$(curl -fsSL https://api.github.com/repos/KoukeNeko/Project-Key/releases/latest | grep -o &#x27;https://[^&quot;]*projectkey-data[^&quot;]*\.deb&quot;&#x27; | tr -d &#x27;&quot;&#x27;)
+curl -fsSLO &quot;$url&quot; -O &quot;$url.asc&quot;
+(export GNUPGHOME=$(mktemp -d) &amp;&amp; gpg --import /etc/apt/keyrings/projectkey.asc &amp;&amp;
+  gpg --verify fcitx5-projectkey-data_*.deb.asc fcitx5-projectkey-data_*.deb) &amp;&amp;
+  sudo apt install ./fcitx5-projectkey-data_*.deb fcitx5-projectkey
+</code></pre>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/install.sh#L93-L120" class="cite">platforms/<wbr>linux/<wbr>install.sh<wbr><span>:93-120</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/publish-repos.sh#L16-L35" class="cite">platforms/<wbr>linux/<wbr>publish-repos.sh<wbr><span>:16-35</span></a></p>
+<h3 id="fedora-43-x86_64">Fedora 43（x86_64）</h3>
+<p><code>repo_gpgcheck=1</code> 驗證套件庫索引的簽章。個別的程式套件沒有另外簽章，所以 <code>gpgcheck</code> 為 0。</p>
+<pre><code>sudo tee /etc/yum.repos.d/projectkey.repo &lt;&lt;&#x27;REPO&#x27;
+[projectkey]
+name=Project Key
+baseurl=https://koukeneko.github.io/Project-Key/rpm
+enabled=1
+gpgcheck=0
+repo_gpgcheck=1
+gpgkey=https://koukeneko.github.io/Project-Key/rpm/key.asc
+REPO
+
+url=$(curl -fsSL https://api.github.com/repos/KoukeNeko/Project-Key/releases/latest | grep -o &#x27;https://[^&quot;]*projectkey-data[^&quot;]*\.rpm&quot;&#x27; | tr -d &#x27;&quot;&#x27;)
+curl -fsSLO &quot;$url&quot; -O &quot;$url.asc&quot;
+(export GNUPGHOME=$(mktemp -d) &amp;&amp; curl -fsSL https://koukeneko.github.io/Project-Key/rpm/key.asc | gpg --import &amp;&amp;
+  gpg --verify fcitx5-projectkey-data-*.rpm.asc fcitx5-projectkey-data-*.rpm) &amp;&amp;
+  sudo dnf install ./fcitx5-projectkey-data-*.rpm fcitx5-projectkey
+</code></pre>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/install.sh#L93-L103" class="cite">platforms/<wbr>linux/<wbr>install.sh<wbr><span>:93-103</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/install.sh#L122-L132" class="cite">platforms/<wbr>linux/<wbr>install.sh<wbr><span>:122-132</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/publish-repos.sh#L37-L42" class="cite">platforms/<wbr>linux/<wbr>publish-repos.sh<wbr><span>:37-42</span></a></p>
+<h3 id="其他發行版">其他發行版</h3>
+<p>Arch Linux 可從<a href="https://github.com/KoukeNeko/Project-Key/releases/latest">最新發行版</a>下載 <code>.pkg.tar.zst</code>，以 <code>sudo pacman -U</code> 安裝。openSUSE Leap 16.0 須同時下載 <code>opensuse</code> 與 <code>fcitx5-projectkey-data</code> 的 <code>.rpm</code>，以 <code>sudo zypper install --allow-unsigned-rpm --recommends</code> 安裝。openSUSE 的環境設定與 Gentoo 的 USE 旗標見<a href="https://github.com/KoukeNeko/Project-Key/blob/main/docs/installation.md#linuxfcitx5">安裝說明</a>。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/docs/installation.md#L32-L53" class="cite">docs/<wbr>installation.md<wbr><span>:32-53</span></a></p>
+<h3 id="安裝套件後的設定">安裝套件後的設定</h3>
+<p>手動安裝套件不會設定輸入法框架。安裝後：</p>
+<ol>
+<li>將 Fcitx5 設為輸入法框架。Debian 與 Ubuntu 執行 <code>im-config -n fcitx5</code>（im-config 1.x 為 <code>-w</code>），KDE 的 Wayland 工作階段在「系統設定」將虛擬鍵盤設為 Fcitx 5。</li>
+<li>登出再登入，讓 Fcitx5 載入附加元件。</li>
+<li>執行 <code>projectkey-settings --welcome</code> 加入 Project Key。</li>
+<li>GNOME 啟用擴充功能，再重新登入一次。</li>
+</ol>
+<p>也可改為執行一行安裝指令，由它完成這些設定。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/install.sh#L357-L432" class="cite">platforms/<wbr>linux/<wbr>install.sh<wbr><span>:357-432</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/install.sh#L492-L511" class="cite">platforms/<wbr>linux/<wbr>install.sh<wbr><span>:492-511</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/README.md#L40-L42" class="cite">platforms/<wbr>linux/<wbr>README.md<wbr><span>:40-42</span></a></p>
+<h2 id="homebrew-linux">Homebrew（Linux）</h2>
+<p>Homebrew 版從原始碼建置，使用系統的編譯器、Fcitx5 與 Qt，因此須先安裝系統的開發套件。Debian 與 Ubuntu 的套件清單由 <code>brew info koukeneko/tap/fcitx5-projectkey</code> 顯示。</p>
+<pre><code>brew install koukeneko/tap/fcitx5-projectkey
+projectkey-link
+fcitx5 -r -d
+projectkey-settings --welcome
+</code></pre>
+<p><code>projectkey-link</code> 將 Fcitx5 與 GNOME 讀取的檔案連結到 <code>~/.local/share</code>。GNOME 還須重新登入並啟用擴充功能。</p>
+<p>這些連結優先於 <code>/usr</code> 中的套件。從 Homebrew 改用套件時，請執行一行安裝指令，它會先移除連結，再以 <code>brew uninstall fcitx5-projectkey</code> 移除 Homebrew 版。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/.github/workflows/release.yml#L514-L565" class="cite">.github/<wbr>workflows/<wbr>release.yml<wbr><span>:514-565</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/install.sh#L343-L355" class="cite">platforms/<wbr>linux/<wbr>install.sh<wbr><span>:343-355</span></a></p>
+<h2 id="更新與移除">更新與移除</h2>
+<p>「更新」頁按「更新到」時，依安裝方式執行：</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>安裝方式</th>
+<th>更新動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>套件或原始碼</td>
+<td>下載發行版的 <code>install.sh</code>，核對 SHA-256 後執行。需要權限時以 <code>pkexec</code> 詢問密碼</td>
+</tr>
+<tr>
+<td>Homebrew</td>
+<td><code>brew upgrade fcitx5-projectkey</code>，再執行 <code>projectkey-link</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>輸出記錄在 <code>~/.cache/projectkey-update.log</code>。使用套件庫的系統也可透過 <code>apt upgrade</code> 或 <code>dnf upgrade</code> 更新程式。程式套件要求特定版本的資料套件，而資料套件不在套件庫中，因此新版更換詞庫或模型時，套件管理員無法單獨更新，須改執行安裝指令。</p>
+<p>移除以安裝指令或套件管理員安裝的版本：</p>
+<pre><code>curl -fsSL https://raw.githubusercontent.com/KoukeNeko/Project-Key/main/platforms/linux/uninstall.sh | sh
+</code></pre>
+<p>它移除套件、套件庫設定與 GNOME 擴充功能的啟用項目，保留 Fcitx5、個人資料與設定。要刪除剩餘檔案，見<a href="settings-and-privacy.html#解除安裝後移除本機資料">解除安裝後移除本機資料</a>。</p>
+<p>要改回 IBus，執行 <code>im-config -n ibus</code>（im-config 1.x 為 <code>-w</code>），並刪除 <code>~/.config/autostart/org.fcitx.Fcitx5.desktop</code>（若有）。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Rows.h#L370-L401" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Rows.h<wbr><span>:370-401</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Rows.h#L596-L607" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Rows.h<wbr><span>:596-607</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/GtkUpdates.cpp#L390-L416" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>GtkUpdates.cpp<wbr><span>:390-416</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/debian/control#L10-L23" class="cite">platforms/<wbr>linux/<wbr>debian/<wbr>control<wbr><span>:10-23</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/rpm/fcitx5-projectkey.spec#L16" class="cite">platforms/<wbr>linux/<wbr>rpm/<wbr>fcitx5-projectkey.spec<wbr><span>:16</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/uninstall.sh#L1-L99" class="cite">platforms/<wbr>linux/<wbr>uninstall.sh<wbr><span>:1-99</span></a></p>
+<h2 id="從原始碼建置與語音輸入支援">從原始碼建置與語音輸入支援</h2>
+<p>所需套件與步驟見<a href="build.html">從原始碼建置</a>。發行版已包含語音輸入。自行建置時須指定 llama.cpp 的位置，否則設定中不會出現「語音輸入」頁：</p>
+<pre><code>tools/fetch-llama.sh /path/to/llama.cpp
+PROJECTKEY_LLAMA=/path/to/llama.cpp platforms/linux/build.sh
+sudo cmake --install platforms/linux/build
+</code></pre>
+<p>移除以這個方式安裝的檔案：</p>
+<pre><code>sudo xargs rm &lt; platforms/linux/build/install_manifest.txt
+</code></pre>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/tools/fetch-llama.sh#L1-L15" class="cite">tools/<wbr>fetch-llama.sh<wbr><span>:1-15</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/build.sh#L1-L38" class="cite">platforms/<wbr>linux/<wbr>build.sh<wbr><span>:1-38</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/CMakeLists.txt#L78-L83" class="cite">platforms/<wbr>linux/<wbr>CMakeLists.txt<wbr><span>:78-83</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/README.md#L27-L42" class="cite">platforms/<wbr>linux/<wbr>README.md<wbr><span>:27-42</span></a></p>
+
+    </article>
+    <nav class="near" aria-label="前後頁"><a class="prev" rel="prev" href="settings-and-privacy.html"><small>上一頁</small>設定、隱私與本機資料</a><a class="next" rel="next" href="engine.html"><small>下一頁</small>核心引擎架構</a></nav>
+  </main>
+  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#視窗顯示與各桌面支援">視窗顯示與各桌面支援</a></li><li class="h3"><a href="#外觀-深淺色與模糊">外觀、深淺色與模糊</a></li><li class="h3"><a href="#gnome-擴充功能">GNOME 擴充功能</a></li><li class="h3"><a href="#fcitx5-主題與切換提示">Fcitx5 主題與切換提示</a></li><li class="h3"><a href="#左-shift-與-caps-lock">左 Shift 與 Caps Lock</a></li><li class="h2"><a href="#設定視窗與診斷">設定視窗與診斷</a></li><li class="h2"><a href="#一行指令安裝的完整流程">一行指令安裝的完整流程</a></li><li class="h2"><a href="#手動安裝套件">手動安裝套件</a></li><li class="h3"><a href="#debian-與-ubuntu-x86_64">Debian 與 Ubuntu（x86_64）</a></li><li class="h3"><a href="#fedora-43-x86_64">Fedora 43（x86_64）</a></li><li class="h3"><a href="#其他發行版">其他發行版</a></li><li class="h3"><a href="#安裝套件後的設定">安裝套件後的設定</a></li><li class="h2"><a href="#homebrew-linux">Homebrew（Linux）</a></li><li class="h2"><a href="#更新與移除">更新與移除</a></li><li class="h2"><a href="#從原始碼建置與語音輸入支援">從原始碼建置與語音輸入支援</a></li></ul></nav>
+</div>
+<dialog class="view" aria-label="架構圖">
+  <form method="dialog"><button>關閉</button></form>
+  <div></div>
+</dialog>
+<dialog class="search" aria-label="搜尋 Wiki">
+  <form method="dialog"><input type="search" aria-label="搜尋" placeholder="搜尋 Wiki" autocomplete="off" spellcheck="false" autofocus><button>關閉</button></form>
+  <p role="status"></p>
+  <ol></ol>
+</dialog>
+</body>
+</html>

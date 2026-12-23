@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>輸入方式與組字規則 · Project Key Wiki</title>
+<meta name="description" content="Project Key 支援注音、拼音、雙拼與日文，macOS、Windows、Linux 與 iOS 的組字規則相同。本頁說明各輸入方式如何組字，以及數字、標點、中英混打與符號的輸入方法。除另有說明，注音範例皆採大千排列，設定預設值以桌面版為準。">
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/wiki/input-methods.html">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F2F0EA">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Project Key Wiki">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/wiki/input-methods.html">
+<meta property="og:title" content="輸入方式與組字規則">
+<meta property="og:description" content="Project Key 支援注音、拼音、雙拼與日文，macOS、Windows、Linux 與 iOS 的組字規則相同。本頁說明各輸入方式如何組字，以及數字、標點、中英混打與符號的輸入方法。除另有說明，注音範例皆採大千排列，設定預設值以桌面版為準。">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="../theme.js"></script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+<header class="top">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="tree">目錄</button>
+  <a class="brand" href="../"><img src="../icon.svg" alt="" width="24" height="24">Project Key</a>
+  <a class="wiki" href="./">Wiki</a>
+  <button class="find" type="button">搜尋 <kbd>/</kbd></button>
+  <a class="gh" href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a>
+  <button class="theme" type="button" aria-label="暗色模式"></button>
+</header>
+<div class="cols">
+  <nav class="tree" id="tree" aria-label="Wiki 頁面">
+    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="input-methods.html" aria-current="page">輸入方式與組字規則</a><ul><li><a href="keybindings.html">完整按鍵表</a></li><li><a href="settings-and-privacy.html">設定、隱私與本機資料</a></li><li><a href="linux-desktop-guide.html">Linux 桌面整合與進階安裝</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li></ul>
+    <p class="stamp">索引於 2026-12-23<br><a href="https://github.com/KoukeNeko/Project-Key/tree/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c">1ffb41f</a></p>
+  </nav>
+  <main id="main">
+    <details class="files"><summary>相關原始檔 <small>24</small></summary><ul><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/Tests/ComposerTest.cpp">core/<wbr>engine/<wbr>Tests/<wbr>ComposerTest.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/Tests/ControllerTest.cpp">core/<wbr>engine/<wbr>Tests/<wbr>ControllerTest.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/common/Settings.cpp">core/<wbr>engine/<wbr>common/<wbr>Settings.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/common/Settings.h">core/<wbr>engine/<wbr>common/<wbr>Settings.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/CandidateGrid.cpp">core/<wbr>engine/<wbr>controller/<wbr>CandidateGrid.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/CommitReview.h">core/<wbr>engine/<wbr>controller/<wbr>CommitReview.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/ComposingKeys.cpp">core/<wbr>engine/<wbr>controller/<wbr>ComposingKeys.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.cpp">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Display.cpp">core/<wbr>engine/<wbr>controller/<wbr>Display.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Environment.h">core/<wbr>engine/<wbr>controller/<wbr>Environment.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/ModeSwitch.cpp">core/<wbr>engine/<wbr>controller/<wbr>ModeSwitch.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/PhraseLookup.h">core/<wbr>engine/<wbr>controller/<wbr>PhraseLookup.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/ReviewCandidates.h">core/<wbr>engine/<wbr>controller/<wbr>ReviewCandidates.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Typing.h">core/<wbr>engine/<wbr>controller/<wbr>Typing.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/japanese/JapaneseComposer.cpp">core/<wbr>engine/<wbr>engines/<wbr>japanese/<wbr>JapaneseComposer.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/pinyin/PinyinComposer.cpp">core/<wbr>engine/<wbr>engines/<wbr>pinyin/<wbr>PinyinComposer.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/MixedInput.cpp">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>MixedInput.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.cpp">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinModel.h">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinModel.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/model/InputMacro.cpp">core/<wbr>engine/<wbr>model/<wbr>InputMacro.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/ios/App/ProjectKeyApp.swift">platforms/<wbr>ios/<wbr>App/<wbr>ProjectKeyApp.swift</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Rows.h">platforms/<wbr>linux/<wbr>Settings/<wbr>Rows.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/windows/Sources/TextService/TextService.cpp">platforms/<wbr>windows/<wbr>Sources/<wbr>TextService/<wbr>TextService.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/tools/bigram-trainer/standard-punctuation.txt">tools/<wbr>bigram-trainer/<wbr>standard-punctuation.txt</a></li></ul></details>
+    <article>
+<h1>輸入方式與組字規則</h1>
+<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#輸入方式與鍵盤排列">輸入方式與鍵盤排列</a></li><li class="h2"><a href="#注音組字規則">注音組字規則</a></li><li class="h2"><a href="#數字與小數">數字與小數</a></li><li class="h2"><a href="#數字鍵盤-numpad">數字鍵盤（Numpad）</a></li><li class="h2"><a href="#拼音與雙拼">拼音與雙拼</a></li><li class="h2"><a href="#日文輸入-beta">日文輸入（Beta）</a></li><li class="h2"><a href="#標點">標點</a></li><li class="h2"><a href="#中英混打與互轉">中英混打與互轉</a></li><li class="h2"><a href="#前文-日期與自訂詞查詢">前文、日期與自訂詞查詢</a></li><li class="h2"><a href="#送出後重選">送出後重選</a></li><li class="h2"><a href="#符號-表情-全形與簡體中文">符號、表情、全形與簡體中文</a></li></ul></details>
+<p>Project Key 支援注音、拼音、雙拼與日文，macOS、Windows、Linux 與 iOS 的組字規則相同。本頁說明各輸入方式如何組字，以及數字、標點、中英混打與符號的輸入方法。除另有說明，注音範例皆採大千排列，設定預設值以桌面版為準。</p>
+<h2 id="輸入方式與鍵盤排列">輸入方式與鍵盤排列</h2>
+<p>在設定的「中文」頁選擇「輸入方式」，再選擇鍵盤排列或方案。「繁體中文」與「簡體中文」可以分別指定。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>輸入方式</th>
+<th>排列或方案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>注音</td>
+<td>大千（預設）、倚天、許氏、倚天 26 鍵、IBM</td>
+</tr>
+<tr>
+<td>拼音（Beta）</td>
+<td>漢語拼音、注音二式、耶魯拼音、華羅拼音、通用拼音、威妥瑪拼音、國語羅馬字、拉丁化新文字、郵政式拼音、法式拼音、德式拼音</td>
+</tr>
+<tr>
+<td>雙拼</td>
+<td>微軟、搜狗、小鶴、自然碼、紫光、智能 ABC、拼音加加、國標</td>
+</tr>
+</tbody>
+</table></div>
+<p>許氏與倚天 26 鍵的聲調鍵兼作注音鍵，在完整音節之後按下時為聲調。iOS 的注音只有大千排列。日文在「日文」頁另外開啟，見<a href="#日文輸入-beta">日文輸入</a>。</p>
+<p>按鍵依鍵帽上的字元輸入，因此非美式鍵盤也能使用：</p>
+<ul>
+<li>QWERTZ、AZERTY 等配置依鍵帽字元輸入，例如 AZERTY 以 <code>Shift</code> 加數字鍵輸入聲調。</li>
+<li>組字中打出的非 ASCII 字元（如德文的 <code>ü</code>）照原字留在組字區，可用 <code>Backspace</code> 刪除。</li>
+<li>死鍵（如德文的 <code>^</code>）會先送出目前組字，再由系統與下一個鍵組合。</li>
+</ul>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Rows.h#L1341-L1360" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Rows.h<wbr><span>:1341-1360</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/ios/App/ProjectKeyApp.swift#L50-L54" class="cite">platforms/<wbr>ios/<wbr>App/<wbr>ProjectKeyApp.swift<wbr><span>:50-54</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.cpp#L669-L692" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:669-692</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.cpp#L722-L727" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:722-727</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/ComposingKeys.cpp#L406-L417" class="cite">core/<wbr>engine/<wbr>controller/<wbr>ComposingKeys.cpp<wbr><span>:406-417</span></a></p>
+<h2 id="注音組字規則">注音組字規則</h2>
+<ul>
+<li><strong>整句組字</strong>　可以輸入整句後再選字。選字會參考前後文與游標前已有的文字，可能選錯的字詞在整句預覽中以底線標出。</li>
+<li><strong>同位置取代</strong>　輸入同一位置的注音時取代原注音，例如 <code>ㄅ</code> 再按 <code>ㄆ</code> 為 <code>ㄆ</code>，<code>ㄋㄧ</code> 再按 <code>ㄨ</code> 為 <code>ㄋㄨ</code>。</li>
+<li><strong>一聲與聲調</strong>　<code>Space</code> 輸入一聲。詞庫沒有該音節的二聲時，改以三聲查詢。</li>
+<li><strong>未加聲調的音節</strong>　音節完整後，再按無法接續的注音就開始下一個音節，前一個音節不分聲調比對，例如 <code>ㄖㄣㄨㄟˊ</code> 為「認為」。</li>
+<li><strong>順序容錯</strong>　未依聲母、介音、韻母順序輸入時，按下聲調後合併為一個音節，例如 <code>ㄧㄚㄐ</code> 加一聲為 <code>ㄐㄧㄚ</code>，<code>ㄛㄨㄗˋ</code> 為 <code>ㄗㄨㄛˋ</code>。開啟「簡拼」時不合併。</li>
+</ul>
+<p>下列設定會改變組字方式，桌面版皆預設關閉：</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>設定</th>
+<th>效果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>省略聲調</td>
+<td>再按同一位置的注音時，不取代原注音，而是開始下一個音節，例如 <code>ㄕㄉㄜ</code> 為「是的」。依輸入順序已能構成詞語時不合併，例如 <code>ㄨㄗˋ</code> 為「污漬」</td>
+</tr>
+<tr>
+<td>簡拼</td>
+<td>一個注音代表以其開頭的音節，例如 <code>ㄨㄇ</code> 為「我們」、<code>ㄎㄧ</code> 為「可以」。iOS 預設開啟</td>
+</tr>
+<tr>
+<td>近似音</td>
+<td>另列 <code>ㄓ/ㄗ</code>、<code>ㄔ/ㄘ</code>、<code>ㄕ/ㄙ</code>、<code>ㄣ/ㄥ</code>、<code>ㄢ/ㄤ</code> 互換後的字，排在原讀音的字之後</td>
+</tr>
+<tr>
+<td>ㄅ半模式</td>
+<td>每次輸入一個音節，加上聲調後立即列出候選，選字後直接送出</td>
+</tr>
+</tbody>
+</table></div>
+<p>開啟「簡拼」時「省略聲調」不生效。開啟「ㄅ半模式」時，「簡拼」「省略聲調」與「中英混打」都不生效。選字原理見<a href="zhuyin.html">注音引擎</a>。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L73-L96" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:73-96</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L222-L327" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:222-327</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinModel.h#L50-L53" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinModel.h<wbr><span>:50-53</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.cpp#L127-L138" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:127-138</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/ComposingKeys.cpp#L284-L288" class="cite">core/<wbr>engine/<wbr>controller/<wbr>ComposingKeys.cpp<wbr><span>:284-288</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/Tests/ComposerTest.cpp#L327-L407" class="cite">core/<wbr>engine/<wbr>Tests/<wbr>ComposerTest.cpp<wbr><span>:327-407</span></a></p>
+<h2 id="數字與小數">數字與小數</h2>
+<p>開啟「中英混打」（預設開啟）時，注音模式可以直接輸入數字，不必切換語言：</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>按鍵</th>
+<th>結果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>2026</code>、<code>3.14</code>、<code>192.168.1.1</code></td>
+<td>保留為數字</td>
+</tr>
+<tr>
+<td><code>2026</code> 後接「年」的注音</td>
+<td>2026年</td>
+</tr>
+<tr>
+<td><code>125</code> 後接「萬」的注音</td>
+<td>125萬</td>
+</tr>
+<tr>
+<td><code>284</code></td>
+<td>大（ㄉㄚˋ），<code>284</code> 列在候選字最後</td>
+</tr>
+<tr>
+<td><code>10u4</code></td>
+<td>變（ㄅㄧㄢˋ），「10億」列在候選字最後</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>連續兩位以上的數字視為數字。若按鍵剛好拼成帶聲調的注音，以中文優先，數字可從候選字選取。</li>
+<li>數字在句尾時，按 <code>→</code> 結束數字並留在組字區，按 <code>Enter</code> 送出。<code>Backspace</code> 逐位刪除。</li>
+<li>開啟「簡拼」或「省略聲調」後，能拼成音節的數字鍵優先視為注音。此時可用數字鍵盤輸入數字。</li>
+<li>倚天的 <code>5</code>、<code>6</code> 不是注音鍵，直接開始一個數字。許氏與倚天 26 鍵在兩個數字之間按 <code>.</code> 為小數點。</li>
+</ul>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/MixedInput.cpp#L560-L639" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>MixedInput.cpp<wbr><span>:560-639</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L413-L497" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:413-497</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/ComposingKeys.cpp#L234-L242" class="cite">core/<wbr>engine/<wbr>controller/<wbr>ComposingKeys.cpp<wbr><span>:234-242</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/ComposingKeys.cpp#L428-L432" class="cite">core/<wbr>engine/<wbr>controller/<wbr>ComposingKeys.cpp<wbr><span>:428-432</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/Tests/ControllerTest.cpp#L6640-L6698" class="cite">core/<wbr>engine/<wbr>Tests/<wbr>ControllerTest.cpp<wbr><span>:6640-6698</span></a></p>
+<h2 id="數字鍵盤-numpad">數字鍵盤（Numpad）</h2>
+<p>數字鍵盤的按鍵一律輸入數字與符號，不會當作注音或聲調。</p>
+<ul>
+<li><strong>注音組字中</strong>　<code>0</code>–<code>9</code> 與 <code>.</code>、<code>+</code>、<code>-</code>、<code>*</code>、<code>/</code> 加入組字區，前面的字仍可修改。其他按鍵（如 <code>=</code>）先送出組字再輸入。</li>
+<li><strong>拼音、雙拼、日文與 ㄅ半模式</strong>　先送出組字，再輸入該字元。</li>
+<li><strong>未組字時</strong>　直接輸入。</li>
+<li><strong>全形</strong>　輸出全形數字與符號。</li>
+</ul>
+<p>開啟「數字鍵盤選字」（預設關閉）後，輸入時的候選列顯示期間，數字鍵盤的 <code>1</code>–<code>9</code> 選取該列的字，選取後可以繼續打字。可用的數字依「每列欄數」而定。以 <code>↓</code> 開啟候選後，選字鍵若為數字，數字鍵盤同樣可以選字，不受這項設定影響。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/ComposingKeys.cpp#L418-L445" class="cite">core/<wbr>engine/<wbr>controller/<wbr>ComposingKeys.cpp<wbr><span>:418-445</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/CandidateGrid.cpp#L351-L355" class="cite">core/<wbr>engine/<wbr>controller/<wbr>CandidateGrid.cpp<wbr><span>:351-355</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/CandidateGrid.cpp#L431-L440" class="cite">core/<wbr>engine/<wbr>controller/<wbr>CandidateGrid.cpp<wbr><span>:431-440</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/common/Settings.cpp#L7-L85" class="cite">core/<wbr>engine/<wbr>common/<wbr>Settings.cpp<wbr><span>:7-85</span></a></p>
+<h2 id="拼音與雙拼">拼音與雙拼</h2>
+<ul>
+<li><strong>聲調與音節</strong>　聲調可以省略。拼出音節後按 <code>1</code> 為一聲，<code>2</code> 至 <code>5</code> 為二聲至輕聲。無法接續的字母開始下一個音節，例如 <code>nihao</code> 為「你好」。按 <code>'</code> 結束音節，例如 <code>xi'an</code>。</li>
+<li><strong>可拆分的拼寫</strong>　未加聲調且可拆為兩個音節時，另列拆開後的詞，例如 <code>yue</code> 列出「餘額」，<code>xian</code> 列出「西安」。</li>
+<li><strong>組字區</strong>　顯示拼寫的字母，音節以空格分隔，例如 <code>ni hao</code>。從候選字選取的詞顯示為字，整句顯示在候選視窗的預覽列。雙拼顯示所按的鍵，關閉「雙拼顯示按鍵」（預設開啟）後改為漢語拼音。</li>
+<li><strong>送出</strong>　<code>Space</code> 送出整句，<code>Enter</code> 送出所打的字母。選過字後，<code>Enter</code> 送出組字區顯示的內容。</li>
+<li><strong>標點</strong>　輸入標點時，連同整句一起送出。</li>
+</ul>
+<p>「數字鍵選字」（預設關閉）讓數字列直接選取候選列的字，<code>Space</code> 則逐詞確認。開啟後無法用數字輸入聲調。「組字音節上限」可設為 2、4、8、16 或 32，超過時自動送出前面的詞。</p>
+<p>各方案另有下列規則：</p>
+<ul>
+<li>漢語拼音與威妥瑪拼音的 <code>ü</code> 以 <code>v</code> 或 <code>ü</code> 鍵輸入，例如 <code>lv</code> 為 <code>ㄌㄩ</code>。威妥瑪拼音以 <code>'</code> 表示送氣，例如 <code>ch'ing</code> 為 <code>ㄑㄧㄥ</code>。</li>
+<li>德式拼音的 <code>ä</code>、<code>ö</code>、<code>ü</code> 以 <code>ae</code>、<code>oe</code>、<code>ue</code> 輸入。法式拼音的 <code>ö</code> 以 <code>oe</code> 或 <code>e</code> 輸入。</li>
+<li>國語羅馬字以拼寫表示聲調，例如 <code>her</code> 為 <code>ㄏㄜˊ</code>，不使用聲調鍵。</li>
+<li>郵政式拼音等方案中，拼寫相同的音節一併列出，例如 <code>chungking</code> 為「重慶」。</li>
+<li>雙拼每個音節兩鍵，例如小鶴雙拼的 <code>nihc</code> 為「你好」。微軟雙拼的 <code>;</code> 為 <code>ing</code>，未輸入字母時仍為標點。</li>
+<li>開啟「簡拼」後，單一聲母代表以其開頭的音節。</li>
+</ul>
+<p>各方案的拼寫處理見<a href="pinyin.html">拼音與雙拼引擎</a>。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/pinyin/PinyinComposer.cpp#L247-L380" class="cite">core/<wbr>engine/<wbr>engines/<wbr>pinyin/<wbr>PinyinComposer.cpp<wbr><span>:247-380</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Display.cpp#L166-L267" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Display.cpp<wbr><span>:166-267</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/ComposingKeys.cpp#L84-L90" class="cite">core/<wbr>engine/<wbr>controller/<wbr>ComposingKeys.cpp<wbr><span>:84-90</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/ComposingKeys.cpp#L177-L196" class="cite">core/<wbr>engine/<wbr>controller/<wbr>ComposingKeys.cpp<wbr><span>:177-196</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/ComposingKeys.cpp#L330-L341" class="cite">core/<wbr>engine/<wbr>controller/<wbr>ComposingKeys.cpp<wbr><span>:330-341</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/Tests/ComposerTest.cpp#L1451-L1625" class="cite">core/<wbr>engine/<wbr>Tests/<wbr>ComposerTest.cpp<wbr><span>:1451-1625</span></a></p>
+<h2 id="日文輸入-beta">日文輸入（Beta）</h2>
+<p>在「日文」頁將「日文輸入（Beta）」設為「羅馬字」「注音」或「JIS かな」。iOS 提供羅馬字與注音。</p>
+<ul>
+<li><strong>即時變換</strong>　輸入時直接轉為漢字，例如 <code>みなみくりはしえき</code> 為「南栗橋駅」。按 <code>Space</code> 開啟候選並移至下一個。</li>
+<li><strong>日文傳統變換</strong>　預設關閉。開啟後先顯示假名，按 <code>Space</code> 才變換。</li>
+<li><strong>調整文節</strong>　候選開啟時按 <code>Tab</code>、<code>Shift+Tab</code> 切換文節，按 <code>Shift+←</code>、<code>Shift+→</code> 縮短或延長範圍。</li>
+<li><strong>補全</strong>　輸入至少兩個假名後按 <code>Shift+Tab</code> 查看補全，例如 <code>きょう</code> 列出日期。</li>
+<li><strong>重新變換</strong>　送出後按 <code>Shift+Backspace</code> 重新選字，需要 App 提供游標前的文字。</li>
+<li><strong>日文隱私模式</strong>　預設關閉。開啟後停止學習、打字統計與重新變換。</li>
+</ul>
+<p><code>F6</code> 至 <code>F10</code> 等按鍵見<a href="keybindings.html">完整按鍵表</a>，變換方式見<a href="japanese.html">日文引擎</a>。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/CandidateGrid.cpp#L77-L133" class="cite">core/<wbr>engine/<wbr>controller/<wbr>CandidateGrid.cpp<wbr><span>:77-133</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/japanese/JapaneseComposer.cpp#L583-L682" class="cite">core/<wbr>engine/<wbr>engines/<wbr>japanese/<wbr>JapaneseComposer.cpp<wbr><span>:583-682</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/ModeSwitch.cpp#L602-L653" class="cite">core/<wbr>engine/<wbr>controller/<wbr>ModeSwitch.cpp<wbr><span>:602-653</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/ComposingKeys.cpp#L118-L127" class="cite">core/<wbr>engine/<wbr>controller/<wbr>ComposingKeys.cpp<wbr><span>:118-127</span></a></p>
+<h2 id="標點">標點</h2>
+<p>中文標點直接加入組字區。注音鍵盤上的 <code>,</code> <code>.</code> <code>/</code> <code>;</code> 是注音鍵，因此標點需要搭配「標點組合鍵」，macOS 預設為 <code>Shift</code>，Windows 與 Linux 預設為 <code>Ctrl</code>。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>標點</th>
+<th>設為 <code>Shift</code></th>
+<th>設為 <code>Ctrl</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>，</td>
+<td><code>Shift+,</code></td>
+<td><code>Ctrl+,</code></td>
+</tr>
+<tr>
+<td>。</td>
+<td><code>Shift+.</code></td>
+<td><code>Ctrl+.</code></td>
+</tr>
+<tr>
+<td>？</td>
+<td><code>Shift+/</code></td>
+<td><code>Ctrl+/</code> 或 <code>Ctrl+Shift+/</code></td>
+</tr>
+<tr>
+<td>：</td>
+<td><code>Shift+;</code></td>
+<td><code>Ctrl+Shift+;</code></td>
+</tr>
+<tr>
+<td>；</td>
+<td><code>Shift+;</code> 後從候選字選取</td>
+<td><code>Ctrl+;</code></td>
+</tr>
+<tr>
+<td>、</td>
+<td><code>\</code></td>
+<td><code>\</code> 或 <code>Ctrl+'</code></td>
+</tr>
+<tr>
+<td>！</td>
+<td><code>Shift+1</code></td>
+<td><code>Ctrl+Shift+1</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>設為 <code>Ctrl</code> 時，<code>Shift</code> 打出的 <code>&lt;</code>、<code>&gt;</code>、<code>&quot;</code>、<code>?</code>、<code>:</code>、<code>!</code> 照原字元輸入，並先送出組字。</li>
+<li><code>[</code>、<code>]</code> 輸入 <code>「</code>、<code>」</code>，<code>{</code>、<code>}</code> 輸入 <code>｛</code>、<code>｝</code>。其他括號可從候選字選取。</li>
+<li>未組字且已有自訂詞時，<code>Ctrl+Shift+;</code> 會開啟<a href="#前文-日期與自訂詞查詢">自訂詞查詢</a>，此時不輸入「：」。</li>
+<li><code>\</code> 在所有注音排列都輸入「、」。開啟「\ 鍵輸入反斜線」（預設關閉）後改為輸入 <code>\</code>，並先送出組字。</li>
+<li>部分標點有其他候選，例如大千的「，」另列「、」「《」「〈」，「。」另列「⋯⋯」「・」「》」「〉」。單獨輸入而沒有其他候選的標點直接送出。</li>
+<li>開啟「半形標點」（預設關閉）後，有半形對應的標點以半形輸入。<code>、</code>、<code>「</code> 等標點維持全形。</li>
+<li>拼音與雙拼依漢語拼音的慣例，<code>,</code> 直接為「，」。</li>
+</ul>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/ComposingKeys.cpp#L300-L344" class="cite">core/<wbr>engine/<wbr>controller/<wbr>ComposingKeys.cpp<wbr><span>:300-344</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.cpp#L732-L735" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:732-735</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Typing.h#L51-L58" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Typing.h<wbr><span>:51-58</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/common/Settings.h#L78-L80" class="cite">core/<wbr>engine/<wbr>common/<wbr>Settings.h<wbr><span>:78-80</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/tools/bigram-trainer/standard-punctuation.txt#L1-L24" class="cite">tools/<wbr>bigram-trainer/<wbr>standard-punctuation.txt<wbr><span>:1-24</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Rows.h#L1341-L1503" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Rows.h<wbr><span>:1341-1503</span></a></p>
+<h2 id="中英混打與互轉">中英混打與互轉</h2>
+<ul>
+<li><strong>中英混打</strong>（預設開啟）　在注音模式輸入 <code>USB</code>、<code>GitHub</code>、網址等英文時，不必切換語言。常見名稱自動套用正式大小寫。英文之後按 <code>Space</code> 輸入空格，要選字時按 <code>↓</code>。</li>
+<li><strong>整段英文優先</strong>（預設關閉）　整段按鍵同時能解讀為英文與注音時，優先採用英文。</li>
+<li><strong>中文轉英文</strong>　誤用中文模式輸入英文時，按 <code>Tab</code> 轉為英文，例如 <code>chatgpt</code> 轉為 <code>ChatGPT</code>。</li>
+<li><strong>英文轉中文</strong>　誤用英文模式輸入帶聲調的注音（<code>ji3cl3</code>）或拼音（<code>ni3hao3</code>）時，畫面預覽轉換結果，按 <code>Tab</code> 轉回組字。</li>
+<li><strong>日文互轉</strong>　開啟日文輸入後，中文、英文與日文之間也能以 <code>Tab</code> 轉換。</li>
+<li><strong>中英間加空格</strong>（預設關閉）　送出時在漢字與英文字母、數字之間加入空格。含網址或電子郵件地址的文字不處理。</li>
+</ul>
+<p>英文轉換需要 App 提供游標前的文字，部分終端機與舊式視窗無法使用。「轉換後切換語言」決定轉換後是否停留在新的語言。判斷方式見<a href="mixed-input.html">中英混打</a>。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/ModeSwitch.cpp#L328-L600" class="cite">core/<wbr>engine/<wbr>controller/<wbr>ModeSwitch.cpp<wbr><span>:328-600</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/ComposingKeys.cpp#L104-L109" class="cite">core/<wbr>engine/<wbr>controller/<wbr>ComposingKeys.cpp<wbr><span>:104-109</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Typing.h#L60-L85" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Typing.h<wbr><span>:60-85</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/common/Settings.cpp#L7-L85" class="cite">core/<wbr>engine/<wbr>common/<wbr>Settings.cpp<wbr><span>:7-85</span></a></p>
+<h2 id="前文-日期與自訂詞查詢">前文、日期與自訂詞查詢</h2>
+<p><strong>接續前文選字</strong>　組字時參考游標前的文字。App 無法提供時，改用剛才送出的文字。</p>
+<p><strong>日期與時間</strong>　輸入下列詞語時，候選字包含對應的日期或時間：</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>詞語</th>
+<th>候選內容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>今天、昨天、明天</td>
+<td>西元、民國、農曆、日本年號日期與星期</td>
+</tr>
+<tr>
+<td>今年、去年、明年</td>
+<td>西元、民國、日本年號、干支與生肖</td>
+</tr>
+<tr>
+<td>現在</td>
+<td>目前時間</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>自訂詞查詢</strong>　已有自訂詞時，可在中文模式且未組字時按 <code>Ctrl+Shift+;</code>，輸入自訂詞的倉頡碼、速成碼或 <code>@key=</code> 縮寫。按 <code>Tab</code> 切換同碼詞，按 <code>Space</code> 或 <code>Enter</code> 送出，按 <code>Esc</code> 取消。縮寫的寫法見<a href="settings-and-privacy.html">設定、隱私與本機資料</a>。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/ComposingKeys.cpp#L270-L282" class="cite">core/<wbr>engine/<wbr>controller/<wbr>ComposingKeys.cpp<wbr><span>:270-282</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/model/InputMacro.cpp#L127-L190" class="cite">core/<wbr>engine/<wbr>model/<wbr>InputMacro.cpp<wbr><span>:127-190</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.cpp#L585-L620" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:585-620</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.cpp#L694-L703" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:694-703</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/PhraseLookup.h#L12-L60" class="cite">core/<wbr>engine/<wbr>controller/<wbr>PhraseLookup.h<wbr><span>:12-60</span></a></p>
+<h2 id="送出後重選">送出後重選</h2>
+<p>開啟「送出後重選注音詞（Shift+Backspace）」（預設關閉）後，以 <code>Enter</code> 或 <code>Tab</code> 送出的注音整句可在 10 秒內重選：</p>
+<ol>
+<li>按 <code>Shift+Backspace</code>，面板從最後一個有其他候選的詞開始。</li>
+<li>按 <code>Ctrl+←</code>、<code>Ctrl+→</code> 切換詞語，macOS 為 <code>⌥←</code>、<code>⌥→</code>。</li>
+<li>用方向鍵挑選，按 <code>Enter</code> 或數字鍵確認。按 <code>Esc</code> 保留原文。</li>
+</ol>
+<p>每次替換一個詞。這項功能適用於繁體注音整句輸入，不適用於簡體中文、拼音、日文與 ㄅ半模式。App 必須提供游標前的文字，且不能有選取範圍。Windows 支援標準文字欄位、Chromium 與 Office。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/CommitReview.h#L14-L91" class="cite">core/<wbr>engine/<wbr>controller/<wbr>CommitReview.h<wbr><span>:14-91</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/ReviewCandidates.h#L25-L58" class="cite">core/<wbr>engine/<wbr>controller/<wbr>ReviewCandidates.h<wbr><span>:25-58</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.cpp#L220-L279" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:220-279</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/windows/Sources/TextService/TextService.cpp#L845-L879" class="cite">platforms/<wbr>windows/<wbr>Sources/<wbr>TextService/<wbr>TextService.cpp<wbr><span>:845-879</span></a></p>
+<h2 id="符號-表情-全形與簡體中文">符號、表情、全形與簡體中文</h2>
+<ul>
+<li><strong>符號表</strong>　按 <code>`</code> 開啟，再按符號鍵或 <code>Shift</code> 加字母切換至該鍵的清單，例如 <code>Shift+A</code> 為 <code>Ａ</code>、<code>ａ</code>、<code>Ⓐ</code>。注音輸入到一半時，<code>`</code> 輸入「‘」。</li>
+<li><strong>表情符號表</strong>　預設關閉。開啟後按 <code>~</code> 依分類選取，第一項為 <code>～</code>，按 <code>Esc</code> 返回分類。未開啟時 <code>~</code> 輸入「～」。</li>
+<li><strong>詞語的表情符號</strong>　選字時，詞語對應的表情符號列在候選字最後，不受表情符號表設定影響。</li>
+<li><strong>全形</strong>　按 <code>Shift+Space</code> 切換全形與半形，也可由輸入法選單切換。全形時，未組字而輸入的字母、數字、符號與空白以全形輸出。</li>
+<li><strong>簡體中文</strong>　在「中文」頁啟用後，送出的字轉為簡體。同時啟用繁體與簡體時，可由輸入法選單切換。開啟「快捷鍵切換繁簡」（預設關閉）後，也可按 <code>Ctrl+Shift+F</code>（macOS 為 <code>⌃⇧F</code>）。繁簡使用不同排列時，切換會先送出組字。</li>
+</ul>
+<p>繁簡切換鍵與表情符號表鍵可在「快捷鍵」頁自訂。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/ComposingKeys.cpp#L300-L303" class="cite">core/<wbr>engine/<wbr>controller/<wbr>ComposingKeys.cpp<wbr><span>:300-303</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/CandidateGrid.cpp#L314-L327" class="cite">core/<wbr>engine/<wbr>controller/<wbr>CandidateGrid.cpp<wbr><span>:314-327</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/CandidateGrid.cpp#L356-L360" class="cite">core/<wbr>engine/<wbr>controller/<wbr>CandidateGrid.cpp<wbr><span>:356-360</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/ModeSwitch.cpp#L207-L227" class="cite">core/<wbr>engine/<wbr>controller/<wbr>ModeSwitch.cpp<wbr><span>:207-227</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Environment.h#L159-L182" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Environment.h<wbr><span>:159-182</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Rows.h#L1341-L1503" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Rows.h<wbr><span>:1341-1503</span></a></p>
+
+    </article>
+    <nav class="near" aria-label="前後頁"><a class="prev" rel="prev" href="build.html"><small>上一頁</small>從原始碼建置</a><a class="next" rel="next" href="keybindings.html"><small>下一頁</small>完整按鍵表</a></nav>
+  </main>
+  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#輸入方式與鍵盤排列">輸入方式與鍵盤排列</a></li><li class="h2"><a href="#注音組字規則">注音組字規則</a></li><li class="h2"><a href="#數字與小數">數字與小數</a></li><li class="h2"><a href="#數字鍵盤-numpad">數字鍵盤（Numpad）</a></li><li class="h2"><a href="#拼音與雙拼">拼音與雙拼</a></li><li class="h2"><a href="#日文輸入-beta">日文輸入（Beta）</a></li><li class="h2"><a href="#標點">標點</a></li><li class="h2"><a href="#中英混打與互轉">中英混打與互轉</a></li><li class="h2"><a href="#前文-日期與自訂詞查詢">前文、日期與自訂詞查詢</a></li><li class="h2"><a href="#送出後重選">送出後重選</a></li><li class="h2"><a href="#符號-表情-全形與簡體中文">符號、表情、全形與簡體中文</a></li></ul></nav>
+</div>
+<dialog class="view" aria-label="架構圖">
+  <form method="dialog"><button>關閉</button></form>
+  <div></div>
+</dialog>
+<dialog class="search" aria-label="搜尋 Wiki">
+  <form method="dialog"><input type="search" aria-label="搜尋" placeholder="搜尋 Wiki" autocomplete="off" spellcheck="false" autofocus><button>關閉</button></form>
+  <p role="status"></p>
+  <ol></ol>
+</dialog>
+</body>
+</html>

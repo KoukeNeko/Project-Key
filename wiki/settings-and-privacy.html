@@ -1,0 +1,872 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>設定、隱私與本機資料 · Project Key Wiki</title>
+<meta name="description" content="本頁列出桌面版的各項設定與預設值、設定和個人資料在各平台的存放位置、哪些檔案經過加密，以及學習何時暫停。解除安裝後要刪除剩餘檔案時，請看解除安裝後移除本機資料。">
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/wiki/settings-and-privacy.html">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F2F0EA">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Project Key Wiki">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/wiki/settings-and-privacy.html">
+<meta property="og:title" content="設定、隱私與本機資料">
+<meta property="og:description" content="本頁列出桌面版的各項設定與預設值、設定和個人資料在各平台的存放位置、哪些檔案經過加密，以及學習何時暫停。解除安裝後要刪除剩餘檔案時，請看解除安裝後移除本機資料。">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="../theme.js"></script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+<header class="top">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="tree">目錄</button>
+  <a class="brand" href="../"><img src="../icon.svg" alt="" width="24" height="24">Project Key</a>
+  <a class="wiki" href="./">Wiki</a>
+  <button class="find" type="button">搜尋 <kbd>/</kbd></button>
+  <a class="gh" href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a>
+  <button class="theme" type="button" aria-label="暗色模式"></button>
+</header>
+<div class="cols">
+  <nav class="tree" id="tree" aria-label="Wiki 頁面">
+    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="input-methods.html">輸入方式與組字規則</a><ul><li><a href="keybindings.html">完整按鍵表</a></li><li><a href="settings-and-privacy.html" aria-current="page">設定、隱私與本機資料</a></li><li><a href="linux-desktop-guide.html">Linux 桌面整合與進階安裝</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li></ul>
+    <p class="stamp">索引於 2026-12-23<br><a href="https://github.com/KoukeNeko/Project-Key/tree/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c">1ffb41f</a></p>
+  </nav>
+  <main id="main">
+    <details class="files"><summary>相關原始檔 <small>38</small></summary><ul><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/.github/workflows/release.yml">.github/<wbr>workflows/<wbr>release.yml</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/common/LearningFile.h">core/<wbr>engine/<wbr>common/<wbr>LearningFile.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/common/Settings.cpp">core/<wbr>engine/<wbr>common/<wbr>Settings.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/common/SharedPhrases.h">core/<wbr>engine/<wbr>common/<wbr>SharedPhrases.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/common/TypingStats.h">core/<wbr>engine/<wbr>common/<wbr>TypingStats.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/common/Update.h">core/<wbr>engine/<wbr>common/<wbr>Update.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.cpp">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/DictationController.cpp">core/<wbr>engine/<wbr>controller/<wbr>DictationController.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/DictationController.h">core/<wbr>engine/<wbr>controller/<wbr>DictationController.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Environment.cpp">core/<wbr>engine/<wbr>controller/<wbr>Environment.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/model/PersonalModel.h">core/<wbr>engine/<wbr>model/<wbr>PersonalModel.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/model/UserChoices.h">core/<wbr>engine/<wbr>model/<wbr>UserChoices.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/speech/Dictation.h">core/<wbr>engine/<wbr>speech/<wbr>Dictation.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/ios/Keyboard/GIFPanel.mm">platforms/<wbr>ios/<wbr>Keyboard/<wbr>GIFPanel.mm</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/ios/Keyboard/KeyboardViewController.mm">platforms/<wbr>ios/<wbr>Keyboard/<wbr>KeyboardViewController.mm</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/ios/README.md">platforms/<wbr>ios/<wbr>README.md</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Diagnostics.h">platforms/<wbr>linux/<wbr>Settings/<wbr>Diagnostics.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Gtk.cpp">platforms/<wbr>linux/<wbr>Settings/<wbr>Gtk.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Messages.h">platforms/<wbr>linux/<wbr>Settings/<wbr>Messages.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Qt.cpp">platforms/<wbr>linux/<wbr>Settings/<wbr>Qt.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Rows.h">platforms/<wbr>linux/<wbr>Settings/<wbr>Rows.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/ProjectKey.cpp">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/Storage.cpp">platforms/<wbr>linux/<wbr>Sources/<wbr>Storage.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/uninstall.sh">platforms/<wbr>linux/<wbr>uninstall.sh</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/README.md">platforms/<wbr>macos/<wbr>README.md</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Resources/ProjectKey.entitlements">platforms/<wbr>macos/<wbr>Resources/<wbr>ProjectKey.entitlements</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Resources/SettingsApp/ProjectKeySettings.entitlements">platforms/<wbr>macos/<wbr>Resources/<wbr>SettingsApp/<wbr>ProjectKeySettings.entitlements</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Sources/InputController.mm">platforms/<wbr>macos/<wbr>Sources/<wbr>InputController.mm</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Sources/SettingsApp/main.mm">platforms/<wbr>macos/<wbr>Sources/<wbr>SettingsApp/<wbr>main.mm</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Sources/SettingsForm.swift">platforms/<wbr>macos/<wbr>Sources/<wbr>SettingsForm.swift</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Sources/SettingsWindow.mm">platforms/<wbr>macos/<wbr>Sources/<wbr>SettingsWindow.mm</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Sources/Storage.swift">platforms/<wbr>macos/<wbr>Sources/<wbr>Storage.swift</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/windows/Settings/MainWindow.Updates.cs">platforms/<wbr>windows/<wbr>Settings/<wbr>MainWindow.Updates.cs</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/windows/Settings/MainWindow.xaml">platforms/<wbr>windows/<wbr>Settings/<wbr>MainWindow.xaml</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/windows/Settings/MainWindow.xaml.cs">platforms/<wbr>windows/<wbr>Settings/<wbr>MainWindow.xaml.cs</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/windows/Sources/Server/Server.cpp">platforms/<wbr>windows/<wbr>Sources/<wbr>Server/<wbr>Server.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/windows/install.ps1">platforms/<wbr>windows/<wbr>install.ps1</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/windows/uninstall.ps1">platforms/<wbr>windows/<wbr>uninstall.ps1</a></li></ul></details>
+    <article>
+<h1>設定、隱私與本機資料</h1>
+<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#開啟設定">開啟設定</a></li><li class="h2"><a href="#語言設定">語言設定</a></li><li class="h3"><a href="#中文">中文</a></li><li class="h3"><a href="#英文與日文">英文與日文</a></li><li class="h2"><a href="#共用設定">共用設定</a></li><li class="h3"><a href="#一般設定">一般設定</a></li><li class="h3"><a href="#快捷鍵">快捷鍵</a></li><li class="h3"><a href="#組字與選字">組字與選字</a></li><li class="h3"><a href="#外觀與顯示">外觀與顯示</a></li><li class="h2"><a href="#語音輸入-選用">語音輸入（選用）</a></li><li class="h2"><a href="#詞庫與學習">詞庫與學習</a></li><li class="h3"><a href="#自訂詞與排除詞">自訂詞與排除詞</a></li><li class="h3"><a href="#選字學習">選字學習</a></li><li class="h3"><a href="#打字統計">打字統計</a></li><li class="h2"><a href="#更新-診斷與恢復原廠設定">更新、診斷與恢復原廠設定</a></li><li class="h2"><a href="#本機資料與檔案位置">本機資料與檔案位置</a></li><li class="h2"><a href="#檔案加密">檔案加密</a></li><li class="h2"><a href="#解除安裝後移除本機資料">解除安裝後移除本機資料</a></li><li class="h3"><a href="#windows">Windows</a></li><li class="h3"><a href="#macos">macOS</a></li><li class="h3"><a href="#linux">Linux</a></li><li class="h3"><a href="#ios-開發中">iOS（開發中）</a></li><li class="h2"><a href="#隱私保護與-app-用語設定">隱私保護與 App 用語設定</a></li><li class="h3"><a href="#學習何時暫停">學習何時暫停</a></li><li class="h3"><a href="#聊天-app-的用語">聊天 App 的用語</a></li><li class="h2"><a href="#網路連線">網路連線</a></li></ul></details>
+<p>本頁列出桌面版的各項設定與預設值、設定和個人資料在各平台的存放位置、哪些檔案經過加密，以及學習何時暫停。解除安裝後要刪除剩餘檔案時，請看<a href="#解除安裝後移除本機資料">解除安裝後移除本機資料</a>。</p>
+<p>輸入規則見<a href="input-methods.html">輸入方式與組字規則</a>，按鍵見<a href="keybindings.html">完整按鍵表</a>。</p>
+<h2 id="開啟設定">開啟設定</h2>
+<p>設定視窗以側邊欄分頁，macOS、Windows 與 Linux 的頁面相同：</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>分類</th>
+<th>頁面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>語言</td>
+<td>中文、英文、日文</td>
+</tr>
+<tr>
+<td>共用設定</td>
+<td>一般設定、快捷鍵、語音輸入、組字與選字、外觀與顯示</td>
+</tr>
+<tr>
+<td>個人化</td>
+<td>詞庫與學習、打字統計</td>
+</tr>
+<tr>
+<td>系統</td>
+<td>更新、關於</td>
+</tr>
+</tbody>
+</table></div>
+<p>側邊欄頂端可搜尋設定名稱、說明與選項。變更立即儲存，多數項目從下一次組字開始生效。目前用不到的項目會停用或隱藏，例如日文輸入關閉時不顯示「日文隱私模式」。「語音輸入」頁只在支援語音的版本出現。</p>
+<p>以下各表的預設值適用於三個桌面平台，平台不同時另外註明。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Rows.h#L1142-L1155" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Rows.h<wbr><span>:1142-1155</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Rows.h#L1355-L1501" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Rows.h<wbr><span>:1355-1501</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Sources/SettingsForm.swift#L526-L531" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>SettingsForm.swift<wbr><span>:526-531</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/windows/Settings/MainWindow.xaml#L41-L82" class="cite">platforms/<wbr>windows/<wbr>Settings/<wbr>MainWindow.xaml<wbr><span>:41-82</span></a></p>
+<h2 id="語言設定">語言設定</h2>
+<h3 id="中文">中文</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>設定</th>
+<th>預設</th>
+<th>說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>繁體中文、簡體中文</td>
+<td>繁體開啟、簡體關閉</td>
+<td>兩者各有「輸入方式」。都開啟時預設輸出簡體，可用選單或快捷鍵切換</td>
+</tr>
+<tr>
+<td>輸入方式</td>
+<td>注音，大千</td>
+<td>注音、拼音或雙拼，以及各自的鍵盤排列或方案</td>
+</tr>
+<tr>
+<td>ㄅ半模式</td>
+<td>關閉</td>
+<td>輸入聲調後逐字選字</td>
+</tr>
+<tr>
+<td>省略聲調</td>
+<td>關閉</td>
+<td><code>ㄕㄉㄜ</code> 直接成「是的」</td>
+</tr>
+<tr>
+<td>送出後重選注音詞（Shift+Backspace）</td>
+<td>關閉</td>
+<td>送出後 10 秒內可重選句中的詞</td>
+</tr>
+<tr>
+<td>數字鍵選字</td>
+<td>關閉</td>
+<td>拼音與雙拼用數字鍵選字，開啟後無法用數字標聲調</td>
+</tr>
+<tr>
+<td>組字音節上限</td>
+<td>不限</td>
+<td>可設 2、4、8、16 或 32 個音節。超過時先送出前面的完整詞</td>
+</tr>
+<tr>
+<td>雙拼顯示按鍵</td>
+<td>開啟</td>
+<td>組字區顯示按下的雙拼鍵，不展開為漢語拼音</td>
+</tr>
+<tr>
+<td>簡拼</td>
+<td>關閉</td>
+<td><code>ㄨㄇ</code> 成「我們」</td>
+</tr>
+<tr>
+<td>近似音</td>
+<td>關閉</td>
+<td>一併列出 ㄓ／ㄗ、ㄣ／ㄥ 等相近音的字</td>
+</tr>
+<tr>
+<td>中英混打</td>
+<td>開啟</td>
+<td>中文模式直接輸入英文與中英混合詞</td>
+</tr>
+<tr>
+<td>中英間加空格</td>
+<td>關閉</td>
+<td>送出「這台 iPhone」</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="英文與日文">英文與日文</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>設定</th>
+<th>預設</th>
+<th>說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>啟用（英文）</td>
+<td>開啟</td>
+<td>關閉後，切換語言時略過英文</td>
+</tr>
+<tr>
+<td>Caps Lock 切換英文</td>
+<td>關閉</td>
+<td>關閉「單按 Shift 切換語言」時，可輪流切換所有語言</td>
+</tr>
+<tr>
+<td>整段英文優先</td>
+<td>關閉</td>
+<td>開頭可當注音時，整段英文排在前面</td>
+</tr>
+<tr>
+<td>日文輸入（Beta）</td>
+<td>關閉</td>
+<td>可選羅馬字、注音或 JIS かな</td>
+</tr>
+<tr>
+<td>日文隱私模式</td>
+<td>關閉</td>
+<td>停用日文選字學習、打字統計和再變換</td>
+</tr>
+<tr>
+<td>日文傳統變換</td>
+<td>關閉</td>
+<td>先顯示假名，按空白鍵才轉換漢字</td>
+</tr>
+</tbody>
+</table></div>
+<p>Linux 的設定視窗也列出「日文隱私模式」與「日文傳統變換」，但 Fcitx5 附加元件沒有對應的設定項目，開關不會生效。在 Linux 上要停止日文選字學習，請關閉「記住選過的字」；要停止統計，請關閉「本機打字統計」。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Rows.h#L1355-L1390" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Rows.h<wbr><span>:1355-1390</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/common/Settings.cpp#L7-L85" class="cite">core/<wbr>engine/<wbr>common/<wbr>Settings.cpp<wbr><span>:7-85</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.cpp#L97-L99" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:97-99</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/ProjectKey.cpp#L172-L282" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp<wbr><span>:172-282</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/ProjectKey.cpp#L287-L380" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp<wbr><span>:287-380</span></a></p>
+<h2 id="共用設定">共用設定</h2>
+<h3 id="一般設定">一般設定</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>設定</th>
+<th>預設</th>
+<th>說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>介面語言</td>
+<td>跟隨系統</td>
+<td>設定、選單和提示的語言，不影響輸入方式</td>
+</tr>
+<tr>
+<td>記住各 App 的輸入狀態</td>
+<td>關閉</td>
+<td>切回 App 時恢復輸入語言、繁簡及全半形</td>
+</tr>
+<tr>
+<td>聚焦時顯示輸入模式</td>
+<td>開啟</td>
+<td>切換視窗或點入輸入框時顯示</td>
+</tr>
+<tr>
+<td>主體紀元</td>
+<td>關閉</td>
+<td>日期候選另列北韓紀年</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="快捷鍵">快捷鍵</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>設定</th>
+<th>預設</th>
+<th>說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>單按 Shift 切換語言</td>
+<td>開啟</td>
+<td>「切換語言的 Shift」可限定左或右 Shift</td>
+</tr>
+<tr>
+<td>快捷鍵切換繁簡</td>
+<td>關閉</td>
+<td>繁體中文與簡體中文都啟用時可用，按鍵由「繁簡切換鍵」設定</td>
+</tr>
+<tr>
+<td>Shift+Space 切換全形</td>
+<td>開啟</td>
+<td>全形時英數與符號打成全形</td>
+</tr>
+<tr>
+<td>標點組合鍵</td>
+<td>macOS 為 Shift，Windows 與 Linux 為 Ctrl</td>
+<td>中文模式下搭配標點鍵輸入全形標點</td>
+</tr>
+<tr>
+<td>半形標點、\ 鍵輸入反斜線</td>
+<td>關閉</td>
+<td>改變中文模式的標點輸出</td>
+</tr>
+<tr>
+<td>表情符號表</td>
+<td>關閉</td>
+<td>預設以 <code>~</code> 開啟，可用「表情符號表鍵」更改</td>
+</tr>
+<tr>
+<td>英文轉中文或日文</td>
+<td>開啟</td>
+<td>在英文模式打 <code>ji3</code> 後按 Tab 成「我」</td>
+</tr>
+<tr>
+<td>中文或日文轉英文</td>
+<td>開啟</td>
+<td>中文或日文模式打的英文按 Tab 還原</td>
+</tr>
+<tr>
+<td>轉換後切換語言</td>
+<td>開啟</td>
+<td>按 Tab 轉換後，一併切換到該語言</td>
+</tr>
+<tr>
+<td>防止 Electron 等 App 誤觸 ⇥</td>
+<td>關閉</td>
+<td>僅 macOS，需要「輔助使用」權限</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="組字與選字">組字與選字</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>設定</th>
+<th>預設</th>
+<th>說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>選字起點</td>
+<td>Windows 與 Linux 為游標後，macOS 為游標前</td>
+<td>開啟選字時先選哪一側的詞</td>
+</tr>
+<tr>
+<td>選完跳到下一個可疑處</td>
+<td>開啟</td>
+<td>選字後移到下一個可能選錯的字</td>
+</tr>
+<tr>
+<td>選字鍵</td>
+<td><code>123456789</code></td>
+<td>另有 <code>asdfghjkl</code>、<code>asdfgzxcvb</code> 與自訂</td>
+</tr>
+<tr>
+<td>數字鍵盤選字</td>
+<td>關閉</td>
+<td>打字時用數字鍵盤選候選列的字</td>
+</tr>
+<tr>
+<td>滾輪捲動候選列</td>
+<td>開啟</td>
+<td>在候選視窗上捲動時逐列移動，Windows 不支援</td>
+</tr>
+<tr>
+<td>空白鍵</td>
+<td>選字</td>
+<td>可改為輸入空白、送出整句或無動作</td>
+</tr>
+<tr>
+<td>Enter 鍵</td>
+<td>原樣送出</td>
+<td>可改為送出整句</td>
+</tr>
+<tr>
+<td>加詞後游標</td>
+<td>移到選取尾端</td>
+<td>可改為移到句尾或停在原地</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="外觀與顯示">外觀與顯示</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>設定</th>
+<th>預設</th>
+<th>說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>輸入時顯示候選字</td>
+<td>開啟</td>
+<td>關閉後可按 <code>↓</code> 選字</td>
+</tr>
+<tr>
+<td>候選字排列</td>
+<td>橫式</td>
+<td>直式一行一個候選字</td>
+</tr>
+<tr>
+<td>每列欄數</td>
+<td>6</td>
+<td>6 至 9</td>
+</tr>
+<tr>
+<td>候選列寬度</td>
+<td>自動</td>
+<td>固定時每格等寬</td>
+</tr>
+<tr>
+<td>外觀</td>
+<td>自動</td>
+<td>跟隨系統深淺色，另有淺色與深色</td>
+</tr>
+<tr>
+<td>主題色</td>
+<td>青綠</td>
+<td>藍、紫、粉、橘、綠、石墨、跟隨系統或自訂</td>
+</tr>
+<tr>
+<td>顯示切換提示</td>
+<td>開啟</td>
+<td>切換語言、全半形或繁簡時，在游標旁顯示目前的模式</td>
+</tr>
+<tr>
+<td>切換提示色</td>
+<td>跟隨主題色</td>
+<td>選項同主題色，另有白</td>
+</tr>
+<tr>
+<td>顯示全半形底色</td>
+<td>開啟</td>
+<td>關閉後，浮動提示只顯示語言圖示</td>
+</tr>
+<tr>
+<td>整句預覽：輸入時、選字時</td>
+<td>關閉</td>
+<td>可改為永遠或有可疑字時</td>
+</tr>
+<tr>
+<td>獨立輸入視窗</td>
+<td>關閉</td>
+<td>整句只顯示在候選視窗，App 內先放一個空白</td>
+</tr>
+</tbody>
+</table></div>
+<p>除了自動、淺色與深色，macOS 26 以上另有 Liquid Glass，Windows 另有系統材質，Linux 另有模糊，條件見<a href="linux-desktop-guide.html">外觀、深淺色與模糊</a>。macOS 還可將候選視窗的「大小」改為自訂，在 70% 至 150% 之間調整比例。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Rows.h#L1391-L1473" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Rows.h<wbr><span>:1391-1473</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/common/Settings.cpp#L7-L85" class="cite">core/<wbr>engine/<wbr>common/<wbr>Settings.cpp<wbr><span>:7-85</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Sources/SettingsForm.swift#L1197-L1207" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>SettingsForm.swift<wbr><span>:1197-1207</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Sources/SettingsForm.swift#L1293-L1372" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>SettingsForm.swift<wbr><span>:1293-1372</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Sources/SettingsWindow.mm#L549-L551" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>SettingsWindow.mm<wbr><span>:549-551</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Gtk.cpp#L795" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Gtk.cpp<wbr><span>:795</span></a></p>
+<h2 id="語音輸入-選用">語音輸入（選用）</h2>
+<p>在「語音輸入」頁開啟「語音輸入（Beta）」，並下載至少一個模型後即可使用。辨識在本機 CPU 執行，錄音不離開裝置。關閉語音輸入時，模型不會留在記憶體。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>模型</th>
+<th>大小</th>
+<th>說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>台灣黑熊 BlackBear-ASR</td>
+<td>約 1.5 GB</td>
+<td>OpenFormosa 開發，聽得懂臺灣國語</td>
+</tr>
+<tr>
+<td>Qwen3-ASR 0.6B</td>
+<td>約 1 GB</td>
+<td>自動選擇時用於英文與日文</td>
+</tr>
+</tbody>
+</table></div>
+<p>只安裝一個模型時，所有模式都使用它。兩個都安裝後才顯示「依輸入模式自動選擇」（預設開啟）與中文、英文、日文的個別選擇。</p>
+<ul>
+<li><strong>按住說話</strong>：按住語音輸入鍵，放開後輸入文字。預設為右 <code>Alt</code>，macOS 為右 <code>⌥</code>。</li>
+<li><strong>持續錄音</strong>：連按兩下開始，再按一下結束並輸入。</li>
+<li><strong>時間上限</strong>：每次最多 60 秒，最後 10 秒顯示倒數，時間到即開始辨識。</li>
+<li><strong>取消</strong>：持續錄音時按 <code>Esc</code>。錄音超過 30 秒時，須再按一次確認。</li>
+</ul>
+<p>辨識前會裁去前後靜音。辨識後會移除句首與分句處的「嗯、呃、欸」。自訂詞與最近自動學得的新詞會提供給本機模型作為提示，在自訂詞的讀音後加 <code>@nospeech</code> 可排除該詞。技術細節見<a href="speech.html">語音輸入</a>。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Rows.h#L1422-L1436" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Rows.h<wbr><span>:1422-1436</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/DictationController.cpp#L10-L117" class="cite">core/<wbr>engine/<wbr>controller/<wbr>DictationController.cpp<wbr><span>:10-117</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/DictationController.h#L18-L19" class="cite">core/<wbr>engine/<wbr>controller/<wbr>DictationController.h<wbr><span>:18-19</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/speech/Dictation.h#L34-L90" class="cite">core/<wbr>engine/<wbr>speech/<wbr>Dictation.h<wbr><span>:34-90</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Environment.cpp#L224-L245" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Environment.cpp<wbr><span>:224-245</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Sources/InputController.mm#L187-L213" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>InputController.mm<wbr><span>:187-213</span></a></p>
+<h2 id="詞庫與學習">詞庫與學習</h2>
+<p>請在設定的「詞庫與學習」編輯詞庫，不要直接修改資料夾中的檔案，因為檔案經過加密。</p>
+<h3 id="自訂詞與排除詞">自訂詞與排除詞</h3>
+<p>每行寫一個詞，<code>#</code> 開頭的行會略過，儲存後於下一次組字生效。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>寫法</th>
+<th>效果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>小鍵</code></td>
+<td>由輸入法推算讀音</td>
+</tr>
+<tr>
+<td><code>小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ</code></td>
+<td>指定注音</td>
+</tr>
+<tr>
+<td><code>小鍵 xiao3-jian4</code></td>
+<td>指定漢語拼音，所有中文輸入方式共用</td>
+</tr>
+<tr>
+<td><code>小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ @zhuyin</code></td>
+<td>只用於注音，<code>@pinyin</code> 則只用於拼音與雙拼</td>
+</tr>
+<tr>
+<td><code>小鍵 xiao3-jian4 @nospeech</code></td>
+<td>不提供給語音輸入</td>
+</tr>
+<tr>
+<td><code>東京 dong1-jing1 @ja=とうきょう</code></td>
+<td>日文輸入也能以這個讀音找到</td>
+</tr>
+<tr>
+<td><code>東京 dong1-jing1 @key=tokyo</code></td>
+<td>可用縮寫 <code>tokyo</code> 查詢</td>
+</tr>
+</tbody>
+</table></div>
+<p>音節以 <code>-</code> 連接，中間不留空格。注音一聲不標，輕聲 <code>˙</code> 放在音節最後。拼音聲調寫成 <code>1</code> 到 <code>5</code>，省略則不限聲調。標記須放在讀音之後，以空格分隔。</p>
+<p>排除詞使用相同的詞與讀音寫法，列出的詞不再成為候選字。選字時按 <code>Delete</code> 也會加入排除詞。日文自訂詞與日文排除詞另外編輯，寫法為詞、空格、以 <code>-</code> 連接的平假名，例如 <code>漢字 か-ん-じ</code>。</p>
+<h3 id="選字學習">選字學習</h3>
+<p>「記住選過的字」預設開啟，會保存下列紀錄：</p>
+<ul>
+<li><strong>選過的詞</strong>：連同前文、讀音與日期。權重每 14 天減半，最多 4,096 筆。單字需要有上下文才會記錄。</li>
+<li><strong>自動學得的新詞</strong>：連續逐字選出的二到四個字。</li>
+<li><strong>三字片段的次數</strong>：來自送出的文字，不保存原句，但片段仍可能包含個人資料。每學習 100,000 組，次數減半。</li>
+</ul>
+<p>選字時按 <code>Alt+Backspace</code>（macOS <code>⌥⌫</code>）可忘記反白的候選字。「學習紀錄」可查看、搜尋、刪除單筆或全部清除。關閉「記住選過的字」會停止使用與新增紀錄，不會刪除既有紀錄。計分方式見<a href="personalization.html">個人化與學習紀錄</a>。</p>
+<h3 id="打字統計">打字統計</h3>
+<p>「本機打字統計」預設關閉。開啟後保存各鍵累計次數，以及最近 7 個使用日的擊鍵數、送出字數與退格次數，不保存文字或按鍵順序。單鍵提醒預設為 5,000 萬次。「清除統計…」會刪除統計資料。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Rows.h#L125-L137" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Rows.h<wbr><span>:125-137</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Rows.h#L1474-L1498" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Rows.h<wbr><span>:1474-1498</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/common/SharedPhrases.h#L11-L54" class="cite">core/<wbr>engine/<wbr>common/<wbr>SharedPhrases.h<wbr><span>:11-54</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/model/UserChoices.h#L14-L30" class="cite">core/<wbr>engine/<wbr>model/<wbr>UserChoices.h<wbr><span>:14-30</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/model/PersonalModel.h#L1-L22" class="cite">core/<wbr>engine/<wbr>model/<wbr>PersonalModel.h<wbr><span>:1-22</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.cpp#L179-L218" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:179-218</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/common/TypingStats.h#L17-L56" class="cite">core/<wbr>engine/<wbr>common/<wbr>TypingStats.h<wbr><span>:17-56</span></a></p>
+<h2 id="更新-診斷與恢復原廠設定">更新、診斷與恢復原廠設定</h2>
+<p>「更新」頁顯示目前版本、選字模型日期與歷史更新紀錄。各平台的更新方式不同：</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>平台</th>
+<th>程式更新</th>
+<th>選字模型</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>macOS</td>
+<td>下載 <code>.pkg</code>、核對 SHA-256 後開啟安裝程式。以 Homebrew 安裝時，也可複製 <code>brew</code> 指令</td>
+<td>隨程式更新</td>
+</tr>
+<tr>
+<td>Windows</td>
+<td>下載 zip、核對 SHA-256 後安裝，需要系統管理員權限</td>
+<td>可單獨下載</td>
+</tr>
+<tr>
+<td>Linux</td>
+<td>下載並核對 <code>install.sh</code> 後執行。以 Homebrew 安裝時，執行 <code>brew upgrade</code> 與 <code>projectkey-link</code></td>
+<td>可單獨下載</td>
+</tr>
+</tbody>
+</table></div>
+<p>「關於 → 自我診斷」產生版本、執行環境、輸入設定與語音模型安裝狀態的報告，不含輸入內容、詞庫、學習紀錄或檔案路徑。報告只在按下「複製診斷資訊」時放入剪貼簿，不會自動傳送。</p>
+<p>「關於 → 恢復原廠設定」有兩個選項：</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>選項</th>
+<th>設定</th>
+<th>詞庫、學習紀錄與打字統計</th>
+<th>下載的模型</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>恢復設定</td>
+<td>改回預設值</td>
+<td>保留</td>
+<td>保留</td>
+</tr>
+<tr>
+<td>一併刪除資料</td>
+<td>改回預設值</td>
+<td>刪除，無法復原</td>
+<td>保留</td>
+</tr>
+</tbody>
+</table></div>
+<p>在 Linux 上，若 Fcitx5 啟動後尚未使用過拼音或雙拼，「一併刪除資料」會留下 <code>pinyin-choices.txt</code>，須到資料夾自行刪除。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Sources/SettingsForm.swift#L1551-L1628" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>SettingsForm.swift<wbr><span>:1551-1628</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Sources/SettingsForm.swift#L1720-L1743" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>SettingsForm.swift<wbr><span>:1720-1743</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Sources/SettingsForm.swift#L2431-L2453" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>SettingsForm.swift<wbr><span>:2431-2453</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/windows/Settings/MainWindow.Updates.cs#L196-L233" class="cite">platforms/<wbr>windows/<wbr>Settings/<wbr>MainWindow.Updates.cs<wbr><span>:196-233</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/windows/Settings/MainWindow.xaml.cs#L452-L483" class="cite">platforms/<wbr>windows/<wbr>Settings/<wbr>MainWindow.xaml.cs<wbr><span>:452-483</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Rows.h#L395-L401" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Rows.h<wbr><span>:395-401</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Rows.h#L596-L607" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Rows.h<wbr><span>:596-607</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Rows.h#L1012-L1029" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Rows.h<wbr><span>:1012-1029</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Diagnostics.h#L10-L59" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Diagnostics.h<wbr><span>:10-59</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Sources/SettingsApp/main.mm#L154-L166" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>SettingsApp/<wbr>main.mm<wbr><span>:154-166</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Environment.cpp#L44-L66" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Environment.cpp<wbr><span>:44-66</span></a></p>
+<h2 id="本機資料與檔案位置">本機資料與檔案位置</h2>
+<p>「詞庫與學習 → 資料夾」可直接開啟資料夾。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>平台</th>
+<th>設定</th>
+<th>資料夾</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>macOS</td>
+<td>偏好設定網域 <code>org.projectkey.SharedSettings</code></td>
+<td><code>~/Library/Application Support/ProjectKey/</code></td>
+</tr>
+<tr>
+<td>Windows</td>
+<td>登錄檔 <code>HKCU\Software\ProjectKey</code></td>
+<td><code>%LOCALAPPDATA%\Project Key\</code></td>
+</tr>
+<tr>
+<td>Linux</td>
+<td><code>~/.config/fcitx5/conf/projectkey.conf</code>，介面語言在 <code>~/.config/projectkey/interface-language</code></td>
+<td><code>~/.local/share/projectkey/</code></td>
+</tr>
+<tr>
+<td>iOS（開發中）</td>
+<td>App Group 的偏好設定</td>
+<td>鍵盤擴充容器的 <code>Library/Application Support/</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>macOS 與 Windows 可用環境變數 <code>PROJECTKEY_DATA_DIR</code> 指定其他資料夾，Linux 沒有這項設定。Linux 若設定了 <code>XDG_CONFIG_HOME</code> 或 <code>XDG_DATA_HOME</code>，則以其取代 <code>~/.config</code> 或 <code>~/.local/share</code>。</p>
+<p>桌面版資料夾的內容如下。檔案在第一次需要時才建立：</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>名稱</th>
+<th>內容</th>
+<th>加密</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>phrases.txt</code>、<code>exclude-phrases.txt</code></td>
+<td>中文自訂詞、排除詞</td>
+<td>是</td>
+</tr>
+<tr>
+<td><code>japanese-phrases.txt</code>、<code>japanese-exclude-phrases.txt</code></td>
+<td>日文自訂詞、排除詞</td>
+<td>是</td>
+</tr>
+<tr>
+<td><code>choices.txt</code>、<code>pinyin-choices.txt</code></td>
+<td>注音與拼音的選字紀錄</td>
+<td>是</td>
+</tr>
+<tr>
+<td><code>personal.txt</code></td>
+<td>三字片段的次數</td>
+<td>是</td>
+</tr>
+<tr>
+<td><code>typing-stats.txt</code></td>
+<td>打字統計</td>
+<td>是</td>
+</tr>
+<tr>
+<td><code>models/</code></td>
+<td>下載的選字模型。macOS 只會留下舊版的資料夾，不再載入</td>
+<td>否</td>
+</tr>
+<tr>
+<td><code>blackbear/</code>、<code>speech/</code></td>
+<td>台灣黑熊與 Qwen3-ASR 語音模型</td>
+<td>否</td>
+</tr>
+<tr>
+<td><code>welcome-state.txt</code></td>
+<td>僅 Linux，上次看過的更新摘要版本</td>
+<td>否</td>
+</tr>
+<tr>
+<td><code>.lock</code> 結尾的檔案</td>
+<td>僅 Linux，下載模型時的鎖定檔，沒有內容</td>
+<td>否</td>
+</tr>
+</tbody>
+</table></div>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Sources/SettingsWindow.mm#L105-L159" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>SettingsWindow.mm<wbr><span>:105-159</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/windows/Sources/Server/Server.cpp#L231-L239" class="cite">platforms/<wbr>windows/<wbr>Sources/<wbr>Server/<wbr>Server.cpp<wbr><span>:231-239</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/windows/Settings/MainWindow.xaml.cs#L485-L490" class="cite">platforms/<wbr>windows/<wbr>Settings/<wbr>MainWindow.xaml.cs<wbr><span>:485-490</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Rows.h#L76-L115" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Rows.h<wbr><span>:76-115</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Rows.h#L283-L296" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Rows.h<wbr><span>:283-296</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Rows.h#L832-L868" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Rows.h<wbr><span>:832-868</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Messages.h#L11-L37" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Messages.h<wbr><span>:11-37</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/common/LearningFile.h#L138-L150" class="cite">core/<wbr>engine/<wbr>common/<wbr>LearningFile.h<wbr><span>:138-150</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/ios/Keyboard/KeyboardViewController.mm#L131-L145" class="cite">platforms/<wbr>ios/<wbr>Keyboard/<wbr>KeyboardViewController.mm<wbr><span>:131-145</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/README.md#L49" class="cite">platforms/<wbr>macos/<wbr>README.md<wbr><span>:49</span></a></p>
+<h2 id="檔案加密">檔案加密</h2>
+<p>桌面版加密上表標示「是」的八個檔案，使用時在記憶體中解密：</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>平台</th>
+<th>加密方式</th>
+<th>金鑰</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Windows</td>
+<td>DPAPI，綁定目前的 Windows 帳戶</td>
+<td>由 Windows 管理</td>
+</tr>
+<tr>
+<td>macOS</td>
+<td>AES-256-GCM</td>
+<td>登入鑰匙圈中的 <code>Project Key Local Storage</code></td>
+</tr>
+<tr>
+<td>Linux</td>
+<td>AES-256-GCM</td>
+<td>Secret Service 鑰匙圈中的 <code>Project Key</code>，例如 GNOME Keyring</td>
+</tr>
+</tbody>
+</table></div>
+<p>下列資料以明文保存：</p>
+<ul>
+<li>所有設定，包括輸入方式、快捷鍵、麥克風名稱與自訂選字鍵。</li>
+<li>下載的模型，以及 Linux 的 <code>interface-language</code> 與 <code>welcome-state.txt</code>。</li>
+<li>iOS 鍵盤的選字紀錄與三字片段。</li>
+</ul>
+<p>輸入法啟動或首次讀取時，會將明文的舊檔轉為加密檔。轉換失敗時，原檔仍為明文。金鑰無法取得或檔案無法解密時，程式保留原檔，也不會以明文儲存新紀錄。macOS 可在「詞庫與學習」按「授權存取鑰匙圈…」重新授權。</p>
+<p>加密檔不能只靠複製移到另一台電腦或另一個帳戶。刪除鑰匙圈中的金鑰後，既有的加密檔就無法讀取。加密也不防範以同一帳戶執行、且能取得金鑰的程式。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/common/LearningFile.h#L23-L150" class="cite">core/<wbr>engine/<wbr>common/<wbr>LearningFile.h<wbr><span>:23-150</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Sources/Storage.swift#L49-L74" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>Storage.swift<wbr><span>:49-74</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Sources/SettingsWindow.mm#L172-L229" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>SettingsWindow.mm<wbr><span>:172-229</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/Storage.cpp#L12-L73" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>Storage.cpp<wbr><span>:12-73</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Sources/SettingsForm.swift#L1461-L1469" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>SettingsForm.swift<wbr><span>:1461-1469</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/ios/Keyboard/KeyboardViewController.mm#L131-L145" class="cite">platforms/<wbr>ios/<wbr>Keyboard/<wbr>KeyboardViewController.mm<wbr><span>:131-145</span></a></p>
+<h2 id="解除安裝後移除本機資料">解除安裝後移除本機資料</h2>
+<p>更新或移除程式都會保留設定與個人資料。以下項目在解除安裝後才刪除；仍要使用 Project Key 時請勿刪除。如果只想清除個人資料，可在解除安裝前使用「一併刪除資料」。</p>
+<p>自行指定過 <code>PROJECTKEY_DATA_DIR</code> 時，資料在該資料夾，不在下列預設位置。</p>
+<h3 id="windows">Windows</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>位置</th>
+<th>內容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>%LOCALAPPDATA%\Project Key\</code></td>
+<td>詞庫、學習紀錄、統計與模型</td>
+</tr>
+<tr>
+<td><code>HKCU\Software\ProjectKey</code></td>
+<td>設定</td>
+</tr>
+<tr>
+<td><code>%TEMP%\ProjectKey-update\</code></td>
+<td>更新時下載的安裝檔</td>
+</tr>
+<tr>
+<td><code>%TEMP%\ProjectKey-*.old</code></td>
+<td>移除時仍被其他 App 使用的程式檔</td>
+</tr>
+<tr>
+<td><code>%ProgramData%\Project Key\install.log</code></td>
+<td>安裝失敗時的紀錄</td>
+</tr>
+</tbody>
+</table></div>
+<p>在 PowerShell 執行：</p>
+<pre><code>Remove-Item &quot;$env:LOCALAPPDATA\Project Key&quot; -Recurse
+Remove-Item &#x27;HKCU:\Software\ProjectKey&#x27; -Recurse
+</code></pre>
+<h3 id="macos">macOS</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>位置</th>
+<th>內容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>~/Library/Application Support/ProjectKey/</code></td>
+<td>詞庫、學習紀錄、統計與模型</td>
+</tr>
+<tr>
+<td><code>org.projectkey.SharedSettings</code></td>
+<td>設定</td>
+</tr>
+<tr>
+<td>「鑰匙圈存取」登入鑰匙圈的 <code>Project Key Local Storage</code></td>
+<td>加密金鑰</td>
+</tr>
+<tr>
+<td><code>~/Library/Containers/org.projectkey.inputmethod.ProjectKey/</code></td>
+<td>輸入法的沙盒容器</td>
+</tr>
+<tr>
+<td><code>~/Library/Containers/org.projectkey.Settings/</code></td>
+<td>設定 App 的沙盒容器，含更新時下載的 <code>.pkg</code></td>
+</tr>
+<tr>
+<td><code>~/Library/Input Methods/ProjectKey.app</code>、<code>~/Applications/Project Key 設定.app</code></td>
+<td>程式。以 Homebrew 移除時已刪除，以 <code>.pkg</code> 安裝時須手動刪除</td>
+</tr>
+</tbody>
+</table></div>
+<p>在終端機執行，再到「鑰匙圈存取」刪除金鑰，並從 Finder 刪除兩個容器：</p>
+<pre><code>rm -rf ~/Library/Application\ Support/ProjectKey
+defaults delete org.projectkey.SharedSettings
+</code></pre>
+<h3 id="linux">Linux</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>位置</th>
+<th>內容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>~/.local/share/projectkey/</code></td>
+<td>詞庫、學習紀錄、統計與模型</td>
+</tr>
+<tr>
+<td><code>~/.config/fcitx5/conf/projectkey.conf</code></td>
+<td>設定</td>
+</tr>
+<tr>
+<td><code>~/.config/projectkey/</code></td>
+<td>介面語言</td>
+</tr>
+<tr>
+<td><code>~/.cache/projectkey-update.log</code></td>
+<td>從設定視窗更新時的紀錄</td>
+</tr>
+<tr>
+<td>桌面鑰匙圈的 <code>Project Key</code></td>
+<td>加密金鑰</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>rm -rf ~/.local/share/projectkey ~/.config/projectkey
+rm -f ~/.config/fcitx5/conf/projectkey.conf ~/.cache/projectkey-update.log
+</code></pre>
+<p>金鑰可用 <code>seahorse</code>（密碼和金鑰）或 KWalletManager 等鑰匙圈工具刪除。執行期間的鎖定檔與 GNOME 的候選視窗影像存放在 <code>$XDG_RUNTIME_DIR</code>，通常在登出後由系統清除。移除指令也會保留 Fcitx5 本身與輸入法框架設定，見 <a href="linux-desktop-guide.html">Linux 桌面整合與進階安裝</a>。</p>
+<h3 id="ios-開發中">iOS（開發中）</h3>
+<p>刪除 App 時，系統一併刪除鍵盤容器中的紀錄。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/windows/uninstall.ps1#L11-L42" class="cite">platforms/<wbr>windows/<wbr>uninstall.ps1<wbr><span>:11-42</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/windows/Settings/MainWindow.Updates.cs#L196-L218" class="cite">platforms/<wbr>windows/<wbr>Settings/<wbr>MainWindow.Updates.cs<wbr><span>:196-218</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/windows/install.ps1#L21-L23" class="cite">platforms/<wbr>windows/<wbr>install.ps1<wbr><span>:21-23</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Sources/SettingsWindow.mm#L105-L159" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>SettingsWindow.mm<wbr><span>:105-159</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Sources/Storage.swift#L49-L54" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>Storage.swift<wbr><span>:49-54</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Resources/SettingsApp/ProjectKeySettings.entitlements" class="cite">platforms/<wbr>macos/<wbr>Resources/<wbr>SettingsApp/<wbr>ProjectKeySettings.entitlements</a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Resources/ProjectKey.entitlements#L5-L29" class="cite">platforms/<wbr>macos/<wbr>Resources/<wbr>ProjectKey.entitlements<wbr><span>:5-29</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Sources/SettingsForm.swift#L2431-L2443" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>SettingsForm.swift<wbr><span>:2431-2443</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/.github/workflows/release.yml#L426-L446" class="cite">.github/<wbr>workflows/<wbr>release.yml<wbr><span>:426-446</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/uninstall.sh#L86-L99" class="cite">platforms/<wbr>linux/<wbr>uninstall.sh<wbr><span>:86-99</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Rows.h#L370-L375" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Rows.h<wbr><span>:370-375</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Messages.h#L11-L15" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Messages.h<wbr><span>:11-15</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/Storage.cpp#L14-L46" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>Storage.cpp<wbr><span>:14-46</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/ios/README.md#L32" class="cite">platforms/<wbr>ios/<wbr>README.md<wbr><span>:32</span></a></p>
+<h2 id="隱私保護與-app-用語設定">隱私保護與 App 用語設定</h2>
+<h3 id="學習何時暫停">學習何時暫停</h3>
+<p>在下列情況，輸入法不使用、也不新增選字紀錄與三字片段，同時停止打字統計：</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>平台</th>
+<th>條件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>macOS</td>
+<td>系統的安全輸入狀態、無法辨識的 App，以及 1Password、Bitwarden、KeePassXC、Apple 密碼、鑰匙圈存取、LastPass、Dashlane</td>
+</tr>
+<tr>
+<td>Windows</td>
+<td>沙盒、低完整性或無法辨識的程式，Windows 認證視窗，以及 1Password、Bitwarden、KeePassXC、KeePass、LastPass、Dashlane、Enpass</td>
+</tr>
+<tr>
+<td>Linux</td>
+<td>App 標示為密碼或敏感內容的輸入欄。沒有依 App 名稱判斷的清單</td>
+</tr>
+</tbody>
+</table></div>
+<p>在 AppContainer 沙盒中執行的 Windows 市集 App 因此不會使用或新增學習紀錄。Windows 的密碼欄位則由系統隔離，不會交給輸入法。判斷結果取決於系統與 App 提供的資訊，無法涵蓋所有敏感欄位。自訂詞與排除詞不受影響。</p>
+<p>「日文隱私模式」在日文模式下停止選字學習、打字統計與再變換，Linux 目前不生效，見<a href="#英文與日文">英文與日文</a>。</p>
+<h3 id="聊天-app-的用語">聊天 App 的用語</h3>
+<p>macOS 與 Windows 在下列 App 使用偏口語的候選字排序，Linux 沒有這項判斷：Discord、LINE、Slack、Telegram、WhatsApp、Signal、Messenger，macOS 另含「訊息」。輸入法只比對 App 的識別碼或檔名，不讀取對話內容。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Sources/InputController.mm#L1397-L1432" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>InputController.mm<wbr><span>:1397-1432</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/windows/Sources/Server/Server.cpp#L486-L555" class="cite">platforms/<wbr>windows/<wbr>Sources/<wbr>Server/<wbr>Server.cpp<wbr><span>:486-555</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/ProjectKey.cpp#L1216-L1222" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp<wbr><span>:1216-1222</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.cpp#L97-L120" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:97-120</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.cpp#L179-L218" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:179-218</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.cpp#L434-L442" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:434-442</span></a></p>
+<h2 id="網路連線">網路連線</h2>
+<p>桌面版的按鍵、輸入文字、詞庫、學習紀錄、統計與錄音都不會傳出裝置。程式只在下列情況以 HTTPS 連線到 GitHub 及其下載服務：</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>時機</th>
+<th>連線內容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>「自動檢查更新」開啟（預設）</td>
+<td>輸入法啟動後與之後每 24 小時，查詢最新版本</td>
+</tr>
+<tr>
+<td>開啟設定視窗</td>
+<td>查詢最新版本、更新紀錄與可下載的模型。關閉「自動檢查更新」後仍會查詢</td>
+</tr>
+<tr>
+<td>按下更新或下載模型</td>
+<td>下載檔案並核對 SHA-256</td>
+</tr>
+</tbody>
+</table></div>
+<p>GitHub 會收到 IP 位址與請求時間等一般連線資訊。要避免連線，請關閉「自動檢查更新」，並且不開啟設定視窗，或以防火牆封鎖設定程式。</p>
+<p>開發中的 iOS 鍵盤只在開啟 GIF 面板且已授予「完整取用」時連線到 GIPHY，傳送的是熱門請求或所選分類的預設關鍵字。完整的資料處理說明見 <a href="https://github.com/KoukeNeko/Project-Key/blob/main/PRIVACY.md">PRIVACY.md</a>。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/common/Update.h#L1-L15" class="cite">core/<wbr>engine/<wbr>common/<wbr>Update.h<wbr><span>:1-15</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/windows/Sources/Server/Server.cpp#L290-L305" class="cite">platforms/<wbr>windows/<wbr>Sources/<wbr>Server/<wbr>Server.cpp<wbr><span>:290-305</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/windows/Settings/MainWindow.xaml.cs#L45-L50" class="cite">platforms/<wbr>windows/<wbr>Settings/<wbr>MainWindow.xaml.cs<wbr><span>:45-50</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/macos/Sources/SettingsForm.swift#L939-L950" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>SettingsForm.swift<wbr><span>:939-950</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Gtk.cpp#L991-L1007" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Gtk.cpp<wbr><span>:991-1007</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Settings/Qt.cpp#L879-L891" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Qt.cpp<wbr><span>:879-891</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/ProjectKey.cpp#L869-L899" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp<wbr><span>:869-899</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/linux/Sources/ProjectKey.cpp#L1657-L1665" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp<wbr><span>:1657-1665</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/platforms/ios/Keyboard/GIFPanel.mm#L197-L227" class="cite">platforms/<wbr>ios/<wbr>Keyboard/<wbr>GIFPanel.mm<wbr><span>:197-227</span></a></p>
+
+    </article>
+    <nav class="near" aria-label="前後頁"><a class="prev" rel="prev" href="keybindings.html"><small>上一頁</small>完整按鍵表</a><a class="next" rel="next" href="linux-desktop-guide.html"><small>下一頁</small>Linux 桌面整合與進階安裝</a></nav>
+  </main>
+  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#開啟設定">開啟設定</a></li><li class="h2"><a href="#語言設定">語言設定</a></li><li class="h3"><a href="#中文">中文</a></li><li class="h3"><a href="#英文與日文">英文與日文</a></li><li class="h2"><a href="#共用設定">共用設定</a></li><li class="h3"><a href="#一般設定">一般設定</a></li><li class="h3"><a href="#快捷鍵">快捷鍵</a></li><li class="h3"><a href="#組字與選字">組字與選字</a></li><li class="h3"><a href="#外觀與顯示">外觀與顯示</a></li><li class="h2"><a href="#語音輸入-選用">語音輸入（選用）</a></li><li class="h2"><a href="#詞庫與學習">詞庫與學習</a></li><li class="h3"><a href="#自訂詞與排除詞">自訂詞與排除詞</a></li><li class="h3"><a href="#選字學習">選字學習</a></li><li class="h3"><a href="#打字統計">打字統計</a></li><li class="h2"><a href="#更新-診斷與恢復原廠設定">更新、診斷與恢復原廠設定</a></li><li class="h2"><a href="#本機資料與檔案位置">本機資料與檔案位置</a></li><li class="h2"><a href="#檔案加密">檔案加密</a></li><li class="h2"><a href="#解除安裝後移除本機資料">解除安裝後移除本機資料</a></li><li class="h3"><a href="#windows">Windows</a></li><li class="h3"><a href="#macos">macOS</a></li><li class="h3"><a href="#linux">Linux</a></li><li class="h3"><a href="#ios-開發中">iOS（開發中）</a></li><li class="h2"><a href="#隱私保護與-app-用語設定">隱私保護與 App 用語設定</a></li><li class="h3"><a href="#學習何時暫停">學習何時暫停</a></li><li class="h3"><a href="#聊天-app-的用語">聊天 App 的用語</a></li><li class="h2"><a href="#網路連線">網路連線</a></li></ul></nav>
+</div>
+<dialog class="view" aria-label="架構圖">
+  <form method="dialog"><button>關閉</button></form>
+  <div></div>
+</dialog>
+<dialog class="search" aria-label="搜尋 Wiki">
+  <form method="dialog"><input type="search" aria-label="搜尋" placeholder="搜尋 Wiki" autocomplete="off" spellcheck="false" autofocus><button>關閉</button></form>
+  <p role="status"></p>
+  <ol></ol>
+</dialog>
+</body>
+</html>

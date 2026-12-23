@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>注音引擎 · Project Key Wiki</title>
-<meta name="description" content="ZhuyinComposer 把注音按鍵組成音節，放進 ReadingGrid，再解碼成詞。本頁說明音節的輸入與容錯、詞庫查詢的包裝層、解碼與背景重排，以及選字與修正；行內英文的判斷見中英混打與模式切換。">
+<meta name="description" content="ZhuyinComposer 把注音按鍵組成音節，放進 ReadingGrid，再解碼成詞。本頁說明音節的輸入與容錯、數字、詞庫查詢的包裝層、解碼與背景重排，以及選字與修正；行內英文的判斷見中英混打與模式切換。">
 <link rel="canonical" href="https://koukeneko.github.io/Project-Key/wiki/zhuyin.html">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#F2F0EA">
@@ -13,7 +13,7 @@
 <meta property="og:locale" content="zh_TW">
 <meta property="og:url" content="https://koukeneko.github.io/Project-Key/wiki/zhuyin.html">
 <meta property="og:title" content="注音引擎">
-<meta property="og:description" content="ZhuyinComposer 把注音按鍵組成音節，放進 ReadingGrid，再解碼成詞。本頁說明音節的輸入與容錯、詞庫查詢的包裝層、解碼與背景重排，以及選字與修正；行內英文的判斷見中英混打與模式切換。">
+<meta property="og:description" content="ZhuyinComposer 把注音按鍵組成音節，放進 ReadingGrid，再解碼成詞。本頁說明音節的輸入與容錯、數字、詞庫查詢的包裝層、解碼與背景重排，以及選字與修正；行內英文的判斷見中英混打與模式切換。">
 <meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -35,16 +35,17 @@
 </header>
 <div class="cols">
   <nav class="tree" id="tree" aria-label="Wiki 頁面">
-    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html" aria-current="page">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li></ul>
-    <p class="stamp">索引於 2026-12-22<br><a href="https://github.com/KoukeNeko/Project-Key/tree/5d0ae515395d7fd9208f617134d5b905febc59a8">5d0ae51</a></p>
+    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="input-methods.html">輸入方式與組字規則</a><ul><li><a href="keybindings.html">完整按鍵表</a></li><li><a href="settings-and-privacy.html">設定、隱私與本機資料</a></li><li><a href="linux-desktop-guide.html">Linux 桌面整合與進階安裝</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html" aria-current="page">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li></ul>
+    <p class="stamp">索引於 2026-12-23<br><a href="https://github.com/KoukeNeko/Project-Key/tree/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c">1ffb41f</a></p>
   </nav>
   <main id="main">
-    <details class="files"><summary>相關原始檔 <small>6</small></summary><ul><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/common/Settings.h">core/<wbr>engine/<wbr>common/<wbr>Settings.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/GridComposer.cpp">core/<wbr>engine/<wbr>engines/<wbr>GridComposer.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/GridComposer.h">core/<wbr>engine/<wbr>engines/<wbr>GridComposer.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.h">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.h</a></li></ul></details>
+    <details class="files"><summary>相關原始檔 <small>11</small></summary><ul><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/common/Settings.h">core/<wbr>engine/<wbr>common/<wbr>Settings.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/ComposingKeys.cpp">core/<wbr>engine/<wbr>controller/<wbr>ComposingKeys.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.cpp">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/GridComposer.cpp">core/<wbr>engine/<wbr>engines/<wbr>GridComposer.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/GridComposer.h">core/<wbr>engine/<wbr>engines/<wbr>GridComposer.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/MixedInput.cpp">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>MixedInput.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.cpp">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.h">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinModel.h">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinModel.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/model/LatticeDecoder.cpp">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/tools/bigram-trainer/standard-punctuation.txt">tools/<wbr>bigram-trainer/<wbr>standard-punctuation.txt</a></li></ul></details>
     <article>
 <h1>注音引擎</h1>
-<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#資料結構">資料結構</a></li><li class="h2"><a href="#輸入一個音節">輸入一個音節</a></li><li class="h2"><a href="#簡拼-省略聲調與近似音">簡拼、省略聲調與近似音</a></li><li class="h2"><a href="#詞庫包裝層-zhuyinmodel">詞庫包裝層 ZhuyinModel</a></li><li class="h2"><a href="#解碼與背景重排">解碼與背景重排</a></li><li class="h2"><a href="#候選與選字">候選與選字</a></li><li class="h2"><a href="#讀音修正">讀音修正</a></li></ul></details>
-<p><code>ZhuyinComposer</code> 把注音按鍵組成音節，放進 <code>ReadingGrid</code>，再解碼成詞。本頁說明音節的輸入與容錯、詞庫查詢的包裝層、解碼與背景重排，以及選字與修正；行內英文的判斷見<a href="mixed-input.html">中英混打與模式切換</a>。</p>
+<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#資料結構">資料結構</a></li><li class="h2"><a href="#輸入一個音節">輸入一個音節</a></li><li class="h2"><a href="#簡拼-省略聲調與近似音">簡拼、省略聲調與近似音</a></li><li class="h2"><a href="#數字與小數">數字與小數</a></li><li class="h2"><a href="#詞庫包裝層-zhuyinmodel">詞庫包裝層 ZhuyinModel</a></li><li class="h2"><a href="#解碼與背景重排">解碼與背景重排</a></li><li class="h2"><a href="#候選與選字">候選與選字</a></li><li class="h2"><a href="#讀音修正">讀音修正</a></li></ul></details>
+<p><code>ZhuyinComposer</code> 把注音按鍵組成音節，放進 <code>ReadingGrid</code>，再解碼成詞。本頁說明音節的輸入與容錯、數字、詞庫查詢的包裝層、解碼與背景重排，以及選字與修正；行內英文的判斷見<a href="mixed-input.html">中英混打與模式切換</a>。</p>
 <h2 id="資料結構">資料結構</h2>
+<p>程式依責任分成三個檔案：<code>ZhuyinComposer.cpp</code> 管理組字，<code>MixedInput.cpp</code> 判讀夾在注音中的英文、網域與數字，<code>ZhuyinModel.h</code> 是讀音格查詞用的包裝層。</p>
 <p>引擎同時保存幾份平行的資料。<code>grid_</code> 是 McBopomofo 的讀音格，<code>meta_</code> 為每一格記錄原始按鍵與狀態，<code>typed_</code> 記錄輸入時的字母，<code>segments_</code> 是最近一次解碼的結果。正在輸入的音節放在 <code>reading_</code>，按下的鍵則累積在 <code>pendingKeys_</code>。</p>
 <p><code>meta_</code> 的 <code>SlotMeta</code> 是容錯與中英混打的基礎：</p>
 <div class="table"><table>
@@ -65,7 +66,7 @@
 </tr>
 <tr>
 <td><code>overwritten</code></td>
-<td>組音過程中是否有符號被後來的鍵取代</td>
+<td>組音過程中是否有符號被後來的鍵取代；在數字格上表示這個數字已確定，不再拼成注音</td>
 </tr>
 <tr>
 <td><code>locked</code></td>
@@ -73,12 +74,12 @@
 </tr>
 <tr>
 <td><code>isMixed</code>、<code>mixed</code></td>
-<td>這一格是英文或中英混合詞</td>
+<td>這一格是英文或中英混合詞；數字另以每位一格的文字格儲存</td>
 </tr>
 </tbody>
 </table></div>
 <p>插入與刪除都經過 <code>insertReading</code>、<code>deleteReadingBeforeCursor</code> 等函式，讓幾份資料的索引保持一致。鍵盤排列由 <code>BopomofoKeyboardLayout</code> 決定，支援大千、倚天、許氏、倚天 26 鍵與 IBM。</p>
-<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.h#L119-L142" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.h<wbr><span>:119-142</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.h#L188-L200" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.h<wbr><span>:188-200</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L68-L78" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:68-78</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/GridComposer.h#L64-L73" class="cite">core/<wbr>engine/<wbr>engines/<wbr>GridComposer.h<wbr><span>:64-73</span></a></p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.h#L1-L4" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.h<wbr><span>:1-4</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.h#L124-L147" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.h<wbr><span>:124-147</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.h#L214-L226" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.h<wbr><span>:214-226</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.cpp#L61-L71" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:61-71</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/GridComposer.h#L74-L83" class="cite">core/<wbr>engine/<wbr>engines/<wbr>GridComposer.h<wbr><span>:74-83</span></a></p>
 <h2 id="輸入一個音節">輸入一個音節</h2>
 <p><code>typeReadingKey</code> 收到讀音鍵後，把它併入 <code>reading_</code>。加上聲調時嘗試把音節插入讀音格；尚未加聲調時則視情況先顯示預測。</p>
 <figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">flowchart TD
@@ -95,29 +96,73 @@
   G --&gt;|&quot;有&quot;| W2[&quot;插入讀音格並解碼&quot;]
   G --&gt;|&quot;沒有&quot;| F[&quot;還原未完成音節，回報無效&quot;]
 </pre></figure>
+<p>中英混打開啟時，按鍵處理後還會由 <code>reparseActiveRun</code> 重新判讀上一個邊界之後的所有按鍵，因此查無讀音的按鍵仍可能成為英文、混合詞或數字的一部分，而不是回報無效。</p>
 <p>幾種常見的輸入誤差在這裡吸收：</p>
 <ul>
 <li>二聲查無讀音時改試三聲；輕聲查無讀音時，若前面已有音節，則以不限聲調的方式插入。</li>
 <li>前面一、二個音節尚未加聲調時，若能與目前的符號合成有效讀音，<code>joinPrevious</code> 會把它們合併成一格，處理打字順序顛倒的情況。簡拼開啟時不合併。</li>
 <li>空白鍵等於一聲，由 <code>completeWithFirstTone</code> 處理。</li>
 </ul>
-<p><code>backspace</code> 在音節未完成時刪除一個符號，完成後則刪除整個音節。</p>
-<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L388-L480" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:388-480</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L482-L521" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:482-521</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L540-L616" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:540-616</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L846-L915" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:846-915</span></a></p>
+<p><code>backspace</code> 在音節未完成時刪除一個符號，完成後則刪除整個音節。尚未選定的英文與混合詞一次刪除一個按鍵，數字一次刪除一位。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L50-L161" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:50-161</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L163-L203" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:163-203</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L222-L298" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:222-298</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L653-L730" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:653-730</span></a></p>
 <h2 id="簡拼-省略聲調與近似音">簡拼、省略聲調與近似音</h2>
 <p>三個開關放寬音節的要求，都以「讀音的萬用形式」表示，不另外建立詞庫。</p>
 <ul>
 <li><strong>簡拼</strong>：單一符號就能代表一個音節。不能延續目前音節的鍵會開始下一個音節。</li>
 <li><strong>省略聲調</strong>：沒有聲調的音節也能結束。落在已填位置的符號開始新音節，而不是取代原符號。</li>
-<li><strong>近似音</strong>：同時查詢 ㄓ／ㄗ、ㄔ／ㄘ、ㄕ／ㄙ、ㄣ／ㄥ、ㄢ／ㄤ 互換後的讀音，每個讀音最多 16 種變化，並扣分以排在原讀音之後。</li>
+<li><strong>近似音</strong>：同時查詢 ㄓ／ㄗ、ㄔ／ㄘ、ㄕ／ㄙ、ㄣ／ㄥ、ㄢ／ㄤ 互換後的讀音，並扣分以排在原讀音之後。一個讀音的組合超過 16 種時不查變化。</li>
 </ul>
 <p>沒有聲調的讀音以結尾的 <code>*</code> 儲存，查詢時符合任何聲調。<code>startsSyllable</code> 判斷一個鍵是否開始新音節，它會先看併入後的符號是否仍是詞庫有的讀音，避免把一個合法音節拆成兩個。</p>
-<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L24-L32" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:24-32</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L120-L166" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:120-166</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L618-L645" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:618-645</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/common/Settings.h#L17-L19" class="cite">core/<wbr>engine/<wbr>common/<wbr>Settings.h<wbr><span>:17-19</span></a></p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinModel.h#L50-L109" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinModel.h<wbr><span>:50-109</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinModel.h#L257-L287" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinModel.h<wbr><span>:257-287</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L300-L327" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:300-327</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/common/Settings.h#L17-L19" class="cite">core/<wbr>engine/<wbr>common/<wbr>Settings.h<wbr><span>:17-19</span></a></p>
+<h2 id="數字與小數">數字與小數</h2>
+<p>大千等排列的數字列同時是注音鍵，所以中英混打開啟時，數字與注音一起參加判讀。<code>addNumberEdges</code> 為連續的數字與其中的小數點建立數字的邊，再由 <code>bestPath</code> 與注音、英文比較分數。<code>2026</code>、<code>3.14</code> 與 <code>192.168.1.1</code> 因此可以直接輸入。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>按鍵</th>
+<th>判讀</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>兩位以上的數字，拼不成帶聲調的詞</td>
+<td>數字</td>
+</tr>
+<tr>
+<td>連同聲調拼成一個詞，例如 <code>284</code></td>
+<td>注音「大」，數字列在候選最後</td>
+</tr>
+<tr>
+<td>整段組字都是數字，例如 <code>5678</code></td>
+<td>一個數字，不拆成「值」加 78</td>
+</tr>
+<tr>
+<td>數字後接帶聲調的音節，例如 12 點、125 萬</td>
+<td>數字留住自己的位數，後面的按鍵拼成字</td>
+</tr>
+<tr>
+<td>簡拼或省略聲調開啟，且數字拼得出音節</td>
+<td>注音</td>
+</tr>
+</tbody>
+</table></div>
+<p>數字的每一位各占一格，讀音是 <code>_literal_</code> 加上該位，可以逐位編輯。使用者選了數字、在數字中間插入或刪除，或刪短四位以上的數字後，<code>keepNumber</code> 會標記剩下的位數，之後不再改讀成注音。</p>
+<p>結尾的 <code>20</code> 也可能是還沒加聲調的 ㄉㄢ。Enter、方向鍵、標點與送出都先呼叫 <code>finishNumber</code>；簡拼與省略聲調都關閉時，它把這類按鍵定為數字。單獨一個數字鍵後接符號時也視為數字，例如 <code>8:30</code>；但該鍵本身能成為字，而後面是逗號、句號、問號等結束子句的標點，或開啟了簡拼、省略聲調時，仍讀成注音。空白鍵先試著與前面的數字鍵拼成一聲音節，不成立才依<a href="mixed-input.html">中英混打</a>的規則處理。</p>
+<p><code>10u4</code> 既是符號順序顛倒的「變」，也是 10 加「億」。<code>numberOffer</code> 對這種音節在候選最後列出「數字加後面的字」，選取後拆回數字格與一個音節。</p>
+<p>各鍵盤排列的差異另外處理：</p>
+<ul>
+<li>倚天的 <code>5</code> 與 <code>6</code> 不是注音鍵。<code>startsNumber</code> 讓它們開始一段組字，<code>continueNumber</code> 讓它們接在前面的數字之後；接上後若不成數字，就還原原本的內容。</li>
+<li>許氏與倚天 26 鍵的小數點鍵輸入「。」。前後都是數字時，控制器把它換成小數點。</li>
+<li>數字鍵盤的數字與運算符號在注音組字期間直接加入組字，不當成注音。</li>
+</ul>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/MixedInput.cpp#L560-L639" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>MixedInput.cpp<wbr><span>:560-639</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L377-L411" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:377-411</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L413-L430" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:413-430</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L432-L497" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:432-497</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L163-L177" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:163-177</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/ComposingKeys.cpp#L324-L329" class="cite">core/<wbr>engine/<wbr>controller/<wbr>ComposingKeys.cpp<wbr><span>:324-329</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/ComposingKeys.cpp#L428-L442" class="cite">core/<wbr>engine/<wbr>controller/<wbr>ComposingKeys.cpp<wbr><span>:428-442</span></a></p>
 <h2 id="詞庫包裝層-zhuyinmodel">詞庫包裝層 ZhuyinModel</h2>
-<p><code>ReadingGrid</code> 透過 <code>LanguageModel</code> 介面查詞，引擎在詞庫外包了一層 <code>ZhuyinModel</code>。它把不限聲調、簡拼、近似音、使用者學到的新詞與中英混合詞的顯示文字，都轉成讀音格能理解的 unigram，因此讀音格與解碼器不需要知道這些功能。查詢結果有快取，學習資料改變時會重新查詢。</p>
+<p><code>ReadingGrid</code> 透過 <code>LanguageModel</code> 介面查詞，引擎在詞庫外包了一層 <code>ZhuyinModel</code>。它把不限聲調、簡拼、近似音、使用者學到的新詞與中英混合詞的顯示文字，都轉成讀音格能理解的 unigram，因此讀音格與解碼器不需要知道這些功能。不限聲調與近似音的查詢結果有快取，在組字清空或更換選字紀錄時清除。</p>
 <p>學到的新詞以固定分數 -1.0 加入。混合詞使用以 <code>_mixed_</code> 開頭的特殊讀音，只對應一個顯示字串，不會進入詞庫。詞庫本身的格式與查詢見<a href="lexicon.html">詞庫</a>。</p>
-<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L168-L359" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:168-359</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L2646-L2652" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:2646-2652</span></a></p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinModel.h#L111-L228" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinModel.h<wbr><span>:111-228</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinModel.h#L230-L251" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinModel.h<wbr><span>:230-251</span></a></p>
 <h2 id="解碼與背景重排">解碼與背景重排</h2>
 <p>每次讀音改變後，<code>walk</code> 把讀音格轉成 <code>Lattice</code> 並交給 <code>decoder_</code>，結果更新 <code>segments_</code> 與可疑標記。連續輸入多個鍵的 <code>typeKeys</code> 會延後到最後才解碼一次，結果相同但較快。</p>
+<p>簡拼會把未完成的音節以 <code>ㄓ*</code> 這類讀音放進讀音格，句子裡就多了一個猜測的字。重排在背景執行時，<code>setRerankOpen</code> 讓這一格也參加重排，前面的詞在輸入下一個音節期間維持整句模型的結果。重排與按鍵在同一執行緒的前端則等音節結束才重排，避免每按一鍵就計算一次。未開簡拼時，未完成的音節通常不在讀音格內，不影響前面各詞的重排。</p>
 <p>整句模型的重排使用另一個解碼器 <code>refiner_</code>。<code>refineJob</code> 先複製一份 <code>Lattice</code> 快照，並持有讀音格節點的擁有權，使背景工作不受之後的編輯影響。工作完成後比對 <code>revision_</code>，組字已經改變就捨棄結果。</p>
 <figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">flowchart TD
   A[&quot;讀音改變&quot;] --&gt; B[&quot;walk() 用 decoder_ 即時解碼&quot;]
@@ -129,9 +174,10 @@
   F --&gt;|&quot;不同&quot;| H[&quot;捨棄&quot;]
 </pre></figure>
 <p><code>refiner_</code> 由引擎與工作以 <code>shared_ptr</code> 共享，所以工作可以比引擎活得更久。分數的組成見<a href="decoder.html">格狀解碼器與 n-gram</a>與<a href="sentence-model.html">整句模型與背景重排</a>。</p>
-<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L523-L531" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:523-531</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L942-L981" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:942-981</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L1028-L1052" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:1028-1052</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.h#L190-L194" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.h<wbr><span>:190-194</span></a></p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L205-L213" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:205-213</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L759-L798" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:759-798</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L845-L879" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:845-879</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L319-L327" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:319-327</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/model/LatticeDecoder.cpp#L179-L184" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.cpp<wbr><span>:179-184</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/controller/Controller.cpp#L495-L499" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:495-499</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.h#L216-L220" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.h<wbr><span>:216-220</span></a></p>
 <h2 id="候選與選字">候選與選字</h2>
-<p>候選以某一段為中心，依跨度由長到短列出；<code>fromEnd</code> 為真時改列在該段結尾結束的詞，用於「候選在游標前」的設定。引擎預測的字不會因較長的詞而被擠到後面。</p>
+<p>候選以某一段為中心，依跨度由長到短列出；<code>fromEnd</code> 為真時改列在該段結尾結束的詞，用於「候選在游標前」的設定。引擎預測的字不會因較長的詞而被擠到後面，整句模型認為接近的其他寫法緊接在它之後。</p>
+<p>標點先查該鍵盤排列專用的讀音，沒有才用共用的讀音。大千的 <code>:</code>、<code>&lt;</code>、<code>&gt;</code>、<code>?</code> 有自己的候選順序，由 <code>standard-punctuation.txt</code> 在建立詞庫時排到最前。</p>
 <p><code>applyChoice</code> 執行選字：</p>
 <ol>
 <li>若候選的讀音與輸入不同（省略聲調、近似音），先把讀音格改成該詞的讀音。</li>
@@ -140,16 +186,16 @@
 <li>更新短期的覆寫模型與長期的選字紀錄。確認原本就預測的字不算修正，不會學習。</li>
 </ol>
 <p>連續對相鄰位置各選一個單字時，引擎會把二到四個字合起來學成新詞；詞庫已有高分詞的讀音會另外標示給學習模組判斷。詳見<a href="personalization.html">個人化與學習紀錄</a>。</p>
-<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L1077-L1137" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:1077-1137</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L1587-L1668" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:1587-1668</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/GridComposer.cpp#L57-L88" class="cite">core/<wbr>engine/<wbr>engines/<wbr>GridComposer.cpp<wbr><span>:57-88</span></a></p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L894-L954" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:894-954</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L998-L1032" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:998-1032</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L1409-L1477" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:1409-1477</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/GridComposer.cpp#L109-L140" class="cite">core/<wbr>engine/<wbr>engines/<wbr>GridComposer.cpp<wbr><span>:109-140</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L546-L560" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:546-560</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/tools/bigram-trainer/standard-punctuation.txt#L1-L24" class="cite">tools/<wbr>bigram-trainer/<wbr>standard-punctuation.txt<wbr><span>:1-24</span></a></p>
 <h2 id="讀音修正">讀音修正</h2>
-<p>讀音打錯時不必刪除重打。<code>corrections</code> 以該音節的按鍵為基礎，產生幾類變化並查詢詞庫：更換聲調、把一個鍵換成鄰近鍵、刪除一個鍵、插入一個鍵。它最多檢查 32 種讀音、回傳 48 筆結果，每種讀音最多三個例字。</p>
+<p>讀音打錯時不必刪除重打。<code>corrections</code> 以該音節的按鍵為基礎，產生幾類變化並查詢詞庫：更換聲調、把一個鍵換成鄰近鍵、刪除一個鍵、插入一個鍵。它最多檢查 32 種讀音、回傳 48 筆結果，每種讀音最多三個例字。已選字的音節、英文、混合詞與數字不提供修正。</p>
 <p>每筆結果都記下產生時的組字版本與游標，<code>correct</code> 套用前先核對，組字已變就不執行。套用後走 <code>applyChoice</code> 的同一條路徑，但會保留原來的讀音與按鍵，供失敗時還原。</p>
-<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.h#L46-L55" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.h<wbr><span>:46-55</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L1340-L1447" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:1340-1447</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L1600-L1608" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:1600-1608</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L1661-L1667" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:1661-1667</span></a></p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.h#L47-L56" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.h<wbr><span>:47-56</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L1138-L1245" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:1138-1245</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L1422-L1430" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:1422-1430</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/1ffb41ffafa2d1d97309eea2d9499fef35bf8b9c/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L1470-L1476" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:1470-1476</span></a></p>
 
     </article>
     <nav class="near" aria-label="前後頁"><a class="prev" rel="prev" href="candidates.html"><small>上一頁</small>候選字、顯示與送出後重選</a><a class="next" rel="next" href="pinyin.html"><small>下一頁</small>拼音引擎</a></nav>
   </main>
-  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#資料結構">資料結構</a></li><li class="h2"><a href="#輸入一個音節">輸入一個音節</a></li><li class="h2"><a href="#簡拼-省略聲調與近似音">簡拼、省略聲調與近似音</a></li><li class="h2"><a href="#詞庫包裝層-zhuyinmodel">詞庫包裝層 ZhuyinModel</a></li><li class="h2"><a href="#解碼與背景重排">解碼與背景重排</a></li><li class="h2"><a href="#候選與選字">候選與選字</a></li><li class="h2"><a href="#讀音修正">讀音修正</a></li></ul></nav>
+  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#資料結構">資料結構</a></li><li class="h2"><a href="#輸入一個音節">輸入一個音節</a></li><li class="h2"><a href="#簡拼-省略聲調與近似音">簡拼、省略聲調與近似音</a></li><li class="h2"><a href="#數字與小數">數字與小數</a></li><li class="h2"><a href="#詞庫包裝層-zhuyinmodel">詞庫包裝層 ZhuyinModel</a></li><li class="h2"><a href="#解碼與背景重排">解碼與背景重排</a></li><li class="h2"><a href="#候選與選字">候選與選字</a></li><li class="h2"><a href="#讀音修正">讀音修正</a></li></ul></nav>
 </div>
 <dialog class="view" aria-label="架構圖">
   <form method="dialog"><button>關閉</button></form>
