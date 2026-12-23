@@ -304,6 +304,7 @@ struct Message {
   bool refines = false;    // as read: the text service asks kRefine after a reply with Reply::refine
   bool reviewable = false;
   bool pollsRefine = false;
+  bool contextUnknown = false;  // kKeyDown: the app shows no text before the caret, so an empty context says nothing (Client::knowsTextBeforeCaret)
   uint32_t version = kVersion;  // as read: the version the text service wrote it in
 };
 
@@ -330,10 +331,11 @@ inline std::string WriteMessage(const Message& m) {
   w.boolean(true);  // refines
   w.boolean(m.place.scrolls);
   w.boolean(m.key.emojiList);
-  if (m.key.physicalKey || m.reviewable || m.place.reviewPanel || m.pollsRefine) w.u8(m.key.physicalKey);
-  if (m.reviewable || m.place.reviewPanel || m.pollsRefine) w.boolean(m.reviewable);
-  if (m.place.reviewPanel || m.pollsRefine) w.u32(m.place.reviewPanel);
-  if (m.pollsRefine) w.boolean(true);
+  if (m.key.physicalKey || m.reviewable || m.place.reviewPanel || m.pollsRefine || m.contextUnknown) w.u8(m.key.physicalKey);
+  if (m.reviewable || m.place.reviewPanel || m.pollsRefine || m.contextUnknown) w.boolean(m.reviewable);
+  if (m.place.reviewPanel || m.pollsRefine || m.contextUnknown) w.u32(m.place.reviewPanel);
+  if (m.pollsRefine || m.contextUnknown) w.boolean(m.pollsRefine);
+  if (m.contextUnknown) w.boolean(true);
   return w.bytes();
 }
 
@@ -371,6 +373,7 @@ inline bool ReadMessage(const std::string& bytes, Message& m) {
   if (r.more()) m.reviewable = r.boolean();
   m.place.reviewPanel = r.more() ? r.u32() : 0;
   if (r.more()) m.pollsRefine = r.boolean();
+  if (r.more()) m.contextUnknown = r.boolean();  // absent from a text service from before it: the context counts as known
   return r.ok();
 }
 

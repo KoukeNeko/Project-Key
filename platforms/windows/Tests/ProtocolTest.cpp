@@ -23,6 +23,18 @@ int main() {
     assert(Protocol::ReadMessage(bytes, legacy) && !legacy.pollsRefine && !legacy.place.reviewPanel);
   }
   {
+    Protocol::Message key{Protocol::Request::kKeyDown}, decoded;
+    key.contextUnknown = true;
+    auto bytes = Protocol::WriteMessage(key);
+    assert(Protocol::ReadMessage(bytes, decoded) && decoded.contextUnknown && !decoded.pollsRefine && !decoded.reviewable);
+    bytes.pop_back();  // from a text service before it: the context counts as known
+    Protocol::Message legacy;
+    assert(Protocol::ReadMessage(bytes, legacy) && !legacy.contextUnknown);
+    key.contextUnknown = false;
+    Protocol::Message known;
+    assert(Protocol::ReadMessage(Protocol::WriteMessage(key), known) && !known.contextUnknown);
+  }
+  {
     // Use explicit UTF-16 units even when running this test on Linux.
     std::wstring emoji{0xd83d, 0xde00};
     std::wstring prefix = emoji + L"城市與 GitHub ";

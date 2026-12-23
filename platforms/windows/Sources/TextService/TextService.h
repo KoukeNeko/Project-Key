@@ -115,7 +115,8 @@ class TextService : public ITfTextInputProcessorEx,
   void keepComposition(TfEditCookie cookie);
   void setAttribute(TfEditCookie cookie, ITfContext* context, ITfRange* range, TfGuidAtom atom);
   RECT anchorRect(TfEditCookie cookie, ITfContext* context, HWND* window);
-  std::string textBeforeCaret(ITfContext* context);
+  std::optional<std::string> textBeforeCaret(ITfContext* context);
+  static bool isTransitory(ITfContext* context);
   bool keyboardDisabled(ITfContext* context);
   KeyEvent keyEvent(WPARAM wParam, LPARAM lParam) const;
   void keyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOOL* eaten, bool testing);

@@ -154,6 +154,7 @@ class Recorder : public Client {
  public:
   Protocol::Reply reply;
   std::string context;
+  bool contextUnknown = false;  // as of the last key: a click or a timer has no context of its own
 
   void insertText(const std::string& text) override { add({Protocol::Op::kInsertText, text}); }
   void setComposition(const Composition& composition) override {
@@ -180,6 +181,7 @@ class Recorder : public Client {
   void showIndicator(const std::string& label) override { add({Protocol::Op::kIndicator, label}); }
   void beep() override { add({Protocol::Op::kBeep}); }
   std::string textBeforeCaret() override { return context; }
+  bool knowsTextBeforeCaret() const override { return !contextUnknown; }
   void showDictation(const DictationView& view) override {
     Protocol::Operation o;
     o.op = Protocol::Op::kDictation;
@@ -624,6 +626,7 @@ class Connection {
       if (trace_) acquired = Clock::now();
       recorder_.reply = {};
       recorder_.context = message.context;
+      if (message.type == Protocol::Request::kKeyDown) recorder_.contextUnknown = message.contextUnknown;
       controller_->setDeferredRerank(message.refines);
       if (message.type != Protocol::Request::kRefine && message.type != Protocol::Request::kPlace &&
           message.type != Protocol::Request::kState) awaitingRefine_ = false;
