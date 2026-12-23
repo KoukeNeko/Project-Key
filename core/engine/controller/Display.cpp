@@ -581,7 +581,7 @@ void Controller::refresh() {
       content.keyHint.clear();
     } else if (selected) {
       SplitProof(content, selected->start, selected->length);
-      content.keyHint = selected->canAddWord ? "Enter" : "";
+      content.keyHint = selected->canAddWord ? "Enter 加入自訂詞" : "";
     }
   }
   if (hintApart) {

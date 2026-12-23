@@ -3825,7 +3825,7 @@ int main(int argc, char** argv) {
     assert(controller.handleKey(shiftLeft));
     assert(client.panel.activeSegment == 1 && client.panel.segments.size() == 3);
     assert(client.panel.segments[0] == "我" && client.panel.segments[2] == "好");
-    assert(client.panel.keyHint == "Enter");
+    assert(client.panel.keyHint == "Enter 加入自訂詞");
     // Shrink back to anchor -> selection clears and proof row hides.
     assert(controller.handleKey(shiftRight) && controller.handleKey(shiftRight));
     assert(client.activeLength == 0 && !client.panelVisible);
@@ -3833,7 +3833,7 @@ int main(int argc, char** argv) {
     assert(controller.handleKey(Special(ProjectKey::Key::kHome)));
     assert(controller.handleKey(shiftRight) && controller.handleKey(shiftRight));
     assert(client.activeLength == 2 && client.panelVisible && client.panel.showsProof);
-    assert(client.panel.activeSegment == 0 && client.panel.segments[0] == "我小" && client.panel.keyHint == "Enter");
+    assert(client.panel.activeSegment == 0 && client.panel.segments[0] == "我小" && client.panel.keyHint == "Enter 加入自訂詞");
     EscapeAll(controller, client);
 
     settings.remove(Setting::kProofPreview);
