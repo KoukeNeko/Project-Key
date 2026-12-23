@@ -50,6 +50,7 @@ main{min-width:0;padding:32px 0 96px}
 .src{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;font-size:13px;color:var(--mute)}
 
 article{overflow-wrap:break-word}
+article img{max-width:100%;height:auto}
 h1{font-size:40px;font-weight:900;line-height:1.25;letter-spacing:-.01em;margin-bottom:20px}
 h2{font-size:26px;font-weight:700;line-height:1.4;margin:52px 0 14px;padding-top:20px;border-top:1px solid var(--line)}
 h3{font-size:19px;font-weight:700;line-height:1.5;margin:32px 0 10px}

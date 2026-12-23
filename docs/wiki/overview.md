@@ -2,6 +2,8 @@
 
 Project Key 是一套跨平台中文輸入法，支援注音、拼音與日文輸入，並以本機模型做整句選字。程式碼分成一份共用的 C++20 引擎，以及 macOS、Windows、Linux、iOS 各自的前端。本頁說明兩者的分界、一個按鍵經過的路徑，以及各資料夾的用途。
 
+![Project Key：整句「我們把舊的程式重構成模組」，可能選錯的「程式」以底線標出，下方為候選列](https://raw.githubusercontent.com/KoukeNeko/Project-Key/main/.github/assets/hero.png)
+
 ## 引擎與平台的分界
 
 平台前端把系統事件轉成 `KeyEvent`，交給 `Controller::handleKey`。回傳 `true` 表示輸入法已處理這個按鍵，`false` 表示應交還給應用程式。引擎不直接碰視窗、系統 API 或應用程式的文字欄位，需要改變畫面或文字時，一律呼叫 `Client` 介面，由各平台實作。
