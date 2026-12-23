@@ -107,6 +107,8 @@ void TranslateWidgets(GtkWidget* widget) {
   if (ADW_IS_PREFERENCES_ROW(widget) || ADW_IS_PREFERENCES_GROUP(widget) || ADW_IS_WINDOW_TITLE(widget) ||
       GTK_IS_WINDOW(widget)) property("title");
   if (ADW_IS_ACTION_ROW(widget)) property("subtitle");
+  // A row whose tooltips and accessible names are made of messages makes them again.
+  if (auto* refresh = reinterpret_cast<void (*)(GtkWidget*)>(g_object_get_data(G_OBJECT(widget), "language-refresh"))) refresh(widget);
   for (auto* child = gtk_widget_get_first_child(widget); child; child = gtk_widget_get_next_sibling(child))
     TranslateWidgets(child);
 }

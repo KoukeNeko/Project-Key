@@ -8,6 +8,8 @@ extern "C" __declspec(dllexport) char* SelectionKeysError(const char* keys) noex
   return Returned(ProjectKey::SelectionKeysError(keys));
 }
 
+extern "C" __declspec(dllexport) int DefaultHalfWidthMarks() noexcept { return ProjectKey::kDefaultHalfWidthMarks; }
+
 // kWidthMarks, a line each, its columns separated by tabs, with an empty line between 標點 and 符號.
 extern "C" __declspec(dllexport) char* WidthMarks() noexcept {
   std::string text;

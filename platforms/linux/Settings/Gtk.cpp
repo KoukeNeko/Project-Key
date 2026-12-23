@@ -334,6 +334,14 @@ struct WidthMarks {
   GtkWidget* all[2][2]{};           // each of kMarkGroups' 全部全形 and 全部半形
 };
 
+int SavedMarks(const std::string& saved) { return saved.empty() ? kDefaultHalfWidthMarks : std::atoi(saved.c_str()); }
+
+// A button takes the text on it as its name over a label given here, until that relation is gone.
+void NameButton(GtkWidget* button, const std::string& name) {
+  gtk_accessible_reset_relation(GTK_ACCESSIBLE(button), GTK_ACCESSIBLE_RELATION_LABELLED_BY);
+  gtk_accessible_update_property(GTK_ACCESSIBLE(button), GTK_ACCESSIBLE_PROPERTY_LABEL, name.c_str(), -1);
+}
+
 void ShowMarks(WidthMarks* widths) {
   for (size_t i = 0; i < widths->marks.size(); i++) {
     bool half = widths->half >> i & 1;
@@ -343,26 +351,38 @@ void ShowMarks(WidthMarks* widths) {
     (half ? gtk_widget_add_css_class : gtk_widget_remove_css_class)(button, "half");
     std::string name = Interface::Format(half ? "%s：半形" : "%s：全形", Interface::Tr(kWidthMarks[i][2]));
     gtk_widget_set_tooltip_text(button, name.c_str());
-    gtk_accessible_update_property(GTK_ACCESSIBLE(button), GTK_ACCESSIBLE_PROPERTY_LABEL, name.c_str(), -1);
+    NameButton(button, name);
   }
   for (int group = 0; group < 2; group++) {
     int bits = kMarkGroups[group].bits();
     gtk_widget_set_sensitive(widths->all[group][0], (widths->half & bits) != 0);
     gtk_widget_set_sensitive(widths->all[group][1], (widths->half & bits) != bits);
+    for (int half = 0; half < 2; half++) {
+      NameButton(widths->all[group][half],
+                 std::string(Interface::Tr(kMarkGroups[group].title)) + " " + Interface::Tr(half ? "全部半形" : "全部全形"));
+    }
   }
 }
 
-// A mark's button switches it; a group's, all of its marks.
+// A mark's button switches it; a group's, all of its marks. The others stay as saved, maybe by another window.
 void MarksClicked(GtkButton* button, gpointer data) {
   auto* widths = static_cast<WidthMarks*>(data);
-  int half = widths->half;
+  int bits = 0;
+  bool toHalf = false;
   for (size_t i = 0; i < widths->marks.size(); i++) {
-    if (GTK_WIDGET(button) == widths->marks[i]) half ^= 1 << i;
+    if (GTK_WIDGET(button) != widths->marks[i]) continue;
+    bits = 1 << i;
+    toHalf = !(widths->half & bits);
   }
   for (int group = 0; group < 2; group++) {
-    if (GTK_WIDGET(button) == widths->all[group][0]) half &= ~kMarkGroups[group].bits();
-    if (GTK_WIDGET(button) == widths->all[group][1]) half |= kMarkGroups[group].bits();
+    for (int half = 0; half < 2; half++) {
+      if (GTK_WIDGET(button) != widths->all[group][half]) continue;
+      bits = kMarkGroups[group].bits();
+      toHalf = half;
+    }
   }
+  int half = SavedMarks(ConfigText("HalfWidthMarks"));
+  half = toHalf ? half | bits : half & ~bits;
   if (!WriteConfig("HalfWidthMarks", std::to_string(half).c_str())) return Unsaved(widths->row);
   widths->half = half;
   ShowMarks(widths);
@@ -385,7 +405,7 @@ GtkWidget* WidthMarksRow(GtkWidget* row, const std::string& saved) {
     return css;
   }();
   (void)css;
-  auto* widths = new WidthMarks{row, saved.empty() ? kMarkGroups[1].bits() : std::atoi(saved.c_str())};
+  auto* widths = new WidthMarks{row, SavedMarks(saved)};
   g_object_set_data_full(G_OBJECT(row), "width-marks", widths, +[](gpointer data) { delete static_cast<WidthMarks*>(data); });
   GtkWidget* column = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
   for (auto margin : {gtk_widget_set_margin_start, gtk_widget_set_margin_end, gtk_widget_set_margin_top, gtk_widget_set_margin_bottom}) margin(column, 12);
@@ -399,8 +419,6 @@ GtkWidget* WidthMarksRow(GtkWidget* row, const std::string& saved) {
     for (int half = 0; half < 2; half++) {
       GtkWidget* all = widths->all[group][half] = gtk_button_new_with_label(half ? "全部半形" : "全部全形");
       gtk_widget_add_css_class(all, "flat");
-      std::string name = std::string(Interface::Tr(kMarkGroups[group].title)) + " " + Interface::Tr(half ? "全部半形" : "全部全形");
-      gtk_accessible_update_property(GTK_ACCESSIBLE(all), GTK_ACCESSIBLE_PROPERTY_LABEL, name.c_str(), -1);
       g_signal_connect(all, "clicked", G_CALLBACK(MarksClicked), widths);
       gtk_box_append(GTK_BOX(line), all);
     }
@@ -433,6 +451,9 @@ GtkWidget* WidthMarksRow(GtkWidget* row, const std::string& saved) {
     gtk_box_append(GTK_BOX(column), note);
   }
   g_object_set_data(G_OBJECT(row), "control-note", gtk_widget_get_last_child(column));
+  g_object_set_data(G_OBJECT(row), "language-refresh", reinterpret_cast<gpointer>(+[](GtkWidget* row) {
+    ShowMarks(static_cast<WidthMarks*>(g_object_get_data(G_OBJECT(row), "width-marks")));
+  }));
   ShowMarks(widths);
   GtkWidget* panel = adw_preferences_row_new();
   gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(panel), false);

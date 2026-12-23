@@ -113,6 +113,7 @@ FOUNDATION_EXPORT NSBundle *_Nullable PKInputMethodBundle(void);
 FOUNDATION_EXPORT NSString *_Nullable PKSelectionKeysError(NSString *keys);
 // 自訂標點寬度's marks, 標點 and 符號, each as full-width, half-width and name (ProjectKey::kWidthMarks).
 FOUNDATION_EXPORT NSArray<NSArray<NSArray<NSString *> *> *> *PKWidthMarks(void);
+FOUNDATION_EXPORT const NSInteger PKDefaultHalfWidthMarks;
 // The settings a query means, best first, as the numbers of their lines (ProjectKey::FindSettings).
 FOUNDATION_EXPORT NSArray<NSNumber *> *PKFindSettings(NSString *query, NSString *settings);
 // The account home, even when the input method runs in its sandbox container.

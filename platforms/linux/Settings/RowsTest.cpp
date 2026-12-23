@@ -232,7 +232,7 @@ int main() {
   config["HalfWidthPunctuation"] = "自訂";
   assert(visible("HalfWidthMarks") && enabled("HalfWidthMarks"));
   assert((kMarkGroups[0].bits() | kMarkGroups[1].bits()) == (1 << std::size(kWidthMarks)) - 1 &&
-         kMarkGroups[1].bits() == 0x3ff80);
+         kMarkGroups[1].bits() == kDefaultHalfWidthMarks);
   config["TypingStats"] = "True";
   assert(enabled("SwitchLife") && std::string(rows.at("SwitchLife")->values[3]) == "50000000");
   assert(pages.at("ShiftToggle") == "快捷鍵" && pages.at("EnglishMode") == "英文");

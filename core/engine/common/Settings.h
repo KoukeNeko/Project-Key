@@ -137,6 +137,7 @@ inline constexpr const char* kWidthMarks[][3] = {
     {"＿", "_", "底線"},
 };
 inline constexpr int kPunctuationMarks = 7;
+inline constexpr int kDefaultHalfWidthMarks = 0x3ff80;  // 符號
 
 // Whether 標點寬度 types a mark as half, its half-width form. 自訂 leaves one not in kWidthMarks full-width.
 inline bool TypesHalfWidth(const Settings& settings, std::string_view half) {

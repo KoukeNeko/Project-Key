@@ -64,7 +64,7 @@ int Settings::DefaultValue(Setting setting) {
       return 1;  // Ctrl, as Microsoft 注音
 #endif
     case Setting::kSwitchLife: return 50000000;
-    case Setting::kHalfWidthMarks: return 0x3ff80;  // kWidthMarks' 符號
+    case Setting::kHalfWidthMarks: return kDefaultHalfWidthMarks;
     case Setting::kSimplifiedKeyboardLayout:
       return -1;  // the same as 繁體中文's
     case Setting::kThemeColor:

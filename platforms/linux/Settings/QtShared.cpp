@@ -89,6 +89,10 @@ void TranslateWindow(QWidget& window) {
       item->setText(translate(item->data(Qt::UserRole+1).toString()));
     }
   }
+  // A widget whose tooltips and accessible names are made of messages makes them again.
+  for (auto* widget : window.findChildren<QWidget*>()) {
+    if (QVariant refresh = widget->property("languageRefresh"); refresh.isValid()) refresh.value<std::function<void()>>()();
+  }
   if (auto* search = window.findChild<QLineEdit*>("search")) {
     search->setPlaceholderText(Interface::Tr("搜尋"));
     search->setAccessibleName(Interface::Tr("搜尋"));

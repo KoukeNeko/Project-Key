@@ -2126,11 +2126,9 @@ private struct WidthMarks: View {
   @AppStorage("InterfaceLanguage") private var interfaceLanguage = 0
   private func ui(_ source: String) -> String { interfaceText(source, interfaceLanguage) }
   let controlPunctuation: Bool
-  @AppStorage(PKHalfWidthMarksKey) private var half = Self.symbols
+  @AppStorage(PKHalfWidthMarksKey) private var half = PKDefaultHalfWidthMarks
   @Environment(\.isEnabled) private var isEnabled
   private static let groups = PKWidthMarks()
-  // Half-width until chosen otherwise, as Settings::DefaultValue has it.
-  private static let symbols = ((1 << groups[1].count) - 1) << groups[0].count
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {

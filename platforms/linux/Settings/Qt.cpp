@@ -835,9 +835,20 @@ class SettingsWindow {
         int bits = kMarkGroups[group].bits();
         widths->all[group][0]->setEnabled((widths->half & bits) != 0);
         widths->all[group][1]->setEnabled((widths->half & bits) != bits);
+        for (int half = 0; half < 2; half++) {
+          widths->all[group][half]->setAccessibleName(
+              QString("%1 %2").arg(Interface::Tr(kMarkGroups[group].title), Interface::Tr(half ? "全部半形" : "全部全形")));
+        }
       }
     };
-    auto save = [this, widths, refresh, field](int half) {
+    auto savedMarks = [](const QVariantMap& config) {
+      QString saved = Text(config.value("HalfWidthMarks"));
+      return saved.isEmpty() ? kDefaultHalfWidthMarks : saved.toInt();
+    };
+    // The other marks stay as saved, maybe by another window.
+    auto save = [this, widths, refresh, savedMarks, field](int bits, bool toHalf) {
+      int half = savedMarks(ReadConfig(controller));
+      half = toHalf ? half | bits : half & ~bits;
       if (!WriteConfig(controller, "HalfWidthMarks", QString::number(half))) return Unsaved(field);
       widths->half = half;
       refresh();
@@ -851,11 +862,8 @@ class SettingsWindow {
       for (int half = 0; half < 2; half++) {
         auto* all = widths->all[group][half] = new QToolButton;
         all->setText(half ? "全部半形" : "全部全形");
-        all->setAccessibleName(QString("%1 %2").arg(Interface::Tr(marks.title), Interface::Tr(half ? "全部半形" : "全部全形")));
         all->setAutoRaise(true);
-        QObject::connect(all, &QToolButton::clicked, [widths, save, half, bits = marks.bits()] {
-          save(half ? widths->half | bits : widths->half & ~bits);
-        });
+        QObject::connect(all, &QToolButton::clicked, [save, half, bits = marks.bits()] { save(bits, half); });
         line->addWidget(all);
       }
       line->addStretch();
@@ -870,7 +878,7 @@ class SettingsWindow {
           column->addLayout(boxes);
         }
         auto* mark = new MarkButton(kWidthMarks[i]);
-        QObject::connect(mark, &QAbstractButton::clicked, [widths, save, i] { save(widths->half ^ 1 << i); });
+        QObject::connect(mark, &QAbstractButton::clicked, [widths, save, i] { save(1 << i, !(widths->half >> i & 1)); });
         boxes->addWidget(mark);
         widths->marks.push_back(mark);
       }
@@ -881,13 +889,13 @@ class SettingsWindow {
       if (text == kControlPunctuationNote) note->setObjectName("control-note");
       column->addWidget(note);
     }
-    auto show = [widths, refresh](const QVariantMap& config) {
-      QString saved = Text(config.value("HalfWidthMarks"));
-      widths->half = saved.isEmpty() ? kMarkGroups[1].bits() : saved.toInt();
+    auto show = [widths, refresh, savedMarks](const QVariantMap& config) {
+      widths->half = savedMarks(config);
       refresh();
     };
     show(config);
     showConfig.push_back(show);
+    field->setProperty("languageRefresh", QVariant::fromValue(std::function<void()>(refresh)));
     form->addRow(Label(row.title), field);
     enableWith(form, row, field);
   }

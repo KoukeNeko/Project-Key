@@ -845,9 +845,11 @@ void SettingsWindow::BindWidthMarks(StackPanel panel, ComboBox controlPunctuatio
   auto show = [parts] {
     for (const auto& part : *parts) part();
   };
-  auto save = [half, show](int value) {
-    *half = value;
-    Write(L"HalfWidthMarks", value);
+  // The other marks stay as saved, maybe by another window.
+  auto save = [half, show, fallback](int bits, bool toHalf) {
+    const int saved = Read(L"HalfWidthMarks", fallback);
+    *half = toHalf ? saved | bits : saved & ~bits;
+    Write(L"HalfWidthMarks", *half);
     show();
   };
   auto addText = [this, parts](Panel parent, const char* source, const wchar_t* style) {
@@ -867,7 +869,7 @@ void SettingsWindow::BindWidthMarks(StackPanel panel, ComboBox controlPunctuatio
     addText(line, first ? "符號" : "標點", L"Secondary").VerticalAlignment(VerticalAlignment::Center);
     for (bool toHalf : {false, true}) {
       HyperlinkButton all;
-      all.Click([half, save, bits, toHalf](auto&&, auto&&) { save(toHalf ? *half | bits : *half & ~bits); });
+      all.Click([save, bits, toHalf](auto&&, auto&&) { save(bits, toHalf); });
       parts->push_back([all, half, bits, first, toHalf] {
         hstring label = Tr(toHalf ? "全部半形" : "全部全形");
         all.Content(box_value(label));
@@ -905,7 +907,7 @@ void SettingsWindow::BindWidthMarks(StackPanel panel, ComboBox controlPunctuatio
       button.HorizontalContentAlignment(HorizontalAlignment::Stretch);
       button.VerticalContentAlignment(VerticalAlignment::Stretch);
       button.Content(content);
-      button.Click([half, save, i](auto&&, auto&&) { save(*half ^ 1 << i); });
+      button.Click([half, save, i](auto&&, auto&&) { save(1 << i, !(*half >> i & 1)); });
       VariableSizedWrapGrid::SetColumnSpan(button, cells);
       parts->push_back([half, i, mark, width, fill, text, button] {
         const bool isHalf = *half >> i & 1;

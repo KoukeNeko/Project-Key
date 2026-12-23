@@ -16,6 +16,8 @@
 #include "Messages.h"
 #include "Rows.h"
 
+Q_DECLARE_METATYPE(std::function<void()>)  // languageRefresh; Qt 6 needs no declaration
+
 using namespace ProjectKey::SettingsRows;
 
 class QApplication;
@@ -29,7 +31,7 @@ bool WriteConfig(QDBusInterface& controller, const QString& key, const QString& 
 void Unsaved(QWidget* control);
 void ClearLayout(QLayout* layout);
 QLabel* DimLabel(const QString& text);
-void TranslateWindow(QWidget& window);
+void TranslateWindow(QWidget& window);  // calls a widget's languageRefresh property too
 QComboBox* LanguageChoice(QWidget& window);
 
 // QtUpdates.cpp

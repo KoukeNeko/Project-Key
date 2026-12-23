@@ -33,6 +33,7 @@ namespace ProjectKey::SettingsRows {
 
 using ProjectKey::kCustomSelectionKeys;  // the settings windows name and check 自訂選字鍵 as the engine does
 using ProjectKey::SelectionKeysError;
+using ProjectKey::kDefaultHalfWidthMarks;
 using ProjectKey::kPunctuationMarks;
 using ProjectKey::kWidthMarks;
 

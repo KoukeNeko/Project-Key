@@ -17,15 +17,16 @@ public sealed partial class MainWindow {
     ShowCustom();
 
     string[][][] groups = WidthMarks()!.Split("\n\n").Select(group => group.Split('\n').Select(mark => mark.Split('\t')).ToArray()).ToArray();
-    int symbols = ((1 << groups[1].Length) - 1) << groups[0].Length;  // half-width until chosen otherwise
-    int half = Read("HalfWidthMarks", symbols);
+    int half = Read("HalfWidthMarks", DefaultHalfWidthMarks());
     var show = new List<Action>();
     void Show() {
       foreach (Action each in show) each();
     }
-    void Save(int value) {
-      half = value;
-      Write("HalfWidthMarks", value);
+    // The other marks stay as saved, maybe by another window.
+    void Save(int bits, bool toHalf) {
+      int saved = Read("HalfWidthMarks", DefaultHalfWidthMarks());
+      half = toHalf ? saved | bits : saved & ~bits;
+      Write("HalfWidthMarks", half);
       Show();
     }
     TextBlock AddNote(string source) {
@@ -44,7 +45,7 @@ public sealed partial class MainWindow {
       show.Add(() => name.Text = InterfaceLanguage.Text(title));
       foreach (bool toHalf in new[] { false, true }) {
         var all = new HyperlinkButton();
-        all.Click += (_, _) => Save(toHalf ? half | bits : half & ~bits);
+        all.Click += (_, _) => Save(bits, toHalf);
         show.Add(() => {
           string label = InterfaceLanguage.Text(toHalf ? "全部半形" : "全部全形");
           all.Content = label;
@@ -58,7 +59,7 @@ public sealed partial class MainWindow {
       foreach (string[] mark in group) {
         int own = bit;
         bit <<= 1;
-        AddMark(boxes, mark, () => (half & own) != 0, () => Save(half ^ own), show);
+        AddMark(boxes, mark, () => (half & own) != 0, () => Save(own, (half & own) == 0), show);
       }
       HalfWidthMarks.Children.Add(boxes);
     }
@@ -69,7 +70,7 @@ public sealed partial class MainWindow {
     Show();
     languageRefresh.Add(Show);
     showDefaults.Add(() => {
-      half = symbols;
+      half = DefaultHalfWidthMarks();
       Show();
     });
   }
@@ -103,4 +104,8 @@ public sealed partial class MainWindow {
   [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
   [return: MarshalAs(UnmanagedType.LPUTF8Str)]
   private static extern string? WidthMarks();
+
+  [DllImport("ProjectKeyStats.dll", ExactSpelling = true)]
+  [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
+  private static extern int DefaultHalfWidthMarks();
 }

@@ -418,6 +418,8 @@ NSString *PKSelectionKeysError(NSString *keys) {
   return error.empty() ? nil : @(error.c_str());
 }
 
+const NSInteger PKDefaultHalfWidthMarks = ProjectKey::kDefaultHalfWidthMarks;
+
 NSArray<NSArray<NSArray<NSString *> *> *> *PKWidthMarks(void) {
   NSMutableArray *marks = [NSMutableArray array], *symbols = [NSMutableArray array];
   for (const auto &mark : ProjectKey::kWidthMarks) {
