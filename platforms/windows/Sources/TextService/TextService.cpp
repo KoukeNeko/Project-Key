@@ -254,7 +254,7 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* threadMgr, TfClientId clientI
   candidateList_->shownChanged = [this](bool shown) {
     if (!shown) hideWindows();  // shown again with the next update, which knows where
   };
-  if (secure_) engine_.useSecureEngine(ModuleDirectory(gInstance) + kSecureEngineDll);
+  engine_.useSecureEngine(secure_ ? ModuleDirectory(gInstance) + kSecureEngineDll : std::wstring());
   // Starts the server if needed and learns the mode for the language bar.
   if (std::optional<Protocol::Reply> reply = engine_.send({Protocol::Request::kState})) {
     englishMode_ = reply->englishMode;

@@ -61,7 +61,7 @@ if ($Elevated) {
     Move-Aside "$Dest\ProjectKey.dll"
     Move-Aside "$Dest\ProjectKeySecure.dll"
     $sourceRoot = (Resolve-Path -LiteralPath $Source).Path.TrimEnd('\')
-    foreach ($model in Get-ChildItem -LiteralPath $sourceRoot -Recurse -File | Where-Object Extension -in '.bin', '.txt', '.tsv') {
+    foreach ($model in Get-ChildItem -LiteralPath $sourceRoot -Recurse -File | Where-Object Extension -in '.bin', '.txt', '.tsv', '.pklx') {
       Move-Aside (Join-Path $Dest $model.FullName.Substring($sourceRoot.Length + 1))
     }
     # robocopy, not Copy-Item, which flattens subfolders into odd names when they exist.
@@ -93,9 +93,15 @@ if ($Elevated) {
   } catch {
     New-Item -ItemType Directory -Force $logDir -ErrorAction SilentlyContinue | Out-Null
     Set-Content -LiteralPath $log "$_" -ErrorAction SilentlyContinue
-    # A failed install puts back what it did not replace, so the input method keeps working.
+    # A failed install puts back everything it moved: a mix of old and new files may not work together.
     foreach ($installed in $moved.Keys) {
-      if ((Test-Path $moved[$installed]) -and -not (Test-Path $installed)) { Move-Item $moved[$installed] $installed }
+      if (-not (Test-Path $moved[$installed])) { continue }
+      try {
+        if (Test-Path $installed) { Move-Item $installed (Join-Path $Dest "$([guid]::NewGuid().ToString('N')).old") }
+        Move-Item $moved[$installed] $installed
+      } catch {
+        Add-Content -LiteralPath $log "$_" -ErrorAction SilentlyContinue
+      }
     }
     exit 1
   } finally {

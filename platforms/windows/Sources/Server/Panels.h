@@ -11,7 +11,7 @@
 namespace ProjectKey::Panels {
 
 // Starts the windows' thread; once, before the first connection.
-void Start();
+bool Start();  // false when no window of its thread can be shown
 // Static UI labels only, no paths or user data.
 void NotifyStorageFailure(const char* category, const char* reason);
 // What a reply showed or hid (its kShowPanel to kDictation operations), placed where `place` says,

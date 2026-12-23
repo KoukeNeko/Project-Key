@@ -19,7 +19,7 @@
 namespace ProjectKey {
 namespace {
 
-// Everything the sessions share, made on the first one and kept for the life of the process.
+// Everything the sessions share, made for the first one and kept for the life of the process.
 struct Host {
   std::mutex lock;
   RegistrySettings settings;  // SYSTEM's own, the defaults unless someone set them
@@ -31,18 +31,24 @@ struct Host {
     // McBopomofo opens the models by narrow path, in the code page of the host app; this sets this DLL's CRT only.
     setlocale(LC_CTYPE, ".UTF8");
     // The installed models only: what the user downloaded is in a profile anyone's programs can write.
-    loaded = UseNewestModels(environment, Narrow(ModuleDirectory(gInstance)), "");
+    loaded = UseNewestModels(environment, Narrow(ModuleDirectory(gInstance)), "") && Panels::Start();
     if (!loaded) return;
-    Panels::Start();
     environment.userModel = NewUserModel();
     environment.personal = std::make_shared<PersonalModel>();
     environment.userChoices = std::make_shared<UserChoices>();
     ConfigureEnvironment(environment, settings, fonts);
   }
 
-  static Host& Shared() {
-    static Host* host = new Host();  // never destroyed: its windows' thread outlives every session
-    return *host;
+  // Null when it cannot start. The next session tries again: an update may have been replacing the models.
+  static Host* Shared() {
+    static std::mutex making;
+    static Host* host = nullptr;  // never destroyed: its windows' thread outlives every session
+    std::lock_guard guard(making);
+    if (!host) {
+      auto made = std::make_unique<Host>();
+      if (made->loaded) host = made.release();
+    }
+    return host;
   }
 };
 
@@ -69,8 +75,8 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
 // and the keys then reach the app as without an input method.
 extern "C" void* ProjectKeyOpenSession() {
   try {
-    Host& host = Host::Shared();
-    return host.loaded ? new SecureSession(host) : nullptr;
+    Host* host = Host::Shared();
+    return host ? new SecureSession(*host) : nullptr;
   } catch (...) {
     return nullptr;
   }

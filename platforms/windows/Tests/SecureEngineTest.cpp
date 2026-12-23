@@ -64,6 +64,17 @@ bool AllRenamable(const std::filesystem::path& models) {
   return renamable;
 }
 
+// An update can have a model moved away just as the first session opens; a later one must still work.
+void AssertRecoversFromMissingModel(EngineClient& client, const std::filesystem::path& models) {
+  const std::filesystem::path dictionary = models / "data.txt";
+  const std::filesystem::path aside = models / "data.txt.aside";
+  std::filesystem::rename(dictionary, aside);
+  KeyEvent key;
+  key.characters = "s";
+  assert(!client.send({Protocol::Request::kKeyDown, key}));
+  std::filesystem::rename(aside, dictionary);
+}
+
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
@@ -71,11 +82,13 @@ int wmain(int argc, wchar_t** argv) {
   UseDefaultSettings();
   EngineClient client;
   client.useSecureEngine(argv[2]);
+  const std::filesystem::path models = std::filesystem::path(argv[2]).parent_path();
+  AssertRecoversFromMissingModel(client, models);
   std::string composition;
   assert(Type(client, "su3cl3", composition).empty());
   assert(composition == "\xE4\xBD\xA0\xE5\xA5\xBD");  // 你好
   assert(Type(client, "\n", composition) == "\xE4\xBD\xA0\xE5\xA5\xBD");
-  assert(AllRenamable(std::filesystem::path(argv[2]).parent_path()));
+  assert(AllRenamable(models));
   RegOverridePredefKey(HKEY_CURRENT_USER, nullptr);
   RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\ProjectKeySecureEngineTest");
   std::puts("SecureEngineTest passed");
