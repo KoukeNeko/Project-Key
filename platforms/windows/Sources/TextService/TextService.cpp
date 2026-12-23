@@ -923,7 +923,8 @@ void TextService::keyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOO
   // composition is ranked after the Han characters there, as on macOS and Linux.
   bool typing = !message.key.characters.empty() && !message.key.control && !message.key.alt && !message.key.win;
   bool reconvert = wParam == VK_BACK && message.key.shift && !message.key.control && !message.key.alt && !message.key.win;
-  if ((englishMode_ && (wParam == VK_TAB || message.key.characters == "@" || message.key.characters == "/")) || (!englishMode_ && !composition_ && (typing || reconvert))) {
+  const bool sendsText = (englishMode_ && (wParam == VK_TAB || message.key.characters == "@" || message.key.characters == "/")) || (!englishMode_ && !composition_ && (typing || reconvert));
+  if (sendsText) {
     if (auto before = textBeforeCaret(context)) message.context = std::move(*before);
     else message.contextUnknown = true;
   }
@@ -931,7 +932,7 @@ void TextService::keyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOO
   // known all the same: a key in 英, which sends no text, reads it for this alone.
   const bool transitory = isTransitory(context);
   if (transitory && message.context.empty()) {
-    message.contextUnknown = !englishMode_ || !typing || textBeforeCaret(context).value_or("").empty();
+    message.contextUnknown = !englishMode_ || !typing || sendsText || textBeforeCaret(context).value_or("").empty();
   }
   std::optional<Protocol::Reply> reply = sendKey(message, wParam);
   if (!reply) return;
