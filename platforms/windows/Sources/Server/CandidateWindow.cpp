@@ -225,10 +225,17 @@ void ApplyAppearance(HWND hwnd, int material, bool light, DWM_WINDOW_CORNER_PREF
 }
 
 // What a window fills its client area with: the background, a tint of it over
-// Acrylic, which shows the window behind as is, or nothing over Mica.
-D2D1_COLOR_F Fill(int material, bool light) {
+// Acrylic, or nothing over Mica. The system backdrop's Acrylic has a tint of its own;
+// Windows 10's shows the window behind as is, so it takes the heavy one.
+D2D1_COLOR_F Fill(int material, bool light, float acrylicTint = HasSystemBackdrops() ? kAcrylicTint : kHeavyAcrylicTint) {
   uint32_t background = PaletteOf(light).background;
-  return material == 0 ? Color(background) : material == 1 ? Color(background, kAcrylicTint) : D2D1::ColorF(0, 0, 0, 0);
+  return material == 0 ? Color(background) : material == 1 ? Color(background, acrylicTint) : D2D1::ColorF(0, 0, 0, 0);
+}
+
+// A muted or accent color for text and marks, halfway to the text color over Acrylic, where it
+// would fade into the window behind.
+uint32_t Legible(uint32_t color, int material, bool light) {
+  return material == 1 ? Mix(color, PaletteOf(light).text, 0.5) : color;
 }
 
 // Windows 10 edges its flyouts in a 1px line, which Windows 11 draws itself.
@@ -992,7 +999,7 @@ void CandidateWindow::drawProof(ID2D1RenderTarget* target, const PanelContent& c
   // go without moving the text.
   float lineTop = top + kProofPad;
   const Palette& colors = PaletteOf(light_);
-  const D2D1_COLOR_F mutedColor = Color(colors.muted);
+  const D2D1_COLOR_F mutedColor = Color(Legible(colors.muted, material_, light_));
   const D2D1_COLOR_F textColor = Color(colors.text);
   if (!c.spelling.empty()) {
     if (ID2D1SolidColorBrush* brush = solidBrush(mutedColor)) {
@@ -1002,7 +1009,7 @@ void CandidateWindow::drawProof(ID2D1RenderTarget* target, const PanelContent& c
   }
   float markTop = lineTop + kProofLine + kMarkGap;
   Metrics::Colors::Theme theme = gTheme;
-  uint32_t soft = light_ ? theme.lightAccentSoft : theme.accentSoft;
+  uint32_t soft = Legible(light_ ? theme.lightAccentSoft : theme.accentSoft, material_, light_);
   const D2D1_COLOR_F accentSoftColor = Color(soft);
   const D2D1_COLOR_F doubtMarkColor = Color(soft, kDoubtMarkAlpha);
   if (!c.keyHint.empty()) {
@@ -1107,7 +1114,7 @@ void CandidateWindow::drawCandidates(ID2D1RenderTarget* target, float top, float
   const D2D1_COLOR_F textColor = Color(colors.text);
   const D2D1_COLOR_F whiteColor = D2D1::ColorF(1, 1, 1, 1);
   const D2D1_COLOR_F onLabelColor = D2D1::ColorF(1, 1, 1, 0.72f);
-  const D2D1_COLOR_F mutedColor = Color(colors.muted);
+  const D2D1_COLOR_F mutedColor = Color(Legible(colors.muted, material_, light_));
   const D2D1_COLOR_F hoverColor = Color(colors.text, kHoverAlpha);
   for (size_t r = 0; r < content_->rows.size() && r < cells_.size() && r < wordLines_.size(); r++) {
     float rowTop = top + kRowTop + r * (kCellHeight + kCellGap);
@@ -1498,7 +1505,7 @@ void ModeBadge::paint() {
   target_->SetDpi(96 * scale_, 96 * scale_);
   target_->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
   target_->BeginDraw();
-  target_->Clear(Fill(material_, light_));
+  target_->Clear(Fill(material_, light_, kHeavyAcrylicTint));  // small and brief: its theme color, pure, must read
   float width = client.right / scale_;
   if (std::optional<ModeGlyph> mode = !dictating_ ? ParseModeLabel(label_) : std::nullopt) {
     drawMode(target_.Get(), width, Widen(mode->glyph).front(), mode->fill, nullptr);

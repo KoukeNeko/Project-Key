@@ -21,6 +21,52 @@ flowchart TD
 
 來源：[core/engine/common/Client.h:58-122]() [platforms/ios/Keyboard/KeyboardViewController.mm:1189-1209]()
 
+## 介面的實作
+
+每個平台各有一個 `Client` 與一個 `Settings` 的實作。macOS 與 iOS 的類別同名，但分屬兩個程式，內容不同。
+
+```mermaid
+classDiagram
+  direction LR
+  class Client {
+    <<interface>>
+    +insertText(text)*
+    +setComposition(composition)*
+    +showPanel(content)*
+    +hidePanel()*
+    +textBeforeCaret()* string
+  }
+  class Settings {
+    <<abstract>>
+    +stored(setting)* int
+    +set(setting, value)*
+    +get(setting) int
+  }
+  class MacClient["ClientAdapter（macOS）"]
+  class IosClient["ClientAdapter（iOS）"]
+  class Recorder["Recorder（Windows）"] {
+    +reply Reply
+  }
+  class Session["Session（Linux）"] {
+    +controller Controller
+    +review InPlaceReview
+  }
+  class MacSettings["DefaultsSettings（macOS）"]
+  class IosSettings["DefaultsSettings（iOS）"]
+  class RegistrySettings["RegistrySettings（Windows）"]
+  class ConfigSettings["ConfigSettings（Linux）"]
+  Client <|-- MacClient
+  Client <|-- IosClient
+  Client <|-- Recorder
+  Client <|-- Session
+  Settings <|-- MacSettings
+  Settings <|-- IosSettings
+  Settings <|-- RegistrySettings
+  Settings <|-- ConfigSettings
+```
+
+來源：[core/engine/common/Client.h:76-101]() [core/engine/common/Settings.h:114-125]() [platforms/macos/Sources/InputController.mm:142-144]() [platforms/macos/Sources/InputController.mm:871-874]() [platforms/ios/Keyboard/KeyboardViewController.mm:66]() [platforms/ios/Keyboard/KeyboardViewController.mm:159]() [platforms/windows/Sources/Server/Server.cpp:61]() [platforms/windows/Sources/Server/Server.cpp:153-155]() [platforms/linux/Sources/ProjectKey.cpp:283]() [platforms/linux/Sources/ProjectKey.cpp:472]() [platforms/linux/Sources/ProjectKey.cpp:864-867]()
+
 ## 行程模型
 
 | 平台 | 引擎所在行程 | `Controller` 的數量 | 平台介面 |

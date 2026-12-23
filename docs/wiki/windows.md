@@ -30,6 +30,73 @@ DLL 匯出 COM 的註冊函式。註冊時寫入 `HKLM` 的 `InprocServer32`、z
 
 來源：[platforms/windows/Sources/TextService/TextService.h:1-36]() [platforms/windows/Sources/TextService/Dll.cpp:75-133]() [platforms/windows/Sources/Server/Server.cpp:1-4]() [platforms/windows/Sources/Server/CandidateWindow.h:1-5]()
 
+## 類別與協定資料
+
+DLL 與伺服器只透過 `Protocol.h` 的 `Message` 與 `Reply` 交換資料。每條管道連線對應一個 `Connection`，它擁有自己的 `Controller` 與 `Recorder`。
+
+```mermaid
+classDiagram
+  namespace ProjectKeyDll {
+    class TextService {
+      +OnTestKeyDown()
+      +OnKeyDown()
+      -pending_ Reply
+    }
+    class EngineClient {
+      +send(message) Reply
+      +takeNewSession() bool
+    }
+    class Mirror {
+      +follow(owner, server)
+    }
+    class CandidateList
+    class LangBarButton
+  }
+  namespace ProtocolH {
+    class Message {
+      +type Request
+      +key KeyEvent
+      +context string
+      +place Place
+    }
+    class Reply {
+      +handled bool
+      +englishMode bool
+      +refine bool
+    }
+    class Operation {
+      +op Op
+      +text string
+      +composition Composition
+      +panel PanelContent
+    }
+  }
+  namespace ProjectKeyServerExe {
+    class Connection {
+      +run()
+      -answer(message) string
+    }
+    class Recorder {
+      +reply Reply
+    }
+    class Controller
+  }
+  TextService *-- EngineClient
+  TextService *-- Mirror
+  TextService --> CandidateList
+  TextService --> LangBarButton
+  EngineClient ..> Message : 送出
+  EngineClient ..> Reply : 收到
+  Connection ..> Message : 讀取
+  Connection *-- Recorder
+  Connection *-- Controller
+  Controller --> Recorder : Client 介面
+  Recorder *-- Reply
+  Reply *-- "*" Operation
+```
+
+來源：[platforms/windows/Sources/TextService/TextService.h:28-36]() [platforms/windows/Sources/TextService/TextService.h:148]() [platforms/windows/Sources/TextService/TextService.h:224-239]() [platforms/windows/Sources/TextService/EngineClient.h:17-48]() [platforms/windows/Sources/TextService/Mirror.h:16-44]() [platforms/windows/Sources/Common/Protocol.h:296-307]() [platforms/windows/Sources/Common/Protocol.h:376-403]() [platforms/windows/Sources/Server/Server.cpp:153-194]() [platforms/windows/Sources/Server/Server.cpp:544-580]() [platforms/windows/Sources/Server/Server.cpp:852-853]()
+
 ## 文字服務的生命週期
 
 `TextService` 每個 UI 執行緒一個。`ActivateEx` 掛上按鍵、焦點與組字等事件接收器，建立語言列按鈕、接收點擊用的隱藏訊息視窗與候選清單 UI 元素，再送出一次 `kState` 請求；這次請求同時啟動伺服器並取得目前的中／英狀態。`Deactivate` 依相反方向解除。

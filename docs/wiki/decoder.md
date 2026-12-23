@@ -8,9 +8,62 @@
 
 解碼結果 `DecodeResult` 包含依序排列的 `Segment` 與每段的候選詞。段落另記錄是否由使用者選定、是否存疑；存疑的段落可以提供其他切法或寫法。
 
+```mermaid
+classDiagram
+  class LatticeDecoder {
+    -lexicon_ Lexicon
+    -bigram_ Bigram
+    -chars_ CharModel
+    -sentences_ SentenceModel
+    -personal_ PersonalModel
+    -userChoices_ UserChoices
+    +setTextBefore(text)
+    +decode(lattice, cancel) DecodeResult
+    +rankSegmentFollowing(index, words) bool
+    +newRefiner() LatticeDecoder
+  }
+  class Lattice {
+    <<struct>>
+    +length size_t
+    +unitReadings string[]
+    +isRomanized bool
+    +refining bool
+  }
+  class LatticeNode {
+    <<struct>>
+    +start size_t
+    +length size_t
+    +reading string
+    +overridden bool
+    +extraPenalty double
+  }
+  class DecodeResult {
+    <<struct>>
+    +segmentWords string[][]
+    +refinePending bool
+  }
+  class Segment {
+    <<struct>>
+    +text string
+    +reading string
+    +doubtful bool
+    +chosen bool
+  }
+  class SentenceAlternative {
+    <<struct>>
+    +text string
+    +reading string
+  }
+  LatticeDecoder ..> Lattice : 輸入
+  LatticeDecoder ..> DecodeResult : 輸出
+  Lattice *-- "*" LatticeNode
+  DecodeResult *-- "*" Segment
+  DecodeResult *-- "*" SentenceAlternative
+```
+
 詞格由[注音](zhuyin.md)、[拼音](pinyin.md)與[日文](japanese.md)引擎各自建立，解碼器不處理按鍵。
 
-來源：[core/engine/model/LatticeDecoder.h:30-93]()
+來源：[core/engine/model/LatticeDecoder.h:30-93]() [core/engine/model/LatticeDecoder.h:142-161]() [core/engine/model/LatticeDecoder.h:199-212]()
 
 ## 解碼步驟
 

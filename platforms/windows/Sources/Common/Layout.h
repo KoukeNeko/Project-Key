@@ -26,7 +26,8 @@ constexpr const wchar_t* kKeyFont = L"Segoe UI";
 
 constexpr const wchar_t* kReplacedArrow = L" → ";
 
-constexpr float kAcrylicTint = 0.6f;  // the background's opacity over Acrylic
+// The background's opacity over Acrylic: Windows 11's candidate window, and the mode badge and Windows 10's.
+constexpr float kAcrylicTint = 0.3f, kHeavyAcrylicTint = 0.6f;
 
 // Text formats and measurement. Not thread-safe; each thread makes its own.
 class Fonts {

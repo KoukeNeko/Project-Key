@@ -21,29 +21,39 @@ Project Key 是一套跨平台中文輸入法，支援注音、拼音與日文�
 
 ```mermaid
 flowchart TD
-  APP["應用程式"]
-  MAC["macOS<br/>InputMethodKit"]
-  WIN["Windows<br/>TSF DLL"]
-  SRV["ProjectKeyServer.exe"]
-  LIN["Linux<br/>Fcitx5 附加元件"]
-  IOS["iOS<br/>鍵盤擴充功能"]
-  CTL["Controller<br/>按鍵、模式、候選字"]
-  CMP["Composer<br/>注音、拼音、日文"]
-  ENV["Environment<br/>模型、學習紀錄、設定"]
-  DATA["詞庫與模型檔"]
-  APP --> MAC
-  APP --> WIN
-  APP --> LIN
-  APP --> IOS
-  WIN -->|"named pipe"| SRV
+  subgraph APPS["應用程式的行程"]
+    APP["應用程式"]
+    DLL["TextService<br/>ProjectKey.dll（Windows）"]
+  end
+  subgraph HOSTS["載入引擎的行程"]
+    MAC["macOS<br/>PKInputController"]
+    SRV["Windows<br/>ProjectKeyServer.exe"]
+    LIN["Linux<br/>Fcitx5 與 projectkey.so"]
+    IOS["iOS<br/>KeyboardViewController"]
+  end
+  subgraph CORE["core/engine"]
+    CTL["controller<br/>Controller、Environment"]
+    ENG["engines<br/>注音、拼音、日文"]
+    MOD["model<br/>Lexicon、LatticeDecoder、SentenceModel"]
+  end
+  subgraph FILES["本機檔案"]
+    DATA["詞庫與模型<br/>data.txt、bigram.bin、chars.bin、sentence.bin"]
+    USER["個人資料<br/>phrases.txt、choices.txt、personal.txt"]
+  end
+  APP --> DLL
+  DLL -->|"named pipe"| SRV
+  APP -->|"InputMethodKit"| MAC
+  APP -->|"Fcitx5"| LIN
+  APP -->|"鍵盤擴充功能"| IOS
   MAC --> CTL
   SRV --> CTL
   LIN --> CTL
   IOS --> CTL
-  CTL --> CMP
-  CTL --> ENV
-  CMP --> DATA
-  ENV --> DATA
+  CTL --> ENG
+  CTL --> MOD
+  ENG --> MOD
+  MOD --> DATA
+  MOD --> USER
 ```
 
 macOS、Linux 與 iOS 的前端在自己的行程內建立 `Controller`。Windows 的文字服務是載入每個應用程式的 DLL，詞庫與模型則由每位使用者一個的伺服器行程持有，兩者以 named pipe 溝通，應用程式因此不必各自載入一份模型。

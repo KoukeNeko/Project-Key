@@ -18,6 +18,66 @@ macOS、Linux 與 iOS 的按鍵先經過 `InPlaceReview`，由它決定交給送
 
 來源：[core/engine/controller/Controller.h:1-54]() [core/engine/controller/Controller.h:86-113]() [core/engine/controller/Controller.h:157-171]() [core/engine/controller/InPlaceReview.h:13-29]()
 
+## 類別關係
+
+`Controller` 擁有自己的組字引擎、語音輸入狀態機與送出後重選的紀錄；`Environment` 與 `Client` 由平台建立，它只保存參考。實心菱形表示擁有，空心菱形表示共用。
+
+```mermaid
+classDiagram
+  class Controller {
+    +handleKey(event) bool
+    +handleShift(down, key)
+    +refine()
+    -makeMandarin() IComposer
+    -refresh()
+  }
+  class Client {
+    <<interface>>
+    +insertText(text)*
+    +setComposition(composition)*
+    +showPanel(content)*
+    +textBeforeCaret()* string
+  }
+  class Environment {
+    <<struct>>
+    +lm Lexicon
+    +sentences SentenceModel
+    +userChoices UserChoices
+    +personal PersonalModel
+    +settings Settings
+    +englishMode bool
+  }
+  class IComposer {
+    <<interface>>
+  }
+  class RefineCoordinator {
+    +setPost(post)
+    +submit(job, ready) uint64
+    +cancelAndWait()
+    +deliver()
+  }
+  class InPlaceReview {
+    -controller_ Controller
+    -client_ Client
+  }
+  class DictationController {
+    -state_ DictationState
+  }
+  class CommitReview {
+    -targets_ ReviewTarget[]
+  }
+  InPlaceReview --> Controller
+  InPlaceReview --> Client
+  Controller *-- IComposer
+  Controller *-- DictationController
+  Controller *-- "0..1" CommitReview
+  Controller --> Client
+  Controller --> Environment
+  Environment o-- RefineCoordinator
+```
+
+來源：[core/engine/controller/Controller.h:30-46]() [core/engine/controller/Controller.h:428-437]() [core/engine/controller/Environment.h:65-157]() [core/engine/controller/RefineCoordinator.h:26-97]() [core/engine/controller/InPlaceReview.h:96-98]() [core/engine/controller/DictationController.h:44-45]() [core/engine/controller/CommitReview.h:93-99]()
+
 ## 建立組字引擎
 
 組字為空時，下一個按鍵會先呼叫 `makeComposer`。它讀取鍵盤配置與各項開關，重新檢查自訂詞與學習檔案是否變更，然後把影響引擎行為的條件收進 `ComposerSpec`。若規格與上次相同就沿用原引擎，否則丟棄並重建。因此影響引擎的設定變更只在組字為空時生效，正在輸入的句子不會中途換規則。

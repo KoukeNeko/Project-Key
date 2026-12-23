@@ -49,6 +49,38 @@ Fcitx5 會在輸入法之前處理左 Shift 等切換鍵，因此附加元件在
 
 `Panel` 以 Cairo 與 Pango 繪製，尺寸與色彩和 Windows 版一致，內容規則見 [候選視窗](candidates.md)。它只依賴 `Screen` 與 `Window` 兩個介面，由後端決定視窗如何建立、定位與模糊背景。
 
+```mermaid
+classDiagram
+  class Panel {
+    -screens_ Screen[]
+    -screenFor(ic) Screen
+  }
+  class Screen {
+    <<interface>>
+    +reaches(ic)* bool
+    +createWindow(exposed, moved)* Window
+    +caret(ic, anchor)* Rect
+    +compositorPlaces() bool
+  }
+  class Window {
+    <<abstract>>
+    +place(frame)*
+    +map(ic)*
+    +unmap()*
+    +setBlur(on)*
+    +beginPaint()* cairo_t
+  }
+  Panel *-- "*" Screen
+  Panel *-- "*" Window
+  Screen ..> Window : 建立
+  Screen <|-- X11Screen
+  Screen <|-- WaylandScreen
+  Screen <|-- GnomeScreen
+  Window <|-- X11Window
+  Window <|-- WaylandWindow
+  Window <|-- GnomeWindow
+```
+
 啟動時依環境變數建立後端清單，顯示時選用第一個能到達該輸入欄的後端：
 
 ```mermaid
@@ -73,7 +105,7 @@ flowchart TD
 
 Wayland 後端沿用 Fcitx5 的連線，因為 popup 必須屬於 Fcitx5 綁定的輸入法物件。各合成器的行為不同：部分 Smithay 合成器只讓最新的 popup 跟著游標，KWin 則只保留最新的輸入面板，所以視窗在顯示時會重新建立對應的物件。模糊背景由合成器決定，後端查詢其支援情況，不支援時以一般底色顯示。
 
-來源：[platforms/linux/Sources/Screen.h:1-136]() [platforms/linux/Sources/Panel.cpp:258-373]() [platforms/linux/Sources/X11Screen.cpp:91-157]() [platforms/linux/Sources/WaylandScreen.cpp:1-8]() [platforms/linux/Sources/WaylandScreen.cpp:149-240]() [platforms/linux/Sources/WaylandScreen.cpp:626-682]() [platforms/linux/Sources/ProjectKey.cpp:565-683]()
+來源：[platforms/linux/Sources/Screen.h:1-136]() [platforms/linux/Sources/Panel.h:169-179]() [platforms/linux/Sources/GnomeScreen.cpp:75]() [platforms/linux/Sources/GnomeScreen.cpp:161]() [platforms/linux/Sources/Panel.cpp:258-373]() [platforms/linux/Sources/X11Screen.cpp:91-157]() [platforms/linux/Sources/WaylandScreen.cpp:1-8]() [platforms/linux/Sources/WaylandScreen.cpp:149-240]() [platforms/linux/Sources/WaylandScreen.cpp:626-682]() [platforms/linux/Sources/ProjectKey.cpp:565-683]()
 
 ### 取得焦點時的模式標記
 

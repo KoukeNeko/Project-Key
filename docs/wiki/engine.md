@@ -8,17 +8,53 @@
 
 ```mermaid
 flowchart TD
-  P["平台程式<br/>macOS、Windows、Linux、iOS"] -->|"KeyEvent"| C["Controller"]
-  C -->|"Client 介面"| P
-  C --> I["IComposer"]
-  I --> Z["ZhuyinComposer"]
-  I --> Y["PinyinComposer"]
-  I --> J["JapaneseComposer"]
-  Z --> D["LatticeDecoder"]
+  subgraph PLATFORMS["platforms/"]
+    P["macOS、Windows、Linux、iOS 前端"]
+  end
+  subgraph CONTROLLER["controller/"]
+    C["Controller"]
+    E["Environment"]
+    RC["RefineCoordinator"]
+    DC["DictationController"]
+  end
+  subgraph ENGINES["engines/"]
+    I["IComposer"]
+    Z["ZhuyinComposer"]
+    Y["PinyinComposer"]
+    J["JapaneseComposer"]
+  end
+  subgraph MODEL["model/"]
+    D["LatticeDecoder"]
+    L["Lexicon"]
+    N["Bigram、CharModel"]
+    S["SentenceModel"]
+    U["UserChoices、PersonalModel"]
+  end
+  subgraph SPEECH["speech/"]
+    SP["DictationState、SpeechModel、Microphone"]
+  end
+  subgraph COMMON["common/"]
+    K["Client、KeyEvent、Settings"]
+  end
+  P -->|"KeyEvent"| C
+  P --> SP
+  C --> E
+  C --> DC
+  DC --> SP
+  C --> I
+  E --> RC
+  I --> Z
+  I --> Y
+  I --> J
+  Z --> D
   Y --> D
   J --> D
-  D --> M["詞庫、n-gram、整句模型"]
-  C --> E["Environment<br/>共用模型與設定"]
+  D --> L
+  D --> N
+  D --> S
+  D --> U
+  MODEL --> COMMON
+  SPEECH --> COMMON
 ```
 
 | 目錄或檔案 | 內容 |
@@ -79,9 +115,55 @@ flowchart TD
 
 三者都把目前的讀音轉成 `Lattice`，交給同一個 `LatticeDecoder` 求出最佳切分；結果是一串 `Segment`，每段記錄文字、讀音、起點、長度、是否可疑與是否由使用者選定。解碼方式見[格狀解碼器與 n-gram](decoder.md)。
 
+```mermaid
+classDiagram
+  class IComposer {
+    <<interface>>
+    +typeReadingKey(key) KeyResult
+    +segments() Segment[]
+    +candidates(segment) string[]
+    +choose(segment, value) bool
+    +refine() bool
+    +refineJob() RefineJob
+  }
+  class GridComposer {
+    <<abstract>>
+    #grid_ ReadingGrid
+    #segments_ Segment[]
+    #walk()*
+    #gridLattice() Lattice
+  }
+  class ZhuyinComposer {
+    -refiner_ LatticeDecoder
+    -meta_ SlotMeta[]
+  }
+  class JapaneseComposer {
+    -kana_ map
+    -addNames(lattice)
+  }
+  class PinyinComposer {
+    -atoms_ Atom[]
+    -locks_ Lock[]
+    -walk()
+  }
+  class ZhuyinModel {
+    +getUnigrams(reading) Unigram[]
+  }
+  class LatticeDecoder {
+    +decode(lattice) DecodeResult
+  }
+  IComposer <|-- GridComposer
+  IComposer <|-- PinyinComposer
+  GridComposer <|-- ZhuyinComposer
+  GridComposer <|-- JapaneseComposer
+  GridComposer *-- LatticeDecoder
+  PinyinComposer *-- LatticeDecoder
+  ZhuyinComposer ..> ZhuyinModel : 查詞
+```
+
 只有單一引擎才有的功能（日文的假名按鍵、注音的行內英文、拼音的拼寫）留在該引擎的類別上，`Controller` 需要時以 `dynamic_cast` 取得具體型別。`engines/Composer.h` 是包住三個引擎的外層類別，供評估工具與測試使用；`Controller` 直接建立具體引擎，不經過它。
 
-來源：[core/engine/engines/IComposer.h:23-110]() [core/engine/engines/GridComposer.h:23-84]() [core/engine/model/LatticeDecoder.h:30-38]() [core/engine/controller/Controller.cpp:155-210]() [core/engine/engines/Composer.cpp:9-29]()
+來源：[core/engine/engines/IComposer.h:23-110]() [core/engine/engines/GridComposer.h:23-84]() [core/engine/engines/zhuyin/ZhuyinComposer.h:214-227]() [core/engine/engines/pinyin/PinyinComposer.h:156-175]() [core/engine/engines/japanese/JapaneseComposer.h:130-151]() [core/engine/engines/zhuyin/ZhuyinModel.h:111-118]() [core/engine/model/LatticeDecoder.h:30-38]() [core/engine/controller/Controller.cpp:155-210]() [core/engine/engines/Composer.cpp:9-29]()
 
 ## 一次按鍵的路徑
 
