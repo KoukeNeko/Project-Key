@@ -136,7 +136,7 @@ flowchart TD
 
 模型採插值式絕對折扣：長上下文保留的機率，加上退避權重乘以較短上下文的機率。模型沒看過某個上下文時，直接使用較短的上下文。完全未見的字使用很小的固定機率，避免分數成為負無限大。
 
-來源：[core/engine/model/CharModel.h:19-51]() [core/engine/model/CharModel.cpp:21-21]() [core/engine/model/CharModel.cpp:67-172]()
+來源：[core/engine/model/CharModel.h:19-51]() [core/engine/model/CharModel.cpp:21]() [core/engine/model/CharModel.cpp:67-172]()
 
 ## 候選順序
 

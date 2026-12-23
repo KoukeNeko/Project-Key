@@ -102,7 +102,7 @@ Windows 在提高權限後才做最後一次雜湊核對。使用者的暫存資
 
 macOS 使用 Sparkle 檢查更新，但關閉自動檢查與自動安裝。更新來源必須經過簽章，服務還會確認下載網址、版本與雜湊格式，任何一項不符就視為檢查失敗。
 
-來源：[core/engine/common/Update.h:12-65]() [platforms/macos/Sources/InputController.mm:400-408]() [platforms/macos/Sources/InputController.mm:2108-2112]() [platforms/macos/Sources/Updater/main.m:19-67]() [platforms/macos/Sources/Updater/Info.plist:10-16]() [platforms/macos/Sources/SettingsForm.swift:2399-2453]() [platforms/windows/Sources/Server/Server.cpp:113-158]() [platforms/windows/Settings10/MainUpdates.cpp:465-506]() [platforms/windows/install.ps1:21-91]() [platforms/linux/Sources/ProjectKey.cpp:869-905]() [platforms/linux/Sources/ProjectKey.cpp:1504-1511]() [platforms/linux/Settings/Rows.h:581-607]()
+來源：[core/engine/common/Update.h:12-65]() [platforms/macos/Sources/InputController.mm:400-408]() [platforms/macos/Sources/InputController.mm:2108-2112]() [platforms/macos/Sources/Updater/main.m:19-67]() [platforms/macos/Sources/Updater/Info.plist:10-16]() [platforms/macos/Sources/SettingsForm.swift:2399-2453]() [platforms/windows/Sources/Server/Server.cpp:114-159]() [platforms/windows/Settings10/MainUpdates.cpp:465-506]() [platforms/windows/install.ps1:30-105]() [platforms/linux/Sources/ProjectKey.cpp:869-905]() [platforms/linux/Sources/ProjectKey.cpp:1504-1511]() [platforms/linux/Settings/Rows.h:581-607]()
 
 ## 模型發行
 

@@ -32,7 +32,7 @@ DLL 匯出 COM 的註冊函式。註冊時寫入 `HKLM` 的 `InprocServer32`、z
 
 ## 類別與協定資料
 
-DLL 與伺服器只透過 `Protocol.h` 的 `Message` 與 `Reply` 交換資料。每條管道連線對應一個 `Connection`，它擁有自己的 `Controller` 與 `Recorder`。
+DLL 與伺服器只透過 `Protocol.h` 的 `Message` 與 `Reply` 交換資料。每條管道連線對應一個 `Connection`。它繼承 `Session`，由 `Session` 擁有該連線的 `Controller` 與 `Recorder`；`Connection` 只處理伺服器才提供的請求。
 
 ```mermaid
 classDiagram
@@ -74,7 +74,10 @@ classDiagram
   namespace ProjectKeyServerExe {
     class Connection {
       +run()
-      -answer(message) string
+      -serve(message) string
+    }
+    class Session {
+      +answer(message) string
     }
     class Recorder {
       +reply Reply
@@ -88,14 +91,15 @@ classDiagram
   EngineClient ..> Message : 送出
   EngineClient ..> Reply : 收到
   Connection ..> Message : 讀取
-  Connection *-- Recorder
-  Connection *-- Controller
+  Session <|-- Connection
+  Session *-- Recorder
+  Session *-- Controller
   Controller --> Recorder : Client 介面
   Recorder *-- Reply
   Reply *-- "*" Operation
 ```
 
-來源：[platforms/windows/Sources/TextService/TextService.h:28-36]() [platforms/windows/Sources/TextService/TextService.h:148]() [platforms/windows/Sources/TextService/TextService.h:224-239]() [platforms/windows/Sources/TextService/EngineClient.h:17-48]() [platforms/windows/Sources/TextService/Mirror.h:16-44]() [platforms/windows/Sources/Common/Protocol.h:296-307]() [platforms/windows/Sources/Common/Protocol.h:376-403]() [platforms/windows/Sources/Server/Server.cpp:153-194]() [platforms/windows/Sources/Server/Server.cpp:544-580]() [platforms/windows/Sources/Server/Server.cpp:852-853]()
+來源：[platforms/windows/Sources/TextService/TextService.h:28-36]() [platforms/windows/Sources/TextService/TextService.h:151]() [platforms/windows/Sources/TextService/TextService.h:227-242]() [platforms/windows/Sources/TextService/EngineClient.h:18-58]() [platforms/windows/Sources/TextService/Mirror.h:16-44]() [platforms/windows/Sources/Common/Protocol.h:296-307]() [platforms/windows/Sources/Common/Protocol.h:376-403]() [platforms/windows/Sources/Server/Session.h:28-70]() [platforms/windows/Sources/Server/Session.h:75-111]() [platforms/windows/Sources/Server/Server.cpp:398-582]()
 
 ## 文字服務的生命週期
 
@@ -144,7 +148,7 @@ sequenceDiagram
 
 改寫前，`checkReview()` 會確認焦點、游標位置與游標前的文字都和送出時相同，再只替換有差異的部分。文件有其他編輯、焦點改變、逾時或輸入其他按鍵時，DLL 以 `kFinishReview` 結束重選。其他平台使用引擎的 `InPlaceReview`，見 [候選字、顯示與送出後重選](candidates.md)。
 
-來源：[platforms/windows/Sources/TextService/TextService.cpp:676-782]() [platforms/windows/Sources/TextService/TextService.cpp:848-882]() [platforms/windows/Sources/TextService/TextService.cpp:919-922]() [platforms/windows/Sources/Common/ReviewRange.h:8-24]() [platforms/windows/Sources/Server/Session.cpp:74-85]()
+來源：[platforms/windows/Sources/TextService/TextService.cpp:676-782]() [platforms/windows/Sources/TextService/TextService.cpp:848-882]() [platforms/windows/Sources/TextService/TextService.cpp:919-922]() [platforms/windows/Sources/Common/ReviewRange.h:8-24]() [platforms/windows/Sources/Server/Session.cpp:65-76]()
 
 ## 管道協定
 
@@ -183,7 +187,7 @@ sequenceDiagram
 
 個人化學習只對一般應用程式啟用，沙盒應用程式與已知的密碼管理程式除外，語音輸入也拒絕來自沙盒的請求。清除選字紀錄與重新載入模型只接受設定程式送出的請求。學習資料的內容見 [個人化學習](personalization.md)。
 
-來源：[platforms/windows/Sources/TextService/EngineClient.cpp:11-211]() [platforms/windows/Sources/Server/Server.cpp:332-402]() [platforms/windows/Sources/Server/Server.cpp:483-491]() [platforms/windows/Sources/Server/Server.cpp:512-517]() [platforms/windows/Sources/Server/Server.cpp:593-612]()
+來源：[platforms/windows/Sources/TextService/EngineClient.cpp:11-211]() [platforms/windows/Sources/Server/Server.cpp:333-403]() [platforms/windows/Sources/Server/Server.cpp:484-492]() [platforms/windows/Sources/Server/Server.cpp:513-518]() [platforms/windows/Sources/Server/Server.cpp:594-613]()
 
 ## 安全桌面
 
@@ -205,7 +209,7 @@ DLL 與伺服器共用 `Session` 與 `Panels`。視窗執行緒會加入呼叫�
 
 能否啟用由 Windows 決定：系統帳戶啟用著同語言的微軟鍵盤 IME（例如微軟注音）時，第三方輸入法可能無法在安全桌面打字。
 
-來源：[platforms/windows/Sources/Secure/SecureEngine.cpp:18-89]() [platforms/windows/Sources/TextService/EngineClient.cpp:53-77]() [platforms/windows/Sources/TextService/TextService.cpp:208]() [platforms/windows/Sources/TextService/TextService.cpp:257]() [platforms/windows/Sources/Common/Win.cpp:72-76]() [platforms/windows/README.md:15-19]()
+來源：[platforms/windows/Sources/Secure/SecureEngine.cpp:20-93]() [platforms/windows/Sources/TextService/EngineClient.cpp:53-77]() [platforms/windows/Sources/TextService/TextService.cpp:208]() [platforms/windows/Sources/TextService/TextService.cpp:257]() [platforms/windows/Sources/Common/Win.cpp:72-76]() [platforms/windows/README.md:15-18]()
 
 ## 伺服器行程
 
@@ -221,7 +225,7 @@ DLL 與伺服器共用 `Session` 與 `Panels`。視窗執行緒會加入呼叫�
 
 早於 1903 的 Windows 10 不支援資訊清單的 `activeCodePage`，伺服器在組建 18362 以前改以 `setlocale` 設定 UTF-8，使窄字元檔案路徑仍能正確解讀。
 
-來源：[core/engine/common/LearningFile.h:60-85]() [platforms/windows/Sources/Server/Server.cpp:49-92]() [platforms/windows/Sources/Server/Session.h:30-121]() [platforms/windows/Sources/Server/Server.cpp:50-64]() [platforms/windows/Sources/Server/Server.cpp:165-330]() [platforms/windows/Sources/Server/Server.cpp:396-581]() [platforms/windows/Sources/Server/Session.cpp:24-185]() [platforms/windows/Sources/Server/Server.cpp:648-783]() [platforms/windows/Sources/Common/Process.h:14-67]()
+來源：[core/engine/common/LearningFile.h:60-85]() [platforms/windows/Sources/Server/Server.cpp:50-93]() [platforms/windows/Sources/Server/RegistrySettings.h:22-111]() [platforms/windows/Sources/Server/Server.cpp:51-65]() [platforms/windows/Sources/Server/Server.cpp:166-331]() [platforms/windows/Sources/Server/Server.cpp:397-582]() [platforms/windows/Sources/Server/Session.cpp:15-176]() [platforms/windows/Sources/Server/Server.cpp:649-785]() [platforms/windows/Sources/Common/Process.h:14-67]()
 
 ## 候選視窗
 
@@ -233,7 +237,7 @@ DLL 與伺服器共用 `Session` 與 `Panels`。視窗執行緒會加入呼叫�
 
 全螢幕遊戲與觸控式鍵盤等自行繪製候選字的應用程式，則透過 `CandidateList` 這個 TSF UI 元素取得清單，不顯示伺服器的視窗。
 
-來源：[platforms/windows/Sources/Server/Panels.cpp:28-343]() [platforms/windows/Sources/Server/CandidateWindow.cpp:136-225]() [platforms/windows/Sources/Server/CandidateWindow.cpp:524-719]() [platforms/windows/Sources/TextService/Mirror.cpp:42-147]() [platforms/windows/Sources/TextService/CandidateList.h:1-55]()
+來源：[platforms/windows/Sources/Server/Panels.cpp:28-343]() [platforms/windows/Sources/Server/CandidateWindow.cpp:136-225]() [platforms/windows/Sources/Server/CandidateWindow.cpp:531-726]() [platforms/windows/Sources/TextService/Mirror.cpp:42-147]() [platforms/windows/Sources/TextService/CandidateList.h:1-55]()
 
 ## 建置與測試
 
@@ -250,4 +254,4 @@ DLL 與伺服器共用 `Session` 與 `Panels`。視窗執行緒會加入呼叫�
 
 最後一列的 PowerShell 測試不在 `build.ps1` 的自動測試清單內。`ProjectKeyServer.exe --selftest` 可檢查已安裝的模型：它載入隨附模型並打出「今天」，成功時結束代碼為 0。各平台測試的整體安排見 [測試](testing.md)。
 
-來源：[platforms/windows/build.ps1:1-146]() [platforms/windows/build.ps1:194-337]() [platforms/windows/Tests/EngineClientTest.cpp:1-5]() [platforms/windows/Tests/ProtocolTest.cpp]() [platforms/windows/Tests/ServerTest.ps1]() [platforms/windows/Sources/Server/Server.cpp:614-644]()
+來源：[platforms/windows/build.ps1:1-146]() [platforms/windows/build.ps1:194-337]() [platforms/windows/Tests/EngineClientTest.cpp:1-5]() [platforms/windows/Tests/ProtocolTest.cpp]() [platforms/windows/Tests/ServerTest.ps1]() [platforms/windows/Sources/Server/Server.cpp:615-645]()

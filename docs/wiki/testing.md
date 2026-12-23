@@ -13,7 +13,7 @@
 
 `ComposerTest` 與 `ControllerTest` 以 McBopomofo 固定版本的 `data.txt` 執行，不使用訓練後的詞典。更換模型因此不會改變這些測試的預期結果。`.cache` 內有 `japanese.txt` 時才會測試日文模式，否則指令碼會顯示略過訊息，其餘測試照常執行。macOS 與 Linux 由共用的 `link-test-data.sh` 把日文資料連結到測試詞典旁，Windows 則以複製處理。
 
-來源：[platforms/macos/test.sh:1-26]() [platforms/linux/test.sh:1-18]() [tools/link-test-data.sh:1-14]() [platforms/windows/build.ps1:322-337]() [.github/workflows/ci.yml:59-64]()
+來源：[platforms/macos/test.sh:1-26]() [platforms/linux/test.sh:1-18]() [tools/link-test-data.sh:1-14]() [platforms/windows/build.ps1:322-337]() [.github/workflows/ci.yml:61-66]()
 
 ## 引擎測試
 
@@ -126,7 +126,7 @@ flowchart TD
 
 `macos` 與 `ios` 預設使用 GitHub 的 `macos-26` 執行器。儲存庫變數 `MACOS_RUNNER` 有值時改用指定的自架執行器，來自 fork 的 pull request 仍使用 `macos-26`。這項條件不是安全邊界，因為 fork 可以修改工作流程檔案，實際的防護是外部貢獻者的執行須經核准。`macos` 工作一律採用 ad hoc 簽章，不使用自架機器鑰匙圈內的憑證；在自架執行器上，結束時會取消註冊並刪除建出的 App，避免與該機器安裝的版本共用相同的識別碼。
 
-來源：[.github/workflows/ci.yml:1-64]() [.github/workflows/ci.yml:66-113]() [.github/workflows/ci.yml:115-175]()
+來源：[.github/workflows/ci.yml:1-66]() [.github/workflows/ci.yml:68-115]() [.github/workflows/ci.yml:117-177]()
 
 ## CI 未涵蓋的範圍
 
@@ -137,4 +137,4 @@ flowchart TD
 
 修改這些範圍時，需要手動執行對應的測試或在實機上確認。評測方法見 [選字評測](benchmark.md)。
 
-來源：[.github/workflows/ci.yml:18-175]() [platforms/windows/Tests]() [tools/test-security.py:17-50]()
+來源：[.github/workflows/ci.yml:18-177]() [platforms/windows/Tests]() [tools/test-security.py:17-50]()

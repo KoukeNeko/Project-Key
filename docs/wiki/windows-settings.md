@@ -106,7 +106,7 @@ sequenceDiagram
 
 失敗時指令碼還原舊的伺服器，並把紀錄寫到 `%ProgramData%\Project Key\install.log`。安裝完成後，它比對執行中應用程式載入的 DLL 時間戳記，列出仍在使用舊版 DLL 的應用程式；這些應用程式可繼續輸入，因為新版伺服器接受舊協定。
 
-來源：[platforms/windows/install.ps1:1-91]() [platforms/windows/install.ps1:93-142]()
+來源：[platforms/windows/install.ps1:1-105]() [platforms/windows/install.ps1:107-156]()
 
 ## 歡迎與新功能視窗
 

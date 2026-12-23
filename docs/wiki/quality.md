@@ -32,7 +32,7 @@ flowchart TD
 | 等價回放 | 效能修改意外改變選字 | 否 |
 | 選字評測 | 模型或排序修改造成選字退步 | 否 |
 
-來源：[.github/workflows/ci.yml:18-175]() [tools/bigram-trainer/fetch-models.sh:24-40]() [tools/fair-eval/compare-engine.py:1-88]()
+來源：[.github/workflows/ci.yml:18-177]() [tools/bigram-trainer/fetch-models.sh:24-40]() [tools/fair-eval/compare-engine.py:1-88]()
 
 ## 行為測試
 
@@ -56,7 +56,7 @@ flowchart TD
 
 前四項在 CI 對發行用的詞典執行。最後一項只在 `train.sh` 產生新詞典時執行。
 
-來源：[tools/check-dictionary.py:1-51]() [tools/check-dictionary.py:54-144]() [tools/bigram-trainer/train.sh:63-66]() [.github/workflows/ci.yml:127-129]()
+來源：[tools/check-dictionary.py:1-51]() [tools/check-dictionary.py:54-144]() [tools/bigram-trainer/train.sh:63-66]() [.github/workflows/ci.yml:129-131]()
 
 ## 避免重複定義失去同步
 
@@ -64,7 +64,7 @@ flowchart TD
 
 設定搜尋的比對規則只有一份，位於 `SettingsSearch.h`，五個桌面設定視窗共用。macOS 的可搜尋清單由 `settings-search.py` 從設定頁面產生，也以 `--check` 檢查。`RowsTest` 以實際查詢測試搜尋，並確認 `SettingsSearchTerms.h` 的每組別稱仍對應到介面文字，設定改名後遺留的別稱會讓測試失敗。
 
-來源：[tools/settings-rules.py:9-48]() [tools/settings-rules.py:90-120]() [tools/settings-search.py:1-16]() [core/engine/common/SettingsSearch.h:1-3]() [platforms/linux/Settings/RowsTest.cpp:384-455]() [.github/workflows/ci.yml:120-121]()
+來源：[tools/settings-rules.py:9-48]() [tools/settings-rules.py:90-120]() [tools/settings-search.py:1-16]() [core/engine/common/SettingsSearch.h:1-3]() [platforms/linux/Settings/RowsTest.cpp:384-455]() [.github/workflows/ci.yml:122-123]()
 
 ## 審查規則
 

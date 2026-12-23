@@ -97,7 +97,7 @@ platforms/macos/install.sh
 
 `install.ps1` 分成提高權限與一般權限兩段。提高權限的部分把檔案放進 Program Files、註冊 DLL，最後才放入伺服器，失敗時還原原本的伺服器執行檔。一般權限的部分設定登入啟動並啟動伺服器。已載入的 DLL 以改名方式移開，不必先關閉使用它的應用程式。
 
-來源：[platforms/windows/build.ps1:8-40]() [platforms/windows/build.ps1:47-146]() [platforms/windows/build.ps1:194-337]() [platforms/windows/install.ps1:21-117]()
+來源：[platforms/windows/build.ps1:8-40]() [platforms/windows/build.ps1:47-146]() [platforms/windows/build.ps1:194-337]() [platforms/windows/install.ps1:30-131]()
 
 ## Linux
 
