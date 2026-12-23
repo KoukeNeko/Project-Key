@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>從原始碼建置 · Project Key Wiki</title>
+<meta name="description" content="各平台有自己的建置指令碼，但外部原始碼、詞庫與模型的取得方式相同。本頁說明建置前要下載的內容、建置時產生的資料，以及各平台從原始碼到安裝的步驟。">
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/wiki/build.html">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F2F0EA">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Project Key Wiki">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/wiki/build.html">
+<meta property="og:title" content="從原始碼建置">
+<meta property="og:description" content="各平台有自己的建置指令碼，但外部原始碼、詞庫與模型的取得方式相同。本頁說明建置前要下載的內容、建置時產生的資料，以及各平台從原始碼到安裝的步驟。">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="../theme.js"></script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+<header class="top">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="tree">目錄</button>
+  <a class="brand" href="../"><img src="../icon.svg" alt="" width="24" height="24">Project Key</a>
+  <a class="wiki" href="./">Wiki</a>
+  <button class="find" type="button">搜尋 <kbd>/</kbd></button>
+  <a class="gh" href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a>
+  <button class="theme" type="button" aria-label="暗色模式"></button>
+</header>
+<div class="cols">
+  <nav class="tree" id="tree" aria-label="Wiki 頁面">
+    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html" aria-current="page">從原始碼建置</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li></ul>
+    <p class="stamp">索引於 2026-12-22<br><a href="https://github.com/KoukeNeko/Project-Key/tree/5d0ae515395d7fd9208f617134d5b905febc59a8">5d0ae51</a></p>
+  </nav>
+  <main id="main">
+    <details class="files"><summary>相關原始檔 <small>17</small></summary><ul><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Environment.cpp">core/<wbr>engine/<wbr>controller/<wbr>Environment.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/ios/build.sh">platforms/<wbr>ios/<wbr>build.sh</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/ios/project.yml">platforms/<wbr>ios/<wbr>project.yml</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/CMakeLists.txt">platforms/<wbr>linux/<wbr>CMakeLists.txt</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/README.md">platforms/<wbr>linux/<wbr>README.md</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/build.sh">platforms/<wbr>linux/<wbr>build.sh</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/install.sh">platforms/<wbr>linux/<wbr>install.sh</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/macos/build.sh">platforms/<wbr>macos/<wbr>build.sh</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/macos/install.sh">platforms/<wbr>macos/<wbr>install.sh</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/build.ps1">platforms/<wbr>windows/<wbr>build.ps1</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/install.ps1">platforms/<wbr>windows/<wbr>install.ps1</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/bigram-trainer/fetch-models.sh">tools/<wbr>bigram-trainer/<wbr>fetch-models.sh</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/compile-lexicon.py">tools/<wbr>compile-lexicon.py</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/fetch-contributors.py">tools/<wbr>fetch-contributors.py</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/fetch-llama.sh">tools/<wbr>fetch-llama.sh</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/fetch-mcbopomofo.sh">tools/<wbr>fetch-mcbopomofo.sh</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/settings-rules.py">tools/<wbr>settings-rules.py</a></li></ul></details>
+    <article>
+<h1>從原始碼建置</h1>
+<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#建置流程">建置流程</a></li><li class="h2"><a href="#下載的相依內容">下載的相依內容</a></li><li class="h2"><a href="#建置時產生的資料">建置時產生的資料</a></li><li class="h2"><a href="#macos">macOS</a></li><li class="h2"><a href="#windows">Windows</a></li><li class="h2"><a href="#linux">Linux</a></li><li class="h2"><a href="#ios">iOS</a></li></ul></details>
+<p>各平台有自己的建置指令碼，但外部原始碼、詞庫與模型的取得方式相同。本頁說明建置前要下載的內容、建置時產生的資料，以及各平台從原始碼到安裝的步驟。</p>
+<h2 id="建置流程">建置流程</h2>
+<figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">flowchart TD
+  MODELS[&quot;fetch-models.sh&quot;]
+  CACHE[&quot;tools/bigram-trainer/.cache&lt;br/&gt;詞庫與模型&quot;]
+  MCB[&quot;fetch-mcbopomofo.sh&lt;br/&gt;固定的 commit&quot;]
+  LLAMA[&quot;fetch-llama.sh&lt;br/&gt;固定的發行版本&quot;]
+  BUILD[&quot;平台的 build 指令碼&quot;]
+  LEX[&quot;compile-lexicon.py&lt;br/&gt;data.txt.pklx&quot;]
+  OUT[&quot;應用程式或附加元件&quot;]
+  INST[&quot;install 指令碼&quot;]
+  MODELS --&gt; CACHE
+  CACHE --&gt;|&quot;選用&quot;| BUILD
+  MCB --&gt; BUILD
+  LLAMA --&gt;|&quot;PROJECTKEY_LLAMA，選用&quot;| BUILD
+  BUILD --&gt; LEX
+  LEX --&gt; OUT
+  OUT --&gt; INST
+</pre></figure>
+<p>McBopomofo 是必要相依元件，由 macOS、Linux 與 iOS 的建置指令碼自動下載。Windows 的 <code>build.ps1</code> 以 PowerShell 做同樣的事。模型與 llama.cpp 則要事先自行下載，缺少時仍可建置，只是功能較少。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>缺少的項目</th>
+<th>結果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>.cache/data.txt</code></td>
+<td>改用 McBopomofo 的原始詞典</td>
+</tr>
+<tr>
+<td><code>bigram.bin</code></td>
+<td>沒有上下文排序，退回單詞分數</td>
+</tr>
+<tr>
+<td><code>sentence.bin</code></td>
+<td>沒有整句重排</td>
+</tr>
+<tr>
+<td><code>japanese.txt</code> 等日文檔案</td>
+<td>日文模式無法使用</td>
+</tr>
+<tr>
+<td><code>PROJECTKEY_LLAMA</code></td>
+<td>沒有語音輸入</td>
+</tr>
+</tbody>
+</table></div>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/fetch-mcbopomofo.sh#L1-L17" class="cite">tools/<wbr>fetch-mcbopomofo.sh<wbr><span>:1-17</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/macos/build.sh#L43-L66" class="cite">platforms/<wbr>macos/<wbr>build.sh<wbr><span>:43-66</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/macos/build.sh#L94-L103" class="cite">platforms/<wbr>macos/<wbr>build.sh<wbr><span>:94-103</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Environment.cpp#L94-L104" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Environment.cpp<wbr><span>:94-104</span></a></p>
+<h2 id="下載的相依內容">下載的相依內容</h2>
+<p><strong>McBopomofo</strong> 的 commit 記在根目錄的 <code>MCBOPOMOFO_COMMIT</code>。<code>fetch-mcbopomofo.sh</code> 只抓該 commit，深度為 1。版本變動時會先刪除舊的 <code>data.txt</code>，再用上游的 Makefile 重新產生，避免新程式配到舊詞典。</p>
+<p><strong>llama.cpp</strong> 的標籤記在 <code>LLAMA_RELEASE</code>，下載位置由參數指定，再以環境變數 <code>PROJECTKEY_LLAMA</code> 交給建置指令碼。</p>
+<p><strong>模型</strong>由 <code>fetch-models.sh</code> 下載到 <code>tools/bigram-trainer/.cache</code>。中文與日文各有一個發行標籤：</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>標籤</th>
+<th>檔案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>models-2026-12-18</code></td>
+<td><code>data.txt</code>、<code>bigram.bin</code>、<code>chars.bin</code>、<code>sentence.bin</code></td>
+</tr>
+<tr>
+<td><code>japanese-2026-12-07</code></td>
+<td><code>japanese.txt</code>、<code>japanese-bigram.bin</code>、<code>japanese-readings.tsv</code>、<code>JAPANESE-NOTICE.txt</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>下載後以 <code>models.sha256</code> 與 <code>japanese.sha256</code> 核對，不符就停止。最後把標籤日期寫入 <code>models-version.txt</code>，供引擎判斷模型新舊。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/fetch-mcbopomofo.sh#L5-L17" class="cite">tools/<wbr>fetch-mcbopomofo.sh<wbr><span>:5-17</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/fetch-llama.sh#L1-L15" class="cite">tools/<wbr>fetch-llama.sh<wbr><span>:1-15</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/bigram-trainer/fetch-models.sh#L24-L40" class="cite">tools/<wbr>bigram-trainer/<wbr>fetch-models.sh<wbr><span>:24-40</span></a></p>
+<h2 id="建置時產生的資料">建置時產生的資料</h2>
+<p><code>compile-lexicon.py</code> 把文字格式的 <code>data.txt</code> 轉成二進位的 <code>data.txt.pklx</code>。重複的音節、詞與分數只存一份。表頭記錄來源長度及來源與內容的 Adler-32，讓引擎能發現二進位檔與文字檔不相符。輸出先寫入暫存檔再取代目的檔，中斷時不會留下不完整的檔案。</p>
+<p><code>fetch-contributors.py</code> 產生設定視窗顯示的貢獻者清單，需要連線到 GitHub。CI 與發行流程會執行它，本機建置沒有這份資料也能完成。</p>
+<p><code>settings-rules.py</code> 將設定項目之間的規則產生到各平台的設定程式碼。產生結果已提交到儲存庫，一般建置不會執行，CI 以 <code>--check</code> 檢查是否過期。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/compile-lexicon.py#L11-L71" class="cite">tools/<wbr>compile-lexicon.py<wbr><span>:11-71</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/fetch-contributors.py#L101-L168" class="cite">tools/<wbr>fetch-contributors.py<wbr><span>:101-168</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/macos/build.sh#L89-L97" class="cite">platforms/<wbr>macos/<wbr>build.sh<wbr><span>:89-97</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/settings-rules.py#L9-L48" class="cite">tools/<wbr>settings-rules.py<wbr><span>:9-48</span></a></p>
+<h2 id="macos">macOS</h2>
+<p>需要 Xcode 命令列工具與 CMake，最低支援 macOS 13。</p>
+<pre><code>tools/bigram-trainer/fetch-models.sh
+platforms/macos/build.sh
+platforms/macos/install.sh
+</code></pre>
+<p><code>build.sh</code> 產生 <code>ProjectKey.app</code> 與「Project Key 設定.app」，設定程式另有一份放進輸入法套件的 <code>Helpers</code>。套件內還有註冊輸入來源的 <code>ProjectKeyRegister</code>，以及提供 llama.cpp 時才有的 <code>ProjectKeySpeech</code>。內層程式先簽章，最後才簽外層套件。</p>
+<p>簽章身分依 <code>PROJECTKEY_SIGN_IDENTITY</code> 決定：<code>-</code> 為 ad hoc，指定憑證則用於公證，未設定時自動尋找本機憑證，找不到才使用 ad hoc。加上 <code>--require-models</code> 時，缺少必要模型會直接失敗，發行建置使用這個選項。</p>
+<p><code>install.sh</code> 先把新套件複製到目的地旁的暫存位置，再結束舊行程並換上新版。系統可能立即重新啟動被結束的輸入法，這個順序可避免啟動到只複製一半的套件。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/macos/build.sh#L1-L41" class="cite">platforms/<wbr>macos/<wbr>build.sh<wbr><span>:1-41</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/macos/build.sh#L109-L156" class="cite">platforms/<wbr>macos/<wbr>build.sh<wbr><span>:109-156</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/macos/install.sh#L1-L35" class="cite">platforms/<wbr>macos/<wbr>install.sh<wbr><span>:1-35</span></a></p>
+<h2 id="windows">Windows</h2>
+<p>在 PowerShell 執行 <code>platforms\windows\build.ps1</code>。目標架構等於建置機器的架構，不做交叉編譯。指令碼會依序：</p>
+<ol>
+<li>載入 MSVC 環境，下載 McBopomofo 並產生詞典。</li>
+<li>提供 llama.cpp 時先編譯它，再編譯共用引擎。</li>
+<li>編譯測試、伺服器、文字服務 DLL 與安裝程式的執行檔。</li>
+<li>建置 WinUI 3 與 Windows 10 兩套設定程式。</li>
+<li>複製資料檔，最後執行測試。</li>
+</ol>
+<p>三個桌面平台的建置指令碼中，只有 Windows 會在建置時執行測試。智慧型應用程式控制擋下測試執行檔時，指令碼會顯示警告並略過其餘測試。連結時使用 <code>/Brepro</code>，讓相同輸入產生相同的執行檔。</p>
+<p><code>install.ps1</code> 分成提高權限與一般權限兩段。提高權限的部分把檔案放進 Program Files、註冊 DLL，最後才放入伺服器，失敗時還原原本的伺服器執行檔。一般權限的部分設定登入啟動並啟動伺服器。已載入的 DLL 以改名方式移開，不必先關閉使用它的應用程式。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/build.ps1#L8-L40" class="cite">platforms/<wbr>windows/<wbr>build.ps1<wbr><span>:8-40</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/build.ps1#L47-L146" class="cite">platforms/<wbr>windows/<wbr>build.ps1<wbr><span>:47-146</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/build.ps1#L194-L326" class="cite">platforms/<wbr>windows/<wbr>build.ps1<wbr><span>:194-326</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/install.ps1#L21-L114" class="cite">platforms/<wbr>windows/<wbr>install.ps1<wbr><span>:21-114</span></a></p>
+<h2 id="linux">Linux</h2>
+<p>需要 Fcitx5 的開發套件、CMake、Ninja、Qt、libsecret 等，清單見 <code>platforms/linux/README.md</code>。</p>
+<pre><code>tools/bigram-trainer/fetch-models.sh
+platforms/linux/build.sh
+sudo cmake --install platforms/linux/build
+</code></pre>
+<p><code>build.sh</code> 先用 <code>readelf</code> 檢查系統的 Fcitx5 連結 libc++ 還是 libstdc++，再選用相同的 C++ 標準函式庫。兩者不同時 Fcitx5 無法載入附加元件，因此建置後會再比對一次，不符就顯示警告。</p>
+<p>CMake 專案產生 <code>projectkey.so</code>、Qt 設定程式，以及條件符合時的 GTK 設定程式與 <code>projectkey-speech</code>。Qt 版本依系統上 KDE 佈景主題所用的版本選擇，也可用 <code>PROJECTKEY_QT</code> 指定。</p>
+<p><code>platforms/linux/install.sh</code> 是給使用者的一鍵安裝指令碼，會依發行版選擇方式：</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>系統</th>
+<th>方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Debian 13、Ubuntu 24.04、22.04、Fedora 43 的 x86_64</td>
+<td>加入專案的套件庫並安裝</td>
+</tr>
+<tr>
+<td>其他使用 apt、dnf 或 zypper 的系統</td>
+<td>下載原始碼，建出套件後安裝</td>
+</tr>
+<tr>
+<td>Arch</td>
+<td>以 <code>makepkg</code> 建置</td>
+</tr>
+<tr>
+<td>Gentoo</td>
+<td>建立暫時的 overlay，交給 Portage</td>
+</tr>
+</tbody>
+</table></div>
+<p>設定 <code>PROJECTKEY_SOURCE</code> 時改為建置指定的原始碼資料夾，不使用套件庫。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/build.sh#L1-L38" class="cite">platforms/<wbr>linux/<wbr>build.sh<wbr><span>:1-38</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/CMakeLists.txt#L22-L36" class="cite">platforms/<wbr>linux/<wbr>CMakeLists.txt<wbr><span>:22-36</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/CMakeLists.txt#L113-L142" class="cite">platforms/<wbr>linux/<wbr>CMakeLists.txt<wbr><span>:113-142</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/README.md#L29-L38" class="cite">platforms/<wbr>linux/<wbr>README.md<wbr><span>:29-38</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/install.sh#L109-L150" class="cite">platforms/<wbr>linux/<wbr>install.sh<wbr><span>:109-150</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/install.sh#L160-L300" class="cite">platforms/<wbr>linux/<wbr>install.sh<wbr><span>:160-300</span></a></p>
+<h2 id="ios">iOS</h2>
+<p><code>platforms/ios/build.sh</code> 以 XcodeGen 從 <code>project.yml</code> 產生 Xcode 專案，再建置模擬器版本。找不到 <code>xcodegen</code> 時會以 Homebrew 安裝。引擎固定以 Release 組態建置，因為未最佳化的引擎載入詞典過慢，系統會放棄這個鍵盤並改用內建鍵盤。</p>
+<p>中文整句模型 <code>sentence.bin</code> 不會複製到 iOS 套件。其他模型以記憶體對映方式讀取，以符合鍵盤擴充功能的記憶體限制。詳見 <a href="ios.html">iOS 鍵盤</a>。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/ios/build.sh#L1-L31" class="cite">platforms/<wbr>ios/<wbr>build.sh<wbr><span>:1-31</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/ios/project.yml#L1-L84" class="cite">platforms/<wbr>ios/<wbr>project.yml<wbr><span>:1-84</span></a></p>
+
+    </article>
+    <nav class="near" aria-label="前後頁"><a class="prev" rel="prev" href="./"><small>上一頁</small>專案總覽</a><a class="next" rel="next" href="engine.html"><small>下一頁</small>核心引擎架構</a></nav>
+  </main>
+  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#建置流程">建置流程</a></li><li class="h2"><a href="#下載的相依內容">下載的相依內容</a></li><li class="h2"><a href="#建置時產生的資料">建置時產生的資料</a></li><li class="h2"><a href="#macos">macOS</a></li><li class="h2"><a href="#windows">Windows</a></li><li class="h2"><a href="#linux">Linux</a></li><li class="h2"><a href="#ios">iOS</a></li></ul></nav>
+</div>
+<dialog class="view" aria-label="架構圖">
+  <form method="dialog"><button>關閉</button></form>
+  <div></div>
+</dialog>
+<dialog class="search" aria-label="搜尋 Wiki">
+  <form method="dialog"><input type="search" aria-label="搜尋" placeholder="搜尋 Wiki" autocomplete="off" spellcheck="false" autofocus><button>關閉</button></form>
+  <p role="status"></p>
+  <ol></ol>
+</dialog>
+</body>
+</html>

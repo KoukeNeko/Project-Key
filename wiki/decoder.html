@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>格狀解碼器與 n-gram · Project Key Wiki</title>
+<meta name="description" content="LatticeDecoder 在詞格中尋找總分最高的斷詞與選字。它以詞對、三詞組與字元序列提供上下文，合併個人化加分，並替每個段落排出候選詞。">
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/wiki/decoder.html">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F2F0EA">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Project Key Wiki">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/wiki/decoder.html">
+<meta property="og:title" content="格狀解碼器與 n-gram">
+<meta property="og:description" content="LatticeDecoder 在詞格中尋找總分最高的斷詞與選字。它以詞對、三詞組與字元序列提供上下文，合併個人化加分，並替每個段落排出候選詞。">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="../theme.js"></script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+<header class="top">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="tree">目錄</button>
+  <a class="brand" href="../"><img src="../icon.svg" alt="" width="24" height="24">Project Key</a>
+  <a class="wiki" href="./">Wiki</a>
+  <button class="find" type="button">搜尋 <kbd>/</kbd></button>
+  <a class="gh" href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a>
+  <button class="theme" type="button" aria-label="暗色模式"></button>
+</header>
+<div class="cols">
+  <nav class="tree" id="tree" aria-label="Wiki 頁面">
+    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html" aria-current="page">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li></ul>
+    <p class="stamp">索引於 2026-12-22<br><a href="https://github.com/KoukeNeko/Project-Key/tree/5d0ae515395d7fd9208f617134d5b905febc59a8">5d0ae51</a></p>
+  </nav>
+  <main id="main">
+    <details class="files"><summary>相關原始檔 <small>7</small></summary><ul><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/GridComposer.cpp">core/<wbr>engine/<wbr>engines/<wbr>GridComposer.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/Bigram.cpp">core/<wbr>engine/<wbr>model/<wbr>Bigram.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/Bigram.h">core/<wbr>engine/<wbr>model/<wbr>Bigram.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/CharModel.cpp">core/<wbr>engine/<wbr>model/<wbr>CharModel.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/CharModel.h">core/<wbr>engine/<wbr>model/<wbr>CharModel.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.cpp">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.h">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.h</a></li></ul></details>
+    <article>
+<h1>格狀解碼器與 n-gram</h1>
+<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#輸入與輸出">輸入與輸出</a></li><li class="h2"><a href="#解碼步驟">解碼步驟</a></li><li class="h2"><a href="#分數組成">分數組成</a></li><li class="h2"><a href="#詞的-n-gram-檔案">詞的 n-gram 檔案</a></li><li class="h2"><a href="#字元-n-gram">字元 n-gram</a></li><li class="h2"><a href="#候選順序">候選順序</a></li><li class="h2"><a href="#快取與取消">快取與取消</a></li></ul></details>
+<p><code>LatticeDecoder</code> 在詞格中尋找總分最高的斷詞與選字。它以詞對、三詞組與字元序列提供上下文，合併個人化加分，並替每個段落排出候選詞。</p>
+<h2 id="輸入與輸出">輸入與輸出</h2>
+<p><code>Lattice</code> 是一組節點。每個 <code>LatticeNode</code> 有起點、長度、讀音、候選詞，以及標點、扣分與使用者指定等屬性。日文引擎還可以提供標記與轉移函式，把詞類連接分數接進相同的搜尋。</p>
+<p>解碼結果 <code>DecodeResult</code> 包含依序排列的 <code>Segment</code> 與每段的候選詞。段落另記錄是否由使用者選定、是否存疑；存疑的段落可以提供其他切法或寫法。</p>
+<p>詞格由<a href="zhuyin.html">注音</a>、<a href="pinyin.html">拼音</a>與<a href="japanese.html">日文</a>引擎各自建立，解碼器不處理按鍵。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.h#L29-L92" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.h<wbr><span>:29-92</span></a></p>
+<h2 id="解碼步驟">解碼步驟</h2>
+<figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">flowchart TD
+  A[&quot;讀取詞格與前文&quot;] --&gt; B[&quot;替節點取前 10 個詞&quot;]
+  B --&gt; C[&quot;補入學過的詞與變調寫法&quot;]
+  C --&gt; D{&quot;前段是否與上次相同&quot;}
+  D --&gt;|&quot;是&quot;| E[&quot;還原 Memo&quot;]
+  D --&gt;|&quot;否&quot;| F[&quot;從句首開始&quot;]
+  E --&gt; G[&quot;Viterbi 搜尋與剪枝&quot;]
+  F --&gt; G
+  G --&gt; H[&quot;取出最佳路徑&quot;]
+  H --&gt; I[&quot;整句模型重排&quot;]
+  I --&gt; J[&quot;整理段落與候選順序&quot;]
+</pre></figure>
+<p>若所有詞都參與搜尋，狀態數會隨同音字增加，因此每個節點只取前 10 個詞。未標聲調的讀音合併了多個聲調，常用字可能排到 10 名之後，所以解碼器另外補上使用者學過的同音詞。需要變調寫法的單字也在此時補入。</p>
+<p>搜尋狀態必須記住前面的詞，才能計算三詞組分數。落後同一位置最佳狀態超過 <code>kWalkBeam</code> 的狀態會被捨棄。每次按鍵通常只改動句尾，因此 <code>Memo</code> 保存前次的走訪狀態，讓相同的前段不必重算。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.cpp#L241-L312" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.cpp<wbr><span>:241-312</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.cpp#L503-L762" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.cpp<wbr><span>:503-762</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.h#L98-L124" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.h<wbr><span>:98-124</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.h#L159-L180" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.h<wbr><span>:159-180</span></a></p>
+<h2 id="分數組成">分數組成</h2>
+<p>分數以 log10 表示。詞的分數由 <code>wordScore()</code> 計算：</p>
+<ul>
+<li>有詞對資料時，將詞對機率與三詞組機率各取一半作為上下文機率，再以 0.3 的比重與 0.7 的單詞機率混合。</li>
+<li>沒有對應的詞對時，使用單詞分數加上 <code>log10(0.7)</code>。</li>
+</ul>
+<p>此外再加上下列項目：</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>字元分數</td>
+<td>以 <code>CharModel</code> 評估相鄰字是否自然，權重 0.2</td>
+</tr>
+<tr>
+<td>詞類連接</td>
+<td>日文詞格提供的轉移分數</td>
+</tr>
+<tr>
+<td>個人模型</td>
+<td>依使用者常用的字元序列調整字元機率</td>
+</tr>
+<tr>
+<td>使用者選字</td>
+<td>對特定讀音、詞與前文加分</td>
+</tr>
+<tr>
+<td>重複加分</td>
+<td>詞內或詞間的相鄰兩字已在游標前的文字出現過時加分</td>
+</tr>
+<tr>
+<td>讀音權重</td>
+<td>降低罕用讀音的詞</td>
+</tr>
+<tr>
+<td>變調扣分</td>
+<td>降低不合一般變調的寫法</td>
+</tr>
+</tbody>
+</table></div>
+<p>短期選字紀錄不是加分項目：前一詞與讀音都符合時，該選擇不扣分地通過，等同已確定。未標聲調的單字例外，只得到固定加分。</p>
+<p>搜尋的起點也有上下文。<code>setTextBefore()</code> 收下游標前的文字，讓句首的詞能與已在文件中的詞計算詞對。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.cpp#L22-L45" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.cpp<wbr><span>:22-45</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.cpp#L160-L189" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.cpp<wbr><span>:160-189</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.cpp#L230-L239" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.cpp<wbr><span>:230-239</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.cpp#L347-L483" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.cpp<wbr><span>:347-483</span></a></p>
+<h2 id="詞的-n-gram-檔案">詞的 n-gram 檔案</h2>
+<p><code>Bigram</code> 讀取 <code>bigram.bin</code>，內容有詞表、詞對與三詞組。詞對紀錄固定為 16 位元組。三詞組的鍵把三個 21 位元的詞編號放進一個 64 位元整數，因此比較與排序不需處理字串。</p>
+<p>詞轉編號使用雜湊桶。詞對與三詞組則依鍵排序，每 4 KiB 為一組，記憶體中只留各組的第一個鍵。查詢先找到所在的組，再於組內二分搜尋。每次查詢只讀一組，適合用<a href="lexicon.html">檔案讀取快取</a>處理，不必把整個檔案留在記憶體。</p>
+<p>解碼器先把候選詞轉成編號並快取，走訪時只以編號查詢。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/Bigram.h#L19-L73" class="cite">core/<wbr>engine/<wbr>model/<wbr>Bigram.h<wbr><span>:19-73</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/Bigram.cpp#L141-L175" class="cite">core/<wbr>engine/<wbr>model/<wbr>Bigram.cpp<wbr><span>:141-175</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.cpp#L296-L312" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.cpp<wbr><span>:296-312</span></a></p>
+<h2 id="字元-n-gram">字元 n-gram</h2>
+<p><code>CharModel</code> 讀取 <code>chars.bin</code>，保存單字、雙字與三字序列。詞模型只能評估詞表內的組合，字元模型則能跨越詞界，對新詞與不同斷詞提供訊號。</p>
+<p>模型採插值式絕對折扣：長上下文保留的機率，加上退避權重乘以較短上下文的機率。模型沒看過某個上下文時，直接使用較短的上下文。完全未見的字使用很小的固定機率，避免分數成為負無限大。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/CharModel.h#L19-L51" class="cite">core/<wbr>engine/<wbr>model/<wbr>CharModel.h<wbr><span>:19-51</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/CharModel.cpp#L21" class="cite">core/<wbr>engine/<wbr>model/<wbr>CharModel.cpp<wbr><span>:21-21</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/CharModel.cpp#L67-L172" class="cite">core/<wbr>engine/<wbr>model/<wbr>CharModel.cpp<wbr><span>:67-172</span></a></p>
+<h2 id="候選順序">候選順序</h2>
+<p>最佳路徑決定句子，候選視窗還需要每段的其他詞。解碼器依詞分數、前後文與整句模型的下一字機率排序，並維持兩項規則：使用者詞彙排在最前，其次是解碼路徑採用的詞。</p>
+<p>把後文納入排序需要替每個候選詞各跑一次模型，成本較高，因此延後到使用者要求該段的候選時，才由 <code>rankSegmentFollowing()</code> 處理。它計算每個候選詞與後一個字接續的分數，只重排前 18 個詞。</p>
+<p>候選視窗如何取用這份順序，見<a href="candidates.html">候選字、顯示與送出後重選</a>。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.cpp#L1546-L1661" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.cpp<wbr><span>:1546-1661</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.cpp#L1684-L1754" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.cpp<wbr><span>:1684-1754</span></a></p>
+<h2 id="快取與取消">快取與取消</h2>
+<p>解碼器保存詞編號、字元分數與走訪狀態。詞庫、模型或前文改變時，相關快取會失效；組字結束時，<code>clearMemory()</code> 清除它們。<code>GridComposer::releaseMemory()</code> 同時釋放模型頁面與執行緒的讀取快取，但 macOS 桌面版把模型頁面留到閒置時才釋放。</p>
+<p>注音引擎用 <code>newRefiner()</code> 另建一個解碼器執行重排，設定與模型相同，前文與快取各自獨立。按鍵時的走訪因此不需取得鎖；<code>refineMutex_</code> 只由重排中的解碼與其他設定操作持有。重排途中會檢查 <code>CancelToken</code>，過期時丟出 <code>Cancelled</code> 並清除走訪狀態。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.cpp#L203-L264" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.cpp<wbr><span>:203-264</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.cpp#L429-L438" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.cpp<wbr><span>:429-438</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.h#L221-L223" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.h<wbr><span>:221-223</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/GridComposer.cpp#L131-L143" class="cite">core/<wbr>engine/<wbr>engines/<wbr>GridComposer.cpp<wbr><span>:131-143</span></a></p>
+
+    </article>
+    <nav class="near" aria-label="前後頁"><a class="prev" rel="prev" href="lexicon.html"><small>上一頁</small>詞庫</a><a class="next" rel="next" href="sentence-model.html"><small>下一頁</small>整句模型與背景重排</a></nav>
+  </main>
+  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#輸入與輸出">輸入與輸出</a></li><li class="h2"><a href="#解碼步驟">解碼步驟</a></li><li class="h2"><a href="#分數組成">分數組成</a></li><li class="h2"><a href="#詞的-n-gram-檔案">詞的 n-gram 檔案</a></li><li class="h2"><a href="#字元-n-gram">字元 n-gram</a></li><li class="h2"><a href="#候選順序">候選順序</a></li><li class="h2"><a href="#快取與取消">快取與取消</a></li></ul></nav>
+</div>
+<dialog class="view" aria-label="架構圖">
+  <form method="dialog"><button>關閉</button></form>
+  <div></div>
+</dialog>
+<dialog class="search" aria-label="搜尋 Wiki">
+  <form method="dialog"><input type="search" aria-label="搜尋" placeholder="搜尋 Wiki" autocomplete="off" spellcheck="false" autofocus><button>關閉</button></form>
+  <p role="status"></p>
+  <ol></ol>
+</dialog>
+</body>
+</html>

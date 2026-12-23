@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>測試與 CI · Project Key Wiki</title>
+<meta name="description" content="測試分為共用引擎、平台前端，以及工具與資料三類。每個桌面平台都編譯同一份引擎測試，再加上自己的整合測試。本頁列出各測試的範圍、執行方式，以及 GitHub Actions 的執行內容。">
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/wiki/testing.html">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F2F0EA">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Project Key Wiki">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/wiki/testing.html">
+<meta property="og:title" content="測試與 CI">
+<meta property="og:description" content="測試分為共用引擎、平台前端，以及工具與資料三類。每個桌面平台都編譯同一份引擎測試，再加上自己的整合測試。本頁列出各測試的範圍、執行方式，以及 GitHub Actions 的執行內容。">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="../theme.js"></script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+<header class="top">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="tree">目錄</button>
+  <a class="brand" href="../"><img src="../icon.svg" alt="" width="24" height="24">Project Key</a>
+  <a class="wiki" href="./">Wiki</a>
+  <button class="find" type="button">搜尋 <kbd>/</kbd></button>
+  <a class="gh" href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a>
+  <button class="theme" type="button" aria-label="暗色模式"></button>
+</header>
+<div class="cols">
+  <nav class="tree" id="tree" aria-label="Wiki 頁面">
+    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html" aria-current="page">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li></ul>
+    <p class="stamp">索引於 2026-12-22<br><a href="https://github.com/KoukeNeko/Project-Key/tree/5d0ae515395d7fd9208f617134d5b905febc59a8">5d0ae51</a></p>
+  </nav>
+  <main id="main">
+    <details class="files"><summary>相關原始檔 <small>22</small></summary><ul><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/.github/workflows/ci.yml">.github/<wbr>workflows/<wbr>ci.yml</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/Tests/ComposerTest.cpp">core/<wbr>engine/<wbr>Tests/<wbr>ComposerTest.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/Tests/ControllerTest.cpp">core/<wbr>engine/<wbr>Tests/<wbr>ControllerTest.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/Tests/FlatLexiconTest.cpp">core/<wbr>engine/<wbr>Tests/<wbr>FlatLexiconTest.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/Tests/MixedInput.tsv">core/<wbr>engine/<wbr>Tests/<wbr>MixedInput.tsv</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/Tests/PoolStressTest.cpp">core/<wbr>engine/<wbr>Tests/<wbr>PoolStressTest.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/Tests/SentenceModelFile.h">core/<wbr>engine/<wbr>Tests/<wbr>SentenceModelFile.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/Tests/TestDirectory.h">core/<wbr>engine/<wbr>Tests/<wbr>TestDirectory.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/Tests/UpgradesTest.cpp">core/<wbr>engine/<wbr>Tests/<wbr>UpgradesTest.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/Tests/ZhuyinOrder.tsv">core/<wbr>engine/<wbr>Tests/<wbr>ZhuyinOrder.tsv</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/test-gentoo.sh">platforms/<wbr>linux/<wbr>test-gentoo.sh</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/test-storage.sh">platforms/<wbr>linux/<wbr>test-storage.sh</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/test.sh">platforms/<wbr>linux/<wbr>test.sh</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/macos/Sources/main.mm">platforms/<wbr>macos/<wbr>Sources/<wbr>main.mm</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/macos/Tests/UpdateServiceTest.py">platforms/<wbr>macos/<wbr>Tests/<wbr>UpdateServiceTest.py</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/macos/test.sh">platforms/<wbr>macos/<wbr>test.sh</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/tree/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Tests">platforms/<wbr>windows/<wbr>Tests</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/build.ps1">platforms/<wbr>windows/<wbr>build.ps1</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/check-dictionary.py">tools/<wbr>check-dictionary.py</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/https_download.py">tools/<wbr>https_download.py</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/test-dictionary-pipeline.py">tools/<wbr>test-dictionary-pipeline.py</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/test-security.py">tools/<wbr>test-security.py</a></li></ul></details>
+    <article>
+<h1>測試與 CI</h1>
+<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#執行方式">執行方式</a></li><li class="h2"><a href="#引擎測試">引擎測試</a></li><li class="h2"><a href="#測試資料與隔離">測試資料與隔離</a></li><li class="h2"><a href="#平台測試">平台測試</a></li><li class="h2"><a href="#詞典與安全性測試">詞典與安全性測試</a></li><li class="h2"><a href="#ci-工作">CI 工作</a></li><li class="h2"><a href="#ci-未涵蓋的範圍">CI 未涵蓋的範圍</a></li></ul></details>
+<p>測試分為共用引擎、平台前端，以及工具與資料三類。每個桌面平台都編譯同一份引擎測試，再加上自己的整合測試。本頁列出各測試的範圍、執行方式，以及 GitHub Actions 的執行內容。</p>
+<h2 id="執行方式">執行方式</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>平台</th>
+<th>指令</th>
+<th>說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>macOS</td>
+<td><code>platforms/macos/test.sh</code></td>
+<td>先執行 <code>build.sh</code>，再編譯並執行測試</td>
+</tr>
+<tr>
+<td>Linux</td>
+<td><code>platforms/linux/test.sh</code></td>
+<td>先執行 <code>build.sh</code>，再執行 CMake 已建出的測試</td>
+</tr>
+<tr>
+<td>Windows</td>
+<td><code>platforms\windows\build.ps1</code></td>
+<td>建置的最後一步就是測試</td>
+</tr>
+<tr>
+<td>iOS</td>
+<td>無</td>
+<td>CI 只確認可以建置</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>ComposerTest</code> 與 <code>ControllerTest</code> 以 McBopomofo 固定版本的 <code>data.txt</code> 執行，不使用訓練後的詞典。更換模型因此不會改變這些測試的預期結果。<code>.cache</code> 內有 <code>japanese.txt</code> 時才會測試日文模式，否則指令碼會顯示略過訊息，其餘測試照常執行。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/macos/test.sh#L1-L36" class="cite">platforms/<wbr>macos/<wbr>test.sh<wbr><span>:1-36</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/test.sh#L1-L28" class="cite">platforms/<wbr>linux/<wbr>test.sh<wbr><span>:1-28</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/build.ps1#L311-L326" class="cite">platforms/<wbr>windows/<wbr>build.ps1<wbr><span>:311-326</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/.github/workflows/ci.yml#L47-L52" class="cite">.github/<wbr>workflows/<wbr>ci.yml<wbr><span>:47-52</span></a></p>
+<h2 id="引擎測試">引擎測試</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>檔案</th>
+<th>範圍</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ComposerTest.cpp</code></td>
+<td>讀音解析、詞庫查詢、容錯、疑似錯字標示與記憶體釋放</td>
+</tr>
+<tr>
+<td><code>ControllerTest.cpp</code></td>
+<td>按鍵、候選視窗、模式、學習紀錄、設定與更新版本比較</td>
+</tr>
+<tr>
+<td><code>FlatLexiconTest.cpp</code></td>
+<td>二進位詞庫的每筆紀錄與文字詞典相同，損壞時退回文字詞典</td>
+</tr>
+<tr>
+<td><code>PoolStressTest.cpp</code></td>
+<td>整句模型執行緒池在長時間並行下的正確性</td>
+</tr>
+<tr>
+<td><code>UpgradesTest.cpp</code></td>
+<td>多項引擎功能，以及 iOS 按鍵機率與 WebAssembly 介面</td>
+</tr>
+<tr>
+<td><code>BlackBearTest.cpp</code></td>
+<td>語音模型，需要手動提供模型檔</td>
+</tr>
+</tbody>
+</table></div>
+<p>這些檔案直接定義 <code>main</code>。除手動執行的 <code>BlackBearTest</code> 外，都會取消 <code>NDEBUG</code>，讓 Release 組態仍會執行 <code>assert</code>。<code>UpgradesTest</code> 目前只有 Windows 的 <code>build.ps1</code> 會編譯，macOS 與 Linux 的測試指令碼不包含它。<code>PoolStressTest</code> 則由 Linux 的 <code>test.sh</code> 執行 5 秒。</p>
+<p><code>ControllerTest</code> 以記憶體內的設定與 <code>FakeClient</code> 取代平台。測試送入 <code>KeyEvent</code>，再檢查送出的文字、組字區與候選視窗內容。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/Tests/ComposerTest.cpp#L1-L237" class="cite">core/<wbr>engine/<wbr>Tests/<wbr>ComposerTest.cpp<wbr><span>:1-237</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/Tests/ControllerTest.cpp#L1-L130" class="cite">core/<wbr>engine/<wbr>Tests/<wbr>ControllerTest.cpp<wbr><span>:1-130</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/Tests/FlatLexiconTest.cpp#L13-L70" class="cite">core/<wbr>engine/<wbr>Tests/<wbr>FlatLexiconTest.cpp<wbr><span>:13-70</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/Tests/PoolStressTest.cpp#L1-L12" class="cite">core/<wbr>engine/<wbr>Tests/<wbr>PoolStressTest.cpp<wbr><span>:1-12</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/Tests/UpgradesTest.cpp#L844-L865" class="cite">core/<wbr>engine/<wbr>Tests/<wbr>UpgradesTest.cpp<wbr><span>:844-865</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/build.ps1#L132-L146" class="cite">platforms/<wbr>windows/<wbr>build.ps1<wbr><span>:132-146</span></a></p>
+<h2 id="測試資料與隔離">測試資料與隔離</h2>
+<p><code>MixedInput.tsv</code> 與 <code>ZhuyinOrder.tsv</code> 將中英混打與注音順序容錯的案例寫成表格，每列包含按鍵與預期文字。新增案例通常只需加一列，不必修改測試程式。</p>
+<p>需要寫檔的測試使用 <code>TestDirectory.h</code> 建立的私有暫存資料夾。資料夾名稱帶亂數，並以建立成功與否確認沒有衝突，所以同一個測試可以同時執行多份。程式結束時會自動刪除。</p>
+<p><code>SentenceModelFile.h</code> 寫出極小的整句模型，讓重排邏輯不必下載正式模型就能測試。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/Tests/MixedInput.tsv#L1-L10" class="cite">core/<wbr>engine/<wbr>Tests/<wbr>MixedInput.tsv<wbr><span>:1-10</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/Tests/ZhuyinOrder.tsv#L1-L10" class="cite">core/<wbr>engine/<wbr>Tests/<wbr>ZhuyinOrder.tsv<wbr><span>:1-10</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/Tests/TestDirectory.h#L7-L26" class="cite">core/<wbr>engine/<wbr>Tests/<wbr>TestDirectory.h<wbr><span>:7-26</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/Tests/SentenceModelFile.h#L10-L38" class="cite">core/<wbr>engine/<wbr>Tests/<wbr>SentenceModelFile.h<wbr><span>:10-38</span></a></p>
+<h2 id="平台測試">平台測試</h2>
+<p><strong>macOS</strong></p>
+<ul>
+<li><code>StorageTest.swift</code> 以替身取代鑰匙圈呼叫，檢查金鑰無法讀取時的處理。</li>
+<li><code>IMKControllerTest.mm</code> 以真實的按鍵事件與假的文字用戶端驅動輸入控制器。</li>
+<li><code>RegisterHelperTest.py</code> 檢查註冊輔助程式的簽章、權限與輸入來源快取處理。</li>
+<li><code>UpdateServiceTest.py</code> 在本機架設簽章過的更新來源，確認能找到新版、同版不提示，且拒絕遭竄改的來源。</li>
+<li><code>ProjectKey --selftest</code> 由建置完成的應用程式執行，確認套件內的詞庫、讀音排序、混合詞與診斷紀錄的隱私處理。</li>
+</ul>
+<p><strong>Windows</strong></p>
+<ul>
+<li><code>ProtocolTest</code> 檢查管線訊息的編碼，並拒絕截斷的內容。</li>
+<li><code>EngineClientTest</code> 測試伺服器延遲或中斷時文字服務的行為。文字服務只信任同資料夾的 <code>ProjectKeyServer.exe</code>，因此測試也以該名稱連結。</li>
+<li><code>LearningFileTest</code> 與 <code>LayerStreamTest</code> 檢查學習檔案與候選視窗圖層串流。</li>
+<li><code>ServerTest.ps1</code>、<code>TypingTest.ps1</code>、<code>BrowserTest.ps1</code> 需要桌面環境，由開發者手動執行。</li>
+</ul>
+<p><strong>Linux</strong></p>
+<ul>
+<li><code>RowsTest</code> 檢查設定視窗共用的資料邏輯，<code>DictationShortcutTest</code> 檢查語音快捷鍵。</li>
+<li><code>test-profile.sh</code> 取出安裝指令碼中修改 Fcitx5 設定檔的程式段並測試。</li>
+<li><code>test-storage.sh</code> 在隔離的 D-Bus 與 GNOME 金鑰圈中，檢查金鑰的建立、服務無法使用與再次讀取。</li>
+<li><code>test-gentoo.sh</code> 離線檢查 ebuild，不在 CI 內。</li>
+</ul>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/macos/test.sh#L7-L36" class="cite">platforms/<wbr>macos/<wbr>test.sh<wbr><span>:7-36</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/macos/Tests/UpdateServiceTest.py#L22-L60" class="cite">platforms/<wbr>macos/<wbr>Tests/<wbr>UpdateServiceTest.py<wbr><span>:22-60</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/macos/Sources/main.mm#L87-L158" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>main.mm<wbr><span>:87-158</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/build.ps1#L132-L199" class="cite">platforms/<wbr>windows/<wbr>build.ps1<wbr><span>:132-199</span></a> <a href="https://github.com/KoukeNeko/Project-Key/tree/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Tests" class="cite">platforms/<wbr>windows/<wbr>Tests</a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/test.sh#L19-L28" class="cite">platforms/<wbr>linux/<wbr>test.sh<wbr><span>:19-28</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/test-storage.sh#L1-L15" class="cite">platforms/<wbr>linux/<wbr>test-storage.sh<wbr><span>:1-15</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/test-gentoo.sh#L1-L53" class="cite">platforms/<wbr>linux/<wbr>test-gentoo.sh<wbr><span>:1-53</span></a></p>
+<h2 id="詞典與安全性測試">詞典與安全性測試</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>工具</th>
+<th>內容</th>
+<th>CI</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tools/check-dictionary.py</code></td>
+<td>發行詞典的排序、單字讀音、常用字與常用詞</td>
+<td>是</td>
+</tr>
+<tr>
+<td><code>tools/settings-rules.py --check</code></td>
+<td>產生的設定規則與各平台預設值</td>
+<td>是</td>
+</tr>
+<tr>
+<td><code>tools/test-dictionary-pipeline.py</code></td>
+<td>詞典合併、分數調整與回報詞處理的步驟</td>
+<td>否</td>
+</tr>
+<tr>
+<td><code>tools/test-security.py</code></td>
+<td>下載工具的安全限制</td>
+<td>否</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>test-security.py</code> 確認模型來源必須指定完整的 commit SHA，下載只接受 HTTPS，轉向其他主機時移除 <code>Authorization</code> 標頭，並且不讀取 XML 外部實體。修改 <code>tools/https_download.py</code> 或下載工具時，要手動執行這組測試。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/check-dictionary.py#L103-L144" class="cite">tools/<wbr>check-dictionary.py<wbr><span>:103-144</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/test-dictionary-pipeline.py#L45-L209" class="cite">tools/<wbr>test-dictionary-pipeline.py<wbr><span>:45-209</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/test-security.py#L17-L50" class="cite">tools/<wbr>test-security.py<wbr><span>:17-50</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/https_download.py#L1-L23" class="cite">tools/<wbr>https_download.py<wbr><span>:1-23</span></a></p>
+<h2 id="ci-工作">CI 工作</h2>
+<p><code>ci.yml</code> 在每次 push、pull request 與手動觸發時執行。同一個分支有新的執行時，舊的執行會取消。工作流程只有讀取權限，第三方 action 以完整的 commit SHA 固定。</p>
+<figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">flowchart TD
+  T[&quot;push 或 pull request&quot;]
+  MAC[&quot;macos&lt;br/&gt;test.sh、更新服務、selftest&quot;]
+  IOS[&quot;ios&lt;br/&gt;只建置&quot;]
+  WIN[&quot;windows&lt;br/&gt;x64 與 arm64&quot;]
+  LIN[&quot;linux&lt;br/&gt;Ubuntu 24.04&quot;]
+  JAM[&quot;linux-jammy&lt;br/&gt;Ubuntu 22.04&quot;]
+  ART[&quot;建置成品&lt;br/&gt;保留 14 天&quot;]
+  T --&gt; MAC
+  T --&gt; IOS
+  T --&gt; WIN
+  T --&gt; LIN
+  T --&gt; JAM
+  MAC --&gt; ART
+  WIN --&gt; ART
+  LIN --&gt; ART
+  JAM --&gt; ART
+</pre></figure>
+<div class="table"><table>
+<thead>
+<tr>
+<th>工作</th>
+<th>額外檢查</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>macos</code></td>
+<td><code>UpdateServiceTest.py</code>、<code>--selftest</code></td>
+</tr>
+<tr>
+<td><code>ios</code></td>
+<td>無，不下載訓練模型</td>
+</tr>
+<tr>
+<td><code>windows</code></td>
+<td>兩種架構各用原生的執行器；重排回放只在特定實驗分支執行</td>
+</tr>
+<tr>
+<td><code>linux</code></td>
+<td>設定規則、金鑰儲存、詞典檢查</td>
+</tr>
+<tr>
+<td><code>linux-jammy</code></td>
+<td>確認較舊的 Fcitx5、Wayland 與 GNOME 仍可建置</td>
+</tr>
+</tbody>
+</table></div>
+<p>各工作都會下載固定版本的模型與 llama.cpp，只有 <code>ios</code> 例外。<code>linux-jammy</code> 沒有合適的 libadwaita 版本，因此只建置 Qt 設定視窗。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/.github/workflows/ci.yml#L1-L52" class="cite">.github/<wbr>workflows/<wbr>ci.yml<wbr><span>:1-52</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/.github/workflows/ci.yml#L54-L101" class="cite">.github/<wbr>workflows/<wbr>ci.yml<wbr><span>:54-101</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/.github/workflows/ci.yml#L103-L162" class="cite">.github/<wbr>workflows/<wbr>ci.yml<wbr><span>:103-162</span></a></p>
+<h2 id="ci-未涵蓋的範圍">CI 未涵蓋的範圍</h2>
+<ul>
+<li>選字正確率評測與日文評測，因為需要較長時間或實際安裝的輸入法。</li>
+<li><code>test-security.py</code>、<code>test-dictionary-pipeline.py</code> 與 <code>test-gentoo.sh</code>。</li>
+<li>Windows 的打字與瀏覽器測試，以及 Linux 各桌面環境的候選視窗顯示。</li>
+<li>iOS 鍵盤的執行行為。</li>
+</ul>
+<p>修改這些範圍時，需要手動執行對應的測試或在實機上確認。評測方法見 <a href="benchmark.html">選字評測</a>。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/.github/workflows/ci.yml#L18-L162" class="cite">.github/<wbr>workflows/<wbr>ci.yml<wbr><span>:18-162</span></a> <a href="https://github.com/KoukeNeko/Project-Key/tree/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Tests" class="cite">platforms/<wbr>windows/<wbr>Tests</a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/test-security.py#L17-L50" class="cite">tools/<wbr>test-security.py<wbr><span>:17-50</span></a></p>
+
+    </article>
+    <nav class="near" aria-label="前後頁"><a class="prev" rel="prev" href="quality.html"><small>上一頁</small>品質保證總覽</a><a class="next" rel="next" href="benchmark.html"><small>下一頁</small>選字評測</a></nav>
+  </main>
+  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#執行方式">執行方式</a></li><li class="h2"><a href="#引擎測試">引擎測試</a></li><li class="h2"><a href="#測試資料與隔離">測試資料與隔離</a></li><li class="h2"><a href="#平台測試">平台測試</a></li><li class="h2"><a href="#詞典與安全性測試">詞典與安全性測試</a></li><li class="h2"><a href="#ci-工作">CI 工作</a></li><li class="h2"><a href="#ci-未涵蓋的範圍">CI 未涵蓋的範圍</a></li></ul></nav>
+</div>
+<dialog class="view" aria-label="架構圖">
+  <form method="dialog"><button>關閉</button></form>
+  <div></div>
+</dialog>
+<dialog class="search" aria-label="搜尋 Wiki">
+  <form method="dialog"><input type="search" aria-label="搜尋" placeholder="搜尋 Wiki" autocomplete="off" spellcheck="false" autofocus><button>關閉</button></form>
+  <p role="status"></p>
+  <ol></ol>
+</dialog>
+</body>
+</html>

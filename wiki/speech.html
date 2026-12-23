@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>語音輸入 · Project Key Wiki</title>
+<meta name="description" content="語音輸入在裝置上錄音並辨識，再把結果送進目前的文字欄位。共用引擎負責按鍵狀態、模型選擇與文字整理，平台負責麥克風權限、背景工作與回到正確的欄位。">
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/wiki/speech.html">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F2F0EA">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Project Key Wiki">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/wiki/speech.html">
+<meta property="og:title" content="語音輸入">
+<meta property="og:description" content="語音輸入在裝置上錄音並辨識，再把結果送進目前的文字欄位。共用引擎負責按鍵狀態、模型選擇與文字整理，平台負責麥克風權限、背景工作與回到正確的欄位。">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="../theme.js"></script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+<header class="top">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="tree">目錄</button>
+  <a class="brand" href="../"><img src="../icon.svg" alt="" width="24" height="24">Project Key</a>
+  <a class="wiki" href="./">Wiki</a>
+  <button class="find" type="button">搜尋 <kbd>/</kbd></button>
+  <a class="gh" href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a>
+  <button class="theme" type="button" aria-label="暗色模式"></button>
+</header>
+<div class="cols">
+  <nav class="tree" id="tree" aria-label="Wiki 頁面">
+    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html" aria-current="page">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li></ul>
+    <p class="stamp">索引於 2026-12-22<br><a href="https://github.com/KoukeNeko/Project-Key/tree/5d0ae515395d7fd9208f617134d5b905febc59a8">5d0ae51</a></p>
+  </nav>
+  <main id="main">
+    <details class="files"><summary>相關原始檔 <small>20</small></summary><ul><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/common/Settings.h">core/<wbr>engine/<wbr>common/<wbr>Settings.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/common/SharedPhrases.h">core/<wbr>engine/<wbr>common/<wbr>SharedPhrases.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/DictationController.cpp">core/<wbr>engine/<wbr>controller/<wbr>DictationController.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/DictationController.h">core/<wbr>engine/<wbr>controller/<wbr>DictationController.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Environment.cpp">core/<wbr>engine/<wbr>controller/<wbr>Environment.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Environment.h">core/<wbr>engine/<wbr>controller/<wbr>Environment.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/speech/BlackBear.cpp">core/<wbr>engine/<wbr>speech/<wbr>BlackBear.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/speech/BlackBear.h">core/<wbr>engine/<wbr>speech/<wbr>BlackBear.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/speech/Dictation.h">core/<wbr>engine/<wbr>speech/<wbr>Dictation.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/speech/Microphone.cpp">core/<wbr>engine/<wbr>speech/<wbr>Microphone.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/speech/SpeechHelper.cpp">core/<wbr>engine/<wbr>speech/<wbr>SpeechHelper.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/speech/SpeechModel.cpp">core/<wbr>engine/<wbr>speech/<wbr>SpeechModel.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/speech/SpeechModel.h">core/<wbr>engine/<wbr>speech/<wbr>SpeechModel.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/speech/SpeechProtocol.h">core/<wbr>engine/<wbr>speech/<wbr>SpeechProtocol.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/CMakeLists.txt">platforms/<wbr>linux/<wbr>CMakeLists.txt</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/Sources/ProjectKey.cpp">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/macos/Sources/InputController.mm">platforms/<wbr>macos/<wbr>Sources/<wbr>InputController.mm</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/macos/build.sh">platforms/<wbr>macos/<wbr>build.sh</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Sources/Server/Server.cpp">platforms/<wbr>windows/<wbr>Sources/<wbr>Server/<wbr>Server.cpp</a></li></ul></details>
+    <article>
+<h1>語音輸入</h1>
+<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#支援條件">支援條件</a></li><li class="h2"><a href="#按鍵狀態">按鍵狀態</a></li><li class="h2"><a href="#從錄音到文字">從錄音到文字</a></li><li class="h2"><a href="#模型選擇">模型選擇</a></li><li class="h2"><a href="#辨識器">辨識器</a></li><li class="h3"><a href="#qwen3-asr">Qwen3-ASR</a></li><li class="h3"><a href="#blackbear-asr">BlackBear-ASR</a></li><li class="h2"><a href="#詞彙提示">詞彙提示</a></li><li class="h2"><a href="#輔助程式與通訊">輔助程式與通訊</a></li><li class="h2"><a href="#平台差異">平台差異</a></li></ul></details>
+<p>語音輸入在裝置上錄音並辨識，再把結果送進目前的文字欄位。共用引擎負責按鍵狀態、模型選擇與文字整理，平台負責麥克風權限、背景工作與回到正確的欄位。</p>
+<h2 id="支援條件">支援條件</h2>
+<p>語音功能依賴 llama.cpp，建置時未提供該原始碼就不包含辨識器。macOS、Windows 與 Linux 有平台接線；iOS 鍵盤不使用這組元件。使用者還須下載至少一個語音模型並開啟語音輸入。</p>
+<p>模型只在 CPU 執行。Linux 與 macOS 把模型放在獨立的輔助程式，Windows 則由輸入法伺服器中的工作執行緒載入。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/CMakeLists.txt#L55-L80" class="cite">platforms/<wbr>linux/<wbr>CMakeLists.txt<wbr><span>:55-80</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/macos/build.sh#L146-L152" class="cite">platforms/<wbr>macos/<wbr>build.sh<wbr><span>:146-152</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Sources/Server/Server.cpp#L311-L334" class="cite">platforms/<wbr>windows/<wbr>Sources/<wbr>Server/<wbr>Server.cpp<wbr><span>:311-334</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/speech/SpeechModel.cpp#L57-L80" class="cite">core/<wbr>engine/<wbr>speech/<wbr>SpeechModel.cpp<wbr><span>:57-80</span></a></p>
+<h2 id="按鍵狀態">按鍵狀態</h2>
+<p>錄音鍵預設為右 Alt（macOS 為右 Option）。按住時錄音，放開後辨識；快速按兩下則進入免按住模式，再按一次才結束。</p>
+<figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">stateDiagram-v2
+  state &quot;閒置&quot; as Idle
+  state &quot;按住錄音&quot; as Holding
+  state &quot;免按住錄音&quot; as HandsFree
+  state &quot;辨識中&quot; as Transcribing
+  [*] --&gt; Idle
+  Idle --&gt; Holding: 按下
+  Holding --&gt; Idle: 短按或被其他按鍵中斷
+  Idle --&gt; HandsFree: 400 毫秒內再次按下
+  Holding --&gt; Transcribing: 按住至少 250 毫秒後放開
+  HandsFree --&gt; Transcribing: 再按一次
+  HandsFree --&gt; Idle: Esc
+  Holding --&gt; Transcribing: 錄滿 60 秒
+  HandsFree --&gt; Transcribing: 錄滿 60 秒
+  Transcribing --&gt; Idle: 完成或取消
+</pre></figure>
+<p>免按住錄音開始後 500 毫秒內再按一次，會視為取消。錄音超過 30 秒後按 Esc，需要再按一次確認，避免誤刪較長的內容。最後 10 秒顯示倒數；開始 1.5 秒後仍沒有聲音時顯示提示。</p>
+<p><code>DictationState</code> 由所有輸入工作階段共用，因為麥克風與模型只有一組。<code>DictationController</code> 只處理狀態，實際錄音與辨識透過 <code>Client::dictate()</code> 交給平台。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/DictationController.h#L12-L46" class="cite">core/<wbr>engine/<wbr>controller/<wbr>DictationController.h<wbr><span>:12-46</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/DictationController.cpp#L10-L117" class="cite">core/<wbr>engine/<wbr>controller/<wbr>DictationController.cpp<wbr><span>:10-117</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/speech/Dictation.h#L18-L37" class="cite">core/<wbr>engine/<wbr>speech/<wbr>Dictation.h<wbr><span>:18-37</span></a></p>
+<h2 id="從錄音到文字">從錄音到文字</h2>
+<figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">sequenceDiagram
+  participant K as 按鍵處理
+  participant D as DictationController
+  participant P as 平台端
+  participant S as 語音模型
+  K-&gt;&gt;D: 開始
+  D-&gt;&gt;P: kRecord
+  P-&gt;&gt;P: 錄音並預先載入模型
+  P--&gt;&gt;D: 回報音量
+  K-&gt;&gt;D: 結束
+  D-&gt;&gt;P: kTranscribe
+  P-&gt;&gt;S: 音訊與詞彙提示
+  S--&gt;&gt;P: 辨識文字
+  P--&gt;&gt;D: insertDictation()
+  D--&gt;&gt;K: 整理後送出
+</pre></figure>
+<p><code>Microphone</code> 透過 miniaudio 錄製 16 kHz 單聲道音訊，停止後剪去前後靜音。模型載入可與錄音並行，因此不必等模型就緒才開始說話。</p>
+<p>辨識結果會移除子句開頭的「嗯」「呃」「欸」。目前若有組字或候選視窗，文字先保留，等組字結束再送出，避免插入未完成的輸入。送出的文字也會依<a href="personalization.html">個人化</a>設定參與學習。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/speech/Microphone.cpp#L40-L114" class="cite">core/<wbr>engine/<wbr>speech/<wbr>Microphone.cpp<wbr><span>:40-114</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/speech/Dictation.h#L39-L90" class="cite">core/<wbr>engine/<wbr>speech/<wbr>Dictation.h<wbr><span>:39-90</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L400-L427" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:400-427</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/Sources/ProjectKey.cpp#L898-L936" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp<wbr><span>:898-936</span></a></p>
+<h2 id="模型選擇">模型選擇</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>模型</th>
+<th>資料夾</th>
+<th>自動選擇時用於</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>台灣黑熊（BlackBear-ASR）</td>
+<td><code>blackbear</code></td>
+<td>中文模式</td>
+</tr>
+<tr>
+<td>Qwen3-ASR 0.6B</td>
+<td><code>speech</code></td>
+<td>英文與日文模式</td>
+</tr>
+</tbody>
+</table></div>
+<p>使用者可以改為替各模式指定模型。只下載一個模型時，所有模式都使用它。兩者都已下載且採自動選擇時，首選模型載入失敗會改用另一個；手動指定則不自行替換。</p>
+<p>選擇在錄音開始時決定。錄音途中切換輸入模式，只影響下一次錄音。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Environment.h#L204-L240" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Environment.h<wbr><span>:204-240</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/common/Settings.h#L95-L110" class="cite">core/<wbr>engine/<wbr>common/<wbr>Settings.h<wbr><span>:95-110</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/speech/SpeechModel.h#L1-L6" class="cite">core/<wbr>engine/<wbr>speech/<wbr>SpeechModel.h<wbr><span>:1-6</span></a></p>
+<h2 id="辨識器">辨識器</h2>
+<p>兩種模型都以 <code>speech.gguf</code> 與 <code>speech-encoder.gguf</code> 組成。<code>SpeechModel::load()</code> 讀取編碼器檔的架構名稱，決定由哪個實作處理。</p>
+<h3 id="qwen3-asr">Qwen3-ASR</h3>
+<p>此路徑由 llama.cpp 的 mtmd 處理音訊。提示固定要求繁體，並加入最多 50 個使用者詞彙。輸出採貪婪解碼，再移除模型附加的語言標記。</p>
+<h3 id="blackbear-asr">BlackBear-ASR</h3>
+<p><code>BlackBear</code> 直接以 ggml 建立運算圖。編碼器把音訊轉成每秒 12.5 個影格，再由含 Mamba2 與注意力層的語言模型產生文字。</p>
+<p>超過 30 秒的錄音會切成最多 25 秒的區段，切點選在附近最安靜的位置。解碼器會偵測句尾重複，避免模型陷入迴圈。含數字的詞不放進提示，因為模型可能寫出提示中的數字，而不是實際聽到的內容。</p>
+<p>模型權重以檔案映射讀取，模型檔由 <code>tools/speech-model/convert_blackbear.py</code> 轉換。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/speech/SpeechModel.cpp#L16-L80" class="cite">core/<wbr>engine/<wbr>speech/<wbr>SpeechModel.cpp<wbr><span>:16-80</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/speech/SpeechModel.cpp#L89-L139" class="cite">core/<wbr>engine/<wbr>speech/<wbr>SpeechModel.cpp<wbr><span>:89-139</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/speech/BlackBear.h#L1-L34" class="cite">core/<wbr>engine/<wbr>speech/<wbr>BlackBear.h<wbr><span>:1-34</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/speech/BlackBear.cpp#L45-L55" class="cite">core/<wbr>engine/<wbr>speech/<wbr>BlackBear.cpp<wbr><span>:45-55</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/speech/BlackBear.cpp#L252-L296" class="cite">core/<wbr>engine/<wbr>speech/<wbr>BlackBear.cpp<wbr><span>:252-296</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/speech/BlackBear.cpp#L825-L908" class="cite">core/<wbr>engine/<wbr>speech/<wbr>BlackBear.cpp<wbr><span>:825-908</span></a></p>
+<h2 id="詞彙提示">詞彙提示</h2>
+<p><code>DictationWords()</code> 提供兩類詞：使用者詞彙檔中允許語音使用的詞，以及最近自動學到的新詞。檔案後方較新的詞先送出。標有 <code>@nospeech</code>、<code>@zhuyin</code> 或 <code>@pinyin</code> 的詞不提供給語音模型，即使學習紀錄中也有相同的詞。</p>
+<p>提示只影響模型偏好的寫法，不保證結果一定採用該詞。詞彙格式見<a href="lexicon.html">詞庫</a>。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Environment.cpp#L224-L245" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Environment.cpp<wbr><span>:224-245</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/common/SharedPhrases.h#L11-L31" class="cite">core/<wbr>engine/<wbr>common/<wbr>SharedPhrases.h<wbr><span>:11-31</span></a></p>
+<h2 id="輔助程式與通訊">輔助程式與通訊</h2>
+<p>Linux 與 macOS 以標準輸入與輸出連接輔助程式。輔助程式載入模型後，先回傳取樣率；之後每個請求包含音訊與詞彙，回應則是一段 UTF-8 文字。音訊、詞彙與文字都有長度前綴與上限，讀到異常長度就中止。</p>
+<p>獨立行程有兩項作用：語音模型不占用輸入法行程的記憶體，辨識程式異常結束時也不影響輸入法。輔助程式異常結束時，該次錄音沒有結果，下一次錄音會重新啟動它。</p>
+<p>關閉語音輸入時，平台關閉管線並結束輔助程式，讓系統收回模型記憶體。取消辨識不必等模型停止；世代編號不符的回答會被丟棄。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/speech/SpeechProtocol.h#L1-L101" class="cite">core/<wbr>engine/<wbr>speech/<wbr>SpeechProtocol.h<wbr><span>:1-101</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/speech/SpeechHelper.cpp#L1-L53" class="cite">core/<wbr>engine/<wbr>speech/<wbr>SpeechHelper.cpp<wbr><span>:1-53</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/Sources/ProjectKey.cpp#L946-L1075" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp<wbr><span>:946-1075</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/macos/Sources/InputController.mm#L234-L300" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>InputController.mm<wbr><span>:234-300</span></a></p>
+<h2 id="平台差異">平台差異</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>平台</th>
+<th>錄音</th>
+<th>辨識</th>
+<th>結果送往</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>macOS</td>
+<td>主執行緒控制</td>
+<td>序列佇列與輔助程式</td>
+<td>主佇列</td>
+</tr>
+<tr>
+<td>Windows</td>
+<td>伺服器</td>
+<td>伺服器的工作執行緒</td>
+<td>發出請求的連線</td>
+</tr>
+<tr>
+<td>Linux</td>
+<td>Fcitx5 執行緒控制</td>
+<td>工作執行緒與輔助程式</td>
+<td>目前焦點或原欄位</td>
+</tr>
+</tbody>
+</table></div>
+<p>Linux 的 Wayland 輸入法不能把文字送到沒有焦點的欄位，因此結果會保留到 Project Key 的欄位取得焦點。Windows 工作執行緒閒置五分鐘後，只保留最近使用的模型。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/macos/Sources/InputController.mm#L174-L261" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>InputController.mm<wbr><span>:174-261</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Sources/Server/Server.cpp#L384-L478" class="cite">platforms/<wbr>windows/<wbr>Sources/<wbr>Server/<wbr>Server.cpp<wbr><span>:384-478</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Sources/Server/Server.cpp#L565-L593" class="cite">platforms/<wbr>windows/<wbr>Sources/<wbr>Server/<wbr>Server.cpp<wbr><span>:565-593</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/Sources/ProjectKey.cpp#L1582-L1635" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp<wbr><span>:1582-1635</span></a></p>
+
+    </article>
+    <nav class="near" aria-label="前後頁"><a class="prev" rel="prev" href="training.html"><small>上一頁</small>模型與詞庫訓練</a><a class="next" rel="next" href="platforms.html"><small>下一頁</small>平台整合架構</a></nav>
+  </main>
+  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#支援條件">支援條件</a></li><li class="h2"><a href="#按鍵狀態">按鍵狀態</a></li><li class="h2"><a href="#從錄音到文字">從錄音到文字</a></li><li class="h2"><a href="#模型選擇">模型選擇</a></li><li class="h2"><a href="#辨識器">辨識器</a></li><li class="h3"><a href="#qwen3-asr">Qwen3-ASR</a></li><li class="h3"><a href="#blackbear-asr">BlackBear-ASR</a></li><li class="h2"><a href="#詞彙提示">詞彙提示</a></li><li class="h2"><a href="#輔助程式與通訊">輔助程式與通訊</a></li><li class="h2"><a href="#平台差異">平台差異</a></li></ul></nav>
+</div>
+<dialog class="view" aria-label="架構圖">
+  <form method="dialog"><button>關閉</button></form>
+  <div></div>
+</dialog>
+<dialog class="search" aria-label="搜尋 Wiki">
+  <form method="dialog"><input type="search" aria-label="搜尋" placeholder="搜尋 Wiki" autocomplete="off" spellcheck="false" autofocus><button>關閉</button></form>
+  <p role="status"></p>
+  <ol></ol>
+</dialog>
+</body>
+</html>

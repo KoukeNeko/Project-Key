@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>整句選字流程 · Project Key Wiki</title>
+<meta name="description" content="使用者輸入的音節要經過詞庫查詢、詞格建構、統計解碼與整句模型重排，才會成為畫面上的句子。本頁由前到後說明這條路徑、各階段的責任，以及注音、拼音與日文引擎在哪裡走不同的路。各階段的細節分別寫在專屬頁面。">
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/wiki/conversion.html">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F2F0EA">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Project Key Wiki">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/wiki/conversion.html">
+<meta property="og:title" content="整句選字流程">
+<meta property="og:description" content="使用者輸入的音節要經過詞庫查詢、詞格建構、統計解碼與整句模型重排，才會成為畫面上的句子。本頁由前到後說明這條路徑、各階段的責任，以及注音、拼音與日文引擎在哪裡走不同的路。各階段的細節分別寫在專屬頁面。">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="../theme.js"></script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+<header class="top">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="tree">目錄</button>
+  <a class="brand" href="../"><img src="../icon.svg" alt="" width="24" height="24">Project Key</a>
+  <a class="wiki" href="./">Wiki</a>
+  <button class="find" type="button">搜尋 <kbd>/</kbd></button>
+  <a class="gh" href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a>
+  <button class="theme" type="button" aria-label="暗色模式"></button>
+</header>
+<div class="cols">
+  <nav class="tree" id="tree" aria-label="Wiki 頁面">
+    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html" aria-current="page">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li></ul>
+    <p class="stamp">索引於 2026-12-22<br><a href="https://github.com/KoukeNeko/Project-Key/tree/5d0ae515395d7fd9208f617134d5b905febc59a8">5d0ae51</a></p>
+  </nav>
+  <main id="main">
+    <details class="files"><summary>相關原始檔 <small>12</small></summary><ul><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.h">core/<wbr>engine/<wbr>controller/<wbr>Controller.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Environment.h">core/<wbr>engine/<wbr>controller/<wbr>Environment.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/RefineCoordinator.h">core/<wbr>engine/<wbr>controller/<wbr>RefineCoordinator.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/GridComposer.cpp">core/<wbr>engine/<wbr>engines/<wbr>GridComposer.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/japanese/JapaneseComposer.cpp">core/<wbr>engine/<wbr>engines/<wbr>japanese/<wbr>JapaneseComposer.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/pinyin/PinyinComposer.cpp">core/<wbr>engine/<wbr>engines/<wbr>pinyin/<wbr>PinyinComposer.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/CharModel.cpp">core/<wbr>engine/<wbr>model/<wbr>CharModel.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.cpp">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.h">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/Lexicon.cpp">core/<wbr>engine/<wbr>model/<wbr>Lexicon.cpp</a></li></ul></details>
+    <article>
+<h1>整句選字流程</h1>
+<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#從音節到句子">從音節到句子</a></li><li class="h2"><a href="#各階段的責任">各階段的責任</a></li><li class="h2"><a href="#先顯示-再重排">先顯示，再重排</a></li><li class="h2"><a href="#三種引擎的差異">三種引擎的差異</a></li><li class="h3"><a href="#注音">注音</a></li><li class="h3"><a href="#拼音">拼音</a></li><li class="h3"><a href="#日文">日文</a></li><li class="h2"><a href="#使用者選字的優先權">使用者選字的優先權</a></li><li class="h2"><a href="#缺少模型時的行為">缺少模型時的行為</a></li></ul></details>
+<p>使用者輸入的音節要經過詞庫查詢、詞格建構、統計解碼與整句模型重排，才會成為畫面上的句子。本頁由前到後說明這條路徑、各階段的責任，以及注音、拼音與日文引擎在哪裡走不同的路。各階段的細節分別寫在專屬頁面。</p>
+<h2 id="從音節到句子">從音節到句子</h2>
+<p>按鍵先由各引擎組成讀音，讀音放進詞格（reading grid）。詞格的每個節點是「從某個位置開始、涵蓋幾個音節」的一個讀音，節點內有詞庫給的候選詞與分數。<code>LatticeDecoder</code> 從節點中找出總分最高的一條路徑，再由整句模型比較幾條相近的路徑。</p>
+<figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">flowchart TD
+  A[&quot;按鍵&quot;] --&gt; B[&quot;引擎組成讀音&quot;]
+  B --&gt; C[&quot;詞格節點&quot;]
+  L[&quot;Lexicon&lt;br/&gt;詞、分數、使用者詞彙&quot;] --&gt; C
+  C --&gt; D[&quot;LatticeDecoder&lt;br/&gt;Viterbi 搜尋&quot;]
+  N[&quot;bigram.bin、chars.bin&quot;] --&gt; D
+  P[&quot;個人模型與使用者選字&quot;] --&gt; D
+  D --&gt; E[&quot;初步句子&quot;]
+  E --&gt; F[&quot;整句模型重排&quot;]
+  F --&gt; G[&quot;最後的句子與候選順序&quot;]
+  G --&gt;|&quot;使用者改選&quot;| P
+</pre></figure>
+<p><code>GridComposer::gridLattice()</code> 把詞格轉成解碼器的輸入 <code>Lattice</code>。它保留每個節點的起點、長度、讀音、是否為標點，以及使用者是否已指定該節點的詞。解碼器只認得 <code>Lattice</code>，因此不需要知道讀音來自哪一種輸入法。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/GridComposer.cpp#L90-L120" class="cite">core/<wbr>engine/<wbr>engines/<wbr>GridComposer.cpp<wbr><span>:90-120</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.h#L46-L92" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.h<wbr><span>:46-92</span></a></p>
+<h2 id="各階段的責任">各階段的責任</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>階段</th>
+<th>主要程式</th>
+<th>輸入</th>
+<th>輸出</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>詞庫</td>
+<td><code>Lexicon</code></td>
+<td>讀音</td>
+<td>候選詞與 log10 分數</td>
+</tr>
+<tr>
+<td>解碼</td>
+<td><code>LatticeDecoder</code></td>
+<td>詞格、前文、個人紀錄</td>
+<td>分段、每段的詞</td>
+</tr>
+<tr>
+<td>重排</td>
+<td><code>SentenceModel</code></td>
+<td>幾條完整的候選句</td>
+<td>每句的模型分數</td>
+</tr>
+<tr>
+<td>排程</td>
+<td><code>RefineCoordinator</code></td>
+<td>一次重排工作</td>
+<td>完成後送回的結果</td>
+</tr>
+<tr>
+<td>學習</td>
+<td><code>UserChoices</code>、<code>PersonalModel</code></td>
+<td>使用者的選字與送出的文字</td>
+<td>下次解碼的加分</td>
+</tr>
+</tbody>
+</table></div>
+<p>詞庫回答「這個讀音有哪些詞」，不看前後文。上下文由 n-gram、個人模型與整句模型處理，並且都在解碼器內合成一個分數。這個分界讓詞庫查詢可以依讀音快取，也讓不支援整句模型的環境仍有完整的選字結果。</p>
+<p>相關頁面：<a href="lexicon.html">詞庫</a>、<a href="decoder.html">格狀解碼器與 n-gram</a>、<a href="sentence-model.html">整句模型與背景重排</a>、<a href="personalization.html">個人化與學習紀錄</a>。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/Lexicon.cpp#L858-L947" class="cite">core/<wbr>engine/<wbr>model/<wbr>Lexicon.cpp<wbr><span>:858-947</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.h#L131-L156" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.h<wbr><span>:131-156</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/RefineCoordinator.h#L43-L65" class="cite">core/<wbr>engine/<wbr>controller/<wbr>RefineCoordinator.h<wbr><span>:43-65</span></a></p>
+<h2 id="先顯示-再重排">先顯示，再重排</h2>
+<p>整句模型的運算比 Viterbi 搜尋重，所以引擎把兩者分開。支援延後重排的前端先顯示統計解碼的結果，再呼叫 <code>Controller::refine()</code>。前端若替 <code>RefineCoordinator</code> 設定 <code>post</code>，重排就排入背景執行緒，完成後由前端的主迴圈交回並更新畫面。</p>
+<figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">sequenceDiagram
+  participant F as 平台前端
+  participant C as Controller
+  participant D as LatticeDecoder
+  participant R as RefineCoordinator
+  F-&gt;&gt;C: 按鍵
+  C-&gt;&gt;D: 解碼
+  D--&gt;&gt;C: 初步句子
+  C--&gt;&gt;F: 更新組字
+  F-&gt;&gt;C: refine()
+  C-&gt;&gt;R: 提交重排
+  R--&gt;&gt;F: post 通知完成
+  F-&gt;&gt;R: deliver()
+  R--&gt;&gt;C: 結果仍是最新才套用
+  C--&gt;&gt;F: 句子有變才更新
+</pre></figure>
+<p>只打字、刪除或移動游標的按鍵不等候背景重排。會送出文字的按鍵則短暫等候，避免送出的句子與重排後的結果不同。等待上限與平台差異見<a href="sentence-model.html">整句模型與背景重排</a>。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.h#L106-L125" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.h<wbr><span>:106-125</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L494-L570" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:494-570</span></a></p>
+<h2 id="三種引擎的差異">三種引擎的差異</h2>
+<h3 id="注音">注音</h3>
+<p><code>ZhuyinComposer</code> 在建立節點時加入模糊音、未標聲調的讀音，以及從使用者選字學到的新詞。解碼與重排都交給 <code>LatticeDecoder</code>，而重排可以包成工作在背景執行。</p>
+<h3 id="拼音">拼音</h3>
+<p>拼音字串可能有多種音節切法，因此 <code>PinyinComposer</code> 自行建立詞格，再交給相同的解碼器。它的重排由 <code>refine()</code> 重新走訪一次詞格，沒有提供背景工作；即使前端有 <code>RefineCoordinator</code>，控制器也會同步執行。</p>
+<h3 id="日文">日文</h3>
+<p>日文詞格加入人名、整詞比對的加分與詞類連接分數。<code>LatticeDecoder</code> 解碼後，<code>JapanesePaths()</code> 產生多條路徑，由 <code>JapaneseRerank</code> 搭配日文整句模型選擇。使用者已選的段落、使用者詞彙與學過的選字會先固定，不受重排影響。</p>
+<p>各引擎的按鍵規則見<a href="zhuyin.html">注音引擎</a>、<a href="pinyin.html">拼音引擎</a>與<a href="japanese.html">日文引擎</a>。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L168-L359" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:168-359</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/pinyin/PinyinComposer.cpp#L619-L626" class="cite">core/<wbr>engine/<wbr>engines/<wbr>pinyin/<wbr>PinyinComposer.cpp<wbr><span>:619-626</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/japanese/JapaneseComposer.cpp#L989-L1073" class="cite">core/<wbr>engine/<wbr>engines/<wbr>japanese/<wbr>JapaneseComposer.cpp<wbr><span>:989-1073</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L494-L506" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:494-506</span></a></p>
+<h2 id="使用者選字的優先權">使用者選字的優先權</h2>
+<p>使用者指定的詞比任何模型分數都優先。被指定的節點在 <code>Lattice</code> 中標為 <code>overridden</code>，並帶著固定的詞與分數，之後的解碼與重排都會保留它。</p>
+<p>手動選字有兩個後續作用：</p>
+<ul>
+<li>短期選字紀錄以前一詞與目前讀音為鍵，之後遇到相同組合時直接採用該詞。這份紀錄只在記憶體中，隨時間衰減。</li>
+<li><code>UserChoices</code> 記下讀音、詞與前文，供之後的組字加分，並存成檔案。</li>
+</ul>
+<p>使用者詞彙檔中的詞不靠學習取得優先權，而是由詞庫直接加入候選，並在解碼器的排序中排在一般詞之前。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/GridComposer.cpp#L99-L116" class="cite">core/<wbr>engine/<wbr>engines/<wbr>GridComposer.cpp<wbr><span>:99-116</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.cpp#L451-L501" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.cpp<wbr><span>:451-501</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Environment.h#L54-L58" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Environment.h<wbr><span>:54-58</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.cpp#L1546-L1661" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.cpp<wbr><span>:1546-1661</span></a></p>
+<h2 id="缺少模型時的行為">缺少模型時的行為</h2>
+<p>模型檔各自獨立載入。沒有整句模型時，重排階段不執行，初步句子就是最後結果。沒有某個詞對時，<code>wordScore()</code> 改用單詞分數並扣去固定的混合比重；字元模型遇到未見的上下文時，也退到較短的上下文。</p>
+<p>因此選字錯誤可以依階段排查：</p>
+<ol>
+<li>正確的詞不在候選中，問題在詞庫或讀音。</li>
+<li>詞在候選中但初步句子選錯，問題在解碼器的分數。</li>
+<li>初步句子正確、更新後才變錯，問題在重排。</li>
+<li>清除學習紀錄後恢復正常，問題在個人化。</li>
+</ol>
+<p>選字品質的量測方式見<a href="benchmark.html">選字評測</a>。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.cpp#L230-L239" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.cpp<wbr><span>:230-239</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.cpp#L764-L787" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.cpp<wbr><span>:764-787</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/CharModel.cpp#L152-L172" class="cite">core/<wbr>engine/<wbr>model/<wbr>CharModel.cpp<wbr><span>:152-172</span></a></p>
+
+    </article>
+    <nav class="near" aria-label="前後頁"><a class="prev" rel="prev" href="mixed-input.html"><small>上一頁</small>中英混打與模式切換</a><a class="next" rel="next" href="lexicon.html"><small>下一頁</small>詞庫</a></nav>
+  </main>
+  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#從音節到句子">從音節到句子</a></li><li class="h2"><a href="#各階段的責任">各階段的責任</a></li><li class="h2"><a href="#先顯示-再重排">先顯示，再重排</a></li><li class="h2"><a href="#三種引擎的差異">三種引擎的差異</a></li><li class="h3"><a href="#注音">注音</a></li><li class="h3"><a href="#拼音">拼音</a></li><li class="h3"><a href="#日文">日文</a></li><li class="h2"><a href="#使用者選字的優先權">使用者選字的優先權</a></li><li class="h2"><a href="#缺少模型時的行為">缺少模型時的行為</a></li></ul></nav>
+</div>
+<dialog class="view" aria-label="架構圖">
+  <form method="dialog"><button>關閉</button></form>
+  <div></div>
+</dialog>
+<dialog class="search" aria-label="搜尋 Wiki">
+  <form method="dialog"><input type="search" aria-label="搜尋" placeholder="搜尋 Wiki" autocomplete="off" spellcheck="false" autofocus><button>關閉</button></form>
+  <p role="status"></p>
+  <ol></ol>
+</dialog>
+</body>
+</html>

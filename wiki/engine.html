@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>核心引擎架構 · Project Key Wiki</title>
+<meta name="description" content="core/engine 是各平台共用的 C++ 核心：收下按鍵、組出句子、決定候選字與送出的文字，但不直接操作任何作業系統的輸入法 API。本頁說明它的分層、平台必須實作的介面、一次按鍵的路徑，以及背景重排所用的執行緒規則。">
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/wiki/engine.html">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F2F0EA">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Project Key Wiki">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/wiki/engine.html">
+<meta property="og:title" content="核心引擎架構">
+<meta property="og:description" content="core/engine 是各平台共用的 C++ 核心：收下按鍵、組出句子、決定候選字與送出的文字，但不直接操作任何作業系統的輸入法 API。本頁說明它的分層、平台必須實作的介面、一次按鍵的路徑，以及背景重排所用的執行緒規則。">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="../theme.js"></script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+<header class="top">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="tree">目錄</button>
+  <a class="brand" href="../"><img src="../icon.svg" alt="" width="24" height="24">Project Key</a>
+  <a class="wiki" href="./">Wiki</a>
+  <button class="find" type="button">搜尋 <kbd>/</kbd></button>
+  <a class="gh" href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a>
+  <button class="theme" type="button" aria-label="暗色模式"></button>
+</header>
+<div class="cols">
+  <nav class="tree" id="tree" aria-label="Wiki 頁面">
+    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="engine.html" aria-current="page">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li></ul>
+    <p class="stamp">索引於 2026-12-22<br><a href="https://github.com/KoukeNeko/Project-Key/tree/5d0ae515395d7fd9208f617134d5b905febc59a8">5d0ae51</a></p>
+  </nav>
+  <main id="main">
+    <details class="files"><summary>相關原始檔 <small>17</small></summary><ul><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/DesktopKeyboard.h">core/<wbr>engine/<wbr>DesktopKeyboard.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/OnScreenKeyboard.h">core/<wbr>engine/<wbr>OnScreenKeyboard.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/common/Client.h">core/<wbr>engine/<wbr>common/<wbr>Client.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Display.cpp">core/<wbr>engine/<wbr>controller/<wbr>Display.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Environment.h">core/<wbr>engine/<wbr>controller/<wbr>Environment.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/ModeSwitch.cpp">core/<wbr>engine/<wbr>controller/<wbr>ModeSwitch.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/RefineCoordinator.h">core/<wbr>engine/<wbr>controller/<wbr>RefineCoordinator.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/Composer.cpp">core/<wbr>engine/<wbr>engines/<wbr>Composer.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/GridComposer.h">core/<wbr>engine/<wbr>engines/<wbr>GridComposer.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/IComposer.h">core/<wbr>engine/<wbr>engines/<wbr>IComposer.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.h">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/ios/Keyboard/KeyboardViewController.mm">platforms/<wbr>ios/<wbr>Keyboard/<wbr>KeyboardViewController.mm</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/Sources/ProjectKey.cpp">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/macos/Sources/InputController.mm">platforms/<wbr>macos/<wbr>Sources/<wbr>InputController.mm</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Sources/Server/Server.cpp">platforms/<wbr>windows/<wbr>Sources/<wbr>Server/<wbr>Server.cpp</a></li></ul></details>
+    <article>
+<h1>核心引擎架構</h1>
+<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#分層">分層</a></li><li class="h2"><a href="#平台介面">平台介面</a></li><li class="h2"><a href="#共用狀態-environment">共用狀態 Environment</a></li><li class="h2"><a href="#組字引擎">組字引擎</a></li><li class="h2"><a href="#一次按鍵的路徑">一次按鍵的路徑</a></li><li class="h2"><a href="#執行緒模型">執行緒模型</a></li><li class="h2"><a href="#螢幕鍵盤">螢幕鍵盤</a></li></ul></details>
+<p><code>core/engine</code> 是各平台共用的 C++ 核心：收下按鍵、組出句子、決定候選字與送出的文字，但不直接操作任何作業系統的輸入法 API。本頁說明它的分層、平台必須實作的介面、一次按鍵的路徑，以及背景重排所用的執行緒規則。</p>
+<h2 id="分層">分層</h2>
+<p>核心大致分為四層，依賴方向由上往下。<code>common</code> 放平台與引擎都會用到的型別與工具，<code>controller</code> 處理按鍵與狀態，<code>engines</code> 是三種語言的組字器，<code>model</code> 是詞庫、語言模型與解碼器。</p>
+<figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">flowchart TD
+  P[&quot;平台程式&lt;br/&gt;macOS、Windows、Linux、iOS&quot;] --&gt;|&quot;KeyEvent&quot;| C[&quot;Controller&quot;]
+  C --&gt;|&quot;Client 介面&quot;| P
+  C --&gt; I[&quot;IComposer&quot;]
+  I --&gt; Z[&quot;ZhuyinComposer&quot;]
+  I --&gt; Y[&quot;PinyinComposer&quot;]
+  I --&gt; J[&quot;JapaneseComposer&quot;]
+  Z --&gt; D[&quot;LatticeDecoder&quot;]
+  Y --&gt; D
+  J --&gt; D
+  D --&gt; M[&quot;詞庫、n-gram、整句模型&quot;]
+  C --&gt; E[&quot;Environment&lt;br/&gt;共用模型與設定&quot;]
+</pre></figure>
+<div class="table"><table>
+<thead>
+<tr>
+<th>目錄或檔案</th>
+<th>內容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>common/</code></td>
+<td><code>Client</code>、<code>KeyEvent</code>、<code>Settings</code>、UTF-8 與檔案工具、候選視窗尺寸</td>
+</tr>
+<tr>
+<td><code>controller/</code></td>
+<td>按鍵、模式切換、候選視窗、顯示、學習存檔的時機、背景重排</td>
+</tr>
+<tr>
+<td><code>engines/</code></td>
+<td><code>IComposer</code> 介面與注音、拼音、日文三個實作</td>
+</tr>
+<tr>
+<td><code>model/</code></td>
+<td>詞庫、n-gram、整句模型、個人化資料</td>
+</tr>
+<tr>
+<td><code>speech/</code></td>
+<td>語音辨識，見<a href="speech.html">語音輸入</a></td>
+</tr>
+<tr>
+<td><code>OnScreenKeyboard.h</code>、<code>DesktopKeyboard.h</code></td>
+<td>桌面版螢幕鍵盤的按鍵對應與版面</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>common/Client.h</code> 只使用標準函式庫，平台的繪圖程式與 Windows 文字服務引入它時，不會連帶需要引擎的其他部分。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/common/Client.h#L1-L12" class="cite">core/<wbr>engine/<wbr>common/<wbr>Client.h<wbr><span>:1-12</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/IComposer.h#L1-L20" class="cite">core/<wbr>engine/<wbr>engines/<wbr>IComposer.h<wbr><span>:1-20</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/GridComposer.h#L1-L4" class="cite">core/<wbr>engine/<wbr>engines/<wbr>GridComposer.h<wbr><span>:1-4</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.h#L1-L3" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.h<wbr><span>:1-3</span></a></p>
+<h2 id="平台介面">平台介面</h2>
+<p>平台與核心之間只有兩個方向的資料。輸入方向是 <code>KeyEvent</code>：一個 <code>Key</code> 列舉值、依系統鍵盤配置打出的字元，以及修飾鍵、數字鍵盤、無聲鍵（dead key）等旗標。字元取自系統配置，所以同一個實體鍵在不同配置下會得到不同的 <code>characters</code>。輸出方向是抽象類別 <code>Client</code>，由各平台實作。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th><code>Client</code> 方法</th>
+<th>用途</th>
+<th>必須實作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>insertText</code></td>
+<td>送出文字並結束組字</td>
+<td>是</td>
+</tr>
+<tr>
+<td><code>setComposition</code></td>
+<td>更新文件內的組字文字、游標與選取範圍</td>
+<td>是</td>
+</tr>
+<tr>
+<td><code>showPanel</code>、<code>hidePanel</code></td>
+<td>顯示或關閉候選視窗</td>
+<td>是</td>
+</tr>
+<tr>
+<td><code>showIndicator</code>、<code>beep</code></td>
+<td>模式徽章與提示音</td>
+<td>是</td>
+</tr>
+<tr>
+<td><code>textBeforeCaret</code></td>
+<td>游標前的文字，未知時為空字串</td>
+<td>是</td>
+</tr>
+<tr>
+<td><code>knowsTextBeforeCaret</code></td>
+<td>上一項是否真的反映文件內容</td>
+<td>否，預設為真</td>
+</tr>
+<tr>
+<td><code>showHint</code>、<code>hideHint</code></td>
+<td>候選視窗旁的 <code>Tab</code> 提示</td>
+<td>否</td>
+</tr>
+<tr>
+<td><code>showDictation</code>、<code>dictate</code></td>
+<td>語音輸入的顯示與錄音步驟</td>
+<td>否</td>
+</tr>
+</tbody>
+</table></div>
+<p>候選視窗的全部內容由 <code>PanelContent</code> 描述，包含整句預覽、各列候選、選取位置、頁碼與提示鍵帽；平台只負責畫出來。<code>Composition</code> 描述文件內的組字文字。兩者的字串是 UTF-8，但游標與範圍以 UTF-16 單位計算，和 TSF 的計數方式一致。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/common/Client.h#L16-L41" class="cite">core/<wbr>engine/<wbr>common/<wbr>Client.h<wbr><span>:16-41</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/common/Client.h#L58-L99" class="cite">core/<wbr>engine/<wbr>common/<wbr>Client.h<wbr><span>:58-99</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/common/Client.h#L101-L120" class="cite">core/<wbr>engine/<wbr>common/<wbr>Client.h<wbr><span>:101-120</span></a></p>
+<h2 id="共用狀態-environment">共用狀態 Environment</h2>
+<p>每個輸入欄位或連線各有自己的 <code>Controller</code>，所有工作階段共用的東西則放在 <code>Environment</code>：詞庫與模型的 <code>shared_ptr</code>、個人化學習資料與檔案路徑、設定物件、中英日模式與全半形開關，以及背景重排的協調器。因此切換到英文模式會影響全部欄位；若開啟「各 App 獨立模式」，則由 <code>Controller::showMode</code> 在焦點改變時換入該 App 的狀態。</p>
+<p>平台差異也以 <code>Environment</code> 的欄位表示，而不是在核心內判斷作業系統：</p>
+<ul>
+<li><code>appTypesUnhandledKeys</code>：輸入法不處理的鍵會由應用程式自己輸入。macOS 與 Linux 設為真；Windows 不設，因此由核心代為插入字元。</li>
+<li><code>candidatesAlwaysOpen</code>：iOS 使用，打字時就列出候選。</li>
+<li><code>hintWindow</code>：<code>Tab</code> 提示有獨立視窗。</li>
+<li><code>systemSwitch</code>：系統另有中英開關，Windows 使用。</li>
+<li><code>columnsSpannedBy</code>：由平台量測候選字寬，回傳佔用的欄數。</li>
+</ul>
+<p>日文詞庫與模型不在啟動時讀取，第一次需要時才載入。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Environment.h#L64-L157" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Environment.h<wbr><span>:64-157</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/ModeSwitch.cpp#L48-L99" class="cite">core/<wbr>engine/<wbr>controller/<wbr>ModeSwitch.cpp<wbr><span>:48-99</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/Sources/ProjectKey.cpp#L1174-L1179" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp<wbr><span>:1174-1179</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Sources/Server/Server.cpp#L965-L972" class="cite">platforms/<wbr>windows/<wbr>Sources/<wbr>Server/<wbr>Server.cpp<wbr><span>:965-972</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/ios/Keyboard/KeyboardViewController.mm#L147" class="cite">platforms/<wbr>ios/<wbr>Keyboard/<wbr>KeyboardViewController.mm<wbr><span>:147-147</span></a></p>
+<h2 id="組字引擎">組字引擎</h2>
+<p><code>IComposer</code> 是三個引擎共同的抽象介面，分成狀態查詢、編輯、游標、模型設定、輸出與候選等幾組方法。<code>Controller</code> 依設定建立其中一個實作：</p>
+<ul>
+<li><a href="zhuyin.html">注音引擎</a>與<a href="japanese.html">日文引擎</a>繼承 <code>GridComposer</code>，兩者都以 McBopomofo 的 <code>ReadingGrid</code> 存放讀音。</li>
+<li><a href="pinyin.html">拼音引擎</a>自行保存字母與鎖定範圍，不使用 <code>ReadingGrid</code>。</li>
+</ul>
+<p>三者都把目前的讀音轉成 <code>Lattice</code>，交給同一個 <code>LatticeDecoder</code> 求出最佳切分；結果是一串 <code>Segment</code>，每段記錄文字、讀音、起點、長度、是否可疑與是否由使用者選定。解碼方式見<a href="decoder.html">格狀解碼器與 n-gram</a>。</p>
+<p>只有單一引擎才有的功能（日文的假名按鍵、注音的行內英文、拼音的拼寫）留在該引擎的類別上，<code>Controller</code> 需要時以 <code>dynamic_cast</code> 取得具體型別。<code>engines/Composer.h</code> 是包住三個引擎的外層類別，供評估工具與測試使用；<code>Controller</code> 直接建立具體引擎，不經過它。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/IComposer.h#L22-L102" class="cite">core/<wbr>engine/<wbr>engines/<wbr>IComposer.h<wbr><span>:22-102</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/GridComposer.h#L23-L74" class="cite">core/<wbr>engine/<wbr>engines/<wbr>GridComposer.h<wbr><span>:23-74</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LatticeDecoder.h#L29-L37" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.h<wbr><span>:29-37</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L162-L186" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:162-186</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/Composer.cpp#L9-L29" class="cite">core/<wbr>engine/<wbr>engines/<wbr>Composer.cpp<wbr><span>:9-29</span></a></p>
+<h2 id="一次按鍵的路徑">一次按鍵的路徑</h2>
+<p>以注音輸入一個音節為例，按鍵進入 <code>Controller::handleKey</code> 後，先記錄統計與模式、處理尚未完成的重排，再分派到組字或選字流程。引擎更新讀音並重新解碼，最後由 <code>refresh</code> 一次更新組字文字與候選視窗。回傳值表示這個鍵是否已被輸入法處理。</p>
+<figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">sequenceDiagram
+  participant P as 平台程式
+  participant C as Controller
+  participant E as IComposer
+  participant D as LatticeDecoder
+  P-&gt;&gt;C: handleKey(KeyEvent)
+  C-&gt;&gt;C: 捨棄或結算上一次重排
+  C-&gt;&gt;E: typeReadingKey(key)
+  E-&gt;&gt;D: decode(Lattice)
+  D--&gt;&gt;E: Segment 清單
+  C-&gt;&gt;E: segments()、candidates()
+  C-&gt;&gt;P: setComposition()
+  C-&gt;&gt;P: showPanel()
+  C--&gt;&gt;P: 已處理
+  P-&gt;&gt;C: refine() 或 refineAfterKey()
+</pre></figure>
+<p>最後一步是整句模型重排。解碼器的即時結果先顯示，前端在這個鍵的畫面送出後才要求重排；以 Linux 為例，<code>handleKey</code> 之後若 <code>refinePending()</code> 為真，就排入一個延後事件呼叫 <code>refineAfterKey()</code>。按鍵的細部分派見<a href="controller.html">控制器與按鍵處理</a>。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L460-L487" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:460-487</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L892-L1221" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:892-1221</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Display.cpp#L246-L260" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Display.cpp<wbr><span>:246-260</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/Sources/ProjectKey.cpp#L1415-L1428" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp<wbr><span>:1415-1428</span></a></p>
+<h2 id="執行緒模型">執行緒模型</h2>
+<p><code>Controller</code>、引擎與 <code>Environment</code> 都沒有自己的鎖，假設由同一條執行緒（或由平台以鎖序列化）呼叫。例外只有整句模型重排：<code>RefineCoordinator</code> 擁有一條背景執行緒，由所有控制器共用。</p>
+<figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">flowchart TD
+  A[&quot;Controller::submitRefine()&quot;] --&gt;|&quot;RefineJob 與世代編號&quot;| Q[&quot;佇列，只留最新工作&quot;]
+  Q --&gt; W[&quot;背景執行緒執行 decode&quot;]
+  W --&gt;|&quot;仍是最新世代&quot;| R[&quot;保存結果並呼叫 post&quot;]
+  W --&gt;|&quot;已過期&quot;| X[&quot;丟棄&quot;]
+  R --&gt; V[&quot;平台主執行緒呼叫 deliver()&quot;]
+  V --&gt; S[&quot;Controller::onRefineReady()&quot;]
+  S --&gt; T[&quot;組字未變才套用&quot;]
+</pre></figure>
+<p>重點規則如下：</p>
+<ul>
+<li>平台以 <code>setPost</code> 提供「請主執行緒稍後呼叫 <code>deliver()</code>」的方法。未設定時沒有背景執行緒，重排改為同步執行。</li>
+<li>每個工作有世代編號，新工作取代佇列中的舊工作；執行中的舊工作在下一個檢查點停止。</li>
+<li>工作只讀取快照後的 <code>Lattice</code> 與一個獨立的解碼器，結果套用前再比對組字版本，組字已改變就不套用。</li>
+<li>會修改詞庫或學習資料的動作（選字、重新載入自訂詞等）先呼叫 <code>cancelAndWait()</code>，確保背景工作不再讀取。</li>
+</ul>
+<p>macOS 以主佇列、Linux 以事件迴圈的排程器呼叫 <code>deliver()</code>。Windows 伺服器的 <code>post</code> 是空函式，由持有鎖的管線連線以輪詢方式取回結果。目前只有注音引擎提供背景工作；拼音只在 <code>refine()</code> 內同步重排，日文則在每次解碼時就完成重排。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/RefineCoordinator.h#L1-L5" class="cite">core/<wbr>engine/<wbr>controller/<wbr>RefineCoordinator.h<wbr><span>:1-5</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/RefineCoordinator.h#L43-L97" class="cite">core/<wbr>engine/<wbr>controller/<wbr>RefineCoordinator.h<wbr><span>:43-97</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/RefineCoordinator.h#L155-L202" class="cite">core/<wbr>engine/<wbr>controller/<wbr>RefineCoordinator.h<wbr><span>:155-202</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L962-L981" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:962-981</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/macos/Sources/InputController.mm#L752-L759" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>InputController.mm<wbr><span>:752-759</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/Sources/ProjectKey.cpp#L1183-L1194" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp<wbr><span>:1183-1194</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Sources/Server/Server.cpp#L741-L750" class="cite">platforms/<wbr>windows/<wbr>Sources/<wbr>Server/<wbr>Server.cpp<wbr><span>:741-750</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Sources/Server/Server.cpp#L967-L968" class="cite">platforms/<wbr>windows/<wbr>Sources/<wbr>Server/<wbr>Server.cpp<wbr><span>:967-968</span></a></p>
+<h2 id="螢幕鍵盤">螢幕鍵盤</h2>
+<p>桌面版螢幕鍵盤的行為也放在核心。<code>OnScreenKeyboard.h</code> 定義四個頁面（注音、拼音、英文、符號）的 4×10 按鍵與底列，並把點擊轉成 <code>KeyEvent</code> 或直接輸入的文字，因此點擊與實體鍵盤走同一條 <code>handleKey</code> 路徑。<code>DesktopKeyboard.h</code> 供 Windows 與 Linux 使用，計算各按鍵、候選與標題列的位置，並判斷點擊命中哪個項目；它不繪圖，文字寬度由平台傳入量測函式。macOS 的面板只使用前者。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/OnScreenKeyboard.h#L1-L43" class="cite">core/<wbr>engine/<wbr>OnScreenKeyboard.h<wbr><span>:1-43</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/OnScreenKeyboard.h#L178-L222" class="cite">core/<wbr>engine/<wbr>OnScreenKeyboard.h<wbr><span>:178-222</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/DesktopKeyboard.h#L11-L53" class="cite">core/<wbr>engine/<wbr>DesktopKeyboard.h<wbr><span>:11-53</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/DesktopKeyboard.h#L185-L228" class="cite">core/<wbr>engine/<wbr>DesktopKeyboard.h<wbr><span>:185-228</span></a></p>
+
+    </article>
+    <nav class="near" aria-label="前後頁"><a class="prev" rel="prev" href="build.html"><small>上一頁</small>從原始碼建置</a><a class="next" rel="next" href="controller.html"><small>下一頁</small>控制器與按鍵處理</a></nav>
+  </main>
+  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#分層">分層</a></li><li class="h2"><a href="#平台介面">平台介面</a></li><li class="h2"><a href="#共用狀態-environment">共用狀態 Environment</a></li><li class="h2"><a href="#組字引擎">組字引擎</a></li><li class="h2"><a href="#一次按鍵的路徑">一次按鍵的路徑</a></li><li class="h2"><a href="#執行緒模型">執行緒模型</a></li><li class="h2"><a href="#螢幕鍵盤">螢幕鍵盤</a></li></ul></nav>
+</div>
+<dialog class="view" aria-label="架構圖">
+  <form method="dialog"><button>關閉</button></form>
+  <div></div>
+</dialog>
+<dialog class="search" aria-label="搜尋 Wiki">
+  <form method="dialog"><input type="search" aria-label="搜尋" placeholder="搜尋 Wiki" autocomplete="off" spellcheck="false" autofocus><button>關閉</button></form>
+  <p role="status"></p>
+  <ol></ol>
+</dialog>
+</body>
+</html>

@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>控制器與按鍵處理 · Project Key Wiki</title>
+<meta name="description" content="Controller 是平台與組字引擎之間的狀態機：每個按鍵都從 handleKey 進入，由它決定交給引擎、操作候選視窗、切換模式，或放行給應用程式。本頁說明分派順序、組字中的按鍵、送出流程，以及重排如何避免卡住按鍵。">
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/wiki/controller.html">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F2F0EA">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Project Key Wiki">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/wiki/controller.html">
+<meta property="og:title" content="控制器與按鍵處理">
+<meta property="og:description" content="Controller 是平台與組字引擎之間的狀態機：每個按鍵都從 handleKey 進入，由它決定交給引擎、操作候選視窗、切換模式，或放行給應用程式。本頁說明分派順序、組字中的按鍵、送出流程，以及重排如何避免卡住按鍵。">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="../theme.js"></script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+<header class="top">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="tree">目錄</button>
+  <a class="brand" href="../"><img src="../icon.svg" alt="" width="24" height="24">Project Key</a>
+  <a class="wiki" href="./">Wiki</a>
+  <button class="find" type="button">搜尋 <kbd>/</kbd></button>
+  <a class="gh" href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a>
+  <button class="theme" type="button" aria-label="暗色模式"></button>
+</header>
+<div class="cols">
+  <nav class="tree" id="tree" aria-label="Wiki 頁面">
+    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html" aria-current="page">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li></ul>
+    <p class="stamp">索引於 2026-12-22<br><a href="https://github.com/KoukeNeko/Project-Key/tree/5d0ae515395d7fd9208f617134d5b905febc59a8">5d0ae51</a></p>
+  </nav>
+  <main id="main">
+    <details class="files"><summary>相關原始檔 <small>3</small></summary><ul><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.h">core/<wbr>engine/<wbr>controller/<wbr>Controller.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Environment.h">core/<wbr>engine/<wbr>controller/<wbr>Environment.h</a></li></ul></details>
+    <article>
+<h1>控制器與按鍵處理</h1>
+<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#職責與檔案">職責與檔案</a></li><li class="h2"><a href="#建立組字引擎">建立組字引擎</a></li><li class="h2"><a href="#按鍵分派順序">按鍵分派順序</a></li><li class="h2"><a href="#組字中的按鍵">組字中的按鍵</a></li><li class="h2"><a href="#送出">送出</a></li><li class="h2"><a href="#重排與按鍵延遲">重排與按鍵延遲</a></li><li class="h2"><a href="#讓應用程式保持一致">讓應用程式保持一致</a></li></ul></details>
+<p><code>Controller</code> 是平台與組字引擎之間的狀態機：每個按鍵都從 <code>handleKey</code> 進入，由它決定交給引擎、操作候選視窗、切換模式，或放行給應用程式。本頁說明分派順序、組字中的按鍵、送出流程，以及重排如何避免卡住按鍵。</p>
+<h2 id="職責與檔案">職責與檔案</h2>
+<p>類別宣告集中在 <code>Controller.h</code>，實作依主題分成四個檔案。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>檔案</th>
+<th>內容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Controller.cpp</code></td>
+<td>建立引擎、按鍵分派、組字中的按鍵、送出</td>
+</tr>
+<tr>
+<td><code>ModeSwitch.cpp</code></td>
+<td>中英日模式、<code>Tab</code> 轉換、全半形與繁簡切換</td>
+</tr>
+<tr>
+<td><code>CandidateGrid.cpp</code></td>
+<td>候選視窗的操作、選字、自訂詞與排除詞</td>
+</tr>
+<tr>
+<td><code>Display.cpp</code></td>
+<td>把引擎狀態轉成 <code>Composition</code> 與 <code>PanelContent</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>平台除了 <code>handleKey</code>，還會呼叫幾個專用入口：<code>handleShift</code>、<code>handleCapsLock</code> 與 <code>setOpen</code> 處理模式鍵，<code>clickCandidate</code>、<code>toggleGrid</code> 與 <code>scrollCandidates</code> 處理滑鼠，<code>deactivate</code> 與 <code>reset</code> 處理焦點離開，<code>setPersonalEnabled</code> 讓敏感欄位停用學習。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.h#L1-L52" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.h<wbr><span>:1-52</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.h#L85-L105" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.h<wbr><span>:85-105</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.h#L148-L162" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.h<wbr><span>:148-162</span></a></p>
+<h2 id="建立組字引擎">建立組字引擎</h2>
+<p>組字為空時，下一個按鍵會先呼叫 <code>makeComposer</code>。它讀取鍵盤配置與各項開關，重新檢查自訂詞與學習檔案是否變更，然後把影響引擎行為的條件收進 <code>ComposerSpec</code>。若規格與上次相同就沿用原引擎，否則丟棄並重建。因此影響引擎的設定變更只在組字為空時生效，正在輸入的句子不會中途換規則。</p>
+<p>幾項開關互斥：ㄅ半模式會關閉簡拼、省略聲調與中英混打，簡拼開啟時省略聲調無效。編號 0 到 4 的鍵盤配置使用注音引擎，5 以上使用拼音引擎；日文模式則優先於兩者。各引擎取得的學習資料也不同：拼音使用自己的選字紀錄，日文不使用中文的個人字元模型。</p>
+<figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">flowchart TD
+  K[&quot;組字為空時的按鍵&quot;] --&gt; M[&quot;makeComposer()&quot;]
+  M --&gt; R[&quot;重新載入變更過的自訂詞與學習檔&quot;]
+  R --&gt; S{&quot;ComposerSpec 是否相同&quot;}
+  S --&gt;|&quot;相同&quot;| U[&quot;沿用現有引擎&quot;]
+  S --&gt;|&quot;不同&quot;| D[&quot;捨棄本控制器的重排&quot;]
+  D --&gt; J{&quot;日文模式&quot;}
+  J --&gt;|&quot;是&quot;| JC[&quot;JapaneseComposer&quot;]
+  J --&gt;|&quot;否&quot;| L{&quot;鍵盤配置&quot;}
+  L --&gt;|&quot;0 到 4&quot;| Z[&quot;ZhuyinComposer&quot;]
+  L --&gt;|&quot;5 以上&quot;| P[&quot;PinyinComposer&quot;]
+</pre></figure>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L134-L174" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:134-174</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L186-L216" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:186-216</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.h#L404-L421" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.h<wbr><span>:404-421</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Environment.h#L242-L252" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Environment.h<wbr><span>:242-252</span></a></p>
+<h2 id="按鍵分派順序">按鍵分派順序</h2>
+<p><code>handleKey</code> 是外層：結束上一次的送出後重選、累計打字統計、結束 Shift 連按的輪替，並設定這個鍵可以等待重排的期限，然後呼叫 <code>handleKeyEvent</code>。後者依固定順序檢查，前面的條件成立就不再往下。</p>
+<ol>
+<li>沒有詞庫時直接回傳未處理，按鍵交給應用程式。</li>
+<li>詞庫查詢列（<code>Ctrl+Shift+;</code>）開啟時由它接手。</li>
+<li>決定上一次重排要捨棄、同步執行或等待結算。</li>
+<li>讀音修正清單開啟時由它接手。</li>
+<li>組字為空時同步模式並重建引擎。</li>
+<li>無聲鍵、大寫鎖定與非美式配置的 Shift 正規化。</li>
+<li>帶 <code>Ctrl</code>、<code>Alt</code> 或 Win 鍵的快捷鍵先送出組字再放行，讓快捷鍵作用在已送出的文字；<code>Ctrl+Shift+P</code> 與 Ctrl 標點例外。</li>
+<li><code>Shift+Space</code> 切換全半形。</li>
+<li>英文模式的處理，見<a href="mixed-input.html">中英混打與模式切換</a>。</li>
+<li><code>Tab</code> 的語言轉換與日文假名形式。</li>
+<li>選字中交給 <code>handleChoosing</code>，否則交給 <code>handleComposing</code>。</li>
+</ol>
+<p>第 6 步的正規化有明確目的：大寫鎖定留著不會讓中文模式打出英文，而 AZERTY 這類需要按 Shift 才能打出數字的配置，Shift 會視為字元的一部分。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L460-L487" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:460-487</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L615-L794" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:615-794</span></a></p>
+<h2 id="組字中的按鍵">組字中的按鍵</h2>
+<p><code>handleComposing</code> 處理沒有開啟候選時的按鍵。同一個鍵的作用會隨讀音是否完成與引擎種類而變。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>按鍵</th>
+<th>注音</th>
+<th>拼音</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>空白鍵</td>
+<td>有未完成讀音時補一聲；否則依設定開啟候選、輸入空白、送出整句或不動作</td>
+<td>首選為英文時送出英文；否則送出整句，或確認編號列中反白的詞</td>
+</tr>
+<tr>
+<td><code>Tab</code></td>
+<td>可轉換語言時轉換，否則送出整句</td>
+<td>接受英文候選或送出整句</td>
+</tr>
+<tr>
+<td><code>Enter</code></td>
+<td>依畫面送出，未加聲調的音節送出注音；可改設為送出整句</td>
+<td>送出原始字母；選過字後依畫面送出</td>
+</tr>
+<tr>
+<td><code>Backspace</code></td>
+<td>刪除一個符號或一個音節</td>
+<td>先還原上一次選字，否則刪除一個字母或已選詞的最後音節</td>
+</tr>
+<tr>
+<td><code>Esc</code></td>
+<td>清除未完成讀音，沒有時清除整個組字</td>
+<td>清除整個組字</td>
+</tr>
+<tr>
+<td>句尾的 <code>→</code>、<code>↓</code></td>
+<td>開啟候選</td>
+<td>開啟候選</td>
+</tr>
+<tr>
+<td><code>Shift+←</code>、<code>Shift+→</code></td>
+<td>選取音節，再按 <code>Enter</code> 加入自訂詞</td>
+<td>相同</td>
+</tr>
+</tbody>
+</table></div>
+<p>日文的空白鍵開始變換並開啟候選，細節見<a href="japanese.html">日文引擎</a>。組字中按到的 <code>↑</code>、<code>PageUp</code> 與 <code>PageDown</code> 會被吃掉，避免應用程式的游標移動。</p>
+<p>一般字元依序嘗試：從打字中的候選列選字、當作讀音鍵、開啟符號或表情清單、插入標點；都不適用時才送出目前組字，讓該字元自行輸入。組字的第一個讀音鍵會先向平台取得游標前文字，提供給引擎作為解碼前文。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L914-L1100" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:914-1100</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L1113-L1221" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:1113-1221</span></a></p>
+<h2 id="送出">送出</h2>
+<p>送出文字的路徑主要有三條，都會視設定加上中英間空格，並完成學習與清除組字。</p>
+<ul>
+<li><code>commit()</code> 送出引擎目前的文字，用於快捷鍵、切換模式與焦點離開。只有未完成讀音時不送出任何文字，但仍結束組字。</li>
+<li><code>commitSentence()</code> 先收尾未加聲調的音節並結算重排，再送出整句，未能成字的讀音會附在最後。</li>
+<li><code>commitText()</code> 送出指定文字，並在條件符合時改走可重選的送出流程。</li>
+</ul>
+<p>拼音可設定組字音節上限。超過時 <code>commitOverflow</code> 只送出最前面的完整詞，後面的音節繼續組字；這段文字要等整句確認後才用於學習。</p>
+<p>學習由 <code>learn</code> 更新個人字元模型，日文、未啟用記憶選字或敏感欄位都會略過。簡體輸出不在這一層處理：<code>Controller</code> 內部一律使用繁體，<code>SimplifiedClient</code> 包在平台的 <code>Client</code> 外，只在輸出時轉換。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L218-L224" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:218-224</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L1223-L1283" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:1223-1283</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Environment.h#L304-L328" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Environment.h<wbr><span>:304-328</span></a></p>
+<h2 id="重排與按鍵延遲">重排與按鍵延遲</h2>
+<p>整句模型的重排比一次按鍵慢，控制器依按鍵種類決定是否等待。繼續輸入讀音、刪除與移動游標的鍵不需要重排結果，直接丟棄舊工作；會送出文字或開啟候選的鍵則會先呼叫 <code>settleRefine</code> 等待結果。</p>
+<figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">stateDiagram-v2
+  state &quot;已顯示解碼結果&quot; as Shown
+  state &quot;背景重排中&quot; as Running
+  state &quot;已套用重排&quot; as Applied
+  [*] --&gt; Shown: 讀音鍵
+  Shown --&gt; Running: refine
+  Running --&gt; Shown: 新的讀音鍵或刪除，捨棄工作
+  Running --&gt; Applied: deliver 或 settleRefine
+  Running --&gt; Shown: 逾時，維持原文字
+  Applied --&gt; Shown: 新的讀音鍵
+</pre></figure>
+<p>等待上限是每個鍵合計 30 毫秒，逾時就照目前畫面送出，之後也不再顯示遲到的結果。前端若呼叫 <code>requireSettledRefine</code>，會在這之後再等最多 500 毫秒，讓送出的文字盡量是重排後的結果。候選視窗開啟時不套用重排，避免清單在使用者眼前改變。背景執行緒本身的規則見<a href="engine.html">核心引擎架構</a>。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L32-L59" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:32-59</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L508-L570" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:508-570</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L625-L645" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:625-645</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.h#L105-L138" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.h<wbr><span>:105-138</span></a></p>
+<h2 id="讓應用程式保持一致">讓應用程式保持一致</h2>
+<p>控制器有幾個處理是為了不假設應用程式的狀態。<code>recentText_</code> 記住最近送出的文字，在平台無法讀取游標前內容時充當前文；放行給應用程式的鍵會清除它，因為游標可能已經移動；平台讀不到前文且開啟中英間加空格時，只另外記下最後一個字元，供判斷是否需要空格。<code>handleKey</code> 的回傳值為假時，平台必須讓應用程式處理該鍵；在應用程式收不到退回按鍵的平台（<code>appTypesUnhandledKeys</code> 為假），組字中的這類字元由控制器自己插入。</p>
+<p>焦點離開時，<code>deactivate</code> 送出組字並寫入統計與學習資料；<code>reset</code> 則放棄目前狀態。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L309-L394" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:309-394</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L786-L794" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:786-794</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L1142-L1154" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:1142-1154</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L1207-L1220" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:1207-1220</span></a></p>
+
+    </article>
+    <nav class="near" aria-label="前後頁"><a class="prev" rel="prev" href="engine.html"><small>上一頁</small>核心引擎架構</a><a class="next" rel="next" href="candidates.html"><small>下一頁</small>候選字、顯示與送出後重選</a></nav>
+  </main>
+  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#職責與檔案">職責與檔案</a></li><li class="h2"><a href="#建立組字引擎">建立組字引擎</a></li><li class="h2"><a href="#按鍵分派順序">按鍵分派順序</a></li><li class="h2"><a href="#組字中的按鍵">組字中的按鍵</a></li><li class="h2"><a href="#送出">送出</a></li><li class="h2"><a href="#重排與按鍵延遲">重排與按鍵延遲</a></li><li class="h2"><a href="#讓應用程式保持一致">讓應用程式保持一致</a></li></ul></nav>
+</div>
+<dialog class="view" aria-label="架構圖">
+  <form method="dialog"><button>關閉</button></form>
+  <div></div>
+</dialog>
+<dialog class="search" aria-label="搜尋 Wiki">
+  <form method="dialog"><input type="search" aria-label="搜尋" placeholder="搜尋 Wiki" autocomplete="off" spellcheck="false" autofocus><button>關閉</button></form>
+  <p role="status"></p>
+  <ol></ol>
+</dialog>
+</body>
+</html>

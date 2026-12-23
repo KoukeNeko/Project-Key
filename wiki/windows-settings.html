@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Windows 設定程式與安裝 · Project Key Wiki</title>
+<meta name="description" content="Windows 有兩個設定程式：Windows 11 使用 WinUI 3，Windows 10 使用 XAML Islands。兩者除了設定頁，也負責歡迎視窗、更新、安裝與移除；實際的檔案複製與註冊由 PowerShell 指令碼執行。輸入法本身的架構見 Windows 文字服務與伺服器。">
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/wiki/windows-settings.html">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F2F0EA">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Project Key Wiki">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/wiki/windows-settings.html">
+<meta property="og:title" content="Windows 設定程式與安裝">
+<meta property="og:description" content="Windows 有兩個設定程式：Windows 11 使用 WinUI 3，Windows 10 使用 XAML Islands。兩者除了設定頁，也負責歡迎視窗、更新、安裝與移除；實際的檔案複製與註冊由 PowerShell 指令碼執行。輸入法本身的架構見 Windows 文字服務與伺服器。">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="../theme.js"></script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+<header class="top">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="tree">目錄</button>
+  <a class="brand" href="../"><img src="../icon.svg" alt="" width="24" height="24">Project Key</a>
+  <a class="wiki" href="./">Wiki</a>
+  <button class="find" type="button">搜尋 <kbd>/</kbd></button>
+  <a class="gh" href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a>
+  <button class="theme" type="button" aria-label="暗色模式"></button>
+</header>
+<div class="cols">
+  <nav class="tree" id="tree" aria-label="Wiki 頁面">
+    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html" aria-current="page">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li></ul>
+    <p class="stamp">索引於 2026-12-22<br><a href="https://github.com/KoukeNeko/Project-Key/tree/5d0ae515395d7fd9208f617134d5b905febc59a8">5d0ae51</a></p>
+  </nav>
+  <main id="main">
+    <details class="files"><summary>相關原始檔 <small>21</small></summary><ul><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/.github/workflows/release.yml">.github/<wbr>workflows/<wbr>release.yml</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings/App.xaml.cs">platforms/<wbr>windows/<wbr>Settings/<wbr>App.xaml.cs</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings/MainWindow.xaml">platforms/<wbr>windows/<wbr>Settings/<wbr>MainWindow.xaml</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings/MainWindow.xaml.cs">platforms/<wbr>windows/<wbr>Settings/<wbr>MainWindow.xaml.cs</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings/ProjectKeySettings.csproj">platforms/<wbr>windows/<wbr>Settings/<wbr>ProjectKeySettings.csproj</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings/SetupWindow.xaml.cs">platforms/<wbr>windows/<wbr>Settings/<wbr>SetupWindow.xaml.cs</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings/TypingReport.cpp">platforms/<wbr>windows/<wbr>Settings/<wbr>TypingReport.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings/WelcomeWindow.xaml.cs">platforms/<wbr>windows/<wbr>Settings/<wbr>WelcomeWindow.xaml.cs</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings/WhatsNewWindow.xaml.cs">platforms/<wbr>windows/<wbr>Settings/<wbr>WhatsNewWindow.xaml.cs</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings10/App.cpp">platforms/<wbr>windows/<wbr>Settings10/<wbr>App.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings10/Main.cpp">platforms/<wbr>windows/<wbr>Settings10/<wbr>Main.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings10/Main.h">platforms/<wbr>windows/<wbr>Settings10/<wbr>Main.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings10/MainUpdates.cpp">platforms/<wbr>windows/<wbr>Settings10/<wbr>MainUpdates.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings10/Releases.cpp">platforms/<wbr>windows/<wbr>Settings10/<wbr>Releases.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings10/Setup.cpp">platforms/<wbr>windows/<wbr>Settings10/<wbr>Setup.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings10/Welcome.cpp">platforms/<wbr>windows/<wbr>Settings10/<wbr>Welcome.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings10/Xaml.h">platforms/<wbr>windows/<wbr>Settings10/<wbr>Xaml.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Sources/Common/Win.h">platforms/<wbr>windows/<wbr>Sources/<wbr>Common/<wbr>Win.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Sources/Setup/Setup.cpp">platforms/<wbr>windows/<wbr>Sources/<wbr>Setup/<wbr>Setup.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/install.ps1">platforms/<wbr>windows/<wbr>install.ps1</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/uninstall.ps1">platforms/<wbr>windows/<wbr>uninstall.ps1</a></li></ul></details>
+    <article>
+<h1>Windows 設定程式與安裝</h1>
+<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#兩個設定程式">兩個設定程式</a></li><li class="h2"><a href="#設定頁與儲存">設定頁與儲存</a></li><li class="h2"><a href="#模型下載與更新">模型下載與更新</a></li><li class="h2"><a href="#安裝程式">安裝程式</a></li><li class="h2"><a href="#安裝指令碼">安裝指令碼</a></li><li class="h2"><a href="#歡迎與新功能視窗">歡迎與新功能視窗</a></li><li class="h2"><a href="#移除與還原">移除與還原</a></li></ul></details>
+<p>Windows 有兩個設定程式：Windows 11 使用 WinUI 3，Windows 10 使用 XAML Islands。兩者除了設定頁，也負責歡迎視窗、更新、安裝與移除；實際的檔案複製與註冊由 PowerShell 指令碼執行。輸入法本身的架構見 <a href="windows.html">Windows 文字服務與伺服器</a>。</p>
+<h2 id="兩個設定程式">兩個設定程式</h2>
+<p>兩個程式的執行檔同名，分別放在安裝目錄的 <code>Settings\</code> 與 <code>Settings10\</code>。<code>SettingsExe()</code> 以組建編號 22000 為界選擇其中一個，伺服器、安裝程式與語言列選單都經由它開啟設定。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th><code>Settings</code></th>
+<th><code>Settings10</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>系統</td>
+<td>Windows 11（組建 22000 以上）</td>
+<td>Windows 10 1903（組建 18362）以上</td>
+</tr>
+<tr>
+<td>技術</td>
+<td>C#、.NET 10、WinUI 3</td>
+<td>C++/WinRT、XAML Islands</td>
+</tr>
+<tr>
+<td>執行階段</td>
+<td>不隨附 Windows App Runtime，使用系統已安裝的版本</td>
+<td>不需要 .NET 或 App Runtime</td>
+</tr>
+<tr>
+<td>引擎程式碼</td>
+<td>經 <code>ProjectKeyStats.dll</code> 以 P/Invoke 呼叫</td>
+<td>直接連結</td>
+</tr>
+</tbody>
+</table></div>
+<p>保留兩份介面程式碼的代價，是設定項目與更新規則都需要在兩邊一致。能共用的部分改由引擎的 C++ 提供，例如打字統計、學習紀錄與自訂選字鍵的檢查；設定項目之間的停用條件則由 <code>tools/settings-rules.py</code> 產生。跨平台的設定模型見 <a href="settings.html">設定</a>。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Sources/Common/Win.h#L59-L80" class="cite">platforms/<wbr>windows/<wbr>Sources/<wbr>Common/<wbr>Win.h<wbr><span>:59-80</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings/ProjectKeySettings.csproj" class="cite">platforms/<wbr>windows/<wbr>Settings/<wbr>ProjectKeySettings.csproj</a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings10/App.cpp#L1-L59" class="cite">platforms/<wbr>windows/<wbr>Settings10/<wbr>App.cpp<wbr><span>:1-59</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings10/Xaml.h#L1-L4" class="cite">platforms/<wbr>windows/<wbr>Settings10/<wbr>Xaml.h<wbr><span>:1-4</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings/TypingReport.cpp#L1-L20" class="cite">platforms/<wbr>windows/<wbr>Settings/<wbr>TypingReport.cpp<wbr><span>:1-20</span></a></p>
+<h2 id="設定頁與儲存">設定頁與儲存</h2>
+<p>主視窗以左側導覽分頁，兩個程式的頁面相同：中文、英文、日文、一般設定、快捷鍵、語音輸入、組字與選字、外觀與顯示、詞庫與學習、打字統計、更新、關於。語音輸入頁只在建置時加入語音模型支援才出現。</p>
+<figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">flowchart TD
+  A[&quot;設定控制項&quot;] --&gt;|&quot;變更時立即寫入&quot;| B[&quot;HKCU Software ProjectKey&quot;]
+  B --&gt;|&quot;變更通知&quot;| C[&quot;伺服器的 RegistrySettings&quot;]
+  C --&gt; D[&quot;各應用程式的 Controller&quot;]
+  E[&quot;詞庫與學習頁&quot;] --&gt; F[&quot;LOCALAPPDATA 的使用者檔案&quot;]
+  E --&gt;|&quot;kClearChoices&quot;| G[&quot;具名管道&quot;]
+  H[&quot;模型下載&quot;] --&gt; F
+  H --&gt;|&quot;kReloadModels&quot;| G
+  G --&gt; C
+</pre></figure>
+<p>設定沒有「套用」按鈕。<code>Bind</code> 把控制項接到登錄檔數值，變更時立即寫入，伺服器收到通知後更新快取。需要伺服器立刻動作的事項才經由具名管道送出，例如清除選字紀錄與重新載入模型；等待時間以兩秒為限。</p>
+<p>錄製快捷鍵時，設定視窗會加上 <code>ProjectKeyRecordingKey</code> 視窗屬性。文字服務看到這個屬性便讓按鍵直接通過，避免想錄製的按鍵先被輸入法處理。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings/MainWindow.xaml#L29-L70" class="cite">platforms/<wbr>windows/<wbr>Settings/<wbr>MainWindow.xaml<wbr><span>:29-70</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings/MainWindow.xaml.cs#L982-L990" class="cite">platforms/<wbr>windows/<wbr>Settings/<wbr>MainWindow.xaml.cs<wbr><span>:982-990</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings/MainWindow.xaml.cs#L1046-L1194" class="cite">platforms/<wbr>windows/<wbr>Settings/<wbr>MainWindow.xaml.cs<wbr><span>:1046-1194</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings/MainWindow.xaml.cs#L1539-L1564" class="cite">platforms/<wbr>windows/<wbr>Settings/<wbr>MainWindow.xaml.cs<wbr><span>:1539-1564</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings/MainWindow.xaml.cs#L2469-L2499" class="cite">platforms/<wbr>windows/<wbr>Settings/<wbr>MainWindow.xaml.cs<wbr><span>:2469-2499</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings10/Main.cpp#L364-L395" class="cite">platforms/<wbr>windows/<wbr>Settings10/<wbr>Main.cpp<wbr><span>:364-395</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings10/Main.h#L42-L117" class="cite">platforms/<wbr>windows/<wbr>Settings10/<wbr>Main.h<wbr><span>:42-117</span></a></p>
+<h2 id="模型下載與更新">模型下載與更新</h2>
+<p>模型與程式分開發布。設定程式從 GitHub 的發行版清單尋找日期較新的模型，並檢查檔名與雜湊值。下載時先寫入 <code>.partial</code> 檔，通過 SHA-256 檢查後才改名；<code>models-version.txt</code> 最後寫入，因此中斷的下載不會被當成完整版本。完成後送出 <code>kReloadModels</code>，伺服器改用新模型。語音模型採相同流程，並可單獨移除。</p>
+<p>程式更新使用已安裝的 <code>install.ps1</code>，以 <code>-Zip</code>、<code>-Digest</code> 與 <code>-Update</code> 執行。偵測到 Scoop 安裝時改為提供 <code>scoop update</code> 指令。<code>Settings10</code> 在 <code>Releases.cpp</code> 與 <code>MainUpdates.cpp</code> 實作同一套規則。模型的版本選擇見 <a href="lexicon.html">詞庫</a> 與 <a href="release.html">發行流程</a>。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings/MainWindow.xaml.cs#L992-L1030" class="cite">platforms/<wbr>windows/<wbr>Settings/<wbr>MainWindow.xaml.cs<wbr><span>:992-1030</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings/MainWindow.xaml.cs#L1378-L1537" class="cite">platforms/<wbr>windows/<wbr>Settings/<wbr>MainWindow.xaml.cs<wbr><span>:1378-1537</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings/MainWindow.xaml.cs#L1866-L1869" class="cite">platforms/<wbr>windows/<wbr>Settings/<wbr>MainWindow.xaml.cs<wbr><span>:1866-1869</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings/MainWindow.xaml.cs#L2012-L2172" class="cite">platforms/<wbr>windows/<wbr>Settings/<wbr>MainWindow.xaml.cs<wbr><span>:2012-2172</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings10/Releases.cpp#L28-L172" class="cite">platforms/<wbr>windows/<wbr>Settings10/<wbr>Releases.cpp<wbr><span>:28-172</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings10/MainUpdates.cpp#L456-L497" class="cite">platforms/<wbr>windows/<wbr>Settings10/<wbr>MainUpdates.cpp<wbr><span>:456-497</span></a></p>
+<h2 id="安裝程式">安裝程式</h2>
+<p>下載的 <code>setup.exe</code> 是一個小型 stub 後面接上發行版 zip。stub 找出 zip 的起點，用系統的 <code>tar.exe</code> 解壓到 <code>%TEMP%\ProjectKey-setup-&lt;行程編號&gt;</code>，再以 <code>--setup</code> 開啟其中適合目前系統的設定程式，結束後刪除該資料夾。stub 本身不要求管理員權限。</p>
+<figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">sequenceDiagram
+  participant U as setup.exe
+  participant S as 設定程式（--setup）
+  participant P as install.ps1
+  participant E as 提升權限的 install.ps1
+  U-&gt;&gt;U: 解壓縮附加的 zip
+  U-&gt;&gt;S: 開啟安裝視窗
+  S-&gt;&gt;S: 檢查系統版本與處理器架構
+  S-&gt;&gt;P: 執行安裝指令碼
+  P-&gt;&gt;E: 要求管理員權限
+  E-&gt;&gt;E: 驗證、複製、註冊
+  E--&gt;&gt;P: 結果
+  P--&gt;&gt;S: 啟動伺服器並回傳結束碼
+  S-&gt;&gt;S: 加入鍵盤，首次安裝時下載模型
+</pre></figure>
+<p>安裝視窗依目前狀態提供安裝、更新、重新安裝或移除，執行期間不允許關閉。使用者在權限提示按下取消時，指令碼傳回 1223，視窗據此說明未取得權限，並提供重試。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Sources/Setup/Setup.cpp#L1-L96" class="cite">platforms/<wbr>windows/<wbr>Sources/<wbr>Setup/<wbr>Setup.cpp<wbr><span>:1-96</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/.github/workflows/release.yml#L176-L184" class="cite">.github/<wbr>workflows/<wbr>release.yml<wbr><span>:176-184</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings/SetupWindow.xaml.cs#L17-L144" class="cite">platforms/<wbr>windows/<wbr>Settings/<wbr>SetupWindow.xaml.cs<wbr><span>:17-144</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings10/Setup.cpp#L125-L220" class="cite">platforms/<wbr>windows/<wbr>Settings10/<wbr>Setup.cpp<wbr><span>:125-220</span></a></p>
+<h2 id="安裝指令碼">安裝指令碼</h2>
+<p><code>install.ps1</code> 分成一般權限與提升權限兩段。一般權限的一段設定登入時啟動伺服器、啟動伺服器並建立開始功能表捷徑，這些都屬於使用者；提升權限的一段只處理系統範圍的檔案與註冊：</p>
+<ol>
+<li>使用 <code>-Zip</code> 時，把套件解壓到只有管理員能寫入的 Program Files 暫存位置，並在那裡重新核對 SHA-256，避免檔案在驗證後遭到替換。</li>
+<li>先把目前的伺服器改名再停止，因為開啟中的應用程式會立刻重新啟動它；載入中的 DLL 同樣改名，再以 <code>robocopy</code> 複製其餘檔案。</li>
+<li>以 <code>regsvr32</code> 註冊 DLL。</li>
+<li>最後才放回伺服器，因此新伺服器不會搭配尚未複製完成的資料啟動。</li>
+<li>寫入「已安裝的應用程式」項目。</li>
+</ol>
+<p>失敗時指令碼還原舊的伺服器，並把紀錄寫到 <code>%ProgramData%\Project Key\install.log</code>。安裝完成後，它比對執行中應用程式載入的 DLL 時間戳記，列出仍在使用舊版 DLL 的應用程式；這些應用程式可繼續輸入，因為新版伺服器接受舊協定。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/install.ps1#L1-L88" class="cite">platforms/<wbr>windows/<wbr>install.ps1<wbr><span>:1-88</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/install.ps1#L90-L139" class="cite">platforms/<wbr>windows/<wbr>install.ps1<wbr><span>:90-139</span></a></p>
+<h2 id="歡迎與新功能視窗">歡迎與新功能視窗</h2>
+<p>首次安裝後以 <code>--welcome</code> 開啟歡迎視窗，分成兩步。第一步選擇輸入方向，可從繁體注音、ㄅ半、拼音與中英日四組預設開始，再調整鍵盤排列；第二步把 Project Key 加入鍵盤清單並提供試打欄位。視窗每 500 毫秒查詢一次系統的語言清單，使用者在系統設定中自行加入時，狀態也會更新。加入鍵盤使用 <code>input.dll</code> 的 <code>InstallLayoutOrTip</code>。</p>
+<p>已加入鍵盤的使用者再以 <code>--welcome</code> 開啟時，改為顯示一次新功能視窗，並記錄目前版本。程式的啟動參數如下：</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>參數</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--setup</code>、<code>--uninstall</code></td>
+<td>安裝與移除視窗</td>
+</tr>
+<tr>
+<td><code>--welcome</code>、<code>--welcome-force</code></td>
+<td>歡迎視窗；後者略過「已加入」的判斷</td>
+</tr>
+<tr>
+<td><code>--whats-new</code>、<code>--whats-new-auto</code></td>
+<td>新功能視窗；後者每個版本只顯示一次</td>
+</tr>
+<tr>
+<td><code>--edit-phrases</code>、<code>--edit-excluded</code></td>
+<td>直接編輯自訂詞或排除詞</td>
+</tr>
+</tbody>
+</table></div>
+<p>沒有參數時開啟主視窗；已有設定視窗時，則把既有視窗帶到前景。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings/App.xaml.cs#L21-L74" class="cite">platforms/<wbr>windows/<wbr>Settings/<wbr>App.xaml.cs<wbr><span>:21-74</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings/WelcomeWindow.xaml.cs#L16-L150" class="cite">platforms/<wbr>windows/<wbr>Settings/<wbr>WelcomeWindow.xaml.cs<wbr><span>:16-150</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings/WelcomeWindow.xaml.cs#L359-L414" class="cite">platforms/<wbr>windows/<wbr>Settings/<wbr>WelcomeWindow.xaml.cs<wbr><span>:359-414</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings/WhatsNewWindow.xaml.cs#L65-L79" class="cite">platforms/<wbr>windows/<wbr>Settings/<wbr>WhatsNewWindow.xaml.cs<wbr><span>:65-79</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings10/Welcome.cpp#L829-L859" class="cite">platforms/<wbr>windows/<wbr>Settings10/<wbr>Welcome.cpp<wbr><span>:829-859</span></a></p>
+<h2 id="移除與還原">移除與還原</h2>
+<p><code>uninstall.ps1</code> 先從鍵盤清單移除 Project Key，刪除登入啟動項目與捷徑，再以管理員權限停止伺服器並解除 DLL 註冊。仍被應用程式載入的檔案無法刪除，會移到 <code>%TEMP%</code>。<code>HKCU\Software\ProjectKey</code> 的設定保留，重新安裝後可沿用。</p>
+<p>「恢復原廠設定」則屬於設定程式：它刪除登錄檔設定並通知伺服器，另可一併刪除自訂詞、選字紀錄與打字統計；已下載的模型保留。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/uninstall.ps1#L1-L42" class="cite">platforms/<wbr>windows/<wbr>uninstall.ps1<wbr><span>:1-42</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings/MainWindow.xaml.cs#L1830-L1861" class="cite">platforms/<wbr>windows/<wbr>Settings/<wbr>MainWindow.xaml.cs<wbr><span>:1830-1861</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/Settings10/Main.cpp#L1197-L1226" class="cite">platforms/<wbr>windows/<wbr>Settings10/<wbr>Main.cpp<wbr><span>:1197-1226</span></a></p>
+
+    </article>
+    <nav class="near" aria-label="前後頁"><a class="prev" rel="prev" href="windows.html"><small>上一頁</small>Windows 文字服務與伺服器</a><a class="next" rel="next" href="linux.html"><small>下一頁</small>Linux（Fcitx5）</a></nav>
+  </main>
+  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#兩個設定程式">兩個設定程式</a></li><li class="h2"><a href="#設定頁與儲存">設定頁與儲存</a></li><li class="h2"><a href="#模型下載與更新">模型下載與更新</a></li><li class="h2"><a href="#安裝程式">安裝程式</a></li><li class="h2"><a href="#安裝指令碼">安裝指令碼</a></li><li class="h2"><a href="#歡迎與新功能視窗">歡迎與新功能視窗</a></li><li class="h2"><a href="#移除與還原">移除與還原</a></li></ul></nav>
+</div>
+<dialog class="view" aria-label="架構圖">
+  <form method="dialog"><button>關閉</button></form>
+  <div></div>
+</dialog>
+<dialog class="search" aria-label="搜尋 Wiki">
+  <form method="dialog"><input type="search" aria-label="搜尋" placeholder="搜尋 Wiki" autocomplete="off" spellcheck="false" autofocus><button>關閉</button></form>
+  <p role="status"></p>
+  <ol></ol>
+</dialog>
+</body>
+</html>

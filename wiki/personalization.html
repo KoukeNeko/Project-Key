@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>個人化與學習紀錄 · Project Key Wiki</title>
+<meta name="description" content="個人化讓選字逐漸貼近使用者的習慣。學習分成短期選字、長期選字與個人用字三部分，全部在裝置上處理；使用者詞彙則由使用者明確編輯，不屬於自動學習。">
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/wiki/personalization.html">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F2F0EA">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Project Key Wiki">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/wiki/personalization.html">
+<meta property="og:title" content="個人化與學習紀錄">
+<meta property="og:description" content="個人化讓選字逐漸貼近使用者的習慣。學習分成短期選字、長期選字與個人用字三部分，全部在裝置上處理；使用者詞彙則由使用者明確編輯，不屬於自動學習。">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="../theme.js"></script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+<header class="top">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="tree">目錄</button>
+  <a class="brand" href="../"><img src="../icon.svg" alt="" width="24" height="24">Project Key</a>
+  <a class="wiki" href="./">Wiki</a>
+  <button class="find" type="button">搜尋 <kbd>/</kbd></button>
+  <a class="gh" href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a>
+  <button class="theme" type="button" aria-label="暗色模式"></button>
+</header>
+<div class="cols">
+  <nav class="tree" id="tree" aria-label="Wiki 頁面">
+    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html" aria-current="page">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li></ul>
+    <p class="stamp">索引於 2026-12-22<br><a href="https://github.com/KoukeNeko/Project-Key/tree/5d0ae515395d7fd9208f617134d5b905febc59a8">5d0ae51</a></p>
+  </nav>
+  <main id="main">
+    <details class="files"><summary>相關原始檔 <small>15</small></summary><ul><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/common/Settings.h">core/<wbr>engine/<wbr>common/<wbr>Settings.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/common/TypingStats.h">core/<wbr>engine/<wbr>common/<wbr>TypingStats.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.h">core/<wbr>engine/<wbr>controller/<wbr>Controller.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Environment.cpp">core/<wbr>engine/<wbr>controller/<wbr>Environment.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Environment.h">core/<wbr>engine/<wbr>controller/<wbr>Environment.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/LearningStore.h">core/<wbr>engine/<wbr>controller/<wbr>LearningStore.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/pinyin/PinyinComposer.cpp">core/<wbr>engine/<wbr>engines/<wbr>pinyin/<wbr>PinyinComposer.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LearningFile.h">core/<wbr>engine/<wbr>model/<wbr>LearningFile.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LearningRecords.h">core/<wbr>engine/<wbr>model/<wbr>LearningRecords.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/PersonalModel.cpp">core/<wbr>engine/<wbr>model/<wbr>PersonalModel.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/PersonalModel.h">core/<wbr>engine/<wbr>model/<wbr>PersonalModel.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/UserChoices.cpp">core/<wbr>engine/<wbr>model/<wbr>UserChoices.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/UserChoices.h">core/<wbr>engine/<wbr>model/<wbr>UserChoices.h</a></li></ul></details>
+    <article>
+<h1>個人化與學習紀錄</h1>
+<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#三種學習資料">三種學習資料</a></li><li class="h2"><a href="#記錄選字">記錄選字</a></li><li class="h2"><a href="#自動學習新詞">自動學習新詞</a></li><li class="h2"><a href="#對分數的影響">對分數的影響</a></li><li class="h2"><a href="#儲存與同步">儲存與同步</a></li><li class="h2"><a href="#檔案保護">檔案保護</a></li><li class="h2"><a href="#查看與刪除">查看與刪除</a></li><li class="h2"><a href="#打字統計">打字統計</a></li></ul></details>
+<p>個人化讓選字逐漸貼近使用者的習慣。學習分成短期選字、長期選字與個人用字三部分，全部在裝置上處理；使用者詞彙則由使用者明確編輯，不屬於自動學習。</p>
+<h2 id="三種學習資料">三種學習資料</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>資料</th>
+<th>記錄內容</th>
+<th>衰減</th>
+<th>儲存</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>短期選字</td>
+<td>前一詞、讀音與選定的詞</td>
+<td>半衰期 1.5 小時，容量 500 筆</td>
+<td>只在記憶體</td>
+</tr>
+<tr>
+<td><code>UserChoices</code></td>
+<td>前文、讀音、詞與權重</td>
+<td>半衰期 14 天，上限 4,096 筆</td>
+<td><code>choices.txt</code>、<code>pinyin-choices.txt</code></td>
+</tr>
+<tr>
+<td><code>PersonalModel</code></td>
+<td>三字序列的次數</td>
+<td>每學習 100,000 組後減半</td>
+<td><code>personal.txt</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>短期選字處理同一段寫作中的重複改字，長期選字保留明確的更正，<code>PersonalModel</code> 則從送出的漢字學習常用搭配。<code>PersonalModel</code> 不保存原句，但三字片段仍屬個人資料。</p>
+<figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">flowchart TD
+  A[&quot;使用者改選候選字&quot;] --&gt; B[&quot;短期選字&quot;]
+  A --&gt; C[&quot;UserChoices&quot;]
+  D[&quot;送出漢字&quot;] --&gt; E[&quot;PersonalModel&quot;]
+  B --&gt; F[&quot;LatticeDecoder&quot;]
+  C --&gt; F
+  E --&gt; F
+  C --&gt; G[&quot;choices.txt&quot;]
+  E --&gt; H[&quot;personal.txt&quot;]
+  F --&gt; I[&quot;下一次選字&quot;]
+</pre></figure>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Environment.h#L54-L58" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Environment.h<wbr><span>:54-58</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/UserChoices.h#L16-L30" class="cite">core/<wbr>engine/<wbr>model/<wbr>UserChoices.h<wbr><span>:16-30</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/PersonalModel.h#L1-L57" class="cite">core/<wbr>engine/<wbr>model/<wbr>PersonalModel.h<wbr><span>:1-57</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L1615-L1632" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:1615-1632</span></a></p>
+<h2 id="記錄選字">記錄選字</h2>
+<p>改選候選字後，注音與拼音引擎把讀音、詞、前後文和被取代的詞交給 <code>UserChoices::observe()</code>。選擇解碼器原本就採用的詞不算更正，不會記錄。日文引擎只使用短期選字紀錄。</p>
+<p>單字的同音字多，若全域記錄容易影響無關句子。因此單字必須有兩個漢字的前文，或位於句首且知道下一音節，才會記錄。多字詞除了特定前文，也留下較弱的全域權重。</p>
+<p>若新詞取代了之前的選擇，舊詞在同一情境中的權重減半。這讓使用者改變習慣後，排序能在幾次選字內轉換。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L160-L171" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:160-171</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/UserChoices.cpp#L91-L97" class="cite">core/<wbr>engine/<wbr>model/<wbr>UserChoices.cpp<wbr><span>:91-97</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/UserChoices.cpp#L233-L255" class="cite">core/<wbr>engine/<wbr>model/<wbr>UserChoices.cpp<wbr><span>:233-255</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L1624-L1632" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:1624-1632</span></a></p>
+<h2 id="自動學習新詞">自動學習新詞</h2>
+<p>使用者連續為相鄰位置逐字選字時，注音與拼音引擎把最近二到四個字組成新詞。下列情況不會學習：</p>
+<ul>
+<li>不是二到四個漢字。</li>
+<li>含有常見虛詞，例如「的」「了」「在」。</li>
+<li>注音引擎的詞庫中，同讀音已有分數很高的詞。</li>
+</ul>
+<p>學到的詞存放在 <code>UserChoices</code> 的特殊鍵 <code>#</code> 下，不寫入使用者詞彙檔。注音引擎建立詞格時把它們加入對應讀音，因此下次可以整詞選出。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L1633-L1657" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:1633-1657</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/pinyin/PinyinComposer.cpp#L1336-L1360" class="cite">core/<wbr>engine/<wbr>engines/<wbr>pinyin/<wbr>PinyinComposer.cpp<wbr><span>:1336-1360</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/UserChoices.cpp#L77-L89" class="cite">core/<wbr>engine/<wbr>model/<wbr>UserChoices.cpp<wbr><span>:77-89</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/UserChoices.cpp#L257-L267" class="cite">core/<wbr>engine/<wbr>model/<wbr>UserChoices.cpp<wbr><span>:257-267</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L208-L219" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:208-219</span></a></p>
+<h2 id="對分數的影響">對分數的影響</h2>
+<p><code>UserChoices::boost()</code> 合計相符的情境、全域與新詞權重，再取對數並限制在 2 分以內。權重依天數衰減，低於下限就不加分。</p>
+<p>注音與拼音各有一份選字紀錄。查詢多字詞時，會以一半權重參考另一份紀錄；單字與特定前文不共用，避免不同輸入法的歧義互相影響。</p>
+<p><code>PersonalModel::blend()</code> 調整<a href="decoder.html">字元 n-gram</a>的機率。使用者累積某個上下文的次數越多，個人統計占的比重越高；上下文出現 32 次時，兩邊比重相同。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/UserChoices.cpp#L269-L308" class="cite">core/<wbr>engine/<wbr>model/<wbr>UserChoices.cpp<wbr><span>:269-308</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Environment.cpp#L31-L42" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Environment.cpp<wbr><span>:31-42</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/PersonalModel.h#L24-L50" class="cite">core/<wbr>engine/<wbr>model/<wbr>PersonalModel.h<wbr><span>:24-50</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/PersonalModel.cpp#L122-L134" class="cite">core/<wbr>engine/<wbr>model/<wbr>PersonalModel.cpp<wbr><span>:122-134</span></a></p>
+<h2 id="儲存與同步">儲存與同步</h2>
+<p>學習檔由 <code>LearningStore.h</code> 控制寫入。連續變更以 5 秒為間隔合併，失去焦點或刪除紀錄時則強制寫入。寫入前若發現檔案已被設定程式改動，就重新載入檔案，不以記憶體內容覆蓋。</p>
+<p>載入檔案會改變背景重排正在讀取的資料，因此先取消重排並等它停止。送出文字後學習時也會取消重排；個人統計另以互斥鎖保護，讓即將停止的工作能安全讀完。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/LearningStore.h#L7-L51" class="cite">core/<wbr>engine/<wbr>controller/<wbr>LearningStore.h<wbr><span>:7-51</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L218-L224" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:218-224</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Environment.cpp#L166-L197" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Environment.cpp<wbr><span>:166-197</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/PersonalModel.h#L59-L66" class="cite">core/<wbr>engine/<wbr>model/<wbr>PersonalModel.h<wbr><span>:59-66</span></a></p>
+<h2 id="檔案保護">檔案保護</h2>
+<p><code>LearningFile</code> 統一處理學習紀錄、使用者詞彙與打字統計的讀寫。Windows 使用 DPAPI；其他平台可由桌面端安裝 AES-GCM 編碼器。沒有安裝編碼器的進入點以純文字儲存。</p>
+<p>讀取時會檢查格式並轉換舊檔。設定程式修改詞彙時，先確認磁碟內容仍是它讀到的版本，避免兩個行程互相覆蓋。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LearningFile.h#L23-L56" class="cite">core/<wbr>engine/<wbr>model/<wbr>LearningFile.h<wbr><span>:23-56</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LearningFile.h#L91-L209" class="cite">core/<wbr>engine/<wbr>model/<wbr>LearningFile.h<wbr><span>:91-209</span></a></p>
+<h2 id="查看與刪除">查看與刪除</h2>
+<p>設定程式透過 <code>LearningRecords</code> 列出選字與個人用字，也能刪除單筆或全部紀錄。在候選視窗刪除學到的選字時，<code>UserChoices::forget()</code> 會移除該讀音與詞在所有前文下的紀錄。</p>
+<p>清除選字紀錄時，記憶體中的短期選字也一併重設，否則剛刪除的詞仍會影響選字。安全輸入等情況可停用個人學習與排序，控制器以 <code>setPersonalEnabled()</code> 切換。</p>
+<p>設定介面的位置見<a href="settings.html">設定與儲存</a>。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/LearningRecords.h#L1-L43" class="cite">core/<wbr>engine/<wbr>model/<wbr>LearningRecords.h<wbr><span>:1-43</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/UserChoices.cpp#L367-L376" class="cite">core/<wbr>engine/<wbr>model/<wbr>UserChoices.cpp<wbr><span>:367-376</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Environment.cpp#L53-L66" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Environment.cpp<wbr><span>:53-66</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.h#L93-L95" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.h<wbr><span>:93-95</span></a></p>
+<h2 id="打字統計">打字統計</h2>
+<p><code>TypingStats</code> 是另一項可選功能，預設關閉。它保存各實體按鍵的累計次數，以及最近七天每日的按鍵、送出字數與退格次數，不接受文字或按鍵順序，也不影響選字。設定程式若刪除統計檔，輸入法會重新開始計數，不把舊資料寫回。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/common/Settings.h#L74" class="cite">core/<wbr>engine/<wbr>common/<wbr>Settings.h<wbr><span>:74-74</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/common/TypingStats.h#L17-L56" class="cite">core/<wbr>engine/<wbr>common/<wbr>TypingStats.h<wbr><span>:17-56</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/common/TypingStats.h#L96-L136" class="cite">core/<wbr>engine/<wbr>common/<wbr>TypingStats.h<wbr><span>:96-136</span></a></p>
+
+    </article>
+    <nav class="near" aria-label="前後頁"><a class="prev" rel="prev" href="sentence-model.html"><small>上一頁</small>整句模型與背景重排</a><a class="next" rel="next" href="training.html"><small>下一頁</small>模型與詞庫訓練</a></nav>
+  </main>
+  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#三種學習資料">三種學習資料</a></li><li class="h2"><a href="#記錄選字">記錄選字</a></li><li class="h2"><a href="#自動學習新詞">自動學習新詞</a></li><li class="h2"><a href="#對分數的影響">對分數的影響</a></li><li class="h2"><a href="#儲存與同步">儲存與同步</a></li><li class="h2"><a href="#檔案保護">檔案保護</a></li><li class="h2"><a href="#查看與刪除">查看與刪除</a></li><li class="h2"><a href="#打字統計">打字統計</a></li></ul></nav>
+</div>
+<dialog class="view" aria-label="架構圖">
+  <form method="dialog"><button>關閉</button></form>
+  <div></div>
+</dialog>
+<dialog class="search" aria-label="搜尋 Wiki">
+  <form method="dialog"><input type="search" aria-label="搜尋" placeholder="搜尋 Wiki" autocomplete="off" spellcheck="false" autofocus><button>關閉</button></form>
+  <p role="status"></p>
+  <ol></ol>
+</dialog>
+</body>
+</html>

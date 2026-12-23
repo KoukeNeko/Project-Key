@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>日文引擎 · Project Key Wiki</title>
+<meta name="description" content="JapaneseComposer 讓使用者以羅馬字、注音或 JIS かな輸入假名，再依日文詞庫變換成漢字。本頁說明假名輸入、變換與重排的流程、文節操作、字形轉換與補全，以及學習與隱私的處理。">
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/wiki/japanese.html">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F2F0EA">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Project Key Wiki">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/wiki/japanese.html">
+<meta property="og:title" content="日文引擎">
+<meta property="og:description" content="JapaneseComposer 讓使用者以羅馬字、注音或 JIS かな輸入假名，再依日文詞庫變換成漢字。本頁說明假名輸入、變換與重排的流程、文節操作、字形轉換與補全，以及學習與隱私的處理。">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="../theme.js"></script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+<header class="top">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="tree">目錄</button>
+  <a class="brand" href="../"><img src="../icon.svg" alt="" width="24" height="24">Project Key</a>
+  <a class="wiki" href="./">Wiki</a>
+  <button class="find" type="button">搜尋 <kbd>/</kbd></button>
+  <a class="gh" href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a>
+  <button class="theme" type="button" aria-label="暗色模式"></button>
+</header>
+<div class="cols">
+  <nav class="tree" id="tree" aria-label="Wiki 頁面">
+    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html" aria-current="page">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li></ul>
+    <p class="stamp">索引於 2026-12-22<br><a href="https://github.com/KoukeNeko/Project-Key/tree/5d0ae515395d7fd9208f617134d5b905febc59a8">5d0ae51</a></p>
+  </nav>
+  <main id="main">
+    <details class="files"><summary>相關原始檔 <small>9</small></summary><ul><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/common/Settings.h">core/<wbr>engine/<wbr>common/<wbr>Settings.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/CandidateGrid.cpp">core/<wbr>engine/<wbr>controller/<wbr>CandidateGrid.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Environment.h">core/<wbr>engine/<wbr>controller/<wbr>Environment.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/ModeSwitch.cpp">core/<wbr>engine/<wbr>controller/<wbr>ModeSwitch.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/japanese/JapaneseComposer.cpp">core/<wbr>engine/<wbr>engines/<wbr>japanese/<wbr>JapaneseComposer.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/japanese/JapanesePath.h">core/<wbr>engine/<wbr>engines/<wbr>japanese/<wbr>JapanesePath.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/japanese/JapaneseRerank.h">core/<wbr>engine/<wbr>engines/<wbr>japanese/<wbr>JapaneseRerank.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/Lexicon.cpp">core/<wbr>engine/<wbr>model/<wbr>Lexicon.cpp</a></li></ul></details>
+    <article>
+<h1>日文引擎</h1>
+<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#啟用與資料">啟用與資料</a></li><li class="h2"><a href="#假名輸入">假名輸入</a></li><li class="h2"><a href="#變換與重排">變換與重排</a></li><li class="h2"><a href="#變換操作">變換操作</a></li><li class="h2"><a href="#字形轉換與補全">字形轉換與補全</a></li><li class="h2"><a href="#選字-學習與再變換">選字、學習與再變換</a></li></ul></details>
+<p><code>JapaneseComposer</code> 讓使用者以羅馬字、注音或 JIS かな輸入假名，再依日文詞庫變換成漢字。本頁說明假名輸入、變換與重排的流程、文節操作、字形轉換與補全，以及學習與隱私的處理。</p>
+<h2 id="啟用與資料">啟用與資料</h2>
+<p>日文由 <code>kJapanese</code> 設定開啟，數值同時決定輸入方式。日文的資料檔與中文分開，第一次切換到日文時才由 <code>Controller::loadJapanese</code> 讀取；中文也關閉、只剩日文時則提前載入。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>檔案</th>
+<th>用途</th>
+<th>缺少時</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>japanese.txt</code></td>
+<td>詞庫</td>
+<td>無法切換到日文</td>
+</tr>
+<tr>
+<td><code>japanese-readings.tsv</code></td>
+<td>各讀音的扣分</td>
+<td>不扣分</td>
+</tr>
+<tr>
+<td><code>japanese-context.bin</code></td>
+<td>詞性與詞彙成本</td>
+<td>不做路徑重排</td>
+</tr>
+<tr>
+<td><code>jmnedict.tsv</code></td>
+<td>專名索引</td>
+<td>沒有專名候選</td>
+</tr>
+<tr>
+<td><code>japanese-bigram.bin</code></td>
+<td>詞對機率</td>
+<td>詞各自排序</td>
+</tr>
+<tr>
+<td><code>japanese-sentence.bin</code></td>
+<td>日文整句模型</td>
+<td>只取成本最低的路徑</td>
+</tr>
+</tbody>
+</table></div>
+<p>引擎繼承 <code>GridComposer</code>，每個假名是讀音格中的一格。它不使用中文的個人字元模型；短期的覆寫模型與中文共用，因為兩者的讀音文字不同，不會互相影響。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/ModeSwitch.cpp#L80-L107" class="cite">core/<wbr>engine/<wbr>controller/<wbr>ModeSwitch.cpp<wbr><span>:80-107</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/model/Lexicon.cpp#L626-L646" class="cite">core/<wbr>engine/<wbr>model/<wbr>Lexicon.cpp<wbr><span>:626-646</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Environment.h#L113-L125" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Environment.h<wbr><span>:113-125</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L162-L171" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:162-171</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/common/Settings.h#L50-L51" class="cite">core/<wbr>engine/<wbr>common/<wbr>Settings.h<wbr><span>:50-51</span></a></p>
+<h2 id="假名輸入">假名輸入</h2>
+<p>三種輸入方式共用同一個查表程序，差別只在對照表的內容。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th><code>kJapanese</code></th>
+<th>方式</th>
+<th>對照表來源</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>羅馬字</td>
+<td>中文詞庫內 McBopomofo 的 <code>_kana_</code> 資料列</td>
+</tr>
+<tr>
+<td>2</td>
+<td>注音</td>
+<td>由羅馬字表換算出對應的注音，例如 <code>shi</code> 是 ㄒㄧ</td>
+</tr>
+<tr>
+<td>3</td>
+<td>JIS かな</td>
+<td>美式鍵盤位置對應假名，另有濁點與半濁點的組合</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>SpellKanaWithTable</code> 以最長相符為原則：目前的按鍵仍是某個拼寫的開頭時就先等待，無法延長時才取出已確定的假名；連續兩個相同單位而沒有對應假名時，產生促音。尚未形成假名的字母以文字格的形式留在讀音格中，後續按鍵再把它換成假名。單獨的 <code>n</code> 在空白鍵、方向鍵等非輸入鍵之前由 <code>flushPendingInput</code> 收尾成「ん」。</p>
+<figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">flowchart TD
+  K[&quot;按鍵&quot;] --&gt; U[&quot;kanaUnit()&lt;br/&gt;依輸入方式取得單位&quot;]
+  U --&gt; L{&quot;對照表中仍可延長&quot;}
+  L --&gt;|&quot;可以&quot;| O[&quot;留在 romaji_ 等待&quot;]
+  L --&gt;|&quot;不行&quot;| G[&quot;寫入假名到讀音格&quot;]
+  O --&gt; W[&quot;walk()&quot;]
+  G --&gt; W
+  W --&gt; S[&quot;顯示變換結果&quot;]
+</pre></figure>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/japanese/JapaneseComposer.cpp#L48-L130" class="cite">core/<wbr>engine/<wbr>engines/<wbr>japanese/<wbr>JapaneseComposer.cpp<wbr><span>:48-130</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/japanese/JapaneseComposer.cpp#L137-L163" class="cite">core/<wbr>engine/<wbr>engines/<wbr>japanese/<wbr>JapaneseComposer.cpp<wbr><span>:137-163</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/japanese/JapaneseComposer.cpp#L286-L306" class="cite">core/<wbr>engine/<wbr>engines/<wbr>japanese/<wbr>JapaneseComposer.cpp<wbr><span>:286-306</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/japanese/JapaneseComposer.cpp#L335-L378" class="cite">core/<wbr>engine/<wbr>engines/<wbr>japanese/<wbr>JapaneseComposer.cpp<wbr><span>:335-378</span></a></p>
+<h2 id="變換與重排">變換與重排</h2>
+<p><code>walk</code> 在每次讀音改變時重新變換整句，分成兩個階段，兩者都在按鍵的執行緒上完成。</p>
+<p>第一階段使用共用的 <code>LatticeDecoder</code>。引擎在節點上標註詞性編號，並提供詞性連接成本作為轉移分數；很長的專名超過讀音格的跨度上限，由 <code>addNames</code> 另外加入節點。</p>
+<p>第二階段由 <code>JapanesePaths</code> 在同一個 <code>Lattice</code> 上計算詞彙成本與連接成本，取出成本最低的路徑。演算法先做一次前向 Viterbi，再以反向 A* 依序取出後續路徑。有整句模型時取 12 條，<code>JapaneseRerank</code> 把模型的對數機率與路徑成本換算到同一單位後相加，選出最佳者；沒有整句模型時只取第一條。</p>
+<figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">flowchart TD
+  A[&quot;假名讀音格&quot;] --&gt; B[&quot;Lattice 加入詞性與專名&quot;]
+  B --&gt; C[&quot;LatticeDecoder 解碼&quot;]
+  C --&gt; D{&quot;需要重排&quot;}
+  D --&gt;|&quot;短詞或全部已固定&quot;| H[&quot;採用解碼結果&quot;]
+  D --&gt;|&quot;需要&quot;| E[&quot;JapanesePaths 取最多 12 條&quot;]
+  E --&gt; F[&quot;JapaneseRerank 以整句模型評分&quot;]
+  F --&gt; G[&quot;保留已選與可疑標記&quot;]
+</pre></figure>
+<p>使用者選定的詞、自訂詞、符合使用者習慣的詞與沒有成本資料的長專名會固定，重排的路徑必須經過它們。三個假名以內且只有一段的輸入不重排，因為單獨的短讀音受句首用法影響太大。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/japanese/JapaneseComposer.cpp#L989-L1073" class="cite">core/<wbr>engine/<wbr>engines/<wbr>japanese/<wbr>JapaneseComposer.cpp<wbr><span>:989-1073</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/japanese/JapaneseComposer.cpp#L933-L981" class="cite">core/<wbr>engine/<wbr>engines/<wbr>japanese/<wbr>JapaneseComposer.cpp<wbr><span>:933-981</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/japanese/JapanesePath.h#L20-L26" class="cite">core/<wbr>engine/<wbr>engines/<wbr>japanese/<wbr>JapanesePath.h<wbr><span>:20-26</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/japanese/JapanesePath.h#L94-L136" class="cite">core/<wbr>engine/<wbr>engines/<wbr>japanese/<wbr>JapanesePath.h<wbr><span>:94-136</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/japanese/JapaneseRerank.h#L13-L54" class="cite">core/<wbr>engine/<wbr>engines/<wbr>japanese/<wbr>JapaneseRerank.h<wbr><span>:13-54</span></a></p>
+<h2 id="變換操作">變換操作</h2>
+<p>預設為即時變換，輸入時就顯示漢字。開啟「日文傳統變換」後，未選定的部分先顯示假名，按空白鍵呼叫 <code>beginConversion</code> 才顯示漢字；<code>Esc</code> 可退回假名。</p>
+<p>按空白鍵時，<code>initialConversion</code> 從最後一個已選定的位置之後，找出能一直延伸到句尾的最長範圍。這樣解碼器把「はし」切成助詞加另一個字時，使用者仍能直接看到「橋」「箸」等整個讀音的候選。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>按鍵</th>
+<th>變換中的作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>空白鍵、<code>Shift</code>+空白鍵</td>
+<td>下一個、上一個候選</td>
+</tr>
+<tr>
+<td><code>↓</code></td>
+<td>展開清單並移到下一個候選</td>
+</tr>
+<tr>
+<td><code>Tab</code>、<code>Shift+Tab</code></td>
+<td>下一個、上一個文節</td>
+</tr>
+<tr>
+<td><code>Shift+→</code>、<code>Shift+←</code></td>
+<td>延長或縮短目前文節的讀音範圍</td>
+</tr>
+<tr>
+<td><code>Enter</code>、選字鍵</td>
+<td>選定候選</td>
+</tr>
+</tbody>
+</table></div>
+<p>每個候選清單只取代反白的讀音範圍。候選先列該範圍的詞，再列專名與日期時間，最後列同一起點的較短詞；選了較短的詞後會接著處理剩下的部分。鄰近文節的詞性已知時，<code>rankByContext</code> 以連接成本微調前 12 個候選，遇到自訂詞就停止，避免改變使用者指定的順序。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/CandidateGrid.cpp#L77-L133" class="cite">core/<wbr>engine/<wbr>controller/<wbr>CandidateGrid.cpp<wbr><span>:77-133</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L943-L952" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:943-952</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/japanese/JapaneseComposer.cpp#L718-L851" class="cite">core/<wbr>engine/<wbr>engines/<wbr>japanese/<wbr>JapaneseComposer.cpp<wbr><span>:718-851</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/japanese/JapaneseComposer.cpp#L1074-L1080" class="cite">core/<wbr>engine/<wbr>engines/<wbr>japanese/<wbr>JapaneseComposer.cpp<wbr><span>:1074-1080</span></a></p>
+<h2 id="字形轉換與補全">字形轉換與補全</h2>
+<p><code>F6</code> 到 <code>F10</code> 轉換整段組字：平假名、片假名、半形片假名、全形英數與半形英數。英數形式取自輸入時保存的字母，所以只有羅馬字輸入支援 <code>F9</code> 與 <code>F10</code>。轉換結果暫存在控制器的 <code>kanaForm_</code>，<code>Enter</code> 送出，<code>Esc</code> 還原，其他按鍵則回到原來的詞再執行。</p>
+<p><code>Shift+Tab</code> 預覽訂正或補全，依序嘗試：</p>
+<ol>
+<li>訂正表中的常見錯誤；仍有字母未形成假名時，也嘗試對調羅馬字的相鄰字母。</li>
+<li>日期與時間，例如「きょう」「いま」。</li>
+<li>只有數字時，查詢郵遞區號對應的地址，並提供漢字數字與千分位格式。</li>
+<li>以目前讀音開頭的詞，至少需要兩個假名，且游標在句尾。</li>
+</ol>
+<p>預覽不會寫入讀音格，取消時可以完整回到原本的輸入。連續按下會輪流顯示下一個結果。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/ModeSwitch.cpp#L566-L598" class="cite">core/<wbr>engine/<wbr>controller/<wbr>ModeSwitch.cpp<wbr><span>:566-598</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/japanese/JapaneseComposer.cpp#L380-L432" class="cite">core/<wbr>engine/<wbr>engines/<wbr>japanese/<wbr>JapaneseComposer.cpp<wbr><span>:380-432</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/japanese/JapaneseComposer.cpp#L617-L650" class="cite">core/<wbr>engine/<wbr>engines/<wbr>japanese/<wbr>JapaneseComposer.cpp<wbr><span>:617-650</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/japanese/JapaneseComposer.cpp#L660-L716" class="cite">core/<wbr>engine/<wbr>engines/<wbr>japanese/<wbr>JapaneseComposer.cpp<wbr><span>:660-716</span></a></p>
+<h2 id="選字-學習與再變換">選字、學習與再變換</h2>
+<p><code>choose</code> 覆寫讀音格的選擇後重新變換。若候選長度超過讀音格的跨度，或是日期等不在詞庫中的文字，就把該段改成逐字的文字格。選字與中文一樣更新覆寫模型與選字紀錄，確認原本的預測不會學習。</p>
+<p>剛送出日文後按 <code>Shift+Backspace</code> 可重新變換。控制器保留最後送出的文字與假名，並要求平台能讀取游標前文字，且內容必須以該段文字結尾，才會把它換回組字。送出後再按其他鍵就會清除這份紀錄。</p>
+<p>「日文隱私模式」停用選字學習、打字統計與再變換。敏感欄位停用個人化時，再變換也不可用。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/engines/japanese/JapaneseComposer.cpp#L878-L931" class="cite">core/<wbr>engine/<wbr>engines/<wbr>japanese/<wbr>JapaneseComposer.cpp<wbr><span>:878-931</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/ModeSwitch.cpp#L547-L564" class="cite">core/<wbr>engine/<wbr>controller/<wbr>ModeSwitch.cpp<wbr><span>:547-564</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L309-L321" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:309-321</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/controller/Controller.cpp#L673-L676" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:673-676</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/common/Settings.h#L90-L91" class="cite">core/<wbr>engine/<wbr>common/<wbr>Settings.h<wbr><span>:90-91</span></a></p>
+
+    </article>
+    <nav class="near" aria-label="前後頁"><a class="prev" rel="prev" href="pinyin.html"><small>上一頁</small>拼音引擎</a><a class="next" rel="next" href="mixed-input.html"><small>下一頁</small>中英混打與模式切換</a></nav>
+  </main>
+  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#啟用與資料">啟用與資料</a></li><li class="h2"><a href="#假名輸入">假名輸入</a></li><li class="h2"><a href="#變換與重排">變換與重排</a></li><li class="h2"><a href="#變換操作">變換操作</a></li><li class="h2"><a href="#字形轉換與補全">字形轉換與補全</a></li><li class="h2"><a href="#選字-學習與再變換">選字、學習與再變換</a></li></ul></nav>
+</div>
+<dialog class="view" aria-label="架構圖">
+  <form method="dialog"><button>關閉</button></form>
+  <div></div>
+</dialog>
+<dialog class="search" aria-label="搜尋 Wiki">
+  <form method="dialog"><input type="search" aria-label="搜尋" placeholder="搜尋 Wiki" autocomplete="off" spellcheck="false" autofocus><button>關閉</button></form>
+  <p role="status"></p>
+  <ol></ol>
+</dialog>
+</body>
+</html>

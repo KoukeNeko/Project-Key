@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>品質保證總覽 · Project Key Wiki</title>
+<meta name="description" content="專案以數層互補的檢查控制品質：引擎行為由測試程式保護，資料由雜湊與詞典檢查保護，選字品質由凍結的評測集衡量。本頁說明每一層防範的問題，以及修改不同部分時適用的檢查。">
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/wiki/quality.html">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F2F0EA">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Project Key Wiki">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/wiki/quality.html">
+<meta property="og:title" content="品質保證總覽">
+<meta property="og:description" content="專案以數層互補的檢查控制品質：引擎行為由測試程式保護，資料由雜湊與詞典檢查保護，選字品質由凍結的評測集衡量。本頁說明每一層防範的問題，以及修改不同部分時適用的檢查。">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="../theme.js"></script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+<header class="top">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="tree">目錄</button>
+  <a class="brand" href="../"><img src="../icon.svg" alt="" width="24" height="24">Project Key</a>
+  <a class="wiki" href="./">Wiki</a>
+  <button class="find" type="button">搜尋 <kbd>/</kbd></button>
+  <a class="gh" href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a>
+  <button class="theme" type="button" aria-label="暗色模式"></button>
+</header>
+<div class="cols">
+  <nav class="tree" id="tree" aria-label="Wiki 頁面">
+    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html" aria-current="page">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li></ul>
+    <p class="stamp">索引於 2026-12-22<br><a href="https://github.com/KoukeNeko/Project-Key/tree/5d0ae515395d7fd9208f617134d5b905febc59a8">5d0ae51</a></p>
+  </nav>
+  <main id="main">
+    <details class="files"><summary>相關原始檔 <small>18</small></summary><ul><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/.github/ISSUE_TEMPLATE/conversion_error.yml">.github/<wbr>ISSUE_TEMPLATE/<wbr>conversion_error.yml</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/.github/workflows/ci.yml">.github/<wbr>workflows/<wbr>ci.yml</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/Tests/ControllerTest.cpp">core/<wbr>engine/<wbr>Tests/<wbr>ControllerTest.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/Tests/RefineReplay.cpp">core/<wbr>engine/<wbr>Tests/<wbr>RefineReplay.cpp</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/Settings/Diagnostics.h">platforms/<wbr>linux/<wbr>Settings/<wbr>Diagnostics.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/test.sh">platforms/<wbr>linux/<wbr>test.sh</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/macos/test.sh">platforms/<wbr>macos/<wbr>test.sh</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/build.ps1">platforms/<wbr>windows/<wbr>build.ps1</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tests/fair/README.md">tests/<wbr>fair/<wbr>README.md</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tests/rerank-900/verification.md">tests/<wbr>rerank-900/<wbr>verification.md</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/bigram-trainer/fetch-models.sh">tools/<wbr>bigram-trainer/<wbr>fetch-models.sh</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/bigram-trainer/train.sh">tools/<wbr>bigram-trainer/<wbr>train.sh</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/check-dictionary.py">tools/<wbr>check-dictionary.py</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/fair-eval/PROTOCOL.md">tools/<wbr>fair-eval/<wbr>PROTOCOL.md</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/fair-eval/compare-engine.py">tools/<wbr>fair-eval/<wbr>compare-engine.py</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/fair-eval/refine-replay.py">tools/<wbr>fair-eval/<wbr>refine-replay.py</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/fair-eval/run.py">tools/<wbr>fair-eval/<wbr>run.py</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/settings-rules.py">tools/<wbr>settings-rules.py</a></li></ul></details>
+    <article>
+<h1>品質保證總覽</h1>
+<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#檢查的層次">檢查的層次</a></li><li class="h2"><a href="#行為測試">行為測試</a></li><li class="h2"><a href="#資料與模型的檢查">資料與模型的檢查</a></li><li class="h2"><a href="#避免重複定義失去同步">避免重複定義失去同步</a></li><li class="h2"><a href="#效能修改的等價驗證">效能修改的等價驗證</a></li><li class="h2"><a href="#選字品質的衡量">選字品質的衡量</a></li><li class="h2"><a href="#問題回報與診斷">問題回報與診斷</a></li></ul></details>
+<p>專案以數層互補的檢查控制品質：引擎行為由測試程式保護，資料由雜湊與詞典檢查保護，選字品質由凍結的評測集衡量。本頁說明每一層防範的問題，以及修改不同部分時適用的檢查。</p>
+<h2 id="檢查的層次">檢查的層次</h2>
+<figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">flowchart TD
+  CHANGE[&quot;修改&quot;]
+  UNIT[&quot;引擎與平台測試&lt;br/&gt;行為正確&quot;]
+  STATIC[&quot;一致性檢查&lt;br/&gt;設定規則、詞典&quot;]
+  REPLAY[&quot;等價回放&lt;br/&gt;輸出未改變&quot;]
+  EVAL[&quot;凍結評測集&lt;br/&gt;選字品質&quot;]
+  CI[&quot;CI&lt;br/&gt;各平台建置與測試&quot;]
+  REL[&quot;發行&lt;br/&gt;版本、簽章、雜湊&quot;]
+  CHANGE --&gt; UNIT
+  CHANGE --&gt; STATIC
+  CHANGE --&gt;|&quot;效能修改&quot;| REPLAY
+  CHANGE --&gt;|&quot;模型或排序修改&quot;| EVAL
+  UNIT --&gt; CI
+  STATIC --&gt; CI
+  CI --&gt; REL
+</pre></figure>
+<p>前兩層會自動執行。等價回放與選字評測需要模型檔、較長的執行時間，或實際安裝的輸入法，因此由開發者手動執行，不在 CI 內。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>層次</th>
+<th>防範的問題</th>
+<th>自動執行</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>引擎與平台測試</td>
+<td>按鍵、組字、儲存與通訊協定的錯誤</td>
+<td>是</td>
+</tr>
+<tr>
+<td>設定規則與詞典檢查</td>
+<td>平台之間不一致、詞典缺字或排序錯誤</td>
+<td>是</td>
+</tr>
+<tr>
+<td>模型雜湊</td>
+<td>下載到錯誤或損壞的模型</td>
+<td>是</td>
+</tr>
+<tr>
+<td>等價回放</td>
+<td>效能修改意外改變選字</td>
+<td>否</td>
+</tr>
+<tr>
+<td>選字評測</td>
+<td>模型或排序修改造成選字退步</td>
+<td>否</td>
+</tr>
+</tbody>
+</table></div>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/.github/workflows/ci.yml#L18-L162" class="cite">.github/<wbr>workflows/<wbr>ci.yml<wbr><span>:18-162</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/bigram-trainer/fetch-models.sh#L24-L40" class="cite">tools/<wbr>bigram-trainer/<wbr>fetch-models.sh<wbr><span>:24-40</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/fair-eval/compare-engine.py#L1-L88" class="cite">tools/<wbr>fair-eval/<wbr>compare-engine.py<wbr><span>:1-88</span></a></p>
+<h2 id="行為測試">行為測試</h2>
+<p>引擎測試是獨立的執行檔，不使用外部測試框架，以 <code>assert</code> 判定結果。<code>ControllerTest</code> 用假的 <code>Client</code> 記錄引擎的輸出，因此能在沒有視窗與輸入法框架的環境驗證完整的按鍵流程。同一份測試在 macOS、Windows 與 Linux 編譯執行，可同時發現編譯器與標準函式庫造成的差異。</p>
+<p>平台測試只驗證各前端特有的部分，例如 macOS 的真實按鍵事件、Windows 的管線協定，以及 Linux 的金鑰儲存。各測試程式的範圍見 <a href="testing.html">測試與 CI</a>。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/Tests/ControllerTest.cpp#L1-L130" class="cite">core/<wbr>engine/<wbr>Tests/<wbr>ControllerTest.cpp<wbr><span>:1-130</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/macos/test.sh#L1-L36" class="cite">platforms/<wbr>macos/<wbr>test.sh<wbr><span>:1-36</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/test.sh#L1-L28" class="cite">platforms/<wbr>linux/<wbr>test.sh<wbr><span>:1-28</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/windows/build.ps1#L132-L199" class="cite">platforms/<wbr>windows/<wbr>build.ps1<wbr><span>:132-199</span></a></p>
+<h2 id="資料與模型的檢查">資料與模型的檢查</h2>
+<p>模型檔不在儲存庫內，但 SHA-256 在。<code>fetch-models.sh</code> 下載後逐一核對，因此更換模型一定會反映為 <code>models.sha256</code> 的修改，可在審查時看到。</p>
+<p>詞典發行前由 <code>check-dictionary.py</code> 檢查：</p>
+<ul>
+<li><strong>排序</strong>：引擎以位元組順序做二分搜尋，排錯位置的列永遠查不到。</li>
+<li><strong>單字讀音</strong>：詞裡的每個音節都必須有單字，否則輸入該音節會發出提示音並清除組字。</li>
+<li><strong>常用字</strong>：指定的常用字必須在該讀音的前 9 個結果內。</li>
+<li><strong>常用詞</strong>：指定的常用詞分數必須高於各音節最佳單字的總和，否則會被拆成單字。</li>
+<li><strong>回報詞與排除詞</strong>：選用的兩份清單，確認使用者回報過的詞仍然存在，已排除的詞沒有再次出現。</li>
+</ul>
+<p>前四項在 CI 對發行用的詞典執行。最後一項只在 <code>train.sh</code> 產生新詞典時執行。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/check-dictionary.py#L1-L51" class="cite">tools/<wbr>check-dictionary.py<wbr><span>:1-51</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/check-dictionary.py#L54-L144" class="cite">tools/<wbr>check-dictionary.py<wbr><span>:54-144</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/bigram-trainer/train.sh#L62-L65" class="cite">tools/<wbr>bigram-trainer/<wbr>train.sh<wbr><span>:62-65</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/.github/workflows/ci.yml#L114-L116" class="cite">.github/<wbr>workflows/<wbr>ci.yml<wbr><span>:114-116</span></a></p>
+<h2 id="避免重複定義失去同步">避免重複定義失去同步</h2>
+<p>設定項目之間有相依規則，例如某項目關閉時另一項不能使用。這些規則要出現在 C++、Swift 與 C# 的設定程式中，因此由 <code>settings-rules.py</code> 從單一來源產生。<code>--check</code> 模式重新產生後與現有內容比對，也檢查 Windows 與 iOS 的預設值是否與引擎相同。iOS 刻意不同的預設值必須明列在工具內。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/settings-rules.py#L9-L48" class="cite">tools/<wbr>settings-rules.py<wbr><span>:9-48</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/settings-rules.py#L90-L120" class="cite">tools/<wbr>settings-rules.py<wbr><span>:90-120</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/.github/workflows/ci.yml#L108" class="cite">.github/<wbr>workflows/<wbr>ci.yml<wbr><span>:108</span></a></p>
+<h2 id="效能修改的等價驗證">效能修改的等價驗證</h2>
+<p>最佳化不應改變選字，專案以逐鍵回放驗證這一點。</p>
+<p><code>compare-engine.py</code> 讓兩版引擎輸入同一組凍結的按鍵，比較每次按鍵後的文字、重排後的文字與最後整句。任何一處不同都以非零狀態結束。執行前會核對評測集的雜湊，並清除環境中的 <code>PK_*</code> 設定，避免本機設定影響結果。</p>
+<p>背景重排另有 <code>refine-replay.py</code>。它從第三批評測集的 5,700 筆按鍵中每 19 筆取一筆，共 300 筆，要求各種非同步模式送出的文字與同步執行完全相同。這可以發現因執行緒時序而改變結果的錯誤。</p>
+<figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">flowchart LR
+  KEYS[&quot;凍結的按鍵&quot;]
+  A[&quot;基準版引擎&quot;]
+  B[&quot;修改版引擎&quot;]
+  DIFF[&quot;逐鍵與整句比較&quot;]
+  OK[&quot;輸出相同&quot;]
+  NG[&quot;非零狀態結束&quot;]
+  KEYS --&gt; A
+  KEYS --&gt; B
+  A --&gt; DIFF
+  B --&gt; DIFF
+  DIFF --&gt;|&quot;一致&quot;| OK
+  DIFF --&gt;|&quot;任一不同&quot;| NG
+</pre></figure>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/fair-eval/compare-engine.py#L18-L88" class="cite">tools/<wbr>fair-eval/<wbr>compare-engine.py<wbr><span>:18-88</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/fair-eval/refine-replay.py#L9-L36" class="cite">tools/<wbr>fair-eval/<wbr>refine-replay.py<wbr><span>:9-36</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/core/engine/Tests/RefineReplay.cpp#L1-L13" class="cite">core/<wbr>engine/<wbr>Tests/<wbr>RefineReplay.cpp<wbr><span>:1-13</span></a></p>
+<h2 id="選字品質的衡量">選字品質的衡量</h2>
+<p>評測集寫定後以 <code>MANIFEST</code> 記錄 SHA-256，<code>run.py</code> 發現內容不同就拒絕執行。評測規則、指標與統計檢定在執行前登錄，評測集不得用於訓練或調校。這些限制用來避免先看到結果再選擇有利的標準。</p>
+<p>開發期間用來診斷問題的題組則分開存放，例如 <code>tests/rerank-900</code>。它們參與過修正，因此只能說明某次修改的影響，不能當作獨立的正確率。方法與結果見 <a href="benchmark.html">選字評測</a>。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/fair-eval/run.py#L57-L63" class="cite">tools/<wbr>fair-eval/<wbr>run.py<wbr><span>:57-63</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tools/fair-eval/PROTOCOL.md#L56-L84" class="cite">tools/<wbr>fair-eval/<wbr>PROTOCOL.md<wbr><span>:56-84</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tests/fair/README.md#L1-L24" class="cite">tests/<wbr>fair/<wbr>README.md<wbr><span>:1-24</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/tests/rerank-900/verification.md#L1-L12" class="cite">tests/<wbr>rerank-900/<wbr>verification.md<wbr><span>:1-12</span></a></p>
+<h2 id="問題回報與診斷">問題回報與診斷</h2>
+<p>選字錯誤的回報表單要求輸入方式、鍵盤排列、版本，以及按鍵與預期結果，讓問題可以用相同按鍵重現。游標前的文字也列為欄位，因為它會影響選字。</p>
+<p>Linux 設定視窗可產生診斷資訊。環境變數只有在值屬於預先允許的清單時才會輸出，否則一律顯示 <code>unknown</code>。新的設定項目也要先加入清單才會出現，避免診斷內容洩漏使用者資料。</p>
+<p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/.github/ISSUE_TEMPLATE/conversion_error.yml#L1-L49" class="cite">.github/<wbr>ISSUE_TEMPLATE/<wbr>conversion_error.yml<wbr><span>:1-49</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/5d0ae515395d7fd9208f617134d5b905febc59a8/platforms/linux/Settings/Diagnostics.h#L10-L32" class="cite">platforms/<wbr>linux/<wbr>Settings/<wbr>Diagnostics.h<wbr><span>:10-32</span></a></p>
+
+    </article>
+    <nav class="near" aria-label="前後頁"><a class="prev" rel="prev" href="settings.html"><small>上一頁</small>設定與儲存</a><a class="next" rel="next" href="testing.html"><small>下一頁</small>測試與 CI</a></nav>
+  </main>
+  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#檢查的層次">檢查的層次</a></li><li class="h2"><a href="#行為測試">行為測試</a></li><li class="h2"><a href="#資料與模型的檢查">資料與模型的檢查</a></li><li class="h2"><a href="#避免重複定義失去同步">避免重複定義失去同步</a></li><li class="h2"><a href="#效能修改的等價驗證">效能修改的等價驗證</a></li><li class="h2"><a href="#選字品質的衡量">選字品質的衡量</a></li><li class="h2"><a href="#問題回報與診斷">問題回報與診斷</a></li></ul></nav>
+</div>
+<dialog class="view" aria-label="架構圖">
+  <form method="dialog"><button>關閉</button></form>
+  <div></div>
+</dialog>
+<dialog class="search" aria-label="搜尋 Wiki">
+  <form method="dialog"><input type="search" aria-label="搜尋" placeholder="搜尋 Wiki" autocomplete="off" spellcheck="false" autofocus><button>關閉</button></form>
+  <p role="status"></p>
+  <ol></ol>
+</dialog>
+</body>
+</html>
