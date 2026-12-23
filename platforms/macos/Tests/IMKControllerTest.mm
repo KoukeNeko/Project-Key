@@ -1220,6 +1220,23 @@ int main() {
     [NSUserDefaults.standardUserDefaults removeObjectForKey:PKSimplifiedKeyCodeKey];
     [NSUserDefaults.standardUserDefaults removeObjectForKey:PKSimplifiedModifiersKey];
 
+    // #182: Ctrl+Shift+; types ： from the characters the system's layout gives the key, not the test's.
+    {
+      [NSUserDefaults.standardUserDefaults setInteger:1 forKey:PKControlPunctuationKey];
+      CGEventRef press = CGEventCreateKeyboardEvent(nullptr, kVK_ANSI_Semicolon, true);
+      CGEventSetFlags(press, static_cast<CGEventFlags>(kCGEventFlagMaskControl | kCGEventFlagMaskShift));
+      NSEvent *colon = [NSEvent eventWithCGEvent:press];
+      CFRelease(press);
+      Type(controller, client, @"rup wu0 ");
+      assert([controller handleEvent:colon client:client]);
+      std::printf("Ctrl+Shift+;: the system gives \"%s\", typed %s\n", colon.characters.UTF8String, client.marked.UTF8String);
+      std::fflush(stdout);
+      assert([client.marked isEqualToString:@"今天："]);
+      assert([controller handleEvent:Key(@"\x1b", kVK_Escape) client:client]);
+      assert(client.marked.length == 0);
+      [NSUserDefaults.standardUserDefaults removeObjectForKey:PKControlPunctuationKey];
+    }
+
     // Custom EmojiKey: ~ commits standalone ～ immediately, while custom Ctrl+E sets KeyEvent::emojiList.
     [NSUserDefaults.standardUserDefaults setBool:YES forKey:PKEmojiListKey];
     [NSUserDefaults.standardUserDefaults setInteger:kVK_ANSI_E forKey:PKEmojiKeyCodeKey];
