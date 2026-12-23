@@ -13,7 +13,7 @@ BEGIN
   BEGIN
     BLOCK "040404b0"
     BEGIN
-      VALUE "FileDescription", "Project Key 注音輸入法"
+      VALUE "FileDescription", "Project Key 中文輸入法"
       VALUE "ProductName", "Project Key"
       VALUE "FileVersion", "0.21.4"
       VALUE "ProductVersion", "0.21.4"
