@@ -113,9 +113,11 @@ def read_punctuation(path):
 
 
 def check_punctuation(punctuation_path, data_path):
-    data = read_punctuation(data_path)
+    data, listed = read_punctuation(data_path), read_punctuation(punctuation_path)
+    if not listed:
+        return [f"{punctuation_path} lists no punctuation"]
     return [f"{reading}: {' '.join(data.get(reading, []))} does not start with {' '.join(marks)}"
-            for reading, marks in read_punctuation(punctuation_path).items() if data.get(reading, [])[:len(marks)] != marks]
+            for reading, marks in listed.items() if data.get(reading, [])[:len(marks)] != marks]
 
 
 def check(path, reported_path=None, rejected_path=None, punctuation_path=None):

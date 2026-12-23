@@ -1573,8 +1573,9 @@ int main(int argc, char** argv) {
     Type(input, "vu84j3vu,31l4el4");
     assert(input.handleKey(Special(ProjectKey::Key::kReturn)) && field.committed == "上午開會；下午寫報告");
 
-    local.lm = env.lm;
-    Controller plain(local, plainField);
+    Environment base = local;  // a Controller keeps its Environment by reference
+    base.lm = env.lm;
+    Controller plain(base, plainField);
     for (int half = 0; half < 2; half++) {
       prefs.set(Setting::kHalfWidthPunctuation, half);
       for (int layout = half ? 0 : 1; layout < 6; layout++) {

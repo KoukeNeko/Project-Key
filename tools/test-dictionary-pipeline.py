@@ -115,6 +115,8 @@ class DictionaryPipelineTests(unittest.TestCase):
                 with merged.open("w", encoding="utf-8", newline="\n") as out, contextlib.redirect_stdout(out):
                     supplement.merge(order[0], order[1:])
                 self.assertEqual(len(cd.check_punctuation(marks, merged)), faults)
+            marks.write_text("# empty\n", encoding="utf-8")
+            self.assertEqual(len(cd.check_punctuation(marks, merged)), 1)
 
     def test_real_curated_tables(self):
         cd = load_check_dictionary()
