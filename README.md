@@ -23,6 +23,10 @@
   <a href="#安裝">安裝</a> · <a href="#主要功能">主要功能</a> · <a href="#常用按鍵">常用按鍵</a> · <a href="#選字正確率">選字正確率</a> · <a href="#更新與移除">更新與移除</a> · <a href="PRIVACY.md">隱私權政策</a> · <a href="https://koukeneko.github.io/Project-Key/wiki/">Wiki</a>
 </p>
 
+<p align="center">
+  <a href="https://koukeneko.github.io/Project-Key/wiki/"><img alt="開啟 Project Key Wiki：使用說明與開發文件" src=".github/assets/wiki-banner.png" width="780"></a>
+</p>
+
 ## 安裝
 
 | 平台 | 安裝方式 |
