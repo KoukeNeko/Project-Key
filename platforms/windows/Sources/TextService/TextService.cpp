@@ -927,9 +927,9 @@ void TextService::keyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOO
     if (auto before = textBeforeCaret(context)) message.context = std::move(*before);
     else message.contextUnknown = true;
   }
-  // Apps reached through the IMM32 compatibility layer (transitory) expose no text, on any key.
+  // On every key, as the engine remembers the ones such an app types itself. Text it did give is still known.
   const bool transitory = isTransitory(context);
-  if (transitory) message.contextUnknown = true;
+  if (transitory && message.context.empty()) message.contextUnknown = true;
   std::optional<Protocol::Reply> reply = sendKey(message, wParam);
   if (!reply) return;
   // In 英, the preview offers to turn Zhuyin into a composition, which needs the
@@ -1755,10 +1755,10 @@ std::optional<std::string> TextService::textBeforeCaret(ITfContext* context) {
     ITfRange* range = selection.range;
     range->Collapse(cookie, TF_ANCHOR_START);
     LONG shifted = 0;
-    range->ShiftStart(cookie, -64, &shifted, nullptr);
     wchar_t buffer[64];
     ULONG length = 0;
-    if (SUCCEEDED(range->GetText(cookie, 0, buffer, 64, &length))) {
+    if (SUCCEEDED(range->ShiftStart(cookie, -64, &shifted, nullptr)) &&
+        SUCCEEDED(range->GetText(cookie, 0, buffer, 64, &length))) {
       text.assign(buffer, length);
       read = true;
     }

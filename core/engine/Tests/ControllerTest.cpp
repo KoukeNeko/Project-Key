@@ -4726,6 +4726,13 @@ int main(int argc, char** argv) {
             blind.committed.clear();
             typeAs("ji3", false);
             assert(terminal.handleKey(Special(ProjectKey::Key::kReturn)) && blind.committed == "我");
+            // #189: nor does it follow the user into another field, which Windows tells with showMode() alone.
+            terminal.reset();
+            typeAs("1", true);
+            terminal.showMode();
+            blind.committed.clear();
+            typeAs("ji3", false);
+            assert(terminal.handleKey(Special(ProjectKey::Key::kReturn)) && blind.committed == "我");
           }
           local.appTypesUnhandledKeys = false;
           prefs.remove(Setting::kReturnAction);
