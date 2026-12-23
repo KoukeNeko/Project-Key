@@ -112,6 +112,8 @@ FCITX_CONFIG_ENUM_NAME_WITH_I18N(KeyboardLayout, PROJECTKEY_LAYOUT_NAMES);
 // Setting::kSimplifiedKeyboardLayout, one more than its value: Same for -1.
 enum class SimplifiedKeyboardLayout { Same, PROJECTKEY_LAYOUTS };
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(SimplifiedKeyboardLayout, N_("與繁體相同"), PROJECTKEY_LAYOUT_NAMES);
+enum class PunctuationWidth { Full, Half, Custom };  // Setting::kHalfWidthPunctuation
+FCITX_CONFIG_ENUM_NAME_WITH_I18N(PunctuationWidth, N_("全形"), N_("半形"), N_("自訂"));
 enum class SpaceAction { Choose, Space, Commit, Nothing };  // Setting::kSpaceAction
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(SpaceAction, N_("選字"), N_("輸入空白"), N_("送出整句"), N_("無動作"));
 enum class ReturnAction { AsShown, Commit };  // Setting::kReturnAction
@@ -238,7 +240,10 @@ FCITX_CONFIGURATION(
     fcitx::Option<bool> fullWidthToggle{this, "FullWidthToggle", "Shift+Space 切換全形", DefaultFlag(Setting::kFullWidthToggle)};
     fcitx::OptionWithAnnotation<PunctuationKey, PunctuationKeyI18NAnnotation> controlPunctuation{
         this, "ControlPunctuation", "標點組合鍵", static_cast<PunctuationKey>(Settings::DefaultValue(Setting::kControlPunctuation))};
-    fcitx::Option<bool> halfWidthPunctuation{this, "HalfWidthPunctuation", "半形標點", DefaultFlag(Setting::kHalfWidthPunctuation)};
+    fcitx::OptionWithAnnotation<PunctuationWidth, PunctuationWidthI18NAnnotation> halfWidthPunctuation{
+        this, "HalfWidthPunctuation", "標點寬度", static_cast<PunctuationWidth>(Settings::DefaultValue(Setting::kHalfWidthPunctuation))};
+    // A bit per mark (ProjectKey::kWidthMarks), which only Project Key's settings windows can show.
+    fcitx::HiddenOption<int> halfWidthMarks{this, "HalfWidthMarks", "", Settings::DefaultValue(Setting::kHalfWidthMarks)};
     fcitx::Option<bool> backslashKey{this, "BackslashKey", "\\ 鍵輸入反斜線", DefaultFlag(Setting::kBackslashKey)};
     fcitx::Option<bool> modePerApp{this, "ModePerApp", "記住各 App 的輸入狀態", DefaultFlag(Setting::kModePerApp)};
     fcitx::Option<bool> showModeOnFocus{this, "ShowModeOnFocus", "聚焦時顯示輸入模式", DefaultFlag(Setting::kShowModeOnFocus)};
@@ -320,7 +325,8 @@ class ConfigSettings : public Settings {
       case Setting::kShiftSide: return static_cast<int>(*config_.shiftSide);
       case Setting::kFullWidthToggle: return *config_.fullWidthToggle;
       case Setting::kControlPunctuation: return static_cast<int>(*config_.controlPunctuation);
-      case Setting::kHalfWidthPunctuation: return *config_.halfWidthPunctuation;
+      case Setting::kHalfWidthPunctuation: return static_cast<int>(*config_.halfWidthPunctuation);
+      case Setting::kHalfWidthMarks: return *config_.halfWidthMarks;
       case Setting::kBackslashKey: return *config_.backslashKey;
       case Setting::kModePerApp: return *config_.modePerApp;
       case Setting::kShowModeOnFocus: return *config_.showModeOnFocus;
@@ -1396,6 +1402,11 @@ class Engine : public fcitx::InputMethodEngineV2 {
     if (const std::string* chosen = raw.valueByPath("SpeechModel"); chosen && *chosen == "Qwen3-ASR" && !raw.valueByPath("AutomaticSpeech")) {
       config_.automaticSpeech.setValue(false);
       for (auto* mode : {&config_.speechChinese, &config_.speechEnglish, &config_.speechJapanese}) mode->setValue(SpeechModelChoice::Qwen3ASR);
+      fcitx::safeSaveAsIni(config_, kConfigPath);
+    }
+    // 標點寬度 was the switch 半形標點, whose off is the default now.
+    if (const std::string* half = raw.valueByPath("HalfWidthPunctuation"); half && *half == "True") {
+      config_.halfWidthPunctuation.setValue(PunctuationWidth::Half);
       fcitx::safeSaveAsIni(config_, kConfigPath);
     }
   }

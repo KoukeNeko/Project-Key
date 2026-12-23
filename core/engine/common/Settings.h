@@ -4,6 +4,7 @@
 #include <cctype>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace ProjectKey {
 
@@ -90,7 +91,9 @@ enum class Setting {
   kJapanesePrivate,      // Disable learning, typing statistics and reconversion in Japanese.
   kJapaneseTraditional,  // Show kana until explicit conversion.
   kShiftSide,            // 切換語言的 Shift, with kShiftToggle on: the ShiftKey whose tap switches; the other side's taps do not
-  kHalfWidthPunctuation,  // 半形標點: in 中, a mark with a half-width form (HalfWidthPunctuation) goes into the composition in that form
+  kHalfWidthPunctuation,  // 標點寬度: in 中, a mark with a half-width form (HalfWidthPunctuation) goes into the composition
+                          // 0 as it is, 1 in that form, 2 自訂: in that form if kHalfWidthMarks has it (TypesHalfWidth)
+  kHalfWidthMarks,        // 自訂標點寬度: a bit per kWidthMarks, 1 for half-width
   kBackslashKey,         // \ 鍵輸入反斜線: in 中, the \ key types itself; off, it types 、, as Apple's Zhuyin keyboard prints
   kCjkSpacing,           // 中英間加空格: what a composition sends in 中 has a space between Han and ASCII letters or digits (CjkSpaced)
   kZhuyinReconversion,   // 送出後重選注音詞: Shift+Backspace right after a Zhuyin sentence is sent reselects a word of it (InPlaceReview)
@@ -123,6 +126,29 @@ class Settings {
   // 自訂選字鍵, as typed, stored as text under kCustomSelectionKeys; empty where the platform has none.
   virtual std::string customSelectionKeys() const { return {}; }
 };
+
+// 自訂標點寬度's marks: full-width, half-width, name. A mark's bit in kHalfWidthMarks is its place here, so new
+// ones go last. The first kPunctuationMarks are 標點, the rest 符號.
+inline constexpr const char* kWidthMarks[][3] = {
+    {"，", ",", "逗號"}, {"。", ".", "句號"}, {"；", ";", "分號"}, {"：", ":", "冒號"}, {"？", "?", "問號"},
+    {"！", "!", "驚嘆號"}, {"（）", "()", "括號"},
+    {"＠", "@", "At 符號"}, {"＃", "#", "井號"}, {"＄", "$", "錢號"}, {"％", "%", "百分號"}, {"＆", "&", "And 符號"},
+    {"＊", "*", "星號"}, {"＋", "+", "加號"}, {"＝", "=", "等號"}, {"｜", "|", "直線"}, {"～", "~", "波浪號"},
+    {"＿", "_", "底線"},
+};
+inline constexpr int kPunctuationMarks = 7;
+
+// Whether 標點寬度 types a mark as half, its half-width form. 自訂 leaves one not in kWidthMarks full-width.
+inline bool TypesHalfWidth(const Settings& settings, std::string_view half) {
+  int width = settings.get(Setting::kHalfWidthPunctuation);
+  if (width != 2) return width != 0;
+  int bit = 1;
+  for (const auto& mark : kWidthMarks) {
+    if (std::string_view(mark[1]).find(half) != std::string_view::npos) return (settings.get(Setting::kHalfWidthMarks) & bit) != 0;
+    bit <<= 1;
+  }
+  return false;
+}
 
 inline constexpr char kCustomSelectionKeys[] = "CustomSelectionKeys";
 

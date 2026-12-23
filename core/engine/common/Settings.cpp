@@ -64,6 +64,7 @@ int Settings::DefaultValue(Setting setting) {
       return 1;  // Ctrl, as Microsoft 注音
 #endif
     case Setting::kSwitchLife: return 50000000;
+    case Setting::kHalfWidthMarks: return 0x3ff80;  // kWidthMarks' 符號
     case Setting::kSimplifiedKeyboardLayout:
       return -1;  // the same as 繁體中文's
     case Setting::kThemeColor:
@@ -97,6 +98,7 @@ const char* Settings::Name(Setting setting) {
     case Setting::kShiftToggle: return "ShiftToggle";
     case Setting::kShiftSide: return "ShiftSide";
     case Setting::kHalfWidthPunctuation: return "HalfWidthPunctuation";
+    case Setting::kHalfWidthMarks: return "HalfWidthMarks";
     case Setting::kBackslashKey: return "BackslashKey";
     case Setting::kCjkSpacing: return "CjkSpacing";
     case Setting::kZhuyinReconversion: return "ZhuyinReconversion";

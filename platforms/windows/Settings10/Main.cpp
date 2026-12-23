@@ -76,6 +76,12 @@ constexpr wchar_t kMarkup[] = LR"(
       <Style x:Key="QuietStroke" TargetType="Ellipse">
         <Setter Property="Stroke" Value="{ThemeResource SystemControlForegroundBaseMediumBrush}" />
       </Style>
+      <!-- Behind a mark of BindWidthMarks. -->
+      <Style x:Key="MarkFill" TargetType="Rectangle">
+        <Setter Property="Fill" Value="{ThemeResource SystemControlHighlightAccentBrush}" />
+        <Setter Property="Opacity" Value="0.4" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+      </Style>
       <Style x:Key="QuietFill" TargetType="Rectangle">
         <Setter Property="Fill" Value="{ThemeResource SystemControlForegroundBaseMediumBrush}" />
       </Style>
@@ -830,6 +836,104 @@ void SettingsWindow::BuildGeneral() {
   Bind(juche, L"Juche", false);
 }
 
+// 自訂標點寬度: a button for each mark, on a character's box, filled for full-width and on the left half only for
+// half-width, as the mode badge draws 全半形. HalfWidthMarks has a bit per mark (kWidthMarks).
+void SettingsWindow::BindWidthMarks(StackPanel panel, ComboBox controlPunctuation) {
+  const int fallback = Settings::DefaultValue(ProjectKey::Setting::kHalfWidthMarks);
+  auto half = std::make_shared<int>(Read(L"HalfWidthMarks", fallback));
+  auto parts = std::make_shared<std::vector<std::function<void()>>>();
+  auto show = [parts] {
+    for (const auto& part : *parts) part();
+  };
+  auto save = [half, show](int value) {
+    *half = value;
+    Write(L"HalfWidthMarks", value);
+    show();
+  };
+  auto addText = [this, parts](Panel parent, const char* source, const wchar_t* style) {
+    TextBlock text;
+    text.Style(StyleNamed(style));
+    text.TextWrapping(TextWrapping::Wrap);
+    parts->push_back([text, source] { text.Text(Tr(source)); });
+    parent.Children().Append(text);
+    return text;
+  };
+  const int count = static_cast<int>(std::size(kWidthMarks));
+  for (int first : {0, kPunctuationMarks}) {
+    const int last = first ? count : kPunctuationMarks, bits = (1 << last) - (1 << first);
+    StackPanel line;
+    line.Orientation(Orientation::Horizontal);
+    line.Spacing(12);
+    addText(line, first ? "符號" : "標點", L"Secondary").VerticalAlignment(VerticalAlignment::Center);
+    for (bool toHalf : {false, true}) {
+      HyperlinkButton all;
+      all.Click([half, save, bits, toHalf](auto&&, auto&&) { save(toHalf ? *half | bits : *half & ~bits); });
+      parts->push_back([all, half, bits, first, toHalf] {
+        hstring label = Tr(toHalf ? "全部半形" : "全部全形");
+        all.Content(box_value(label));
+        Automation::AutomationProperties::SetName(all, Tr(first ? "符號" : "標點") + L" " + label);
+        all.IsEnabled((*half & bits) != (toHalf ? bits : 0));
+      });
+      line.Children().Append(all);
+    }
+    panel.Children().Append(line);
+    VariableSizedWrapGrid boxes;
+    boxes.Orientation(Orientation::Horizontal);
+    boxes.ItemWidth(52);
+    boxes.ItemHeight(52);
+    if (first) boxes.MaximumRowsOrColumns(6);  // two lines, which the page's width would leave uneven
+    for (int i = first; i < last; i++) {
+      const char* const* mark = kWidthMarks[i];
+      const int cells = static_cast<int>(std::strlen(mark[1]));  // （） takes two boxes
+      const double width = 44 * cells;
+      Shapes::Rectangle fill;
+      fill.Style(Resource(L"MarkFill"));
+      TextBlock text;
+      text.HorizontalAlignment(HorizontalAlignment::Left);
+      text.VerticalAlignment(VerticalAlignment::Center);
+      text.TextAlignment(TextAlignment::Center);
+      Grid content;
+      content.Children().Append(fill);
+      content.Children().Append(text);
+      Button button;
+      button.Width(width);
+      button.Height(44);
+      button.Padding(ThicknessHelper::FromUniformLength(0));
+      button.BorderThickness(ThicknessHelper::FromUniformLength(0));
+      button.HorizontalAlignment(HorizontalAlignment::Left);
+      button.VerticalAlignment(VerticalAlignment::Top);
+      button.HorizontalContentAlignment(HorizontalAlignment::Stretch);
+      button.VerticalContentAlignment(VerticalAlignment::Stretch);
+      button.Content(content);
+      button.Click([half, save, i](auto&&, auto&&) { save(*half ^ 1 << i); });
+      VariableSizedWrapGrid::SetColumnSpan(button, cells);
+      parts->push_back([half, i, mark, width, fill, text, button] {
+        const bool isHalf = *half >> i & 1;
+        fill.Width(isHalf ? width / 2 : width);
+        text.Width(isHalf ? width / 2 : width);
+        text.Text(to_hstring(mark[isHalf]));
+        text.FontSize(isHalf ? 22 : 26);
+        hstring name = Tr(isHalf ? "%s：半形" : "%s：全形", std::wstring(Tr(mark[2])));
+        ToolTipService::SetToolTip(button, box_value(name));
+        Automation::AutomationProperties::SetName(button, name);
+      });
+      boxes.Children().Append(button);
+    }
+    panel.Children().Append(boxes);
+  }
+  addText(panel, "引號、書名號、頓號和刪節號沒有半形，一律是全形。", L"Secondary");
+  TextBlock control = addText(panel, "標點組合鍵是 Ctrl，所以 Shift+標點鍵仍直接打出半形的 < > ? : ! \"。", L"Secondary");
+  parts->push_back([control, controlPunctuation] {
+    control.Visibility(controlPunctuation.SelectedIndex() == 1 ? Visibility::Visible : Visibility::Collapsed);
+  });
+  controlPunctuation.SelectionChanged([show](auto&&, auto&&) { show(); });
+  Localize(show);
+  showDefaults_.push_back([half, show, fallback] {
+    *half = fallback;
+    show();
+  });
+}
+
 void SettingsWindow::BuildMode() {
   StackPanel page = BeginPage(L"ModeItem");
   Group(page, "切換語言");
@@ -849,8 +953,10 @@ void SettingsWindow::BuildMode() {
   Group(page, "標點符號");
   auto controlPunctuation = Combo({"Shift", "Ctrl"});
   AddCard(page, "標點組合鍵", "中文模式下搭配標點鍵輸入全形標點；選 Ctrl 時，Shift+標點鍵輸入半形", controlPunctuation);
-  auto halfWidthPunctuation = Toggle();
-  cards_[L"HalfWidthPunctuation"] = AddCard(page, "半形標點", nullptr, halfWidthPunctuation);
+  auto halfWidthPunctuation = Combo({"全形", "半形", "自訂"});
+  StackPanel widthMarks;
+  cards_[L"HalfWidthPunctuation"] = AddCard(page, "標點寬度", "中文模式的標點打成全形或半形；選「自訂」可逐個指定", halfWidthPunctuation);
+  Card widthMarksCard = cards_[L"HalfWidthMarks"] = AddCard(page, "自訂標點寬度", "點標點切換：底色填滿是全形，只填左半是半形", widthMarks);
   auto backslashKey = Toggle();
   cards_[L"BackslashKey"] = AddCard(page, "\\ 鍵輸入反斜線", nullptr, backslashKey);
   Group(page, "表情符號");
@@ -871,7 +977,11 @@ void SettingsWindow::BuildMode() {
   BindHotkey(simplifiedKey, kSimplifiedKeyValue, kSimplifiedModifiersValue, kDefaultSimplifiedVk, kDefaultSimplifiedMods, false);
   Bind(fullWidthToggle, L"FullWidthToggle");
   Bind(controlPunctuation, L"ControlPunctuation", 1);
-  Bind(halfWidthPunctuation, L"HalfWidthPunctuation", false);
+  Bind(halfWidthPunctuation, L"HalfWidthPunctuation", 0);
+  auto showWidthMarks = [halfWidthPunctuation, widthMarksCard] { widthMarksCard.Show(halfWidthPunctuation.SelectedIndex() == 2); };
+  halfWidthPunctuation.SelectionChanged([showWidthMarks](auto&&, auto&&) { showWidthMarks(); });
+  showWidthMarks();
+  BindWidthMarks(widthMarks, controlPunctuation);
   Bind(backslashKey, L"BackslashKey", false);
   Bind(emojiList, L"EmojiList", false);
   // 表情符號表's description names the key that opens it.
@@ -1299,6 +1409,7 @@ void SettingsWindow::BindAvailability() {
     }
     card(L"FuzzySounds").Enable(chinese);
     card(L"HalfWidthPunctuation").Enable(chinese);
+    card(L"HalfWidthMarks").Enable(chinese);
     card(L"BackslashKey").Enable(chinese);
     card(L"CjkSpacing").Enable(chinese);
     card(L"ZhuyinReconversion").Enable(chinese);

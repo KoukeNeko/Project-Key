@@ -75,6 +75,7 @@ NSString *const PKMixedInputKey = @"MixedInput";
 NSString *const PKCjkSpacingKey = @"CjkSpacing";
 NSString *const PKControlPunctuationKey = @"ControlPunctuation";
 NSString *const PKHalfWidthPunctuationKey = @"HalfWidthPunctuation";
+NSString *const PKHalfWidthMarksKey = @"HalfWidthMarks";
 NSString *const PKBackslashKeyKey = @"BackslashKey";
 NSString *const PKCompositionLimitKey = @"CompositionLimit";
 NSString *const PKShuangpinKeysKey = @"ShuangpinKeys";
@@ -415,6 +416,15 @@ void PKRestoreSettings(void) {
 NSString *PKSelectionKeysError(NSString *keys) {
   std::string error = ProjectKey::SelectionKeysError(keys.UTF8String);
   return error.empty() ? nil : @(error.c_str());
+}
+
+NSArray<NSArray<NSArray<NSString *> *> *> *PKWidthMarks(void) {
+  NSMutableArray *marks = [NSMutableArray array], *symbols = [NSMutableArray array];
+  for (const auto &mark : ProjectKey::kWidthMarks) {
+    NSMutableArray *group = marks.count < ProjectKey::kPunctuationMarks ? marks : symbols;
+    [group addObject:@[ @(mark[0]), @(mark[1]), @(mark[2]) ]];
+  }
+  return @[ marks, symbols ];
 }
 
 NSArray<NSNumber *> *PKFindSettings(NSString *query, NSString *settings) {

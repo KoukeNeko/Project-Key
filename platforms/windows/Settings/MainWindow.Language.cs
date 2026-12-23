@@ -210,9 +210,13 @@ public sealed partial class MainWindow {
     Localized93.Text = tr("標點符號");
     Localized94.Description = tr("中文模式下搭配標點鍵輸入全形標點；選 Ctrl 時，Shift+標點鍵輸入半形");
     Localized94.Header = tr("標點組合鍵");
-    HalfWidthPunctuationCard.Header = tr("半形標點");
-    HalfWidthPunctuation.OffContent = tr("關閉");
-    HalfWidthPunctuation.OnContent = tr("開啟");
+    HalfWidthPunctuationCard.Header = tr("標點寬度");
+    HalfWidthPunctuationCard.Description = tr("中文模式的標點打成全形或半形；選「自訂」可逐個指定");
+    FullWidthMarksItem.Content = tr("全形");
+    HalfWidthMarksItem.Content = tr("半形");
+    CustomMarksItem.Content = tr("自訂");
+    HalfWidthMarksCard.Header = tr("自訂標點寬度");
+    HalfWidthMarksCard.Description = tr("點標點切換：底色填滿是全形，只填左半是半形");
     BackslashKeyCard.Header = tr("\\ 鍵輸入反斜線");
     BackslashKey.OffContent = tr("關閉");
     BackslashKey.OnContent = tr("開啟");

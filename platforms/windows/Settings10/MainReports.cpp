@@ -238,13 +238,14 @@ std::wstring SettingsWindow::DiagnosticsReport() {
       {L"EmojiList", 0},          {L"EnglishToZhuyin", 1},  {L"ZhuyinToEnglish", 1},    {L"TabSwitchesMode", 1},
       {L"Dictation", 0},          {L"NextDoubtful", 1},     {L"KeypadPicks", 0},
       {L"TypingCandidates", 1},   {L"ShowModeBadge", 1},    {L"ShowWidthFill", 1},      {L"InputWindow", 0},
-      {L"RememberChoices", 1},    {L"HalfWidthPunctuation", 0}, {L"CjkSpacing", 0},
+      {L"RememberChoices", 1},    {L"CjkSpacing", 0},
       {L"BackslashKey", 0},
   };
   for (auto [key, fallback] : flags) lines.push_back(key + std::wstring(L": ") + (Read(key, fallback) ? L"true" : L"false"));
   choice(L"Japanese", 0, {L"關閉", L"羅馬字", L"注音", L"かな"});
   choice(L"ShiftSide", 0, {L"左右皆可", L"左 Shift", L"右 Shift"});
   choice(L"ControlPunctuation", 1, {L"Shift", L"Ctrl"});
+  choice(L"HalfWidthPunctuation", 0, {L"全形", L"半形", L"自訂"});
   int legacySpeech = std::clamp(Read(L"SpeechModel", 2), 0, 2);
   choice(L"AutomaticSpeech", legacySpeech == 2, {L"關閉", L"開啟"});
   choice(L"SpeechChinese", legacySpeech == 2 ? 0 : legacySpeech, {L"台灣黑熊", L"Qwen3-ASR"});

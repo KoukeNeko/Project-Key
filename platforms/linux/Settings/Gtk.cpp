@@ -67,7 +67,9 @@ void RefreshEnabled(Gated* gated) {
   };
   for (const auto& [row, widget] : gated->rows) {
     gtk_widget_set_sensitive(widget, RowEnabled(*row, value));
-    if (row->kind == Row::kToggle || row->kind == Row::kChoice) gtk_widget_set_visible(widget, ShowRow(*row, value));
+    if (row->kind == Row::kToggle || row->kind == Row::kChoice || row->kind == Row::kWidthMarks) gtk_widget_set_visible(widget, ShowRow(*row, value));
+    if (row->kind == Row::kWidthMarks)
+      gtk_widget_set_visible(GTK_WIDGET(g_object_get_data(G_OBJECT(widget), "control-note")), value("ControlPunctuation") == "Ctrl");
     if (row->kind == Row::kToggle && row->key && strcmp(row->key, "ZhuyinToEnglish") == 0) {
       if (const char* detail = RowDetail(*row, value)) {
         g_object_set_data_full(G_OBJECT(widget), "source-subtitle", g_strdup(detail), g_free);
@@ -321,6 +323,123 @@ GtkWidget* ThemeColorRow(const Row& row, const std::string& choice, const std::s
   adw_action_row_add_suffix(ADW_ACTION_ROW(theme->widget), box);
   ShowTheme(theme);
   return theme->widget;
+}
+
+// 自訂標點寬度: under its row, a button for each mark on a character's box, filled for full-width and on the left
+// half only for half-width, as the mode badge draws 全半形.
+struct WidthMarks {
+  GtkWidget* row;
+  int half;                         // Setting::kHalfWidthMarks
+  std::vector<GtkWidget*> marks{};  // in kWidthMarks' order
+  GtkWidget* all[2][2]{};           // each of kMarkGroups' 全部全形 and 全部半形
+};
+
+void ShowMarks(WidthMarks* widths) {
+  for (size_t i = 0; i < widths->marks.size(); i++) {
+    bool half = widths->half >> i & 1;
+    GtkWidget* button = widths->marks[i];
+    gtk_button_set_label(GTK_BUTTON(button), kWidthMarks[i][half]);
+    gtk_widget_set_halign(gtk_button_get_child(GTK_BUTTON(button)), half ? GTK_ALIGN_START : GTK_ALIGN_CENTER);
+    (half ? gtk_widget_add_css_class : gtk_widget_remove_css_class)(button, "half");
+    std::string name = Interface::Format(half ? "%s：半形" : "%s：全形", Interface::Tr(kWidthMarks[i][2]));
+    gtk_widget_set_tooltip_text(button, name.c_str());
+    gtk_accessible_update_property(GTK_ACCESSIBLE(button), GTK_ACCESSIBLE_PROPERTY_LABEL, name.c_str(), -1);
+  }
+  for (int group = 0; group < 2; group++) {
+    int bits = kMarkGroups[group].bits();
+    gtk_widget_set_sensitive(widths->all[group][0], (widths->half & bits) != 0);
+    gtk_widget_set_sensitive(widths->all[group][1], (widths->half & bits) != bits);
+  }
+}
+
+// A mark's button switches it; a group's, all of its marks.
+void MarksClicked(GtkButton* button, gpointer data) {
+  auto* widths = static_cast<WidthMarks*>(data);
+  int half = widths->half;
+  for (size_t i = 0; i < widths->marks.size(); i++) {
+    if (GTK_WIDGET(button) == widths->marks[i]) half ^= 1 << i;
+  }
+  for (int group = 0; group < 2; group++) {
+    if (GTK_WIDGET(button) == widths->all[group][0]) half &= ~kMarkGroups[group].bits();
+    if (GTK_WIDGET(button) == widths->all[group][1]) half |= kMarkGroups[group].bits();
+  }
+  if (!WriteConfig("HalfWidthMarks", std::to_string(half).c_str())) return Unsaved(widths->row);
+  widths->half = half;
+  ShowMarks(widths);
+}
+
+// The marks' own row, which shows and greys out with the row that names them.
+GtkWidget* WidthMarksRow(GtkWidget* row, const std::string& saved) {
+  static GtkCssProvider* css = [] {
+    auto* css = gtk_css_provider_new();
+    gtk_css_provider_load_from_string(css,
+        ".pk-mark { min-width: 44px; min-height: 44px; padding: 0; border-radius: 6px; font-size: 26px; font-weight: normal;"
+        " box-shadow: inset 0 0 0 1px alpha(currentColor, 0.15);"
+        " background: linear-gradient(alpha(@accent_bg_color, 0.3), alpha(@accent_bg_color, 0.3)) left / 100% 100% no-repeat;"
+        " transition: background-size 120ms; }"
+        ".pk-mark:hover { box-shadow: inset 0 0 0 1px alpha(currentColor, 0.4); }"
+        ".pk-mark.half { font-size: 20px; background-size: 50% 100%; }"
+        ".pk-marks > flowboxchild { padding: 0; } .pk-mark label { min-width: 22px; }"
+        ".pk-mark.wide { min-width: 88px; } .pk-mark.wide label { min-width: 44px; }");
+    gtk_style_context_add_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    return css;
+  }();
+  (void)css;
+  auto* widths = new WidthMarks{row, saved.empty() ? kMarkGroups[1].bits() : std::atoi(saved.c_str())};
+  g_object_set_data_full(G_OBJECT(row), "width-marks", widths, +[](gpointer data) { delete static_cast<WidthMarks*>(data); });
+  GtkWidget* column = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
+  for (auto margin : {gtk_widget_set_margin_start, gtk_widget_set_margin_end, gtk_widget_set_margin_top, gtk_widget_set_margin_bottom}) margin(column, 12);
+  for (int group = 0; group < 2; group++) {
+    GtkWidget* line = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget* title = gtk_label_new(kMarkGroups[group].title);
+    gtk_widget_add_css_class(title, "heading");
+    gtk_label_set_xalign(GTK_LABEL(title), 0);
+    gtk_widget_set_hexpand(title, true);
+    gtk_box_append(GTK_BOX(line), title);
+    for (int half = 0; half < 2; half++) {
+      GtkWidget* all = widths->all[group][half] = gtk_button_new_with_label(half ? "全部半形" : "全部全形");
+      gtk_widget_add_css_class(all, "flat");
+      std::string name = std::string(Interface::Tr(kMarkGroups[group].title)) + " " + Interface::Tr(half ? "全部半形" : "全部全形");
+      gtk_accessible_update_property(GTK_ACCESSIBLE(all), GTK_ACCESSIBLE_PROPERTY_LABEL, name.c_str(), -1);
+      g_signal_connect(all, "clicked", G_CALLBACK(MarksClicked), widths);
+      gtk_box_append(GTK_BOX(line), all);
+    }
+    gtk_box_append(GTK_BOX(column), line);
+    GtkWidget* flow = gtk_flow_box_new();
+    gtk_widget_add_css_class(flow, "pk-marks");
+    gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(flow), GTK_SELECTION_NONE);
+    gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(flow), group == 0 ? 7 : 6);  // 符號 on two lines
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(flow), 8);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(flow), 8);
+    gtk_widget_set_halign(flow, GTK_ALIGN_START);
+    for (int i = kMarkGroups[group].first; i < kMarkGroups[group].last; i++) {
+      GtkWidget* button = gtk_button_new_with_label("");
+      gtk_widget_add_css_class(button, "pk-mark");
+      if (std::strlen(kWidthMarks[i][1]) > 1) gtk_widget_add_css_class(button, "wide");  // （）
+      gtk_widget_set_halign(button, GTK_ALIGN_START);
+      g_signal_connect(button, "clicked", G_CALLBACK(MarksClicked), widths);
+      widths->marks.push_back(button);
+      gtk_flow_box_append(GTK_FLOW_BOX(flow), button);
+      gtk_widget_set_focusable(gtk_widget_get_parent(button), false);  // the button takes the focus
+    }
+    gtk_box_append(GTK_BOX(column), flow);
+  }
+  for (const char* text : {kFullWidthOnlyNote, kControlPunctuationNote}) {
+    GtkWidget* note = gtk_label_new(text);
+    gtk_label_set_wrap(GTK_LABEL(note), true);
+    gtk_label_set_xalign(GTK_LABEL(note), 0);
+    gtk_widget_add_css_class(note, "dim-label");
+    gtk_widget_add_css_class(note, "caption");
+    gtk_box_append(GTK_BOX(column), note);
+  }
+  g_object_set_data(G_OBJECT(row), "control-note", gtk_widget_get_last_child(column));
+  ShowMarks(widths);
+  GtkWidget* panel = adw_preferences_row_new();
+  gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(panel), false);
+  gtk_widget_set_focusable(panel, false);
+  gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(panel), column);
+  for (const char* property : {"visible", "sensitive"}) g_object_bind_property(row, property, panel, property, G_BINDING_SYNC_CREATE);
+  return panel;
 }
 
 void Activate(GtkApplication* app);
@@ -815,6 +934,7 @@ class SettingsWindow {
         g_object_set_data_full(G_OBJECT(widget), "search-options", g_strdup(OptionNames(row).c_str()), g_free);
         break;
       case Row::kSelectionKeys: widget = selectionKeysRow(row); break;
+      case Row::kWidthMarks: widget = adw_action_row_new(); break;
       case Row::kKey:
       case Row::kShortcut:
         widget = ButtonRow(Interface::Label(KeyLabel(text(row.key))).c_str(), G_CALLBACK(RecordKey), const_cast<Row*>(&row));
@@ -838,6 +958,7 @@ class SettingsWindow {
     if (row.detail && row.kind != Row::kThemeColor) adw_action_row_set_subtitle(ADW_ACTION_ROW(widget), row.detail);  // ShowTheme shows it
     if (row.key && *row.key) gated->rows.emplace_back(&row, widget);
     section.add(widget);
+    if (row.kind == Row::kWidthMarks) section.add(WidthMarksRow(widget, text(row.key)));
   }
 
   void addHeading(Section& section, const Row& row) {

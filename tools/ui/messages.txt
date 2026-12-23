@@ -165,7 +165,37 @@ Space 選字　　Enter 送出　　單按 Shift 切換語言|Space: choose    E
 繁體中文與簡體中文都啟用時可用|Requires both Traditional and Simplified Chinese.|繁体字と簡体字の両方を有効にしてください
 全形時英數與符號打成全形|Use full-width letters, numbers and symbols.|英数字と記号を全角で入力します
 中文模式下搭配標點鍵輸入全形標點；選 Ctrl 時，Shift+標點鍵輸入半形|Hold this key for full-width punctuation. With Ctrl selected, Shift produces half-width punctuation.|このキーで全角の句読点を入力します。Ctrl 選択時は Shift で半角になります
-半形標點|Half-width punctuation|半角の句読点
+標點寬度|Punctuation width|句読点の幅
+中文模式的標點打成全形或半形；選「自訂」可逐個指定|Full-width or half-width marks in Chinese mode. Choose Custom to set each mark.|中国語モードの句読点を全角か半角で入力します。「カスタム」では記号ごとに選べます
+自訂標點寬度|Custom punctuation width|句読点の幅のカスタマイズ
+點標點切換：底色填滿是全形，只填左半是半形|Click a mark to switch it. A full box is full width; a box filled on the left half is half width.|記号をクリックして切り替えます。全体の塗りは全角、左半分の塗りは半角です
+標點|Punctuation marks|句読点類
+符號|Symbols|記号
+全部全形|All full width|すべて全角
+全部半形|All half width|すべて半角
+%s：全形|%s: full width|%s：全角
+%s：半形|%s: half width|%s：半角
+引號、書名號、頓號和刪節號沒有半形，一律是全形。|Quotation marks, title marks, enumeration commas and ellipses have no half-width form and stay full width.|かぎ括弧、二重山括弧、読点（、）、三点リーダーは半角がないため、常に全角です。
+標點組合鍵是 Ctrl，所以 Shift+標點鍵仍直接打出半形的 < > ? : ! "。|The punctuation modifier is Ctrl, so Shift still types < > ? : ! " in half width.|句読点の修飾キーが Ctrl のため、Shift では < > ? : ! " を半角のまま入力します。
+標點組合鍵是 ⌃，所以 ⇧ 加標點鍵仍直接打出半形的 < > ? : ! "。|The punctuation modifier is ⌃, so ⇧ still types < > ? : ! " in half width.|句読点の修飾キーが ⌃ のため、⇧ では < > ? : ! " を半角のまま入力します。
+逗號|Comma|コンマ
+句號|Period|句点
+分號|Semicolon|セミコロン
+冒號|Colon|コロン
+問號|Question mark|疑問符
+驚嘆號|Exclamation mark|感嘆符
+括號|Parentheses|丸括弧
+At 符號|At sign|アットマーク
+井號|Number sign|番号記号
+錢號|Dollar sign|ドル記号
+百分號|Percent sign|パーセント記号
+And 符號|Ampersand|アンパサンド
+星號|Asterisk|アスタリスク
+加號|Plus sign|プラス記号
+等號|Equals sign|等号
+直線|Vertical bar|縦線
+波浪號|Tilde|チルダ
+底線|Underscore|アンダースコア
 \ 鍵輸入反斜線|Type \ with the \ key|\ キーでバックスラッシュを入力
 用英文輸入 ji3，按 Tab 成「我」，開日文時 kitte 成「切手」|Type ji3 in English and press Tab for 我, or kitte for 切手 with Japanese enabled.|英語で ji3 と入力し Tab で「我」に変換。日本語が有効なら kitte で「切手」に変換します
 中文或日文（羅馬字）模式打的 hello 按 Tab 成英文，注音也列入候選|Press Tab to convert hello to English in Chinese or Romaji mode. Zhuyin is also offered.|中国語・ローマ字モードで hello を Tab で英語に変換。注音も候補に表示します

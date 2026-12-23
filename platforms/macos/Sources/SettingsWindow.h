@@ -51,7 +51,8 @@ FOUNDATION_EXPORT NSString *const PKTabSwitchesModeKey;  // 轉換後切換語�
 FOUNDATION_EXPORT NSString *const PKMixedInputKey;       // 中英混打 (Setting::kMixedInput)
 FOUNDATION_EXPORT NSString *const PKCjkSpacingKey;       // 中英間加空格 (Setting::kCjkSpacing)
 FOUNDATION_EXPORT NSString *const PKControlPunctuationKey;
-FOUNDATION_EXPORT NSString *const PKHalfWidthPunctuationKey;  // 半形標點 (Setting::kHalfWidthPunctuation)
+FOUNDATION_EXPORT NSString *const PKHalfWidthPunctuationKey;  // 標點寬度: 0 全形, 1 半形, 2 自訂 (Setting::kHalfWidthPunctuation)
+FOUNDATION_EXPORT NSString *const PKHalfWidthMarksKey;  // 自訂標點寬度: a bit per PKWidthMarks (Setting::kHalfWidthMarks)
 FOUNDATION_EXPORT NSString *const PKBackslashKeyKey;  // \ 鍵輸入反斜線 (Setting::kBackslashKey)
 FOUNDATION_EXPORT NSString *const PKCompositionLimitKey;
 FOUNDATION_EXPORT NSString *const PKShuangpinKeysKey;
@@ -110,6 +111,8 @@ FOUNDATION_EXPORT NSUserDefaults *PKDefaults(void);
 FOUNDATION_EXPORT NSBundle *_Nullable PKInputMethodBundle(void);
 // What is wrong with 自訂選字鍵 (ProjectKey::SelectionKeysError); nil when they can pick.
 FOUNDATION_EXPORT NSString *_Nullable PKSelectionKeysError(NSString *keys);
+// 自訂標點寬度's marks, 標點 and 符號, each as full-width, half-width and name (ProjectKey::kWidthMarks).
+FOUNDATION_EXPORT NSArray<NSArray<NSArray<NSString *> *> *> *PKWidthMarks(void);
 // The settings a query means, best first, as the numbers of their lines (ProjectKey::FindSettings).
 FOUNDATION_EXPORT NSArray<NSNumber *> *PKFindSettings(NSString *query, NSString *settings);
 // The account home, even when the input method runs in its sandbox container.

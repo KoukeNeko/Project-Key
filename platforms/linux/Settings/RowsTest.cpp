@@ -225,6 +225,14 @@ int main() {
   assert(SelectionKeysError("qwertasdf").empty() && SelectionKeysError("QWERTasdf").empty());
   assert(SelectionKeysError("asdfqwea") == "a 重複" && SelectionKeysError("Asdfqwera") == "a 重複");
   assert(SelectionKeysError("asdf;ghjk") == "只能用英文字母和數字" && SelectionKeysError("asdf") == "需要 9 個鍵，目前 4 個");
+  // 自訂標點寬度: only with 自訂 chosen.
+  assert(!visible("HalfWidthMarks") && enabled("HalfWidthPunctuation"));
+  config["HalfWidthPunctuation"] = "半形";
+  assert(!visible("HalfWidthMarks"));
+  config["HalfWidthPunctuation"] = "自訂";
+  assert(visible("HalfWidthMarks") && enabled("HalfWidthMarks"));
+  assert((kMarkGroups[0].bits() | kMarkGroups[1].bits()) == (1 << std::size(kWidthMarks)) - 1 &&
+         kMarkGroups[1].bits() == 0x3ff80);
   config["TypingStats"] = "True";
   assert(enabled("SwitchLife") && std::string(rows.at("SwitchLife")->values[3]) == "50000000");
   assert(pages.at("ShiftToggle") == "快捷鍵" && pages.at("EnglishMode") == "英文");

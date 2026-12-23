@@ -48,7 +48,7 @@ inline std::string FullWidth(char c) {
   return {static_cast<char>(0xe0 | cp >> 12), static_cast<char>(0x80 | (cp >> 6 & 0x3f)), static_cast<char>(0x80 | (cp & 0x3f))};
 }
 
-// 半形標點's form of a mark: the ASCII of U+FF01 to U+FF5E, and . for 。; empty for one without (「 、 —).
+// The half-width form of a mark: the ASCII of U+FF01 to U+FF5E, and . for 。; empty for one without (「 、 —).
 inline std::string HalfWidthPunctuation(const std::string& mark) {
   if (mark == "\xe3\x80\x82") return ".";  // 。
   if (mark.size() != 3 || static_cast<unsigned char>(mark[0]) != 0xef) return "";

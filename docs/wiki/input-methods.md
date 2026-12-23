@@ -132,7 +132,8 @@ Project Key 支援注音、拼音、雙拼與日文，macOS、Windows、Linux �
 - 未組字且已有自訂詞時，`Ctrl+Shift+;` 會開啟[自訂詞查詢](#前文-日期與自訂詞查詢)，此時不輸入「：」。
 - `\` 在所有注音排列都輸入「、」。開啟「\ 鍵輸入反斜線」（預設關閉）後改為輸入 `\`，並先送出組字。
 - 部分標點有其他候選，例如大千的「，」另列「、」「《」「〈」，「。」另列「⋯⋯」「・」「》」「〉」。單獨輸入而沒有其他候選的標點直接送出。
-- 開啟「半形標點」（預設關閉）後，有半形對應的標點以半形輸入。`、`、`「` 等標點維持全形。
+- 「標點寬度」（預設「全形」）選「半形」後，有半形對應的標點以半形輸入。`、`、`「` 等標點維持全形。
+- 「標點寬度」選「自訂」後，可在「自訂標點寬度」逐個指定 `，。；：？！（）` 與 `＠＃＄％＆＊＋＝｜～＿`。前一組預設全形，後一組預設半形；`（`、`）` 一起切換。
 - 拼音與雙拼依漢語拼音的慣例，`,` 直接為「，」。
 
 來源：[core/engine/controller/ComposingKeys.cpp:300-344]() [core/engine/controller/Controller.cpp:732-735]() [core/engine/controller/Typing.h:51-58]() [core/engine/common/Settings.h:78-80]() [tools/bigram-trainer/standard-punctuation.txt:1-24]() [platforms/linux/Settings/Rows.h:1341-1503]()

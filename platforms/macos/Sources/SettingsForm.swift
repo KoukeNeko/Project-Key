@@ -476,7 +476,7 @@ struct SettingsForm: View {
   @AppStorage(PKEnglishPhraseFirstKey) private var englishPhraseFirst = false
   @AppStorage(PKTabSwitchesModeKey) private var tabSwitchesMode = true
   @AppStorage(PKControlPunctuationKey) private var controlPunctuation = 0
-  @AppStorage(PKHalfWidthPunctuationKey) private var halfWidthPunctuation = false
+  @AppStorage(PKHalfWidthPunctuationKey) private var halfWidthPunctuation = 0
   @AppStorage(PKBackslashKeyKey) private var backslashKey = false
   @AppStorage(PKTabInterceptKey) private var tabIntercept = false
   @AppStorage(PKDictationKey) private var dictation = false
@@ -590,7 +590,8 @@ struct SettingsForm: View {
     add(.mode, "繁簡切換鍵", "繁簡切換")
     add(.mode, "⇧ Space 切換全形", "全半形\t全形時英數與符號打成全形")
     add(.mode, "標點組合鍵", "標點符號\t⇧\t⌃\t中文模式下搭配標點鍵輸入全形標點；選 ⌃ 時，⇧ 加標點鍵輸入半形")
-    add(.mode, "半形標點", "標點符號")
+    add(.mode, "標點寬度", "標點符號\t全形\t半形\t自訂\t中文模式的標點打成全形或半形；選「自訂」可逐個指定")
+    add(.mode, "自訂標點寬度", "標點符號\t點標點切換：底色填滿是全形，只填左半是半形", halfWidthPunctuation == 2)
     add(.mode, "\\ 鍵輸入反斜線", "標點符號")
     add(.mode, "表情符號表", "表情符號\t按 ~ 開啟；關閉時直接打出～\t按 %s 開啟；~ 直接打出～")
     add(.mode, "表情符號表鍵", "表情符號")
@@ -740,7 +741,6 @@ struct SettingsForm: View {
       ("ShiftToggle", shiftToggle),
       ("SimplifiedToggle", simplifiedToggle),
       ("FullWidthToggle", fullWidthToggle),
-      ("HalfWidthPunctuation", halfWidthPunctuation),
       ("BackslashKey", backslashKey),
       ("EmojiList", emojiList),
       ("EnglishToZhuyin", englishToZhuyin),
@@ -761,6 +761,7 @@ struct SettingsForm: View {
     choice("Japanese", japanese, ["關閉", "羅馬字", "注音", "かな"])
     choice("ShiftSide", shiftSide, ["左右皆可", "左 Shift", "右 Shift"])
     choice("ControlPunctuation", controlPunctuation, ["Shift", "Ctrl"])
+    choice("HalfWidthPunctuation", halfWidthPunctuation, ["全形", "半形", "自訂"])
     choice("AutomaticSpeech", automaticSpeech ? 1 : 0, ["關閉", "開啟"])
     choice("SpeechChinese", speechChinese, ["台灣黑熊", "Qwen3-ASR"])
     choice("SpeechEnglish", speechEnglish, ["台灣黑熊", "Qwen3-ASR"])
@@ -1158,8 +1159,26 @@ struct SettingsForm: View {
         SettingTitle("標點組合鍵")
         Text(ui("中文模式下搭配標點鍵輸入全形標點；選 ⌃ 時，⇧ 加標點鍵輸入半形"))
       }
-      Toggle(isOn: $halfWidthPunctuation) { SettingTitle("半形標點") }
+      Picker(selection: $halfWidthPunctuation) {
+        Text(ui("全形")).tag(0)
+        Text(ui("半形")).tag(1)
+        Text(ui("自訂")).tag(2)
+      } label: {
+        SettingTitle("標點寬度")
+        Text(ui("中文模式的標點打成全形或半形；選「自訂」可逐個指定"))
+      }
       .disabled(!chinese)
+      if halfWidthPunctuation == 2 {
+        LabeledContent {
+          EmptyView()
+        } label: {
+          SettingTitle("自訂標點寬度")
+          Text(ui("點標點切換：底色填滿是全形，只填左半是半形"))
+        }
+        .disabled(!chinese)
+        WidthMarks(controlPunctuation: controlPunctuation == 1)
+          .disabled(!chinese)
+      }
       Toggle(isOn: $backslashKey) { SettingTitle("\\ 鍵輸入反斜線") }
       .disabled(!chinese)
     }
@@ -2099,6 +2118,63 @@ private enum UpdateState {
   case installable(String, ModelsUpdater.File)  // its macOS package
   case installing(Double)                       // the fraction downloaded; 1 while it is put in place
   case installerOpened, installFailed
+}
+
+// 自訂標點寬度: a button for each mark, on a character's box, filled for full-width and on the left half only for
+// half-width, as the mode badge draws 全半形.
+private struct WidthMarks: View {
+  @AppStorage("InterfaceLanguage") private var interfaceLanguage = 0
+  private func ui(_ source: String) -> String { interfaceText(source, interfaceLanguage) }
+  let controlPunctuation: Bool
+  @AppStorage(PKHalfWidthMarksKey) private var half = Self.symbols
+  private static let groups = PKWidthMarks()
+  // Half-width until chosen otherwise, as Settings::DefaultValue has it.
+  private static let symbols = ((1 << groups[1].count) - 1) << groups[0].count
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      group("標點", Self.groups[0], first: 0)
+      group("符號", Self.groups[1], first: Self.groups[0].count)
+      Text(ui("引號、書名號、頓號和刪節號沒有半形，一律是全形。")).font(.caption).foregroundStyle(.secondary)
+      if controlPunctuation {
+        Text(ui("標點組合鍵是 ⌃，所以 ⇧ 加標點鍵仍直接打出半形的 < > ? : ! \"。")).font(.caption).foregroundStyle(.secondary)
+      }
+    }
+  }
+
+  @ViewBuilder private func group(_ title: String, _ marks: [[String]], first: Int) -> some View {
+    let bits = ((1 << marks.count) - 1) << first
+    HStack(spacing: 12) {
+      Text(ui(title)).fontWeight(.medium)
+      Button(ui("全部全形")) { half &= ~bits }.disabled(half & bits == 0)
+        .accessibilityLabel(ui(title) + " " + ui("全部全形"))
+      Button(ui("全部半形")) { half |= bits }.disabled(half & bits == bits)
+        .accessibilityLabel(ui(title) + " " + ui("全部半形"))
+    }
+    .buttonStyle(.link)
+    HStack(spacing: 6) {
+      ForEach(marks.indices, id: \.self) { i in mark(marks[i], bit: 1 << (first + i)) }
+    }
+  }
+
+  private func mark(_ mark: [String], bit: Int) -> some View {
+    let isHalf = half & bit != 0
+    let width = CGFloat(36 * mark[0].count)  // （） takes two boxes
+    let name = ui(isHalf ? "%s：半形" : "%s：全形").replacingOccurrences(of: "%s", with: ui(mark[2]))
+    return Button { half ^= bit } label: {
+      Text(verbatim: mark[isHalf ? 1 : 0])
+        .font(.system(size: isHalf ? 16 : 22))
+        .frame(width: isHalf ? width / 2 : width, height: 36)
+        .background(Color.accentColor.opacity(0.3))
+        .frame(width: width, alignment: .leading)
+        .clipShape(RoundedRectangle(cornerRadius: 5))
+        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.primary.opacity(0.15)))
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .help(name)
+    .accessibilityLabel(name)
+  }
 }
 
 // 主題色's or 切換提示色's swatches: (for 切換提示色, 跟隨主題色 and 白,) 跟隨系統, the presets
@@ -3210,7 +3286,37 @@ private let interfaceMessages: [String: [String]] = [
   "繁體中文與簡體中文都啟用時可用": ["繁体中文与简体中文都启用时可用", "Requires both Traditional and Simplified Chinese.", "繁体字と簡体字の両方を有効にしてください"],
   "全形時英數與符號打成全形": ["全角时英数与符号打成全角", "Use full-width letters, numbers and symbols.", "英数字と記号を全角で入力します"],
   "中文模式下搭配標點鍵輸入全形標點；選 Ctrl 時，Shift+標點鍵輸入半形": ["中文模式下搭配标点键输入全角标点；选 Ctrl 时，Shift+标点键输入半角", "Hold this key for full-width punctuation. With Ctrl selected, Shift produces half-width punctuation.", "このキーで全角の句読点を入力します。Ctrl 選択時は Shift で半角になります"],
-  "半形標點": ["半角标点", "Half-width punctuation", "半角の句読点"],
+  "標點寬度": ["标点宽度", "Punctuation width", "句読点の幅"],
+  "中文模式的標點打成全形或半形；選「自訂」可逐個指定": ["中文模式的标点打成全角或半角；选“自定义”可逐个指定", "Full-width or half-width marks in Chinese mode. Choose Custom to set each mark.", "中国語モードの句読点を全角か半角で入力します。「カスタム」では記号ごとに選べます"],
+  "自訂標點寬度": ["自定义标点宽度", "Custom punctuation width", "句読点の幅のカスタマイズ"],
+  "點標點切換：底色填滿是全形，只填左半是半形": ["点标点切换：底色填满是全角，只填左半是半角", "Click a mark to switch it. A full box is full width; a box filled on the left half is half width.", "記号をクリックして切り替えます。全体の塗りは全角、左半分の塗りは半角です"],
+  "標點": ["标点", "Punctuation marks", "句読点類"],
+  "符號": ["符号", "Symbols", "記号"],
+  "全部全形": ["全部全角", "All full width", "すべて全角"],
+  "全部半形": ["全部半角", "All half width", "すべて半角"],
+  "%s：全形": ["%s：全角", "%s: full width", "%s：全角"],
+  "%s：半形": ["%s：半角", "%s: half width", "%s：半角"],
+  "引號、書名號、頓號和刪節號沒有半形，一律是全形。": ["引号、书名号、顿号和省略号没有半角，一律是全角。", "Quotation marks, title marks, enumeration commas and ellipses have no half-width form and stay full width.", "かぎ括弧、二重山括弧、読点（、）、三点リーダーは半角がないため、常に全角です。"],
+  "標點組合鍵是 Ctrl，所以 Shift+標點鍵仍直接打出半形的 < > ? : ! \"。": ["标点组合键是 Ctrl，所以 Shift+标点键仍直接打出半角的 < > ? : ! \"。", "The punctuation modifier is Ctrl, so Shift still types < > ? : ! \" in half width.", "句読点の修飾キーが Ctrl のため、Shift では < > ? : ! \" を半角のまま入力します。"],
+  "標點組合鍵是 ⌃，所以 ⇧ 加標點鍵仍直接打出半形的 < > ? : ! \"。": ["标点组合键是 ⌃，所以 ⇧ 加标点键仍直接打出半角的 < > ? : ! \"。", "The punctuation modifier is ⌃, so ⇧ still types < > ? : ! \" in half width.", "句読点の修飾キーが ⌃ のため、⇧ では < > ? : ! \" を半角のまま入力します。"],
+  "逗號": ["逗号", "Comma", "コンマ"],
+  "句號": ["句号", "Period", "句点"],
+  "分號": ["分号", "Semicolon", "セミコロン"],
+  "冒號": ["冒号", "Colon", "コロン"],
+  "問號": ["问号", "Question mark", "疑問符"],
+  "驚嘆號": ["感叹号", "Exclamation mark", "感嘆符"],
+  "括號": ["括号", "Parentheses", "丸括弧"],
+  "At 符號": ["At 符号", "At sign", "アットマーク"],
+  "井號": ["井号", "Number sign", "番号記号"],
+  "錢號": ["钱号", "Dollar sign", "ドル記号"],
+  "百分號": ["百分号", "Percent sign", "パーセント記号"],
+  "And 符號": ["And 符号", "Ampersand", "アンパサンド"],
+  "星號": ["星号", "Asterisk", "アスタリスク"],
+  "加號": ["加号", "Plus sign", "プラス記号"],
+  "等號": ["等号", "Equals sign", "等号"],
+  "直線": ["竖线", "Vertical bar", "縦線"],
+  "波浪號": ["波浪号", "Tilde", "チルダ"],
+  "底線": ["下划线", "Underscore", "アンダースコア"],
   "\\ 鍵輸入反斜線": ["\\ 键输入反斜杠", "Type \\ with the \\ key", "\\ キーでバックスラッシュを入力"],
   "用英文輸入 ji3，按 Tab 成「我」，開日文時 kitte 成「切手」": ["用英语输入 ji3，按 Tab 成“我”，开日语时 kitte 成“切手”", "Type ji3 in English and press Tab for 我, or kitte for 切手 with Japanese enabled.", "英語で ji3 と入力し Tab で「我」に変換。日本語が有効なら kitte で「切手」に変換します"],
   "中文或日文（羅馬字）模式打的 hello 按 Tab 成英文，注音也列入候選": ["中文或日语（罗马字）模式打的 hello 按 Tab 成英语，注音也列入候选", "Press Tab to convert hello to English in Chinese or Romaji mode. Zhuyin is also offered.", "中国語・ローマ字モードで hello を Tab で英語に変換。注音も候補に表示します"],

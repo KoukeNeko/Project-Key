@@ -1,9 +1,21 @@
-// 自訂選字鍵's check for the settings window: the engine's own (common/Settings.h), so the window says
-// what the engine takes.
+// 自訂選字鍵's check and 自訂標點寬度's marks for the settings window: the engine's own (common/Settings.h), so
+// the window says what the engine takes.
 #include "Returned.h"
 #include "common/Settings.h"
 
 // What is wrong with the keys, in UTF-8; null when they can pick.
 extern "C" __declspec(dllexport) char* SelectionKeysError(const char* keys) noexcept {
   return Returned(ProjectKey::SelectionKeysError(keys));
+}
+
+// kWidthMarks, a line each, its columns separated by tabs, with an empty line between 標點 and 符號.
+extern "C" __declspec(dllexport) char* WidthMarks() noexcept {
+  std::string text;
+  int index = 0;
+  for (const auto& mark : ProjectKey::kWidthMarks) {
+    if (index > 0) text += index == ProjectKey::kPunctuationMarks ? "\n\n" : "\n";
+    text += std::string(mark[0]) + '\t' + mark[1] + '\t' + mark[2];
+    index++;
+  }
+  return Returned(text);
 }

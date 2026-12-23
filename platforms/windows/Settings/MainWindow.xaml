@@ -230,8 +230,16 @@
               <x:String>Ctrl</x:String>
             </ComboBox>
           </tk:SettingsCard>
-          <tk:SettingsCard x:Name="HalfWidthPunctuationCard" Header="半形標點">
-            <ToggleSwitch x:Name="HalfWidthPunctuation" OffContent="關閉" OnContent="開啟" />
+          <tk:SettingsCard x:Name="HalfWidthPunctuationCard" Header="標點寬度" Description="中文模式的標點打成全形或半形；選「自訂」可逐個指定">
+            <ComboBox x:Name="HalfWidthPunctuation" MinWidth="160">
+              <ComboBoxItem x:Name="FullWidthMarksItem" Content="全形" />
+              <ComboBoxItem x:Name="HalfWidthMarksItem" Content="半形" />
+              <ComboBoxItem x:Name="CustomMarksItem" Content="自訂" />
+            </ComboBox>
+          </tk:SettingsCard>
+          <tk:SettingsCard x:Name="HalfWidthMarksCard" Header="自訂標點寬度" Description="點標點切換：底色填滿是全形，只填左半是半形"
+                           Visibility="Collapsed" ContentAlignment="Vertical" HorizontalContentAlignment="Stretch">
+            <StackPanel x:Name="HalfWidthMarks" />
           </tk:SettingsCard>
           <tk:SettingsCard x:Name="BackslashKeyCard" Header="\ 鍵輸入反斜線">
             <ToggleSwitch x:Name="BackslashKey" OffContent="關閉" OnContent="開啟" />

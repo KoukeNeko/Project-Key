@@ -102,7 +102,8 @@ public sealed partial class MainWindow : Window {
     Bind(ShiftSide, "ShiftSide", 0);
     Bind(FullWidthToggle, "FullWidthToggle");
     Bind(ControlPunctuation, "ControlPunctuation", 1);
-    Bind(HalfWidthPunctuation, "HalfWidthPunctuation", false);
+    Bind(HalfWidthPunctuation, "HalfWidthPunctuation", 0);
+    BindWidthMarks();
     Bind(BackslashKey, "BackslashKey", false);
     Bind(ModePerApp, "ModePerApp", false);
     Bind(ShowModeOnFocus, "ShowModeOnFocus", true);
@@ -233,7 +234,7 @@ public sealed partial class MainWindow : Window {
     if (Japanese.Items.Count > 0 && Japanese.ContainerFromIndex(0) is ComboBoxItem off) off.IsEnabled = chinese;
     ShiftToggleCard.IsEnabled = canShift;
     ShiftSideCard.IsEnabled = canShift && ShiftToggle.IsOn;
-    HalfWidthPunctuationCard.IsEnabled = BackslashKeyCard.IsEnabled = CjkSpacingCard.IsEnabled = chinese;
+    HalfWidthPunctuationCard.IsEnabled = HalfWidthMarksCard.IsEnabled = BackslashKeyCard.IsEnabled = CjkSpacingCard.IsEnabled = chinese;
     ZhuyinReconversionCard.IsEnabled = chinese;
     JapanesePrivateCard.Visibility = JapaneseTraditionalCard.Visibility = japaneseOn ? Visibility.Visible : Visibility.Collapsed;
     CapsLockToggleCard.Visibility = englishMode ? Visibility.Visible : Visibility.Collapsed;

@@ -1575,7 +1575,47 @@ int main(int argc, char** argv) {
     assert(client.committed.find(word + ",.、,.=()「") != std::string::npos && client.marked.empty());
     settings.set(Setting::kControlPunctuation, 1);
   }
+  // 自訂: 標點 full-width and 符號 half-width until chosen otherwise, both parentheses together, for Ctrl's
+  // punctuation and Shift's; 、 and 「 have no half-width form.
+  settings.set(Setting::kHalfWidthPunctuation, 2);
+  {
+    auto marks = [&] {
+      Type(controller, "rup ");
+      assert(controller.handleKey(control(",")) && controller.handleKey(control(".")) && controller.handleKey(control("'")));
+      settings.set(Setting::kControlPunctuation, 0);
+      assert(controller.handleKey(Shifted("<")) && controller.handleKey(Shifted("(")) && controller.handleKey(Shifted(")")) &&
+             controller.handleKey(Shifted("#")) && controller.handleKey(Press("=")) && controller.handleKey(Press("[")));
+      settings.set(Setting::kControlPunctuation, 1);
+      std::string typed = client.marked;
+      assert(controller.handleKey(Special(ProjectKey::Key::kReturn)) && client.marked.empty());
+      return typed;
+    };
+    assert(HasSuffix(marks(), "，。、，（）#=「"));
+    settings.set(Setting::kHalfWidthMarks, 1 << 0 | 1 << 6);  // ， and （）
+    assert(HasSuffix(marks(), ",。、,()＃＝「"));
+    settings.set(Setting::kHalfWidthMarks, 0);
+    assert(HasSuffix(marks(), "，。、，（）＃＝「"));
+    settings.set(Setting::kKeyboardLayout, 5);  // 漢語拼音, whose Shift+- is ＿
+    assert(controller.handleKey(Shifted("_")) && HasSuffix(client.committed + client.marked, "＿"));
+    controller.handleKey(Special(ProjectKey::Key::kReturn));
+    settings.remove(Setting::kHalfWidthMarks);
+    assert(controller.handleKey(Shifted("_")) && HasSuffix(client.committed + client.marked, "_"));
+    controller.handleKey(Special(ProjectKey::Key::kReturn));
+    settings.remove(Setting::kKeyboardLayout);
+  }
   settings.remove(Setting::kHalfWidthPunctuation);
+  // Every mark listed has the half-width form listed, its bit fits, and 符號 are the default's.
+  {
+    int bit = 1, symbols = 0, index = 0;
+    for (const auto& mark : ProjectKey::kWidthMarks) {
+      std::string full = mark[0], half;
+      for (size_t i = 0; i < full.size(); i += 3) half += ProjectKey::HalfWidthPunctuation(full.substr(i, 3));
+      assert(half == mark[1]);
+      if (index++ >= ProjectKey::kPunctuationMarks) symbols |= bit;
+      bit <<= 1;
+    }
+    assert(ProjectKey::Settings::DefaultValue(Setting::kHalfWidthMarks) == symbols);
+  }
 
   // #134 \ 鍵輸入反斜線: off, \ types 、 whatever the layout; on, it types itself, on its own or after a composition,
   // whichever key types punctuation and however wide the marks are.

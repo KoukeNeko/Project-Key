@@ -313,11 +313,12 @@ bool Controller::typePunctuation(char& key, bool control, bool empty) {
     control = chinese;
   }
   if (japaneseComposer()) key = japaneseComposer()->mapPunctuationKey(key);
-  // 半形標點: the mark goes into the composition half-width, where it has such a form.
+  // 標點寬度: the mark goes into the composition half-width, where it has such a form.
   std::string halfWidth;
   if (chinese && env_.settings->flag(Setting::kHalfWidthPunctuation)) {
     std::string reading = composer_->punctuationReading(key, control);
     if (!reading.empty()) halfWidth = HalfWidthPunctuation(env_.lm->getUnigrams(reading).front().value());
+    if (!TypesHalfWidth(*env_.settings, halfWidth)) halfWidth.clear();
   }
   if (!typesItself &&
       (halfWidth.empty() ? composer_->insertPunctuation(key, control) : composer_->insertLiteral(halfWidth))) {

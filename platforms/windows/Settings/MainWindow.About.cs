@@ -82,7 +82,6 @@ public sealed partial class MainWindow {
       ("ShiftToggle", 1),
       ("SimplifiedToggle", 0),
       ("FullWidthToggle", 1),
-      ("HalfWidthPunctuation", 0),
       ("BackslashKey", 0),
       ("EmojiList", 0),
       ("EnglishToZhuyin", 1),
@@ -101,6 +100,7 @@ public sealed partial class MainWindow {
     Choice("Japanese", 0, ["關閉", "羅馬字", "注音", "かな"]);
     Choice("ShiftSide", 0, ["左右皆可", "左 Shift", "右 Shift"]);
     Choice("ControlPunctuation", 1, ["Shift", "Ctrl"]);
+    Choice("HalfWidthPunctuation", 0, ["全形", "半形", "自訂"]);
     int legacySpeech = Math.Clamp(Read("SpeechModel", 2), 0, 2);
     Choice("AutomaticSpeech", legacySpeech == 2 ? 1 : 0, ["關閉", "開啟"]);
     Choice("SpeechChinese", legacySpeech == 2 ? 0 : legacySpeech, ["台灣黑熊", "Qwen3-ASR"]);
