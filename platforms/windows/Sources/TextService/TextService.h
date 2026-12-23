@@ -168,6 +168,8 @@ class TextService : public ITfTextInputProcessorEx,
   void refreshDictationConfig(bool force = false);
   bool matchesDictationDown(UINT resolvedVk) const;
   ITfContext* focusedContext();
+  ITfContext* dictationTarget();
+  bool dictating() const { return dictationContext_ && dictationTimer_ && dictationShown_; }
   void tickDictation();
   void releaseDictationHold(bool updateUi = true);
   void pollDictation(ITfContext* context);

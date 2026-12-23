@@ -915,7 +915,7 @@ void SettingsWindow::BuildVoice() {
   int legacy = std::clamp(Read(L"SpeechModel", 2), 0, 2);
   Bind(automatic, L"AutomaticSpeech", legacy == 2);
   automatic.Toggled([this](auto&&, auto&&) {
-    if (!quiet_) SendToServer(Request::kReloadModels);
+    if (!quiet_) SendToServer(Request::kReloadSpeech);
   });
   showDefaults_.push_back([automatic] { automatic.IsOn(true); });
   auto language = [&](const wchar_t* key, const char* label, int fallback) {
@@ -923,7 +923,7 @@ void SettingsWindow::BuildVoice() {
     cards_[key] = AddCard(choice, label, nullptr, box);
     Bind(box, key, legacy == 2 ? fallback : legacy);
     box.SelectionChanged([this, automatic](auto&&, auto&&) {
-      if (!quiet_ && !automatic.IsOn()) SendToServer(Request::kReloadModels);
+      if (!quiet_ && !automatic.IsOn()) SendToServer(Request::kReloadSpeech);
     });
     showDefaults_.push_back([box, fallback] { box.SelectedIndex(fallback); });
   };
@@ -934,7 +934,7 @@ void SettingsWindow::BuildVoice() {
   Card qwen = AddCard(page, "Qwen3-ASR 0.6B", "約 1 GB");
   Bind(dictation, L"Dictation", false);
   dictation.Toggled([this](auto&&, auto&&) {
-    if (!quiet_) SendToServer(Request::kReloadModels);  // which turns dictation on or off
+    if (!quiet_) SendToServer(Request::kReloadSpeech);  // which turns dictation on or off
   });
   BindHotkey(dictationKey, kDictationKeyValue, kDictationModifiersValue, kDefaultDictationVk, 0, true);
   // With one downloaded every mode uses it (ResolveSpeechModel), so there is a choice only with both.
@@ -1348,7 +1348,7 @@ fire_and_forget SettingsWindow::Restore() {
   quiet_ = true;
   for (auto& showDefault : showDefaults_) showDefault();
   quiet_ = false;
-  co_await SendToServer(Request::kReloadModels);  // which drops dictation, off by default
+  co_await SendToServer(Request::kReloadSpeech);  // which drops dictation, off by default
   if (result != ContentDialogResult::Secondary) co_return;
   bool failed = false;
   for (const wchar_t* name : {L"phrases.txt", L"exclude-phrases.txt", L"japanese-phrases.txt", L"japanese-exclude-phrases.txt",

@@ -683,9 +683,11 @@ class Connection {
         if (FromSettings(pipe_)) ClearChoices(gEnvironment);
         break;
       case Protocol::Request::kReloadModels:
+      case Protocol::Request::kReloadSpeech:
         if (!FromSettings(pipe_)) break;
         gSettings.invalidate();
-        if (!UseNewestModels()) Log(L"cannot load the downloaded models");
+        // Reads every model again under gLock, which holds up typing in every app.
+        if (message.type == Protocol::Request::kReloadModels && !UseNewestModels()) Log(L"cannot load the downloaded models");
         Dictation::Shared().reload(gSettings.flag(Setting::kDictation));  // after the speech model was downloaded or removed, or dictation toggled
         break;
       case Protocol::Request::kDictationKey: dictationKey(message.down); break;

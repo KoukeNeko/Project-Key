@@ -158,7 +158,7 @@ sequenceDiagram
 | 組字生命週期 | `kDeactivate`、`kReset`、`kRefine`、`kReview`、`kFinishReview` |
 | 視窗 | `kPlace`、`kHideWindows`、`kClickCandidate`、`kToggleGrid`、`kScrollCandidates`、`kToggleKeyboard` |
 | 語音 | `kDictationKey`、`kDictated` |
-| 設定 | `kShowSettings`、`kClearChoices`、`kReloadModels`、`kOpen` |
+| 設定 | `kShowSettings`、`kClearChoices`、`kReloadModels`、`kReloadSpeech`、`kOpen` |
 
 回覆是一串動作，種類包括插入文字、設定組字區、顯示或隱藏面板與提示、模式標記、提示音及語音狀態，外加中／英等目前狀態。
 

@@ -125,12 +125,12 @@ public sealed partial class MainWindow {
     if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
     try {
       // The server keeps the model's file open. Without its version file a folder is no longer one to
-      // load (core/engine/model/Models.h), so the server lets go of it on Request::kReloadModels, and then it can go.
+      // load (core/engine/model/Models.h), so the server lets go of it on Request::kReloadSpeech, and then it can go.
       using var lease = LockModels(addOn.Folder);
       foreach (string dir in Directory.Exists(addOn.Folder) ? Directory.GetDirectories(addOn.Folder) : []) {
         File.Delete(Path.Combine(dir, "models-version.txt"));
       }
-      await SendToServer(11);  // Protocol.h: Request::kReloadModels, which reloads the advanced and speech models too
+      await SendToServer(29);  // Protocol.h: Request::kReloadSpeech
       for (int attempt = 0; ; attempt++) {
         try {
           if (Directory.Exists(addOn.Folder)) Directory.Delete(addOn.Folder, true);
@@ -245,7 +245,7 @@ public sealed partial class MainWindow {
         throw;
       }
       if (Directory.Exists(previous)) Directory.Delete(previous, true);
-      await SendToServer(11);  // Protocol.h: Request::kReloadModels
+      await SendToServer((byte)(releasesOf.Prefix == "models-" ? 11 : 29));  // Protocol.h: Request::kReloadModels, kReloadSpeech
       releasesOf.Card.Content = releasesOf.Around(releasesOf.Installed());
     } catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException
                                     or UnauthorizedAccessException or InvalidDataException) {

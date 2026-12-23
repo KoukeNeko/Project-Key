@@ -281,7 +281,7 @@ public sealed partial class MainWindow : Window {
   private void BindSpeech() {
     VoiceItem.Visibility = Visibility.Visible;
     Dictation.Toggled += (_, _) => {
-      if (!restoring) SendToServer(11);  // Protocol.h: Request::kReloadModels syncs dictation on/off
+      if (!restoring) SendToServer(29);  // Protocol.h: Request::kReloadSpeech syncs dictation on/off
     };
     BindHotkey(DictationKeyButton, "DictationKey", "DictationModifiers", DefaultDictationVk, 0,
                allowLoneModifier: true);
@@ -301,10 +301,10 @@ public sealed partial class MainWindow : Window {
     AddOnShown = UpdateSpeechChoices;
     AutomaticSpeech.Toggled += (_, _) => {
       UpdateSpeechChoices();
-      if (!restoring) SendToServer(11);
+      if (!restoring) SendToServer(29);
     };
     foreach (var box in new[] { SpeechChinese, SpeechEnglish, SpeechJapanese })
-      box.SelectionChanged += (_, _) => { if (!restoring && !AutomaticSpeech.IsOn) SendToServer(11); };
+      box.SelectionChanged += (_, _) => { if (!restoring && !AutomaticSpeech.IsOn) SendToServer(29); };
     showDefaults.Add(() => {
       AutomaticSpeech.IsOn = true;
       SpeechChinese.SelectedIndex = 0;
@@ -469,7 +469,7 @@ public sealed partial class MainWindow : Window {
     restoring = true;
     foreach (Action showDefault in showDefaults) showDefault();
     restoring = false;
-    await SendToServer(11);  // Protocol.h: Request::kReloadModels drops/reloads dictation on default reset
+    await SendToServer(29);  // Protocol.h: Request::kReloadSpeech drops/reloads dictation on default reset
     if (result != ContentDialogResult.Secondary) return;
     try {
       foreach (string name in new[] { "phrases.txt", "exclude-phrases.txt", "japanese-phrases.txt", "japanese-exclude-phrases.txt", "personal.txt", "choices.txt", "pinyin-choices.txt", "typing-stats.txt" }) {

@@ -41,7 +41,7 @@ flowchart TD
   E["詞庫與學習頁"] --> F["LOCALAPPDATA 的使用者檔案"]
   E -->|"kClearChoices"| G["具名管道"]
   H["模型下載"] --> F
-  H -->|"kReloadModels"| G
+  H -->|"kReloadModels、kReloadSpeech"| G
   G --> C
 ```
 
@@ -63,7 +63,7 @@ flowchart TD
 
 ## 模型下載與更新
 
-模型與程式分開發布。設定程式從 GitHub 的發行版清單尋找日期較新的模型，並檢查檔名與雜湊值。檔案先下載到名稱以 `.partial` 結尾的資料夾，全部通過 SHA-256 檢查後才改名；`models-version.txt` 在改名前最後寫入，因此中斷的下載不會被當成完整版本。完成後送出 `kReloadModels`，伺服器改用新模型。語音模型採相同流程，並可單獨移除。
+模型與程式分開發布。設定程式從 GitHub 的發行版清單尋找日期較新的模型，並檢查檔名與雜湊值。檔案先下載到名稱以 `.partial` 結尾的資料夾，全部通過 SHA-256 檢查後才改名；`models-version.txt` 在改名前最後寫入，因此中斷的下載不會被當成完整版本。完成後送出 `kReloadModels`，伺服器改用新模型。語音模型採相同流程，並可單獨移除；下載、移除或切換語音設定時改送 `kReloadSpeech`，只重新載入語音模型。
 
 程式更新使用已安裝的 `install.ps1`，以 `-Zip`、`-Digest` 與 `-Update` 執行。偵測到 Scoop 安裝時改為提供 `scoop update` 指令。`Settings10` 在 `Releases.cpp` 與 `MainUpdates.cpp` 實作同一套規則。模型的版本選擇見 [詞庫](lexicon.md) 與 [發行流程](release.md)。
 

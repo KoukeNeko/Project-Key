@@ -40,7 +40,8 @@ int CurrentModifiers() {
 }
 
 bool IsAcceptable(int vk, int mods, bool allowLoneModifier) {
-  if (vk == 0 || vk == VK_SNAPSHOT || vk == VK_PACKET || vk == 0xFF) return false;
+  // Caps Lock still locks, and may switch 中/英.
+  if (vk == 0 || vk == VK_CAPITAL || vk == VK_SNAPSHOT || vk == VK_PACKET || vk == 0xFF) return false;
   if ((vk >= VK_SHIFT && vk <= VK_MENU) || vk == VK_LWIN || vk == VK_RWIN || IsModifier(vk)) return false;
   if (mods == kModAlt && (vk == VK_F4 || vk == VK_TAB || vk == VK_ESCAPE)) return false;  // Windows' own
   if (mods & (kModControl | kModAlt)) return true;
@@ -49,7 +50,7 @@ bool IsAcceptable(int vk, int mods, bool allowLoneModifier) {
     return true;
   }
   return (vk >= VK_F1 && vk <= VK_F24) || vk == VK_APPS || vk == VK_INSERT || vk == VK_DELETE || vk == VK_HOME || vk == VK_END ||
-         vk == VK_PRIOR || vk == VK_NEXT || vk == VK_SCROLL || vk == VK_PAUSE || vk == VK_NUMLOCK || vk == VK_CAPITAL ||
+         vk == VK_PRIOR || vk == VK_NEXT || vk == VK_SCROLL || vk == VK_PAUSE || vk == VK_NUMLOCK ||
          (vk >= VK_BROWSER_BACK && vk <= VK_LAUNCH_APP2);
 }
 

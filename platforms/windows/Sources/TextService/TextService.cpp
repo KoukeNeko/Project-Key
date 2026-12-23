@@ -1027,6 +1027,8 @@ void TextService::refreshDictationConfig(bool force) {
 }
 
 bool TextService::matchesDictationDown(UINT resolvedVk) const {
+  // While Caps Lock switches 中/英, syncCapsLock sends presses of it, which a hold would take for its release.
+  if (resolvedVk == VK_CAPITAL && capsLockSwitch_) return false;
   return MatchesDictationDown(dictationBinding_, resolvedVk, CurrentModifierKeys());
 }
 
@@ -1039,6 +1041,17 @@ ITfContext* TextService::focusedContext() {
   }
   if (!context && compositionContext_) {
     context = compositionContext_;
+    context->AddRef();
+  }
+  return context;
+}
+
+// Where the dictation key goes, for the caller to release: the document being dictated into, wherever
+// the focus is by then, or else the focused one.
+ITfContext* TextService::dictationTarget() {
+  ITfContext* context = dictating() ? nullptr : focusedContext();
+  if (!context && dictationContext_) {
+    context = dictationContext_;
     context->AddRef();
   }
   return context;
@@ -1078,11 +1091,7 @@ bool TextService::handleHookKey(WPARAM wParam, LPARAM lParam) {
     if (!dictationHeld_ || !MatchesDictationUp(dictationHeldVk_, vk)) return false;
     dictationHeld_ = false;
     dictationHeldVk_ = 0;
-    ITfContext* context = focusedContext();
-    if (!context && dictationContext_) {
-      context = dictationContext_;
-      context->AddRef();
-    }
+    ITfContext* context = dictationTarget();
     Protocol::Message msg{Protocol::Request::kDictationKey, {}, false};
     if (context) {
       request(context, msg);
@@ -1096,8 +1105,8 @@ bool TextService::handleHookKey(WPARAM wParam, LPARAM lParam) {
   refreshDictationConfig();
   if (!dictationEnabled_) return false;
   if (matchesDictationDown(vk)) {
-    ITfContext* context = focusedContext();
-    if (!context || keyboardDisabled(context)) {
+    ITfContext* context = dictationTarget();
+    if (!context || (!dictating() && keyboardDisabled(context))) {
       SafeRelease(context);
       return false;
     }
@@ -1110,11 +1119,9 @@ bool TextService::handleHookKey(WPARAM wParam, LPARAM lParam) {
     return true;
   }
   if (dictationHeld_) {
-    if (ITfContext* context = focusedContext()) {
+    if (ITfContext* context = dictationTarget()) {
       request(context, {Protocol::Request::kOtherModifier});
       context->Release();
-    } else if (dictationContext_) {
-      request(dictationContext_, {Protocol::Request::kOtherModifier});
     } else {
       engine_.send({Protocol::Request::kOtherModifier});
     }
@@ -1126,7 +1133,7 @@ bool TextService::handleHookKey(WPARAM wParam, LPARAM lParam) {
 // then, while a reply shows dictation.
 void TextService::pollDictation(ITfContext* context) {
   if (!context) return;
-  if (context != dictationContext_) {
+  if (context != dictationContext_ && !dictating()) {
     SafeRelease(dictationContext_);
     dictationContext_ = context;
     dictationContext_->AddRef();

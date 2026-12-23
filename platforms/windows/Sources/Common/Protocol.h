@@ -72,6 +72,7 @@ enum class Request : uint8_t {
   kToggleKeyboard = 25,
   kReview = 26, kFinishReview = 27,
   kOpen = 28,  // the system opened (down) or closed the input method: Controller::setOpen
+  kReloadSpeech = 29,  // from the settings app: dictation, its model or its downloads changed, and the other models did not
 };
 
 // Where the windows go (Request::kPlace), in physical screen pixels.

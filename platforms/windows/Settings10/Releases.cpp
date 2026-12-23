@@ -167,7 +167,7 @@ fire_and_forget DownloadRelease(std::shared_ptr<ReleasesRow> row, std::string da
     co_return;
   }
   lease.close();
-  SendToServer(Request::kReloadModels);
+  SendToServer(row->addOn ? Request::kReloadSpeech : Request::kReloadModels);
   Show(row, Installed(*row));
 }
 
@@ -190,10 +190,10 @@ fire_and_forget RemoveAddOn(std::shared_ptr<ReleasesRow> row) {
   }
   if (lease) {
     // The server keeps the model open. Without its version file a folder is not one to load
-    // (core/engine/model/Models.h), so the server lets go of it on kReloadModels, and then it can go.
+    // (core/engine/model/Models.h), so the server lets go of it on kReloadSpeech, and then it can go.
     std::error_code error;
     for (const auto& entry : fs::directory_iterator(row->folder, error)) fs::remove(entry.path() / L"models-version.txt", error);
-    co_await SendToServer(Request::kReloadModels);
+    co_await SendToServer(Request::kReloadSpeech);
     co_await resume_background();
     for (int attempt = 0; attempt < 20 && !removed; attempt++) {
       fs::remove_all(row->folder, error);
