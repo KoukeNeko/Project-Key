@@ -1,18 +1,18 @@
 Origin: Project Key
 Label: Project Key
 Codename: trixie
-Date: Mon, 21 Dec 2026 10:49:30 UTC
+Date: Wed, 23 Dec 2026 05:59:13 UTC
 Architectures: amd64
 Components: main
 MD5Sum:
- 389d0fe9da4731e7fd8cf221445b10a0 1415 main/binary-amd64/Packages
- f45393543da15256baf549e8aed57360 775 main/binary-amd64/Packages.gz
+ 5300a3d00f4cef2e5d0ae21a9c1afe8f 1415 main/binary-amd64/Packages
+ b9ddcec1c43650239f96d61d2e1c565b 773 main/binary-amd64/Packages.gz
  3d983cefd907751fc7be098599d00958 75 main/binary-amd64/Release
 SHA1:
- 35d42e9bc2f8badc92ac8725a29db8b274c709e6 1415 main/binary-amd64/Packages
- ded3ef793fdce95c715e9c3ea39445df0b17257f 775 main/binary-amd64/Packages.gz
+ fbe0842e23bd2bff5e95f3a4e519c6c2d734e2f1 1415 main/binary-amd64/Packages
+ 6060dffa0624c9bb652ad926593be2c9f633cd30 773 main/binary-amd64/Packages.gz
  98c05fe6c462b0ac1e1450f7884cf3c9658a1e92 75 main/binary-amd64/Release
 SHA256:
- f8759bf468c7bb82390e1ccd30cb03d7d32031a06d561df46f50835c68701697 1415 main/binary-amd64/Packages
- 9a4a6184baa5ff11b1985853e1610907a0b4c413ecb33d5d9c6f5a07b4c29134 775 main/binary-amd64/Packages.gz
+ 1aef0cd181b2e8a5be2d3082eb89bc9075fa7e3ef88d035e5a4abfe64d5b0f5f 1415 main/binary-amd64/Packages
+ 52034e7eb96c82e8c76afe5e1c693ddd72aab34ddf25afe5184b7f20429e0915 773 main/binary-amd64/Packages.gz
  3607a1a94c098b2a50fa62f3eafdc0469ef9aebeca7ff087027fed92e1e491a8 75 main/binary-amd64/Release
