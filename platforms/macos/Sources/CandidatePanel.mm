@@ -560,15 +560,6 @@ NSColor *PKThemePresetColor(NSInteger choice) {
   face.lineWidth = 0.5;
   [[self.mutedColor colorWithAlphaComponent:0.35] setStroke];
   [face stroke];
-  if ([self.content.keyHint isEqualToString:@"⇥"]) {  // the system's own Tab symbol
-    NSImageSymbolConfiguration *style = [[NSImageSymbolConfiguration configurationWithPointSize:_labelFont.pointSize weight:NSFontWeightMedium]
-        configurationByApplyingConfiguration:[NSImageSymbolConfiguration configurationWithPaletteColors:@[ self.mutedColor ]]];
-    NSImage *symbol = [[NSImage imageWithSystemSymbolName:@"arrow.right.to.line" accessibilityDescription:@"Tab"] imageWithSymbolConfiguration:style];
-    NSSize size = symbol.size;
-    NSRect frame = NSMakeRect(NSMidX(cap) - size.width / 2, NSMidY(cap) - size.height / 2, size.width, size.height);
-    [symbol drawInRect:frame fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
-    return;
-  }
   NSDictionary *attributes = Attributes(_labelFont, self.mutedColor);
   // Centered on its ink, not its line box: a symbol such as ⇥ sits high in the line.
   NSRect ink = [self.content.keyHint boundingRectWithSize:NSZeroSize options:NSStringDrawingUsesDeviceMetrics attributes:attributes];

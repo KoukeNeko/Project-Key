@@ -28,7 +28,7 @@ FOUNDATION_EXPORT NSColor *PKThemePresetColor(NSInteger choice);
 @property(nonatomic) BOOL showsProof;
 @property(nonatomic, copy, nullable) NSString *spelling;  // a line over the proof row: the letters typed
 @property(nonatomic) CGFloat textSize;  // points of the text being typed into; 0 when the app does not say
-@property(nonatomic, copy, nullable) NSString *keyHint;  // a key drawn as a keycap at the end of the proof row
+@property(nonatomic, copy, nullable) NSString *keyHint;  // a key and what it does, drawn as a keycap at the end of the proof row
 @property(nonatomic, copy, nullable) NSString *replacedText;  // struck out before the proof text, with an arrow
 // Visible rows of the candidate grid; nil hides the candidate area. Each row
 // holds `columns` columns, and a long candidate spans several.

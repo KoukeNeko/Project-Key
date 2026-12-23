@@ -2249,7 +2249,7 @@ int main(int argc, char** argv) {
     // No preview for plain English; with a tone key in it, the preview shows the result and Tab.
     if (key == "o") assert(!client.panelVisible);
   }
-  assert(client.panelVisible && client.panel.keyHint == "Tab");
+  assert(client.panelVisible && client.panel.keyHint == "Tab 轉換");
   assert(Joined(client.panel.segments) == "我好" && client.panel.replacedText == "ji3cl3");
   assert(controller.handleKey(Special(ProjectKey::Key::kTab)));
   assert(HasSuffix(client.committed, "hello ") && client.marked == "我好");
@@ -2848,7 +2848,7 @@ int main(int argc, char** argv) {
     passThrough("hello ");
     assert(!client.panelVisible || client.panel.keyHint.empty());  // English stays
     passThrough("kitte");
-    assert(client.panel.keyHint == "Tab" && client.panel.replacedText == "kitte" && Joined(client.panel.segments) == "切手");
+    assert(client.panel.keyHint == "Tab 轉換" && client.panel.replacedText == "kitte" && Joined(client.panel.segments) == "切手");
     assert(controller.willHandleTab(false) && !controller.willHandleTab(true));
     assert(controller.handleKey(Special(ProjectKey::Key::kTab)));
     assert(client.committed == "hello " && client.marked == "切手" && client.indicator == "あ半");
@@ -2866,7 +2866,17 @@ int main(int argc, char** argv) {
     // 日 to 英: letters of an English word that are no 日 words.
     client.committed.clear();
     Type(controller, "hello");
-    assert(client.panel.keyHint == "Tab" && client.panel.segments[0] == "hello");
+    assert(client.panel.keyHint == "Tab 轉換" && client.panel.segments[0] == "hello");
+    // With the hint in its own window, Shift+Tab completes the word, or sends it.
+    settings.set(Setting::kProofPreview, 0);
+    env.hintWindow = true;
+    EscapeAll(controller, client);
+    Type(controller, "hello");
+    assert(client.hint && client.hint->keyHint == "Tab 轉換" && client.panel.keyHint == "Shift+Tab 補全／送出");
+    env.hintWindow = false;
+    settings.remove(Setting::kProofPreview);
+    EscapeAll(controller, client);
+    Type(controller, "hello");
     assert(controller.handleKey(Special(ProjectKey::Key::kTab)));
     assert(client.committed == "hello" && client.marked.empty() && client.indicator == "ａ半");
     // Without the switch, 日 stays.
@@ -2881,7 +2891,7 @@ int main(int argc, char** argv) {
     client.committed.clear();
     toMode("ㄅ半");
     Type(controller, "kitte");
-    assert(client.panel.keyHint == "Tab" && client.panel.segments[0] == "切手");
+    assert(client.panel.keyHint == "Tab 轉換" && client.panel.segments[0] == "切手");
     assert(controller.handleKey(Special(ProjectKey::Key::kTab)));
     assert(client.committed.empty() && client.marked == "切手" && client.indicator == "あ半");
     assert(controller.handleKey(Special(ProjectKey::Key::kTab)) && client.committed == "切手");  // then Tab sends it
@@ -2889,13 +2899,13 @@ int main(int argc, char** argv) {
     client.committed.clear();
     Type(controller, "su3cl3");
     std::string preview = client.panel.segments[0];  // 你好, or 祢 as chosen above
-    assert(client.panel.keyHint == "Tab" && HasSuffix(preview, "好"));
+    assert(client.panel.keyHint == "Tab 轉換" && HasSuffix(preview, "好"));
     assert(controller.handleKey(Special(ProjectKey::Key::kTab)));
     assert(client.committed.empty() && client.marked == preview && client.indicator == "ㄅ半");
     EscapeAll(controller, client);
     // No offer: Zhuyin typed in 中, 日 that is a word, romaji in 英 that is English or no word.
     Type(controller, "su3");
-    assert(client.panel.keyHint != "Tab" || client.panel.replacedText.empty());
+    assert(client.panel.keyHint != "Tab 轉換" || client.panel.replacedText.empty());
     EscapeAll(controller, client);
     toMode("あ半");
     Type(controller, "kanji");
@@ -3375,12 +3385,12 @@ int main(int argc, char** argv) {
   settings.set(Setting::kAbbreviated, 1);
   settings.set(Setting::kProofPreview, 0);  // always show the proof row
   Type(controller, "sucl");
-  assert(client.marked == "你ㄏㄠ" && client.panel.showsProof && client.panel.keyHint == "Tab");
+  assert(client.marked == "你ㄏㄠ" && client.panel.showsProof && client.panel.keyHint == "Tab 送出");
   assert(controller.handleKey(Special(ProjectKey::Key::kTab)) && HasSuffix(client.committed, "你好") && client.marked.empty());
   // While Tab offers English, in a window of its own, Shift+Tab sends the sentence.
   env.hintWindow = true;
   Type(controller, "ja");
-  assert(client.hint && client.panel.keyHint == "Shift+Tab");
+  assert(client.hint && client.panel.keyHint == "Shift+Tab 送出");
   KeyEvent shiftTab = Special(ProjectKey::Key::kTab);
   shiftTab.shift = true;
   assert(controller.handleKey(shiftTab) && HasSuffix(client.committed, "我們") && client.marked.empty());
@@ -3969,7 +3979,7 @@ int main(int argc, char** argv) {
     assert(app.panel.rows.front().at(1) == "want");
     EscapeAll(input, app);
 
-    const auto shedHint = local.shiftTabKeycap + "　" + local.tabKeycap + " shed";
+    const auto shedHint = local.shiftTabKeycap + " 送出　" + local.tabKeycap + " shed";
     prefs.set(Setting::kTypingCandidates, 0);
     Type(input, "shed");
     assert(app.panel.rows.empty() && app.panel.keyHint == shedHint);
@@ -4038,7 +4048,7 @@ int main(int argc, char** argv) {
     Type(input, "shed");
     assert(app.panel.rows.front().front() == "設定");
     input.refine();
-    assert(app.panel.rows.front().front() == "shed" && app.panel.keyHint == local.tabKeycap);
+    assert(app.panel.rows.front().front() == "shed" && app.panel.keyHint == local.tabKeycap + " 送出");
     assert(input.handleKey(Special(ProjectKey::Key::kSpace)) && app.committed == "shed");
   }
   // The Latin candidate consumes the entire run, even if the phonetic parser stopped at "gi".

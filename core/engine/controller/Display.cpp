@@ -431,7 +431,7 @@ std::optional<PanelContent> Controller::conversionHint(const std::string& shown)
   if (!offer || (offer->first == InputMode::kEnglish && offer->second == alreadyShown)) return std::nullopt;
   PanelContent hint;
   SayInProof(hint, offer->second);
-  hint.keyHint = env_.tabKeycap;
+  hint.keyHint = env_.tabKeycap + " 轉換";
   hint.replacedText = shown;
   return hint;
 }
@@ -442,12 +442,12 @@ void Controller::describeChoice(PanelContent& content) {
   if (auto* zh = zhuyinComposer(); zh && symbolReading_.empty() && notice_.empty() && !excludeConfirm_) {
     if (auto span = activeSegment(); span && span->length &&
         zh->canCorrect(span->start + (choosesFromEnd(span->start) ? span->length - 1 : 0)))
-      content.keyHint = "Shift+↵ 修正讀音";
+      content.keyHint = "Shift+Enter 修正讀音";
   }
   content.labels = SelectionKeys(*env_.settings);
   if (static_cast<size_t>(selection_) < corrections_.size() &&
       PreviewCorrection(content, composer_->segments(), corrections_[selection_])) {
-    content.keyHint = "局部預覽　" + notice_ + "　↵ 確認　Esc 返回";
+    content.keyHint = "局部預覽　" + notice_ + "　Enter 確認　Esc 返回";
   } else if (excludeConfirm_ || !notice_.empty()) {  // in the proof row, as the Tab hint is
     SayInProof(content, excludeConfirm_ ? "按 " + env_.deleteKeycap + " 排除「" + candidates_[selection_] + "」，之後不再出現" : notice_);
     content.excluding = excludeConfirm_;
@@ -569,7 +569,9 @@ void Controller::refresh() {
     content.spelling = ToUtf8(letters);
   }
   if (showsProof && !choosing_) {
-    content.keyHint = (hintApart || roman_.tabOnly) ? env_.shiftTabKeycap : env_.tabKeycap;
+    // 日's Shift+Tab completes the word first, and sends only when nothing completes it (handleKanaForm).
+    content.keyHint = !hintApart && !roman_.tabOnly ? env_.tabKeycap + " 送出"
+                                                    : env_.shiftTabKeycap + (japaneseComposer() ? " 補全／送出" : " 送出");
     if (roman_.tabOnly) content.keyHint += "　" + env_.tabKeycap + " " + roman_.keys;
   }
   if (choosing_) {

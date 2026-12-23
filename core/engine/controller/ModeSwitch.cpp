@@ -373,7 +373,7 @@ void Controller::showEnglishHint() {
   content.doubtful = {false};
   content.caret = Utf16Length(content.segments[0]);
   content.showsProof = true;
-  content.keyHint = env_.tabKeycap;
+  content.keyHint = env_.tabKeycap + " 轉換";
   content.replacedText = typed;  // the English that goes
   showPanel(content);
 }

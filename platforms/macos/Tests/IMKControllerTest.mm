@@ -484,7 +484,7 @@ int main() {
       if ([key isEqualToString:@"o"]) assert(!PKCandidatePanel.shared.visible);
     }
     PKPanelContent *hint = PKCandidatePanel.proof.content;
-    assert(PKCandidatePanel.proof.visible && [hint.keyHint isEqualToString:@"⇥"]);
+    assert(PKCandidatePanel.proof.visible && [hint.keyHint isEqualToString:@"⇥ 轉換"]);
     assert([[hint.segments componentsJoinedByString:@""] isEqualToString:@"我好"] && [hint.replacedText isEqualToString:@"ji3cl3"]);
     assert([controller handleEvent:Key(@"\t", kVK_Tab) client:client]);
     assert([client.committed hasSuffix:@"hello "] && [client.marked isEqualToString:@"我好"]);

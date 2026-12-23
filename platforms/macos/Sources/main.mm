@@ -210,7 +210,7 @@ int main(int argc, const char *argv[]) {
       [[PKCandidatePanel pngForContent:content proofBelow:NO] writeToFile:[dir stringByAppendingPathComponent:@"plain.png"] atomically:YES];
       content.segments = @[ @"我好" ];
       content.caret = 2;
-      content.keyHint = @"⇥";
+      content.keyHint = @"⇥ 轉換";
       content.replacedText = @"ji3cl3";
       [[PKCandidatePanel pngForContent:content proofBelow:NO] writeToFile:[dir stringByAppendingPathComponent:@"hint.png"] atomically:YES];
       // Typing a syllable without a tone: the guess marked in the sentence and in the row below.
@@ -227,7 +227,7 @@ int main(int argc, const char *argv[]) {
       content.segments = @[ @"ja" ];
       content.activeSegment = -1;
       content.caret = 2;
-      content.keyHint = @"⇥";
+      content.keyHint = @"⇥ 轉換";
       content.replacedText = @"我ㄇ";
       content.rows = @[ @[ @"我們", @"我沒", @"外面", @"文明" ] ];
       content.selection = 0;
