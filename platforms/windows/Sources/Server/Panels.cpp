@@ -283,12 +283,16 @@ bool Start() {
   HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
   if (!ready) return false;
   HDESK desktop = GetThreadDesktop(GetCurrentThreadId());
-  std::thread([ready, desktop] {
+  std::thread windows([ready, desktop] {
     ThreadMain(ready, desktop);
-  }).detach();
+  });
   WaitForSingleObject(ready, INFINITE);
   CloseHandle(ready);
-  return gWorkWindow != nullptr;
+  const bool started = gWorkWindow != nullptr;
+  // A failed thread still clears the globals on its way out, which would undo a retry that overtook it.
+  if (started) windows.detach();
+  else windows.join();
+  return started;
 }
 
 void NotifyStorageFailure(const char* category, const char* reason) {

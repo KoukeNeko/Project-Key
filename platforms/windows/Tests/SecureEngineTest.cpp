@@ -71,8 +71,9 @@ void AssertRecoversFromMissingModel(EngineClient& client, const std::filesystem:
   std::filesystem::rename(dictionary, aside);
   KeyEvent key;
   key.characters = "s";
-  assert(!client.send({Protocol::Request::kKeyDown, key}));
-  std::filesystem::rename(aside, dictionary);
+  const bool answered = client.send({Protocol::Request::kKeyDown, key}).has_value();
+  std::filesystem::rename(aside, dictionary);  // before the assert, which would leave the dictionary away
+  assert(!answered);
 }
 
 }  // namespace

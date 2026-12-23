@@ -94,10 +94,19 @@ if ($Elevated) {
     New-Item -ItemType Directory -Force $logDir -ErrorAction SilentlyContinue | Out-Null
     Set-Content -LiteralPath $log "$_" -ErrorAction SilentlyContinue
     # A failed install puts back everything it moved: a mix of old and new files may not work together.
-    foreach ($installed in $moved.Keys) {
-      if (-not (Test-Path $moved[$installed])) { continue }
+    # The server goes out first and comes back last, so an app cannot start one while models are missing.
+    function Remove-Replacement([string]$installed) {
+      if (Test-Path $installed) { Move-Item $installed (Join-Path $Dest "$([guid]::NewGuid().ToString('N')).old") }
+    }
+    try {
+      if ($moved.ContainsKey($serverExe)) { Remove-Replacement $serverExe }
+    } catch {
+      Add-Content -LiteralPath $log "$_" -ErrorAction SilentlyContinue
+    }
+    foreach ($installed in $moved.Keys | Sort-Object { $_ -eq $serverExe }) {
       try {
-        if (Test-Path $installed) { Move-Item $installed (Join-Path $Dest "$([guid]::NewGuid().ToString('N')).old") }
+        if (-not (Test-Path $moved[$installed])) { throw "no backup left of $installed" }
+        Remove-Replacement $installed
         Move-Item $moved[$installed] $installed
       } catch {
         Add-Content -LiteralPath $log "$_" -ErrorAction SilentlyContinue

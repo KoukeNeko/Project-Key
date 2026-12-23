@@ -31,12 +31,12 @@ struct Host {
     // McBopomofo opens the models by narrow path, in the code page of the host app; this sets this DLL's CRT only.
     setlocale(LC_CTYPE, ".UTF8");
     // The installed models only: what the user downloaded is in a profile anyone's programs can write.
-    loaded = UseNewestModels(environment, Narrow(ModuleDirectory(gInstance)), "") && Panels::Start();
-    if (!loaded) return;
+    if (!UseNewestModels(environment, Narrow(ModuleDirectory(gInstance)), "")) return;
     environment.userModel = NewUserModel();
     environment.personal = std::make_shared<PersonalModel>();
     environment.userChoices = std::make_shared<UserChoices>();
     ConfigureEnvironment(environment, settings, fonts);
+    loaded = Panels::Start();  // last: a failed Host must not leave its windows' thread running
   }
 
   // Null when it cannot start. The next session tries again: an update may have been replacing the models.
