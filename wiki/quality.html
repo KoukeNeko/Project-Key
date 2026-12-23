@@ -116,8 +116,9 @@
 <li><strong>常用字</strong>：指定的常用字必須在該讀音的前 9 個結果內。</li>
 <li><strong>常用詞</strong>：指定的常用詞分數必須高於各音節最佳單字的總和，否則會被拆成單字。</li>
 <li><strong>回報詞與排除詞</strong>：選用的兩份清單，確認使用者回報過的詞仍然存在，已排除的詞沒有再次出現。</li>
+<li><strong>標點順序</strong>：標準鍵盤的標點候選以 <code>standard-punctuation.txt</code> 開頭，順序相同。</li>
 </ul>
-<p>前四項在 CI 對發行用的詞典執行。最後一項只在 <code>train.sh</code> 產生新詞典時執行。</p>
+<p>除了回報詞與排除詞，其餘在 CI 對發行用的詞典執行。回報詞與排除詞只在 <code>train.sh</code> 產生新詞典時執行。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/tools/check-dictionary.py#L1-L51" class="cite">tools/<wbr>check-dictionary.py<wbr><span>:1-51</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/tools/check-dictionary.py#L54-L144" class="cite">tools/<wbr>check-dictionary.py<wbr><span>:54-144</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/tools/bigram-trainer/train.sh#L63-L66" class="cite">tools/<wbr>bigram-trainer/<wbr>train.sh<wbr><span>:63-66</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/.github/workflows/ci.yml#L129-L131" class="cite">.github/<wbr>workflows/<wbr>ci.yml<wbr><span>:129-131</span></a></p>
 <h2 id="避免重複定義失去同步">避免重複定義失去同步</h2>
 <p>設定項目之間有相依規則，例如某項目關閉時另一項不能使用。這些規則要出現在 C++、Swift 與 C# 的設定程式中，因此由 <code>settings-rules.py</code> 從單一來源產生。<code>--check</code> 模式重新產生後與現有內容比對，也檢查 Windows 與 iOS 的預設值是否與引擎相同。iOS 刻意不同的預設值必須明列在工具內。</p>
