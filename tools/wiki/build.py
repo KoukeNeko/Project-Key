@@ -207,7 +207,11 @@ def main() -> None:
 
     index = [[p.href + (f"#{ident}" if ident else ""), p.title, heading, text.strip()] for p in pages for ident, heading, text in p.sections]
     (out / "search.json").write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    urls = "".join(f"  <url><loc>{SITE}{p.href.removeprefix('./')}</loc></url>\n" for p in pages)
+    urls = ""
+    for page in pages:
+        changed = git("log", "-1", "--format=%cs", "--", f"docs/wiki/{page.slug}.md").stdout.decode().strip()
+        lastmod = f"<lastmod>{changed}</lastmod>" if changed else ""  # a page not committed yet has no date
+        urls += f"  <url><loc>{SITE}{page.href.removeprefix('./')}</loc>{lastmod}</url>\n"
     (out / "sitemap.xml").write_text(f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{urls}</urlset>\n', encoding="utf-8")
     print(f"{len(pages)} pages, {len(index)} sections -> {out}")
 

@@ -59,7 +59,7 @@ flowchart TD
 
 ## 注音盲測結果
 
-下表為第三批 5,700 句的整句正確率。測試環境為 macOS 27.3 與 Apple M1 Pro，記憶體是主要條件下的峰值 footprint。
+下表為第三批 5,700 句的整句正確率。測試環境為 macOS 27.3 與 Apple M1 Pro，記憶體是主要條件下的峰值 footprint。各分類與句長的成績見[注音輸入法盲測](https://koukeneko.github.io/Project-Key/benchmark.html)。
 
 | 輸入法 | 全部 | 真實 4 類 | 生成 15 類 | 帶前文 | 記憶體 |
 |---|---:|---:|---:|---:|---:|
