@@ -3515,6 +3515,12 @@ int main(int argc, char** argv) {
     Type(controller, "dw");
     auto typed = client.committed.size();
     assert(!controller.handleKey(lookup) && !controller.isComposing() && client.committed.size() == typed);
+    std::filesystem::remove(env.userPhrasesPath);  // with no phrases, the first press types it
+    typed = client.committed.size();
+    assert(controller.handleKey(lookup) && !controller.isComposing() && client.committed.substr(typed) == "：");
+    settings.set(Setting::kControlPunctuation, 0);
+    typed = client.committed.size();
+    assert(!controller.handleKey(lookup) && !controller.isComposing() && client.committed.size() == typed);
     settings.set(Setting::kControlPunctuation, punctuation);
     std::ofstream(env.userPhrasesPath) << "東京 dong1-jing1 @key=city\n京都 jing1-du1 @key=city\n";
     assert(controller.handleKey(lookup));
