@@ -91,4 +91,4 @@ flowchart TD
 
 `TypingStats` 是另一項可選功能，預設關閉。它保存各實體按鍵的累計次數，以及最近七天每日的按鍵、送出字數與退格次數，不接受文字或按鍵順序，也不影響選字。設定程式若刪除統計檔，輸入法會重新開始計數，不把舊資料寫回。
 
-來源：[core/engine/common/Settings.h:74-74]() [core/engine/common/TypingStats.h:17-56]() [core/engine/common/TypingStats.h:96-136]()
+來源：[core/engine/common/Settings.h:74]() [core/engine/common/TypingStats.h:17-56]() [core/engine/common/TypingStats.h:96-136]()

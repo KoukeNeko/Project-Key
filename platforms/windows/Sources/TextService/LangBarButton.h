@@ -7,6 +7,9 @@
 #include <msctf.h>
 
 #include <string>
+#include <vector>
+
+#include "common/InputMenu.h"
 
 namespace ProjectKey {
 
@@ -43,6 +46,7 @@ class LangBarButton : public ITfLangBarItemButton, public ITfSource {
 
  private:
   ~LangBarButton();
+  std::vector<MenuItem> menuItems() const;
   LONG refs_ = 1;
   TextService* service_;
   ITfLangBarItemSink* sink_ = nullptr;

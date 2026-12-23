@@ -120,4 +120,4 @@ stateDiagram-v2
 
 平台整體架構見[平台整合架構](platforms.md)。
 
-來源：[platforms/macos/Sources/InputController.mm:753-760]() [platforms/linux/Sources/ProjectKey.cpp:1434-1448]() [platforms/windows/Sources/Server/Server.cpp:642-644]() [platforms/windows/Sources/Server/Server.cpp:788-797]() [platforms/windows/Sources/Server/Server.cpp:975-977]() [platforms/windows/Sources/Server/Server.cpp:1020-1021]() [core/engine/controller/Controller.h:123-143]()
+來源：[platforms/macos/Sources/InputController.mm:753-760]() [platforms/linux/Sources/ProjectKey.cpp:1434-1448]() [platforms/windows/Sources/Server/Session.cpp:57-59]() [platforms/windows/Sources/Server/Session.cpp:150-160]() [platforms/windows/Sources/Server/Server.cpp:694-696]() [platforms/windows/Sources/Server/Server.cpp:737-738]() [core/engine/controller/Controller.h:123-143]()

@@ -104,7 +104,7 @@ flowchart TD
 
 日文詞庫與模型不在啟動時讀取，第一次需要時才載入。
 
-來源：[core/engine/controller/Environment.h:64-157]() [core/engine/controller/ModeSwitch.cpp:48-99]() [platforms/linux/Sources/ProjectKey.cpp:1428-1433]() [platforms/windows/Sources/Server/Server.cpp:1018-1025]() [platforms/ios/Keyboard/KeyboardViewController.mm:148-148]()
+來源：[core/engine/controller/Environment.h:64-157]() [core/engine/controller/ModeSwitch.cpp:48-99]() [platforms/linux/Sources/ProjectKey.cpp:1428-1433]() [platforms/windows/Sources/Server/Server.cpp:715-741]() [platforms/ios/Keyboard/KeyboardViewController.mm:148]()
 
 ## 組字引擎
 
@@ -215,7 +215,7 @@ flowchart TD
 
 macOS 以主佇列、Linux 以事件迴圈的排程器呼叫 `deliver()`。Windows 伺服器預設同步重排；登錄檔的 `BackgroundRefine` 實驗旗標開啟時才使用背景執行緒，此時 `post` 是空函式，由持有鎖的管線連線以輪詢方式取回結果。目前只有注音引擎提供背景工作；拼音只在 `refine()` 內同步重排，日文則在每次解碼時就完成重排。
 
-來源：[core/engine/controller/RefineCoordinator.h:1-5]() [core/engine/controller/RefineCoordinator.h:43-97]() [core/engine/controller/RefineCoordinator.h:155-202]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:779-798]() [core/engine/engines/IComposer.h:78-88]() [core/engine/controller/Controller.cpp:495-499]() [platforms/macos/Sources/InputController.mm:753-760]() [platforms/linux/Sources/ProjectKey.cpp:1437-1448]() [platforms/windows/Sources/Server/Server.cpp:788-797]() [platforms/windows/Sources/Server/Server.cpp:976-977]() [platforms/windows/Sources/Server/Server.cpp:1020-1021]()
+來源：[core/engine/controller/RefineCoordinator.h:1-5]() [core/engine/controller/RefineCoordinator.h:43-97]() [core/engine/controller/RefineCoordinator.h:155-202]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:779-798]() [core/engine/engines/IComposer.h:78-88]() [core/engine/controller/Controller.cpp:495-499]() [platforms/macos/Sources/InputController.mm:753-760]() [platforms/linux/Sources/ProjectKey.cpp:1437-1448]() [platforms/windows/Sources/Server/Session.cpp:150-160]() [platforms/windows/Sources/Server/Server.cpp:695-696]() [platforms/windows/Sources/Server/Server.cpp:737-738]()
 
 ## 螢幕鍵盤
 

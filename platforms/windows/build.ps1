@@ -199,9 +199,10 @@ Invoke-Native link.exe @LinkFlags "/OUT:$clientTest\ProjectKeyServer.exe" @clien
 $tests += @{ Name = 'EngineClientTest'; Exe = "$clientTest\ProjectKeyServer.exe" }
 
 # The engine server.
-$serverObjects = @(Compile 'server' @("$PSScriptRoot\Sources\Server\Server.cpp", "$PSScriptRoot\Sources\Server\Panels.cpp",
+$serverObjects = @(Compile 'server' @("$PSScriptRoot\Sources\Server\Server.cpp"))
+$sessionObjects = @(Compile 'session' @("$PSScriptRoot\Sources\Server\Session.cpp", "$PSScriptRoot\Sources\Server\RegistrySettings.cpp", "$PSScriptRoot\Sources\Server\Panels.cpp",
   "$PSScriptRoot\Sources\Server\CandidateWindow.cpp"))
-Invoke-Native link.exe @LinkFlags /SUBSYSTEM:WINDOWS /MANIFEST:EMBED "/MANIFESTINPUT:$PSScriptRoot\Sources\Server\ProjectKeyServer.manifest" "/OUT:$Out\ProjectKeyServer.exe" @serverObjects @commonObjects "$Obj\engine.lib" @LlamaLibs @SystemLibs winhttp.lib version.lib uiautomationcore.lib
+Invoke-Native link.exe @LinkFlags /SUBSYSTEM:WINDOWS /MANIFEST:EMBED "/MANIFESTINPUT:$PSScriptRoot\Sources\Server\ProjectKeyServer.manifest" "/OUT:$Out\ProjectKeyServer.exe" @serverObjects @sessionObjects @commonObjects "$Obj\engine.lib" @LlamaLibs @SystemLibs winhttp.lib version.lib uiautomationcore.lib
 
 # The text service DLL, with the icon the input switcher shows: ㄅ on the accent color.
 $Icon = Join-Path $Obj 'ProjectKey.ico'
@@ -244,6 +245,15 @@ $dllSources = 'Dll', 'TextService', 'EngineClient', 'CandidateList', 'DisplayAtt
 $dllObjects = @(Compile 'textservice' $dllSources)
 Invoke-Native link.exe @LinkFlags /DLL "/DEF:$PSScriptRoot\Sources\TextService\ProjectKey.def" "/OUT:$Out\ProjectKey.dll" `
   @dllObjects @commonObjects "$Obj\ProjectKey.res" @SystemLibs
+
+# The engine inside the app for the secure desktop, loaded by the text service only there.
+$secureObjects = @(Compile 'secure' @("$PSScriptRoot\Sources\Secure\SecureEngine.cpp"))
+Invoke-Native link.exe @LinkFlags /DLL "/DEF:$PSScriptRoot\Sources\Secure\ProjectKeySecure.def" "/OUT:$Out\ProjectKeySecure.dll" "/IMPLIB:$Obj\ProjectKeySecure.lib" `
+  @secureObjects @sessionObjects @commonObjects "$Obj\engine.lib" @LlamaLibs @SystemLibs uiautomationcore.lib
+
+$secureTestObjects = @(Compile 'secureenginetest' @("$PSScriptRoot\Tests\SecureEngineTest.cpp", "$PSScriptRoot\Sources\TextService\EngineClient.cpp"))
+Invoke-Native link.exe @LinkFlags "/OUT:$Obj\SecureEngineTest.exe" @secureTestObjects @commonObjects @SystemLibs
+$tests += @{ Name = 'SecureEngineTest'; Args = "$Out\ProjectKeySecure.dll" }
 
 # The installer stub, outside out\: release.yml appends the packaged out\ to it as ProjectKey-<version>-windows-<arch>-setup.exe.
 # Its embedded manifest asks for no administrator rights, which Windows would otherwise ask of a program named *setup*.

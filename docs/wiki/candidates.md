@@ -151,4 +151,4 @@ sequenceDiagram
 
 只有啟用個人化、不含簡體輸出、拼音、日文與ㄅ半的中文注音組字會被保存，且長度限制為 64 段、64 個讀音、文字 1,024 位元組。候選最多 60 個、每頁 6 個，以 `1` 到 `6` 選定，`PageUp` 與 `PageDown` 換頁（Windows 的文字服務不轉送這兩個鍵），`Ctrl+←/→`（macOS 為 `Option+←/→`）可換到其他詞。學習延後到重選結束才進行，使用者改過的字不會先以錯誤的版本寫入。重選期間若有其他一般按鍵進入 `handleKey`，或切換了模式與繁簡，重選就以未取代結束。
 
-來源：[core/engine/controller/Controller.cpp:220-301]() [core/engine/controller/CommitReview.h:14-68]() [core/engine/controller/ReviewCandidates.h:27-86]() [core/engine/controller/InPlaceReview.h:13-94]() [core/engine/controller/ModeSwitch.cpp:101-119]() [core/engine/common/Settings.cpp:56-59]() [platforms/windows/Sources/Server/Server.cpp:654-665]() [platforms/windows/Sources/TextService/TextService.cpp:845-879]()
+來源：[core/engine/controller/Controller.cpp:220-301]() [core/engine/controller/CommitReview.h:14-68]() [core/engine/controller/ReviewCandidates.h:27-86]() [core/engine/controller/InPlaceReview.h:13-94]() [core/engine/controller/ModeSwitch.cpp:101-119]() [core/engine/common/Settings.cpp:56-59]() [platforms/windows/Sources/Server/Session.cpp:65-76]() [platforms/windows/Sources/TextService/TextService.cpp:848-882]()

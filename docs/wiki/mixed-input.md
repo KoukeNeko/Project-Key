@@ -38,7 +38,7 @@ flowchart TD
   H --> I["walk() 選字"]
 ```
 
-來源：[core/engine/engines/zhuyin/MixedInput.cpp:242-276]() [core/engine/engines/zhuyin/MixedInput.cpp:930-1044]() [core/engine/engines/zhuyin/MixedInput.cpp:1110-1224]() [core/engine/common/Settings.h:89-89]()
+來源：[core/engine/engines/zhuyin/MixedInput.cpp:242-276]() [core/engine/engines/zhuyin/MixedInput.cpp:930-1044]() [core/engine/engines/zhuyin/MixedInput.cpp:1110-1224]() [core/engine/common/Settings.h:89]()
 
 ## 判讀規則
 

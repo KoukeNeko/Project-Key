@@ -15,7 +15,7 @@ Windows 有兩個設定程式：Windows 11 使用 WinUI 3，Windows 10 使用 XA
 
 保留兩份介面程式碼的代價，是設定項目與更新規則都需要在兩邊一致。能共用的部分改由引擎的 C++ 提供，例如打字統計、學習紀錄、自訂選字鍵的檢查與設定搜尋；設定項目之間的停用條件則由 `tools/settings-rules.py` 產生。跨平台的設定模型見 [設定](settings.md)。
 
-來源：[platforms/windows/Sources/Common/Win.h:59-80]() [platforms/windows/Settings/ProjectKeySettings.csproj]() [platforms/windows/Settings10/App.cpp:1-59]() [platforms/windows/Settings10/Xaml.h:1-4]() [platforms/windows/Settings/TypingReport.cpp:1-20]() [platforms/windows/build.ps1:265-269]()
+來源：[platforms/windows/Sources/Common/Win.h:59-80]() [platforms/windows/Settings/ProjectKeySettings.csproj]() [platforms/windows/Settings10/App.cpp:1-59]() [platforms/windows/Settings10/Xaml.h:1-4]() [platforms/windows/Settings/TypingReport.cpp:1-20]() [platforms/windows/build.ps1:275-279]()
 
 ### Windows 10 1809 的處理
 
@@ -106,7 +106,7 @@ sequenceDiagram
 
 失敗時指令碼還原舊的伺服器，並把紀錄寫到 `%ProgramData%\Project Key\install.log`。安裝完成後，它比對執行中應用程式載入的 DLL 時間戳記，列出仍在使用舊版 DLL 的應用程式；這些應用程式可繼續輸入，因為新版伺服器接受舊協定。
 
-來源：[platforms/windows/install.ps1:1-88]() [platforms/windows/install.ps1:90-139]()
+來源：[platforms/windows/install.ps1:1-105]() [platforms/windows/install.ps1:107-156]()
 
 ## 歡迎與新功能視窗
 

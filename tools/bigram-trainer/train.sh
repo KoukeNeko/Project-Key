@@ -61,9 +61,10 @@ python3 -I supplement.py places "$CACHE/data-mined.txt" "$CACHE/roads.csv" > "$C
 python3 -I supplement.py merge standard-punctuation.txt "$CACHE/data-mined.txt" "$CACHE/places.txt" > "$CACHE/data-places.txt"
 # Last, on McBopomofo's scores for single characters: a second run would lower them again.
 python3 -I supplement.py readings "$CACHE/data-places.txt" "$DATA" reading-shares.tsv > "$CACHE/data-readings.txt"
-python3 -I supplement.py curated "$CACHE/data-readings.txt" reported-terms.tsv rejected-terms.tsv > "$CACHE/data.txt"
+python3 -I supplement.py curated "$CACHE/data-readings.txt" reported-terms.tsv rejected-terms.tsv > "$CACHE/data-curated.txt"
 wc -l "$CACHE/chewing.txt" "$CACHE/mined.txt" "$CACHE/places.txt"
-python3 -I ../check-dictionary.py --reported reported-terms.tsv --rejected rejected-terms.tsv "$CACHE/data.txt"
+python3 -I ../check-dictionary.py --reported reported-terms.tsv --rejected rejected-terms.tsv --punctuation standard-punctuation.txt "$CACHE/data-curated.txt"
+mv "$CACHE/data-curated.txt" "$CACHE/data.txt"  # only once it passed: the builds take whatever is there
 "$CACHE/train" "$CACHE/data.txt" "$MIN_COUNT" "$CACHE/bigram.bin" < "$TEXT"
 "$CACHE/chars" "$CHAR_MIN_COUNT" "$CACHE/chars.bin" < "$TEXT"
 date +%F > "$CACHE/models-version.txt"  # what the settings window shows, as fetch-models.sh records a release

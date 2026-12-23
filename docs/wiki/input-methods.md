@@ -176,7 +176,7 @@ Project Key 支援注音、拼音、雙拼與日文，macOS、Windows、Linux �
 
 每次替換一個詞。這項功能適用於繁體注音整句輸入，不適用於簡體中文、拼音、日文與 ㄅ半模式。App 必須提供游標前的文字，且不能有選取範圍。Windows 支援標準文字欄位、Chromium 與 Office。
 
-來源：[core/engine/controller/CommitReview.h:14-91]() [core/engine/controller/ReviewCandidates.h:25-58]() [core/engine/controller/Controller.cpp:220-279]() [platforms/windows/Sources/TextService/TextService.cpp:845-879]()
+來源：[core/engine/controller/CommitReview.h:14-91]() [core/engine/controller/ReviewCandidates.h:25-58]() [core/engine/controller/Controller.cpp:220-279]() [platforms/windows/Sources/TextService/TextService.cpp:848-882]()
 
 ## 符號、表情、全形與簡體中文
 

@@ -8,7 +8,7 @@
 
 模型只在 CPU 執行。Linux 與 macOS 把模型放在獨立的輔助程式，Windows 則由輸入法伺服器中的工作執行緒載入。
 
-來源：[platforms/linux/CMakeLists.txt:58-83]() [platforms/macos/build.sh:148-154]() [platforms/windows/Sources/Server/Server.cpp:312-335]() [core/engine/speech/SpeechModel.cpp:57-80]()
+來源：[platforms/linux/CMakeLists.txt:58-83]() [platforms/macos/build.sh:148-154]() [platforms/windows/Sources/Server/Server.cpp:166-189]() [core/engine/speech/SpeechModel.cpp:57-80]()
 
 ## 按鍵狀態
 
@@ -123,4 +123,4 @@ Linux 與 macOS 以標準輸入與輸出連接輔助程式。輔助程式載入�
 
 Linux 的 Wayland 輸入法不能把文字送到沒有焦點的欄位，因此結果會保留到 Project Key 的欄位取得焦點。Windows 工作執行緒閒置五分鐘後，只保留最近使用的模型。
 
-來源：[platforms/macos/Sources/InputController.mm:175-262]() [platforms/windows/Sources/Server/Server.cpp:383-477]() [platforms/windows/Sources/Server/Server.cpp:586-612]() [platforms/windows/Sources/Server/Server.cpp:742-761]() [platforms/linux/Sources/ProjectKey.cpp:1670-1723]()
+來源：[platforms/macos/Sources/InputController.mm:175-262]() [platforms/windows/Sources/Server/Server.cpp:237-331]() [platforms/windows/Sources/Server/Server.cpp:440-466]() [platforms/windows/Sources/Server/Server.cpp:528-547]() [platforms/linux/Sources/ProjectKey.cpp:1670-1723]()

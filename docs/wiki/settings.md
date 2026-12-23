@@ -46,7 +46,7 @@ macOS 另將 `CandidatePosition` 的預設值改為 1；iOS 固定使用 1，並
 
 簡體中文由 `uconv` 轉換後再依序套用用語對照。產生器會拒絕空白譯文與 `%s` 數量不一致的項目。
 
-來源：[tools/settings-rules.py:9-48]() [tools/settings-rules.py:90-131]() [tools/ui/generate.py:1-10]() [tools/ui/generate.py:37-71]() [tools/settings-search.py:1-20]() [.github/workflows/ci.yml:120-121]()
+來源：[tools/settings-rules.py:9-48]() [tools/settings-rules.py:90-131]() [tools/ui/generate.py:1-10]() [tools/ui/generate.py:37-71]() [tools/settings-search.py:1-20]() [.github/workflows/ci.yml:122-123]()
 
 ## 設定搜尋
 
@@ -88,7 +88,7 @@ macOS 的輸入法與設定 App 位於不同沙盒，因此使用共用網域。
 
 Linux 的介面語言獨立保存在 `$XDG_CONFIG_HOME/projectkey/interface-language`。寫入時先建立暫存檔再改名，其他視窗不會讀到一半的內容。
 
-來源：[platforms/windows/Sources/Server/Server.cpp:59-124]() [platforms/macos/Sources/SettingsWindow.mm:105-127]() [platforms/linux/Sources/ProjectKey.cpp:369-381]() [platforms/linux/Settings/Messages.h:11-37]() [platforms/ios/project.yml:13-14]()
+來源：[platforms/windows/Sources/Server/RegistrySettings.h:22-111]() [platforms/macos/Sources/SettingsWindow.mm:105-127]() [platforms/linux/Sources/ProjectKey.cpp:369-381]() [platforms/linux/Settings/Messages.h:11-37]() [platforms/ios/project.yml:13-14]()
 
 ## 設定變更的生效方式
 
@@ -103,7 +103,7 @@ Linux 的介面語言獨立保存在 `$XDG_CONFIG_HOME/projectkey/interface-lang
 
 需要立即處理的動作另有通知。Windows 使用具名管道，macOS 使用分散式通知，Linux 使用 `/projectkey` D-Bus 物件的 `ClearChoices`、`ResetSettings`、`ReloadModels` 與 `RefreshLanguage`。
 
-來源：[platforms/windows/Sources/Server/Server.cpp:86-142]() [platforms/macos/Sources/InputController.mm:142-160]() [platforms/windows/Sources/Server/Server.cpp:682-690]() [platforms/macos/Sources/SettingsWindow.h:95-106]() [platforms/linux/Settings/QtShared.cpp:18-32]() [platforms/linux/Sources/ProjectKey.cpp:1154-1183]() [platforms/linux/Sources/ProjectKey.cpp:1377-1387]() [core/engine/controller/Controller.cpp:127-167]()
+來源：[platforms/windows/Sources/Server/RegistrySettings.h:52-111]() [platforms/macos/Sources/InputController.mm:142-160]() [platforms/windows/Sources/Server/Server.cpp:484-492]() [platforms/macos/Sources/SettingsWindow.h:95-106]() [platforms/linux/Settings/QtShared.cpp:18-32]() [platforms/linux/Sources/ProjectKey.cpp:1154-1183]() [platforms/linux/Sources/ProjectKey.cpp:1377-1387]() [core/engine/controller/Controller.cpp:127-167]()
 
 ## 個人資料檔案
 
@@ -126,7 +126,7 @@ Windows 與 macOS 可用 `PROJECTKEY_DATA_DIR` 改變資料夾。
 
 打字統計預設關閉，介面只接受實體鍵位置與字數，不保存文字或按鍵順序。學習方式見[個人化與學習紀錄](personalization.md)。
 
-來源：[platforms/windows/Sources/Server/Server.cpp:231-239]() [platforms/macos/Sources/SettingsWindow.mm:153-159]() [platforms/linux/Settings/Rows.h:76-81]() [core/engine/common/LearningFile.h:139-150]() [core/engine/common/TypingStats.h:17-56]()
+來源：[platforms/windows/Sources/Server/Server.cpp:85-93]() [platforms/macos/Sources/SettingsWindow.mm:153-159]() [platforms/linux/Settings/Rows.h:76-81]() [core/engine/common/LearningFile.h:139-150]() [core/engine/common/TypingStats.h:17-56]()
 
 ## 加密與金鑰
 

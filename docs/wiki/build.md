@@ -48,7 +48,7 @@ McBopomofo 是必要相依元件，由 macOS、Linux 與 iOS 的建置指令碼�
 
 | 標籤 | 檔案 |
 |---|---|
-| `models-2026-12-18` | `data.txt`、`bigram.bin`、`chars.bin`、`sentence.bin` |
+| `models-2026-12-24` | `data.txt`、`bigram.bin`、`chars.bin`、`sentence.bin` |
 | `japanese-2026-12-07` | `japanese.txt`、`japanese-bigram.bin`、`japanese-readings.tsv`、`JAPANESE-NOTICE.txt` |
 
 下載後以 `models.sha256` 與 `japanese.sha256` 核對，不符就停止。最後把標籤日期寫入 `models-version.txt`，供引擎判斷模型新舊。
@@ -97,7 +97,7 @@ platforms/macos/install.sh
 
 `install.ps1` 分成提高權限與一般權限兩段。提高權限的部分把檔案放進 Program Files、註冊 DLL，最後才放入伺服器，失敗時還原原本的伺服器執行檔。一般權限的部分設定登入啟動並啟動伺服器。已載入的 DLL 以改名方式移開，不必先關閉使用它的應用程式。
 
-來源：[platforms/windows/build.ps1:8-40]() [platforms/windows/build.ps1:47-146]() [platforms/windows/build.ps1:194-327]() [platforms/windows/install.ps1:21-114]()
+來源：[platforms/windows/build.ps1:8-40]() [platforms/windows/build.ps1:47-146]() [platforms/windows/build.ps1:194-337]() [platforms/windows/install.ps1:30-131]()
 
 ## Linux
 

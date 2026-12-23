@@ -222,7 +222,7 @@ macOS 與 Windows 可用環境變數 `PROJECTKEY_DATA_DIR` 指定其他資料夾
 | `welcome-state.txt` | 僅 Linux，上次看過的更新摘要版本 | 否 |
 | `.lock` 結尾的檔案 | 僅 Linux，下載模型時的鎖定檔，沒有內容 | 否 |
 
-來源：[platforms/macos/Sources/SettingsWindow.mm:105-159]() [platforms/windows/Sources/Server/Server.cpp:231-239]() [platforms/windows/Settings/MainWindow.xaml.cs:485-490]() [platforms/linux/Settings/Rows.h:76-115]() [platforms/linux/Settings/Rows.h:283-296]() [platforms/linux/Settings/Rows.h:832-868]() [platforms/linux/Settings/Messages.h:11-37]() [core/engine/common/LearningFile.h:138-150]() [platforms/ios/Keyboard/KeyboardViewController.mm:131-145]() [platforms/macos/README.md:49]()
+來源：[platforms/macos/Sources/SettingsWindow.mm:105-159]() [platforms/windows/Sources/Server/Server.cpp:85-93]() [platforms/windows/Settings/MainWindow.xaml.cs:485-490]() [platforms/linux/Settings/Rows.h:76-115]() [platforms/linux/Settings/Rows.h:283-296]() [platforms/linux/Settings/Rows.h:832-868]() [platforms/linux/Settings/Messages.h:11-37]() [core/engine/common/LearningFile.h:138-150]() [platforms/ios/Keyboard/KeyboardViewController.mm:131-145]() [platforms/macos/README.md:49]()
 
 ## 檔案加密
 
@@ -308,7 +308,7 @@ rm -f ~/.config/fcitx5/conf/projectkey.conf ~/.cache/projectkey-update.log
 
 刪除 App 時，系統一併刪除鍵盤容器中的紀錄。
 
-來源：[platforms/windows/uninstall.ps1:11-42]() [platforms/windows/Settings/MainWindow.Updates.cs:196-218]() [platforms/windows/install.ps1:21-23]() [platforms/macos/Sources/SettingsWindow.mm:105-159]() [platforms/macos/Sources/Storage.swift:49-54]() [platforms/macos/Resources/SettingsApp/ProjectKeySettings.entitlements]() [platforms/macos/Resources/ProjectKey.entitlements:5-29]() [platforms/macos/Sources/SettingsForm.swift:2431-2443]() [.github/workflows/release.yml:426-446]() [platforms/linux/uninstall.sh:86-99]() [platforms/linux/Settings/Rows.h:370-375]() [platforms/linux/Settings/Messages.h:11-15]() [platforms/linux/Sources/Storage.cpp:14-46]() [platforms/ios/README.md:32]()
+來源：[platforms/windows/uninstall.ps1:11-42]() [platforms/windows/Settings/MainWindow.Updates.cs:196-218]() [platforms/windows/install.ps1:30-32]() [platforms/macos/Sources/SettingsWindow.mm:105-159]() [platforms/macos/Sources/Storage.swift:49-54]() [platforms/macos/Resources/SettingsApp/ProjectKeySettings.entitlements]() [platforms/macos/Resources/ProjectKey.entitlements:5-29]() [platforms/macos/Sources/SettingsForm.swift:2431-2443]() [.github/workflows/release.yml:426-446]() [platforms/linux/uninstall.sh:86-99]() [platforms/linux/Settings/Rows.h:370-375]() [platforms/linux/Settings/Messages.h:11-15]() [platforms/linux/Sources/Storage.cpp:14-46]() [platforms/ios/README.md:32]()
 
 ## 隱私保護與 App 用語設定
 
@@ -330,7 +330,7 @@ rm -f ~/.config/fcitx5/conf/projectkey.conf ~/.cache/projectkey-update.log
 
 macOS 與 Windows 在下列 App 使用偏口語的候選字排序，Linux 沒有這項判斷：Discord、LINE、Slack、Telegram、WhatsApp、Signal、Messenger，macOS 另含「訊息」。輸入法只比對 App 的識別碼或檔名，不讀取對話內容。
 
-來源：[platforms/macos/Sources/InputController.mm:1397-1432]() [platforms/windows/Sources/Server/Server.cpp:486-555]() [platforms/linux/Sources/ProjectKey.cpp:1216-1222]() [core/engine/controller/Controller.cpp:97-120]() [core/engine/controller/Controller.cpp:179-218]() [core/engine/controller/Controller.cpp:434-442]()
+來源：[platforms/macos/Sources/InputController.mm:1397-1432]() [platforms/windows/Sources/Server/Server.cpp:340-403]() [platforms/linux/Sources/ProjectKey.cpp:1216-1222]() [core/engine/controller/Controller.cpp:97-120]() [core/engine/controller/Controller.cpp:179-218]() [core/engine/controller/Controller.cpp:434-442]()
 
 ## 網路連線
 
@@ -346,4 +346,4 @@ GitHub 會收到 IP 位址與請求時間等一般連線資訊。要避免連線
 
 開發中的 iOS 鍵盤只在開啟 GIF 面板且已授予「完整取用」時連線到 GIPHY，傳送的是熱門請求或所選分類的預設關鍵字。完整的資料處理說明見 [PRIVACY.md](https://github.com/KoukeNeko/Project-Key/blob/main/PRIVACY.md)。
 
-來源：[core/engine/common/Update.h:1-15]() [platforms/windows/Sources/Server/Server.cpp:290-305]() [platforms/windows/Settings/MainWindow.xaml.cs:45-50]() [platforms/macos/Sources/SettingsForm.swift:939-950]() [platforms/linux/Settings/Gtk.cpp:991-1007]() [platforms/linux/Settings/Qt.cpp:879-891]() [platforms/linux/Sources/ProjectKey.cpp:869-899]() [platforms/linux/Sources/ProjectKey.cpp:1657-1665]() [platforms/ios/Keyboard/GIFPanel.mm:197-227]()
+來源：[core/engine/common/Update.h:1-15]() [platforms/windows/Sources/Server/Server.cpp:144-159]() [platforms/windows/Settings/MainWindow.xaml.cs:45-50]() [platforms/macos/Sources/SettingsForm.swift:939-950]() [platforms/linux/Settings/Gtk.cpp:991-1007]() [platforms/linux/Settings/Qt.cpp:879-891]() [platforms/linux/Sources/ProjectKey.cpp:869-899]() [platforms/linux/Sources/ProjectKey.cpp:1657-1665]() [platforms/ios/Keyboard/GIFPanel.mm:197-227]()

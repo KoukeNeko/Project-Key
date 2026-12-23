@@ -145,7 +145,7 @@
 
 macOS 的「旁白」與 Windows 的「朗讀程式」可以讀出反白的候選字及位置，例如「程式，1/6」。候選視窗開啟與反白改變時都會朗讀，輸入時顯示的候選列不朗讀。
 
-來源：[platforms/macos/Sources/CandidatePanel.mm:1019-1037]() [platforms/windows/Sources/Server/CandidateWindow.cpp:693-719]()
+來源：[platforms/macos/Sources/CandidatePanel.mm:1019-1037]() [platforms/windows/Sources/Server/CandidateWindow.cpp:700-726]()
 
 ## iOS 鍵盤
 

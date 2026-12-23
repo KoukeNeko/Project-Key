@@ -196,14 +196,16 @@ STDMETHODIMP TextService::Activate(ITfThreadMgr* threadMgr, TfClientId clientId)
   return ActivateEx(threadMgr, clientId, 0);
 }
 
-STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* threadMgr, TfClientId clientId, DWORD) {
+STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* threadMgr, TfClientId clientId, DWORD activateFlags) {
   threadMgr_ = threadMgr;
   threadMgr_->AddRef();
   clientId_ = clientId;
   ITfThreadMgrEx* threadMgrEx = nullptr;
   if (SUCCEEDED(threadMgr_->QueryInterface(IID_ITfThreadMgrEx, reinterpret_cast<void**>(&threadMgrEx)))) {
     DWORD flags = 0;
-    immersive_ = SUCCEEDED(threadMgrEx->GetActiveFlags(&flags)) && (flags & TF_TMF_IMMERSIVEMODE);
+    const bool known = SUCCEEDED(threadMgrEx->GetActiveFlags(&flags));
+    immersive_ = known && (flags & TF_TMF_IMMERSIVEMODE);
+    secure_ = (activateFlags & TF_TMAE_SECUREMODE) || (known && (flags & TF_TMF_SECUREMODE));
     threadMgrEx->Release();
   }
   ITfSource* source = nullptr;
@@ -252,6 +254,7 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* threadMgr, TfClientId clientI
   candidateList_->shownChanged = [this](bool shown) {
     if (!shown) hideWindows();  // shown again with the next update, which knows where
   };
+  engine_.useSecureEngine(secure_ ? ModuleDirectory(gInstance) + kSecureEngineDll : std::wstring());
   // Starts the server if needed and learns the mode for the language bar.
   if (std::optional<Protocol::Reply> reply = engine_.send({Protocol::Request::kState})) {
     englishMode_ = reply->englishMode;
@@ -1031,6 +1034,8 @@ void TextService::refreshDictationConfig(bool force) {
       ReadRegistryBinding(key, kSimplifiedKeyValue, kSimplifiedModifiersValue, {kDefaultSimplifiedVk, kDefaultSimplifiedMods});
   emojiBinding_ = ReadRegistryBinding(key, kEmojiKeyValue, kEmojiModifiersValue, {kDefaultEmojiVk, kDefaultEmojiMods});
   RegCloseKey(key);
+  // The secure desktop has no microphone or review.
+  if (secure_) reviewEnabled_ = dictationEnabled_ = false;
 }
 
 bool TextService::matchesDictationDown(UINT resolvedVk) const {
@@ -1432,7 +1437,7 @@ void TextService::place(const RECT* anchor, HWND window, bool appDraws) {
   // its root belongs to another process.
   message.place.window = reinterpret_cast<uintptr_t>(window ? window : owner);
   DWORD ownerProcess = 0;
-  if (immersive_ && window && GetWindowThreadProcessId(owner, &ownerProcess) && ownerProcess == GetCurrentProcessId()) {
+  if (immersive_ && !secure_ && window && GetWindowThreadProcessId(owner, &ownerProcess) && ownerProcess == GetCurrentProcessId()) {
     mirror_.follow(owner, engine_.serverProcess());
   }
   message.place.appDraws = appDraws;
@@ -1796,6 +1801,7 @@ STDMETHODIMP TextService::Show(HWND, LANGID, REFGUID) {
 }
 
 void TextService::showSettings() {
+  if (secure_) return;
   // The user just clicked here; let the window the server starts come to the front.
   AllowSetForegroundWindow(ASFW_ANY);
   if (!engine_.send({Protocol::Request::kShowSettings})) LaunchSettings(ModuleDirectory(gInstance));

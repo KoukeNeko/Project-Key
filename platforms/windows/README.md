@@ -12,6 +12,12 @@
 
 文字服務與伺服器透過 named pipe `\\.\pipe\ProjectKey-<使用者 SID>` 溝通，ACL 開放予 AppContainer 與低完整性層級以支援 Store App 與沙盒 App；伺服器僅對一般（非沙盒）App 啟用個人化學習與語音輸入。
 
+### 安全桌面（UAC、登入畫面）
+
+安全桌面上的程式以 SYSTEM 執行，連不到使用者的伺服器。文字服務在安全模式（`TF_TMF_SECUREMODE`）改載入 `ProjectKeySecure.dll`，在行程內跑同一套引擎與候選視窗。此時不學習、不錄音、不開啟設定視窗、不啟動其他程式，只使用安裝目錄的模型。
+
+能否啟用由 Windows 決定：系統帳戶啟用著微軟鍵盤 IME（例如微軟注音）時，同語言的第三方輸入法可能無法在安全桌面打字。
+
 ## 組字內容 compartment
 
 自行繪製輸入內容的 App（例如以 `ITfCandidateListUIElement` 收候選字者），可從 thread manager 的 compartment 讀取組字中的內容；`獨立輸入視窗` 開啟、組字區只有全形空白時也一樣。

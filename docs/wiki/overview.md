@@ -58,7 +58,7 @@ flowchart TD
 
 macOS、Linux 與 iOS 的前端在自己的行程內建立 `Controller`。Windows 的文字服務是載入每個應用程式的 DLL，詞庫與模型則由每位使用者一個的伺服器行程持有，兩者以 named pipe 溝通，應用程式因此不必各自載入一份模型。
 
-來源：[platforms/macos/Sources/InputController.mm:1492]() [platforms/windows/Sources/Server/Server.cpp:550]() [platforms/ios/Keyboard/KeyboardViewController.mm:759]() [platforms/linux/Sources/ProjectKey.cpp:856-867]() [platforms/windows/README.md:7-13]()
+來源：[platforms/macos/Sources/InputController.mm:1492]() [platforms/windows/Sources/Server/Server.cpp:426-433]() [platforms/ios/Keyboard/KeyboardViewController.mm:759]() [platforms/linux/Sources/ProjectKey.cpp:856-867]() [platforms/windows/README.md:7-13]()
 
 ## 引擎內部的分工
 

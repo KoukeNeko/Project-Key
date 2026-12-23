@@ -1510,6 +1510,89 @@ int main(int argc, char** argv) {
   assert(controller.handleKey(Shifted("A")));
   assert(HasSuffix(client.committed, "A") && Utf16Length(client.committed) == committed + 3 && client.marked.empty());
 
+  // #165, #166: ↓ after 大千's ： ， 。 ？ offers standard-punctuation.txt's marks in its order, then McBopomofo's
+  // own, from the two merged as train.sh merges them; other layouts and half-width marks stay as they were.
+  {
+    std::map<std::string, std::vector<std::string>> rows, expected;
+    const std::string listed =
+        (std::filesystem::path(__FILE__).parent_path() / "../../../tools/bigram-trainer/standard-punctuation.txt").string();
+    for (const std::string& path : {listed, std::string(argv[1])}) {
+      std::ifstream file(path);
+      assert(file);
+      for (std::string line; std::getline(file, line);) {
+        if (line.empty() || line[0] == '#') continue;
+        const size_t space = line.find(' ');
+        const std::string reading = line.substr(0, space), mark = line.substr(space + 1, line.rfind(' ') - space - 1);
+        rows[reading].push_back(line);
+        auto& marks = expected[reading];
+        if (reading[0] == '_' && std::find(marks.begin(), marks.end(), mark) == marks.end()) marks.push_back(mark);
+      }
+    }
+    const std::string merged = (TestRoot() / "ControllerTest-punctuation.txt").string();
+    {
+      std::ofstream file(merged, std::ios::binary);
+      file << "# format org.openvanilla.mcbopomofo.sorted\n";
+      for (const auto& [reading, lines] : rows) {
+        for (const std::string& line : lines) file << line << '\n';
+      }
+    }
+    MemorySettings prefs;
+    Environment local;
+    local.settings = &prefs;
+    local.lm = std::make_shared<Lexicon>();
+    local.lm->loadLanguageModel(merged.c_str());
+    assert(local.lm->isDataModelLoaded());
+    FakeClient field, plainField;
+    Controller input(local, field);
+    auto pick = [&](const std::string& mark) {
+      auto it = std::find(input.candidates().begin(), input.candidates().end(), mark);
+      assert(it != input.candidates().end());
+      input.choose(static_cast<int>(it - input.candidates().begin()));
+    };
+    for (const char* key : {":", "<", ">", "?"}) {
+      const std::vector<std::string>& marks = expected[std::string("_punctuation_Standard_") + key];
+      assert(marks.size() > 1);
+      for (const std::string& mark : marks) {
+        Type(input, "ji3");
+        const std::string before = field.marked;
+        assert(input.handleKey(Shifted(key)) && field.marked == before + marks[0]);
+        assert(input.handleKey(Special(ProjectKey::Key::kDown)) && input.candidates() == marks);
+        pick(mark);
+        assert(field.marked == before + mark);
+        EscapeAll(input, field);
+      }
+      // On its own, a mark waits in the composition for ↓, and Enter keeps it.
+      field.committed.clear();
+      assert(input.handleKey(Shifted(key)) && field.marked == marks[0]);
+      assert(input.handleKey(Special(ProjectKey::Key::kReturn)) && field.committed == marks[0]);
+    }
+    field.committed.clear();
+    Type(input, "g;4j3d9 cjo4");
+    assert(input.handleKey(Shifted(":")) && input.handleKey(Special(ProjectKey::Key::kDown)));
+    pick("；");
+    Type(input, "vu84j3vu,31l4el4");
+    assert(input.handleKey(Special(ProjectKey::Key::kReturn)) && field.committed == "上午開會；下午寫報告");
+
+    Environment base = local;  // a Controller keeps its Environment by reference
+    base.lm = env.lm;
+    Controller plain(base, plainField);
+    for (int half = 0; half < 2; half++) {
+      prefs.set(Setting::kHalfWidthPunctuation, half);
+      for (int layout = half ? 0 : 1; layout < 6; layout++) {
+        prefs.set(Setting::kKeyboardLayout, layout);
+        for (const char* key : {":", "<", ">", "?"}) {
+          for (auto* side : {&input, &plain}) {
+            side->handleKey(Shifted(key));
+            side->handleKey(Special(ProjectKey::Key::kDown));
+          }
+          assert(input.candidates() == plain.candidates() && field.marked == plainField.marked);
+          for (auto* side : {&input, &plain}) side->deactivate();
+          assert(HasSuffix(field.committed, plainField.committed));
+        }
+      }
+    }
+  }
+
   // Ctrl 輸入標點: off, Ctrl+, / . / / / Shift+/ are shortcuts too; on, Ctrl+, . ' ; / and Ctrl+Shift+1 / ;
   // type full-width punctuation across Zhuyin and romanization layouts, matching Shift's punctuation path,
   // while other shortcuts, Alt/Win chords, and 英/日 modes still pass through.

@@ -65,7 +65,7 @@ classDiagram
   Settings <|-- ConfigSettings
 ```
 
-來源：[core/engine/common/Client.h:76-101]() [core/engine/common/Settings.h:114-125]() [platforms/macos/Sources/InputController.mm:142-144]() [platforms/macos/Sources/InputController.mm:871-874]() [platforms/ios/Keyboard/KeyboardViewController.mm:66]() [platforms/ios/Keyboard/KeyboardViewController.mm:159]() [platforms/windows/Sources/Server/Server.cpp:61]() [platforms/windows/Sources/Server/Server.cpp:153-155]() [platforms/linux/Sources/ProjectKey.cpp:283]() [platforms/linux/Sources/ProjectKey.cpp:472]() [platforms/linux/Sources/ProjectKey.cpp:864-867]()
+來源：[core/engine/common/Client.h:76-101]() [core/engine/common/Settings.h:114-125]() [platforms/macos/Sources/InputController.mm:142-144]() [platforms/macos/Sources/InputController.mm:871-874]() [platforms/ios/Keyboard/KeyboardViewController.mm:66]() [platforms/ios/Keyboard/KeyboardViewController.mm:159]() [platforms/windows/Sources/Server/RegistrySettings.h:22]() [platforms/windows/Sources/Server/Session.h:28-30]() [platforms/linux/Sources/ProjectKey.cpp:283]() [platforms/linux/Sources/ProjectKey.cpp:472]() [platforms/linux/Sources/ProjectKey.cpp:864-867]()
 
 ## 行程模型
 
@@ -78,7 +78,7 @@ classDiagram
 
 Windows 是唯一把引擎與應用程式端程式碼分到兩個行程的平台。TSF 將文字服務載入每個應用程式，若引擎也在其中，每個應用程式都會各有一份詞庫與模型。改由單一伺服器持有 `Environment` 後，文字服務只轉送按鍵並套用回覆。
 
-來源：[platforms/macos/Sources/InputController.mm:1490-1496]() [platforms/windows/Sources/Server/Server.cpp:543-555]() [platforms/linux/Sources/ProjectKey.cpp:1185-1194]() [platforms/ios/Keyboard/KeyboardViewController.mm:755-761]()
+來源：[platforms/macos/Sources/InputController.mm:1490-1496]() [platforms/windows/Sources/Server/Server.cpp:426-433]() [platforms/linux/Sources/ProjectKey.cpp:1185-1194]() [platforms/ios/Keyboard/KeyboardViewController.mm:755-761]()
 
 ## Windows 的跨行程往返
 
@@ -100,7 +100,7 @@ sequenceDiagram
 
 所有請求在同一把鎖 `gLock` 下存取共用環境。管道名稱含使用者 SID，只有系統帳戶、該使用者與應用程式容器可以連線，並拒絕遠端用戶端。文字服務連線後也會核對伺服器執行檔的路徑。協定從版本 5 起只在訊息尾端增加欄位，更新後仍載入舊版文字服務的應用程式可以繼續使用新伺服器。細節見 [Windows 文字服務與伺服器](windows.md)。
 
-來源：[platforms/windows/Sources/Common/Protocol.h:18-75]() [platforms/windows/Sources/Server/Server.cpp:152-201]() [platforms/windows/Sources/Server/Server.cpp:880-894]() [platforms/windows/Sources/TextService/EngineClient.cpp:86-96]()
+來源：[platforms/windows/Sources/Common/Protocol.h:18-75]() [platforms/windows/Sources/Server/Session.h:27-70]() [platforms/windows/Sources/Server/Server.cpp:599-613]() [platforms/windows/Sources/TextService/EngineClient.cpp:109-119]()
 
 ## 文字與候選字的輸出
 
@@ -130,7 +130,7 @@ Linux 需要依桌面環境選擇視窗的放置方式：X11 使用自行定位�
 
 設定名稱與預設值由引擎統一定義，各平台只實作讀寫。桌面設定視窗的搜尋也共用引擎的比對規則。變更生效的方式、搜尋與檔案保護見[設定與儲存](settings.md)。
 
-來源：[platforms/macos/Sources/SettingsWindow.mm:105-159]() [platforms/windows/Sources/Common/Win.h:59-80]() [platforms/windows/Settings10/App.cpp:26-30]() [platforms/windows/Sources/Server/Server.cpp:231-239]() [platforms/linux/Settings/Rows.h:76-81]() [platforms/ios/Keyboard/KeyboardViewController.mm:131-145]()
+來源：[platforms/macos/Sources/SettingsWindow.mm:105-159]() [platforms/windows/Sources/Common/Win.h:59-80]() [platforms/windows/Settings10/App.cpp:26-30]() [platforms/windows/Sources/Server/Server.cpp:85-93]() [platforms/linux/Settings/Rows.h:76-81]() [platforms/ios/Keyboard/KeyboardViewController.mm:131-145]()
 
 ## 敏感欄位的判斷
 
@@ -144,7 +144,7 @@ Linux 需要依桌面環境選擇視窗的放置方式：X11 使用自行定位�
 
 Windows 在建立連線時決定，其他兩個平台在處理按鍵時重新檢查。iOS 鍵盤沒有切換此狀態的程式碼。
 
-來源：[core/engine/controller/Controller.cpp:101-120]() [platforms/macos/Sources/InputController.mm:1397-1415]() [platforms/windows/Sources/Server/Server.cpp:486-529]() [platforms/linux/Sources/ProjectKey.cpp:1220-1222]()
+來源：[core/engine/controller/Controller.cpp:101-120]() [platforms/macos/Sources/InputController.mm:1397-1415]() [platforms/windows/Sources/Server/Server.cpp:340-383]() [platforms/linux/Sources/ProjectKey.cpp:1220-1222]()
 
 ## 整句重排的時機
 
@@ -161,6 +161,6 @@ Windows 在建立連線時決定，其他兩個平台在處理按鍵時重新檢
 | Linux | `ProjectKey.cpp` | [Linux（Fcitx5）](linux.md) |
 | iOS | `KeyboardViewController.mm` | [iOS 鍵盤](ios.md) |
 
-每個平台都有一個實作 `Client` 的類別與一個實作 `Settings` 的類別，從這兩者可以看出平台差異的範圍。Windows 的兩個類別都在 `Server.cpp`，`TextService.cpp` 不直接使用引擎。
+每個平台都有一個實作 `Client` 的類別與一個實作 `Settings` 的類別，從這兩者可以看出平台差異的範圍。Windows 的兩個類別是 `Session.h` 的 `Recorder` 與 `RegistrySettings.h` 的 `RegistrySettings`，由伺服器與安全桌面的 `ProjectKeySecure.dll` 共用；`TextService.cpp` 不直接使用引擎。
 
-來源：[platforms/macos/Sources/InputController.mm:142-160]() [platforms/windows/Sources/Server/Server.cpp:59-63]() [platforms/linux/Sources/ProjectKey.cpp:470-479]() [platforms/ios/Keyboard/KeyboardViewController.mm:66-81]()
+來源：[platforms/macos/Sources/InputController.mm:142-160]() [platforms/windows/Sources/Server/RegistrySettings.h:22-111]() [platforms/windows/Sources/Server/Session.h:28-70]() [platforms/linux/Sources/ProjectKey.cpp:470-479]() [platforms/ios/Keyboard/KeyboardViewController.mm:66-81]()
