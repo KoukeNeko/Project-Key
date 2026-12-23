@@ -568,6 +568,10 @@ void PKLaunchSettingsApp(BOOL welcome) {
     PKCandidateSizeKey : @0,
   }];
   [PKDefaults() registerDefaults:defaults];
+  // 標點寬度 was the switch 半形標點: its stored YES becomes 半形, a number as the settings window reads it.
+  if ([PKDefaults() objectForKey:PKHalfWidthPunctuationKey] == (__bridge id)kCFBooleanTrue) {
+    [PKDefaults() setInteger:1 forKey:PKHalfWidthPunctuationKey];
+  }
 }
 
 @end

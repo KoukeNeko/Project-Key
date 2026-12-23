@@ -2127,6 +2127,7 @@ private struct WidthMarks: View {
   private func ui(_ source: String) -> String { interfaceText(source, interfaceLanguage) }
   let controlPunctuation: Bool
   @AppStorage(PKHalfWidthMarksKey) private var half = Self.symbols
+  @Environment(\.isEnabled) private var isEnabled
   private static let groups = PKWidthMarks()
   // Half-width until chosen otherwise, as Settings::DefaultValue has it.
   private static let symbols = ((1 << groups[1].count) - 1) << groups[0].count
@@ -2165,7 +2166,7 @@ private struct WidthMarks: View {
       Text(verbatim: mark[isHalf ? 1 : 0])
         .font(.system(size: isHalf ? 16 : 22))
         .frame(width: isHalf ? width / 2 : width, height: 36)
-        .background(Color.accentColor.opacity(0.3))
+        .background(Color.accentColor.opacity(isEnabled ? 0.3 : 0.1))
         .frame(width: width, alignment: .leading)
         .clipShape(RoundedRectangle(cornerRadius: 5))
         .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.primary.opacity(0.15)))
