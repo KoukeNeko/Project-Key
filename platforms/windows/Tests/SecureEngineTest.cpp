@@ -3,6 +3,7 @@
 #undef NDEBUG
 #include <cassert>
 #include <cstdio>
+#include <filesystem>
 #include <string>
 
 #include "Common/Win.h"
@@ -44,6 +45,25 @@ void UseDefaultSettings() {
   assert(redirected == ERROR_SUCCESS);
 }
 
+// An update moves the models aside while a secure host still has the engine loaded, so none may be held
+// in a way that forbids renaming it. Asking for DELETE access says whether it would be allowed.
+bool AllRenamable(const std::filesystem::path& models) {
+  bool renamable = true;
+  for (const auto& entry : std::filesystem::recursive_directory_iterator(models)) {
+    const std::filesystem::path extension = entry.path().extension();
+    if (extension != L".txt" && extension != L".bin" && extension != L".tsv" && extension != L".pklx") continue;
+    HANDLE file = CreateFileW(entry.path().c_str(), DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                              OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+      std::fwprintf(stderr, L"held: %ls\n", entry.path().c_str());
+      renamable = false;
+    } else {
+      CloseHandle(file);
+    }
+  }
+  return renamable;
+}
+
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
@@ -55,6 +75,7 @@ int wmain(int argc, wchar_t** argv) {
   assert(Type(client, "su3cl3", composition).empty());
   assert(composition == "\xE4\xBD\xA0\xE5\xA5\xBD");  // 你好
   assert(Type(client, "\n", composition) == "\xE4\xBD\xA0\xE5\xA5\xBD");
+  assert(AllRenamable(std::filesystem::path(argv[2]).parent_path()));
   RegOverridePredefKey(HKEY_CURRENT_USER, nullptr);
   RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\ProjectKeySecureEngineTest");
   std::puts("SecureEngineTest passed");

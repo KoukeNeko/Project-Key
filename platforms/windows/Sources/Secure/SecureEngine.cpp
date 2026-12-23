@@ -2,6 +2,7 @@
 
 #include <windows.h>
 
+#include <clocale>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -11,6 +12,7 @@
 #include "Common/Win.h"
 #include "Server/CandidateWindow.h"  // gInstance, which this DLL sets for its windows
 #include "Server/Panels.h"
+#include "Server/RegistrySettings.h"
 #include "Server/Session.h"
 #include "model/Models.h"
 
@@ -26,6 +28,8 @@ struct Host {
   bool loaded = false;
 
   Host() {
+    // McBopomofo opens the models by narrow path, in the code page of the host app; this sets this DLL's CRT only.
+    setlocale(LC_CTYPE, ".UTF8");
     // The installed models only: what the user downloaded is in a profile anyone's programs can write.
     loaded = UseNewestModels(environment, Narrow(ModuleDirectory(gInstance)), "");
     if (!loaded) return;

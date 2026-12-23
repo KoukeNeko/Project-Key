@@ -69,7 +69,7 @@ class FileReads {
     const int length = MultiByteToWideChar(65001 /* CP_UTF8 */, 8 /* MB_ERR_INVALID_CHARS */, path, -1, nullptr, 0);
     std::wstring wide(length > 0 ? length : 0, L'\0');
     if (length > 0 && MultiByteToWideChar(65001, 8, path, -1, wide.data(), length) == length) {
-      handle_ = CreateFileW(wide.c_str(), 0x80000000 /* GENERIC_READ */, 1 /* FILE_SHARE_READ */, nullptr, 3 /* OPEN_EXISTING */,
+      handle_ = CreateFileW(wide.c_str(), 0x80000000 /* GENERIC_READ */, 1 | 4 /* FILE_SHARE_READ | FILE_SHARE_DELETE: an update renames a model in use */, nullptr, 3 /* OPEN_EXISTING */,
                             0x10000000 /* FILE_FLAG_RANDOM_ACCESS */, nullptr);
       if (handle_ == reinterpret_cast<void*>(-1)) handle_ = nullptr;  // INVALID_HANDLE_VALUE
     }

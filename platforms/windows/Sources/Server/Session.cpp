@@ -5,15 +5,6 @@
 namespace ProjectKey {
 
 // A text setting under HKCU\Software\ProjectKey; empty when there is none.
-std::string RegistryText(const char* name) {
-  wchar_t text[256];
-  DWORD size = sizeof(text);
-  if (RegGetValueW(HKEY_CURRENT_USER, kSettingsKey, Widen(name).c_str(), RRF_RT_REG_SZ, nullptr, text, &size) != ERROR_SUCCESS) {
-    return {};
-  }
-  return Narrow(text);
-}
-
 void ConfigureEnvironment(Environment& environment, Settings& settings, Layout::Fonts& fonts) {
   environment.settings = &settings;
   environment.systemSwitch = true;  // Ctrl+Space (Protocol::Request::kOpen)

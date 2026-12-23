@@ -200,7 +200,7 @@ $tests += @{ Name = 'EngineClientTest'; Exe = "$clientTest\ProjectKeyServer.exe"
 
 # The engine server.
 $serverObjects = @(Compile 'server' @("$PSScriptRoot\Sources\Server\Server.cpp"))
-$sessionObjects = @(Compile 'session' @("$PSScriptRoot\Sources\Server\Session.cpp", "$PSScriptRoot\Sources\Server\Panels.cpp",
+$sessionObjects = @(Compile 'session' @("$PSScriptRoot\Sources\Server\Session.cpp", "$PSScriptRoot\Sources\Server\RegistrySettings.cpp", "$PSScriptRoot\Sources\Server\Panels.cpp",
   "$PSScriptRoot\Sources\Server\CandidateWindow.cpp"))
 Invoke-Native link.exe @LinkFlags /SUBSYSTEM:WINDOWS /MANIFEST:EMBED "/MANIFESTINPUT:$PSScriptRoot\Sources\Server\ProjectKeyServer.manifest" "/OUT:$Out\ProjectKeyServer.exe" @serverObjects @sessionObjects @commonObjects "$Obj\engine.lib" @LlamaLibs @SystemLibs winhttp.lib version.lib uiautomationcore.lib
 

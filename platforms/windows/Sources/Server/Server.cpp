@@ -33,6 +33,7 @@
 #include "Common/Protocol.h"
 #include "Common/Win.h"
 #include "Server/Panels.h"
+#include "Server/RegistrySettings.h"
 #include "Server/Session.h"
 #ifdef PROJECTKEY_ADVANCED_MODEL
 #include "speech/Microphone.h"

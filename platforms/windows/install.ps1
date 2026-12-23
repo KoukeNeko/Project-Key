@@ -18,6 +18,15 @@ function Quote-Arg([string]$s) {
   '"' + ($s -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"'
 }
 
+# Renames an installed file out of the way, to the top folder, where the next install deletes it.
+$moved = @{}
+function Move-Aside([string]$installed) {
+  if (-not (Test-Path -LiteralPath $installed)) { return }
+  $aside = Join-Path $Dest "$(Split-Path $installed -Leaf).$([guid]::NewGuid()).old"
+  Move-Item -LiteralPath $installed $aside
+  $moved[$installed] = $aside
+}
+
 if ($Elevated) {
   $logDir = Join-Path $env:ProgramData 'Project Key'
   $log = Join-Path $logDir 'install.log'
@@ -41,16 +50,19 @@ if ($Elevated) {
     # The server moves aside first: an open app starts it again the moment it stops,
     # which would lock the files about to be replaced.
     $serverExe = "$Dest\ProjectKeyServer.exe"
-    $serverAside = "$Dest\ProjectKeyServer.$([guid]::NewGuid()).old"
-    if (Test-Path $serverExe) { Move-Item $serverExe $serverAside }
+    Move-Aside $serverExe
     # Only the installed ones: the setup window runs a ProjectKeySettings from the unpacked release.
     Get-Process ProjectKeyServer, ProjectKeySettings -ErrorAction SilentlyContinue | Where-Object Path -like "$Dest\*" | Stop-Process -Force
     Start-Sleep -Milliseconds 300
     New-Item -ItemType Directory -Force $Dest | Out-Null
     Get-ChildItem $Dest -Filter '*.old' | ForEach-Object { Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue }
-    # Both may be loaded in a running program, which keeps a DLL from being overwritten but not renamed.
-    foreach ($dll in 'ProjectKey', 'ProjectKeySecure') {
-      if (Test-Path "$Dest\$dll.dll") { Move-Item "$Dest\$dll.dll" "$Dest\$dll.$([guid]::NewGuid()).old" }
+    # A running program may hold the DLLs, and the secure engine inside one the models: neither can be
+    # overwritten then, but both can be renamed.
+    Move-Aside "$Dest\ProjectKey.dll"
+    Move-Aside "$Dest\ProjectKeySecure.dll"
+    $sourceRoot = (Resolve-Path -LiteralPath $Source).Path.TrimEnd('\')
+    foreach ($model in Get-ChildItem -LiteralPath $sourceRoot -Recurse -File | Where-Object Extension -in '.bin', '.txt', '.tsv') {
+      Move-Aside (Join-Path $Dest $model.FullName.Substring($sourceRoot.Length + 1))
     }
     # robocopy, not Copy-Item, which flattens subfolders into odd names when they exist.
     # The server goes last (after registration), so an app that starts it finds every model
@@ -81,8 +93,10 @@ if ($Elevated) {
   } catch {
     New-Item -ItemType Directory -Force $logDir -ErrorAction SilentlyContinue | Out-Null
     Set-Content -LiteralPath $log "$_" -ErrorAction SilentlyContinue
-    # A failed install leaves the server it found, so the input method keeps working.
-    if ($serverAside -and (Test-Path $serverAside) -and -not (Test-Path $serverExe)) { Move-Item $serverAside $serverExe }
+    # A failed install puts back what it did not replace, so the input method keeps working.
+    foreach ($installed in $moved.Keys) {
+      if ((Test-Path $moved[$installed]) -and -not (Test-Path $installed)) { Move-Item $moved[$installed] $installed }
+    }
     exit 1
   } finally {
     if ($Zip -and (Test-Path $staging)) { Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue }
