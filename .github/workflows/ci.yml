@@ -126,7 +126,7 @@ jobs:
       - run: platforms/linux/test-storage.sh
       - run: tools/bigram-trainer/fetch-models.sh
       # The dictionary every platform ships, against the faults that reached McBopomofo's users.
-      - run: python3 tools/check-dictionary.py tools/bigram-trainer/.cache/data.txt
+      - run: python3 tools/check-dictionary.py --punctuation tools/bigram-trainer/standard-punctuation.txt tools/bigram-trainer/.cache/data.txt
       # llama.cpp for the advanced model (core/engine/AdvancedModel.h), at LLAMA_RELEASE.
       - run: tools/fetch-llama.sh llama.cpp
       - run: platforms/linux/test.sh

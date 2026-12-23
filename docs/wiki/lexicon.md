@@ -22,7 +22,7 @@ flowchart TD
 
 `data.txt` 與 n-gram 模型不在原始碼倉庫中，由 `tools/bigram-trainer/fetch-models.sh` 下載。日文人名、詞類連接、表情符號等較小或另行產生的資料放在 `core/data`。
 
-來源：[core/engine/model/Lexicon.cpp:384-446]() [tools/bigram-trainer/fetch-models.sh:26-40]() [core/data]()
+來源：[core/engine/model/Lexicon.cpp:384-446]() [tools/bigram-trainer/fetch-models.sh:33-47]() [core/data]()
 
 ## PKLX 格式
 

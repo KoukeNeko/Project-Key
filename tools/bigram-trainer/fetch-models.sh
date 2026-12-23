@@ -7,8 +7,14 @@
 #    retraining: supplement.py rebase <McBopomofo's new data.txt> <its old one> .cache/data.txt
 #    (the old one: the data.txt fetch-mcbopomofo.sh builds at the MCBOPOMOFO_COMMIT the release was trained on),
 #    then supplement.py readings <the result> <McBopomofo's new data.txt> reading-shares.tsv, as rebase
-#    brings back McBopomofo's scores for single characters. Or, for only standard-punctuation.txt and
-#    reported-terms.tsv: supplement.py merge standard-punctuation.txt .cache/data.txt, then supplement.py curated.
+#    brings back McBopomofo's scores for single characters.
+#    After a rebase, or to carry only newer standard-punctuation.txt, reported-terms.tsv and rejected-terms.tsv
+#    into the published dictionary:
+#    python3 supplement.py merge standard-punctuation.txt .cache/data.txt > .cache/merged.txt &&
+#      python3 supplement.py curated .cache/merged.txt reported-terms.tsv rejected-terms.tsv > .cache/curated.txt &&
+#      python3 ../check-dictionary.py --reported reported-terms.tsv --rejected rejected-terms.tsv \
+#        --punctuation standard-punctuation.txt .cache/curated.txt &&
+#      mv .cache/curated.txt .cache/data.txt
 # 2. Publish them as a pre-release under a new date tag, so the settings window's update check
 #    (GitHub's latest release) never finds it:
 #    gh release create models-YYYY-MM-DD --prerelease --latest=false --title "Models YYYY-MM-DD" \

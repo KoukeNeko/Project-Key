@@ -112,4 +112,4 @@ Windows 與 Linux 的設定程式可以下載較新的模型，不必更新程�
 
 `ModelsDirectory` 只在下載版本比內附版本新時使用它。啟動時下載的詞庫損壞，會退回內附版本。macOS 的輸入法只使用內附模型。模型檔案格式必須能由已發行的程式讀取，格式不相容時要改用新的標籤前綴。
 
-來源：[tools/bigram-trainer/fetch-models.sh:1-40]() [core/engine/model/Models.h:13-44]() [core/engine/controller/Environment.cpp:68-104]() [platforms/macos/Sources/InputController.mm:396-398]() [platforms/linux/Settings/Rows.h:236-239]() [platforms/windows/Settings10/Releases.cpp:215-223]()
+來源：[tools/bigram-trainer/fetch-models.sh:1-47]() [core/engine/model/Models.h:13-44]() [core/engine/controller/Environment.cpp:68-104]() [platforms/macos/Sources/InputController.mm:396-398]() [platforms/linux/Settings/Rows.h:236-239]() [platforms/windows/Settings10/Releases.cpp:215-223]()

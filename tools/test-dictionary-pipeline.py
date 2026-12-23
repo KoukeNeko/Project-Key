@@ -100,6 +100,19 @@ class DictionaryPipelineTests(unittest.TestCase):
             self.assertEqual(len(rep_faults), 2)
             self.assertEqual(len(rej_faults), 2)
 
+    def test_check_dictionary_punctuation_order(self):
+        cd = load_check_dictionary()
+        upstream = "_punctuation_Standard_< ， 0.0\n_punctuation_Standard_< ︿ 0.0\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            marks, base = Path(tmp) / "marks.txt", Path(tmp) / "base.txt"
+            marks.write_text("# order\n_punctuation_Standard_< ， 0.0\n_punctuation_Standard_< \u3000 0.0\n", encoding="utf-8")
+            base.write_text(SAMPLE_DATA + upstream, encoding="utf-8")
+            for order, faults in (((marks, base), 0), ((base, marks), 1)):
+                merged = Path(tmp) / "merged.txt"
+                with merged.open("wb") as out:
+                    subprocess.run([sys.executable, str(SUPPLEMENT), "merge", *map(str, order)], stdout=out, check=True)
+                self.assertEqual(len(cd.check_punctuation(marks, merged)), faults)
+
     def test_real_curated_tables(self):
         cd = load_check_dictionary()
         # Locate a trained data.txt if present locally (otherwise fall back to McBopomofo build output).

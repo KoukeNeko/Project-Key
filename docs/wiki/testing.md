@@ -79,7 +79,7 @@
 
 | 工具 | 內容 | CI |
 |---|---|---|
-| `tools/check-dictionary.py` | 發行詞典的排序、單字讀音、常用字與常用詞 | 是 |
+| `tools/check-dictionary.py` | 發行詞典的排序、單字讀音、常用字、常用詞與標點順序 | 是 |
 | `tools/settings-rules.py --check` | 產生的設定規則與各平台預設值 | 是 |
 | `tools/settings-search.py --check` | macOS 設定視窗的搜尋清單是否過期 | 是 |
 | `tools/test-contributors.py` | 貢獻者名單的完整性判斷與機器人帳號處理 | 否 |
@@ -88,7 +88,7 @@
 
 `test-security.py` 確認模型來源必須指定完整的 commit SHA，下載只接受 HTTPS，轉向其他主機時移除 `Authorization` 標頭，並且不讀取 XML 外部實體。修改 `tools/https_download.py` 或下載工具時，要手動執行這組測試。
 
-來源：[tools/check-dictionary.py:103-144]() [tools/settings-search.py:1-22]() [tools/test-contributors.py:15-39]() [tools/test-dictionary-pipeline.py:45-209]() [tools/test-security.py:17-50]() [tools/https_download.py:1-23]()
+來源：[tools/check-dictionary.py:104-164]() [tools/settings-search.py:1-22]() [tools/test-contributors.py:15-39]() [tools/test-dictionary-pipeline.py:45-264]() [tools/test-security.py:17-50]() [tools/https_download.py:1-23]()
 
 ## CI 工作
 
