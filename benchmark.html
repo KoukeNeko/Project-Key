@@ -10,12 +10,12 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <meta name="theme-color" content="#F2F0EA">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="theme.css">
+<script src="theme.js"></script>
 <style>
 :root {
-  --bg: #F2F0EA; --card: #FBFAF7; --zone: #E9E6DD; --grid: #DEDAD0; --line: #D6D2C8; --rule: #A9A49A;
-  --on: #15171C; --dim: #5F5B53; --mute: #6C675E; --other: #8A857B; --other-line: #C2BDB2; --co: #14806F; --co-ink: #0F6A5C;
-  --sans: "Noto Sans TC", system-ui, -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif;
-  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --bg: var(--paper); --on: var(--ink); --other-line: var(--node);
+  --zone: light-dark(#E9E6DD, #1B1E24); --grid: light-dark(#DEDAD0, #2C2F36); --rule: light-dark(#A9A49A, #6E727C); --other: light-dark(#8A857B, #8F8B83);
   --gut: 48px; --r: 2px; --ease: cubic-bezier(.2, .8, .2, 1);
 }
 * { box-sizing: border-box; }
@@ -31,7 +31,7 @@ a { color: inherit; }
 .lang { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r); padding: 2px; gap: 2px; }
 .lang button { all: unset; cursor: pointer; font-family: var(--mono); font-size: 12px; padding: 4px 9px; color: var(--dim); transition: background .15s, color .15s; }
 .lang button:hover { color: var(--on); }
-.lang button[aria-pressed="true"] { background: var(--co); color: #fff; }
+.lang button[aria-pressed="true"] { background: var(--co); color: var(--on-co); }
 .lang button:focus-visible { outline: 2px solid var(--co); outline-offset: 2px; }
 .top nav a { color: var(--dim); text-decoration: none; transition: color .15s; white-space: nowrap; }
 .top nav a:hover { color: var(--on); }
@@ -104,7 +104,7 @@ tbody tr { transition: opacity .18s; }
 tbody.focus tr:not(.on) { opacity: .3; }
 
 .mat td, .mat th { padding: 10px 9px; font-size: 12.5px; }
-.mat td.best { color: var(--co-ink); font-weight: 700; background: rgba(20, 128, 111, .07); }
+.mat td.best { color: var(--co-ink); font-weight: 700; background: color-mix(in srgb, var(--co) 7%, transparent); }
 .badge { display: inline-block; font-family: var(--mono); font-size: 10.5px; padding: 1px 6px; border-radius: 2px; border: 1px solid var(--line); color: var(--dim); margin-left: 6px; }
 .badge.real { border-color: var(--co); color: var(--co-ink); }
 .delta { font-size: 11px; color: var(--mute); margin-left: 5px; }
@@ -132,6 +132,8 @@ footer a:hover { color: var(--on); }
   .top { height: auto; padding: 12px var(--gut); flex-wrap: wrap; }
   .top nav { gap: 12px; font-size: 13px; }
   .top nav .gh { display: none; }
+  .top { position: relative; }
+  .top .theme { position: absolute; right: var(--gut); top: 8px; }
   .head { padding-bottom: 18px; }
   .seg { width: 100%; }
   .seg button { padding: 9px 6px; font-size: 12.5px; }
@@ -160,6 +162,7 @@ footer a:hover { color: var(--on); }
     <a href="#method" data-i="navMethod">方法</a>
     <a class="gh" href="https://github.com/KoukeNeko/Project-Key/blob/fair-eval-2026-12/reports/fair-2026-12/mac-c/README.md" data-i="navData">完整報告 ↗</a>
     <span class="lang" role="group" aria-label="Language"><button type="button" data-lang="zh" lang="zh-Hant" aria-pressed="true">中</button><button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button></span>
+    <button class="theme" type="button" aria-label="暗色模式"></button>
   </nav>
 </header>
 

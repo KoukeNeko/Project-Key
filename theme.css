@@ -1,0 +1,17 @@
+/* Palette shared by index.html, benchmark.html and wiki/. Follows the system unless theme.js sets data-theme. */
+:root{
+  color-scheme:light dark;
+  --paper:light-dark(#F2F0EA,#15171C); --ink:light-dark(#15171C,#F2F0EA);
+  --dim:light-dark(#5F5B53,#BDB8AE); --mute:light-dark(#6C675E,#A9A49A);
+  --line:light-dark(#D6D2C8,#3A3D44); --node:light-dark(#C2BDB2,#5E626C);
+  /* --co is the app icon's teal (tools/icon/make-icons.ps1), lightened on dark for contrast */
+  --co:light-dark(#14806F,#3DB39E); --on-co:light-dark(#fff,#0E1B18); --co-ink:light-dark(#0F6A5C,#5CC9B5);
+  --card:light-dark(#FBFAF7,#1E2128);
+  --sans:"Noto Sans TC",system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+.theme{flex:none;display:inline-grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid var(--line);border-radius:6px;background:none;color:var(--dim);cursor:pointer}
+.theme:hover{color:var(--ink);border-color:var(--ink)}
+.theme::before{content:"";width:16px;height:16px;border:2px solid;border-radius:50%;background:linear-gradient(90deg,currentColor 50%,transparent 50%)}
