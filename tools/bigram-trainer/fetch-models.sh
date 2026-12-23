@@ -7,7 +7,8 @@
 #    retraining: supplement.py rebase <McBopomofo's new data.txt> <its old one> .cache/data.txt
 #    (the old one: the data.txt fetch-mcbopomofo.sh builds at the MCBOPOMOFO_COMMIT the release was trained on),
 #    then supplement.py readings <the result> <McBopomofo's new data.txt> reading-shares.tsv, as rebase
-#    brings back McBopomofo's scores for single characters.
+#    brings back McBopomofo's scores for single characters. Or, for only standard-punctuation.txt and
+#    reported-terms.tsv: supplement.py merge standard-punctuation.txt .cache/data.txt, then supplement.py curated.
 # 2. Publish them as a pre-release under a new date tag, so the settings window's update check
 #    (GitHub's latest release) never finds it:
 #    gh release create models-YYYY-MM-DD --prerelease --latest=false --title "Models YYYY-MM-DD" \
@@ -23,7 +24,7 @@
 # japanese.sha256, which the update check does not look at: they change only with a new program.
 set -eu
 cd "$(dirname "$0")"
-TAG=models-2026-12-18
+TAG=models-2026-12-24
 URL=https://github.com/KoukeNeko/Project-Key/releases/download/$TAG
 mkdir -p .cache
 for file in data.txt bigram.bin chars.bin sentence.bin; do  # sentence.bin: tools/lm-trainer

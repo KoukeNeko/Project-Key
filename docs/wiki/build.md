@@ -48,7 +48,7 @@ McBopomofo 是必要相依元件，由 macOS、Linux 與 iOS 的建置指令碼�
 
 | 標籤 | 檔案 |
 |---|---|
-| `models-2026-12-18` | `data.txt`、`bigram.bin`、`chars.bin`、`sentence.bin` |
+| `models-2026-12-24` | `data.txt`、`bigram.bin`、`chars.bin`、`sentence.bin` |
 | `japanese-2026-12-07` | `japanese.txt`、`japanese-bigram.bin`、`japanese-readings.tsv`、`JAPANESE-NOTICE.txt` |
 
 下載後以 `models.sha256` 與 `japanese.sha256` 核對，不符就停止。最後把標籤日期寫入 `models-version.txt`，供引擎判斷模型新舊。
