@@ -32,7 +32,7 @@ flowchart TD
 | 等價回放 | 效能修改意外改變選字 | 否 |
 | 選字評測 | 模型或排序修改造成選字退步 | 否 |
 
-來源：[.github/workflows/ci.yml:18-177]() [tools/bigram-trainer/fetch-models.sh:24-40]() [tools/fair-eval/compare-engine.py:1-88]()
+來源：[.github/workflows/ci.yml:18-176]() [tools/bigram-trainer/fetch-models.sh:31-47]() [tools/fair-eval/compare-engine.py:1-88]()
 
 ## 行為測試
 
@@ -40,7 +40,7 @@ flowchart TD
 
 平台測試只驗證各前端特有的部分，例如 macOS 的真實按鍵事件、Windows 的管線協定，以及 Linux 的金鑰儲存。各測試程式的範圍見 [測試與 CI](testing.md)。
 
-來源：[core/engine/Tests/ControllerTest.cpp:1-137]() [platforms/macos/test.sh:1-26]() [platforms/linux/test.sh:1-18]() [platforms/windows/build.ps1:132-199]()
+來源：[core/engine/Tests/ControllerTest.cpp:1-148]() [platforms/macos/test.sh:1-26]() [platforms/linux/test.sh:1-19]() [platforms/windows/build.ps1:132-199]()
 
 ## 資料與模型的檢查
 
@@ -57,7 +57,7 @@ flowchart TD
 
 除了回報詞與排除詞，其餘在 CI 對發行用的詞典執行。回報詞與排除詞只在 `train.sh` 產生新詞典時執行。
 
-來源：[tools/check-dictionary.py:1-51]() [tools/check-dictionary.py:54-144]() [tools/bigram-trainer/train.sh:63-66]() [.github/workflows/ci.yml:129-131]()
+來源：[tools/check-dictionary.py:1-52]() [tools/check-dictionary.py:55-166]() [tools/bigram-trainer/train.sh:63-67]() [.github/workflows/ci.yml:128-130]()
 
 ## 避免重複定義失去同步
 
@@ -65,7 +65,7 @@ flowchart TD
 
 設定搜尋的比對規則只有一份，位於 `SettingsSearch.h`，五個桌面設定視窗共用。macOS 的可搜尋清單由 `settings-search.py` 從設定頁面產生，也以 `--check` 檢查。`RowsTest` 以實際查詢測試搜尋，並確認 `SettingsSearchTerms.h` 的每組別稱仍對應到介面文字，設定改名後遺留的別稱會讓測試失敗。
 
-來源：[tools/settings-rules.py:9-48]() [tools/settings-rules.py:90-120]() [tools/settings-search.py:1-16]() [core/engine/common/SettingsSearch.h:1-3]() [platforms/linux/Settings/RowsTest.cpp:384-455]() [.github/workflows/ci.yml:122-123]()
+來源：[tools/settings-rules.py:9-48]() [tools/settings-rules.py:90-120]() [tools/settings-search.py:1-16]() [core/engine/common/SettingsSearch.h:1-3]() [platforms/linux/Settings/RowsTest.cpp:420-491]() [.github/workflows/ci.yml:120-121]()
 
 ## 審查規則
 

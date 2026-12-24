@@ -8,7 +8,7 @@
 
 模型只在 CPU 執行。Linux 與 macOS 把模型放在獨立的輔助程式，Windows 則由輸入法伺服器中的工作執行緒載入。
 
-來源：[platforms/linux/CMakeLists.txt:58-83]() [platforms/macos/build.sh:148-154]() [platforms/windows/Sources/Server/Server.cpp:166-189]() [core/engine/speech/SpeechModel.cpp:57-80]()
+來源：[platforms/linux/CMakeLists.txt:58-83]() [platforms/macos/build.sh:149-155]() [platforms/windows/Sources/Server/Server.cpp:168-191]() [core/engine/speech/SpeechModel.cpp:59-84]()
 
 ## 按鍵狀態
 
@@ -36,7 +36,7 @@ stateDiagram-v2
 
 `DictationState` 由所有輸入工作階段共用，因為麥克風與模型只有一組。`DictationController` 只處理狀態，實際錄音與辨識透過 `Client::dictate()` 交給平台。
 
-來源：[core/engine/controller/DictationController.h:12-46]() [core/engine/controller/DictationController.cpp:10-117]() [core/engine/speech/Dictation.h:18-37]()
+來源：[core/engine/controller/DictationController.h:12-54]() [core/engine/controller/DictationController.cpp:12-141]() [core/engine/speech/Dictation.h:18-40]()
 
 ## 從錄音到文字
 
@@ -60,11 +60,11 @@ sequenceDiagram
 
 `Microphone` 透過 miniaudio 錄製 16 kHz 單聲道音訊，停止後剪去前後靜音。模型載入可與錄音並行，因此不必等模型就緒才開始說話。
 
-錄音期間，已說的內容以組字文字顯示在欄位中。`DictationPreview` 只重讀最後幾秒，超過 8 秒就在停頓處切開並保留前段，更新速度不隨錄音長度變慢。錄音結束後仍以整段錄音重新辨識，結果取代先前顯示的文字，因此兩者的用字與標點可能不同。欄位正在組字、選字，或使用獨立輸入視窗時，不顯示即時文字。
+錄音期間，已說的內容以組字文字顯示在欄位中。`DictationPreview` 只重讀最後幾秒，超過 8 秒就在停頓處切開並保留前段，更新速度不隨錄音長度變慢。錄音結束時若仍在辨識即時文字，模型會中途停止，再以整段錄音重新辨識，結果取代先前顯示的文字，因此兩者的用字與標點可能不同。欄位正在組字、選字、有選取的文字，或使用獨立輸入視窗時，不顯示即時文字。
 
 辨識結果會移除子句開頭的「嗯」「呃」「欸」。目前若有組字或候選視窗，文字先保留，等組字結束再送出，避免插入未完成的輸入。送出的文字也會依[個人化](personalization.md)設定參與學習。
 
-來源：[core/engine/speech/Microphone.cpp:40-114]() [core/engine/speech/Dictation.h:39-90]() [core/engine/controller/Controller.cpp:405-432]() [platforms/linux/Sources/ProjectKey.cpp:954-992]()
+來源：[core/engine/speech/Microphone.cpp:40-114]() [core/engine/speech/Dictation.h:42-114]() [core/engine/speech/DictationPreview.h:1-76]() [core/engine/speech/SpeechModel.h:25-28]() [core/engine/controller/Controller.cpp:407-449]() [platforms/linux/Sources/ProjectKey.cpp:987-1040]()
 
 ## 模型選擇
 
@@ -77,7 +77,7 @@ sequenceDiagram
 
 選擇在錄音開始時決定。錄音途中切換輸入模式，只影響下一次錄音。
 
-來源：[core/engine/controller/Environment.h:204-240]() [core/engine/common/Settings.h:97-112]() [core/engine/speech/SpeechModel.h:1-6]()
+來源：[core/engine/controller/Environment.h:216-252]() [core/engine/common/Settings.h:100-116]() [core/engine/speech/SpeechModel.h:1-6]()
 
 ## 辨識器
 
@@ -95,7 +95,7 @@ sequenceDiagram
 
 模型權重以檔案映射讀取，模型檔由 `tools/speech-model/convert_blackbear.py` 轉換。
 
-來源：[core/engine/speech/SpeechModel.cpp:16-80]() [core/engine/speech/SpeechModel.cpp:89-139]() [core/engine/speech/BlackBear.h:1-34]() [core/engine/speech/BlackBear.cpp:45-55]() [core/engine/speech/BlackBear.cpp:252-296]() [core/engine/speech/BlackBear.cpp:825-908]()
+來源：[core/engine/speech/SpeechModel.cpp:16-84]() [core/engine/speech/SpeechModel.cpp:93-143]() [core/engine/speech/BlackBear.h:1-34]() [core/engine/speech/BlackBear.cpp:46-56]() [core/engine/speech/BlackBear.cpp:253-283]() [core/engine/speech/BlackBear.cpp:812-895]()
 
 ## 詞彙提示
 
@@ -103,7 +103,7 @@ sequenceDiagram
 
 提示只影響模型偏好的寫法，不保證結果一定採用該詞。詞彙格式見[詞庫](lexicon.md)。
 
-來源：[core/engine/controller/Environment.cpp:224-245]() [core/engine/common/SharedPhrases.h:11-31]()
+來源：[core/engine/controller/Environment.cpp:231-252]() [core/engine/common/SharedPhrases.h:11-31]()
 
 ## 輔助程式與通訊
 
@@ -113,7 +113,7 @@ Linux 與 macOS 以標準輸入與輸出連接輔助程式。輔助程式載入�
 
 關閉語音輸入時，平台關閉管線並結束輔助程式，讓系統收回模型記憶體。取消辨識不必等模型停止；世代編號不符的回答會被丟棄。
 
-來源：[core/engine/speech/SpeechProtocol.h:1-101]() [core/engine/speech/SpeechHelper.cpp:1-53]() [platforms/linux/Sources/ProjectKey.cpp:1002-1131]() [platforms/macos/Sources/InputController.mm:235-301]()
+來源：[core/engine/speech/SpeechProtocol.h:1-103]() [core/engine/speech/SpeechHelper.cpp:1-59]() [platforms/linux/Sources/ProjectKey.cpp:1057-1190]() [platforms/macos/Sources/InputController.mm:238-325]()
 
 ## 平台差異
 
@@ -125,4 +125,4 @@ Linux 與 macOS 以標準輸入與輸出連接輔助程式。輔助程式載入�
 
 Linux 的 Wayland 輸入法不能把文字送到沒有焦點的欄位，因此結果會保留到 Project Key 的欄位取得焦點。Windows 工作執行緒閒置五分鐘後，只保留最近使用的模型。
 
-來源：[platforms/macos/Sources/InputController.mm:175-262]() [platforms/windows/Sources/Server/Server.cpp:237-331]() [platforms/windows/Sources/Server/Server.cpp:440-466]() [platforms/windows/Sources/Server/Server.cpp:528-547]() [platforms/linux/Sources/ProjectKey.cpp:1670-1723]()
+來源：[platforms/macos/Sources/InputController.mm:177-294]() [platforms/windows/Sources/Server/Server.cpp:244-343]() [platforms/windows/Sources/Server/Server.cpp:462-492]() [platforms/windows/Sources/Server/Server.cpp:562-607]() [platforms/linux/Sources/ProjectKey.cpp:1747-1809]()

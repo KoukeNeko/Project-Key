@@ -64,7 +64,7 @@ flowchart TD
 
 沒有聲調的讀音以結尾的 `*` 儲存，查詢時符合任何聲調。`startsSyllable` 判斷一個鍵是否開始新音節，它會先看併入後的符號是否仍是詞庫有的讀音，避免把一個合法音節拆成兩個。
 
-來源：[core/engine/engines/zhuyin/ZhuyinModel.h:50-109]() [core/engine/engines/zhuyin/ZhuyinModel.h:257-287]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:300-327]() [core/engine/common/Settings.h:17-19]()
+來源：[core/engine/engines/zhuyin/ZhuyinModel.h:50-109]() [core/engine/engines/zhuyin/ZhuyinModel.h:257-287]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:300-327]() [core/engine/common/Settings.h:18-20]()
 
 ## 數字與小數
 
@@ -90,7 +90,7 @@ flowchart TD
 - 許氏與倚天 26 鍵的小數點鍵輸入「。」。前後都是數字時，控制器把它換成小數點。
 - 數字鍵盤的數字與運算符號在注音組字期間直接加入組字，不當成注音。
 
-來源：[core/engine/engines/zhuyin/MixedInput.cpp:560-639]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:377-411]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:413-430]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:432-497]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:163-177]() [core/engine/controller/ComposingKeys.cpp:324-329]() [core/engine/controller/ComposingKeys.cpp:428-442]()
+來源：[core/engine/engines/zhuyin/MixedInput.cpp:560-639]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:377-411]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:413-430]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:432-497]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:163-177]() [core/engine/controller/ComposingKeys.cpp:327-332]() [core/engine/controller/ComposingKeys.cpp:437-451]()
 
 ## 詞庫包裝層 ZhuyinModel
 
@@ -121,7 +121,7 @@ flowchart TD
 
 `refiner_` 由引擎與工作以 `shared_ptr` 共享，所以工作可以比引擎活得更久。分數的組成見[格狀解碼器與 n-gram](decoder.md)與[整句模型與背景重排](sentence-model.md)。
 
-來源：[core/engine/engines/zhuyin/ZhuyinComposer.cpp:205-213]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:759-798]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:845-879]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:319-327]() [core/engine/model/LatticeDecoder.cpp:179-184]() [core/engine/controller/Controller.cpp:495-499]() [core/engine/engines/zhuyin/ZhuyinComposer.h:216-220]()
+來源：[core/engine/engines/zhuyin/ZhuyinComposer.cpp:205-213]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:759-798]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:845-879]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:319-327]() [core/engine/model/LatticeDecoder.cpp:180-185]() [core/engine/controller/Controller.cpp:522-526]() [core/engine/engines/zhuyin/ZhuyinComposer.h:216-220]()
 
 ## 候選與選字
 
@@ -138,7 +138,7 @@ flowchart TD
 
 連續對相鄰位置各選一個單字時，引擎會把二到四個字合起來學成新詞；詞庫已有高分詞的讀音會另外標示給學習模組判斷。詳見[個人化與學習紀錄](personalization.md)。
 
-來源：[core/engine/engines/zhuyin/ZhuyinComposer.cpp:894-954]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:998-1032]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:1409-1477]() [core/engine/engines/GridComposer.cpp:109-140]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:546-560]() [tools/bigram-trainer/standard-punctuation.txt:1-24]()
+來源：[core/engine/engines/zhuyin/ZhuyinComposer.cpp:894-954]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:998-1032]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:1409-1480]() [core/engine/engines/GridComposer.cpp:112-143]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:546-560]() [tools/bigram-trainer/standard-punctuation.txt:1-24]()
 
 ## 讀音修正
 
@@ -146,4 +146,4 @@ flowchart TD
 
 每筆結果都記下產生時的組字版本與游標，`correct` 套用前先核對，組字已變就不執行。套用後走 `applyChoice` 的同一條路徑，但會保留原來的讀音與按鍵，供失敗時還原。
 
-來源：[core/engine/engines/zhuyin/ZhuyinComposer.h:47-56]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:1138-1245]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:1422-1430]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:1470-1476]()
+來源：[core/engine/engines/zhuyin/ZhuyinComposer.h:47-56]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:1138-1245]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:1422-1430]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:1473-1479]()

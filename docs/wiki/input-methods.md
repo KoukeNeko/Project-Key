@@ -20,7 +20,7 @@ Project Key 支援注音、拼音、雙拼與日文，macOS、Windows、Linux �
 - 組字中打出的非 ASCII 字元（如德文的 `ü`）照原字留在組字區，可用 `Backspace` 刪除。
 - 死鍵（如德文的 `^`）會先送出目前組字，再由系統與下一個鍵組合。
 
-來源：[platforms/linux/Settings/Rows.h:1341-1360]() [platforms/ios/App/ProjectKeyApp.swift:50-54]() [core/engine/controller/Controller.cpp:669-692]() [core/engine/controller/Controller.cpp:722-727]() [core/engine/controller/ComposingKeys.cpp:406-417]()
+來源：[platforms/linux/Settings/Rows.h:1458-1477]() [platforms/ios/App/ProjectKeyApp.swift:50-54]() [core/engine/controller/Controller.cpp:696-719]() [core/engine/controller/Controller.cpp:755-760]() [core/engine/controller/ComposingKeys.cpp:415-426]()
 
 ## 注音組字規則
 
@@ -41,7 +41,7 @@ Project Key 支援注音、拼音、雙拼與日文，macOS、Windows、Linux �
 
 開啟「簡拼」時「省略聲調」不生效。開啟「ㄅ半模式」時，「簡拼」「省略聲調」與「中英混打」都不生效。選字原理見[注音引擎](zhuyin.md)。
 
-來源：[core/engine/engines/zhuyin/ZhuyinComposer.cpp:73-96]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:222-327]() [core/engine/engines/zhuyin/ZhuyinModel.h:50-53]() [core/engine/controller/Controller.cpp:127-138]() [core/engine/controller/ComposingKeys.cpp:284-288]() [core/engine/Tests/ComposerTest.cpp:327-407]()
+來源：[core/engine/engines/zhuyin/ZhuyinComposer.cpp:73-96]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:222-327]() [core/engine/engines/zhuyin/ZhuyinModel.h:50-53]() [core/engine/controller/Controller.cpp:126-137]() [core/engine/controller/ComposingKeys.cpp:286-290]() [core/engine/Tests/ComposerTest.cpp:335-415]()
 
 ## 數字與小數
 
@@ -60,7 +60,7 @@ Project Key 支援注音、拼音、雙拼與日文，macOS、Windows、Linux �
 - 開啟「簡拼」或「省略聲調」後，能拼成音節的數字鍵優先視為注音。此時可用數字鍵盤輸入數字。
 - 倚天的 `5`、`6` 不是注音鍵，直接開始一個數字。許氏與倚天 26 鍵在兩個數字之間按 `.` 為小數點。
 
-來源：[core/engine/engines/zhuyin/MixedInput.cpp:560-639]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:413-497]() [core/engine/controller/ComposingKeys.cpp:234-242]() [core/engine/controller/ComposingKeys.cpp:428-432]() [core/engine/Tests/ControllerTest.cpp:6640-6698]()
+來源：[core/engine/engines/zhuyin/MixedInput.cpp:560-639]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:413-497]() [core/engine/controller/ComposingKeys.cpp:236-244]() [core/engine/controller/ComposingKeys.cpp:437-441]() [core/engine/Tests/ControllerTest.cpp:7437-7495]()
 
 ## 數字鍵盤（Numpad）
 
@@ -73,7 +73,7 @@ Project Key 支援注音、拼音、雙拼與日文，macOS、Windows、Linux �
 
 開啟「數字鍵盤選字」（預設關閉）後，輸入時的候選列顯示期間，數字鍵盤的 `1`–`9` 選取該列的字，選取後可以繼續打字。可用的數字依「每列欄數」而定。以 `↓` 開啟候選後，選字鍵若為數字，數字鍵盤同樣可以選字，不受這項設定影響。
 
-來源：[core/engine/controller/ComposingKeys.cpp:418-445]() [core/engine/controller/CandidateGrid.cpp:351-355]() [core/engine/controller/CandidateGrid.cpp:431-440]() [core/engine/common/Settings.cpp:7-85]()
+來源：[core/engine/controller/ComposingKeys.cpp:427-454]() [core/engine/controller/CandidateGrid.cpp:351-355]() [core/engine/controller/CandidateGrid.cpp:431-440]() [core/engine/common/Settings.cpp:7-86]()
 
 ## 拼音與雙拼
 
@@ -96,7 +96,7 @@ Project Key 支援注音、拼音、雙拼與日文，macOS、Windows、Linux �
 
 各方案的拼寫處理見[拼音與雙拼引擎](pinyin.md)。
 
-來源：[core/engine/engines/pinyin/PinyinComposer.cpp:247-380]() [core/engine/controller/Display.cpp:166-267]() [core/engine/controller/ComposingKeys.cpp:84-90]() [core/engine/controller/ComposingKeys.cpp:177-196]() [core/engine/controller/ComposingKeys.cpp:330-341]() [core/engine/Tests/ComposerTest.cpp:1451-1625]()
+來源：[core/engine/engines/pinyin/PinyinComposer.cpp:248-381]() [core/engine/controller/Display.cpp:166-286]() [core/engine/controller/ComposingKeys.cpp:84-90]() [core/engine/controller/ComposingKeys.cpp:177-197]() [core/engine/controller/ComposingKeys.cpp:333-344]() [core/engine/Tests/ComposerTest.cpp:1684-1858]()
 
 ## 日文輸入（Beta）
 
@@ -111,7 +111,7 @@ Project Key 支援注音、拼音、雙拼與日文，macOS、Windows、Linux �
 
 `F6` 至 `F10` 等按鍵見[完整按鍵表](keybindings.md)，變換方式見[日文引擎](japanese.md)。
 
-來源：[core/engine/controller/CandidateGrid.cpp:77-133]() [core/engine/engines/japanese/JapaneseComposer.cpp:583-682]() [core/engine/controller/ModeSwitch.cpp:602-653]() [core/engine/controller/ComposingKeys.cpp:118-127]()
+來源：[core/engine/controller/CandidateGrid.cpp:77-133]() [core/engine/engines/japanese/JapaneseComposer.cpp:582-681]() [core/engine/controller/ModeSwitch.cpp:663-714]() [core/engine/controller/ComposingKeys.cpp:118-127]()
 
 ## 標點
 
@@ -136,7 +136,7 @@ Project Key 支援注音、拼音、雙拼與日文，macOS、Windows、Linux �
 - 「標點寬度」選「自訂」後，可在「自訂標點寬度」逐個指定 `，。；：？！（）` 與 `＠＃＄％＆＊＋＝｜～＿`。前一組預設全形，後一組預設半形；`（`、`）` 一起切換。
 - 拼音與雙拼依漢語拼音的慣例，`,` 直接為「，」。
 
-來源：[core/engine/controller/ComposingKeys.cpp:300-344]() [core/engine/controller/Controller.cpp:732-735]() [core/engine/controller/Typing.h:51-58]() [core/engine/common/Settings.h:78-80]() [tools/bigram-trainer/standard-punctuation.txt:1-24]() [platforms/linux/Settings/Rows.h:1341-1503]()
+來源：[core/engine/controller/ComposingKeys.cpp:302-347]() [core/engine/controller/Controller.cpp:765-768]() [core/engine/controller/Typing.h:51-58]() [core/engine/common/Settings.h:79-81]() [tools/bigram-trainer/standard-punctuation.txt:1-24]() [platforms/linux/Settings/Rows.h:1458-1621]()
 
 ## 中英混打與互轉
 
@@ -149,7 +149,7 @@ Project Key 支援注音、拼音、雙拼與日文，macOS、Windows、Linux �
 
 英文轉換需要 App 提供游標前的文字，部分終端機與舊式視窗無法使用。「轉換後切換語言」決定轉換後是否停留在新的語言。判斷方式見[中英混打](mixed-input.md)。
 
-來源：[core/engine/controller/ModeSwitch.cpp:328-600]() [core/engine/controller/ComposingKeys.cpp:104-109]() [core/engine/controller/Typing.h:60-85]() [core/engine/common/Settings.cpp:7-85]()
+來源：[core/engine/controller/ModeSwitch.cpp:388-661]() [core/engine/controller/ComposingKeys.cpp:104-109]() [core/engine/controller/Typing.h:60-85]() [core/engine/common/Settings.cpp:7-86]()
 
 ## 前文、日期與自訂詞查詢
 
@@ -163,9 +163,11 @@ Project Key 支援注音、拼音、雙拼與日文，macOS、Windows、Linux �
 | 今年、去年、明年 | 西元、民國、日本年號、干支與生肖 |
 | 現在 | 目前時間 |
 
+日期與時間須自行選取，不會自動取代輸入的詞語，選取後也不列入選字紀錄。
+
 **自訂詞查詢**　已有自訂詞時，可在中文模式且未組字時按 `Ctrl+Shift+;`，輸入自訂詞的倉頡碼、速成碼或 `@key=` 縮寫。按 `Tab` 切換同碼詞，按 `Space` 或 `Enter` 送出，按 `Esc` 取消。縮寫的寫法見[設定、隱私與本機資料](settings-and-privacy.md)。
 
-來源：[core/engine/controller/ComposingKeys.cpp:270-282]() [core/engine/model/InputMacro.cpp:127-190]() [core/engine/controller/Controller.cpp:585-620]() [core/engine/controller/Controller.cpp:694-703]() [core/engine/controller/PhraseLookup.h:12-60]()
+來源：[core/engine/controller/ComposingKeys.cpp:272-284]() [core/engine/model/InputMacro.cpp:127-190]() [core/engine/controller/Controller.cpp:612-647]() [core/engine/controller/Controller.cpp:721-736]() [core/engine/controller/PhraseLookup.h:12-62]()
 
 ## 送出後重選
 
@@ -177,7 +179,7 @@ Project Key 支援注音、拼音、雙拼與日文，macOS、Windows、Linux �
 
 每次替換一個詞。這項功能適用於繁體注音整句輸入，不適用於簡體中文、拼音、日文與 ㄅ半模式。App 必須提供游標前的文字，且不能有選取範圍。Windows 支援標準文字欄位、Chromium 與 Office。
 
-來源：[core/engine/controller/CommitReview.h:14-91]() [core/engine/controller/ReviewCandidates.h:25-58]() [core/engine/controller/Controller.cpp:220-279]() [platforms/windows/Sources/TextService/TextService.cpp:848-882]()
+來源：[core/engine/controller/CommitReview.h:15-107]() [core/engine/controller/ReviewCandidates.h:28-61]() [core/engine/controller/Controller.cpp:221-280]() [platforms/windows/Sources/TextService/TextService.cpp:881-915]()
 
 ## 遊戲模式（Alpha）
 
@@ -189,7 +191,9 @@ Project Key 支援注音、拼音、雙拼與日文，macOS、Windows、Linux �
 - **結束聊天**　`Enter` 送出、`Esc` 取消，或再按一次右 `Shift`。組字中的 `Enter` 與 `Esc` 仍先用於組字。聊天時出現的游標再次隱藏後，下一個按鍵起也回到遊戲。由聊天鍵開始的聊天以右 `Shift` 結束時，會忘記該聊天鍵，也不再自動猜測該鍵；剛按下聊天鍵的 2 秒內，右 `Shift` 不會結束聊天。
 - **輸入模式**　聊天時預設為中文或日文，左 `Shift` 仍可切換語言。聊天結束後恢復原本的模式。
 
-有些遊戲在聊天以外的時間自行停用輸入法，Project Key 會改用遊戲的設定，不需要右 `Shift`。
+有些遊戲在聊天以外的時間自行停用輸入法，Project Key 會改用遊戲的設定，不需要右 `Shift`。判斷方式見 [Windows 文字服務與伺服器](windows.md#遊戲模式)。
+
+來源：[core/engine/controller/GameMode.h:1-48]() [core/engine/controller/GameMode.cpp:11-123]() [core/engine/controller/ModeSwitch.cpp:87-110]() [platforms/windows/Settings/MainWindow.Games.cs]()
 
 ## 符號、表情、全形與簡體中文
 
@@ -201,4 +205,4 @@ Project Key 支援注音、拼音、雙拼與日文，macOS、Windows、Linux �
 
 繁簡切換鍵與表情符號表鍵可在「快捷鍵」頁自訂。
 
-來源：[core/engine/controller/ComposingKeys.cpp:300-303]() [core/engine/controller/CandidateGrid.cpp:314-327]() [core/engine/controller/CandidateGrid.cpp:356-360]() [core/engine/controller/ModeSwitch.cpp:207-227]() [core/engine/controller/Environment.h:159-182]() [platforms/linux/Settings/Rows.h:1341-1503]()
+來源：[core/engine/controller/ComposingKeys.cpp:302-305]() [core/engine/controller/CandidateGrid.cpp:314-327]() [core/engine/controller/CandidateGrid.cpp:356-360]() [core/engine/controller/ModeSwitch.cpp:263-287]() [core/engine/controller/Environment.h:167-190]() [platforms/linux/Settings/Rows.h:1458-1621]()

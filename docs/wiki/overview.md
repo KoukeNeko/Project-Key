@@ -15,7 +15,7 @@ Project Key 是一套跨平台中文輸入法，支援注音、拼音與日文�
 | `Client::showPanel`、`hidePanel` | 引擎 → 平台 | 候選視窗的內容與收起 |
 | `Client::textBeforeCaret` | 引擎 → 平台 | 取得游標前的文字作為上下文 |
 
-來源：[core/engine/common/Client.h:1-41]() [core/engine/common/Client.h:59-122]() [core/engine/controller/Controller.h:1-38]()
+來源：[core/engine/common/Client.h:1-41]() [core/engine/common/Client.h:59-124]() [core/engine/controller/Controller.h:1-40]()
 
 ## 系統全貌
 
@@ -58,7 +58,7 @@ flowchart TD
 
 macOS、Linux 與 iOS 的前端在自己的行程內建立 `Controller`。Windows 的文字服務是載入每個應用程式的 DLL，詞庫與模型則由每位使用者一個的伺服器行程持有，兩者以 named pipe 溝通，應用程式不必各自載入一份模型。
 
-來源：[platforms/macos/Sources/InputController.mm:1492]() [platforms/windows/Sources/Server/Server.cpp:426-433]() [platforms/ios/Keyboard/KeyboardViewController.mm:759]() [platforms/linux/Sources/ProjectKey.cpp:856-867]() [platforms/windows/README.md:7-13]()
+來源：[platforms/macos/Sources/InputController.mm:1538]() [platforms/windows/Sources/Server/Server.cpp:444-455]() [platforms/ios/Keyboard/KeyboardViewController.mm:759]() [platforms/linux/Sources/ProjectKey.cpp:880-892]() [platforms/windows/README.md:7-13]()
 
 ## 引擎內部的分工
 
@@ -76,7 +76,7 @@ macOS、Linux 與 iOS 的前端在自己的行程內建立 `Controller`。Window
 | `core/engine/speech` | 麥克風與語音辨識 | [語音輸入](speech.md) |
 | `core/engine/common` | 前端與引擎共用的型別、設定、設定搜尋與更新檢查 | [設定與儲存](settings.md) |
 
-來源：[core/engine/engines/IComposer.h:1-110]() [core/engine/controller/Environment.h:65-157]() [core/engine/controller/Controller.h:114-147]()
+來源：[core/engine/engines/IComposer.h:1-110]() [core/engine/controller/Environment.h:65-165]() [core/engine/controller/Controller.h:135-168]()
 
 ## 儲存庫配置
 
@@ -94,7 +94,7 @@ macOS、Linux 與 iOS 的前端在自己的行程內建立 `Controller`。Window
 
 中文詞庫、雙字組、字元與整句模型不在儲存庫內，建置前由 `fetch-models.sh` 從模型發行版下載，並核對 SHA-256。
 
-來源：[core/engine]() [core/data]() [tools/bigram-trainer/fetch-models.sh:1-40]() [MCBOPOMOFO_COMMIT]() [LLAMA_RELEASE]() [AGENTS.md:8-16]() [SECURITY.md]()
+來源：[core/engine]() [core/data]() [tools/bigram-trainer/fetch-models.sh:1-47]() [MCBOPOMOFO_COMMIT]() [LLAMA_RELEASE]() [AGENTS.md:8-16]() [SECURITY.md]()
 
 ## 外部元件
 

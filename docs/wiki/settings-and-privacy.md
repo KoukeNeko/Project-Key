@@ -19,7 +19,7 @@
 
 以下各表的預設值適用於三個桌面平台，平台不同時另外註明。
 
-來源：[platforms/linux/Settings/Rows.h:1142-1155]() [platforms/linux/Settings/Rows.h:1355-1501]() [platforms/macos/Sources/SettingsForm.swift:526-531]() [platforms/windows/Settings/MainWindow.xaml:41-82]()
+來源：[platforms/linux/Settings/Rows.h:1258-1272]() [platforms/linux/Settings/Rows.h:1472-1619]() [platforms/macos/Sources/SettingsForm.swift:526-531]() [platforms/windows/Settings/MainWindow.xaml:52-96]()
 
 ## 語言設定
 
@@ -51,7 +51,7 @@
 | 日文隱私模式 | 關閉 | 停用日文選字學習、打字統計和再變換 |
 | 日文傳統變換 | 關閉 | 先顯示假名，按空白鍵才轉換漢字 |
 
-來源：[platforms/linux/Settings/Rows.h:1355-1390]() [core/engine/common/Settings.cpp:7-85]() [core/engine/controller/Controller.cpp:97-99]() [platforms/linux/Sources/ProjectKey.cpp:172-282]() [platforms/linux/Sources/ProjectKey.cpp:287-380]()
+來源：[platforms/linux/Settings/Rows.h:1472-1507]() [core/engine/common/Settings.cpp:7-86]() [core/engine/controller/Controller.cpp:97-99]() [platforms/linux/Sources/ProjectKey.cpp:176-291]() [platforms/linux/Sources/ProjectKey.cpp:296-393]()
 
 ## 共用設定
 
@@ -120,7 +120,7 @@
 
 除了自動、淺色與深色，macOS 26 以上另有 Liquid Glass，Windows 另有系統材質，Linux 另有模糊，條件見[外觀、深淺色與模糊](linux-desktop-guide.md)。macOS 還可將候選視窗的「大小」改為自訂，在 70% 至 150% 之間調整比例。
 
-來源：[platforms/linux/Settings/Rows.h:1391-1473]() [core/engine/common/Settings.cpp:7-85]() [platforms/macos/Sources/SettingsForm.swift:1197-1207]() [platforms/macos/Sources/SettingsForm.swift:1293-1372]() [platforms/macos/Sources/SettingsWindow.mm:549-551]() [platforms/linux/Settings/Gtk.cpp:795]()
+來源：[platforms/linux/Settings/Rows.h:1508-1591]() [core/engine/common/Settings.cpp:7-86]() [platforms/macos/Sources/SettingsForm.swift:1255-1265]() [platforms/macos/Sources/SettingsForm.swift:1351-1430]() [platforms/macos/Sources/SettingsWindow.mm:672-674]() [platforms/linux/Settings/Gtk.cpp:973]()
 
 ## 語音輸入（選用）
 
@@ -140,7 +140,7 @@
 
 辨識前會裁去前後靜音。辨識後會移除句首與分句處的「嗯、呃、欸」。自訂詞與最近自動學得的新詞會提供給本機模型作為提示，在自訂詞的讀音後加 `@nospeech` 可排除該詞。技術細節見[語音輸入](speech.md)。
 
-來源：[platforms/linux/Settings/Rows.h:1422-1436]() [core/engine/controller/DictationController.cpp:10-117]() [core/engine/controller/DictationController.h:18-19]() [core/engine/speech/Dictation.h:34-90]() [core/engine/controller/Environment.cpp:224-245]() [platforms/macos/Sources/InputController.mm:187-213]()
+來源：[platforms/linux/Settings/Rows.h:1540-1554]() [core/engine/controller/DictationController.cpp:12-141]() [core/engine/controller/DictationController.h:18-19]() [core/engine/speech/Dictation.h:37-114]() [core/engine/controller/Environment.cpp:231-252]() [platforms/macos/Sources/InputController.mm:189-215]()
 
 ## 詞庫與學習
 
@@ -178,7 +178,7 @@
 
 「本機打字統計」預設關閉。開啟後保存各鍵累計次數，以及最近 7 個使用日的擊鍵數、送出字數與退格次數，不保存文字或按鍵順序。單鍵提醒預設為 5,000 萬次。「清除統計…」會刪除統計資料。
 
-來源：[platforms/linux/Settings/Rows.h:125-137]() [platforms/linux/Settings/Rows.h:1474-1498]() [core/engine/common/SharedPhrases.h:11-54]() [core/engine/model/UserChoices.h:14-30]() [core/engine/model/PersonalModel.h:1-22]() [core/engine/controller/Controller.cpp:179-218]() [core/engine/common/TypingStats.h:17-56]()
+來源：[platforms/linux/Settings/Rows.h:134-146]() [platforms/linux/Settings/Rows.h:1592-1616]() [core/engine/common/SharedPhrases.h:11-54]() [core/engine/model/UserChoices.h:14-30]() [core/engine/model/PersonalModel.h:1-22]() [core/engine/controller/Controller.cpp:180-219]() [core/engine/common/TypingStats.h:17-56]()
 
 ## 更新、診斷與恢復原廠設定
 
@@ -199,7 +199,7 @@
 | 恢復設定 | 改回預設值 | 保留 | 保留 |
 | 一併刪除資料 | 改回預設值 | 刪除，無法復原 | 保留 |
 
-來源：[platforms/macos/Sources/SettingsForm.swift:1551-1628]() [platforms/macos/Sources/SettingsForm.swift:1720-1743]() [platforms/macos/Sources/SettingsForm.swift:2431-2453]() [platforms/windows/Settings/MainWindow.Updates.cs:196-233]() [platforms/windows/Settings/MainWindow.xaml.cs:452-483]() [platforms/linux/Settings/Rows.h:395-401]() [platforms/linux/Settings/Rows.h:596-607]() [platforms/linux/Settings/Rows.h:1012-1029]() [platforms/linux/Settings/Diagnostics.h:10-59]() [platforms/macos/Sources/SettingsApp/main.mm:154-166]() [core/engine/controller/Environment.cpp:44-66]()
+來源：[platforms/macos/Sources/SettingsForm.swift:1609-1686]() [platforms/macos/Sources/SettingsForm.swift:1784-1807]() [platforms/macos/Sources/SettingsForm.swift:2561-2583]() [platforms/windows/Settings/MainWindow.Updates.cs:196-233]() [platforms/windows/Settings/MainWindow.xaml.cs:459-490]() [platforms/linux/Settings/Rows.h:404-410]() [platforms/linux/Settings/Rows.h:605-616]() [platforms/linux/Settings/Rows.h:1021-1038]() [platforms/linux/Settings/Diagnostics.h:10-59]() [platforms/macos/Sources/SettingsApp/main.mm:154-166]() [core/engine/controller/Environment.cpp:45-73]()
 
 ## 本機資料與檔案位置
 
@@ -228,7 +228,7 @@ macOS 與 Windows 可用環境變數 `PROJECTKEY_DATA_DIR` 指定其他資料夾
 | `welcome-state.txt` | 僅 Linux，上次看過的更新摘要版本 | 否 |
 | `.lock` 結尾的檔案 | 僅 Linux，下載模型時的鎖定檔，沒有內容 | 否 |
 
-來源：[platforms/macos/Sources/SettingsWindow.mm:105-159]() [platforms/windows/Sources/Server/Server.cpp:85-93]() [platforms/windows/Settings/MainWindow.xaml.cs:485-490]() [platforms/linux/Settings/Rows.h:76-115]() [platforms/linux/Settings/Rows.h:283-296]() [platforms/linux/Settings/Rows.h:832-868]() [platforms/linux/Settings/Messages.h:11-37]() [core/engine/common/LearningFile.h:138-150]() [platforms/ios/Keyboard/KeyboardViewController.mm:131-145]() [platforms/macos/README.md:49]()
+來源：[platforms/macos/Sources/SettingsWindow.mm:109-163]() [platforms/windows/Sources/Server/Server.cpp:87-95]() [platforms/windows/Settings/MainWindow.xaml.cs:492-497]() [platforms/linux/Settings/Rows.h:85-124]() [platforms/linux/Settings/Rows.h:292-305]() [platforms/linux/Settings/Rows.h:841-877]() [platforms/linux/Settings/Messages.h:11-37]() [core/engine/common/LearningFile.h:138-150]() [platforms/ios/Keyboard/KeyboardViewController.mm:131-145]() [platforms/macos/README.md:49]()
 
 ## 檔案加密
 
@@ -250,7 +250,7 @@ macOS 與 Windows 可用環境變數 `PROJECTKEY_DATA_DIR` 指定其他資料夾
 
 加密檔不能只靠複製移到另一台電腦或另一個帳戶。刪除鑰匙圈中的金鑰後，既有的加密檔就無法讀取。加密也不防範以同一帳戶執行、且能取得金鑰的程式。
 
-來源：[core/engine/common/LearningFile.h:23-150]() [platforms/macos/Sources/Storage.swift:49-74]() [platforms/macos/Sources/SettingsWindow.mm:172-229]() [platforms/linux/Sources/Storage.cpp:12-73]() [platforms/macos/Sources/SettingsForm.swift:1461-1469]() [platforms/ios/Keyboard/KeyboardViewController.mm:131-145]()
+來源：[core/engine/common/LearningFile.h:23-150]() [platforms/macos/Sources/Storage.swift:49-74]() [platforms/macos/Sources/SettingsWindow.mm:284-341]() [platforms/linux/Sources/Storage.cpp:12-73]() [platforms/macos/Sources/SettingsForm.swift:1519-1527]() [platforms/ios/Keyboard/KeyboardViewController.mm:131-145]()
 
 ## 解除安裝後移除本機資料
 
@@ -314,7 +314,7 @@ rm -f ~/.config/fcitx5/conf/projectkey.conf ~/.cache/projectkey-update.log
 
 刪除 App 時，系統一併刪除鍵盤容器中的紀錄。
 
-來源：[platforms/windows/uninstall.ps1:11-42]() [platforms/windows/Settings/MainWindow.Updates.cs:196-218]() [platforms/windows/install.ps1:30-32]() [platforms/macos/Sources/SettingsWindow.mm:105-159]() [platforms/macos/Sources/Storage.swift:49-54]() [platforms/macos/Resources/SettingsApp/ProjectKeySettings.entitlements]() [platforms/macos/Resources/ProjectKey.entitlements:5-29]() [platforms/macos/Sources/SettingsForm.swift:2431-2443]() [.github/workflows/release.yml:426-446]() [platforms/linux/uninstall.sh:86-99]() [platforms/linux/Settings/Rows.h:370-375]() [platforms/linux/Settings/Messages.h:11-15]() [platforms/linux/Sources/Storage.cpp:14-46]() [platforms/ios/README.md:32]()
+來源：[platforms/windows/uninstall.ps1:11-42]() [platforms/windows/Settings/MainWindow.Updates.cs:196-218]() [platforms/windows/install.ps1:30-32]() [platforms/macos/Sources/SettingsWindow.mm:109-163]() [platforms/macos/Sources/Storage.swift:49-54]() [platforms/macos/Resources/SettingsApp/ProjectKeySettings.entitlements]() [platforms/macos/Resources/ProjectKey.entitlements:5-29]() [platforms/macos/Sources/SettingsForm.swift:2561-2573]() [.github/workflows/release.yml:426-446]() [platforms/linux/uninstall.sh:86-99]() [platforms/linux/Settings/Rows.h:379-384]() [platforms/linux/Settings/Messages.h:11-15]() [platforms/linux/Sources/Storage.cpp:14-46]() [platforms/ios/README.md:32]()
 
 ## 隱私保護與 App 用語設定
 
@@ -336,7 +336,7 @@ rm -f ~/.config/fcitx5/conf/projectkey.conf ~/.cache/projectkey-update.log
 
 macOS 與 Windows 在下列 App 使用偏口語的候選字排序，Linux 沒有這項判斷：Discord、LINE、Slack、Telegram、WhatsApp、Signal、Messenger，macOS 另含「訊息」。輸入法只比對 App 的識別碼或檔名，不讀取對話內容。
 
-來源：[platforms/macos/Sources/InputController.mm:1397-1432]() [platforms/windows/Sources/Server/Server.cpp:340-403]() [platforms/linux/Sources/ProjectKey.cpp:1216-1222]() [core/engine/controller/Controller.cpp:97-120]() [core/engine/controller/Controller.cpp:179-218]() [core/engine/controller/Controller.cpp:434-442]()
+來源：[platforms/macos/Sources/InputController.mm:1443-1478]() [platforms/windows/Sources/Server/Server.cpp:352-421]() [platforms/linux/Sources/ProjectKey.cpp:1280-1286]() [core/engine/controller/Controller.cpp:97-119]() [core/engine/controller/Controller.cpp:180-219]() [core/engine/controller/Controller.cpp:451-459]()
 
 ## 網路連線
 
@@ -352,4 +352,4 @@ GitHub 會收到 IP 位址與請求時間等一般連線資訊。要避免連線
 
 開發中的 iOS 鍵盤只在開啟 GIF 面板且已授予「完整取用」時連線到 GIPHY，傳送的是熱門請求或所選分類的預設關鍵字。完整的資料處理說明見 [PRIVACY.md](https://github.com/KoukeNeko/Project-Key/blob/main/PRIVACY.md)。
 
-來源：[core/engine/common/Update.h:1-15]() [platforms/windows/Sources/Server/Server.cpp:144-159]() [platforms/windows/Settings/MainWindow.xaml.cs:45-50]() [platforms/macos/Sources/SettingsForm.swift:939-950]() [platforms/linux/Settings/Gtk.cpp:991-1007]() [platforms/linux/Settings/Qt.cpp:879-891]() [platforms/linux/Sources/ProjectKey.cpp:869-899]() [platforms/linux/Sources/ProjectKey.cpp:1657-1665]() [platforms/ios/Keyboard/GIFPanel.mm:197-227]()
+來源：[core/engine/common/Update.h:1-15]() [platforms/windows/Sources/Server/Server.cpp:146-161]() [platforms/windows/Settings/MainWindow.xaml.cs:45-50]() [platforms/macos/Sources/SettingsForm.swift:966-977]() [platforms/linux/Settings/Gtk.cpp:1171-1187]() [platforms/linux/Settings/Qt.cpp:1030-1042]() [platforms/linux/Sources/ProjectKey.cpp:902-932]() [platforms/linux/Sources/ProjectKey.cpp:1734-1742]() [platforms/ios/Keyboard/GIFPanel.mm:197-227]()

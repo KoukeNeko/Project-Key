@@ -14,7 +14,7 @@ n-gram 只看前面一兩個詞，難以處理距離較遠的線索。`SentenceM
 
 模型的詞表不含數字，訓練文字也在數字處斷句。因此 `UnreadToken()` 把一串數字換成句尾符號，數字後還有文字時，最後一個數字改用句首符號；夾在兩個數字之間的小數點視為同一串。其他不在詞表內的字使用未知符號。每個字仍對應一個符號，所以字的位置與符號位置相同。
 
-來源：[core/engine/model/SentenceModel.h:1-6]() [core/engine/model/LatticeDecoder.h:103-104]() [core/engine/model/LatticeDecoder.cpp:179-191]() [core/engine/model/SentenceRerank.cpp:42-51]() [core/engine/model/SentenceRerank.cpp:384-392]() [core/engine/model/SentenceModel.cpp:1116-1158]()
+來源：[core/engine/model/SentenceModel.h:1-6]() [core/engine/model/LatticeDecoder.h:105-106]() [core/engine/model/LatticeDecoder.cpp:180-192]() [core/engine/model/SentenceRerank.cpp:43-52]() [core/engine/model/SentenceRerank.cpp:385-393]() [core/engine/model/SentenceModel.cpp:1116-1158]()
 
 ## 重排步驟
 
@@ -39,7 +39,7 @@ flowchart TD
 
 最後檢查改動處的局部證據。總分領先太少，或流暢的後文掩蓋了不自然的替換時，解碼器保留原來的句子。
 
-來源：[core/engine/model/LatticeDecoder.h:99-125]() [core/engine/model/SentenceRerank.cpp:74-88]() [core/engine/model/SentenceRerank.cpp:161-192]() [core/engine/model/SentenceRerank.cpp:290-393]() [core/engine/model/SentenceRerank.cpp:468-522]() [core/engine/model/SentenceRerank.cpp:524-579]() [core/engine/model/SentenceRerank.cpp:621-664]() [core/engine/model/SentenceRerank.cpp:666-730]()
+來源：[core/engine/model/LatticeDecoder.h:101-127]() [core/engine/model/SentenceRerank.cpp:75-89]() [core/engine/model/SentenceRerank.cpp:162-193]() [core/engine/model/SentenceRerank.cpp:291-394]() [core/engine/model/SentenceRerank.cpp:469-523]() [core/engine/model/SentenceRerank.cpp:525-581]() [core/engine/model/SentenceRerank.cpp:623-666]() [core/engine/model/SentenceRerank.cpp:668-732]()
 
 ## 模型檔與運算
 
@@ -54,7 +54,7 @@ flowchart TD
 
 Linux 執行模型時逐層讀入頁面，跑完一層就釋放，常駐記憶體不必容納整個檔案。Windows 也有逐層處理的路徑。Apple 晶片的 macOS 在組字期間保留頁面，停止打字或記憶體不足時才釋放。
 
-來源：[core/engine/model/SentenceModel.cpp:32-48]() [core/engine/model/SentenceModel.cpp:131-212]() [core/engine/model/SentenceModel.cpp:214-336]() [core/engine/model/SentenceKernels.h:1-49]() [core/engine/model/ThreadPool.h:1-38]() [core/engine/model/SentenceModel.cpp:664-701]() [core/engine/model/SentenceModel.cpp:836-864]() [platforms/macos/Sources/InputController.mm:746-752]()
+來源：[core/engine/model/SentenceModel.cpp:32-48]() [core/engine/model/SentenceModel.cpp:131-212]() [core/engine/model/SentenceModel.cpp:214-336]() [core/engine/model/SentenceKernels.h:1-49]() [core/engine/model/ThreadPool.h:1-38]() [core/engine/model/SentenceModel.cpp:664-701]() [core/engine/model/SentenceModel.cpp:836-864]() [platforms/macos/Sources/InputController.mm:778-784]()
 
 ## 前綴快取
 
@@ -106,7 +106,7 @@ stateDiagram-v2
 
 簡拼開啟時，注音引擎會把尚未打完的音節也放進詞格。前端延後重排且設定了 `post` 時，控制器以 `setRerankOpen()` 讓這種詞格也參與重排，前面的詞不會因新音節而退回走訪結果。在按鍵執行緒上同步重排的前端則等音節打完，避免每個按鍵都執行模型。
 
-來源：[core/engine/controller/Controller.cpp:32-35]() [core/engine/controller/Controller.cpp:495-577]() [core/engine/controller/Controller.cpp:622-651]() [core/engine/engines/IComposer.h:77-88]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:859-869]() [core/engine/model/LatticeDecoder.cpp:179-184]()
+來源：[core/engine/controller/Controller.cpp:32-35]() [core/engine/controller/Controller.cpp:522-604]() [core/engine/controller/Controller.cpp:649-678]() [core/engine/engines/IComposer.h:77-88]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:859-869]() [core/engine/model/LatticeDecoder.cpp:180-185]()
 
 ## 平台接法
 
@@ -120,4 +120,4 @@ stateDiagram-v2
 
 平台整體架構見[平台整合架構](platforms.md)。
 
-來源：[platforms/macos/Sources/InputController.mm:753-760]() [platforms/linux/Sources/ProjectKey.cpp:1434-1448]() [platforms/windows/Sources/Server/Session.cpp:57-59]() [platforms/windows/Sources/Server/Session.cpp:150-160]() [platforms/windows/Sources/Server/Server.cpp:694-696]() [platforms/windows/Sources/Server/Server.cpp:737-738]() [core/engine/controller/Controller.h:123-143]()
+來源：[platforms/macos/Sources/InputController.mm:785-792]() [platforms/linux/Sources/ProjectKey.cpp:1509-1523]() [platforms/windows/Sources/Server/Session.cpp:58-60]() [platforms/windows/Sources/Server/Session.cpp:154-164]() [platforms/windows/Sources/Server/Server.cpp:760-762]() [platforms/windows/Sources/Server/Server.cpp:803-804]() [core/engine/controller/Controller.h:144-164]()

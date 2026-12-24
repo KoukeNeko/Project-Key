@@ -31,7 +31,7 @@
 
 拼音選過字後，`Backspace` 先取消最近一次選字，其餘情況逐一刪除字母與聲調。
 
-來源：[core/engine/controller/ComposingKeys.cpp:23-142]() [core/engine/controller/ComposingKeys.cpp:177-268]() [core/engine/controller/ComposingKeys.cpp:406-445]() [core/engine/controller/Controller.cpp:738-756]()
+來源：[core/engine/controller/ComposingKeys.cpp:23-142]() [core/engine/controller/ComposingKeys.cpp:177-270]() [core/engine/controller/ComposingKeys.cpp:415-454]() [core/engine/controller/Controller.cpp:771-789]()
 
 ### 標點與符號
 
@@ -45,7 +45,7 @@
 
 各標點的按鍵對照見[輸入方式與組字規則](input-methods.md)。
 
-來源：[core/engine/controller/ComposingKeys.cpp:300-344]() [core/engine/common/Settings.h:78-80]()
+來源：[core/engine/controller/ComposingKeys.cpp:302-347]() [core/engine/common/Settings.h:79-81]()
 
 ### 選字中
 
@@ -71,7 +71,7 @@
 - 修正讀音時，`↑`、`↓` 切換音節，`←`、`→` 挑選讀音，按 `Enter` 或選字鍵套用，按 `Esc` 返回。直式排列時兩組方向鍵對調。
 - 「選完跳到下一個可疑處」（預設開啟）會在選字後移至下一個可能選錯的詞。
 
-來源：[core/engine/controller/CandidateGrid.cpp:165-376]() [core/engine/controller/CandidateGrid.cpp:431-440]() [core/engine/controller/CandidateGrid.cpp:521-546]() [core/engine/common/Settings.h:129-158]()
+來源：[core/engine/controller/CandidateGrid.cpp:165-376]() [core/engine/controller/CandidateGrid.cpp:431-440]() [core/engine/controller/CandidateGrid.cpp:521-546]() [core/engine/common/Settings.h:164-193]()
 
 ### 選字位置
 
@@ -80,7 +80,7 @@
 - **游標前**（macOS 預設）　列出結尾在游標處的詞。較短的候選取代詞尾的字，例如「打字」之後列出 `ㄗˋ` 的字。
 - **游標後**（Windows、Linux 預設）　列出游標後的詞。游標在句尾時，從第一個可能選錯的詞開始。以方向鍵移至句尾時，從最後一個字開始。
 
-來源：[core/engine/controller/CandidateGrid.cpp:380-404]() [core/engine/controller/CandidateGrid.cpp:478-486]() [platforms/macos/Sources/SettingsWindow.mm:529-560]()
+來源：[core/engine/controller/CandidateGrid.cpp:380-404]() [core/engine/controller/CandidateGrid.cpp:478-486]() [platforms/macos/Sources/SettingsWindow.mm:652-683]()
 
 ### 日文
 
@@ -96,7 +96,7 @@
 | 選字中 | `Esc` | 返回假名 |
 | 送出後 | `Shift+Backspace` | 重新變換剛送出的日文 |
 
-來源：[core/engine/controller/CandidateGrid.cpp:77-133]() [core/engine/engines/japanese/JapaneseComposer.cpp:373-425]() [core/engine/engines/japanese/JapaneseComposer.cpp:583-682]() [core/engine/controller/ModeSwitch.cpp:602-653]()
+來源：[core/engine/controller/CandidateGrid.cpp:77-133]() [core/engine/engines/japanese/JapaneseComposer.cpp:373-425]() [core/engine/engines/japanese/JapaneseComposer.cpp:582-681]() [core/engine/controller/ModeSwitch.cpp:663-714]()
 
 ### 送出後重選
 
@@ -111,7 +111,7 @@
 | `Enter`、`1–6` | 確認替換 |
 | `Esc` | 保留原文 |
 
-來源：[core/engine/controller/CommitReview.h:14-91]() [core/engine/controller/ReviewCandidates.h:25-58]() [core/engine/controller/InPlaceReview.h:13-94]()
+來源：[core/engine/controller/CommitReview.h:15-107]() [core/engine/controller/ReviewCandidates.h:28-61]() [core/engine/controller/InPlaceReview.h:13-94]()
 
 ### 切換與其他功能
 
@@ -130,7 +130,7 @@
 
 錄音超過 30 秒後，按 `Esc` 需要再按一次才會取消。切換語言的 `Shift` 可在「快捷鍵」頁限定為左側或右側。
 
-來源：[core/engine/controller/ModeSwitch.cpp:140-250]() [core/engine/controller/Controller.cpp:675-703]() [core/engine/controller/DictationController.cpp:10-117]() [core/engine/controller/DictationController.h:12-46]() [platforms/linux/Settings/Rows.h:1341-1503]()
+來源：[core/engine/controller/ModeSwitch.cpp:182-310]() [core/engine/controller/Controller.cpp:702-736]() [core/engine/controller/DictationController.cpp:12-141]() [core/engine/controller/DictationController.h:12-54]() [platforms/linux/Settings/Rows.h:1458-1621]()
 
 ### 滑鼠
 
@@ -140,13 +140,13 @@
 | 點選頁碼或箭頭 | 展開或收合候選格線 |
 | 滾輪 | macOS、Linux：捲動候選列，可用「滾輪捲動候選列」關閉 |
 
-來源：[core/engine/controller/CandidateGrid.cpp:826-861]() [platforms/linux/Settings/Rows.h:1341-1503]()
+來源：[core/engine/controller/CandidateGrid.cpp:830-865]() [platforms/linux/Settings/Rows.h:1458-1621]()
 
 ### 朗讀程式
 
 macOS 的「旁白」與 Windows 的「朗讀程式」可以讀出反白的候選字及位置，例如「程式，1/6」。候選視窗開啟與反白改變時都會朗讀，輸入時顯示的候選列不朗讀。
 
-來源：[platforms/macos/Sources/CandidatePanel.mm:1019-1037]() [platforms/windows/Sources/Server/CandidateWindow.cpp:700-726]()
+來源：[platforms/macos/Sources/CandidatePanel.mm:1010-1028]() [platforms/windows/Sources/Server/CandidateWindow.cpp:701-727]()
 
 ## iOS 鍵盤
 

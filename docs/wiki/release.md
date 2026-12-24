@@ -71,7 +71,7 @@ macOS 以 `--require-models` 建置，缺少模型就會失敗。應用程式會
 
 `downloads-badge.yml` 每天與每次發行後統計下載次數，寫入 `gh-pages`。正式發行時，`update-site-downloads.py` 會更新網站首頁的下載連結與版本標示，連結找不到對應檔案或頁面沒有版本標示時停止。
 
-來源：[tools/build-releases-json.py:76-276]() [platforms/macos/build.sh:95]() [platforms/windows/build.ps1:284-298]() [.github/workflows/downloads-badge.yml:3-90]() [tools/update-site-downloads.py:1-58]()
+來源：[tools/build-releases-json.py:76-276]() [platforms/macos/build.sh:96]() [platforms/windows/build.ps1:284-298]() [.github/workflows/downloads-badge.yml:3-90]() [tools/update-site-downloads.py:1-58]()
 
 ## 程式更新檢查
 
@@ -102,7 +102,7 @@ Windows 在提高權限後才做最後一次雜湊核對。使用者的暫存資
 
 macOS 使用 Sparkle 檢查更新，但關閉自動檢查與自動安裝。更新來源必須經過簽章，服務還會確認下載網址、版本與雜湊格式，任何一項不符就視為檢查失敗。
 
-來源：[core/engine/common/Update.h:12-65]() [platforms/macos/Sources/InputController.mm:400-408]() [platforms/macos/Sources/InputController.mm:2108-2112]() [platforms/macos/Sources/Updater/main.m:19-67]() [platforms/macos/Sources/Updater/Info.plist:10-16]() [platforms/macos/Sources/SettingsForm.swift:2399-2453]() [platforms/windows/Sources/Server/Server.cpp:114-159]() [platforms/windows/Settings10/MainUpdates.cpp:465-506]() [platforms/windows/install.ps1:30-105]() [platforms/linux/Sources/ProjectKey.cpp:869-905]() [platforms/linux/Sources/ProjectKey.cpp:1504-1511]() [platforms/linux/Settings/Rows.h:581-607]()
+來源：[core/engine/common/Update.h:12-65]() [platforms/macos/Sources/InputController.mm:427-435]() [platforms/macos/Sources/InputController.mm:2176-2180]() [platforms/macos/Sources/Updater/main.m:19-67]() [platforms/macos/Sources/Updater/Info.plist:10-16]() [platforms/macos/Sources/SettingsForm.swift:2529-2583]() [platforms/windows/Sources/Server/Server.cpp:116-161]() [platforms/windows/Settings10/MainUpdates.cpp:465-506]() [platforms/windows/install.ps1:30-121]() [platforms/linux/Sources/ProjectKey.cpp:902-938]() [platforms/linux/Sources/ProjectKey.cpp:1580-1587]() [platforms/linux/Settings/Rows.h:590-616]()
 
 ## 模型發行
 
@@ -112,4 +112,4 @@ Windows 與 Linux 的設定程式可以下載較新的模型，不必更新程�
 
 `ModelsDirectory` 只在下載版本比內附版本新時使用它。啟動時下載的詞庫損壞，會退回內附版本。macOS 的輸入法只使用內附模型。模型檔案格式必須能由已發行的程式讀取，格式不相容時要改用新的標籤前綴。
 
-來源：[tools/bigram-trainer/fetch-models.sh:1-40]() [core/engine/model/Models.h:13-44]() [core/engine/controller/Environment.cpp:68-104]() [platforms/macos/Sources/InputController.mm:396-398]() [platforms/linux/Settings/Rows.h:236-239]() [platforms/windows/Settings10/Releases.cpp:215-223]()
+來源：[tools/bigram-trainer/fetch-models.sh:1-47]() [core/engine/model/Models.h:13-44]() [core/engine/controller/Environment.cpp:75-111]() [platforms/macos/Sources/InputController.mm:423-425]() [platforms/linux/Settings/Rows.h:245-248]() [platforms/windows/Settings10/Releases.cpp:215-223]()

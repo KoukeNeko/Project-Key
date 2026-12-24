@@ -88,7 +88,7 @@ flowchart TD
 
 候選視窗的全部內容由 `PanelContent` 描述，包含整句預覽、各列候選、選取位置、頁碼與提示鍵帽；平台只負責畫出來。`Composition` 描述文件內的組字文字。兩者的字串是 UTF-8，但游標與範圍以 UTF-16 單位計算，和 TSF 的計數方式一致。
 
-來源：[core/engine/common/Client.h:16-41]() [core/engine/common/Client.h:58-101]() [core/engine/common/Client.h:103-122]() [core/engine/controller/InPlaceReview.h:71-81]()
+來源：[core/engine/common/Client.h:16-41]() [core/engine/common/Client.h:58-103]() [core/engine/common/Client.h:105-124]() [core/engine/controller/InPlaceReview.h:71-81]()
 
 ## 共用狀態 Environment
 
@@ -104,7 +104,7 @@ flowchart TD
 
 日文詞庫與模型不在啟動時讀取，第一次需要時才載入。
 
-來源：[core/engine/controller/Environment.h:64-157]() [core/engine/controller/ModeSwitch.cpp:48-99]() [platforms/linux/Sources/ProjectKey.cpp:1428-1433]() [platforms/windows/Sources/Server/Server.cpp:715-741]() [platforms/ios/Keyboard/KeyboardViewController.mm:148]()
+來源：[core/engine/controller/Environment.h:64-165]() [core/engine/controller/ModeSwitch.cpp:48-141]() [platforms/linux/Sources/ProjectKey.cpp:1503-1508]() [platforms/windows/Sources/Server/Server.cpp:781-807]() [platforms/ios/Keyboard/KeyboardViewController.mm:148]()
 
 ## 組字引擎
 
@@ -163,7 +163,7 @@ classDiagram
 
 只有單一引擎才有的功能（日文的假名按鍵、注音的行內英文、拼音的拼寫）留在該引擎的類別上，`Controller` 需要時以 `dynamic_cast` 取得具體型別。`engines/Composer.h` 是包住三個引擎的外層類別，供評估工具與測試使用；`Controller` 直接建立具體引擎，不經過它。
 
-來源：[core/engine/engines/IComposer.h:23-110]() [core/engine/engines/GridComposer.h:23-84]() [core/engine/engines/zhuyin/ZhuyinComposer.h:214-227]() [core/engine/engines/pinyin/PinyinComposer.h:156-175]() [core/engine/engines/japanese/JapaneseComposer.h:130-151]() [core/engine/engines/zhuyin/ZhuyinModel.h:111-118]() [core/engine/model/LatticeDecoder.h:30-38]() [core/engine/controller/Controller.cpp:155-210]() [core/engine/engines/Composer.cpp:9-29]()
+來源：[core/engine/engines/IComposer.h:23-110]() [core/engine/engines/GridComposer.h:23-84]() [core/engine/engines/zhuyin/ZhuyinComposer.h:214-227]() [core/engine/engines/pinyin/PinyinComposer.h:158-177]() [core/engine/engines/japanese/JapaneseComposer.h:130-152]() [core/engine/engines/zhuyin/ZhuyinModel.h:111-118]() [core/engine/model/LatticeDecoder.h:30-39]() [core/engine/controller/Controller.cpp:154-211]() [core/engine/engines/Composer.cpp:9-29]()
 
 ## 一次按鍵的路徑
 
@@ -189,7 +189,7 @@ sequenceDiagram
 
 最後一步是整句模型重排。解碼器的即時結果先顯示，前端在這個鍵的畫面送出後才要求重排；以 Linux 為例，`handleKey` 之後若 `refinePending()` 為真，就排入一個延後事件呼叫 `refineAfterKey()`。按鍵的細部分派見[控制器與按鍵處理](controller.md)。
 
-來源：[core/engine/controller/Controller.cpp:465-493]() [core/engine/controller/ComposingKeys.cpp:346-379]() [core/engine/controller/Display.cpp:472-521]() [platforms/linux/Sources/ProjectKey.cpp:1313-1326]()
+來源：[core/engine/controller/Controller.cpp:482-520]() [core/engine/controller/ComposingKeys.cpp:349-382]() [core/engine/controller/Display.cpp:513-562]() [platforms/linux/Sources/ProjectKey.cpp:1377-1390]()
 
 ## 執行緒模型
 
@@ -215,7 +215,7 @@ flowchart TD
 
 macOS 以主佇列、Linux 以事件迴圈的排程器呼叫 `deliver()`。Windows 伺服器預設同步重排；登錄檔的 `BackgroundRefine` 實驗旗標開啟時才使用背景執行緒，此時 `post` 是空函式，由持有鎖的管線連線以輪詢方式取回結果。目前只有注音引擎提供背景工作；拼音只在 `refine()` 內同步重排，日文則在每次解碼時就完成重排。
 
-來源：[core/engine/controller/RefineCoordinator.h:1-5]() [core/engine/controller/RefineCoordinator.h:43-97]() [core/engine/controller/RefineCoordinator.h:155-202]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:779-798]() [core/engine/engines/IComposer.h:78-88]() [core/engine/controller/Controller.cpp:495-499]() [platforms/macos/Sources/InputController.mm:753-760]() [platforms/linux/Sources/ProjectKey.cpp:1437-1448]() [platforms/windows/Sources/Server/Session.cpp:150-160]() [platforms/windows/Sources/Server/Server.cpp:695-696]() [platforms/windows/Sources/Server/Server.cpp:737-738]()
+來源：[core/engine/controller/RefineCoordinator.h:1-5]() [core/engine/controller/RefineCoordinator.h:43-97]() [core/engine/controller/RefineCoordinator.h:155-202]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:779-798]() [core/engine/engines/IComposer.h:78-88]() [core/engine/controller/Controller.cpp:522-526]() [platforms/macos/Sources/InputController.mm:785-792]() [platforms/linux/Sources/ProjectKey.cpp:1512-1523]() [platforms/windows/Sources/Server/Session.cpp:154-164]() [platforms/windows/Sources/Server/Server.cpp:761-762]() [platforms/windows/Sources/Server/Server.cpp:803-804]()
 
 ## 螢幕鍵盤
 

@@ -15,7 +15,7 @@ iOS 版是開發中的自訂鍵盤，由提供設定的主程式與執行引擎�
 
 `build.sh` 產生資源與專案，並以 Release 組態建置模擬器版本。未最佳化的引擎載入詞庫過慢，系統會放棄啟動該鍵盤並改用內建鍵盤。
 
-來源：[platforms/ios/project.yml:1-89]() [platforms/ios/build.sh:14-31]()
+來源：[platforms/ios/project.yml:1-91]() [platforms/ios/build.sh:14-31]()
 
 ## 引擎連接
 
@@ -75,7 +75,7 @@ flowchart TD
 
 沒有輸入時可開啟表情符號、GIF、顏文字與設定面板。最近使用的符號保存在鍵盤自己的偏好設定中，表情符號與顏文字各最多 32 項。
 
-來源：[platforms/ios/Keyboard/KeyboardViewController.mm:1413-1511]() [platforms/ios/Keyboard/KeyboardViewController.mm:1667-1679]() [platforms/ios/Keyboard/KeyboardViewController.mm:1914-1943]() [platforms/ios/Keyboard/KeyboardViewController.mm:1251-1264]() [core/engine/controller/CommitReview.h:17-24]()
+來源：[platforms/ios/Keyboard/KeyboardViewController.mm:1413-1511]() [platforms/ios/Keyboard/KeyboardViewController.mm:1667-1679]() [platforms/ios/Keyboard/KeyboardViewController.mm:1914-1943]() [platforms/ios/Keyboard/KeyboardViewController.mm:1251-1264]() [core/engine/controller/CommitReview.h:18-25]()
 
 ## 設定與完整取用
 

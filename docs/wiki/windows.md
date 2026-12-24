@@ -99,7 +99,7 @@ classDiagram
   Reply *-- "*" Operation
 ```
 
-來源：[platforms/windows/Sources/TextService/TextService.h:28-36]() [platforms/windows/Sources/TextService/TextService.h:151]() [platforms/windows/Sources/TextService/TextService.h:227-242]() [platforms/windows/Sources/TextService/EngineClient.h:18-58]() [platforms/windows/Sources/TextService/Mirror.h:16-44]() [platforms/windows/Sources/Common/Protocol.h:296-307]() [platforms/windows/Sources/Common/Protocol.h:376-403]() [platforms/windows/Sources/Server/Session.h:28-70]() [platforms/windows/Sources/Server/Session.h:75-111]() [platforms/windows/Sources/Server/Server.cpp:398-582]()
+來源：[platforms/windows/Sources/TextService/TextService.h:28-36]() [platforms/windows/Sources/TextService/TextService.h:153]() [platforms/windows/Sources/TextService/TextService.h:236-253]() [platforms/windows/Sources/TextService/EngineClient.h:18-58]() [platforms/windows/Sources/TextService/Mirror.h:16-44]() [platforms/windows/Sources/Common/Protocol.h:303-315]() [platforms/windows/Sources/Common/Protocol.h:386-415]() [platforms/windows/Sources/Server/Session.h:28-77]() [platforms/windows/Sources/Server/Session.h:82-118]() [platforms/windows/Sources/Server/Server.cpp:416-648]()
 
 ## 文字服務的生命週期
 
@@ -109,7 +109,7 @@ classDiagram
 
 系統的「開啟／關閉輸入法」compartment 也與中／英模式同步，因此 Ctrl+Space 切換的是同一個狀態。輸入欄停用鍵盤時，按鍵直接交回應用程式。
 
-來源：[platforms/windows/Sources/TextService/TextService.cpp:200-369]() [platforms/windows/Sources/TextService/TextService.cpp:373-450]() [platforms/windows/Sources/TextService/TextService.cpp:1804-1842]()
+來源：[platforms/windows/Sources/TextService/TextService.cpp:200-371]() [platforms/windows/Sources/TextService/TextService.cpp:375-478]() [platforms/windows/Sources/TextService/TextService.cpp:1894-1932]()
 
 ## 一次按鍵的流程
 
@@ -140,7 +140,7 @@ sequenceDiagram
 
 經由 IMM32 相容層運作的傳統文字框不提供文件內容，服務讀不到游標前的文字。這類欄位在英文模式下不顯示轉換成注音的提示，Tab 也照常交給應用程式。
 
-來源：[platforms/windows/Sources/TextService/TextService.cpp:512-555]() [platforms/windows/Sources/TextService/TextService.cpp:47-59]() [platforms/windows/Sources/TextService/TextService.cpp:784-959]() [platforms/windows/Sources/TextService/TextService.cpp:1164-1213]() [platforms/windows/Sources/TextService/TextService.cpp:1292-1395]() [platforms/windows/Sources/TextService/TextService.cpp:1647-1753]()
+來源：[platforms/windows/Sources/TextService/TextService.cpp:540-583]() [platforms/windows/Sources/TextService/TextService.cpp:47-59]() [platforms/windows/Sources/TextService/TextService.cpp:812-999]() [platforms/windows/Sources/TextService/TextService.cpp:1229-1278]() [platforms/windows/Sources/TextService/TextService.cpp:1362-1471]() [platforms/windows/Sources/TextService/TextService.cpp:1726-1843]()
 
 ### 送出後重選
 
@@ -148,7 +148,7 @@ sequenceDiagram
 
 改寫前，`checkReview()` 會確認焦點、游標位置與游標前的文字都和送出時相同，再只替換有差異的部分。文件有其他編輯、焦點改變、逾時或輸入其他按鍵時，DLL 以 `kFinishReview` 結束重選。其他平台使用引擎的 `InPlaceReview`，見 [候選字、顯示與送出後重選](candidates.md)。
 
-來源：[platforms/windows/Sources/TextService/TextService.cpp:676-782]() [platforms/windows/Sources/TextService/TextService.cpp:848-882]() [platforms/windows/Sources/TextService/TextService.cpp:919-922]() [platforms/windows/Sources/Common/ReviewRange.h:8-24]() [platforms/windows/Sources/Server/Session.cpp:65-76]()
+來源：[platforms/windows/Sources/TextService/TextService.cpp:704-810]() [platforms/windows/Sources/TextService/TextService.cpp:881-915]() [platforms/windows/Sources/TextService/TextService.cpp:952-955]() [platforms/windows/Sources/Common/ReviewRange.h:8-24]() [platforms/windows/Sources/Server/Session.cpp:66-77]()
 
 ## 管道協定
 
@@ -167,7 +167,7 @@ sequenceDiagram
 
 回覆是一串動作，種類包括插入文字、設定組字區、顯示或隱藏面板與提示、模式標記、提示音及語音狀態，外加中／英等目前狀態。
 
-來源：[platforms/windows/Sources/Common/Protocol.h:18-115]() [platforms/windows/Sources/Common/Protocol.h:117-177]() [platforms/windows/Sources/Common/Protocol.h:296-503]() [platforms/windows/Sources/Common/Win.h:40-43]()
+來源：[platforms/windows/Sources/Common/Protocol.h:19-122]() [platforms/windows/Sources/Common/Protocol.h:124-184]() [platforms/windows/Sources/Common/Protocol.h:303-515]() [platforms/windows/Sources/Common/Win.h:40-43]()
 
 ## 連線、逾時與安全性
 
@@ -187,7 +187,7 @@ sequenceDiagram
 
 個人化學習只對一般應用程式啟用，沙盒應用程式與已知的密碼管理程式除外，語音輸入也拒絕來自沙盒的請求。清除選字紀錄與重新載入模型只接受設定程式送出的請求。學習資料的內容見 [個人化學習](personalization.md)。
 
-來源：[platforms/windows/Sources/TextService/EngineClient.cpp:11-211]() [platforms/windows/Sources/Server/Server.cpp:333-403]() [platforms/windows/Sources/Server/Server.cpp:484-492]() [platforms/windows/Sources/Server/Server.cpp:513-518]() [platforms/windows/Sources/Server/Server.cpp:594-613]()
+來源：[platforms/windows/Sources/TextService/EngineClient.cpp:11-211]() [platforms/windows/Sources/Server/Server.cpp:345-421]() [platforms/windows/Sources/Server/Server.cpp:510-520]() [platforms/windows/Sources/Server/Server.cpp:545-552]() [platforms/windows/Sources/Server/Server.cpp:660-679]()
 
 ## 安全桌面
 
@@ -209,7 +209,17 @@ DLL 與伺服器共用 `Session` 與 `Panels`。視窗執行緒會加入呼叫�
 
 能否啟用由 Windows 決定：系統帳戶啟用著同語言的微軟鍵盤 IME（例如微軟注音）時，第三方輸入法可能無法在安全桌面打字。實測只從系統帳戶的輸入法清單移除微軟注音並不夠，重新開機後會被加回；解除安裝微軟注音後可以打字。
 
-來源：[platforms/windows/Sources/Secure/SecureEngine.cpp:20-93]() [platforms/windows/Sources/TextService/EngineClient.cpp:53-77]() [platforms/windows/Sources/TextService/TextService.cpp:208]() [platforms/windows/Sources/TextService/TextService.cpp:257]() [platforms/windows/Sources/Common/Win.cpp:72-76]() [platforms/windows/README.md:15-18]()
+來源：[platforms/windows/Sources/Secure/SecureEngine.cpp:20-99]() [platforms/windows/Sources/TextService/EngineClient.cpp:53-77]() [platforms/windows/Sources/TextService/TextService.cpp:208]() [platforms/windows/Sources/TextService/TextService.cpp:257]() [platforms/windows/Sources/Common/Win.cpp:72-76]() [platforms/windows/README.md:15-18]()
+
+## 遊戲模式
+
+每條連線建立時，伺服器依執行檔的路徑判斷程式是否為遊戲。依據有三種：Steam 與 Xbox 的遊戲資料夾、Epic Games Launcher 的安裝紀錄，以及 Windows 記在登錄檔 `GameConfigStore` 的程式。Windows 可能在遊戲第一次執行後才記錄，所以 `kShowMode` 會再查一次。
+
+判斷結果經 `Controller::setApp()` 交給共用引擎的 `GameMode`，由它決定是否放行按鍵、哪些鍵開始聊天，以及何時結束。使用者對各程式的選擇優先於自動判斷，連同聊天鍵以文字存在 `GameApps` 設定。滑鼠游標是否隱藏由伺服器的 `Recorder` 查詢，因為目前收到按鍵的程式就是使用中的程式。
+
+有些遊戲只在聊天欄位啟用輸入法。文字服務在 `kShowMode` 中回報這種情況，`GameMode` 就不自動停用輸入法。回覆附上目前狀態，語言列據此顯示 X；輸入法選單的勾選項目送出 `kToggleGame`。操作方式見[輸入方式](input-methods.md#遊戲模式-alpha)。
+
+來源：[platforms/windows/Sources/Common/Games.h:49-97]() [platforms/windows/Sources/Server/Server.cpp:400-407]() [platforms/windows/Sources/Server/Server.cpp:523-530]() [platforms/windows/Sources/Server/Session.h:27-34]() [core/engine/controller/GameMode.cpp:47-82]() [core/engine/common/GameApps.h:11-71]() [platforms/windows/Sources/TextService/LangBarButton.cpp:244-249]()
 
 ## 伺服器行程
 
@@ -225,7 +235,7 @@ DLL 與伺服器共用 `Session` 與 `Panels`。視窗執行緒會加入呼叫�
 
 早於 1903 的 Windows 10 不支援資訊清單的 `activeCodePage`，伺服器在組建 18362 以前改以 `setlocale` 設定 UTF-8，使窄字元檔案路徑仍能正確解讀。
 
-來源：[core/engine/common/LearningFile.h:60-85]() [platforms/windows/Sources/Server/Server.cpp:50-93]() [platforms/windows/Sources/Server/RegistrySettings.h:22-111]() [platforms/windows/Sources/Server/Server.cpp:51-65]() [platforms/windows/Sources/Server/Server.cpp:166-331]() [platforms/windows/Sources/Server/Server.cpp:397-582]() [platforms/windows/Sources/Server/Session.cpp:15-176]() [platforms/windows/Sources/Server/Server.cpp:649-785]() [platforms/windows/Sources/Common/Process.h:14-67]()
+來源：[core/engine/common/LearningFile.h:60-85]() [platforms/windows/Sources/Server/Server.cpp:52-95]() [platforms/windows/Sources/Server/RegistrySettings.h:22-119]() [platforms/windows/Sources/Server/Server.cpp:53-67]() [platforms/windows/Sources/Server/Server.cpp:168-343]() [platforms/windows/Sources/Server/Server.cpp:415-648]() [platforms/windows/Sources/Server/Session.cpp:15-185]() [platforms/windows/Sources/Server/Server.cpp:715-851]() [platforms/windows/Sources/Common/Process.h:14-67]()
 
 ## 候選視窗
 
@@ -237,7 +247,7 @@ DLL 與伺服器共用 `Session` 與 `Panels`。視窗執行緒會加入呼叫�
 
 全螢幕遊戲與觸控式鍵盤等自行繪製候選字的應用程式，則透過 `CandidateList` 這個 TSF UI 元素取得清單，不顯示伺服器的視窗。
 
-來源：[platforms/windows/Sources/Server/Panels.cpp:28-343]() [platforms/windows/Sources/Server/CandidateWindow.cpp:136-225]() [platforms/windows/Sources/Server/CandidateWindow.cpp:531-726]() [platforms/windows/Sources/TextService/Mirror.cpp:42-147]() [platforms/windows/Sources/TextService/CandidateList.h:1-55]()
+來源：[platforms/windows/Sources/Server/Panels.cpp:28-351]() [platforms/windows/Sources/Server/CandidateWindow.cpp:136-225]() [platforms/windows/Sources/Server/CandidateWindow.cpp:532-727]() [platforms/windows/Sources/TextService/Mirror.cpp:42-147]() [platforms/windows/Sources/TextService/CandidateList.h:1-55]()
 
 ## 建置與測試
 
@@ -254,4 +264,4 @@ DLL 與伺服器共用 `Session` 與 `Panels`。視窗執行緒會加入呼叫�
 
 最後一列的 PowerShell 測試不在 `build.ps1` 的自動測試清單內。`ProjectKeyServer.exe --selftest` 可檢查已安裝的模型：它載入隨附模型並打出「今天」，成功時結束代碼為 0。各平台測試的整體安排見 [測試](testing.md)。
 
-來源：[platforms/windows/build.ps1:1-146]() [platforms/windows/build.ps1:194-337]() [platforms/windows/Tests/EngineClientTest.cpp:1-5]() [platforms/windows/Tests/ProtocolTest.cpp]() [platforms/windows/Tests/ServerTest.ps1]() [platforms/windows/Sources/Server/Server.cpp:615-645]()
+來源：[platforms/windows/build.ps1:1-146]() [platforms/windows/build.ps1:194-338]() [platforms/windows/Tests/EngineClientTest.cpp:1-5]() [platforms/windows/Tests/ProtocolTest.cpp]() [platforms/windows/Tests/ServerTest.ps1]() [platforms/windows/Sources/Server/Server.cpp:681-711]()

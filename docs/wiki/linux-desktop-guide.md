@@ -29,7 +29,7 @@ GNOME 以外的 Wayland 桌面執行 X11 App 時，使用 X11 視窗顯示候選
 
 純 Wayland 的協定只有一個游標位置，因此輸入注音時，候選視窗會跟著未完成的注音移動。開啟「獨立輸入視窗」可避免移動。
 
-來源：[platforms/linux/Sources/Panel.cpp:258-270]() [platforms/linux/Sources/X11Screen.cpp:261-269]() [platforms/linux/Sources/WaylandScreen.cpp:93-95]() [platforms/linux/Sources/WaylandScreen.cpp:108-145]() [platforms/linux/Sources/GnomeScreen.cpp:86-113]() [platforms/linux/Sources/ProjectKey.cpp:740-753]() [platforms/linux/README.md:44-46]()
+來源：[platforms/linux/Sources/Panel.cpp:258-270]() [platforms/linux/Sources/X11Screen.cpp:261-269]() [platforms/linux/Sources/WaylandScreen.cpp:93-95]() [platforms/linux/Sources/WaylandScreen.cpp:108-145]() [platforms/linux/Sources/GnomeScreen.cpp:86-113]() [platforms/linux/Sources/ProjectKey.cpp:764-777]() [platforms/linux/README.md:44-46]()
 
 ### 外觀、深淺色與模糊
 
@@ -48,7 +48,7 @@ decoration {
 
 合成器不支援模糊時，視窗以不透明底色顯示。
 
-來源：[platforms/linux/Settings/Rows.h:1463-1464]() [platforms/linux/Sources/Panel.cpp:59-111]() [platforms/linux/Sources/Panel.cpp:375-416]() [platforms/linux/Sources/WaylandScreen.cpp:108-145]()
+來源：[platforms/linux/Settings/Rows.h:1581-1582]() [platforms/linux/Sources/Panel.cpp:59-111]() [platforms/linux/Sources/Panel.cpp:375-416]() [platforms/linux/Sources/WaylandScreen.cpp:108-145]()
 
 ### GNOME 擴充功能
 
@@ -62,7 +62,7 @@ gnome-extensions enable project-key@koukeneko.github.io
 
 從原始碼建置時，擴充功能的格式依系統的 GLib 版本決定：早於 2.78 時產生 GNOME 42 至 44 的版本。
 
-來源：[platforms/linux/Sources/GnomeScreen.cpp:86-113]() [platforms/linux/gnome-shell/project-key@koukeneko.github.io/metadata.json]() [platforms/linux/CMakeLists.txt:174-196]() [platforms/linux/install.sh:492-511]()
+來源：[platforms/linux/Sources/GnomeScreen.cpp:86-113]() [platforms/linux/gnome-shell/project-key@koukeneko.github.io/metadata.json]() [platforms/linux/CMakeLists.txt:177-199]() [platforms/linux/install.sh:492-511]()
 
 ### Fcitx5 主題與切換提示
 
@@ -70,7 +70,7 @@ gnome-extensions enable project-key@koukeneko.github.io
 
 切換到 Project Key 時，游標旁顯示中／英標記。從 Project Key 切換到其他輸入法時，標記顯示該輸入法的名稱。COSMIC 的系統匣使用單色圖示，因為它會把彩色圖示染成單一顏色。
 
-來源：[platforms/linux/CMakeLists.txt:197-198]() [platforms/linux/theme/theme.conf:1-12]() [platforms/linux/Sources/ProjectKey.cpp:1548-1577]() [platforms/linux/Sources/ProjectKey.cpp:1363-1368]()
+來源：[platforms/linux/CMakeLists.txt:200-201]() [platforms/linux/theme/theme.conf:1-12]() [platforms/linux/Sources/ProjectKey.cpp:1624-1653]() [platforms/linux/Sources/ProjectKey.cpp:1433-1438]()
 
 ### 左 Shift 與 Caps Lock
 
@@ -78,7 +78,7 @@ Fcitx5 預設以左 Shift 切換輸入法。使用 Project Key 時，左右 Shif
 
 開啟「Caps Lock 切換英文」時，鍵盤的 Caps Lock 燈只在 X11 工作階段反映中／英狀態。
 
-來源：[platforms/linux/Sources/ProjectKey.cpp:1514-1540]() [platforms/linux/Sources/ProjectKey.cpp:417-422]()
+來源：[platforms/linux/Sources/ProjectKey.cpp:1590-1616]() [platforms/linux/Sources/ProjectKey.cpp:430-435]()
 
 ## 設定視窗與診斷
 
@@ -106,7 +106,7 @@ projectkey-settings --welcome
 
 詞庫與學習紀錄以鑰匙圈中的金鑰加密，因此桌面必須提供 Secret Service，例如 GNOME Keyring。鑰匙圈無法使用時，會出現通知，新紀錄也可能無法儲存。
 
-來源：[platforms/linux/projectkey-settings]() [platforms/linux/Settings/Rows.h:1-42]() [platforms/linux/Sources/ProjectKey.cpp:1403-1412]() [platforms/linux/Sources/ProjectKey.cpp:1733-1765]() [platforms/linux/Sources/Panel.cpp:318-334]() [platforms/linux/README.md:5-7]()
+來源：[platforms/linux/projectkey-settings]() [platforms/linux/Settings/Rows.h:1-50]() [platforms/linux/Sources/ProjectKey.cpp:1478-1487]() [platforms/linux/Sources/ProjectKey.cpp:1819-1851]() [platforms/linux/Sources/Panel.cpp:318-334]() [platforms/linux/README.md:5-7]()
 
 ## 一行指令安裝的完整流程
 
@@ -253,7 +253,7 @@ curl -fsSL https://raw.githubusercontent.com/KoukeNeko/Project-Key/main/platform
 
 要改回 IBus，執行 `im-config -n ibus`（im-config 1.x 為 `-w`），並刪除 `~/.config/autostart/org.fcitx.Fcitx5.desktop`（若有）。
 
-來源：[platforms/linux/Settings/Rows.h:370-401]() [platforms/linux/Settings/Rows.h:596-607]() [platforms/linux/Settings/GtkUpdates.cpp:390-416]() [platforms/linux/debian/control:10-23]() [platforms/linux/rpm/fcitx5-projectkey.spec:16]() [platforms/linux/uninstall.sh:1-99]()
+來源：[platforms/linux/Settings/Rows.h:379-410]() [platforms/linux/Settings/Rows.h:605-616]() [platforms/linux/Settings/GtkUpdates.cpp:390-416]() [platforms/linux/debian/control:10-23]() [platforms/linux/rpm/fcitx5-projectkey.spec:16]() [platforms/linux/uninstall.sh:1-99]()
 
 ## 從原始碼建置與語音輸入支援
 

@@ -17,7 +17,7 @@
 
 macOS、Linux 與 iOS 的按鍵先經過 `InPlaceReview`，由它決定交給送出後重選或 `handleKey`，見[候選字、顯示與送出後重選](candidates.md)。平台除了 `handleKey`，還會呼叫幾個專用入口：`handleShift`、`handleCapsLock` 與 `setOpen` 處理模式鍵，`clickCandidate`、`toggleGrid` 與 `scrollCandidates` 處理滑鼠，`deactivate` 與 `reset` 處理焦點離開，`setPersonalEnabled` 讓敏感欄位停用學習。
 
-來源：[core/engine/controller/Controller.h:1-54]() [core/engine/controller/Controller.h:86-113]() [core/engine/controller/Controller.h:157-171]() [core/engine/controller/InPlaceReview.h:13-29]()
+來源：[core/engine/controller/Controller.h:1-56]() [core/engine/controller/Controller.h:98-134]() [core/engine/controller/Controller.h:178-192]() [core/engine/controller/InPlaceReview.h:13-29]()
 
 ## 類別關係
 
@@ -77,7 +77,7 @@ classDiagram
   Environment o-- RefineCoordinator
 ```
 
-來源：[core/engine/controller/Controller.h:30-46]() [core/engine/controller/Controller.h:428-437]() [core/engine/controller/Environment.h:65-157]() [core/engine/controller/RefineCoordinator.h:26-97]() [core/engine/controller/InPlaceReview.h:96-98]() [core/engine/controller/DictationController.h:44-45]() [core/engine/controller/CommitReview.h:93-99]()
+來源：[core/engine/controller/Controller.h:32-48]() [core/engine/controller/Controller.h:454-464]() [core/engine/controller/Environment.h:65-165]() [core/engine/controller/RefineCoordinator.h:26-97]() [core/engine/controller/GameMode.h:17-62]() [core/engine/controller/InPlaceReview.h:96-98]() [core/engine/controller/DictationController.h:51-52]() [core/engine/controller/CommitReview.h:109-115]()
 
 ## 建立組字引擎
 
@@ -99,7 +99,7 @@ flowchart TD
   L -->|"5 以上"| P["PinyinComposer"]
 ```
 
-來源：[core/engine/controller/Controller.cpp:127-167]() [core/engine/controller/Controller.cpp:179-210]() [core/engine/controller/Controller.h:478-495]() [core/engine/controller/Environment.h:242-252]()
+來源：[core/engine/controller/Controller.cpp:126-168]() [core/engine/controller/Controller.cpp:180-211]() [core/engine/controller/Controller.h:506-523]() [core/engine/controller/Environment.h:254-264]()
 
 ## 按鍵分派順序
 
@@ -119,7 +119,7 @@ flowchart TD
 
 第 6 步的正規化有明確目的：大寫鎖定留著不會讓中文模式打出英文，而 AZERTY 這類需要按 Shift 才能打出數字的配置，Shift 會視為字元的一部分。
 
-來源：[core/engine/controller/Controller.cpp:465-493]() [core/engine/controller/Controller.cpp:635-774]()
+來源：[core/engine/controller/Controller.cpp:482-520]() [core/engine/controller/Controller.cpp:662-807]()
 
 ## 組字中的按鍵
 
@@ -144,7 +144,7 @@ flowchart TD
 
 中文模式的 `\` 鍵預設在各種鍵盤配置都輸入「、」；「\ 鍵輸入反斜線」開啟時改為輸入 `\` 本身。組字的第一個讀音鍵會先向平台取得游標前文字，提供給引擎作為解碼前文。
 
-來源：[core/engine/controller/ComposingKeys.cpp:23-64]() [core/engine/controller/ComposingKeys.cpp:84-268]() [core/engine/controller/ComposingKeys.cpp:270-344]() [core/engine/controller/ComposingKeys.cpp:385-445]()
+來源：[core/engine/controller/ComposingKeys.cpp:23-64]() [core/engine/controller/ComposingKeys.cpp:84-270]() [core/engine/controller/ComposingKeys.cpp:272-347]() [core/engine/controller/ComposingKeys.cpp:388-454]()
 
 ## 送出
 
@@ -160,7 +160,7 @@ flowchart TD
 
 學習由 `learn` 更新個人字元模型，日文、未啟用記憶選字或敏感欄位都會略過。簡體輸出不在這一層處理：`Controller` 內部一律使用繁體，`SimplifiedClient` 包在平台的 `Client` 外，只在輸出時轉換。
 
-來源：[core/engine/controller/Controller.cpp:212-218]() [core/engine/controller/Controller.cpp:872-941]() [core/engine/controller/Environment.h:304-328]()
+來源：[core/engine/controller/Controller.cpp:213-219]() [core/engine/controller/Controller.cpp:905-986]() [core/engine/controller/Environment.h:319-345]()
 
 ## 重排與按鍵延遲
 
@@ -183,7 +183,7 @@ stateDiagram-v2
 
 前端若在呼叫 `setDeferredRerank` 之前設定了背景重排的 `post`，注音未完成的音節也會納入重排，前面的詞不會因為開始輸入下一個音節而退回未重排的結果。背景執行緒本身的規則見[核心引擎架構](engine.md)。
 
-來源：[core/engine/controller/Controller.cpp:32-59]() [core/engine/controller/Controller.cpp:515-577]() [core/engine/controller/Controller.cpp:623-651]() [core/engine/controller/ComposingKeys.cpp:168-174]() [core/engine/controller/ComposingKeys.cpp:245-250]() [core/engine/controller/Controller.h:114-147]()
+來源：[core/engine/controller/Controller.cpp:32-59]() [core/engine/controller/Controller.cpp:542-604]() [core/engine/controller/Controller.cpp:650-678]() [core/engine/controller/ComposingKeys.cpp:168-174]() [core/engine/controller/ComposingKeys.cpp:247-252]() [core/engine/controller/Controller.h:135-168]()
 
 ## 讓應用程式保持一致
 
@@ -191,4 +191,4 @@ stateDiagram-v2
 
 焦點離開時，`deactivate` 送出組字並寫入統計與學習資料；`reset` 則放棄目前狀態。
 
-來源：[core/engine/controller/Controller.cpp:313-399]() [core/engine/controller/Controller.cpp:768-774]() [core/engine/controller/ComposingKeys.cpp:270-282]() [core/engine/controller/ComposingKeys.cpp:397-403]()
+來源：[core/engine/controller/Controller.cpp:314-401]() [core/engine/controller/Controller.cpp:801-807]() [core/engine/controller/ComposingKeys.cpp:272-284]() [core/engine/controller/ComposingKeys.cpp:406-412]()

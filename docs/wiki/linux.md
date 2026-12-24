@@ -29,7 +29,7 @@ flowchart TD
 
 `CMakeLists.txt` 建置附加元件、設定程式、測試與扁平詞庫。提供 llama.cpp 原始碼時才建置語音支援；系統具備 libadwaita 1.5、libsoup 3 與 json-glib 時才建置 GTK 視窗。
 
-來源：[platforms/linux/Sources/ProjectKey.cpp:2-7]() [platforms/linux/CMakeLists.txt:45-146]() [platforms/linux/projectkey-addon.conf.in]()
+來源：[platforms/linux/Sources/ProjectKey.cpp:2-7]() [platforms/linux/CMakeLists.txt:45-149]() [platforms/linux/projectkey-addon.conf.in]()
 
 ## 附加元件
 
@@ -37,13 +37,15 @@ flowchart TD
 
 重選需要應用程式提供游標前的文字（Fcitx5 的 `SurroundingText`）。引擎以 UTF-16 單位表示要取代的長度，Fcitx5 以字元計算，`Session` 在刪除前換算，避免 BMP 以外的字多刪。
 
+Wayland 的 `text-input-v3` 在同一輪更新內只保留最後一次送出的文字。`CommitBatch` 因此把控制器在一次處理中多次送出的文字合併，再清除組字區並一次送出，避免前面的文字遺失。
+
 `keyEvent` 先判斷輸入欄是否為密碼或敏感欄位；這些欄位停用個人化學習。之後處理語音鍵與修飾鍵，再把按鍵交給 `InPlaceReview`。句子模型的重排延後執行：按鍵先完成，背景結果透過 Fcitx5 的主迴圈送回。
 
 Fcitx5 會在輸入法之前處理左 Shift 等切換鍵，因此附加元件在更早的事件階段監看 Shift 與設定為語音鍵的 Alt。Project Key 使用中時，Shift 只用於它自己的模式切換或語音輸入。
 
 語音輸入在獨立的 `projectkey-speech` 行程執行，錄音留在 Fcitx5，兩者以管線溝通。約 1 GB 的語音模型不會進入 Fcitx5 的記憶體，關閉語音輸入後也能完整歸還系統。詳見 [語音輸入](speech.md)。
 
-來源：[platforms/linux/Sources/ProjectKey.cpp:472-867]() [platforms/linux/Sources/ProjectKey.cpp:907-1152]() [platforms/linux/Sources/ProjectKey.cpp:1185-1332]() [platforms/linux/Sources/ProjectKey.cpp:1427-1449]() [platforms/linux/Sources/ProjectKey.cpp:1514-1546]() [core/engine/controller/InPlaceReview.h:13-94]() [platforms/linux/CMakeLists.txt:78-83]()
+來源：[platforms/linux/Sources/CommitBatch.h:9-44]() [platforms/linux/Sources/ProjectKey.cpp:487-892]() [platforms/linux/Sources/ProjectKey.cpp:940-1213]() [platforms/linux/Sources/ProjectKey.cpp:1248-1396]() [platforms/linux/Sources/ProjectKey.cpp:1502-1524]() [platforms/linux/Sources/ProjectKey.cpp:1590-1622]() [core/engine/controller/InPlaceReview.h:13-94]() [platforms/linux/CMakeLists.txt:78-83]()
 
 ## 候選視窗與顯示後端
 
@@ -105,7 +107,7 @@ flowchart TD
 
 Wayland 後端沿用 Fcitx5 的連線，因為 popup 必須屬於 Fcitx5 綁定的輸入法物件。各合成器的行為不同：部分 Smithay 合成器只讓最新的 popup 跟著游標，KWin 則只保留最新的輸入面板，所以視窗在顯示時會重新建立對應的物件。模糊背景由合成器決定，後端查詢其支援情況，不支援時以一般底色顯示。
 
-來源：[platforms/linux/Sources/Screen.h:1-136]() [platforms/linux/Sources/Panel.h:169-179]() [platforms/linux/Sources/GnomeScreen.cpp:75]() [platforms/linux/Sources/GnomeScreen.cpp:161]() [platforms/linux/Sources/Panel.cpp:258-373]() [platforms/linux/Sources/X11Screen.cpp:91-157]() [platforms/linux/Sources/WaylandScreen.cpp:1-8]() [platforms/linux/Sources/WaylandScreen.cpp:149-240]() [platforms/linux/Sources/WaylandScreen.cpp:626-682]() [platforms/linux/Sources/ProjectKey.cpp:565-683]()
+來源：[platforms/linux/Sources/Screen.h:1-136]() [platforms/linux/Sources/Panel.h:169-179]() [platforms/linux/Sources/GnomeScreen.cpp:75]() [platforms/linux/Sources/GnomeScreen.cpp:161]() [platforms/linux/Sources/Panel.cpp:258-373]() [platforms/linux/Sources/X11Screen.cpp:91-157]() [platforms/linux/Sources/WaylandScreen.cpp:1-8]() [platforms/linux/Sources/WaylandScreen.cpp:149-240]() [platforms/linux/Sources/WaylandScreen.cpp:626-682]() [platforms/linux/Sources/ProjectKey.cpp:589-707]()
 
 ### 取得焦點時的模式標記
 
@@ -116,7 +118,7 @@ Wayland 後端沿用 Fcitx5 的連線，因為 popup 必須屬於 Fcitx5 綁定�
 
 X11 後端一律視為可能重複，GNOME 後端只在焦點視窗為 X11 視窗時如此。切換模式等其他時機不等待，標記直接顯示。
 
-來源：[platforms/linux/Sources/ProjectKey.cpp:482-501]() [platforms/linux/Sources/ProjectKey.cpp:698-714]() [platforms/linux/Sources/ProjectKey.cpp:778-780]() [platforms/linux/Sources/Screen.h:113-118]() [platforms/linux/Sources/X11Screen.cpp:103-106]() [platforms/linux/Sources/GnomeScreen.cpp:103]()
+來源：[platforms/linux/Sources/ProjectKey.cpp:497-516]() [platforms/linux/Sources/ProjectKey.cpp:722-738]() [platforms/linux/Sources/ProjectKey.cpp:802-804]() [platforms/linux/Sources/Screen.h:113-118]() [platforms/linux/Sources/X11Screen.cpp:103-106]() [platforms/linux/Sources/GnomeScreen.cpp:103]()
 
 ## GNOME Shell 擴充功能
 
@@ -128,7 +130,7 @@ GNOME 的 Mutter 不提供輸入法 popup，Wayland 用戶端也無法自行決�
 
 GNOME 42 至 44 無法載入 ES 模組，CMake 依建置環境的 GLib 版本改寫成舊式擴充功能。
 
-來源：[platforms/linux/Sources/GnomeScreen.cpp:33-113]() [platforms/linux/Sources/GnomeScreen.cpp:161-283]() [platforms/linux/gnome-shell/project-key@koukeneko.github.io/extension.js:22-199]() [platforms/linux/gnome-shell/project-key@koukeneko.github.io/extension.js:262-296]() [platforms/linux/CMakeLists.txt:174-196]()
+來源：[platforms/linux/Sources/GnomeScreen.cpp:33-113]() [platforms/linux/Sources/GnomeScreen.cpp:161-283]() [platforms/linux/gnome-shell/project-key@koukeneko.github.io/extension.js:22-199]() [platforms/linux/gnome-shell/project-key@koukeneko.github.io/extension.js:262-296]() [platforms/linux/CMakeLists.txt:177-199]()
 
 ## 設定程式
 
@@ -146,6 +148,7 @@ GNOME 42 至 44 無法載入 ES 模組，CMake 依建置環境的 GLib 版本改
 | `GtkLearning.cpp`、`QtLearning.cpp` | 學習紀錄的檢視與刪除 |
 | `GtkUpdates.cpp`、`QtUpdates.cpp` | 程式更新、選字模型與語音模型下載 |
 | `GtkWelcome.cpp`、`QtWelcome.cpp` | 歡迎視窗與更新後的新功能視窗 |
+| `GtkLicenses.cpp`、`QtLicenses.cpp` | 「關於」的授權頁 |
 
 側邊欄頂端的搜尋在介面翻譯之前走訪現有元件，列出每項設定的標題、頁面、群組、說明與選項，再由共用的 `FindSettings` 決定結果與順序。目前隱藏的設定不列入結果。選取結果後切換到該頁、捲動至該設定並短暫標示。
 
@@ -160,7 +163,7 @@ GNOME 42 至 44 無法載入 ES 模組，CMake 依建置環境的 GLib 版本改
 
 設定程式也提供模型下載、歡迎視窗、新功能與學習紀錄的檢視。模型下載到使用者資料目錄的 `models`，引擎使用其中與隨附模型裡最新的一份。
 
-來源：[platforms/linux/projectkey-settings]() [platforms/linux/Settings/Rows.h:1-42]() [platforms/linux/Settings/Rows.h:76-105]() [platforms/linux/Settings/GtkShared.cpp:11-60]() [platforms/linux/Settings/QtShared.cpp:13-37]() [platforms/linux/Settings/Gtk.h:17-83]() [platforms/linux/Settings/GtkSearch.cpp:21-128]() [platforms/linux/Settings/QtSearch.cpp:28-60]() [platforms/linux/CMakeLists.txt:127-146]() [platforms/linux/Sources/ProjectKey.cpp:1154-1183]()
+來源：[platforms/linux/projectkey-settings]() [platforms/linux/Settings/Rows.h:1-50]() [platforms/linux/Settings/Rows.h:85-114]() [platforms/linux/Settings/GtkShared.cpp:11-60]() [platforms/linux/Settings/QtShared.cpp:13-37]() [platforms/linux/Settings/Gtk.h:18-90]() [platforms/linux/Settings/GtkSearch.cpp:21-141]() [platforms/linux/Settings/QtSearch.cpp:24-56]() [platforms/linux/CMakeLists.txt:130-149]() [platforms/linux/Sources/ProjectKey.cpp:1215-1246]()
 
 ## 學習資料的加密
 
@@ -168,7 +171,7 @@ GNOME 42 至 44 無法載入 ES 模組，CMake 依建置環境的 GLib 版本改
 
 金鑰服務無法使用時，附加元件以桌面通知告知。學習資料的內容與保存規則見 [個人化學習](personalization.md)。
 
-來源：[platforms/linux/Sources/Storage.cpp:12-76]() [platforms/linux/Sources/ProjectKey.cpp:1404-1424]() [platforms/linux/test-storage.sh]()
+來源：[platforms/linux/Sources/Storage.cpp:12-76]() [platforms/linux/Sources/ProjectKey.cpp:1479-1499]() [platforms/linux/test-storage.sh]()
 
 ## 安裝與套件
 
@@ -191,8 +194,8 @@ GNOME 42 至 44 無法載入 ES 模組，CMake 依建置環境的 GLib 版本改
 
 ## 建置與測試
 
-`build.sh` 取得固定版本的 McBopomofo 後以 CMake 與 Ninja 建置，並配合 Fcitx5 所用的 C++ 標準函式庫，因為兩者不同時 Fcitx5 無法載入附加元件。`test.sh` 先建置，再執行引擎、控制器、扁平詞庫、設定列與設定搜尋、語音鍵與執行緒池測試，最後以範例檔檢查安裝指令碼對 Fcitx5 設定檔的修改。加密與 Gentoo 安裝各有獨立的測試指令碼，不包含在 `test.sh` 中。
+`build.sh` 取得固定版本的 McBopomofo 後以 CMake 與 Ninja 建置，並配合 Fcitx5 所用的 C++ 標準函式庫，因為兩者不同時 Fcitx5 無法載入附加元件。`test.sh` 先建置，再執行引擎、控制器、扁平詞庫、設定列與設定搜尋、語音鍵、送出合併與執行緒池測試，最後以範例檔檢查安裝指令碼對 Fcitx5 設定檔的修改。加密與 Gentoo 安裝各有獨立的測試指令碼，不包含在 `test.sh` 中。
 
 已安裝的環境可從 Fcitx5 選單執行「檢查 Project Key 安裝」，由 `checkInstall` 以通知回報詞庫、字型、設定程式與候選視窗後端的問題。
 
-來源：[platforms/linux/build.sh]() [platforms/linux/test.sh]() [platforms/linux/test-gentoo.sh:1-11]() [platforms/linux/Sources/ProjectKey.cpp:1733-1765]() [platforms/linux/Sources/Panel.cpp:318-334]()
+來源：[platforms/linux/build.sh]() [platforms/linux/test.sh]() [platforms/linux/test-gentoo.sh:1-11]() [platforms/linux/Sources/ProjectKey.cpp:1819-1851]() [platforms/linux/Sources/Panel.cpp:318-334]()

@@ -27,7 +27,7 @@ Windows 有兩個設定程式：Windows 11 使用 WinUI 3，Windows 10 使用 XA
 | 一個執行緒只能有一個 XAML 視窗 | `OpenElsewhere()` 以另一個行程開啟第二個視窗 |
 | 對話框沒有 `XamlRoot` | `ShowDialog()` 把對話框放進視窗內容中顯示 |
 
-來源：[platforms/windows/Settings10/Xaml.h:73-92]() [platforms/windows/Settings10/Xaml.cpp:290-369]() [platforms/windows/Settings10/Xaml.cpp:474-478]() [platforms/windows/Settings10/Xaml.cpp:793-805]()
+來源：[platforms/windows/Settings10/Xaml.h:74-93]() [platforms/windows/Settings10/Xaml.cpp:290-369]() [platforms/windows/Settings10/Xaml.cpp:474-478]() [platforms/windows/Settings10/Xaml.cpp:793-805]()
 
 ## 設定頁與儲存
 
@@ -47,11 +47,11 @@ flowchart TD
 
 設定沒有「套用」按鈕。`Bind` 把控制項接到登錄檔數值，變更時立即寫入，伺服器收到通知後更新快取。需要伺服器立刻動作的事項才經由具名管道送出，例如清除選字紀錄與重新載入模型；等待時間以兩秒為限。
 
-兩個程式都依職責拆分主視窗的程式碼。`Settings` 的 `MainWindow` 分成 `Hotkeys`、`Search`、`Models`、`Updates`、`Learning`、`Stats` 等部分類別檔案；`Settings10` 對應為 `Main.cpp`、`MainKeys.cpp`、`MainUpdates.cpp`、`MainLearning.cpp`、`MainReports.cpp` 與 `Releases.cpp`。
+兩個程式都依職責拆分主視窗的程式碼。`Settings` 的 `MainWindow` 分成 `Hotkeys`、`Search`、`Models`、`Updates`、`Learning`、`Stats`、`Punctuation`、`Games`、`Licenses` 等部分類別檔案；`Settings10` 對應為 `Main.cpp`、`MainKeys.cpp`、`MainUpdates.cpp`、`MainLearning.cpp`、`MainReports.cpp`、`MainLicenses.cpp` 與 `Releases.cpp`。
 
 錄製快捷鍵時，設定視窗會加上 `ProjectKeyRecordingKey` 視窗屬性。文字服務看到這個屬性便讓按鍵直接通過，避免想錄製的按鍵先被輸入法處理。
 
-來源：[platforms/windows/Settings/MainWindow.xaml:41-82]() [platforms/windows/Settings/MainWindow.xaml.cs:372-380]() [platforms/windows/Settings/MainWindow.Hotkeys.cs:25-173]() [platforms/windows/Settings/MainWindow.xaml.cs:382-407]() [platforms/windows/Settings/MainWindow.xaml.cs:504-534]() [platforms/windows/Settings10/Main.cpp:479-510]() [platforms/windows/Settings10/Main.h:43-143]()
+來源：[platforms/windows/Settings/MainWindow.xaml:52-96]() [platforms/windows/Settings/MainWindow.xaml.cs:379-387]() [platforms/windows/Settings/MainWindow.Hotkeys.cs:25-173]() [platforms/windows/Settings/MainWindow.xaml.cs:389-414]() [platforms/windows/Settings/MainWindow.xaml.cs:511-541]() [platforms/windows/Settings10/Main.cpp:518-549]() [platforms/windows/Settings10/Main.h:45-160]()
 
 ## 設定搜尋
 
@@ -59,7 +59,7 @@ flowchart TD
 
 下拉選單的選項會一併列入。色票、鍵盤排列與麥克風等無法從控制項直接取得的選項，以 `AddOptions()` 補上。目前隱藏的設定不顯示，停用的設定仍會列出。選取結果後，視窗切換到該頁、捲到該設定並標示 1.5 秒；直接按 Enter 則開啟第一筆。規則本身見 [設定](settings.md)。
 
-來源：[platforms/windows/Settings/MainWindow.Search.cs:13-99]() [platforms/windows/Settings/SettingsSearch.cpp:1-10]() [platforms/windows/Settings10/Main.cpp:347-446]()
+來源：[platforms/windows/Settings/MainWindow.Search.cs:13-105]() [platforms/windows/Settings/SettingsSearch.cpp:1-10]() [platforms/windows/Settings10/Main.cpp:374-485]()
 
 ## 模型下載與更新
 
@@ -106,7 +106,7 @@ sequenceDiagram
 
 失敗時指令碼還原舊的伺服器，並把紀錄寫到 `%ProgramData%\Project Key\install.log`。安裝完成後，它比對執行中應用程式載入的 DLL 時間戳記，列出仍在使用舊版 DLL 的應用程式；這些應用程式可繼續輸入，因為新版伺服器接受舊協定。
 
-來源：[platforms/windows/install.ps1:1-105]() [platforms/windows/install.ps1:107-156]()
+來源：[platforms/windows/install.ps1:1-121]() [platforms/windows/install.ps1:123-172]()
 
 ## 歡迎與新功能視窗
 
@@ -131,4 +131,4 @@ sequenceDiagram
 
 「恢復原廠設定」則屬於設定程式：它刪除登錄檔設定並通知伺服器，另可一併刪除自訂詞、選字紀錄與打字統計；已下載的模型保留。
 
-來源：[platforms/windows/uninstall.ps1:1-42]() [platforms/windows/Settings/MainWindow.xaml.cs:452-483]() [platforms/windows/Settings10/Main.cpp:1334-1362]()
+來源：[platforms/windows/uninstall.ps1:1-42]() [platforms/windows/Settings/MainWindow.xaml.cs:459-490]() [platforms/windows/Settings10/Main.cpp:1507-1535]()

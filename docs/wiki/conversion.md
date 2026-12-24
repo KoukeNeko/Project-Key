@@ -22,7 +22,7 @@ flowchart TD
 
 `GridComposer::gridLattice()` 把詞格轉成解碼器的輸入 `Lattice`。它保留每個節點的起點、長度、讀音、是否為標點，以及使用者是否已指定該節點的詞。解碼器只認得 `Lattice`，因此不需要知道讀音來自哪一種輸入法。
 
-來源：[core/engine/engines/GridComposer.cpp:142-172]() [core/engine/model/LatticeDecoder.h:47-86]()
+來源：[core/engine/engines/GridComposer.cpp:145-177]() [core/engine/model/LatticeDecoder.h:48-88]()
 
 ## 各階段的責任
 
@@ -40,7 +40,7 @@ flowchart TD
 
 相關頁面：[詞庫](lexicon.md)、[格狀解碼器與 n-gram](decoder.md)、[整句模型與背景重排](sentence-model.md)、[個人化與學習紀錄](personalization.md)。
 
-來源：[core/engine/model/Lexicon.cpp:858-947]() [core/engine/model/LatticeDecoder.h:136-165]() [core/engine/model/LatticeDecoder.cpp:153-201]() [core/engine/controller/RefineCoordinator.h:43-65]()
+來源：[core/engine/model/Lexicon.cpp:858-954]() [core/engine/model/LatticeDecoder.h:138-167]() [core/engine/model/LatticeDecoder.cpp:154-202]() [core/engine/controller/RefineCoordinator.h:43-65]()
 
 ## 先顯示，再重排
 
@@ -70,7 +70,7 @@ sequenceDiagram
 
 組字中的數字不在整句模型的字表內。`UnreadToken()` 把一串數字換成句子結束與開始的記號，與訓練文字的斷句方式一致；夾在兩個數字之間的小數點算在同一串。其他不認得的字仍是未知字元。
 
-來源：[core/engine/controller/Controller.h:114-134]() [core/engine/controller/Controller.cpp:495-577]() [core/engine/controller/ComposingKeys.cpp:168-175]() [core/engine/controller/ComposingKeys.cpp:243-250]() [core/engine/model/SentenceRerank.cpp:42-51]()
+來源：[core/engine/controller/Controller.h:135-155]() [core/engine/controller/Controller.cpp:522-604]() [core/engine/controller/ComposingKeys.cpp:168-175]() [core/engine/controller/ComposingKeys.cpp:245-252]() [core/engine/model/SentenceRerank.cpp:43-52]()
 
 ## 三種引擎的差異
 
@@ -88,7 +88,7 @@ sequenceDiagram
 
 各引擎的按鍵規則見[注音引擎](zhuyin.md)、[拼音引擎](pinyin.md)與[日文引擎](japanese.md)。
 
-來源：[core/engine/engines/zhuyin/ZhuyinModel.h:111-210]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:779-798]() [core/engine/engines/pinyin/PinyinComposer.cpp:614-621]() [core/engine/engines/japanese/JapaneseComposer.cpp:940-1024]() [core/engine/controller/Controller.cpp:501-513]()
+來源：[core/engine/engines/zhuyin/ZhuyinModel.h:111-210]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:779-798]() [core/engine/engines/pinyin/PinyinComposer.cpp:615-622]() [core/engine/engines/japanese/JapaneseComposer.cpp:966-1050]() [core/engine/controller/Controller.cpp:528-540]()
 
 ## 使用者選字的優先權
 
@@ -101,7 +101,7 @@ sequenceDiagram
 
 使用者詞彙檔中的詞不靠學習取得優先權，而是由詞庫直接加入候選，並在解碼器的排序中排在一般詞之前。
 
-來源：[core/engine/engines/GridComposer.cpp:151-168]() [core/engine/model/LatticeWalk.cpp:234-269]() [core/engine/model/LatticeWalk.cpp:480-499]() [core/engine/controller/Environment.h:54-58]() [core/engine/model/SentenceRerank.cpp:290-316]() [core/engine/model/LatticeDecoder.cpp:47-55]()
+來源：[core/engine/engines/GridComposer.cpp:154-173]() [core/engine/model/LatticeWalk.cpp:235-270]() [core/engine/model/LatticeWalk.cpp:498-517]() [core/engine/controller/Environment.h:54-58]() [core/engine/model/SentenceRerank.cpp:291-317]() [core/engine/model/LatticeDecoder.cpp:48-56]()
 
 ## 缺少模型時的行為
 
@@ -116,4 +116,4 @@ sequenceDiagram
 
 選字品質的量測方式見[選字評測](benchmark.md)。
 
-來源：[core/engine/model/LatticeDecoder.cpp:143-152]() [core/engine/model/LatticeDecoder.cpp:179-191]() [core/engine/model/CharModel.cpp:152-172]()
+來源：[core/engine/model/LatticeDecoder.cpp:144-153]() [core/engine/model/LatticeDecoder.cpp:180-192]() [core/engine/model/CharModel.cpp:152-172]()

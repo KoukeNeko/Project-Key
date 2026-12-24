@@ -22,7 +22,7 @@ flowchart TD
 
 `data.txt` 與 n-gram 模型不在原始碼倉庫中，由 `tools/bigram-trainer/fetch-models.sh` 下載。日文人名、詞類連接、表情符號等較小或另行產生的資料放在 `core/data`。
 
-來源：[core/engine/model/Lexicon.cpp:384-446]() [tools/bigram-trainer/fetch-models.sh:26-40]() [core/data]()
+來源：[core/engine/model/Lexicon.cpp:384-446]() [tools/bigram-trainer/fetch-models.sh:33-47]() [core/data]()
 
 ## PKLX 格式
 
@@ -48,7 +48,7 @@ flowchart TD
 
 日文的單漢字使用接近下限的手動分數，供使用者逐字挑選，但日文引擎不讓它們參與自動選句。
 
-來源：[core/engine/model/Lexicon.cpp:858-947]() [core/engine/model/Big5.h:13-31]() [core/engine/model/SingleKanji.h:10-12]() [core/engine/engines/japanese/JapaneseComposer.cpp:945-949]()
+來源：[core/engine/model/Lexicon.cpp:858-954]() [core/engine/model/Big5.h:13-45]() [tools/simplified/generate.py]() [core/engine/model/SingleKanji.h:10-12]() [core/engine/engines/japanese/JapaneseComposer.cpp:971-975]()
 
 ## 罕用讀音校正
 

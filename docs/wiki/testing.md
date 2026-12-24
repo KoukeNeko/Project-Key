@@ -13,7 +13,7 @@
 
 `ComposerTest` 與 `ControllerTest` 以 McBopomofo 固定版本的 `data.txt` 執行，不使用訓練後的詞典。所以更換模型不會改變這些測試的預期結果。`.cache` 內有 `japanese.txt` 時才會測試日文模式，否則指令碼會顯示略過訊息，其餘測試照常執行。macOS 與 Linux 由共用的 `link-test-data.sh` 把日文資料連結到測試詞典旁，Windows 則直接複製。
 
-來源：[platforms/macos/test.sh:1-26]() [platforms/linux/test.sh:1-18]() [tools/link-test-data.sh:1-14]() [platforms/windows/build.ps1:322-337]() [.github/workflows/ci.yml:61-66]()
+來源：[platforms/macos/test.sh:1-26]() [platforms/linux/test.sh:1-19]() [tools/link-test-data.sh:1-14]() [platforms/windows/build.ps1:323-338]() [.github/workflows/ci.yml:59-64]()
 
 ## 引擎測試
 
@@ -30,7 +30,7 @@
 
 `ControllerTest` 以記憶體內的設定與 `FakeClient` 取代平台。測試送入 `KeyEvent`，再檢查送出的文字、組字區與候選視窗內容。
 
-來源：[core/engine/Tests/ComposerTest.cpp:1-237]() [core/engine/Tests/ControllerTest.cpp:1-137]() [core/engine/Tests/FlatLexiconTest.cpp:13-70]() [core/engine/Tests/PoolStressTest.cpp:1-10]() [core/engine/Tests/UpgradesTest.cpp:844-865]() [platforms/windows/build.ps1:132-146]()
+來源：[core/engine/Tests/ComposerTest.cpp:1-238]() [core/engine/Tests/ControllerTest.cpp:1-148]() [core/engine/Tests/FlatLexiconTest.cpp:13-70]() [core/engine/Tests/PoolStressTest.cpp:1-10]() [core/engine/Tests/UpgradesTest.cpp:844-865]() [platforms/windows/build.ps1:132-146]()
 
 ## 測試資料與隔離
 
@@ -47,7 +47,7 @@
 **macOS**
 
 - `StorageTest.swift` 以替身取代鑰匙圈呼叫，檢查金鑰無法讀取時的處理。
-- `IMKControllerTest.mm` 以真實的按鍵事件與假的文字用戶端驅動輸入控制器。
+- `IMKControllerTest.mm` 以真實的按鍵事件與假的文字用戶端驅動輸入控制器，並以獨立的剪貼簿測試輸入法選單清單的修復。
 - `RegisterHelperTest.py` 檢查註冊輔助程式的簽章、權限與輸入來源快取處理。
 - `UpdateServiceTest.py` 在本機架設簽章過的更新來源，確認能找到新版、同版不提示，且拒絕遭竄改的來源。
 - `ProjectKey --selftest` 由建置完成的應用程式執行，確認套件內的詞庫、讀音排序、混合詞與診斷紀錄的隱私處理。
@@ -68,12 +68,12 @@
 
 **Linux**
 
-- `RowsTest` 檢查設定視窗共用的資料邏輯，並以實際查詢測試五個桌面設定視窗共用的搜尋比對；`DictationShortcutTest` 檢查語音快捷鍵。
+- `RowsTest` 檢查設定視窗共用的資料邏輯，並以實際查詢測試五個桌面設定視窗共用的搜尋比對；`DictationShortcutTest` 檢查語音快捷鍵；`CommitBatchTest` 檢查同一次處理的多次送出會合併。
 - `test-profile.sh` 取出安裝指令碼中修改 Fcitx5 設定檔的程式段並測試。
 - `test-storage.sh` 在隔離的 D-Bus 與 GNOME 金鑰圈中，檢查金鑰的建立、服務無法使用與再次讀取。
 - `test-gentoo.sh` 離線檢查 ebuild，不在 CI 內。
 
-來源：[platforms/macos/test.sh:7-26]() [platforms/macos/Tests/UpdateServiceTest.py:22-60]() [platforms/macos/Sources/main.mm:87-158]() [platforms/windows/build.ps1:132-199]() [platforms/windows/Tests/ServerTest.ps1:1-10]() [platforms/windows/Tests/TypingTest.ps1:1-10]() [platforms/windows/Tests/BrowserTest.ps1:1-18]() [platforms/windows/Tests/RestoreKeyboard.ps1]() [platforms/linux/test.sh:5-18]() [platforms/linux/Settings/RowsTest.cpp:384-455]() [platforms/linux/test-storage.sh:1-15]() [platforms/linux/test-gentoo.sh:1-53]()
+來源：[platforms/macos/test.sh:7-26]() [platforms/macos/Tests/UpdateServiceTest.py:22-60]() [platforms/macos/Sources/main.mm:68-139]() [platforms/windows/build.ps1:132-199]() [platforms/windows/Tests/ServerTest.ps1:1-10]() [platforms/windows/Tests/TypingTest.ps1:1-10]() [platforms/windows/Tests/BrowserTest.ps1:1-18]() [platforms/windows/Tests/RestoreKeyboard.ps1]() [platforms/linux/test.sh:5-19]() [platforms/linux/Settings/RowsTest.cpp:420-491]() [platforms/linux/test-storage.sh:1-15]() [platforms/linux/test-gentoo.sh:1-53]()
 
 ## 詞典與安全性測試
 
@@ -89,7 +89,7 @@
 
 `test-security.py` 確認模型來源必須指定完整的 commit SHA，下載只接受 HTTPS，轉向其他主機時移除 `Authorization` 標頭，並且不讀取 XML 外部實體。修改 `tools/https_download.py` 或下載工具時，要手動執行這組測試。
 
-來源：[tools/check-dictionary.py:103-144]() [tools/settings-search.py:1-22]() [tools/test-contributors.py:15-39]() [tools/test-dictionary-pipeline.py:45-209]() [tools/test-security.py:17-50]() [tools/https_download.py:1-23]()
+來源：[tools/check-dictionary.py:104-166]() [tools/settings-search.py:1-22]() [tools/test-contributors.py:15-39]() [tools/test-dictionary-pipeline.py:46-227]() [tools/test-security.py:17-50]() [tools/https_download.py:1-23]()
 
 ## CI 工作
 
@@ -127,7 +127,7 @@ flowchart TD
 
 `macos` 與 `ios` 預設使用 GitHub 的 `macos-26` 執行器。儲存庫變數 `MACOS_RUNNER` 有值時改用指定的自架執行器，來自 fork 的 pull request 仍使用 `macos-26`。這項條件不是安全邊界，因為 fork 可以修改工作流程檔案，實際的防護是外部貢獻者的執行須經核准。`macos` 工作一律採用 ad hoc 簽章，不使用自架機器鑰匙圈內的憑證；在自架執行器上，結束時會取消註冊並刪除建出的 App，避免與該機器安裝的版本共用相同的識別碼。
 
-來源：[.github/workflows/ci.yml:1-66]() [.github/workflows/ci.yml:68-115]() [.github/workflows/ci.yml:117-177]()
+來源：[.github/workflows/ci.yml:1-64]() [.github/workflows/ci.yml:66-113]() [.github/workflows/ci.yml:115-176]()
 
 ## CI 未涵蓋的範圍
 
@@ -138,4 +138,4 @@ flowchart TD
 
 修改這些範圍時，需要手動執行對應的測試或在實機上確認。評測方法見 [選字評測](benchmark.md)。
 
-來源：[.github/workflows/ci.yml:18-177]() [platforms/windows/Tests]() [tools/test-security.py:17-50]()
+來源：[.github/workflows/ci.yml:18-176]() [platforms/windows/Tests]() [tools/test-security.py:17-50]()

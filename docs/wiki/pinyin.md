@@ -13,7 +13,7 @@
 
 拼寫與注音的對應集中在 `RomanizationTable.inc`，由 `tools/romanization/generate.py` 產生。`Reading` 類別載入這張表，提供查整個音節、查前綴、列出可能的聲母與補全等靜態函式。國語羅馬字的拼法本身帶有聲調，郵政式的一個拼法可能對應多個音節，因此查詢結果是清單而不是單一讀音。
 
-來源：[core/engine/model/Reading.h:14-87]() [core/engine/model/Reading.cpp:28-66]() [core/engine/model/RomanizationTable.inc:1-3]() [core/engine/common/Settings.h:33-34]()
+來源：[core/engine/model/Reading.h:14-87]() [core/engine/model/Reading.cpp:28-66]() [core/engine/model/RomanizationTable.inc:1-3]() [core/engine/common/Settings.h:34-35]()
 
 ## 從字母到句子
 
@@ -33,7 +33,7 @@ flowchart TD
 
 `Lattice` 的座標是字母位置，解碼後再換算成音節座標，讓 `Controller` 與其他引擎一樣以音節為單位操作游標與候選。
 
-來源：[core/engine/engines/pinyin/PinyinComposer.cpp:795-898]() [core/engine/model/PinyinIndex.h:55-99]()
+來源：[core/engine/engines/pinyin/PinyinComposer.cpp:797-900]() [core/engine/model/PinyinIndex.h:55-99]()
 
 ## 音節圖的規則
 
@@ -63,7 +63,7 @@ flowchart TD
 - 使用者學到的新詞在這一步加入。
 - 每一段只保留排序最前的詞；句子解碼用 60 個，列候選時用 200 個。
 
-來源：[core/engine/model/PinyinIndex.h:101-172]() [core/engine/model/PinyinIndex.cpp:446-616]() [core/engine/model/PinyinIndex.cpp:838-950]() [core/engine/model/Lexicon.cpp:655-658]() [core/engine/engines/pinyin/PinyinComposer.cpp:28-29]()
+來源：[core/engine/model/PinyinIndex.h:101-172]() [core/engine/model/PinyinIndex.cpp:446-629]() [core/engine/model/PinyinIndex.cpp:857-969]() [core/engine/model/Lexicon.cpp:655-658]() [core/engine/engines/pinyin/PinyinComposer.cpp:29-30]()
 
 ## 組字狀態
 
@@ -78,7 +78,7 @@ flowchart TD
 
 已選定的詞在 `Lattice` 中成為固定節點，把字母切成幾個獨立的自由區段，之後輸入的字母不會改變它。
 
-來源：[core/engine/engines/pinyin/PinyinComposer.h:98-138]() [core/engine/engines/pinyin/PinyinComposer.h:171-175]() [core/engine/engines/pinyin/PinyinComposer.cpp:247-364]() [core/engine/engines/pinyin/PinyinComposer.cpp:436-483]() [core/engine/engines/pinyin/PinyinComposer.cpp:747-771]()
+來源：[core/engine/engines/pinyin/PinyinComposer.h:98-140]() [core/engine/engines/pinyin/PinyinComposer.h:173-177]() [core/engine/engines/pinyin/PinyinComposer.cpp:248-365]() [core/engine/engines/pinyin/PinyinComposer.cpp:437-484]() [core/engine/engines/pinyin/PinyinComposer.cpp:748-773]()
 
 ## 候選順序
 
@@ -94,7 +94,7 @@ flowchart TD
 
 選定後 `choose` 加入一個鎖定範圍，重疊的舊鎖定會移除，並記下還原資訊，讓 `Backspace` 可以退回上一次選字。未輸入聲調時，選字紀錄以無聲調的讀音學習，下次同樣不打聲調也能套用。拼音有自己的選字檔，見[個人化與學習紀錄](personalization.md)。
 
-來源：[core/engine/engines/pinyin/PinyinComposer.cpp:949-1124]() [core/engine/engines/pinyin/PinyinComposer.cpp:1126-1133]() [core/engine/engines/pinyin/PinyinComposer.cpp:1221-1301]() [core/engine/engines/pinyin/PinyinComposer.cpp:588-599]()
+來源：[core/engine/engines/pinyin/PinyinComposer.cpp:951-1126]() [core/engine/engines/pinyin/PinyinComposer.cpp:1128-1135]() [core/engine/engines/pinyin/PinyinComposer.cpp:1223-1307]() [core/engine/engines/pinyin/PinyinComposer.cpp:589-600]()
 
 ## 與控制器的配合
 
@@ -107,4 +107,4 @@ flowchart TD
 
 整串字母也可能是英文，判斷方式見[中英混打與模式切換](mixed-input.md)。
 
-來源：[core/engine/controller/Display.cpp:166-267]() [core/engine/controller/Controller.cpp:501-513]() [core/engine/controller/ComposingKeys.cpp:330-341]() [core/engine/controller/Controller.cpp:872-888]() [core/engine/engines/pinyin/PinyinComposer.cpp:614-621]()
+來源：[core/engine/controller/Display.cpp:166-286]() [core/engine/controller/Controller.cpp:528-540]() [core/engine/controller/ComposingKeys.cpp:333-344]() [core/engine/controller/Controller.cpp:905-922]() [core/engine/engines/pinyin/PinyinComposer.cpp:615-622]()

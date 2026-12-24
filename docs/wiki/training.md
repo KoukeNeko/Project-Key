@@ -30,7 +30,7 @@ flowchart TD
   K --> L["sentence.bin"]
 ```
 
-來源：[tools/bigram-trainer/train.sh:38-69]() [tools/lm-trainer/prepare.py:1-14]() [tools/lm-trainer/export.py:1-20]() [tools/speech-model/convert_blackbear.py:1-10]()
+來源：[tools/bigram-trainer/train.sh:38-70]() [tools/lm-trainer/prepare.py:1-14]() [tools/lm-trainer/export.py:1-20]() [tools/speech-model/convert_blackbear.py:1-10]()
 
 ## 本機訓練與發布模型
 
@@ -50,15 +50,15 @@ flowchart TD
 2. 由 `mine.cpp` 從語料找出常相鄰、但詞庫未收錄的組合。
 3. 加入路名與地名，並把 `standard-punctuation.txt` 的標準鍵盤標點放在最前面。詞庫保留每個標點第一次出現的列，因此這份檔案決定標點候選的順序。
 4. 依單字在語料中的實際讀音，調整多音字分數。
-5. 套用回報詞彙與排除清單。
+5. 套用回報詞彙與排除清單。排除清單也移除「周一」「周年」等寫法，改用「週」。
 
 不同來源的次數尺度不同，不能直接當作詞庫分數。工具以兩邊都有的詞做迴歸，並依詞長分組，再把次數換算到原詞庫的尺度。探勘的詞還須通過次數、相關程度與包含關係的檢查，避免收入較長詞的片段。
 
-讀音校正必須放在合併之後，而且只能執行一次；重複執行會再次降低分數。完成後由 `check-dictionary.py` 檢查回報與排除清單。
+讀音校正必須放在合併之後，而且只能執行一次；重複執行會再次降低分數。完成後由 `check-dictionary.py` 檢查回報詞彙、排除清單與標點順序，通過後才寫成 `data.txt`。
 
 `rebase` 用於 McBopomofo 更新詞庫的情況。它把新版的修正帶入已發布的詞庫，不重新訓練 n-gram。
 
-來源：[tools/bigram-trainer/train.sh:54-66]() [tools/bigram-trainer/standard-punctuation.txt:1-24]() [tools/bigram-trainer/supplement.py:1-44]() [tools/bigram-trainer/mine.cpp:1-10]() [tools/bigram-trainer/reading_shares.py:1-11]()
+來源：[tools/bigram-trainer/train.sh:54-67]() [tools/bigram-trainer/standard-punctuation.txt:1-24]() [tools/bigram-trainer/rejected-terms.tsv]() [tools/bigram-trainer/supplement.py:1-44]() [tools/bigram-trainer/mine.cpp:1-10]() [tools/bigram-trainer/reading_shares.py:1-11]()
 
 ## 訓練 n-gram
 
@@ -68,7 +68,7 @@ flowchart TD
 
 兩個程式直接使用引擎的 `Bigram` 與 `CharModel` 程式碼寫檔，因此訓練端與執行端共用同一份檔案格式定義。
 
-來源：[tools/bigram-trainer/train.cpp:50-126]() [tools/bigram-trainer/chars.cpp:1-50]() [tools/bigram-trainer/train.sh:38-41]() [tools/bigram-trainer/train.sh:67-68]()
+來源：[tools/bigram-trainer/train.cpp:50-126]() [tools/bigram-trainer/chars.cpp:1-50]() [tools/bigram-trainer/train.sh:38-41]() [tools/bigram-trainer/train.sh:68-69]()
 
 ## 訓練整句模型
 
@@ -85,6 +85,8 @@ flowchart TD
 
 語料中較少見的用法另有資料產生工具。`colloquial.py` 補充口語虛詞，`homophones.py` 平衡同音詞的出現次數，`engine_pairs.py` 找出引擎在沒有整句模型時的錯誤。`contrast.py` 以正確句與同音錯句成對訓練，目標更接近輸入法實際要做的選擇。
 
+發布的 `sentence.bin` 在主要訓練後還經過數次微調。`models-2026-12-25` 新增的一次使用臺灣用語的同音混淆句對，再與先前的權重等權平均。
+
 `export.py` 將權重寫成引擎格式，可選 FP16 或每列對稱量化的 INT8。
 
 以 `train.sh` 留下的語料訓練小型模型的指令如下。`train.py` 沒有 CUDA 時會改用 CPU：
@@ -95,7 +97,7 @@ python3 tools/lm-trainer/train.py <資料目錄> <模型目錄> --size small
 python3 tools/lm-trainer/export.py <模型目錄> tools/bigram-trainer/.cache/sentence.bin
 ```
 
-來源：[tools/lm-trainer/prepare.py:1-98]() [tools/lm-trainer/train.py:24-90]() [tools/bigram-trainer/train.sh:25]() [tools/lm-trainer/colloquial.py:1-12]() [tools/lm-trainer/homophones.py:1-12]() [tools/lm-trainer/engine_pairs.py:1-10]() [tools/lm-trainer/contrast.py:1-16]() [tools/lm-trainer/export.py:1-64]()
+來源：[tools/lm-trainer/prepare.py:1-98]() [tools/lm-trainer/train.py:24-90]() [tools/bigram-trainer/train.sh:25]() [tools/lm-trainer/colloquial.py:1-12]() [tools/lm-trainer/homophones.py:1-12]() [tools/lm-trainer/engine_pairs.py:1-10]() [tools/lm-trainer/contrast.py:1-16]() [tools/bigram-trainer/MODELS-NOTICE.txt:62-84]() [tools/lm-trainer/export.py:1-64]()
 
 ## 日文資料
 
@@ -103,7 +105,7 @@ python3 tools/lm-trainer/export.py <模型目錄> tools/bigram-trainer/.cache/se
 
 日文整句模型使用相同的訓練與匯出程式，但由 `prepare_japanese.py` 保留漢字、平假名與片假名。訓練文字會排除測試集的句子，降低評測受污染的風險。
 
-來源：[tools/bigram-trainer/JAPANESE.md:1-30]() [tools/bigram-trainer/jmnedict.py:1-6]() [tools/bigram-trainer/fetch-models.sh:22-35]() [tools/lm-trainer/JAPANESE.md:1-30]() [tools/lm-trainer/prepare_japanese.py:1-22]()
+來源：[tools/bigram-trainer/JAPANESE.md:1-30]() [tools/bigram-trainer/jmnedict.py:1-6]() [tools/bigram-trainer/fetch-models.sh:29-42]() [tools/lm-trainer/JAPANESE.md:1-30]() [tools/lm-trainer/prepare_japanese.py:1-22]()
 
 ## 發布與更新
 
@@ -123,4 +125,4 @@ flowchart TD
 
 模型變更後應以固定題組比較結果，見[選字評測](benchmark.md)。程式版本的流程見[發行與更新](release.md)。
 
-來源：[tools/bigram-trainer/fetch-models.sh:1-40]() [core/engine/model/Models.h:13-44]() [core/engine/controller/Environment.cpp:68-120]()
+來源：[tools/bigram-trainer/fetch-models.sh:1-47]() [core/engine/model/Models.h:13-44]() [core/engine/controller/Environment.cpp:75-127]()

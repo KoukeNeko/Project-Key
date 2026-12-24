@@ -36,7 +36,7 @@ McBopomofo 是必要相依元件，由 macOS、Linux 與 iOS 的建置指令碼�
 
 各平台不逐一列出引擎的原始檔，而是收錄 `core/engine` 的 `common`、`controller`、`engines` 與 `model` 內所有 `.cpp`。新增引擎檔案時不必修改建置指令碼。`speech` 只在提供 llama.cpp 時編譯。
 
-來源：[tools/fetch-mcbopomofo.sh:1-17]() [platforms/macos/build.sh:31-66]() [platforms/macos/build.sh:89-105]() [platforms/linux/CMakeLists.txt:51-83]() [platforms/windows/build.ps1:122-130]() [platforms/ios/project.yml:35-44]() [core/engine/controller/Environment.cpp:94-104]()
+來源：[tools/fetch-mcbopomofo.sh:1-17]() [platforms/macos/build.sh:31-66]() [platforms/macos/build.sh:90-106]() [platforms/linux/CMakeLists.txt:51-83]() [platforms/windows/build.ps1:122-130]() [platforms/ios/project.yml:35-44]() [core/engine/controller/Environment.cpp:101-111]()
 
 ## 下載的相依內容
 
@@ -53,7 +53,7 @@ McBopomofo 是必要相依元件，由 macOS、Linux 與 iOS 的建置指令碼�
 
 下載後以 `models.sha256` 與 `japanese.sha256` 核對，不符就停止。最後把標籤日期寫入 `models-version.txt`，供引擎判斷模型新舊。
 
-來源：[tools/fetch-mcbopomofo.sh:5-17]() [tools/fetch-llama.sh:1-15]() [tools/bigram-trainer/fetch-models.sh:24-40]()
+來源：[tools/fetch-mcbopomofo.sh:5-17]() [tools/fetch-llama.sh:1-15]() [tools/bigram-trainer/fetch-models.sh:31-47]()
 
 ## 建置時產生的資料
 
@@ -63,7 +63,7 @@ McBopomofo 是必要相依元件，由 macOS、Linux 與 iOS 的建置指令碼�
 
 `settings-rules.py` 將設定項目之間的規則產生到各平台的設定程式碼。產生結果已提交到儲存庫，一般建置不會執行，CI 以 `--check` 檢查是否過期。`settings-search.py` 以同樣方式產生 macOS 設定視窗的搜尋清單，`licenses.py` 則從 `THIRD_PARTY_NOTICES.md` 產生設定視窗的授權內容。
 
-來源：[tools/compile-lexicon.py:11-71]() [tools/fetch-contributors.py:101-169]() [platforms/macos/build.sh:89-93]() [platforms/linux/CMakeLists.txt:217-221]() [tools/settings-rules.py:9-48]() [tools/settings-search.py:1-16]()
+來源：[tools/compile-lexicon.py:11-71]() [tools/fetch-contributors.py:101-169]() [platforms/macos/build.sh:90-94]() [platforms/linux/CMakeLists.txt:222-226]() [tools/settings-rules.py:9-48]() [tools/settings-search.py:1-16]()
 
 ## macOS
 
@@ -81,7 +81,7 @@ platforms/macos/install.sh
 
 `install.sh` 先把新套件複製到目的地旁的暫存位置，再結束舊行程並換上新版。系統可能立即重新啟動被結束的輸入法，這個順序可避免啟動到只複製一半的套件。
 
-來源：[platforms/macos/build.sh:1-41]() [platforms/macos/build.sh:111-158]() [platforms/macos/install.sh:1-35]()
+來源：[platforms/macos/build.sh:1-41]() [platforms/macos/build.sh:112-159]() [platforms/macos/install.sh:1-35]()
 
 ## Windows
 
@@ -97,7 +97,7 @@ platforms/macos/install.sh
 
 `install.ps1` 分成提高權限與一般權限兩段。提高權限的部分把檔案放進 Program Files、註冊 DLL，最後才放入伺服器，失敗時還原原本的伺服器執行檔。一般權限的部分設定登入啟動並啟動伺服器。已載入的 DLL 以改名方式移開，不必先關閉使用它的應用程式。
 
-來源：[platforms/windows/build.ps1:8-40]() [platforms/windows/build.ps1:47-146]() [platforms/windows/build.ps1:194-337]() [platforms/windows/install.ps1:30-131]()
+來源：[platforms/windows/build.ps1:8-40]() [platforms/windows/build.ps1:47-146]() [platforms/windows/build.ps1:194-338]() [platforms/windows/install.ps1:30-147]()
 
 ## Linux
 
@@ -124,7 +124,7 @@ CMake 專案產生 `projectkey.so`、Qt 設定程式，以及條件符合時的 
 
 設定 `PROJECTKEY_SOURCE` 時改為建置指定的原始碼資料夾，不使用套件庫。
 
-來源：[platforms/linux/build.sh:1-38]() [platforms/linux/CMakeLists.txt:22-36]() [platforms/linux/CMakeLists.txt:115-146]() [platforms/linux/README.md:29-38]() [platforms/linux/install.sh:109-155]() [platforms/linux/install.sh:165-333]()
+來源：[platforms/linux/build.sh:1-38]() [platforms/linux/CMakeLists.txt:22-36]() [platforms/linux/CMakeLists.txt:116-149]() [platforms/linux/README.md:29-38]() [platforms/linux/install.sh:109-155]() [platforms/linux/install.sh:165-333]()
 
 ## iOS
 
@@ -132,4 +132,4 @@ CMake 專案產生 `projectkey.so`、Qt 設定程式，以及條件符合時的 
 
 中文整句模型 `sentence.bin` 不會複製到 iOS 套件。其他模型以記憶體對映方式讀取，以符合鍵盤擴充功能的記憶體限制。詳見 [iOS 鍵盤](ios.md)。
 
-來源：[platforms/ios/build.sh:1-31]() [platforms/ios/project.yml:1-89]()
+來源：[platforms/ios/build.sh:1-31]() [platforms/ios/project.yml:1-91]()

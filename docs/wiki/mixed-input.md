@@ -17,7 +17,7 @@
 
 「各 App 獨立模式」開啟時，`showMode` 在焦點移到另一個 App 時保存並還原模式、全半形與繁簡；最先取得焦點的 App 沿用目前狀態，之後第一次出現的 App 從中文、半形開始。
 
-來源：[core/engine/controller/ModeSwitch.cpp:48-78]() [core/engine/controller/ModeSwitch.cpp:110-119]() [core/engine/controller/ModeSwitch.cpp:140-250]() [core/engine/controller/Environment.h:184-227]()
+來源：[core/engine/controller/ModeSwitch.cpp:48-85]() [core/engine/controller/ModeSwitch.cpp:152-161]() [core/engine/controller/ModeSwitch.cpp:182-310]() [core/engine/controller/Environment.h:192-239]()
 
 ## 注音中的英文
 
@@ -38,7 +38,7 @@ flowchart TD
   H --> I["walk() 選字"]
 ```
 
-來源：[core/engine/engines/zhuyin/MixedInput.cpp:242-276]() [core/engine/engines/zhuyin/MixedInput.cpp:930-1044]() [core/engine/engines/zhuyin/MixedInput.cpp:1110-1224]() [core/engine/common/Settings.h:89]()
+來源：[core/engine/engines/zhuyin/MixedInput.cpp:242-276]() [core/engine/engines/zhuyin/MixedInput.cpp:930-1044]() [core/engine/engines/zhuyin/MixedInput.cpp:1110-1224]() [core/engine/common/Settings.h:90]()
 
 ## 判讀規則
 
@@ -76,7 +76,7 @@ flowchart TD
 
 注音組字中，數字鍵盤的數字與運算符號直接放進組字，不會先送出前面的文字。
 
-來源：[core/engine/engines/zhuyin/MixedInput.cpp:560-639]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:377-497]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:716-740]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:1015-1030]() [core/engine/controller/ComposingKeys.cpp:324-329]() [core/engine/controller/ComposingKeys.cpp:428-442]()
+來源：[core/engine/engines/zhuyin/MixedInput.cpp:560-639]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:377-497]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:716-740]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:1015-1030]() [core/engine/controller/ComposingKeys.cpp:327-332]() [core/engine/controller/ComposingKeys.cpp:437-451]()
 
 ## 英文與混合詞資料
 
@@ -89,9 +89,9 @@ flowchart TD
 
 `MixedWords` 的檔案以 Tab 分隔，`M` 開頭的列記錄英文、注音讀音與顯示文字，`C` 開頭的列記錄小寫與正式寫法；程式內另有一份預設值，沒有檔案時仍可使用。`ResolveEnglish` 把按鍵解析為英文：先查正式大小寫，再查單字表，最後對含空格的片語逐字查詢。
 
-`InputMacro` 是另一種特殊詞條。詞庫中以 `MACRO@` 開頭的值在查詢時換成當下的日期、時間或年份，因此「今天」這類讀音可以列出日期。
+`InputMacro` 是另一種特殊詞條。詞庫中以 `MACRO@` 開頭的值在查詢時換成當下的日期、時間或年份，因此「今天」這類讀音可以列出日期。這類詞條只作為候選，解碼、整句重排與選字學習都略過它們：句子不會自動換成日期，選用日期也不影響之後的排序。唯一的例外是單音節讀音沒有其他詞可用時。
 
-來源：[core/engine/model/MixedWords.cpp:100-174]() [core/engine/model/MixedWords.cpp:205-265]() [core/engine/model/EnglishWords.h:1-3]() [core/engine/model/InputMacro.h:1-17]()
+來源：[core/engine/model/MixedWords.cpp:100-174]() [core/engine/model/MixedWords.cpp:205-265]() [core/engine/model/EnglishWords.h:1-3]() [core/engine/model/InputMacro.h:1-18]() [core/engine/model/LatticeWalk.cpp:389-414]() [core/engine/model/SentenceRerank.cpp:560-566]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:1431-1443]()
 
 ## 拼音中的英文
 
@@ -105,7 +105,7 @@ flowchart TD
 
 使用者在候選中選過的英文會以 `latin:` 加上字母為鍵學習，之後提升為首選；改選中文則會取消這項偏好。
 
-來源：[core/engine/controller/Controller.h:502-515]() [core/engine/controller/Controller.cpp:789-870]() [core/engine/controller/ComposingKeys.cpp:66-82]() [core/engine/controller/ComposingKeys.cpp:290-298]() [core/engine/controller/CandidateGrid.cpp:866-880]()
+來源：[core/engine/controller/Controller.h:530-543]() [core/engine/controller/Controller.cpp:822-903]() [core/engine/controller/ComposingKeys.cpp:66-82]() [core/engine/controller/ComposingKeys.cpp:292-300]() [core/engine/controller/CandidateGrid.cpp:870-884]()
 
 ## Tab 轉換
 
@@ -124,10 +124,10 @@ flowchart TD
 
 「轉換後切換語言」關閉時，由英文轉成的組字送出後會自動回到英文模式。需要預先告訴系統是否會處理 `Tab` 的平台，可呼叫 `willHandleTab`。
 
-來源：[core/engine/controller/ModeSwitch.cpp:328-379]() [core/engine/controller/ModeSwitch.cpp:490-600]() [core/engine/controller/Controller.cpp:489-490]()
+來源：[core/engine/controller/ModeSwitch.cpp:388-439]() [core/engine/controller/ModeSwitch.cpp:550-661]() [core/engine/controller/Controller.cpp:515-516]()
 
 ## 中英之間的空格
 
 「中英間加空格」在送出時由 `CjkSpaced` 處理，在漢字與英數字相接處插入空格，並略過含有網址或電子郵件的文字。英文模式的第一個鍵若緊接在剛送出的中文後面，也會先補一個空格；之後若發現使用者輸入的是網址或電子郵件，且應用程式仍顯示相同內容，就把空格取回。中文模式下由應用程式自行輸入的數字或字母若緊接在剛送出的中文後面，控制器也會先補上空格。
 
-來源：[core/engine/controller/Typing.h:60-85]() [core/engine/controller/Controller.cpp:303-311]() [core/engine/controller/ModeSwitch.cpp:276-326]() [core/engine/controller/ComposingKeys.cpp:392-395]()
+來源：[core/engine/controller/Typing.h:60-85]() [core/engine/controller/Controller.cpp:304-312]() [core/engine/controller/ModeSwitch.cpp:336-386]() [core/engine/controller/ComposingKeys.cpp:401-404]()
