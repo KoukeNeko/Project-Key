@@ -1,19 +1,19 @@
 Package: fcitx5-projectkey
-Version: 0.21.4-1~noble
+Version: 0.21.5-1~noble
 Architecture: amd64
 Maintainer: KoukeNeko <noreply@users.noreply.github.com>
-Installed-Size: 13714
-Depends: libadwaita-1-0 (>= 1.5~beta), libc6 (>= 2.38), libcairo2 (>= 1.14.0), libfcitx5config6 (>= 5.1.7), libfcitx5core7 (>= 5.1.7), libfcitx5utils2 (>= 5.1.7), libgcc-s1 (>= 3.4), libglib2.0-0t64 (>= 2.44.0), libgtk-4-1 (>= 4.12.0), libjson-glib-1.0-0 (>= 1.5.2), libpango-1.0-0 (>= 1.22.0), libpangocairo-1.0-0 (>= 1.14.0), libqt6core6t64 (>= 6.4.0), libqt6dbus6t64 (>= 6.4.0), libqt6gui6t64 (>= 6.1.2), libqt6network6t64 (>= 6.1.2), libqt6widgets6t64 (>= 6.1.2), libsecret-1-0 (>= 0.7), libsoup-3.0-0 (>= 3.0.3), libssl3t64 (>= 3.0.0), libstdc++6 (>= 13.1), libwayland-client0 (>= 1.20.0), libxcb-xkb1, libxcb1, fcitx5, fcitx5-projectkey-data (= 2026.12.18+mcb154a553-1)
+Installed-Size: 14356
+Depends: libadwaita-1-0 (>= 1.5~beta), libc6 (>= 2.38), libcairo2 (>= 1.14.0), libfcitx5config6 (>= 5.1.7), libfcitx5core7 (>= 5.1.7), libfcitx5utils2 (>= 5.1.7), libgcc-s1 (>= 3.4), libglib2.0-0t64 (>= 2.44.0), libgtk-4-1 (>= 4.12.0), libjson-glib-1.0-0 (>= 1.5.2), libpango-1.0-0 (>= 1.22.0), libpangocairo-1.0-0 (>= 1.14.0), libqt6core6t64 (>= 6.4.0), libqt6dbus6t64 (>= 6.4.0), libqt6gui6t64 (>= 6.1.2), libqt6network6t64 (>= 6.1.2), libqt6widgets6t64 (>= 6.2.0), libsecret-1-0 (>= 0.7), libsoup-3.0-0 (>= 3.0.3), libssl3t64 (>= 3.0.0), libstdc++6 (>= 13.1), libwayland-client0 (>= 1.20.0), libxcb-xkb1, libxcb1, fcitx5, fcitx5-projectkey-data (= 2026.12.25+mcb154a553-1)
 Recommends: fonts-noto-cjk, libnotify-bin, gnome-keyring
 Replaces: fcitx5-projectkey-data
 Homepage: https://github.com/KoukeNeko/Project-Key
 Priority: optional
 Section: utils
-Filename: pool/main/f/fcitx5-projectkey/fcitx5-projectkey_0.21.4-1~noble_amd64.deb
-Size: 5215232
-SHA256: 0839473673a14c4a76b3c905d5bd93e4c103b1cbd35c9bb91b9baf935135fd29
-SHA1: 7de2d9c7bb6bc8f95de442d4378713e7b859841d
-MD5sum: 05977b9fbb274c7ffa165fdbe308e807
+Filename: pool/main/f/fcitx5-projectkey/fcitx5-projectkey_0.21.5-1~noble_amd64.deb
+Size: 5405764
+SHA256: b3557a3b978efb87b048b04ebf0a0a463e6736a36de20f1344dd964d4c9ad982
+SHA1: 069e3b47eaddfcf73c11dc9f7a55430a9370afef
+MD5sum: 10bf323981c8a1c89607df3defd7e477
 Description: Zhuyin input method for Fcitx5
  Project Key, a Zhuyin (Bopomofo) input method with sentence prediction,
  for Fcitx5 on GNOME, KDE and other desktops.

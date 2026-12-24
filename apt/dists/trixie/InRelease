@@ -4,25 +4,25 @@ Hash: SHA512
 Origin: Project Key
 Label: Project Key
 Codename: trixie
-Date: Wed, 23 Dec 2026 08:39:35 UTC
+Date: Thu, 24 Dec 2026 18:41:47 UTC
 Architectures: amd64
 Components: main
 MD5Sum:
- bb363a5008ca98c4efdf03d69d90a85b 1415 main/binary-amd64/Packages
- 1f4339c6f1136492e3aa28f9a1f32f29 774 main/binary-amd64/Packages.gz
+ adc5454e551fa79f018e7e2104a454e1 1415 main/binary-amd64/Packages
+ d5758875c627e64e32dbdc2d0ca58a2e 774 main/binary-amd64/Packages.gz
  3d983cefd907751fc7be098599d00958 75 main/binary-amd64/Release
 SHA1:
- 47047861f2db017cafe57330df9e9d94c895ad33 1415 main/binary-amd64/Packages
- 29d3de2fd137d3c9fd4f8eb658db3c842dce1c8d 774 main/binary-amd64/Packages.gz
+ 5cd5110f910d34a6a5ae6d65ff8d3885079aed83 1415 main/binary-amd64/Packages
+ b10507630e716fe1096831aac9c8a68d777fdf44 774 main/binary-amd64/Packages.gz
  98c05fe6c462b0ac1e1450f7884cf3c9658a1e92 75 main/binary-amd64/Release
 SHA256:
- 95e8cbe3ccddfb3e86174aad351a3f1fc7645361602a53553493349ec96ced0c 1415 main/binary-amd64/Packages
- a595ee21ac7338408380e5254bab6928e64f66423acb9478929bd2d0b08900ae 774 main/binary-amd64/Packages.gz
+ af6c3efd5a56832fd44cc211206b28b147810d6c2e9675b166db90ad26688947 1415 main/binary-amd64/Packages
+ bda5e4505973da52eda502ce0a15e5d3452ffb437a6985a7a813ed703744e407 774 main/binary-amd64/Packages.gz
  3607a1a94c098b2a50fa62f3eafdc0469ef9aebeca7ff087027fed92e1e491a8 75 main/binary-amd64/Release
 -----BEGIN PGP SIGNATURE-----
 
-iHUEARYKAB0WIQRBmIkPCjqsUPEXNb/gmbtexz/r/gUCayuIxwAKCRDgmbtexz/r
-/j/TAP9uj+YKyjM7oQb9hjFrGqhOL8N4QC74RAj25aV8oUOG0wD6A2wvVoeG6Y2G
-QMaju3FmEB3Hf9RuJQ1ZNoXrjKWdgwc=
-=V3dr
+iHUEARYKAB0WIQRBmIkPCjqsUPEXNb/gmbtexz/r/gUCay1nawAKCRDgmbtexz/r
+/ijAAQChclz0dGiCA49JQ0ljmOCnyQuLxPDB6xa/Xe2kmYH9NwD/fldIro89mkwa
+XadfzKqM9c4VcgFtKq7TjlkWuJiLXQc=
+=bQap
 -----END PGP SIGNATURE-----
