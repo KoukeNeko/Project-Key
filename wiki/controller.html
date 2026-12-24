@@ -49,7 +49,7 @@
 <details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#職責與檔案">職責與檔案</a></li><li class="h2"><a href="#類別關係">類別關係</a></li><li class="h2"><a href="#建立組字引擎">建立組字引擎</a></li><li class="h2"><a href="#按鍵分派順序">按鍵分派順序</a></li><li class="h2"><a href="#組字中的按鍵">組字中的按鍵</a></li><li class="h2"><a href="#送出">送出</a></li><li class="h2"><a href="#重排與按鍵延遲">重排與按鍵延遲</a></li><li class="h2"><a href="#讓應用程式保持一致">讓應用程式保持一致</a></li></ul></details>
 <p><code>Controller</code> 是平台與組字引擎之間的狀態機：每個按鍵都從 <code>handleKey</code> 進入，由它決定交給引擎、操作候選視窗、切換模式，或放行給應用程式。</p>
 <h2 id="職責與檔案">職責與檔案</h2>
-<p>類別宣告集中在 <code>Controller.h</code>，實作依主題分成五個檔案。</p>
+<p>類別宣告集中在 <code>Controller.h</code>，實作依主題分成六個檔案。</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -69,6 +69,10 @@
 <tr>
 <td><code>ModeSwitch.cpp</code></td>
 <td>中英日模式、英文模式的按鍵、<code>Tab</code> 轉換、全半形與繁簡切換</td>
+</tr>
+<tr>
+<td><code>GameMode.cpp</code></td>
+<td>遊戲模式的狀態與聊天鍵，由 <code>Controller</code> 持有</td>
 </tr>
 <tr>
 <td><code>CandidateGrid.cpp</code></td>
@@ -154,7 +158,7 @@
 </pre></figure>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/core/engine/controller/Controller.cpp#L127-L167" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:127-167</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/core/engine/controller/Controller.cpp#L179-L210" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:179-210</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/core/engine/controller/Controller.h#L478-L495" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.h<wbr><span>:478-495</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/core/engine/controller/Environment.h#L242-L252" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Environment.h<wbr><span>:242-252</span></a></p>
 <h2 id="按鍵分派順序">按鍵分派順序</h2>
-<p><code>handleKey</code> 是外層：結束上一次的送出後重選、累計打字統計、結束 Shift 連按的輪替，並設定這個鍵可以等待重排的期限，然後呼叫 <code>handleKeyEvent</code>。後者把較長的步驟交給 <code>settleBeforeKey</code>、<code>prepareComposer</code>、<code>normalizeKey</code> 與 <code>typeEnglish</code>，並依固定順序檢查，前面的條件成立就不再往下。</p>
+<p><code>handleKey</code> 是外層：結束上一次的送出後重選、累計打字統計、結束 Shift 連按的輪替，並設定這個鍵可以等待重排的期限，然後呼叫 <code>handleKeyEvent</code>。<a href="input-methods.html#遊戲模式-beta">遊戲模式</a>停用輸入法時，<code>handleKey</code> 只看該鍵是否為聊天鍵，隨即放行。<code>handleKeyEvent</code> 把較長的步驟交給 <code>settleBeforeKey</code>、<code>prepareComposer</code>、<code>normalizeKey</code> 與 <code>typeEnglish</code>，並依固定順序檢查，前面的條件成立就不再往下。</p>
 <ol>
 <li>沒有詞庫時直接回傳未處理，按鍵交給應用程式。</li>
 <li>詞庫查詢列（<code>Ctrl+Shift+;</code>）開啟時由它接手。</li>
