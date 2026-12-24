@@ -343,7 +343,7 @@ footer a:hover{color:var(--ink);text-decoration:underline}
   <div class="row">
     <p>Project Key 是免費的中文輸入法，支援注音、拼音與雙拼，另提供日文輸入（Beta），適用於 macOS、Windows 與 Linux。輸入整句後一次轉換，引擎依上下文在同音字組合中選出最可能的寫法，選字運算全部在本機完成。</p>
     <div class="go">
-      <div class="stat">注音盲測整句正確<b>5,040<span>/5,700</span></b></div>
+      <div class="stat">注音盲測整句正確<b>5,053<span>/5,700</span></b></div>
       <div class="inst">
         <span class="os">macOS · Homebrew</span>
         <div class="cmd"><code id="c-hero">brew install --cask koukeneko/tap/project-key</code><button class="copy" type="button" data-copy="c-hero">複製</button></div>
@@ -383,7 +383,7 @@ footer a:hover{color:var(--ink);text-decoration:underline}
   <p class="sh"><b>02</b>盲測成績</p>
   <div class="grid">
     <div>
-      <h2 id="score-h"><span class="nb">5,700 句盲測，</span><span class="nb">5,040 句整句正確</span></h2>
+      <h2 id="score-h"><span class="nb">5,700 句盲測，</span><span class="nb">5,053 句整句正確</span></h2>
       <p class="lede">第三批測試集涵蓋 19 個分類共 5,700 句（真實語料 4 類 1,200 句、生成語料 15 類 4,500 句），未用於任何輸入法的訓練或調整。每句以大千鍵位連續輸入，中途不手動選字，輸入完成後與原句比對。</p>
       <div class="acts">
         <a class="btn line" href="benchmark.html">與其他 11 套輸入法比較 →</a>
@@ -392,18 +392,18 @@ footer a:hover{color:var(--ink);text-decoration:underline}
     </div>
     <div>
       <dl class="stats">
-        <div><dt>整句正確率</dt><dd>88.4<small>%</small></dd></div>
-        <div><dt>字元錯誤率</dt><dd>1.37<small>%</small></dd></div>
-        <div><dt>記憶體峰值</dt><dd>28.1<small>MB</small></dd></div>
+        <div><dt>整句正確率</dt><dd>88.6<small>%</small></dd></div>
+        <div><dt>字元錯誤率</dt><dd>1.32<small>%</small></dd></div>
+        <div><dt>記憶體峰值</dt><dd>28.2<small>MB†</small></dd></div>
       </dl>
       <div class="blocks" aria-hidden="true">
-        <div><h3>衛教 health<span>277<small> / 300</small></span></h3><div class="dots" id="d-health"></div></div>
-        <div><h3>演講 speech<span>280<small> / 300</small></span></h3><div class="dots" id="d-speech"></div></div>
-        <div><h3>新聞 news<span>267<small> / 300</small></span></h3><div class="dots" id="d-news"></div></div>
-        <div><h3>維基 wiki<span>215<small> / 300</small></span></h3><div class="dots" id="d-wiki"></div></div>
+        <div><h3>衛教 health<span>280<small> / 300</small></span></h3><div class="dots" id="d-health"></div></div>
+        <div><h3>演講 speech<span>279<small> / 300</small></span></h3><div class="dots" id="d-speech"></div></div>
+        <div><h3>新聞 news<span>269<small> / 300</small></span></h3><div class="dots" id="d-news"></div></div>
+        <div><h3>維基 wiki<span>217<small> / 300</small></span></h3><div class="dots" id="d-wiki"></div></div>
       </div>
-      <p class="key"><span><i></i>整句正確</span><span><i class="x"></i>含錯字（真實 4 類 161 句）</span></p>
-      <p class="fine">上圖展示真實語料 4 類共 1,200 句（整句正確 1,039 句、86.6%）；其餘 15 個生成分類共 4,500 句為 88.9%。結果為 Project Key 0.19.3（models-2026-12-18）macOS 實裝版實測；另給前文時全體正確率 90.3%，峰值 footprint 28.1 MB（含日文功能之開發版為 28.2 MB）。</p>
+      <p class="key"><span><i></i>整句正確</span><span><i class="x"></i>含錯字（真實 4 類 155 句）</span></p>
+      <p class="fine">上圖展示真實語料 4 類共 1,200 句（整句正確 1,045 句、87.1%）；其餘 15 個生成分類共 4,500 句為 89.1%。結果為 Project Key 0.21.5（models-2026-12-25）由跨平台共用 C++20 核心引擎（Windows x64）同集加測；帶前文全體正確率 90.3%、打字習慣 89.1%。Windows 峰值工作集 31.5 MB／提交 21.9 MB，macOS 峰值 footprint † 沿用同架構實測值 28.2 MB（0.19.3 macOS 實裝版實測為 88.4%、28.1 MB）。</p>
     </div>
   </div>
 </section>
@@ -675,12 +675,12 @@ document.getElementById('demo').addEventListener('keydown', e => {
   if (handled) e.preventDefault();
 });
 
-// 02: one dot per sentence in test-set order; indices of the sentences 0.19.3 got wrong (batch C real-world corpora, primary condition).
+// 02: one dot per sentence in test-set order; indices of the sentences 0.21.5 got wrong (batch C real-world corpora, primary condition).
 const WRONG = {
-  health: [11,26,73,75,87,119,123,127,137,149,156,189,191,225,232,236,262,273,276,284,288,296,297],
-  speech: [0,38,42,46,57,81,91,118,122,123,141,142,143,165,166,175,198,206,234,259],
-  news: [2,9,15,28,54,76,102,105,117,132,152,174,177,181,188,203,206,219,229,230,235,240,247,253,255,258,260,262,264,267,288,289,299],
-  wiki: [1,5,6,8,11,20,24,29,31,35,37,39,40,41,44,46,52,54,56,58,77,79,80,88,90,95,100,103,112,113,114,116,117,122,124,125,131,132,136,138,141,143,157,159,160,161,165,179,181,183,184,185,188,191,192,197,199,201,204,205,212,222,224,226,231,233,243,248,249,264,267,270,272,273,274,276,277,280,287,288,289,290,293,296,298],
+  health: [11,26,73,87,119,123,127,137,149,156,189,225,232,236,273,276,284,288,296,297],
+  speech: [0,38,42,46,57,81,91,118,122,132,141,142,143,165,166,175,198,206,230,234,245],
+  news: [2,9,15,28,54,76,102,105,117,132,152,177,181,188,203,206,219,229,230,235,240,247,253,255,258,262,264,267,288,289,299],
+  wiki: [1,5,6,8,11,12,20,24,29,31,35,37,39,40,41,44,46,52,54,56,58,69,77,79,80,88,90,95,100,103,112,113,114,116,117,122,124,125,132,136,138,141,143,157,159,160,161,165,179,181,183,184,185,188,191,192,199,201,204,205,212,222,224,226,231,233,243,249,264,267,270,272,273,274,276,277,280,288,289,290,293,296,298],
 };
 const blocks = [['health', 300], ['speech', 300], ['news', 300], ['wiki', 300]].map(([id, n]) => {
   const bad = new Set(WRONG[id]), el = document.getElementById('d-' + id);
