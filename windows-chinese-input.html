@@ -57,9 +57,18 @@
 <ol>
 <li>在「設定 → 系統 → 系統資訊」查看「系統類型」，確認電腦是 x64 還是 ARM。</li>
 <li>從<a href="https://github.com/KoukeNeko/Project-Key/releases/latest">最新發行版</a>下載檔名含 <code>windows-x64-setup.exe</code> 或 <code>windows-arm64-setup.exe</code> 的安裝程式並執行。</li>
-<li>安裝程式會自動加入輸入法。按 <kbd>Win</kbd>＋<kbd>空白鍵</kbd> 切換到 Project Key。</li>
+<li>在 Windows 要求管理員權限時同意。安裝程式會自動加入輸入法。按 <kbd>Win</kbd>＋<kbd>空白鍵</kbd> 切換到 Project Key。</li>
 </ol>
-<p>使用 Scoop 時，執行下列兩行：</p>
+<h3 id="warning">出現安全性警告時</h3>
+<p>Windows 安裝檔目前沒有數位簽章，下載或執行時可能出現警告。請只從上方的發行頁下載，並先在 PowerShell 核對檔案：</p>
+<pre><code>Get-FileHash "$HOME\Downloads\ProjectKey-*-setup.exe"</code></pre>
+<p>將結果與發行頁「Files · 檔案」表格的 SHA-256 比對，英文大小寫不影響結果。兩者不同時，請刪除檔案並重新下載。</p>
+<ul>
+<li><b>SmartScreen（Windows 已保護您的電腦）</b>：核對無誤後，按「其他資訊」，再按「仍要執行」。按鈕文字可能因 Windows 版本略有不同；公司或學校管理的電腦可能不提供這個選項。</li>
+<li><b>智慧型應用程式控制（Smart App Control，Windows 11）</b>：此功能可能直接封鎖未簽章的程式，而且<a href="https://support.microsoft.com/zh-tw/windows/smart-app-control-faq-285ea03d-fa88-4d56-882e-6698afdb7003">無法為單一程式設定例外</a>。改用 Scoop 安裝也可能遭到封鎖。不建議為了安裝 Project Key 關閉這項保護。</li>
+</ul>
+<h3>使用 Scoop 安裝</h3>
+<p>已安裝 Scoop 時，執行下列兩行：</p>
 <pre><code>scoop bucket add koukeneko https://github.com/KoukeNeko/scoop-bucket
 scoop install koukeneko/project-key</code></pre>
 <p>移除時，在「設定 → 應用程式」解除安裝。自訂詞與選字紀錄會保留。</p>
