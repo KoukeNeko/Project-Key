@@ -8306,6 +8306,68 @@ int main(int argc, char** argv) {
     env.lm->setMacroConverter(nullptr);
   }
 
+  // candidatesAlwaysOpen populates controller.candidates() and panel->rows[0] directly while typing,
+  // supports chooseAndCommit() without Key::kDown (including Zhuyin literal), and leaves canRefine()
+  // true when deferred background refinement is enabled.
+  {
+    MemorySettings prefs;
+    prefs.set(Setting::kCandidatePosition, 1);
+    prefs.set(Setting::kAbbreviated, 1);
+    prefs.set(Setting::kZhuyinReconversion, 0);
+    Environment local = env;
+    local.settings = &prefs;
+    local.candidatesAlwaysOpen = true;
+    local.refines = std::make_shared<ProjectKey::RefineCoordinator>();
+    local.refines->setPost([] {});
+    FakeClient host;
+    Controller ctrl(local, host);
+    ProjectKey::InPlaceReview review(ctrl, host, prefs);
+    ctrl.setDeferredRerank(true);
+
+    // Typing populates candidates() and panel->rows[0] without Key::kDown.
+    Type(ctrl, "su3cl");
+    assert(ctrl.panel() && !ctrl.panel()->rows.empty() && ctrl.panel()->selectedRow == -1);
+    assert(!ctrl.candidates().empty() && ctrl.candidates().front() == ctrl.panel()->rows[0][0]);
+    if (local.sentences && local.sentences->isLoaded()) assert(ctrl.canRefine());
+    // Normal chooseAndCommit without Key::kDown.
+    const std::string picked = ctrl.candidates()[0];
+    review.chooseAndCommit(0);
+    assert(host.committed == picked);
+
+    // Zhuyin literal candidate via chooseAndCommit without Key::kDown.
+    host.committed.clear();
+    Type(ctrl, "su3");
+    const auto& cands = ctrl.candidates();
+    auto zyIt = std::find(cands.begin(), cands.end(), "ㄋㄧˇ");
+    assert(zyIt != cands.end());
+    review.chooseAndCommit(static_cast<int>(zyIt - cands.begin()));
+    assert(host.committed == "ㄋㄧˇ");
+
+    // Key::kDown still works identically as before.
+    host.committed.clear();
+    Type(ctrl, "su");
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kDown)) && ctrl.panel()->selectedRow == 0);
+    assert(std::find(ctrl.candidates().begin(), ctrl.candidates().end(), "ㄋㄧ") != ctrl.candidates().end());
+
+    // Soft touch altKey/altPenalty flows through KeyEvent into ZhuyinComposer.
+    host.committed.clear();
+    EscapeAll(ctrl, host);
+    ProjectKey::KeyEvent q = Press("q");
+    q.altKey = 'w';
+    q.altPenalty = 0.3f;
+    assert(ctrl.handleKey(q));
+    Type(ctrl, "8 ap7");
+    assert(host.marked == "他們");
+
+    // With abbreviated off, an un-inserted syllable must not keep stale candidates for the prior word.
+    EscapeAll(ctrl, host);
+    prefs.set(Setting::kAbbreviated, 0);
+    Type(ctrl, "su3");
+    assert(!ctrl.candidates().empty());
+    Type(ctrl, "c");
+    assert(ctrl.isTypingSyllable() && ctrl.candidates().empty());
+  }
+
   std::printf("ControllerTest passed\n");
   return 0;
 }

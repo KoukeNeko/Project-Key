@@ -645,6 +645,7 @@ void Controller::choose(int index) {
 }
 
 void Controller::chooseAndCommit(int index) {
+  if (!choosing_ && env_.candidatesAlwaysOpen && rowSegment_) openListAt(*rowSegment_, /*render=*/false);
   if (!choosing_ || index < 0 || index >= static_cast<int>(candidates_.size())) return;
   pick(index, /*moveOn=*/false);
   if (composer_->isEmpty()) return;  // the Zhuyin itself, which already sent the composition

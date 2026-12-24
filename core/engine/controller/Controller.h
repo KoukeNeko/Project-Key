@@ -335,7 +335,7 @@ class Controller {
   // The rest are of a printable ASCII `key`, which punctuation may take as another one's.
   bool typeIntoComposition(const KeyEvent& event, char& key, bool empty);
   void beginComposition();     // tells the composer what is before it
-  void typeReading(char key);  // a key of a syllable
+  void typeReading(char key, char altKey = 0, float altPenalty = 0.0f);  // a key of a syllable
   void typeRoman(char key);    // a letter of a romanization's run (roman_)
   bool typePunctuation(char& key, bool control, bool empty);
   bool startsNumber(const KeyEvent& event, char key) const;

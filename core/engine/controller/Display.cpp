@@ -155,6 +155,7 @@ void Controller::fillGrid(PanelContent& content) {
 void Controller::hidePanel() {
   rowSegment_.reset();
   pinnedRow_.reset();
+  if (env_.candidatesAlwaysOpen) candidates_.clear();
   toast_.clear();
   toastHintShown_ = false;
   client_.hideHint();
@@ -441,16 +442,22 @@ Controller::TypingRow Controller::typingRow(size_t start) {
       row.words = passiveRow(*segment, all);
     } else {
       row.words.assign(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(firstRowSize(all)));
+      if (env_.candidatesAlwaysOpen) {
+        candidates_ = std::move(all);
+        row.guess = 0;
+      }
     }
     std::vector<int> rowStarts, columns;
-    pack(all, &rowStarts, &columns);
+    pack(env_.candidatesAlwaysOpen ? candidates_ : all, &rowStarts, &columns);
     // Folded as when choosing: with more rows, the page label, drawn with a down chevron.
     if (rowStarts.size() > 1) row.page = "1/" + std::to_string(rowStarts.size());
   }
-  auto at = std::find(row.words.begin(), row.words.end(), segment->text);
-  if (roman_.preferred) row.guess = 0;
-  else if (at != row.words.end()) row.guess = static_cast<int>(at - row.words.begin());
-  else if (!row.words.empty() && segment->reading.starts_with("_mixed_")) row.guess = 0;
+  if (!env_.candidatesAlwaysOpen) {
+    auto at = std::find(row.words.begin(), row.words.end(), segment->text);
+    if (roman_.preferred) row.guess = 0;
+    else if (at != row.words.end()) row.guess = static_cast<int>(at - row.words.begin());
+    else if (!row.words.empty() && segment->reading.starts_with("_mixed_")) row.guess = 0;
+  }
   if (!env_.candidatesAlwaysOpen && !pinned && !row.words.empty() && roman_.offers.empty()) {
     pinnedRow_ = PinnedRow{segment->start, segment->length, columns(), segment->reading, row.words, row.page};
   }
@@ -526,7 +533,10 @@ void Controller::refresh() {
   // open, the word just typed takes its place, so the panel stays up from one syllable to the
   // next instead of fading out at each tone.
   std::optional<size_t> typing = choosing_ ? std::nullopt : openSegment();
-  if (!typing && !choosing_ && typed_ && !choosingPrefix()) typing = segmentBeforeCursor();
+  if (!typing && !choosing_ && typed_ && !choosingPrefix() &&
+      (!env_.candidatesAlwaysOpen || composer_->pendingReading().empty())) {
+    typing = segmentBeforeCursor();
+  }
   MarkedText marked = markText(typing, content);
   const std::optional<SyllableSelection> selected = selectedSyllables();
   if (selected) {  // marked as a chosen word is
@@ -567,7 +577,9 @@ void Controller::refresh() {
     row = typingRow(*typing);
   } else if (!choosing_) {
     pinnedRow_.reset();
+    if (env_.candidatesAlwaysOpen) candidates_.clear();
   }
+  if (!choosing_ && env_.candidatesAlwaysOpen && row.words.empty()) candidates_.clear();
   rowSegment_ = row.words.empty() ? std::nullopt : typing;
 
   std::string toast = std::exchange(toast_, {});

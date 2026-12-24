@@ -123,7 +123,7 @@ void testReleasedPages() {
   auto readAt = [&](const char* mapping, size_t offset, size_t length) {
     std::vector<char> buffer(length);
     const char* bytes = reads.at(mapping + offset, length, buffer.data());
-#if defined(PROJECTKEY_FILE_READS) && !(defined(__APPLE__) && TARGET_OS_OSX)  // as FileReads::at() reads
+#if defined(PROJECTKEY_FILE_READS) && !defined(__APPLE__)  // as FileReads::at() reads
     assert(bytes == buffer.data());  // read from the file, not the mapping
 #endif
     return std::string(bytes, length);
@@ -2065,6 +2065,90 @@ int main(int argc, char** argv) {
     assert(run("najiujiba").find("那就寄") == 0);
     assert(py.choose(py.segments()[1], "記"));
     assert(run("najiujiba").find("那就記") == 0);
+  }
+
+  // CharModel::continuations() must decompose probability(first, second, next) identically
+  // across boundary, unseen, bigram-only, trigram+bigram, and multi-group (>341 records) tables.
+  {
+    constexpr uint32_t kB = ProjectKey::CharModel::kBoundary;
+    ProjectKey::CharModel::Tables tables;
+    const uint32_t a = 0x4E00, b = 0x4E01, c = 0x4E02;
+    tables.unigrams = {{a, 0.2f}, {b, 0.3f}, {c, 0.1f}};
+    // Add > 400 extra unigrams and bigrams so ScanRange crosses kGroup (341 records).
+    for (uint32_t i = 0; i < 420; ++i) {
+      const uint32_t cp = 0x5000 + i;
+      tables.unigrams.push_back({cp, 0.0005f});
+      tables.bigrams.push_back({(static_cast<uint64_t>(b) << ProjectKey::CharModel::kBits) | cp, 0.001f + 0.000001f * i});
+    }
+    tables.bigrams.push_back({(static_cast<uint64_t>(kB) << ProjectKey::CharModel::kBits) | a, 0.4f});
+    tables.bigrams.push_back({(static_cast<uint64_t>(b) << ProjectKey::CharModel::kBits) | c, 0.25f});
+    std::sort(tables.unigrams.begin(), tables.unigrams.end(), [](const auto& x, const auto& y) { return x.key < y.key; });
+    std::sort(tables.bigrams.begin(), tables.bigrams.end(), [](const auto& x, const auto& y) { return x.key < y.key; });
+    tables.bigramContexts = {{kB, 0.6f}, {b, 0.2f}};
+    tables.trigramContexts = {{(static_cast<uint64_t>(a) << ProjectKey::CharModel::kBits) | b, 0.3f}};
+    tables.trigrams = {
+        {((static_cast<uint64_t>(a) << ProjectKey::CharModel::kBits) | b) << ProjectKey::CharModel::kBits | c, 0.5f},
+        {((static_cast<uint64_t>(a) << ProjectKey::CharModel::kBits) | b) << ProjectKey::CharModel::kBits | 0x5180, 0.07f},
+    };
+    std::sort(tables.trigrams.begin(), tables.trigrams.end(), [](const auto& x, const auto& y) { return x.key < y.key; });
+    const std::string cmPath = tempPath("ComposerTest-char-cont.bin");
+    assert(ProjectKey::CharModel::save(cmPath, tables));
+    ProjectKey::CharModel cm;
+    assert(cm.load(cmPath));
+    std::vector<ProjectKey::CharModel::Continuation> deltas;
+    const std::vector<std::pair<uint32_t, uint32_t>> contexts = {
+        {kB, kB}, {kB, a}, {a, b}, {c, b}, {0x9999, 0x9998}, {0x9999, b}, {a, 0x9999},
+    };
+    const std::vector<uint32_t> probes = {a, b, c, 0x5000, 0x50FF, 0x5154, 0x5155, 0x5180, 0x51A3, 0x9997};
+    for (const auto& [first, second] : contexts) {
+      const double scale = cm.continuations(first, second, deltas);
+      std::unordered_map<uint32_t, double> deltaMap;
+      for (const auto& d : deltas) deltaMap[d.codePoint] += d.delta;
+      for (uint32_t next : probes) {
+        const double expected = cm.probability(first, second, next);
+        const double actual = scale * cm.unigramProbability(next) + deltaMap[next];
+        assert(std::fabs(expected - actual) <= 1e-12);
+      }
+    }
+    std::filesystem::remove(cmPath);
+  }
+
+  // Soft touch-point spatial neighbor correction (Level 1 syllable validity, abbreviated guard,
+  // and Level 2 lattice phrase correction).
+  {
+    // 1. Level 1 mid-syllable: t (ㄔ, alt r=ㄐ) + u (ㄧ) + 4 (ˋ) -> ㄐㄧˋ.
+    ProjectKey::ZhuyinComposer sp(lm, nullptr, nullptr, Composer::kContextWeight, Composer::kTrigramWeight,
+                                  nullptr, Composer::kCharWeight, nullptr, true, false, false);
+    assert(sp.typeReadingKeyWithAlt('t', 'r', 0.2f) == Composer::KeyResult::kHandled);
+    assert(sp.typeReadingKeyWithAlt('u', 0, 0.0f) == Composer::KeyResult::kHandled);
+    assert(sp.typeReadingKeyWithAlt('4', 0, 0.0f) == Composer::KeyResult::kHandled);
+    assert(sp.readingCount() == 1 && !sp.segments().empty() && sp.segments()[0].reading == "ㄐㄧˋ");
+
+    // 2. Level 1 tone: s (ㄋ) + u (ㄧ) + 7 (˙, alt 6=ˊ) -> ㄋㄧˊ.
+    sp.clear();
+    assert(sp.typeReadingKeyWithAlt('s', 0, 0.0f) == Composer::KeyResult::kHandled);
+    assert(sp.typeReadingKeyWithAlt('u', 0, 0.0f) == Composer::KeyResult::kHandled);
+    assert(sp.typeReadingKeyWithAlt('7', '6', 0.2f) == Composer::KeyResult::kHandled);
+    assert(sp.readingCount() == 1 && !sp.segments().empty() && sp.segments()[0].reading == "ㄋㄧˊ");
+
+    // 3. Abbreviated guard: s (ㄋ, alt d=ㄎ) + c (ㄏ) stays two open syllables ㄋ* + ㄏ*.
+    sp.clear();
+    assert(sp.typeReadingKeyWithAlt('s', 'd', 0.2f) == Composer::KeyResult::kHandled);
+    assert(sp.typeReadingKeyWithAlt('c', 0, 0.0f) == Composer::KeyResult::kHandled);
+    assert(sp.readingCount() == 2);
+
+    // 4. Level 2 lattice phrase: q (ㄆ, alt w=ㄊ) + 8 (ㄚ) + Space + a (ㄇ) + p (ㄣ) + 7 (˙) -> 他們.
+    sp.clear();
+    assert(sp.typeReadingKeyWithAlt('q', 'w', 0.3f) == Composer::KeyResult::kHandled);
+    assert(sp.typeReadingKeyWithAlt('8', 0, 0.0f) == Composer::KeyResult::kHandled);
+    assert(sp.completeWithFirstTone() == Composer::KeyResult::kHandled);
+    assert(sp.typeReadingKeyWithAlt('a', 0, 0.0f) == Composer::KeyResult::kHandled);
+    assert(sp.typeReadingKeyWithAlt('p', 0, 0.0f) == Composer::KeyResult::kHandled);
+    assert(sp.typeReadingKeyWithAlt('7', 0, 0.0f) == Composer::KeyResult::kHandled);
+    assert(sp.text() == "他們" && !sp.segments().empty());
+    auto cands = sp.candidates(sp.segments().front());
+    assert(!cands.empty() && cands.front() == "他們");
+    assert(sp.choose(sp.segments().front(), "他們") && sp.text() == "他們");
   }
 
   std::printf("ComposerTest passed\n");

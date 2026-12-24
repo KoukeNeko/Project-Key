@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <limits>
 #include <unordered_set>
 
 #include "engines/zhuyin/Domains.h"
@@ -89,6 +91,7 @@ IComposer::KeyResult ZhuyinComposer::typeReadingKey(char key, bool singleSyllabl
     KeyResult res = insertPendingSyllable(untoned, sylKeys, sylOver, /*deferWalk=*/mixed);
     if (res == KeyResult::kHandled) {
       pendingKeys_.clear();
+      pendingAlts_.clear();
       pendingOverwritten_ = false;
       pendingSoftSpace_ = false;
       if (mixed) reparseActiveRun(/*forceWalk=*/true);
@@ -127,9 +130,11 @@ IComposer::KeyResult ZhuyinComposer::typeReadingKey(char key, bool singleSyllabl
       bool corrects = !abbreviated_ && !omitTones_;  // the run may end in a syllable a key corrected
       if (canRecover || hasMixedPrefixTail || reordered || corrects || IsNumberKey(key)) {
         std::string savedPending = pendingKeys_;
+        std::vector<PendingAlt> savedAlts = pendingAlts_;
         bool savedOver = pendingOverwritten_;
         bool savedSoft = pendingSoftSpace_;
         pendingKeys_ += key;
+        pendingAlts_.push_back(incomingAlt_);
         pendingOverwritten_ = true;
         reparseActiveRun(/*forceWalk=*/true);
         bool matchedMixed = !meta_.empty() && grid_.cursor() > 0 && meta_[grid_.cursor() - 1].isMixed;
@@ -139,6 +144,7 @@ IComposer::KeyResult ZhuyinComposer::typeReadingKey(char key, bool singleSyllabl
         }
         reading_ = untoned;
         pendingKeys_ = std::move(savedPending);
+        pendingAlts_ = std::move(savedAlts);
         pendingOverwritten_ = savedOver;
         pendingSoftSpace_ = savedSoft;
         reparseActiveRun(/*forceWalk=*/true);
@@ -151,6 +157,7 @@ IComposer::KeyResult ZhuyinComposer::typeReadingKey(char key, bool singleSyllabl
     pendingOverwritten_ = true;
   }
   pendingKeys_ += key;
+  pendingAlts_.push_back(incomingAlt_);
   showReading();
   if (mixed) {
     reparseActiveRun(/*forceWalk=*/shown || readingShown_);
@@ -158,6 +165,146 @@ IComposer::KeyResult ZhuyinComposer::typeReadingKey(char key, bool singleSyllabl
     walk();
   }
   return KeyResult::kHandled;
+}
+
+bool ZhuyinComposer::trySpatialCorrection(char key, PendingAlt incoming) {
+  if (reading_.isEmpty() || pendingKeys_.empty() || pendingOverwritten_ || reading_.hasToneMarkerOnly() ||
+      pendingKeys_.size() > 3) {
+    return false;
+  }
+  bool anyAlt = incoming.key != 0;
+  for (const PendingAlt& alt : pendingAlts_) anyAlt = anyAlt || (alt.key != 0);
+  if (!anyAlt) return false;
+  const BopomofoKeyboardLayout* layout = reading_.keyboardLayout();
+  auto symbolPlace = [&](char k) -> int {
+    if (k == ' ') return 4;
+    if (!reading_.isValidKey(k)) return 0;
+    BopomofoSyllable s = layout->syllableFromKeySequence(std::string(1, k));
+    if (s.hasToneMarker()) return 4;
+    if (s.hasVowel()) return 3;
+    if (s.hasMiddleVowel()) return 2;
+    if (s.hasConsonant()) return 1;
+    return 0;
+  };
+  auto syllableLastPlace = [](const BopomofoSyllable& s) -> int {
+    return s.hasVowel() ? 3 : s.hasMiddleVowel() ? 2 : s.hasConsonant() ? 1 : 0;
+  };
+  const int incomingPlace = symbolPlace(key);
+  const int openLastPlace = syllableLastPlace(reading_.syllable());
+  // Never merge an initial/earlier-or-equal place into the open syllable (preserves abbreviated input).
+  if (incomingPlace == 0 || incomingPlace <= openLastPlace) return false;
+  auto isValidSeq = [&](const std::string& seq, double* topScore) -> bool {
+    std::string body = seq;
+    bool tone1 = !body.empty() && body.back() == ' ';
+    if (tone1) body.pop_back();
+    if (body.empty()) return false;
+    BopomofoSyllable syl = layout->syllableFromKeySequence(body);
+    if (syl.isEmpty() || layout->keySequenceFromSyllable(syl) != body) return false;
+    if (tone1 && syl.hasToneMarker()) return false;
+    std::string lookup = syl.composedString() + (tone1 || syl.hasToneMarker() ? "" : std::string(1, kAnyTone));
+    if (!dictionary_->hasUnigrams(lookup)) return false;
+    if (topScore) {
+      auto unigrams = dictionary_->getUnigrams(lookup);
+      *topScore = unigrams.empty() ? -100.0 : unigrams.front().score();
+    }
+    return true;
+  };
+  const std::string baseSeq = pendingKeys_ + key;
+  if (isValidSeq(baseSeq, nullptr)) return false;
+  std::vector<PendingAlt> alts = pendingAlts_;
+  if (alts.size() != pendingKeys_.size()) alts.resize(pendingKeys_.size());
+  alts.push_back(incoming);
+  std::string bestSeq;
+  double bestScore = -std::numeric_limits<double>::infinity();
+  float bestPenalty = std::numeric_limits<float>::infinity();
+  for (size_t i = 0; i < baseSeq.size(); ++i) {
+    if (alts[i].key == 0 || alts[i].key == baseSeq[i]) continue;
+    if (alts[i].key == ' ' && i + 1 != baseSeq.size()) continue;
+    std::string cand = baseSeq;
+    cand[i] = alts[i].key;
+    double unigramScore = 0.0;
+    if (!isValidSeq(cand, &unigramScore)) continue;
+    const double score = unigramScore - static_cast<double>(alts[i].penalty);
+    if (bestSeq.empty() || score > bestScore + 1e-9 ||
+        (std::fabs(score - bestScore) <= 1e-9 && alts[i].penalty < bestPenalty)) {
+      bestSeq = std::move(cand);
+      bestScore = score;
+      bestPenalty = alts[i].penalty;
+    }
+  }
+  if (bestSeq.empty()) return false;
+  hideReading();
+  reading_.clear();
+  pendingKeys_.clear();
+  pendingAlts_.clear();
+  pendingOverwritten_ = false;
+  pendingSoftSpace_ = false;
+  replayingAlt_ = true;
+  for (char c : bestSeq) {
+    if (c == ' ') completeWithFirstTone();
+    else typeReadingKey(c);
+  }
+  replayingAlt_ = false;
+  return true;
+}
+
+void ZhuyinComposer::attachSpatialAlt(size_t slot, const std::string& sylKeys,
+                                      const std::vector<PendingAlt>& sylAlts) {
+  if (slot >= grid_.length() || slot >= meta_.size() || meta_[slot].locked || meta_[slot].isMixed) return;
+  if (sylAlts.size() != sylKeys.size()) return;
+  bool anyAlt = false;
+  for (const PendingAlt& alt : sylAlts) anyAlt = anyAlt || (alt.key != 0 && alt.penalty <= 1.5f);
+  if (!anyAlt) return;
+  const BopomofoKeyboardLayout* layout = reading_.keyboardLayout();
+  const std::string& primary = grid_.readings()[slot];
+  std::string bestAlt;
+  float bestPenalty = std::numeric_limits<float>::infinity();
+  for (size_t i = 0; i < sylKeys.size(); ++i) {
+    const PendingAlt& alt = sylAlts[i];
+    if (alt.key == 0 || alt.key == sylKeys[i] || alt.penalty > 1.5f) continue;
+    if (alt.key == ' ' && i + 1 != sylKeys.size()) continue;
+    std::string seq = sylKeys;
+    seq[i] = alt.key;
+    bool tone1 = !seq.empty() && seq.back() == ' ';
+    if (tone1) seq.pop_back();
+    if (seq.empty()) continue;
+    BopomofoSyllable syl = layout->syllableFromKeySequence(seq);
+    if (syl.isEmpty() || layout->keySequenceFromSyllable(syl) != seq) continue;
+    if (tone1 ? syl.hasToneMarker() : !syl.hasToneMarker()) continue;
+    std::string altReading = syl.composedString();
+    if (altReading == primary || !dictionary_->hasUnigrams(altReading)) continue;
+    if (alt.penalty < bestPenalty) {
+      bestPenalty = alt.penalty;
+      bestAlt = std::move(altReading);
+    }
+  }
+  if (bestAlt.empty()) return;
+  meta_[slot].altReading = std::move(bestAlt);
+  meta_[slot].altPenalty = bestPenalty + 0.25f;
+}
+
+IComposer::KeyResult ZhuyinComposer::typeReadingKeyWithAlt(char key, char altKey, float altPenalty) {
+  PendingAlt incoming{};
+  if (altKey != 0 && altKey != key && altPenalty >= 0.0f &&
+      (reading_.isValidKey(altKey) || altKey == ' ')) {
+    incoming = {altKey, altPenalty};
+  }
+  if (!replayingAlt_ && trySpatialCorrection(key, incoming)) {
+    return KeyResult::kHandled;
+  }
+  const bool canFallbackEmpty = !replayingAlt_ && reading_.isEmpty() && incoming.key != 0 &&
+                                incoming.key != ' ' && reading_.isValidKey(incoming.key);
+  struct ScopedIncoming {
+    PendingAlt& slot;
+    ScopedIncoming(PendingAlt& s, PendingAlt v) : slot(s) { slot = v; }
+    ~ScopedIncoming() { slot = {}; }
+  } guard(incomingAlt_, incoming);
+  KeyResult res = typeReadingKey(key);
+  if (res == KeyResult::kInvalid && canFallbackEmpty) {
+    incomingAlt_ = {};
+    return typeReadingKey(incoming.key);
+  }
+  return res;
 }
 
 IComposer::KeyResult ZhuyinComposer::completeWithFirstTone() {
@@ -171,6 +318,7 @@ IComposer::KeyResult ZhuyinComposer::completeWithFirstTone() {
     // Symbols an English word took, which the first tone makes a syllable of out of order.
     if (!mixedActive() || !pendingKeys_.empty() || !endsReordered(activeRunKeys() + ' ')) return KeyResult::kInvalid;
     pendingKeys_ = " ";
+    pendingAlts_.assign(1, {});
     pendingOverwritten_ = false;
     reparseActiveRun(/*forceWalk=*/true);
     return KeyResult::kHandled;
@@ -183,18 +331,22 @@ IComposer::KeyResult ZhuyinComposer::completeWithFirstTone() {
   KeyResult res = insertPendingSyllable(untoned, sylKeys, sylOver, /*deferWalk=*/mixed);
   if (res == KeyResult::kHandled) {
     pendingKeys_.clear();
+    pendingAlts_.clear();
     pendingOverwritten_ = false;
     pendingSoftSpace_ = false;
     if (mixed) reparseActiveRun(/*forceWalk=*/true);
   } else if (mixed && !abbreviated_ && !omitTones_) {
     // English took the symbols a key then corrected: the run read again may end in that syllable.
     std::string pending = pendingKeys_;
+    std::vector<PendingAlt> savedAlts = pendingAlts_;
     bool over = pendingOverwritten_, soft = pendingSoftSpace_;
     pendingKeys_ += ' ';
+    pendingAlts_.push_back({});
     reparseActiveRun(/*forceWalk=*/true);
     if (endsToned()) return KeyResult::kHandled;
     reading_ = untoned;
     pendingKeys_ = std::move(pending);
+    pendingAlts_ = std::move(savedAlts);
     pendingOverwritten_ = over;
     pendingSoftSpace_ = soft;
     reparseActiveRun(/*forceWalk=*/true);
@@ -244,6 +396,11 @@ IComposer::KeyResult ZhuyinComposer::insertPendingSyllable(const BopomofoReading
     reading_ = untoned;
     showReading();
     if (!readingShown_ && abbreviated_) reading_.clear();
+  } else if (grid_.cursor() > 0) {
+    std::vector<PendingAlt> sylAlts = pendingAlts_;
+    if (sylAlts.size() != pendingKeys_.size()) sylAlts.resize(pendingKeys_.size());
+    sylAlts.push_back(incomingAlt_);
+    attachSpatialAlt(grid_.cursor() - 1, sylKeys, sylAlts);
   }
   if (!inserted || !deferWalk) walk();
   return inserted ? KeyResult::kHandled : KeyResult::kInvalid;
@@ -370,6 +527,7 @@ void ZhuyinComposer::endReading() {
   readingShown_ = false;
   reading_.clear();
   pendingKeys_.clear();
+  pendingAlts_.clear();
   pendingOverwritten_ = false;
   pendingSoftSpace_ = false;
 }
@@ -446,8 +604,10 @@ bool ZhuyinComposer::continueNumber(char key) {
   auto runnerUps = runnerUps_;
   BopomofoReadingBuffer reading = reading_;
   std::string pending = pendingKeys_;
+  std::vector<PendingAlt> savedAlts = pendingAlts_;
   bool over = pendingOverwritten_, soft = pendingSoftSpace_, shown = readingShown_;
   pendingKeys_ += key;
+  pendingAlts_.push_back({});
   reparseActiveRun(/*forceWalk=*/true);
   if (pendingKeys_.empty() && isNumberSlot(grid_.cursor())) return true;
   grid_ = std::move(grid);
@@ -459,6 +619,7 @@ bool ZhuyinComposer::continueNumber(char key) {
   runnerUps_ = std::move(runnerUps);
   reading_ = reading;
   pendingKeys_ = std::move(pending);
+  pendingAlts_ = std::move(savedAlts);
   pendingOverwritten_ = over;
   pendingSoftSpace_ = soft;
   readingShown_ = shown;
@@ -656,6 +817,7 @@ bool ZhuyinComposer::backspace() {
     hideReading();
     if (mixedActive() && !pendingKeys_.empty()) {
       pendingKeys_.pop_back();
+      if (pendingAlts_.size() > pendingKeys_.size()) pendingAlts_.resize(pendingKeys_.size());
       reading_.clear();
       pendingOverwritten_ = false;
       pendingSoftSpace_ = false;
@@ -685,6 +847,7 @@ bool ZhuyinComposer::backspace() {
     }
     reading_.backspace();
     pendingKeys_ = reading_.isEmpty() ? "" : reading_.keyboardLayout()->keySequenceFromSyllable(reading_.syllable());
+    if (pendingAlts_.size() > pendingKeys_.size()) pendingAlts_.resize(pendingKeys_.size());
     pendingOverwritten_ = false;
     pendingSoftSpace_ = false;
     showReading();
@@ -865,6 +1028,67 @@ Lattice ZhuyinComposer::walkLattice() const {
   lattice.isRomanized = false;
   lattice.readingShown = readingShown_ && !rerankOpen_;
   lattice.keepMemo = keepMemo_;
+  bool hasAlt = false;
+  for (size_t i = 0; i < grid_.length() && i < meta_.size(); ++i) {
+    if (!meta_[i].altReading.empty() && !meta_[i].locked && !meta_[i].isMixed) {
+      hasAlt = true;
+      break;
+    }
+  }
+  if (!hasAlt) return lattice;
+  const auto& readings = grid_.readings();
+  const auto& spans = grid_.spans();
+  auto slotOverridden = [&](size_t idx) {
+    const auto node = spans[idx].nodeOf(1);
+    return node && node->isOverridden();
+  };
+  for (size_t i = 0; i < grid_.length() && i < meta_.size(); ++i) {
+    if (meta_[i].altReading.empty() || meta_[i].locked || meta_[i].isMixed) continue;
+    if (slotOverridden(i) || (!readings[i].empty() && readings[i][0] == '_')) continue;
+    auto unigrams1 = dictionary_->getUnigrams(meta_[i].altReading);
+    if (!unigrams1.empty()) {
+      LatticeNode ln;
+      ln.start = i;
+      ln.length = 1;
+      ln.unitCount = 1;
+      ln.reading = meta_[i].altReading;
+      ln.extraPenalty = meta_[i].altPenalty;
+      ln.unigramsOwned = std::move(unigrams1);
+      lattice.nodes.push_back(std::move(ln));
+    }
+    const size_t minStart = i > 3 ? i - 3 : 0;
+    for (size_t s = minStart; s <= i; ++s) {
+      const size_t maxEnd = std::min(grid_.length(), s + 4);
+      for (size_t e = std::max(i + 1, s + 2); e <= maxEnd; ++e) {
+        if (const auto existing = spans[s].nodeOf(e - s); existing && existing->isOverridden()) continue;
+        bool ok = true;
+        std::string spanReading;
+        for (size_t k = s; k < e; ++k) {
+          if (k >= meta_.size() || meta_[k].locked || meta_[k].isMixed || slotOverridden(k) ||
+              readings[k].empty() || readings[k][0] == '_') {
+            ok = false;
+            break;
+          }
+          if (k > s) spanReading += kSeparator;
+          spanReading += (k == i) ? meta_[i].altReading : readings[k];
+        }
+        if (!ok || !dictionary_->hasUnigrams(spanReading)) continue;
+        auto unigrams = dictionary_->getUnigrams(spanReading);
+        if (unigrams.empty()) continue;
+        LatticeNode ln;
+        ln.start = s;
+        ln.length = e - s;
+        ln.unitCount = e - s;
+        ln.reading = std::move(spanReading);
+        ln.extraPenalty = meta_[i].altPenalty;
+        ln.unigramsOwned = std::move(unigrams);
+        lattice.nodes.push_back(std::move(ln));
+      }
+    }
+  }
+  std::stable_sort(lattice.nodes.begin(), lattice.nodes.end(), [](const LatticeNode& a, const LatticeNode& b) {
+    return a.start != b.start ? a.start < b.start : a.length < b.length;
+  });
   return lattice;
 }
 
@@ -949,6 +1173,30 @@ GridComposer::Choices ZhuyinComposer::choices(const Segment& segment, bool fromE
     found.swap(reordered);
   };
   addSpanChoices(segment, fromEnd, found, add);
+  if (!segment.reading.empty() && segment.reading[0] != '_' &&
+      segment.start + segment.length <= grid_.length() &&
+      segment.reading != readingsBetween(segment.start, segment.start + segment.length)) {
+    std::vector<std::pair<size_t, ReadingGrid::Candidate>> altFound;
+    auto altUnigrams = dictionary_->getUnigrams(segment.reading);
+    for (const auto& u : altUnigrams) {
+      if (u.value() == segment.text) {
+        altFound.emplace_back(segment.start, ReadingGrid::Candidate(segment.reading, u.value(), u.rawValue()));
+        break;
+      }
+    }
+    for (const auto& u : altUnigrams) {
+      if (u.value() != segment.text) {
+        altFound.emplace_back(segment.start, ReadingGrid::Candidate(segment.reading, u.value(), u.rawValue()));
+      }
+    }
+    for (auto& existing : found) {
+      bool dup = std::any_of(altFound.begin(), altFound.end(), [&](const auto& a) {
+        return a.first == existing.first && a.second.value == existing.second.value;
+      });
+      if (!dup) altFound.push_back(std::move(existing));
+    }
+    found.swap(altFound);
+  }
   injectSentenceAlternatives();
   return found;
 }

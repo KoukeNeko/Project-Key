@@ -13,27 +13,27 @@ iOS 版是開發中的自訂鍵盤，由提供設定的主程式與執行引擎�
 | `Keyboard/KeyOdds.mm` | 下一個注音鍵的機率 |
 | `Keyboard/GIFPanel.mm` | GIPHY 圖片面板 |
 
-`build.sh` 產生資源與專案，並以 Release 組態建置模擬器版本。未最佳化的引擎載入詞庫過慢，系統會放棄啟動該鍵盤並改用內建鍵盤。
+`build.sh` 產生 `data.txt.pklx` 扁平詞庫索引與 Xcode 專案，並以 Release 組態建置模擬器版本。未最佳化的引擎載入詞庫過慢，系統會放棄啟動該鍵盤並改用內建鍵盤。
 
 來源：[platforms/ios/project.yml:1-89]() [platforms/ios/build.sh:14-31]()
 
 ## 引擎連接
 
-`SharedEnvironment()` 在每個擴充行程中建立一次，載入詞庫、二元模型、字元模型與中英混打詞表。系統經常重新啟動擴充，因此模型在背景預先讀取，減少第一次按鍵的等待。`candidatesAlwaysOpen` 設為開啟，完成音節後即可列出候選字。
+`SharedEnvironment()` 在每個擴充行程中建立一次，載入詞庫（含 `data.txt.pklx`）、二元模型、字元模型與中英混打詞表，並接上背景 `RefineCoordinator`。在 Apple 平台（含 iOS）上，模型與詞庫直接從唯讀記憶體映射讀取（不逐次呼叫 `pread()`），並在閒置、鍵盤收起或收到記憶體警告時呼叫 `ReleaseModelPages()` 與 `FileReads::DropCache()` 歸還頁面。系統經常重新啟動擴充，因此模型與 `KeyOdds` 都在背景預先讀取，減少第一次按鍵的等待。`candidatesAlwaysOpen` 設為開啟，完成音節後即可直接從 `typingRow()` 填入 `Controller::candidates()` 與候選列，不需每鍵送出 `kEscape`／`kDown`。
 
 ```mermaid
 flowchart TD
-  A["觸控按鍵"] --> B["send：建立 KeyEvent"]
+  A["觸控按下：立即高亮、共用預覽氣泡與觸覺回饋"] --> B["排程 FIFO 送鍵：send 建立 KeyEvent（含邊界備選鍵）"]
   B --> C["InPlaceReview::handleKey"]
-  C --> I["Controller"]
+  C --> I["Controller（搭配背景 RefineCoordinator）"]
   I --> D{"引擎是否處理"}
-  D -->|"是"| E["ClientAdapter"]
+  D -->|"是"| E["ClientAdapter（快取游標前文字）"]
   D -->|"否"| F["直接寫入 textDocumentProxy"]
   E --> G["標記文字或送出文字"]
-  E --> H["重新載入候選列"]
+  E --> H["候選按鈕物件池更新候選列"]
 ```
 
-一次按鍵可能讓引擎經過數個中間狀態。`batch` 期間會暫存組字區更新，只把最後的結果交給應用程式與候選列。送出文字前先清除標記文字，因為部分應用程式直接從標記狀態送出時會留下底線。替換游標前的文字時，每次 `deleteBackward` 會刪除一個完整字元，因此刪除次數依字元長度換算，不直接使用 UTF-16 單位數。
+兩指連打時，按下第二鍵會先完成當幀的視覺與觸覺回饋，上一鍵的引擎解碼則排入 FIFO 佇列於下一個 RunLoop 執行，任何非預覽功能鍵（空白、送出、退格、候選字等）會先清空佇列以維持按鍵順序。預覽氣泡全鍵盤共用同一個 `UILabel` 並快取 `shadowPath`，長按提示改用單一輕量 `NSTimer`。一次按鍵可能讓引擎經過數個中間狀態，`batch` 期間會暫存組字區更新，只把最後的結果交給應用程式與候選列；候選列使用按鈕物件池重複利用既有 `UIButton`。`ClientAdapter` 會快取 `documentContextBeforeInput`（只在空組字啟動、游標變更或文字遭替換時重新讀取），避免每鍵跨行程 IPC。送出文字前先清除標記文字，因為部分應用程式直接從標記狀態送出時會留下底線。替換游標前的文字時，每次 `deleteBackward` 會刪除一個完整字元，因此刪除次數依字元長度換算，不直接使用 UTF-16 單位數。
 
 `ClientAdapter` 沒有實作模式提示與提示音，相關方法為空。鍵盤也沒有語音輸入。
 
@@ -49,19 +49,20 @@ flowchart TD
 
 ## 觸控範圍與按鍵機率
 
-注音鍵較小，`KeyOdds` 會依目前音節估計下一個符號的機率。它先從詞庫取出每個音節的權重，再找出符合已輸入部分的音節。游標前有漢字時，會以 0.65 的權重混入字元模型的結果。
+注音鍵較小，`KeyOdds` 會依目前音節估計下一個符號的機率。它先從詞庫取出每個音節的權重與基準字元機率總和，並建立字元到音節的反向索引。游標前有漢字時，透過 `CharModel::continuations()` 做單次範圍掃描並快取 `(ctxFirst, ctxSecond)`，再以 0.65 的權重混入字元模型結果，直接輸出固定大小的 `std::array<float, 41>` 對數機率陣列，並於獨立序列背景佇列非同步更新。
 
 ```mermaid
 flowchart TD
-  A["目前音節"] --> C["KeyOdds::after"]
-  B["游標前最多兩個漢字"] --> C
-  C --> D["各鍵機率"]
-  D --> E["TouchMap"]
+  A["目前音節"] --> C["KeyOdds::logOddsAfter（背景佇列＋快取）"]
+  B["游標前最多兩個漢字（快取文字）"] --> C
+  C --> D["41 鍵對數機率陣列"]
+  D --> E["TouchMap（O(1) 3×3 鄰鍵判定）"]
   F["觸控座標"] --> E
-  E --> G["選定的注音鍵"]
+  E --> G["主選鍵＋邊界備選鍵與偏移扣分"]
+  G --> H["ZhuyinComposer 音節合法性與詞格空間容錯"]
 ```
 
-`TouchMap` 將機率與觸控點到鍵中心的距離合併計分。可能性較高的鍵能延伸到相鄰鍵的邊緣，範圍不超過鍵寬的四分之一。機率中有 15% 平均分給所有鍵，沒有任何鍵會因機率過低而無法按到。拼音、日文、字母與符號頁使用一般按鍵範圍。
+`TouchMap` 的幾何座標僅在版面配置或切換頁時計算一次，觸控當下直接以行列座標檢查周圍 3×3 鄰鍵（與 `ㄦ` 鍵），將機率與距離合併計分。可能性較高的鍵能延伸到相鄰鍵的邊緣，範圍不超過鍵寬的四分之一；機率中有 15% 平均分給所有鍵。當觸控落在兩鍵邊界且分數接近時，`KeyEvent` 會一併帶上備選鍵與空間偏移扣分（`altKey`／`altPenalty`），由 `core/engine` 的 `ZhuyinComposer` 進行音節合法性修正與詞格備選展開。拼音、日文、字母與符號頁使用一般按鍵範圍。
 
 來源：[platforms/ios/Keyboard/KeyOdds.mm:15-18]() [platforms/ios/Keyboard/KeyOdds.mm:73-158]() [platforms/ios/Keyboard/KeyboardViewController.mm:508-538]() [platforms/ios/Keyboard/KeyboardViewController.mm:1022-1074]()
 
@@ -97,7 +98,7 @@ flowchart TD
 
 ## 目前的模型範圍
 
-建置腳本加入 `bigram.bin`、`chars.bin` 與日文資料，不加入中文的 `sentence.bin`。擴充保留載入該檔案的程式碼，資源存在時才會使用。模型以唯讀方式映射到記憶體，以配合鍵盤擴充的記憶體限制。
+建置腳本加入 `data.txt.pklx`、`bigram.bin`、`chars.bin` 與日文資料，不加入中文的 `sentence.bin`。擴充保留載入該檔案的程式碼，並依 `os_proc_available_memory()` 在記憶體充裕（至少 24 MB，模擬器回傳 0 時視為未知）且資源存在時載入，重排時亦會檢查可用記憶體（至少 18 MB），同時於 iOS 縮小 `SentenceModel` 快取預算（`kCacheSize = 64`）。模型以唯讀方式映射到記憶體，以配合鍵盤擴充的記憶體限制。
 
 各模型的作用見[格狀解碼器與 n-gram](decoder.md)與[整句模型與背景重排](sentence-model.md)。
 

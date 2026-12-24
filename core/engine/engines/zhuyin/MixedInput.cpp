@@ -1003,6 +1003,7 @@ void ZhuyinComposer::insertPath(const KeyRun& run, const std::vector<Edge>& best
           if (reading_.isValidKey(c)) reading_.combineKey(c);
         }
         pendingKeys_ = carry + slice;
+        pendingAlts_.assign(pendingKeys_.size(), {});
         pendingOverwritten_ = true;
         pendingSoftSpace_ = (pendingKeys_.find(kSoftSpace) != std::string::npos);
         carry.clear();
@@ -1015,6 +1016,7 @@ void ZhuyinComposer::insertPath(const KeyRun& run, const std::vector<Edge>& best
       std::string slice = rawKeys.substr(e.from, e.to - e.from);
       for (char c : slice) reading_.combineKey(c);
       pendingKeys_ = carry + slice;
+      pendingAlts_.assign(pendingKeys_.size(), {});
       pendingOverwritten_ = e.overwritten;
       pendingSoftSpace_ = (pendingKeys_.find(kSoftSpace) != std::string::npos);
       carry.clear();
@@ -1209,6 +1211,7 @@ void ZhuyinComposer::reparseActiveRun(bool forceWalk, bool ending) {
     for (size_t s = runStart; s < cursor; s++) deleteReadingBeforeCursor();
     reading_.clear();
     pendingKeys_.clear();
+    pendingAlts_.clear();
     pendingOverwritten_ = false;
     pendingSoftSpace_ = false;
     insertPath(run, bestEdges);

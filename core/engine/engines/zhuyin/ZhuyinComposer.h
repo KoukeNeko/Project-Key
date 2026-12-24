@@ -63,6 +63,7 @@ class ZhuyinComposer final : public GridComposer {
   bool isSyllableKeys(const std::string& keys) const override;
 
   KeyResult typeReadingKey(char key, bool singleSyllable = false) override;
+  KeyResult typeReadingKeyWithAlt(char key, char altKey, float altPenalty);
   KeyResult completeWithFirstTone() override;
   bool typeKeys(const std::string& keys) override;
   bool insertPunctuation(char key, bool control = false) override;
@@ -144,6 +145,12 @@ class ZhuyinComposer final : public GridComposer {
     bool locked = false;
     bool isMixed = false;
     MixedSlot mixed;
+    std::string altReading;
+    float altPenalty = 0.0f;
+  };
+  struct PendingAlt {
+    char key = 0;
+    float penalty = 0.0f;
   };
 
   struct RunnerUpOffer {
@@ -162,6 +169,8 @@ class ZhuyinComposer final : public GridComposer {
   void showReading(bool ending = false);
   void hideReading();
   void endReading();
+  bool trySpatialCorrection(char key, PendingAlt incoming);
+  void attachSpatialAlt(size_t slot, const std::string& sylKeys, const std::vector<PendingAlt>& sylAlts);
   void replaceReadings(size_t start, size_t length, const std::string& reading);
   bool insertReading(const std::string& reading, const std::string& letters = "");
   bool insertReading(const std::string& reading, const std::string& letters, SlotMeta meta);
@@ -228,6 +237,9 @@ class ZhuyinComposer final : public GridComposer {
   bool readingShown_ = false;
   bool rerankOpen_ = false;
   std::string pendingKeys_;
+  std::vector<PendingAlt> pendingAlts_;
+  PendingAlt incomingAlt_;
+  bool replayingAlt_ = false;
   bool pendingOverwritten_ = false;
   bool pendingSoftSpace_ = false;
   char leadingCapital_ = 0;

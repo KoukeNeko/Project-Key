@@ -283,9 +283,12 @@ void Controller::beginComposition() {
   }
 }
 
-void Controller::typeReading(char key) {
+void Controller::typeReading(char key, char altKey, float altPenalty) {
   bool single = boBan();
-  if (composer_->typeReadingKey(key, single) == Composer::KeyResult::kInvalid) client_.beep();
+  Composer::KeyResult result = !single && zhuyinComposer()
+                                   ? zhuyinComposer()->typeReadingKeyWithAlt(key, altKey, altPenalty)
+                                   : composer_->typeReadingKey(key, single);
+  if (result == Composer::KeyResult::kInvalid) client_.beep();
   else if (single && !composer_->hasPendingReading()) startChoosingAt(0, /*render=*/false);
 }
 
@@ -367,7 +370,7 @@ bool Controller::typeIntoComposition(const KeyEvent& event, char& key, bool empt
   if (run || startsNumber(event, key) || (!japanese_ && !event.shift && !event.control && composer_->isReadingKey(key))) {
     if (empty) beginComposition();
     if (run) typeRoman(key);
-    else typeReading(key);
+    else typeReading(key, event.altKey, event.altPenalty);
     commitOverflow();
     refresh();
     return true;
