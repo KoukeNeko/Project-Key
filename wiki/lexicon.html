@@ -74,11 +74,12 @@
 <ol>
 <li>表情符號與字面輸入等特殊鍵直接產生結果。</li>
 <li>讀音有使用者詞彙或排除詞時，由 McBopomofo 的疊加邏輯處理；其餘讀音查扁平詞庫。</li>
-<li>Big5 範圍外的單字扣 8 分，使用者詞彙與日文除外。</li>
+<li>移除只有簡體中文才寫的單字（个、国），Big5 範圍外的其他單字扣 8 分，使用者詞彙與日文除外。</li>
 <li>日文模式加入假名與單漢字。</li>
 <li>最後附加表情符號。</li>
 </ol>
-<p>Big5 的扣分只影響排序，不移除字。日文的單漢字使用接近下限的手動分數，供使用者逐字挑選，但日文引擎不讓它們參與自動選句。</p>
+<p>只有簡體中文才寫的字取自《簡化字總表》（1986 年），由 <code>tools/simplified/generate.py</code> 產生；多字詞不受影響。讀音只剩這類字時會保留，因為 <code>hasUnigrams()</code> 已保證有候選。其他字的扣分只影響排序，異體字（烟）、日文漢字（坂）與罕用字（㝍）仍可選取。輸出簡體中文時，由繁體候選逐字轉換，不需要這些字。</p>
+<p>日文的單漢字使用接近下限的手動分數，供使用者逐字挑選，但日文引擎不讓它們參與自動選句。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/core/engine/model/Lexicon.cpp#L858-L947" class="cite">core/<wbr>engine/<wbr>model/<wbr>Lexicon.cpp<wbr><span>:858-947</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/core/engine/model/Big5.h#L13-L31" class="cite">core/<wbr>engine/<wbr>model/<wbr>Big5.h<wbr><span>:13-31</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/core/engine/model/SingleKanji.h#L10-L12" class="cite">core/<wbr>engine/<wbr>model/<wbr>SingleKanji.h<wbr><span>:10-12</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/core/engine/engines/japanese/JapaneseComposer.cpp#L945-L949" class="cite">core/<wbr>engine/<wbr>engines/<wbr>japanese/<wbr>JapaneseComposer.cpp<wbr><span>:945-949</span></a></p>
 <h2 id="罕用讀音校正">罕用讀音校正</h2>
 <p>詞庫的單字分數可能沒有反映多音字各讀音的使用程度。<code>Lexicon</code> 第一次需要時掃描詞庫，替多音字推算每個讀音的權重。</p>
