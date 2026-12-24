@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>整句選字流程 · Project Key Wiki</title>
-<meta name="description" content="使用者輸入的音節要經過詞庫查詢、詞格建構、統計解碼與整句模型重排，才會成為畫面上的句子。本頁由前到後說明這條路徑、各階段的責任，以及注音、拼音與日文引擎在哪裡走不同的路。各階段的細節分別寫在專屬頁面。">
+<meta name="description" content="使用者輸入的音節要經過詞庫查詢、詞格建構、統計解碼與整句模型重排，才會成為畫面上的句子。各階段的細節寫在各自的頁面。">
 <link rel="canonical" href="https://koukeneko.github.io/Project-Key/wiki/conversion.html">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#F2F0EA">
@@ -13,7 +13,7 @@
 <meta property="og:locale" content="zh_TW">
 <meta property="og:url" content="https://koukeneko.github.io/Project-Key/wiki/conversion.html">
 <meta property="og:title" content="整句選字流程">
-<meta property="og:description" content="使用者輸入的音節要經過詞庫查詢、詞格建構、統計解碼與整句模型重排，才會成為畫面上的句子。本頁由前到後說明這條路徑、各階段的責任，以及注音、拼音與日文引擎在哪裡走不同的路。各階段的細節分別寫在專屬頁面。">
+<meta property="og:description" content="使用者輸入的音節要經過詞庫查詢、詞格建構、統計解碼與整句模型重排，才會成為畫面上的句子。各階段的細節寫在各自的頁面。">
 <meta property="og:image" content="https://koukeneko.github.io/Project-Key/wiki/og.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
@@ -39,7 +39,7 @@
 </header>
 <div class="cols">
   <nav class="tree" id="tree" aria-label="Wiki 頁面">
-    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="input-methods.html">輸入方式與組字規則</a><ul><li><a href="keybindings.html">完整按鍵表</a></li><li><a href="settings-and-privacy.html">設定、隱私與本機資料</a></li><li><a href="linux-desktop-guide.html">Linux 桌面整合與進階安裝</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html" aria-current="page">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li></ul>
+    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="input-methods.html">輸入方式與組字規則</a><ul><li><a href="keybindings.html">完整按鍵表</a></li><li><a href="settings-and-privacy.html">設定、隱私與本機資料</a></li><li><a href="linux-desktop-guide.html">Linux 桌面整合與進階安裝</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html" aria-current="page">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li><li><a href="licenses.html">授權</a></li></ul>
     <p class="stamp">索引於 2026-12-23<br><a href="https://github.com/KoukeNeko/Project-Key/tree/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19">4e21b63</a></p>
   </nav>
   <main id="main">
@@ -47,7 +47,7 @@
     <article>
 <h1>整句選字流程</h1>
 <details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#從音節到句子">從音節到句子</a></li><li class="h2"><a href="#各階段的責任">各階段的責任</a></li><li class="h2"><a href="#先顯示-再重排">先顯示，再重排</a></li><li class="h2"><a href="#三種引擎的差異">三種引擎的差異</a></li><li class="h3"><a href="#注音">注音</a></li><li class="h3"><a href="#拼音">拼音</a></li><li class="h3"><a href="#日文">日文</a></li><li class="h2"><a href="#使用者選字的優先權">使用者選字的優先權</a></li><li class="h2"><a href="#缺少模型時的行為">缺少模型時的行為</a></li></ul></details>
-<p>使用者輸入的音節要經過詞庫查詢、詞格建構、統計解碼與整句模型重排，才會成為畫面上的句子。本頁由前到後說明這條路徑、各階段的責任，以及注音、拼音與日文引擎在哪裡走不同的路。各階段的細節分別寫在專屬頁面。</p>
+<p>使用者輸入的音節要經過詞庫查詢、詞格建構、統計解碼與整句模型重排，才會成為畫面上的句子。各階段的細節寫在各自的頁面。</p>
 <h2 id="從音節到句子">從音節到句子</h2>
 <p>按鍵先由各引擎組成讀音，讀音放進詞格（reading grid）。詞格的每個節點是「從某個位置開始、涵蓋幾個音節」的一個讀音，節點內有詞庫給的候選詞與分數。<code>LatticeDecoder</code> 從節點中找出總分最高的一條路徑，再由整句模型比較幾條相近的路徑。</p>
 <figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">flowchart TD

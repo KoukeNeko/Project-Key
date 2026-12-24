@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>中英混打與模式切換 · Project Key Wiki</title>
-<meta name="description" content="同一組按鍵可能是注音、拼音、英文或日文。Project Key 用兩種機制處理：在中文組字中自動辨識英文，以及用 Tab 或模式鍵明確切換。本頁說明模式狀態、注音按鍵的重新判讀、數字、拼音中的英文，以及 Tab 轉換的條件。">
+<meta name="description" content="同一組按鍵可能是注音、拼音、英文或日文。Project Key 用兩種機制處理：在中文組字中自動辨識英文，以及用 Tab 或模式鍵明確切換。">
 <link rel="canonical" href="https://koukeneko.github.io/Project-Key/wiki/mixed-input.html">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#F2F0EA">
@@ -13,7 +13,7 @@
 <meta property="og:locale" content="zh_TW">
 <meta property="og:url" content="https://koukeneko.github.io/Project-Key/wiki/mixed-input.html">
 <meta property="og:title" content="中英混打與模式切換">
-<meta property="og:description" content="同一組按鍵可能是注音、拼音、英文或日文。Project Key 用兩種機制處理：在中文組字中自動辨識英文，以及用 Tab 或模式鍵明確切換。本頁說明模式狀態、注音按鍵的重新判讀、數字、拼音中的英文，以及 Tab 轉換的條件。">
+<meta property="og:description" content="同一組按鍵可能是注音、拼音、英文或日文。Project Key 用兩種機制處理：在中文組字中自動辨識英文，以及用 Tab 或模式鍵明確切換。">
 <meta property="og:image" content="https://koukeneko.github.io/Project-Key/wiki/og.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
@@ -39,7 +39,7 @@
 </header>
 <div class="cols">
   <nav class="tree" id="tree" aria-label="Wiki 頁面">
-    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="input-methods.html">輸入方式與組字規則</a><ul><li><a href="keybindings.html">完整按鍵表</a></li><li><a href="settings-and-privacy.html">設定、隱私與本機資料</a></li><li><a href="linux-desktop-guide.html">Linux 桌面整合與進階安裝</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html" aria-current="page">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li></ul>
+    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="input-methods.html">輸入方式與組字規則</a><ul><li><a href="keybindings.html">完整按鍵表</a></li><li><a href="settings-and-privacy.html">設定、隱私與本機資料</a></li><li><a href="linux-desktop-guide.html">Linux 桌面整合與進階安裝</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html" aria-current="page">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li><li><a href="licenses.html">授權</a></li></ul>
     <p class="stamp">索引於 2026-12-23<br><a href="https://github.com/KoukeNeko/Project-Key/tree/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19">4e21b63</a></p>
   </nav>
   <main id="main">
@@ -47,7 +47,7 @@
     <article>
 <h1>中英混打與模式切換</h1>
 <details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#三種模式">三種模式</a></li><li class="h2"><a href="#注音中的英文">注音中的英文</a></li><li class="h2"><a href="#判讀規則">判讀規則</a></li><li class="h2"><a href="#數字">數字</a></li><li class="h2"><a href="#英文與混合詞資料">英文與混合詞資料</a></li><li class="h2"><a href="#拼音中的英文">拼音中的英文</a></li><li class="h2"><a href="#tab-轉換">Tab 轉換</a></li><li class="h2"><a href="#中英之間的空格">中英之間的空格</a></li></ul></details>
-<p>同一組按鍵可能是注音、拼音、英文或日文。Project Key 用兩種機制處理：在中文組字中自動辨識英文，以及用 <code>Tab</code> 或模式鍵明確切換。本頁說明模式狀態、注音按鍵的重新判讀、數字、拼音中的英文，以及 <code>Tab</code> 轉換的條件。</p>
+<p>同一組按鍵可能是注音、拼音、英文或日文。Project Key 用兩種機制處理：在中文組字中自動辨識英文，以及用 <code>Tab</code> 或模式鍵明確切換。</p>
 <h2 id="三種模式">三種模式</h2>
 <p><code>InputMode</code> 有中、英、日三個值，由 <code>Environment</code> 的 <code>englishMode</code>、<code>japaneseMode</code> 與設定共同推算。繁體與簡體共用中文模式，不另外成為一種模式。</p>
 <div class="table"><table>

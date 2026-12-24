@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>注音引擎 · Project Key Wiki</title>
-<meta name="description" content="ZhuyinComposer 把注音按鍵組成音節，放進 ReadingGrid，再解碼成詞。本頁說明音節的輸入與容錯、數字、詞庫查詢的包裝層、解碼與背景重排，以及選字與修正；行內英文的判斷見中英混打與模式切換。">
+<meta name="description" content="ZhuyinComposer 把注音按鍵組成音節，放進 ReadingGrid，再解碼成詞。行內英文的判斷見中英混打與模式切換。">
 <link rel="canonical" href="https://koukeneko.github.io/Project-Key/wiki/zhuyin.html">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#F2F0EA">
@@ -13,7 +13,7 @@
 <meta property="og:locale" content="zh_TW">
 <meta property="og:url" content="https://koukeneko.github.io/Project-Key/wiki/zhuyin.html">
 <meta property="og:title" content="注音引擎">
-<meta property="og:description" content="ZhuyinComposer 把注音按鍵組成音節，放進 ReadingGrid，再解碼成詞。本頁說明音節的輸入與容錯、數字、詞庫查詢的包裝層、解碼與背景重排，以及選字與修正；行內英文的判斷見中英混打與模式切換。">
+<meta property="og:description" content="ZhuyinComposer 把注音按鍵組成音節，放進 ReadingGrid，再解碼成詞。行內英文的判斷見中英混打與模式切換。">
 <meta property="og:image" content="https://koukeneko.github.io/Project-Key/wiki/og.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
@@ -39,7 +39,7 @@
 </header>
 <div class="cols">
   <nav class="tree" id="tree" aria-label="Wiki 頁面">
-    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="input-methods.html">輸入方式與組字規則</a><ul><li><a href="keybindings.html">完整按鍵表</a></li><li><a href="settings-and-privacy.html">設定、隱私與本機資料</a></li><li><a href="linux-desktop-guide.html">Linux 桌面整合與進階安裝</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html" aria-current="page">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li></ul>
+    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="input-methods.html">輸入方式與組字規則</a><ul><li><a href="keybindings.html">完整按鍵表</a></li><li><a href="settings-and-privacy.html">設定、隱私與本機資料</a></li><li><a href="linux-desktop-guide.html">Linux 桌面整合與進階安裝</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html" aria-current="page">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li><li><a href="licenses.html">授權</a></li></ul>
     <p class="stamp">索引於 2026-12-23<br><a href="https://github.com/KoukeNeko/Project-Key/tree/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19">4e21b63</a></p>
   </nav>
   <main id="main">
@@ -47,7 +47,7 @@
     <article>
 <h1>注音引擎</h1>
 <details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#資料結構">資料結構</a></li><li class="h2"><a href="#輸入一個音節">輸入一個音節</a></li><li class="h2"><a href="#簡拼-省略聲調與近似音">簡拼、省略聲調與近似音</a></li><li class="h2"><a href="#數字與小數">數字與小數</a></li><li class="h2"><a href="#詞庫包裝層-zhuyinmodel">詞庫包裝層 ZhuyinModel</a></li><li class="h2"><a href="#解碼與背景重排">解碼與背景重排</a></li><li class="h2"><a href="#候選與選字">候選與選字</a></li><li class="h2"><a href="#讀音修正">讀音修正</a></li></ul></details>
-<p><code>ZhuyinComposer</code> 把注音按鍵組成音節，放進 <code>ReadingGrid</code>，再解碼成詞。本頁說明音節的輸入與容錯、數字、詞庫查詢的包裝層、解碼與背景重排，以及選字與修正；行內英文的判斷見<a href="mixed-input.html">中英混打與模式切換</a>。</p>
+<p><code>ZhuyinComposer</code> 把注音按鍵組成音節，放進 <code>ReadingGrid</code>，再解碼成詞。行內英文的判斷見<a href="mixed-input.html">中英混打與模式切換</a>。</p>
 <h2 id="資料結構">資料結構</h2>
 <p>程式依責任分成三個檔案：<code>ZhuyinComposer.cpp</code> 管理組字，<code>MixedInput.cpp</code> 判讀夾在注音中的英文、網域與數字，<code>ZhuyinModel.h</code> 是讀音格查詞用的包裝層。</p>
 <p>引擎同時保存幾份平行的資料。<code>grid_</code> 是 McBopomofo 的讀音格，<code>meta_</code> 為每一格記錄原始按鍵與狀態，<code>typed_</code> 記錄輸入時的字母，<code>segments_</code> 是最近一次解碼的結果。正在輸入的音節放在 <code>reading_</code>，按下的鍵則累積在 <code>pendingKeys_</code>。</p>
@@ -119,7 +119,7 @@
 <p>沒有聲調的讀音以結尾的 <code>*</code> 儲存，查詢時符合任何聲調。<code>startsSyllable</code> 判斷一個鍵是否開始新音節，它會先看併入後的符號是否仍是詞庫有的讀音，避免把一個合法音節拆成兩個。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/core/engine/engines/zhuyin/ZhuyinModel.h#L50-L109" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinModel.h<wbr><span>:50-109</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/core/engine/engines/zhuyin/ZhuyinModel.h#L257-L287" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinModel.h<wbr><span>:257-287</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/core/engine/engines/zhuyin/ZhuyinComposer.cpp#L300-L327" class="cite">core/<wbr>engine/<wbr>engines/<wbr>zhuyin/<wbr>ZhuyinComposer.cpp<wbr><span>:300-327</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/core/engine/common/Settings.h#L17-L19" class="cite">core/<wbr>engine/<wbr>common/<wbr>Settings.h<wbr><span>:17-19</span></a></p>
 <h2 id="數字與小數">數字與小數</h2>
-<p>大千等排列的數字列同時是注音鍵，所以中英混打開啟時，數字與注音一起參加判讀。<code>addNumberEdges</code> 為連續的數字與其中的小數點建立數字的邊，再由 <code>bestPath</code> 與注音、英文比較分數。<code>2026</code>、<code>3.14</code> 與 <code>192.168.1.1</code> 因此可以直接輸入。</p>
+<p>大千等排列的數字列同時是注音鍵，所以中英混打開啟時，數字與注音一起參加判讀。<code>addNumberEdges</code> 為連續的數字與其中的小數點建立數字的邊，再由 <code>bestPath</code> 與注音、英文比較分數。這樣 <code>2026</code>、<code>3.14</code> 與 <code>192.168.1.1</code> 都可以直接輸入。</p>
 <div class="table"><table>
 <thead>
 <tr>

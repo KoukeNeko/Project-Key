@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Linux 桌面整合與進階安裝 · Project Key Wiki</title>
-<meta name="description" content="Linux 版是 Fcitx5 的附加元件，可在 X11 與 Wayland 使用。本頁說明各桌面環境的顯示方式與限制、設定和檢查安裝的方法，以及手動加入套件庫、使用 Homebrew 或從原始碼建置的步驟。">
+<meta name="description" content="Linux 版是 Fcitx5 的附加元件，可在 X11 與 Wayland 使用。">
 <link rel="canonical" href="https://koukeneko.github.io/Project-Key/wiki/linux-desktop-guide.html">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#F2F0EA">
@@ -13,7 +13,7 @@
 <meta property="og:locale" content="zh_TW">
 <meta property="og:url" content="https://koukeneko.github.io/Project-Key/wiki/linux-desktop-guide.html">
 <meta property="og:title" content="Linux 桌面整合與進階安裝">
-<meta property="og:description" content="Linux 版是 Fcitx5 的附加元件，可在 X11 與 Wayland 使用。本頁說明各桌面環境的顯示方式與限制、設定和檢查安裝的方法，以及手動加入套件庫、使用 Homebrew 或從原始碼建置的步驟。">
+<meta property="og:description" content="Linux 版是 Fcitx5 的附加元件，可在 X11 與 Wayland 使用。">
 <meta property="og:image" content="https://koukeneko.github.io/Project-Key/wiki/og.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
@@ -39,7 +39,7 @@
 </header>
 <div class="cols">
   <nav class="tree" id="tree" aria-label="Wiki 頁面">
-    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="input-methods.html">輸入方式與組字規則</a><ul><li><a href="keybindings.html">完整按鍵表</a></li><li><a href="settings-and-privacy.html">設定、隱私與本機資料</a></li><li><a href="linux-desktop-guide.html" aria-current="page">Linux 桌面整合與進階安裝</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li></ul>
+    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="input-methods.html">輸入方式與組字規則</a><ul><li><a href="keybindings.html">完整按鍵表</a></li><li><a href="settings-and-privacy.html">設定、隱私與本機資料</a></li><li><a href="linux-desktop-guide.html" aria-current="page">Linux 桌面整合與進階安裝</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li><li><a href="licenses.html">授權</a></li></ul>
     <p class="stamp">索引於 2026-12-23<br><a href="https://github.com/KoukeNeko/Project-Key/tree/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19">4e21b63</a></p>
   </nav>
   <main id="main">
@@ -47,7 +47,7 @@
     <article>
 <h1>Linux 桌面整合與進階安裝</h1>
 <details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#視窗顯示與各桌面支援">視窗顯示與各桌面支援</a></li><li class="h3"><a href="#外觀-深淺色與模糊">外觀、深淺色與模糊</a></li><li class="h3"><a href="#gnome-擴充功能">GNOME 擴充功能</a></li><li class="h3"><a href="#fcitx5-主題與切換提示">Fcitx5 主題與切換提示</a></li><li class="h3"><a href="#左-shift-與-caps-lock">左 Shift 與 Caps Lock</a></li><li class="h2"><a href="#設定視窗與診斷">設定視窗與診斷</a></li><li class="h2"><a href="#一行指令安裝的完整流程">一行指令安裝的完整流程</a></li><li class="h2"><a href="#手動安裝套件">手動安裝套件</a></li><li class="h3"><a href="#debian-與-ubuntu-x86_64">Debian 與 Ubuntu（x86_64）</a></li><li class="h3"><a href="#fedora-43-x86_64">Fedora 43（x86_64）</a></li><li class="h3"><a href="#其他發行版">其他發行版</a></li><li class="h3"><a href="#安裝套件後的設定">安裝套件後的設定</a></li><li class="h2"><a href="#homebrew-linux">Homebrew（Linux）</a></li><li class="h2"><a href="#更新與移除">更新與移除</a></li><li class="h2"><a href="#從原始碼建置與語音輸入支援">從原始碼建置與語音輸入支援</a></li></ul></details>
-<p>Linux 版是 Fcitx5 的附加元件，可在 X11 與 Wayland 使用。本頁說明各桌面環境的顯示方式與限制、設定和檢查安裝的方法，以及手動加入套件庫、使用 Homebrew 或從原始碼建置的步驟。</p>
+<p>Linux 版是 Fcitx5 的附加元件，可在 X11 與 Wayland 使用。</p>
 <p>一般安裝只需要一行指令，以一般使用者執行，不加 <code>sudo</code>：</p>
 <pre><code>curl -fsSL https://github.com/KoukeNeko/Project-Key/releases/latest/download/install.sh | sh
 </code></pre>

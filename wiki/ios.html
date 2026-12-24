@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>iOS 鍵盤 · Project Key Wiki</title>
-<meta name="description" content="iOS 版是開發中的自訂鍵盤，由提供設定的主程式與執行引擎的鍵盤擴充組成。本頁說明擴充如何使用共用引擎、注音鍵的觸控判斷，以及與桌面版不同的資料和功能範圍。">
+<meta name="description" content="iOS 版是開發中的自訂鍵盤，由提供設定的主程式與執行引擎的鍵盤擴充組成。">
 <link rel="canonical" href="https://koukeneko.github.io/Project-Key/wiki/ios.html">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#F2F0EA">
@@ -13,7 +13,7 @@
 <meta property="og:locale" content="zh_TW">
 <meta property="og:url" content="https://koukeneko.github.io/Project-Key/wiki/ios.html">
 <meta property="og:title" content="iOS 鍵盤">
-<meta property="og:description" content="iOS 版是開發中的自訂鍵盤，由提供設定的主程式與執行引擎的鍵盤擴充組成。本頁說明擴充如何使用共用引擎、注音鍵的觸控判斷，以及與桌面版不同的資料和功能範圍。">
+<meta property="og:description" content="iOS 版是開發中的自訂鍵盤，由提供設定的主程式與執行引擎的鍵盤擴充組成。">
 <meta property="og:image" content="https://koukeneko.github.io/Project-Key/wiki/og.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
@@ -39,7 +39,7 @@
 </header>
 <div class="cols">
   <nav class="tree" id="tree" aria-label="Wiki 頁面">
-    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="input-methods.html">輸入方式與組字規則</a><ul><li><a href="keybindings.html">完整按鍵表</a></li><li><a href="settings-and-privacy.html">設定、隱私與本機資料</a></li><li><a href="linux-desktop-guide.html">Linux 桌面整合與進階安裝</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html" aria-current="page">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li></ul>
+    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="input-methods.html">輸入方式與組字規則</a><ul><li><a href="keybindings.html">完整按鍵表</a></li><li><a href="settings-and-privacy.html">設定、隱私與本機資料</a></li><li><a href="linux-desktop-guide.html">Linux 桌面整合與進階安裝</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html" aria-current="page">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li><li><a href="licenses.html">授權</a></li></ul>
     <p class="stamp">索引於 2026-12-23<br><a href="https://github.com/KoukeNeko/Project-Key/tree/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19">4e21b63</a></p>
   </nav>
   <main id="main">
@@ -47,7 +47,7 @@
     <article>
 <h1>iOS 鍵盤</h1>
 <details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#專案組成">專案組成</a></li><li class="h2"><a href="#引擎連接">引擎連接</a></li><li class="h2"><a href="#鍵盤頁面">鍵盤頁面</a></li><li class="h2"><a href="#觸控範圍與按鍵機率">觸控範圍與按鍵機率</a></li><li class="h2"><a href="#候選列與面板">候選列與面板</a></li><li class="h2"><a href="#設定與完整取用">設定與完整取用</a></li><li class="h2"><a href="#學習紀錄與網路">學習紀錄與網路</a></li><li class="h2"><a href="#目前的模型範圍">目前的模型範圍</a></li></ul></details>
-<p>iOS 版是開發中的自訂鍵盤，由提供設定的主程式與執行引擎的鍵盤擴充組成。本頁說明擴充如何使用共用引擎、注音鍵的觸控判斷，以及與桌面版不同的資料和功能範圍。</p>
+<p>iOS 版是開發中的自訂鍵盤，由提供設定的主程式與執行引擎的鍵盤擴充組成。</p>
 <h2 id="專案組成">專案組成</h2>
 <p><code>project.yml</code> 是 XcodeGen 的專案定義，包含 <code>ProjectKey</code> 主程式與 <code>Keyboard</code> 擴充，最低版本為 iOS 17。擴充直接編譯 <code>core/engine</code> 與 McBopomofo 的原始碼，沒有另外產生函式庫。引擎部分以資料夾指定，納入 <code>common</code>、<code>controller</code>、<code>engines</code> 與 <code>model</code> 的所有 <code>.cpp</code>；<code>speech</code> 不在其中，因此沒有語音辨識。</p>
 <div class="table"><table>

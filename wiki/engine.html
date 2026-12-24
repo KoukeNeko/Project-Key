@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>核心引擎架構 · Project Key Wiki</title>
-<meta name="description" content="core/engine 是各平台共用的 C++ 核心：收下按鍵、組出句子、決定候選字與送出的文字，但不直接操作任何作業系統的輸入法 API。本頁說明它的分層、平台必須實作的介面、一次按鍵的路徑，以及背景重排所用的執行緒規則。">
+<meta name="description" content="core/engine 是各平台共用的 C++ 核心：收下按鍵、組出句子、決定候選字與送出的文字，但不直接操作任何作業系統的輸入法 API。">
 <link rel="canonical" href="https://koukeneko.github.io/Project-Key/wiki/engine.html">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#F2F0EA">
@@ -13,7 +13,7 @@
 <meta property="og:locale" content="zh_TW">
 <meta property="og:url" content="https://koukeneko.github.io/Project-Key/wiki/engine.html">
 <meta property="og:title" content="核心引擎架構">
-<meta property="og:description" content="core/engine 是各平台共用的 C++ 核心：收下按鍵、組出句子、決定候選字與送出的文字，但不直接操作任何作業系統的輸入法 API。本頁說明它的分層、平台必須實作的介面、一次按鍵的路徑，以及背景重排所用的執行緒規則。">
+<meta property="og:description" content="core/engine 是各平台共用的 C++ 核心：收下按鍵、組出句子、決定候選字與送出的文字，但不直接操作任何作業系統的輸入法 API。">
 <meta property="og:image" content="https://koukeneko.github.io/Project-Key/wiki/og.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
@@ -39,7 +39,7 @@
 </header>
 <div class="cols">
   <nav class="tree" id="tree" aria-label="Wiki 頁面">
-    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="input-methods.html">輸入方式與組字規則</a><ul><li><a href="keybindings.html">完整按鍵表</a></li><li><a href="settings-and-privacy.html">設定、隱私與本機資料</a></li><li><a href="linux-desktop-guide.html">Linux 桌面整合與進階安裝</a></li></ul></li><li><a href="engine.html" aria-current="page">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li></ul>
+    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="input-methods.html">輸入方式與組字規則</a><ul><li><a href="keybindings.html">完整按鍵表</a></li><li><a href="settings-and-privacy.html">設定、隱私與本機資料</a></li><li><a href="linux-desktop-guide.html">Linux 桌面整合與進階安裝</a></li></ul></li><li><a href="engine.html" aria-current="page">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li><li><a href="licenses.html">授權</a></li></ul>
     <p class="stamp">索引於 2026-12-23<br><a href="https://github.com/KoukeNeko/Project-Key/tree/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19">4e21b63</a></p>
   </nav>
   <main id="main">
@@ -47,7 +47,7 @@
     <article>
 <h1>核心引擎架構</h1>
 <details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#分層">分層</a></li><li class="h2"><a href="#平台介面">平台介面</a></li><li class="h2"><a href="#共用狀態-environment">共用狀態 Environment</a></li><li class="h2"><a href="#組字引擎">組字引擎</a></li><li class="h2"><a href="#一次按鍵的路徑">一次按鍵的路徑</a></li><li class="h2"><a href="#執行緒模型">執行緒模型</a></li><li class="h2"><a href="#螢幕鍵盤">螢幕鍵盤</a></li></ul></details>
-<p><code>core/engine</code> 是各平台共用的 C++ 核心：收下按鍵、組出句子、決定候選字與送出的文字，但不直接操作任何作業系統的輸入法 API。本頁說明它的分層、平台必須實作的介面、一次按鍵的路徑，以及背景重排所用的執行緒規則。</p>
+<p><code>core/engine</code> 是各平台共用的 C++ 核心：收下按鍵、組出句子、決定候選字與送出的文字，但不直接操作任何作業系統的輸入法 API。</p>
 <h2 id="分層">分層</h2>
 <p>核心大致分為四層，依賴方向由上往下，下層不引用上層的標頭；<code>speech</code> 只使用 <code>common</code>。<code>common</code> 放平台與引擎都會用到的型別與工具，<code>controller</code> 處理按鍵與狀態，<code>engines</code> 是三種語言的組字器，<code>model</code> 是詞庫、語言模型與解碼器。</p>
 <figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">flowchart TD
@@ -196,7 +196,7 @@
 <p>候選視窗的全部內容由 <code>PanelContent</code> 描述，包含整句預覽、各列候選、選取位置、頁碼與提示鍵帽；平台只負責畫出來。<code>Composition</code> 描述文件內的組字文字。兩者的字串是 UTF-8，但游標與範圍以 UTF-16 單位計算，和 TSF 的計數方式一致。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/core/engine/common/Client.h#L16-L41" class="cite">core/<wbr>engine/<wbr>common/<wbr>Client.h<wbr><span>:16-41</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/core/engine/common/Client.h#L58-L101" class="cite">core/<wbr>engine/<wbr>common/<wbr>Client.h<wbr><span>:58-101</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/core/engine/common/Client.h#L103-L122" class="cite">core/<wbr>engine/<wbr>common/<wbr>Client.h<wbr><span>:103-122</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/core/engine/controller/InPlaceReview.h#L71-L81" class="cite">core/<wbr>engine/<wbr>controller/<wbr>InPlaceReview.h<wbr><span>:71-81</span></a></p>
 <h2 id="共用狀態-environment">共用狀態 Environment</h2>
-<p>每個輸入欄位或連線各有自己的 <code>Controller</code>，所有工作階段共用的東西則放在 <code>Environment</code>：詞庫與模型的 <code>shared_ptr</code>、個人化學習資料與檔案路徑、設定物件、中英日模式與全半形開關，以及背景重排的協調器。因此切換到英文模式會影響全部欄位；若開啟「各 App 獨立模式」，則由 <code>Controller::showMode</code> 在焦點改變時換入該 App 的狀態。</p>
+<p>每個輸入欄位或連線各有自己的 <code>Controller</code>，所有工作階段共用的東西則放在 <code>Environment</code>：詞庫與模型的 <code>shared_ptr</code>、個人化學習資料與檔案路徑、設定物件、中英日模式與全半形開關，以及背景重排的協調器。切換到英文模式會影響全部欄位；若開啟「各 App 獨立模式」，則由 <code>Controller::showMode</code> 在焦點改變時換入該 App 的狀態。</p>
 <p>平台差異也以 <code>Environment</code> 的欄位表示，而不是在核心內判斷作業系統：</p>
 <ul>
 <li><code>appTypesUnhandledKeys</code>：輸入法不處理的鍵會由應用程式自己輸入。macOS 與 Linux 設為真；Windows 不設，因此由核心代為插入字元。</li>

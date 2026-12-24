@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>品質保證總覽 · Project Key Wiki</title>
-<meta name="description" content="專案以數層互補的檢查控制品質：引擎行為由測試程式保護，資料由雜湊與詞典檢查保護，選字品質由凍結的評測集衡量。本頁說明每一層防範的問題，以及修改不同部分時適用的檢查。">
+<meta name="description" content="專案以數層互補的檢查控制品質：引擎行為由測試程式保護，資料由雜湊與詞典檢查保護，選字品質由凍結的評測集衡量。">
 <link rel="canonical" href="https://koukeneko.github.io/Project-Key/wiki/quality.html">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#F2F0EA">
@@ -13,7 +13,7 @@
 <meta property="og:locale" content="zh_TW">
 <meta property="og:url" content="https://koukeneko.github.io/Project-Key/wiki/quality.html">
 <meta property="og:title" content="品質保證總覽">
-<meta property="og:description" content="專案以數層互補的檢查控制品質：引擎行為由測試程式保護，資料由雜湊與詞典檢查保護，選字品質由凍結的評測集衡量。本頁說明每一層防範的問題，以及修改不同部分時適用的檢查。">
+<meta property="og:description" content="專案以數層互補的檢查控制品質：引擎行為由測試程式保護，資料由雜湊與詞典檢查保護，選字品質由凍結的評測集衡量。">
 <meta property="og:image" content="https://koukeneko.github.io/Project-Key/wiki/og.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
@@ -39,7 +39,7 @@
 </header>
 <div class="cols">
   <nav class="tree" id="tree" aria-label="Wiki 頁面">
-    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="input-methods.html">輸入方式與組字規則</a><ul><li><a href="keybindings.html">完整按鍵表</a></li><li><a href="settings-and-privacy.html">設定、隱私與本機資料</a></li><li><a href="linux-desktop-guide.html">Linux 桌面整合與進階安裝</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html" aria-current="page">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li></ul>
+    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="input-methods.html">輸入方式與組字規則</a><ul><li><a href="keybindings.html">完整按鍵表</a></li><li><a href="settings-and-privacy.html">設定、隱私與本機資料</a></li><li><a href="linux-desktop-guide.html">Linux 桌面整合與進階安裝</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html" aria-current="page">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li><li><a href="licenses.html">授權</a></li></ul>
     <p class="stamp">索引於 2026-12-23<br><a href="https://github.com/KoukeNeko/Project-Key/tree/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19">4e21b63</a></p>
   </nav>
   <main id="main">
@@ -47,7 +47,7 @@
     <article>
 <h1>品質保證總覽</h1>
 <details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#檢查的層次">檢查的層次</a></li><li class="h2"><a href="#行為測試">行為測試</a></li><li class="h2"><a href="#資料與模型的檢查">資料與模型的檢查</a></li><li class="h2"><a href="#避免重複定義失去同步">避免重複定義失去同步</a></li><li class="h2"><a href="#審查規則">審查規則</a></li><li class="h2"><a href="#效能修改的等價驗證">效能修改的等價驗證</a></li><li class="h2"><a href="#選字品質的衡量">選字品質的衡量</a></li><li class="h2"><a href="#問題回報與診斷">問題回報與診斷</a></li></ul></details>
-<p>專案以數層互補的檢查控制品質：引擎行為由測試程式保護，資料由雜湊與詞典檢查保護，選字品質由凍結的評測集衡量。本頁說明每一層防範的問題，以及修改不同部分時適用的檢查。</p>
+<p>專案以數層互補的檢查控制品質：引擎行為由測試程式保護，資料由雜湊與詞典檢查保護，選字品質由凍結的評測集衡量。</p>
 <h2 id="檢查的層次">檢查的層次</h2>
 <figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">flowchart TD
   CHANGE[&quot;修改&quot;]

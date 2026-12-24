@@ -1,0 +1,976 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>授權 · Project Key Wiki</title>
+<meta name="description" content="Project Key 以 MITNC-1.0（MIT + NO CLAUDE License）授權發布。這裡列出它用到的第三方元件、詞庫與模型，以及各自的授權條款。">
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/wiki/licenses.html">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F2F0EA">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Project Key Wiki">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/wiki/licenses.html">
+<meta property="og:title" content="授權">
+<meta property="og:description" content="Project Key 以 MITNC-1.0（MIT + NO CLAUDE License）授權發布。這裡列出它用到的第三方元件、詞庫與模型，以及各自的授權條款。">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/wiki/og.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Project Key Wiki：使用說明與開發文件">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="../theme.js"></script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+<header class="top">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="tree">目錄</button>
+  <a class="brand" href="../"><img src="../icon.svg" alt="" width="24" height="24">Project Key</a>
+  <a class="wiki" href="./">Wiki</a>
+  <button class="find" type="button">搜尋 <kbd>/</kbd></button>
+  <a class="gh" href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a>
+  <button class="theme" type="button" aria-label="暗色模式"></button>
+</header>
+<div class="cols">
+  <nav class="tree" id="tree" aria-label="Wiki 頁面">
+    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="input-methods.html">輸入方式與組字規則</a><ul><li><a href="keybindings.html">完整按鍵表</a></li><li><a href="settings-and-privacy.html">設定、隱私與本機資料</a></li><li><a href="linux-desktop-guide.html">Linux 桌面整合與進階安裝</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li><li><a href="licenses.html" aria-current="page">授權</a></li></ul>
+    <p class="stamp">索引於 2026-12-23<br><a href="https://github.com/KoukeNeko/Project-Key/tree/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19">4e21b63</a></p>
+  </nav>
+  <main id="main">
+    <details class="files"><summary>相關原始檔 <small>1</small></summary><ul><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/main/THIRD_PARTY_NOTICES.md">THIRD_PARTY_NOTICES.md</a></li></ul></details>
+    <article>
+<h1>授權</h1>
+<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#隨程式安裝">隨程式安裝</a></li><li class="h3"><a href="#mcbopomofo">McBopomofo</a></li><li class="h3"><a href="#llama-cpp">llama.cpp</a></li><li class="h3"><a href="#miniaudio">miniaudio</a></li><li class="h3"><a href="#sparkle">Sparkle</a></li><li class="h3"><a href="#windows-app-sdk">Windows App SDK</a></li><li class="h3"><a href="#windows-community-toolkit">Windows Community Toolkit</a></li><li class="h3"><a href="#wayland-協定">Wayland 協定</a></li><li class="h3"><a href="#opencc-繁簡轉換表">OpenCC 繁簡轉換表</a></li><li class="h3"><a href="#unicode-cldr-與-emoji-資料">Unicode CLDR 與 Emoji 資料</a></li><li class="h3"><a href="#scowl-英文詞表">SCOWL 英文詞表</a></li><li class="h3"><a href="#mozc-日文詞典資料">Mozc 日文詞典資料</a></li><li class="h3"><a href="#jmnedict-日文人名地名詞典">JMnedict 日文人名地名詞典</a></li><li class="h3"><a href="#日本郵便番號資料">日本郵便番號資料</a></li><li class="h3"><a href="#倉頡五代字碼">倉頡五代字碼</a></li><li class="h2"><a href="#詞庫與模型">詞庫與模型</a></li><li class="h3"><a href="#補充詞庫">補充詞庫</a></li><li class="h3"><a href="#上下文語言模型">上下文語言模型</a></li><li class="h3"><a href="#日文語言模型">日文語言模型</a></li><li class="h3"><a href="#台灣黑熊-blackbear-asr">台灣黑熊 BlackBear-ASR</a></li><li class="h3"><a href="#qwen3-asr-0-6b">Qwen3-ASR 0.6B</a></li><li class="h2"><a href="#未隨程式安裝">未隨程式安裝</a></li><li class="h3"><a href="#系統函式庫">系統函式庫</a></li><li class="h3"><a href="#選字評測工具">選字評測工具</a></li><li class="h3"><a href="#訓練與建置工具">訓練與建置工具</a></li><li class="h2"><a href="#商標聲明">商標聲明</a></li></ul></details>
+<p>Project Key 以 <a href="https://github.com/KoukeNeko/Project-Key/blob/main/LICENSE">MITNC-1.0</a>（MIT + NO CLAUDE License）授權發布。這裡列出它用到的第三方元件、詞庫與模型，以及各自的授權條款。</p>
+<p>內容取自 GitHub 上 <code>main</code> 分支的 <a href="https://github.com/KoukeNeko/Project-Key/blob/main/THIRD_PARTY_NOTICES.md">THIRD_PARTY_NOTICES.md</a>，每次建置 wiki 時更新，與設定視窗「關於」的授權頁來源相同。已安裝的版本以該版設定視窗顯示的內容為準。</p>
+<h2 id="隨程式安裝">隨程式安裝</h2>
+<h3 id="mcbopomofo">McBopomofo</h3>
+<ul>
+<li>
+<p><strong>用途</strong>：輸入引擎與基礎詞庫</p>
+</li>
+<li>
+<p><strong>授權條款</strong>：MIT</p>
+</li>
+<li>
+<p><strong>版本</strong>：<a href="https://github.com/KoukeNeko/Project-Key/blob/main/MCBOPOMOFO_COMMIT"><code>154a5537</code></a></p>
+</li>
+<li>
+<p><strong>著作權</strong>：Copyright (c) 2011-2026 Mengjuei Hsieh et al.</p>
+</li>
+<li>
+<p><strong>來源</strong>：<a href="https://github.com/openvanilla/McBopomofo">https://github.com/openvanilla/McBopomofo</a></p>
+</li>
+<li>
+<p>macOS、Windows、Linux 與 iOS 各平台建置腳本均依 <a href="https://github.com/KoukeNeko/Project-Key/blob/main/MCBOPOMOFO_COMMIT"><code>MCBOPOMOFO_COMMIT</code></a> 取得 McBopomofo 之核心引擎（<code>gramambular2</code>、<code>Mandarin</code>、<code>McBopomofoLM</code>）並靜態連結進執行檔，詞庫 <code>data.txt</code> 隨安裝包發布，並檢附 <code>McBopomofo-LICENSE.txt</code>。</p>
+</li>
+<li>
+<p><a href="https://github.com/KoukeNeko/Project-Key/blob/main/tests/corpus/corpus.tsv"><code>tests/corpus/corpus.tsv</code></a> 之 <code>zhuyin</code> 欄位係以 McBopomofo 詞庫自動標註後，再行人工複核修正。</p>
+</li>
+<li>
+<p><strong>建置期相容性修補</strong>：Windows 建置腳本（<a href="https://github.com/KoukeNeko/Project-Key/blob/main/platforms/windows/build.ps1"><code>platforms/windows/build.ps1</code></a>）會改寫 <code>AssociatedPhrasesV2.cpp</code> 與 <code>ParselessLM.cpp</code> 中 <code>string_view</code> 迭代器指標宣告（<code>const auto*</code> 改為 <code>auto</code>）以相容 MSVC；Linux 建置（<a href="https://github.com/KoukeNeko/Project-Key/blob/main/platforms/linux/CMakeLists.txt"><code>platforms/linux/CMakeLists.txt</code></a>）會針對 <code>McBopomofoLMLib</code> 加上編譯參數 <code>-include iterator</code> 以相容 libc++。</p>
+</li>
+</ul>
+<pre><code>MIT License
+
+Copyright (c) 2011-2026 Mengjuei Hsieh et al.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the &quot;Software&quot;), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+</code></pre>
+<h3 id="llama-cpp">llama.cpp</h3>
+<ul>
+<li><strong>用途</strong>：本機語音辨識的推論</li>
+<li><strong>授權條款</strong>：MIT</li>
+<li><strong>版本</strong>：<a href="https://github.com/KoukeNeko/Project-Key/blob/main/LLAMA_RELEASE"><code>b12283</code></a></li>
+<li><strong>著作權</strong>：Copyright (c) 2023-2026 The ggml authors</li>
+<li><strong>來源</strong>：<a href="https://github.com/ggml-org/llama.cpp">https://github.com/ggml-org/llama.cpp</a></li>
+</ul>
+<p>建置腳本依 <a href="https://github.com/KoukeNeko/Project-Key/blob/main/LLAMA_RELEASE"><code>LLAMA_RELEASE</code></a> 取得原始碼，並靜態連結其 CPU 後端與多模態音訊模組 <code>mtmd</code>，用於執行語音辨識推論（<code>core/engine/speech/SpeechModel.h</code>）。</p>
+<pre><code>MIT License
+
+Copyright (c) 2023-2026 The ggml authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the &quot;Software&quot;), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+</code></pre>
+<h3 id="miniaudio">miniaudio</h3>
+<ul>
+<li><strong>用途</strong>：語音輸入時擷取麥克風聲音</li>
+<li><strong>授權條款</strong>：Unlicense 或 MIT-0</li>
+<li><strong>版本</strong>：隨 llama.cpp <code>b12283</code> 附帶</li>
+<li><strong>著作權</strong>：David Reid</li>
+<li><strong>來源</strong>：<a href="https://github.com/mackron/miniaudio">https://github.com/mackron/miniaudio</a></li>
+</ul>
+<p>隨 llama.cpp 一同建置並靜態連結（<code>core/engine/speech/Microphone.h</code>）。</p>
+<pre><code>This software is available as a choice of the following licenses. Choose
+whichever you prefer.
+
+===============================================================================
+ALTERNATIVE 1 - Public Domain (www.unlicense.org)
+===============================================================================
+This is free and unencumbered software released into the public domain.
+
+Anyone is free to copy, modify, publish, use, compile, sell, or distribute this
+software, either in source code form or as a compiled binary, for any purpose,
+commercial or non-commercial, and by any means.
+
+In jurisdictions that recognize copyright laws, the author or authors of this
+software dedicate any and all copyright interest in the software to the public
+domain. We make this dedication for the benefit of the public at large and to
+the detriment of our heirs and successors. We intend this dedication to be an
+overt act of relinquishment in perpetuity of all present and future rights to
+this software under copyright law.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
+ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+For more information, please refer to &lt;http://unlicense.org/&gt;
+
+===============================================================================
+ALTERNATIVE 2 - MIT No Attribution
+===============================================================================
+Copyright 2025 David Reid
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the &quot;Software&quot;), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+</code></pre>
+<h3 id="sparkle">Sparkle</h3>
+<ul>
+<li><strong>用途</strong>：macOS 版的更新檢查</li>
+<li><strong>授權條款</strong>：MIT</li>
+<li><strong>版本</strong>：2.11.0</li>
+<li><strong>著作權</strong>：Andy Matuschak、Elgato Systems GmbH、Kornel Lesiński 與其他貢獻者</li>
+<li><strong>來源</strong>：<a href="https://github.com/sparkle-project/Sparkle">https://github.com/sparkle-project/Sparkle</a></li>
+</ul>
+<p>只有 macOS 版的更新服務（XPC）連結 Sparkle。</p>
+<pre><code>Copyright (c) 2006-2013 Andy Matuschak.
+Copyright (c) 2009-2013 Elgato Systems GmbH.
+Copyright (c) 2011-2014 Kornel Lesiński.
+Copyright (c) 2015-2017 Mayur Pawashe.
+Copyright (c) 2014 C.W. Betts.
+Copyright (c) 2014 Petroules Corporation.
+Copyright (c) 2014 Big Nerd Ranch.
+All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the &quot;Software&quot;), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+=================
+EXTERNAL LICENSES
+=================
+
+bspatch.c and bsdiff.c, from bsdiff 4.3 &lt;http://www.daemonology.net/bsdiff/&gt;:
+
+Copyright 2003-2005 Colin Percival
+All rights reserved
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted providing that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS&#x27;&#x27; AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
+STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING
+IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+--
+
+sais.c and sais.h, from sais-lite (2010/08/07) &lt;https://sites.google.com/site/yuta256/sais&gt;:
+
+The sais-lite copyright is as follows:
+
+Copyright (c) 2008-2010 Yuta Mori All Rights Reserved.
+
+Permission is hereby granted, free of charge, to any person
+obtaining a copy of this software and associated documentation
+files (the &quot;Software&quot;), to deal in the Software without
+restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+
+--
+
+Portable C implementation of Ed25519, from https://github.com/orlp/ed25519
+
+Copyright (c) 2015 Orson Peters &lt;orsonpeters@gmail.com&gt;
+
+This software is provided &#x27;as-is&#x27;, without any express or implied warranty. In no event will the
+authors be held liable for any damages arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose, including commercial
+applications, and to alter it and redistribute it freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not claim that you wrote the
+   original software. If you use this software in a product, an acknowledgment in the product
+   documentation would be appreciated but is not required.
+
+2. Altered source versions must be plainly marked as such, and must not be misrepresented as
+   being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
+
+--
+
+SUSignatureVerifier.m:
+
+Copyright (c) 2011 Mark Hamlin.
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted providing that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS&#x27;&#x27; AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
+STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING
+IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+</code></pre>
+<h3 id="windows-app-sdk">Windows App SDK</h3>
+<ul>
+<li><strong>用途</strong>：Windows 11 設定視窗的介面</li>
+<li><strong>授權條款</strong>：Microsoft 軟體授權條款</li>
+<li><strong>版本</strong>：2.6.5</li>
+<li><strong>著作權</strong>：© Microsoft Corporation. All rights reserved.</li>
+<li><strong>來源</strong>：<a href="https://github.com/microsoft/WindowsAppSDK">https://github.com/microsoft/WindowsAppSDK</a></li>
+</ul>
+<p>執行環境 Windows App Runtime 由系統提供。</p>
+<pre><code>MICROSOFT SOFTWARE LICENSE TERMS
+MICROSOFT WINDOWS APP SDK
+________________________________________
+IF YOU LIVE IN (OR ARE A BUSINESS WITH A PRINCIPAL PLACE OF BUSINESS IN) THE UNITED STATES, PLEASE READ THE “BINDING ARBITRATION AND CLASS ACTION WAIVER” SECTION BELOW. IT AFFECTS HOW DISPUTES ARE RESOLVED.
+________________________________________
+
+These license terms are an agreement between you and Microsoft Corporation (or one of its affiliates). They apply to the software named above and any Microsoft services or software updates (except to the extent such services or updates are accompanied by new or additional terms, in which case those different terms apply prospectively and do not alter your or Microsoft’s rights relating to pre-updated software or services). IF YOU COMPLY WITH THESE LICENSE TERMS, YOU HAVE THE RIGHTS BELOW.  BY USING THE SOFTWARE, YOU ACCEPT THESE TERMS.
+
+1. INSTALLATION AND USE RIGHTS.
+
+    a) General. Subject to the terms of this agreement, you may install and use any number of copies of the software to develop and test your applications, solely for use on Windows. When building Generative AI applications follow the guidelines in https://learn.microsoft.com/windows/ai/rai.
+
+    b) Included Microsoft Applications. The software may include other Microsoft applications. These license terms apply to those included applications, if any, unless other license terms are provided with the other Microsoft applications.
+
+    c) Microsoft Platforms. The software may include components from Microsoft Windows. These components are governed by separate agreements and their own product support policies, as described in the license terms found in the installation directory for that component or in the “Licenses” folder accompanying the software.
+
+2. DATA.
+
+    a) Data Collection. The software may collect information about you and your use of the software, and send that to Microsoft. Microsoft may use this information to provide services and improve our products and services. You may opt-out of many of these scenarios, but not all, as described in the product documentation.  There are also some features in the software that may enable you to collect data from users of your applications. If you use these features to enable data collection in your applications, you must comply with applicable law, including providing appropriate notices to users of your applications. You can learn more about data collection and use in the help documentation and the privacy statement at https://aka.ms/privacy. Your use of the software operates as your consent to these practices.
+
+    b) Processing of Personal Data. To the extent Microsoft is a processor or subprocessor of personal data in connection with the software, Microsoft makes the commitments in the European Union General Data Protection Regulation Terms of the Online Services Terms to all customers effective May 25, 2018, at https://docs.microsoft.com/en-us/legal/gdpr.
+
+3. DISTRIBUTABLE CODE. The software may contain code you are permitted to distribute (i.e. make available for third parties) in applications you develop, as described in this Section.
+
+    a) Distribution Rights. The code and test files described below are distributable if included with the software.
+
+        i. Any files that are binplaced with your application by the WindowsAppSDK NuGet package are, by definition, permitted to be redistributed.  This applies to both framework package dependent and self-contained deployments.
+
+        ii. Image Library. You may copy and distribute images, graphics, and animations in the Image Library as described in the software documentation; and
+
+        iii. Third Party Distribution. You may permit distributors of your applications to copy and distribute any of this distributable code you elect to distribute with your applications.
+
+    b) Distribution Requirements. For any code you distribute, you must:
+
+        i. add significant primary functionality to it in your applications;
+
+        ii. require distributors and external end users to agree to terms that protect it and Microsoft at least as much as this agreement; and
+
+        iii. indemnify, defend, and hold harmless Microsoft from any claims, including attorneys’ fees, related to the distribution or use of your applications, except to the extent that any claim is based solely on the unmodified distributable code.
+
+    c) Distribution Restrictions. You may not:
+
+        i. use Microsoft’s trademarks or trade dress in your application in any way that suggests your application comes from or is endorsed by Microsoft; or
+
+        ii. modify or distribute the source code of any distributable code so that any part of it becomes subject to any license that requires that the distributable code, any other part of the software, or any of Microsoft’s other intellectual property be disclosed or distributed in source code form, or that others have the right to modify it.
+
+4. SCOPE OF LICENSE. The software is licensed, not sold. Microsoft reserves all other rights. Unless applicable law gives you more rights despite this limitation, you will not (and have no right to):
+
+    a) work around any technical limitations in the software that only allow you to use it in certain ways;
+
+    b) reverse engineer, decompile or disassemble the software, or otherwise attempt to derive the source code for the software, except and to the extent required by third party licensing terms governing use of certain open source components that may be included in the software;
+
+    c) remove, minimize, block, or modify any notices of Microsoft or its suppliers in the software;
+
+    d) use the software in any way that is against the law or to create or propagate malware; or
+
+    e) share, publish, distribute, or lease the software (except for any distributable code, subject to the terms above), provide the software as a stand-alone offering for others to use, or transfer the software or this agreement to any third party.
+
+5. EXPORT RESTRICTIONS. You must comply with all domestic and international export laws and regulations that apply to the software, which include restrictions on destinations, end users, and end use. For further information on export restrictions, visit https://aka.ms/exporting.
+
+6. SUPPORT SERVICES. Microsoft is not obligated under this agreement to provide any support services for the software. Any support provided is “as is”, “with all faults”, and without warranty of any kind.
+
+7. UPDATES. The software may periodically check for updates, and download and install them for you. You may obtain updates only from Microsoft or authorized sources. Microsoft may need to update your system to provide you with updates. You agree to receive these automatic updates without any additional notice. Updates may not include or support all existing software features, services, or peripheral devices.
+
+8. BINDING ARBITRATION AND CLASS ACTION WAIVER. This Section applies if you live in (or, if a business, your principal place of business is in) the United States.  If you and Microsoft have a dispute, you and Microsoft agree to try for 60 days to resolve it informally. If you and Microsoft can’t, you and Microsoft agree to binding individual arbitration before the American Arbitration Association under the Federal Arbitration Act (“FAA”), and not to sue in court in front of a judge or jury. Instead, a neutral arbitrator will decide. Class action lawsuits, class-wide arbitrations, private attorney-general actions, and any other proceeding where someone acts in a representative capacity are not allowed; nor is combining individual proceedings without the consent of all parties. The complete Arbitration Agreement contains more terms and is at https://aka.ms/arb-agreement-4. You and Microsoft agree to these terms.
+
+9. ENTIRE AGREEMENT. This agreement, and any other terms Microsoft may provide for supplements, updates, or third-party applications, is the entire agreement for the software.
+
+10. APPLICABLE LAW AND PLACE TO RESOLVE DISPUTES. If you acquired the software in the United States or Canada, the laws of the state or province where you live (or, if a business, where your principal place of business is located) govern the interpretation of this agreement, claims for its breach, and all other claims (including consumer protection, unfair competition, and tort claims), regardless of conflict of laws principles, except that the FAA governs everything related to arbitration. If you acquired the software in any other country, its laws apply, except that the FAA governs everything related to arbitration. If U.S. federal jurisdiction exists, you and Microsoft consent to exclusive jurisdiction and venue in the federal court in King County, Washington for all disputes heard in court (excluding arbitration). If not, you and Microsoft consent to exclusive jurisdiction and venue in the Superior Court of King County, Washington for all disputes heard in court (excluding arbitration).
+
+11. CONSUMER RIGHTS; REGIONAL VARIATIONS. This agreement describes certain legal rights. You may have other rights, including consumer rights, under the laws of your state or country. Separate and apart from your relationship with Microsoft, you may also have rights with respect to the party from which you acquired the software. This agreement does not change those other rights if the laws of your state or country do not permit it to do so. For example, if you acquired the software in one of the below regions, or mandatory country law applies, then the following provisions apply to you:
+
+    a) Australia. You have statutory guarantees under the Australian Consumer Law and nothing in this agreement is intended to affect those rights.
+
+    b) Canada. If you acquired this software in Canada, you may stop receiving updates by turning off the automatic update feature, disconnecting your device from the Internet (if and when you re-connect to the Internet, however, the software will resume checking for and installing updates), or uninstalling the software. The product documentation, if any, may also specify how to turn off updates for your specific device or software.
+
+    c) Germany and Austria.
+
+        i. Warranty. The properly licensed software will perform substantially as described in any Microsoft materials that accompany the software. However, Microsoft gives no contractual guarantee in relation to the licensed software.
+
+        ii. Limitation of Liability. In case of intentional conduct, gross negligence, claims based on the Product Liability Act, as well as, in case of death or personal or physical injury, Microsoft is liable according to the statutory law.
+
+        Subject to the foregoing clause ii., Microsoft will only be liable for slight negligence if Microsoft is in breach of such material contractual obligations, the fulfillment of which facilitate the due performance of this agreement, the breach of which would endanger the purpose of this agreement and the compliance with which a party may constantly trust in (so-called &quot;cardinal obligations&quot;). In other cases of slight negligence, Microsoft will not be liable for slight negligence.
+
+12. DISCLAIMER OF WARRANTY. THE SOFTWARE IS LICENSED “AS IS.” YOU BEAR THE RISK OF USING IT. MICROSOFT GIVES NO EXPRESS WARRANTIES, GUARANTEES, OR CONDITIONS. TO THE EXTENT PERMITTED UNDER APPLICABLE LAWS, MICROSOFT EXCLUDES ALL IMPLIED WARRANTIES, INCLUDING MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT.
+
+13. LIMITATION ON AND EXCLUSION OF DAMAGES. IF YOU HAVE ANY BASIS FOR RECOVERING DAMAGES DESPITE THE PRECEDING DISCLAIMER OF WARRANTY, YOU CAN RECOVER FROM MICROSOFT AND ITS SUPPLIERS ONLY DIRECT DAMAGES UP TO U.S. $5.00. YOU CANNOT RECOVER ANY OTHER DAMAGES, INCLUDING CONSEQUENTIAL, LOST PROFITS, SPECIAL, INDIRECT, OR INCIDENTAL DAMAGES.
+
+This limitation applies to (a) anything related to the software, services, content (including code) on third party Internet sites, or third party applications; and (b) claims for breach of contract, warranty, guarantee, or condition; strict liability, negligence, or other tort; or any other claim; in each case to the extent permitted by applicable law.
+
+It also applies even if Microsoft knew or should have known about the possibility of the damages. The above limitation or exclusion may not apply to you because your state, province, or country may not allow the exclusion or limitation of incidental, consequential, or other damages.
+</code></pre>
+<h3 id="windows-community-toolkit">Windows Community Toolkit</h3>
+<ul>
+<li><strong>用途</strong>：Windows 11 設定視窗的設定項目控制項</li>
+<li><strong>授權條款</strong>：MIT</li>
+<li><strong>版本</strong>：8.2.251219</li>
+<li><strong>著作權</strong>：© .NET Foundation and Contributors</li>
+<li><strong>來源</strong>：<a href="https://github.com/CommunityToolkit/Windows">https://github.com/CommunityToolkit/Windows</a></li>
+</ul>
+<pre><code># Windows Community Toolkit
+
+Copyright © .NET Foundation and Contributors
+
+All rights reserved.
+
+## MIT License (MIT)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the “Software”), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED *AS IS*, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+</code></pre>
+<h3 id="wayland-協定">Wayland 協定</h3>
+<ul>
+<li><strong>用途</strong>：Linux 版的視窗與輸入法協定</li>
+<li><strong>授權條款</strong>：MIT</li>
+<li><strong>檔案位置</strong>：<a href="https://github.com/KoukeNeko/Project-Key/blob/main/platforms/linux/protocols/"><code>platforms/linux/protocols/</code></a></li>
+</ul>
+<p>Linux 建置期由 <code>wayland-scanner</code> 產生 C 介面程式碼並連結至 Fcitx5 附加元件。各檔案的著作權人如下，完整聲明載於各 XML 檔案開頭的 <code>&lt;copyright&gt;</code> 區段。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>協定檔案</th>
+<th>上游來源／模組</th>
+<th>著作權人</th>
+<th>SPDX 授權</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>alpha-modifier-v1.xml</code></td>
+<td><code>wayland-protocols</code>（<code>staging/alpha-modifier</code>）</td>
+<td><code>Copyright © 2024 Xaver Hugl</code></td>
+<td><code>MIT</code></td>
+</tr>
+<tr>
+<td><code>ext-background-effect-v1.xml</code></td>
+<td><code>wayland-protocols</code>（<code>staging/ext-background-effect</code>）</td>
+<td><code>Copyright (C) 2015 Martin Gräßlin, 2015 Marco Martin, 2020 Vlad Zahorodnii, 2024 Xaver Hugl</code></td>
+<td><code>MIT</code></td>
+</tr>
+<tr>
+<td><code>fractional-scale-v1.xml</code></td>
+<td><code>wayland-protocols</code>（<code>staging/fractional-scale</code>）</td>
+<td><code>Copyright © 2022 Kenny Levinsen</code></td>
+<td><code>MIT</code></td>
+</tr>
+<tr>
+<td><code>input-method-unstable-v1.xml</code></td>
+<td><code>wayland-protocols</code>（<code>unstable/input-method</code>）</td>
+<td><code>Copyright © 2012, 2013 Intel Corporation</code></td>
+<td><code>MIT</code></td>
+</tr>
+<tr>
+<td><code>input-method-unstable-v2.xml</code></td>
+<td><code>wlroots</code>（<code>input-method-unstable-v2</code>）</td>
+<td><code>Copyright © 2008-2011 Kristian Høgsberg, 2010-2013 Intel Corporation, 2012-2013 Collabora, Ltd., 2015-2016 Jan Arne Petersen, 2017-2018 Red Hat, Inc., 2018 Purism SPC</code></td>
+<td><code>MIT</code></td>
+</tr>
+<tr>
+<td><code>viewporter.xml</code></td>
+<td><code>wayland-protocols</code>（<code>stable/viewporter</code>）</td>
+<td><code>Copyright © 2013-2016 Collabora, Ltd.</code></td>
+<td><code>MIT</code></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the &quot;Software&quot;),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice (including the next
+paragraph) shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+</code></pre>
+<h3 id="opencc-繁簡轉換表">OpenCC 繁簡轉換表</h3>
+<ul>
+<li><strong>用途</strong>：輸出簡體中文時的逐字對照</li>
+<li><strong>授權條款</strong>：Apache-2.0</li>
+<li><strong>版本</strong>：1.4.2</li>
+<li><strong>來源</strong>：<a href="https://github.com/BYVoid/OpenCC">https://github.com/BYVoid/OpenCC</a></li>
+<li><strong>檔案位置</strong>：<a href="https://github.com/KoukeNeko/Project-Key/blob/main/core/data/TSCharacters.txt"><code>core/data/TSCharacters.txt</code></a></li>
+<li><strong>授權條文</strong>：<a href="https://github.com/KoukeNeko/Project-Key/blob/main/core/data/OPENCC-LICENSE.txt"><code>OPENCC-LICENSE.txt</code></a></li>
+</ul>
+<h3 id="unicode-cldr-與-emoji-資料">Unicode CLDR 與 Emoji 資料</h3>
+<ul>
+<li><strong>用途</strong>：表情符號與中文名稱</li>
+<li><strong>授權條款</strong>：Unicode-3.0</li>
+<li><strong>著作權</strong>：Copyright © 2004-2024 Unicode, Inc.</li>
+<li><strong>來源</strong>：<a href="https://cldr.unicode.org">https://cldr.unicode.org</a></li>
+<li><strong>檔案位置</strong>：<a href="https://github.com/KoukeNeko/Project-Key/blob/main/core/data/emoji.txt"><code>core/data/emoji.txt</code></a></li>
+<li><strong>授權條文</strong>：<a href="https://github.com/KoukeNeko/Project-Key/blob/main/core/data/EMOJI-NOTICE.txt"><code>EMOJI-NOTICE.txt</code></a></li>
+</ul>
+<p>由 <a href="https://github.com/KoukeNeko/Project-Key/blob/main/tools/emoji/build-emoji.py"><code>tools/emoji/build-emoji.py</code></a> 依 CLDR 繁體中文註解（<code>common/annotations/zh_Hant.xml</code>）與 <code>emoji-test.txt</code> 產生。</p>
+<h3 id="scowl-英文詞表">SCOWL 英文詞表</h3>
+<ul>
+<li><strong>用途</strong>：判斷所打字母是否為英文</li>
+<li><strong>授權條款</strong>：SCOWL</li>
+<li><strong>版本</strong>：2020.12.07（en_US，size 60）</li>
+<li><strong>著作權</strong>：Copyright 2000-2018 by Kevin Atkinson，及其收錄來源之著作權人</li>
+<li><strong>來源</strong>：<a href="http://wordlist.aspell.net/">http://wordlist.aspell.net/</a></li>
+<li><strong>檔案位置</strong>：<a href="https://github.com/KoukeNeko/Project-Key/blob/main/core/data/english-words.txt"><code>core/data/english-words.txt</code></a></li>
+<li><strong>授權條文</strong>：<a href="https://github.com/KoukeNeko/Project-Key/blob/main/core/data/SCOWL-LICENSE.txt"><code>SCOWL-LICENSE.txt</code></a></li>
+</ul>
+<p>由 <a href="https://github.com/KoukeNeko/Project-Key/blob/main/tools/english-words/build-english-words.py"><code>tools/english-words/build-english-words.py</code></a> 展開 SCOWL en_US Hunspell 詞典之詞綴產生。SCOWL 為寬鬆授權，須保留著作權與許可聲明；收錄來源另含 public domain 詞表、WordNet 1.6 授權與 Ispell 之 BSD 式授權，條文均載於隨附檔案。</p>
+<h3 id="mozc-日文詞典資料">Mozc 日文詞典資料</h3>
+<ul>
+<li><strong>用途</strong>：日文的單漢字、詞性連接與讀音修正</li>
+<li><strong>授權條款</strong>：BSD-3-Clause</li>
+<li><strong>著作權</strong>：Copyright 2010-2018, Google Inc.</li>
+<li><strong>來源</strong>：<a href="https://github.com/google/mozc/tree/ab464869f9730206a0d79a38490f25a7bc4d727f/src/data/dictionary_oss">https://github.com/google/mozc/tree/ab464869f9730206a0d79a38490f25a7bc4d727f/src/data/dictionary_oss</a></li>
+</ul>
+<p>單漢字資料取自 <a href="https://github.com/google/mozc/blob/master/src/data/single_kanji/single_kanji.tsv"><code>single_kanji.tsv</code></a>，排序後寫成 C++ 字串。連接矩陣、詞性標籤與讀音修正取自 <code>dictionary_oss</code>；Project Key 將成本量化、為讀音與詞的組合建立索引，並改寫修正表的格式。</p>
+<pre><code>Copyright 2010-2018, Google Inc.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+  * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+  * Redistributions in binary form must reproduce the above
+    copyright notice, this list of conditions and the following disclaimer
+    in the documentation and/or other materials provided with the
+    distribution.
+  * Neither the name of Google Inc. nor the names of its
+    contributors may be used to endorse or promote products derived from
+    this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+&quot;AS IS&quot; AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+</code></pre>
+<h3 id="jmnedict-日文人名地名詞典">JMnedict 日文人名地名詞典</h3>
+<ul>
+<li><strong>用途</strong>：日文的人名、地名候選</li>
+<li><strong>授權條款</strong>：CC-BY-SA-4.0</li>
+<li><strong>版本</strong>：2026-12-17</li>
+<li><strong>著作權</strong>：© Electronic Dictionary Research and Development Group</li>
+<li><strong>來源</strong>：<a href="https://www.edrdg.org/enamdict/enamdict_doc.html">https://www.edrdg.org/enamdict/enamdict_doc.html</a></li>
+<li><strong>授權條文</strong>：<a href="https://github.com/KoukeNeko/Project-Key/blob/main/core/data/JMNEDICT-NOTICE.txt"><code>JMNEDICT-NOTICE.txt</code></a>、<a href="https://github.com/KoukeNeko/Project-Key/blob/main/LICENSES/CC-BY-SA-4.0.txt"><code>CC-BY-SA-4.0.txt</code></a></li>
+</ul>
+<p>離線索引保留讀音限制與名稱類別、統一假名、合併重複項目，並略去譯文與條目編號。另見 <a href="https://www.edrdg.org/edrdg/licence.html">EDRDG 的授權說明</a>。</p>
+<h3 id="日本郵便番號資料">日本郵便番號資料</h3>
+<ul>
+<li><strong>用途</strong>：以郵遞區號輸入日本地址</li>
+<li><strong>授權條款</strong>：可自由散布</li>
+<li><strong>來源</strong>：<a href="https://www.post.japanpost.jp/service/search/zipcode/download/utf-zip.html">https://www.post.japanpost.jp/service/search/zipcode/download/utf-zip.html</a></li>
+<li><strong>授權條文</strong>：<a href="https://github.com/KoukeNeko/Project-Key/blob/main/LICENSES/LicenseRef-JapanPost.txt"><code>LicenseRef-JapanPost.txt</code></a></li>
+</ul>
+<p>索引略去讀音、詮釋資料、括號內的限制與重複項目。</p>
+<h3 id="倉頡五代字碼">倉頡五代字碼</h3>
+<ul>
+<li><strong>用途</strong>：以倉頡碼查詢自訂詞</li>
+<li><strong>授權條款</strong>：可自由散布</li>
+<li><strong>著作權</strong>：chinesecj.com（倉頡之友‧馬來西亞）、Roy Hiu-yueng Chan、Caius Chance、Yu Yuwei、Wen-Yen Chuang</li>
+<li><strong>來源</strong>：<a href="https://github.com/mike-fabian/ibus-table-chinese">https://github.com/mike-fabian/ibus-table-chinese</a></li>
+<li><strong>授權條文</strong>：<a href="https://github.com/KoukeNeko/Project-Key/blob/main/LICENSES/LicenseRef-Cangjie5.txt"><code>LicenseRef-Cangjie5.txt</code></a></li>
+</ul>
+<h2 id="詞庫與模型">詞庫與模型</h2>
+<h3 id="補充詞庫">補充詞庫</h3>
+<ul>
+<li><strong>用途</strong>：McBopomofo 基礎詞庫之外的詞</li>
+<li><strong>授權條款</strong>：LGPL-2.1-or-later</li>
+<li><strong>檔案位置</strong>：<code>data.txt</code></li>
+<li><strong>授權條文</strong>：<a href="https://github.com/KoukeNeko/Project-Key/blob/main/tools/bigram-trainer/LICENSE-LGPL-2.1.txt"><code>LICENSE-LGPL-2.1.txt</code></a></li>
+</ul>
+<p>可自由替換或刪除，無須重新編譯主程式；未提供時改用 McBopomofo 基礎詞庫。檔案本身即為可檢視修改之文字原始形式。組成來源：</p>
+<ol>
+<li><strong>McBopomofo 基礎詞庫</strong>：<code>MIT</code>。</li>
+<li><strong>新酷音詞庫（<code>libchewing-data</code>）</strong>：<code>dict/chewing/tsi.csv</code>，鎖定 commit <code>c44e81aef24b06f1509f19e1be54c99812d0c43f</code>（<a href="https://github.com/chewing/libchewing-data">https://github.com/chewing/libchewing-data</a>），<code>Copyright (c) 2025 libchewing Core Team</code>，<code>LGPL-2.1-or-later</code>。</li>
+<li><strong>全國路名資料（115 年版）</strong>：路名與鄉鎮市區名，資料提供者：內政部戶政司（<a href="https://data.gov.tw/dataset/35321">https://data.gov.tw/dataset/35321</a>），採「政府資料開放授權條款第 1 版」（<a href="https://data.gov.tw/license">https://data.gov.tw/license</a>）。</li>
+<li><strong>訓練語料新詞挖掘</strong>：透過 <a href="https://github.com/KoukeNeko/Project-Key/blob/main/tools/bigram-trainer/mine.cpp"><code>tools/bigram-trainer/mine.cpp</code></a> 與 <a href="https://github.com/KoukeNeko/Project-Key/blob/main/tools/bigram-trainer/supplement.py"><code>supplement.py</code></a> 自訓練文字萃取之高頻新詞。</li>
+<li><strong>教育部國語辭典</strong>：《重編國語辭典修訂本》與《國語辭典簡編本》的詞目與注音（不含釋義），中華民國教育部，<code>CC-BY-ND-3.0-TW</code>（<a href="https://creativecommons.org/licenses/by-nd/3.0/tw/">https://creativecommons.org/licenses/by-nd/3.0/tw/</a>）。</li>
+<li><strong>中文維基百科</strong>：條目名稱（<a href="https://dumps.wikimedia.org/zhwiki/latest/zhwiki-latest-all-titles-in-ns0.gz">https://dumps.wikimedia.org/zhwiki/latest/zhwiki-latest-all-titles-in-ns0.gz</a>）與字詞轉換組（<code>Module:CGroup</code>、<code>Template:CGroup</code>）的臺灣用詞，維基百科貢獻者，<code>CC-BY-SA-4.0</code>。</li>
+<li><strong>Wikidata</strong>：人物與虛構角色名稱（<a href="https://www.wikidata.org">https://www.wikidata.org</a>），<code>CC0-1.0</code>。</li>
+<li><strong>使用者回報缺少的詞</strong>：<a href="https://github.com/KoukeNeko/Project-Key/blob/main/tools/bigram-trainer/reported-terms.tsv"><code>tools/bigram-trainer/reported-terms.tsv</code></a>。</li>
+</ol>
+<h3 id="上下文語言模型">上下文語言模型</h3>
+<ul>
+<li><strong>用途</strong>：依前後文選字</li>
+<li><strong>授權條款</strong>：CC-BY-SA-4.0</li>
+<li><strong>檔案位置</strong>：<code>bigram.bin</code>、<code>chars.bin</code>、<code>sentence.bin</code></li>
+<li><strong>授權條文</strong>：<a href="https://github.com/KoukeNeko/Project-Key/blob/main/tools/bigram-trainer/MODELS-NOTICE.txt"><code>MODELS-NOTICE.txt</code></a>、<a href="https://github.com/KoukeNeko/Project-Key/blob/main/LICENSES/CC-BY-SA-4.0.txt"><code>CC-BY-SA-4.0.txt</code></a></li>
+</ul>
+<p>可自由替換或刪除；未提供時改用基礎排序。</p>
+<p>僅包含詞雙連／三連統計（<code>bigram.bin</code>）、字元三元組統計（<code>chars.bin</code>）以及約 2,970 萬參數之字元級 GPT-2 權重（<code>sentence.bin</code>；8 層、寬度 512、8 位元整數量化，以知識蒸餾自本專案另外兩個只以這些來源訓練之模型，以 Gemma 4 E4B 的評分微調，最後以政府新聞稿繼續訓練並與先前的權重加權平均），<strong>不含任何原始訓練文本</strong>。</p>
+<p>訓練語料來自臺灣繁體中文多源混合語料，總計約 <strong>1.64 億字</strong>；標示「僅 <code>sentence.bin</code>」者只用於該檔，其起始模型的訓練語料連同其餘來源約 <strong>7.8 億字</strong>（含重複採樣）：</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>類別</th>
+<th>資料集／來源名稱</th>
+<th>上游來源連結</th>
+<th>授權條款（SPDX）</th>
+<th>用途與處理說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Hugging Face 資料集</strong></td>
+<td><code>agentlans/fineweb2-chinese</code>（<code>TAIWAN.jsonl.zst</code>）</td>
+<td><a href="https://huggingface.co/datasets/agentlans/fineweb2-chinese">https://huggingface.co/datasets/agentlans/fineweb2-chinese</a></td>
+<td><code>ODC-By-1.0</code>（涵蓋資料集本身；網頁內容著作權屬原作者）</td>
+<td>臺灣繁體中文網頁文字（衍生自 <code>HuggingFaceFW/fineweb-2</code>），為主體語料；已排除新聞與雜誌媒體網站及帶有新聞署名（如「記者…／」、「中央社」）的頁面，以及也出現在這類頁面上的文字行</td>
+</tr>
+<tr>
+<td><strong>Hugging Face 資料集</strong></td>
+<td><code>HuggingFaceFW/fineweb-2</code>（<code>cmn_Hani</code> 其中 12 個檔案）</td>
+<td><a href="https://huggingface.co/datasets/HuggingFaceFW/fineweb-2">https://huggingface.co/datasets/HuggingFaceFW/fineweb-2</a></td>
+<td><code>ODC-By-1.0</code>（涵蓋資料集本身；網頁內容著作權屬原作者），另受 <a href="https://commoncrawl.org/terms-of-use">Common Crawl 使用條款</a>約束</td>
+<td><code>.tw</code> 網域的臺灣網頁文字，去除簡體頁面與垃圾內容頁面，並與上一列同樣排除新聞頁面；<code>bigram.bin</code>、<code>chars.bin</code> 只用其中約 1,490 萬字</td>
+</tr>
+<tr>
+<td><strong>Hugging Face 資料集</strong></td>
+<td><code>twinkle-ai/tw-reasoning-instruct-50k</code></td>
+<td><a href="https://huggingface.co/datasets/twinkle-ai/tw-reasoning-instruct-50k">https://huggingface.co/datasets/twinkle-ai/tw-reasoning-instruct-50k</a></td>
+<td><code>MIT</code></td>
+<td>臺灣繁體中文問答與推論語料；依資料集說明，推理內容由語言模型生成</td>
+</tr>
+<tr>
+<td><strong>Hugging Face 資料集</strong></td>
+<td><code>erhwenkuo/wikinews-zhtw</code></td>
+<td><a href="https://huggingface.co/datasets/erhwenkuo/wikinews-zhtw">https://huggingface.co/datasets/erhwenkuo/wikinews-zhtw</a></td>
+<td><code>CC-BY-4.0</code>（2025-01-30 前發表的文章為 <code>CC-BY-2.5</code>）</td>
+<td>繁體中文維基新聞（維基新聞貢獻者）</td>
+</tr>
+<tr>
+<td><strong>Hugging Face 資料集</strong></td>
+<td><code>OpenFormosa/common_voice_25_zh-TW</code></td>
+<td><a href="https://huggingface.co/datasets/OpenFormosa/common_voice_25_zh-TW">https://huggingface.co/datasets/OpenFormosa/common_voice_25_zh-TW</a></td>
+<td><code>CC0-1.0</code></td>
+<td>Mozilla Common Voice 25 臺灣華語驗證語句轉錄文字</td>
+</tr>
+<tr>
+<td><strong>Hugging Face 資料集</strong></td>
+<td><code>wikimedia/wikipedia</code>（<code>20231101.zh</code> 第一分片）</td>
+<td><a href="https://huggingface.co/datasets/wikimedia/wikipedia">https://huggingface.co/datasets/wikimedia/wikipedia</a></td>
+<td><code>CC-BY-SA-4.0</code></td>
+<td>維基百科貢獻者；經移除行政區劃模板並以 OpenCC 轉為臺灣正體後限制比重納入</td>
+</tr>
+<tr>
+<td><strong>Hugging Face 模型（改寫）</strong></td>
+<td><code>MediaTek-Research/Breeze-7B-Instruct-v1_0</code></td>
+<td><a href="https://huggingface.co/MediaTek-Research/Breeze-7B-Instruct-v1_0">https://huggingface.co/MediaTek-Research/Breeze-7B-Instruct-v1_0</a></td>
+<td><code>Apache-2.0</code></td>
+<td>聯發創新基地模型；用於將立法院公報段落改寫為臺灣日常口語文本</td>
+</tr>
+<tr>
+<td><strong>政府開放資料</strong></td>
+<td>立法院公報（資料提供者：立法院）</td>
+<td><a href="https://ppg.ly.gov.tw">https://ppg.ly.gov.tw</a>（經 <a href="https://v2.ly.govapi.tw">g0v 立法院 API</a> 取得）</td>
+<td>政府資料開放授權條款第 1 版（與 <code>CC-BY-4.0</code> 相容）</td>
+<td>國會議事與近期公報文本，原典及改寫口語文本均有納入</td>
+</tr>
+<tr>
+<td><strong>政府開放資料</strong></td>
+<td>政府機關的新聞稿與公告（20 個提供機關、48 個資料集，清單見 <a href="https://github.com/KoukeNeko/Project-Key/blob/main/tools/bigram-trainer/MODELS-NOTICE.txt"><code>MODELS-NOTICE.txt</code></a>）</td>
+<td><a href="https://data.gov.tw">https://data.gov.tw</a></td>
+<td>政府資料開放授權條款第 1 版（與 <code>CC-BY-4.0</code> 相容）</td>
+<td>約 2,760 萬字，發布日期在 2026-11-07 之前；任一來源不超過這部分文字的 20%</td>
+</tr>
+<tr>
+<td><strong>作者授權語料</strong>（僅 <code>sentence.bin</code>）</td>
+<td>毛哥EM資訊密技、<code>elvismao.com</code>、中文維基百科 <code>Template:User_Edit_Mr.</code></td>
+<td><a href="https://emtech.cc/">https://emtech.cc/</a>、<a href="https://elvismao.com/zh-Hant/">https://elvismao.com/zh-Hant/</a>、<a href="https://zh.wikipedia.org/zh-tw/Template:User_Edit_Mr.">https://zh.wikipedia.org/zh-tw/Template:User_Edit_Mr.</a></td>
+<td>作者本人授權用於模型訓練（維基百科條目另採 <code>CC-BY-SA-4.0</code>）</td>
+<td>由作者毛哥EM（Elvis Dragon Mao，<a href="https://github.com/elvisdragonmao">https://github.com/elvisdragonmao</a>）授權納入之現代科技與設計教學語料</td>
+</tr>
+<tr>
+<td><strong>Hugging Face 資料集</strong>（僅 <code>sentence.bin</code>）</td>
+<td><code>wikimedia/wikipedia</code>（<code>20231101.zh</code> 第二、第三分片）</td>
+<td><a href="https://huggingface.co/datasets/wikimedia/wikipedia">https://huggingface.co/datasets/wikimedia/wikipedia</a></td>
+<td><code>CC-BY-SA-4.0</code></td>
+<td>維基百科貢獻者；以 OpenCC 轉為臺灣正體</td>
+</tr>
+<tr>
+<td><strong>政府開放資料</strong>（僅 <code>sentence.bin</code>）</td>
+<td>《重編國語辭典修訂本》（<code>dict_revised_2015_20260929</code>）、《國語辭典簡編本》（<code>dict_concised_2014_20260929</code>），中華民國教育部</td>
+<td><a href="https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/dict_reviseddict_download.html">https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/dict_reviseddict_download.html</a>、<a href="https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/dict_concised_download.html">https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/dict_concised_download.html</a></td>
+<td><code>CC-BY-ND-3.0-TW</code></td>
+<td>釋義與例句（不含單獨成行的詞目）</td>
+</tr>
+<tr>
+<td><strong>字幕語料</strong>（僅 <code>sentence.bin</code>）</td>
+<td>OPUS OpenSubtitles v2018 繁體中文（<code>zh_tw</code>）</td>
+<td><a href="https://opus.nlpl.eu/legacy/OpenSubtitles-v2018.php">https://opus.nlpl.eu/legacy/OpenSubtitles-v2018.php</a>，字幕取自 <a href="http://www.opensubtitles.org/">http://www.opensubtitles.org/</a></td>
+<td>OPUS 未標示授權；依其要求附上來源連結並引用 P. Lison and J. Tiedemann, 2016, <em>OpenSubtitles2016: Extracting Large Parallel Corpora from Movie and TV Subtitles</em>, LREC 2016</td>
+<td>口語對白，僅保留以常用字為主的句子</td>
+</tr>
+<tr>
+<td><strong>例句語料</strong>（僅 <code>sentence.bin</code>）</td>
+<td>Tatoeba 繁體中文華語例句（<code>cmn_sentences</code> 匯出檔）</td>
+<td><a href="https://tatoeba.org">https://tatoeba.org</a></td>
+<td><code>CC-BY-2.0-FR</code></td>
+<td>Tatoeba 貢獻者；日常例句</td>
+</tr>
+<tr>
+<td><strong>聊天訊息</strong>（僅 <code>sentence.bin</code>）</td>
+<td>g0v Slack <code>#rand0m</code> 頻道</td>
+<td><a href="https://g0v-slack-archive.g0v.ronny.tw/index/channel/CGU1SLHNH">https://g0v-slack-archive.g0v.ronny.tw/index/channel/CGU1SLHNH</a></td>
+<td><code>CC0-1.0</code>（頻道說明）</td>
+<td>標註不釋出的訊息不採用</td>
+</tr>
+<tr>
+<td><strong>程式產生</strong>（僅 <code>sentence.bin</code>）</td>
+<td><a href="https://github.com/KoukeNeko/Project-Key/blob/main/tools/lm-trainer/colloquial.py"><code>tools/lm-trainer/colloquial.py</code></a> 寫出的句子</td>
+<td>本專案</td>
+<td><code>LicenseRef-MITNC-1.0</code></td>
+<td>的／得／地、在／再等功能詞的口語句型</td>
+</tr>
+<tr>
+<td><strong>Hugging Face 模型（評分）</strong>（僅 <code>sentence.bin</code>）</td>
+<td><code>google/gemma-4-E4B</code>（Gemma 4 E4B，Google DeepMind）</td>
+<td><a href="https://huggingface.co/google/gemma-4-E4B">https://huggingface.co/google/gemma-4-E4B</a></td>
+<td><code>Apache-2.0</code>（依模型說明，<a href="https://ai.google.dev/gemma/docs/gemma_4_license">https://ai.google.dev/gemma/docs/gemma_4_license</a>）</td>
+<td>只為候選句評分，作為最後微調目標的一部分；未使用其寫出的文字訓練，模型本身不隨附</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="日文語言模型">日文語言模型</h3>
+<ul>
+<li><strong>用途</strong>：日文的假名漢字轉換</li>
+<li><strong>授權條款</strong>：CC-BY-SA-4.0</li>
+<li><strong>檔案位置</strong>：<a href="https://github.com/KoukeNeko/Project-Key/blob/main/core/data/japanese-sentence.bin"><code>core/data/japanese-sentence.bin</code></a></li>
+<li><strong>授權條文</strong>：<a href="https://github.com/KoukeNeko/Project-Key/blob/main/core/data/JAPANESE-SENTENCE-NOTICE.txt"><code>JAPANESE-SENTENCE-NOTICE.txt</code></a>、<a href="https://github.com/KoukeNeko/Project-Key/blob/main/LICENSES/CC-BY-SA-4.0.txt"><code>CC-BY-SA-4.0.txt</code></a></li>
+</ul>
+<p>以 <a href="https://github.com/KoukeNeko/Project-Key/blob/main/tools/lm-trainer/JAPANESE.md"><code>tools/lm-trainer</code></a> 訓練的字元級 GPT-2（1,280 萬參數；6 層、寬度 384、8 位元整數），不含訓練文本。訓練語料：</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>資料集／來源名稱</th>
+<th>上游來源連結</th>
+<th>授權條款（SPDX）</th>
+<th>用途與處理說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>日文維基百科</td>
+<td><a href="https://huggingface.co/datasets/wikimedia/wikipedia">https://huggingface.co/datasets/wikimedia/wikipedia</a></td>
+<td><code>CC-BY-SA-4.0</code></td>
+<td>第一分片；維基百科貢獻者</td>
+</tr>
+<tr>
+<td>青空文庫</td>
+<td><a href="https://huggingface.co/datasets/globis-university/aozorabunko-clean">https://huggingface.co/datasets/globis-university/aozorabunko-clean</a></td>
+<td><code>CC-BY-4.0</code></td>
+<td>現代假名的公共領域作品</td>
+</tr>
+<tr>
+<td>日文維基新聞</td>
+<td><a href="https://ja.wikinews.org/">https://ja.wikinews.org/</a></td>
+<td><code>CC-BY-2.5</code></td>
+<td>維基新聞貢獻者</td>
+</tr>
+<tr>
+<td>Tatoeba 日文例句</td>
+<td><a href="https://tatoeba.org">https://tatoeba.org</a></td>
+<td><code>CC-BY-2.0-FR</code></td>
+<td>Tatoeba 貢獻者</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="台灣黑熊-blackbear-asr">台灣黑熊 BlackBear-ASR</h3>
+<ul>
+<li><strong>用途</strong>：語音輸入，由設定視窗下載</li>
+<li><strong>授權條款</strong>：Apache-2.0</li>
+<li><strong>來源</strong>：<a href="https://huggingface.co/OpenFormosa/blackbear-asr">https://huggingface.co/OpenFormosa/blackbear-asr</a></li>
+<li><strong>授權條文</strong>：<a href="https://github.com/KoukeNeko/Project-Key/blob/main/LICENSES/Apache-2.0.txt"><code>Apache-2.0.txt</code></a></li>
+</ul>
+<p>以 <a href="https://github.com/KoukeNeko/Project-Key/blob/main/tools/speech-model/convert_blackbear.py"><code>tools/speech-model/convert_blackbear.py</code></a> 轉為 GGUF（語言模型 <code>Q8_0</code>、聲學編碼器 <code>F16</code>），由本專案的 <a href="https://github.com/KoukeNeko/Project-Key/blob/main/core/engine/speech/BlackBear.cpp"><code>core/engine/speech/BlackBear.cpp</code></a> 以 ggml 推論。語言模型為 <a href="https://github.com/OpenFormosa/Barbet"><code>OpenFormosa/Barbet</code></a>。下載時一併取得上游 <code>LICENSE</code> 與 <code>NOTICE</code>。</p>
+<h3 id="qwen3-asr-0-6b">Qwen3-ASR 0.6B</h3>
+<ul>
+<li><strong>用途</strong>：語音輸入，由設定視窗下載</li>
+<li><strong>授權條款</strong>：Apache-2.0</li>
+<li><strong>來源</strong>：<a href="https://huggingface.co/Qwen/Qwen3-ASR-0.6B">https://huggingface.co/Qwen/Qwen3-ASR-0.6B</a></li>
+<li><strong>授權條文</strong>：<a href="https://github.com/KoukeNeko/Project-Key/blob/main/LICENSES/Apache-2.0.txt"><code>Apache-2.0.txt</code></a></li>
+</ul>
+<p>經 <code>llama.cpp</code> 轉換並量化為 8 位元（<code>Q8_0</code>）GGUF（參見 <a href="https://huggingface.co/ggml-org/Qwen3-ASR-0.6B-GGUF"><code>ggml-org/Qwen3-ASR-0.6B-GGUF</code></a>）。</p>
+<h2 id="未隨程式安裝">未隨程式安裝</h2>
+<h3 id="系統函式庫">系統函式庫</h3>
+<ul>
+<li>
+<p><strong>用途</strong>：由作業系統或 Linux 發行版提供</p>
+</li>
+<li>
+<p><strong>Linux（Fcitx5 附加元件與設定視窗）</strong>：<code>Fcitx5</code>（<code>Core</code>、<code>Utils</code>、<code>Module::DBus</code>、<code>Module::Wayland</code>、<code>Module::Notifications</code>）、<code>XCB</code>／<code>xcb-xkb</code>、<code>Cairo</code>／<code>Pango</code>、<code>wayland-client</code>、<code>GLib/GIO</code>、<code>Qt 5</code>／<code>Qt 6</code>（<code>Widgets</code>、<code>DBus</code>、<code>Network</code>），以及選用之 <code>libadwaita-1</code>、<code>libsoup-3.0</code> 與 <code>json-glib-1.0</code>（GTK 設定視窗）。</p>
+</li>
+<li>
+<p><strong>macOS／iOS</strong>：作業系統內建框架（<code>InputMethodKit</code>、<code>Cocoa</code>、<code>Accelerate</code>、<code>UIKit</code> 等）。</p>
+</li>
+</ul>
+<h3 id="選字評測工具">選字評測工具</h3>
+<ul>
+<li><strong>用途</strong>：比較選字正確率的基準引擎</li>
+</ul>
+<div class="table"><table>
+<thead>
+<tr>
+<th>元件</th>
+<th>上游來源</th>
+<th>SPDX 授權</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>librime</code></td>
+<td><a href="https://github.com/rime/librime">https://github.com/rime/librime</a></td>
+<td><code>BSD-3-Clause</code></td>
+<td>選字評測基準引擎</td>
+</tr>
+<tr>
+<td><code>rime-prelude</code>、<code>rime-essay</code>、<code>rime-bopomofo</code>、<code>rime-terra-pinyin</code></td>
+<td><a href="https://github.com/rime">https://github.com/rime</a></td>
+<td><code>LGPL-3.0-or-later</code></td>
+<td>RIME 注音方案與詞庫</td>
+</tr>
+<tr>
+<td><code>OpenCC</code> 資料</td>
+<td><a href="https://github.com/BYVoid/OpenCC">https://github.com/BYVoid/OpenCC</a></td>
+<td><code>Apache-2.0</code></td>
+<td>RIME 臺灣正體轉換</td>
+</tr>
+<tr>
+<td><code>libchewing</code></td>
+<td><a href="https://github.com/chewing/libchewing">https://github.com/chewing/libchewing</a></td>
+<td><code>LGPL-2.1-or-later</code></td>
+<td>新酷音評測基準引擎</td>
+</tr>
+<tr>
+<td><code>McBopomofo</code></td>
+<td><a href="https://github.com/openvanilla/McBopomofo">https://github.com/openvanilla/McBopomofo</a></td>
+<td><code>MIT</code></td>
+<td>McBopomofo 評測基準引擎</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="訓練與建置工具">訓練與建置工具</h3>
+<ul>
+<li><strong>用途</strong>：在本機訓練模型、處理資料與建置</li>
+</ul>
+<div class="table"><table>
+<thead>
+<tr>
+<th>元件</th>
+<th>上游來源</th>
+<th>SPDX 授權</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Apache Arrow / pyarrow</code></td>
+<td><a href="https://arrow.apache.org">https://arrow.apache.org</a></td>
+<td><code>Apache-2.0</code></td>
+<td>讀取 Parquet 格式語料（維基百科、維基新聞、問答語料）</td>
+</tr>
+<tr>
+<td><code>python-zstandard</code></td>
+<td><a href="https://github.com/indygreg/python-zstandard">https://github.com/indygreg/python-zstandard</a></td>
+<td><code>BSD-3-Clause</code></td>
+<td>解壓縮 <code>fineweb2-chinese</code>（<code>.jsonl.zst</code>）</td>
+</tr>
+<tr>
+<td><code>PyTorch</code></td>
+<td><a href="https://pytorch.org">https://pytorch.org</a></td>
+<td><code>BSD-3-Clause</code></td>
+<td><code>tools/lm-trainer/train.py</code> GPU 訓練</td>
+</tr>
+<tr>
+<td><code>Hugging Face Transformers</code></td>
+<td><a href="https://github.com/huggingface/transformers">https://github.com/huggingface/transformers</a></td>
+<td><code>Apache-2.0</code></td>
+<td>GPT-2 架構定義與詞元化（<code>BertTokenizerFast</code>、<code>GPT2LMHeadModel</code>）</td>
+</tr>
+<tr>
+<td><code>OpenCC</code></td>
+<td><a href="https://github.com/BYVoid/OpenCC">https://github.com/BYVoid/OpenCC</a></td>
+<td><code>Apache-2.0</code></td>
+<td>簡轉臺灣正體前處理（<code>train.sh</code>、<code>tw_conv_guard.py</code>）</td>
+</tr>
+<tr>
+<td><code>Microsoft.Windows.SDK.BuildTools</code></td>
+<td><a href="https://www.nuget.org/packages/Microsoft.Windows.SDK.BuildTools">https://www.nuget.org/packages/Microsoft.Windows.SDK.BuildTools</a></td>
+<td>Microsoft Software License Terms</td>
+<td>Windows 建置期工具（<code>10.0.28000.2957</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="商標聲明">商標聲明</h2>
+<p><code>macOS</code>、<code>iOS</code> 為 Apple Inc. 之註冊商標；<code>Windows</code> 為 Microsoft Corporation 之註冊商標；<code>Linux</code> 為 Linus Torvalds 之註冊商標。Project Key 與上述公司或商標權人無任何隸屬或贊助關係，文中提及僅用於說明相容平台。</p>
+
+    </article>
+    <nav class="near" aria-label="前後頁"><a class="prev" rel="prev" href="release.html"><small>上一頁</small>發行與更新</a></nav>
+  </main>
+  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#隨程式安裝">隨程式安裝</a></li><li class="h3"><a href="#mcbopomofo">McBopomofo</a></li><li class="h3"><a href="#llama-cpp">llama.cpp</a></li><li class="h3"><a href="#miniaudio">miniaudio</a></li><li class="h3"><a href="#sparkle">Sparkle</a></li><li class="h3"><a href="#windows-app-sdk">Windows App SDK</a></li><li class="h3"><a href="#windows-community-toolkit">Windows Community Toolkit</a></li><li class="h3"><a href="#wayland-協定">Wayland 協定</a></li><li class="h3"><a href="#opencc-繁簡轉換表">OpenCC 繁簡轉換表</a></li><li class="h3"><a href="#unicode-cldr-與-emoji-資料">Unicode CLDR 與 Emoji 資料</a></li><li class="h3"><a href="#scowl-英文詞表">SCOWL 英文詞表</a></li><li class="h3"><a href="#mozc-日文詞典資料">Mozc 日文詞典資料</a></li><li class="h3"><a href="#jmnedict-日文人名地名詞典">JMnedict 日文人名地名詞典</a></li><li class="h3"><a href="#日本郵便番號資料">日本郵便番號資料</a></li><li class="h3"><a href="#倉頡五代字碼">倉頡五代字碼</a></li><li class="h2"><a href="#詞庫與模型">詞庫與模型</a></li><li class="h3"><a href="#補充詞庫">補充詞庫</a></li><li class="h3"><a href="#上下文語言模型">上下文語言模型</a></li><li class="h3"><a href="#日文語言模型">日文語言模型</a></li><li class="h3"><a href="#台灣黑熊-blackbear-asr">台灣黑熊 BlackBear-ASR</a></li><li class="h3"><a href="#qwen3-asr-0-6b">Qwen3-ASR 0.6B</a></li><li class="h2"><a href="#未隨程式安裝">未隨程式安裝</a></li><li class="h3"><a href="#系統函式庫">系統函式庫</a></li><li class="h3"><a href="#選字評測工具">選字評測工具</a></li><li class="h3"><a href="#訓練與建置工具">訓練與建置工具</a></li><li class="h2"><a href="#商標聲明">商標聲明</a></li></ul></nav>
+</div>
+<dialog class="view" aria-label="架構圖">
+  <form method="dialog"><button>關閉</button></form>
+  <div></div>
+</dialog>
+<dialog class="search" aria-label="搜尋 Wiki">
+  <form method="dialog"><input type="search" aria-label="搜尋" placeholder="搜尋 Wiki" autocomplete="off" spellcheck="false" autofocus><button>關閉</button></form>
+  <p role="status"></p>
+  <ol></ol>
+</dialog>
+</body>
+</html>

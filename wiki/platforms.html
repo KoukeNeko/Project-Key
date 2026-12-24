@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>平台整合架構 · Project Key Wiki</title>
-<meta name="description" content="各平台共用 core/engine 的 C++ 引擎，平台層只負責接收按鍵、把結果寫回應用程式、繪製視窗與保存設定。本頁比較 macOS、Windows、Linux 與 iOS 如何載入引擎，以及文字、候選字、設定與資料各自經過哪條路徑。">
+<meta name="description" content="各平台共用 core/engine 的 C++ 引擎，平台層只負責接收按鍵、把結果寫回應用程式、繪製視窗與保存設定。">
 <link rel="canonical" href="https://koukeneko.github.io/Project-Key/wiki/platforms.html">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#F2F0EA">
@@ -13,7 +13,7 @@
 <meta property="og:locale" content="zh_TW">
 <meta property="og:url" content="https://koukeneko.github.io/Project-Key/wiki/platforms.html">
 <meta property="og:title" content="平台整合架構">
-<meta property="og:description" content="各平台共用 core/engine 的 C++ 引擎，平台層只負責接收按鍵、把結果寫回應用程式、繪製視窗與保存設定。本頁比較 macOS、Windows、Linux 與 iOS 如何載入引擎，以及文字、候選字、設定與資料各自經過哪條路徑。">
+<meta property="og:description" content="各平台共用 core/engine 的 C++ 引擎，平台層只負責接收按鍵、把結果寫回應用程式、繪製視窗與保存設定。">
 <meta property="og:image" content="https://koukeneko.github.io/Project-Key/wiki/og.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
@@ -39,7 +39,7 @@
 </header>
 <div class="cols">
   <nav class="tree" id="tree" aria-label="Wiki 頁面">
-    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="input-methods.html">輸入方式與組字規則</a><ul><li><a href="keybindings.html">完整按鍵表</a></li><li><a href="settings-and-privacy.html">設定、隱私與本機資料</a></li><li><a href="linux-desktop-guide.html">Linux 桌面整合與進階安裝</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html" aria-current="page">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li></ul>
+    <ul><li><a href="./">專案總覽</a><ul><li><a href="build.html">從原始碼建置</a></li></ul></li><li><a href="input-methods.html">輸入方式與組字規則</a><ul><li><a href="keybindings.html">完整按鍵表</a></li><li><a href="settings-and-privacy.html">設定、隱私與本機資料</a></li><li><a href="linux-desktop-guide.html">Linux 桌面整合與進階安裝</a></li></ul></li><li><a href="engine.html">核心引擎架構</a><ul><li><a href="controller.html">控制器與按鍵處理</a></li><li><a href="candidates.html">候選字、顯示與送出後重選</a></li><li><a href="zhuyin.html">注音引擎</a></li><li><a href="pinyin.html">拼音引擎</a></li><li><a href="japanese.html">日文引擎</a></li><li><a href="mixed-input.html">中英混打與模式切換</a></li></ul></li><li><a href="conversion.html">整句選字流程</a><ul><li><a href="lexicon.html">詞庫</a></li><li><a href="decoder.html">格狀解碼器與 n-gram</a></li><li><a href="sentence-model.html">整句模型與背景重排</a></li><li><a href="personalization.html">個人化與學習紀錄</a></li><li><a href="training.html">模型與詞庫訓練</a></li></ul></li><li><a href="speech.html">語音輸入</a></li><li><a href="platforms.html" aria-current="page">平台整合架構</a><ul><li><a href="macos.html">macOS</a></li><li><a href="windows.html">Windows 文字服務與伺服器</a></li><li><a href="windows-settings.html">Windows 設定程式與安裝</a></li><li><a href="linux.html">Linux（Fcitx5）</a></li><li><a href="ios.html">iOS 鍵盤</a></li><li><a href="settings.html">設定與儲存</a></li></ul></li><li><a href="quality.html">品質保證總覽</a><ul><li><a href="testing.html">測試與 CI</a></li><li><a href="benchmark.html">選字評測</a></li></ul></li><li><a href="release.html">發行與更新</a></li><li><a href="licenses.html">授權</a></li></ul>
     <p class="stamp">索引於 2026-12-23<br><a href="https://github.com/KoukeNeko/Project-Key/tree/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19">4e21b63</a></p>
   </nav>
   <main id="main">
@@ -47,7 +47,7 @@
     <article>
 <h1>平台整合架構</h1>
 <details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#共用引擎的邊界">共用引擎的邊界</a></li><li class="h2"><a href="#介面的實作">介面的實作</a></li><li class="h2"><a href="#行程模型">行程模型</a></li><li class="h2"><a href="#windows-的跨行程往返">Windows 的跨行程往返</a></li><li class="h2"><a href="#文字與候選字的輸出">文字與候選字的輸出</a></li><li class="h2"><a href="#設定介面與儲存位置">設定介面與儲存位置</a></li><li class="h2"><a href="#敏感欄位的判斷">敏感欄位的判斷</a></li><li class="h2"><a href="#整句重排的時機">整句重排的時機</a></li><li class="h2"><a href="#閱讀程式碼的起點">閱讀程式碼的起點</a></li></ul></details>
-<p>各平台共用 <code>core/engine</code> 的 C++ 引擎，平台層只負責接收按鍵、把結果寫回應用程式、繪製視窗與保存設定。本頁比較 macOS、Windows、Linux 與 iOS 如何載入引擎，以及文字、候選字、設定與資料各自經過哪條路徑。</p>
+<p>各平台共用 <code>core/engine</code> 的 C++ 引擎，平台層只負責接收按鍵、把結果寫回應用程式、繪製視窗與保存設定。</p>
 <h2 id="共用引擎的邊界">共用引擎的邊界</h2>
 <p>平台層與引擎之間有三個接點。<code>Environment</code> 保存詞庫、模型、學習紀錄與設定指標，由同一行程內的輸入情境共用。<code>Controller</code> 對應一個輸入情境，接收 <code>KeyEvent</code> 並維護組字狀態。<code>Client</code> 是平台實作的介面，引擎透過它送出文字、更新組字區與顯示候選字。</p>
 <figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">flowchart TD
@@ -264,7 +264,7 @@
 <p>Windows 在建立連線時決定，其他兩個平台在處理按鍵時重新檢查。iOS 鍵盤沒有切換此狀態的程式碼。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/core/engine/controller/Controller.cpp#L101-L120" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:101-120</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/platforms/macos/Sources/InputController.mm#L1397-L1415" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>InputController.mm<wbr><span>:1397-1415</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/platforms/windows/Sources/Server/Server.cpp#L340-L383" class="cite">platforms/<wbr>windows/<wbr>Sources/<wbr>Server/<wbr>Server.cpp<wbr><span>:340-383</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/platforms/linux/Sources/ProjectKey.cpp#L1220-L1222" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp<wbr><span>:1220-1222</span></a></p>
 <h2 id="整句重排的時機">整句重排的時機</h2>
-<p>桌面平台先回應按鍵，再計算較慢的整句模型結果。macOS 與 Linux 將結果送回主佇列或主事件迴圈，由 <code>RefineCoordinator</code> 確認發出要求的 <code>Controller</code> 仍在且結果未過期。Windows 在回覆中設定 <code>refine</code> 旗標，文字服務套用該回覆後再以 <code>kRefine</code> 取得結果。iOS 建置腳本不加入 <code>sentence.bin</code>，中文輸入因此沒有這個階段。模型本身見<a href="sentence-model.html">整句模型與背景重排</a>。</p>
+<p>桌面平台先回應按鍵，再計算較慢的整句模型結果。macOS 與 Linux 將結果送回主佇列或主事件迴圈，由 <code>RefineCoordinator</code> 確認發出要求的 <code>Controller</code> 仍在且結果未過期。Windows 在回覆中設定 <code>refine</code> 旗標，文字服務套用該回覆後再以 <code>kRefine</code> 取得結果。iOS 建置腳本不加入 <code>sentence.bin</code>，中文輸入沒有這個階段。模型本身見<a href="sentence-model.html">整句模型與背景重排</a>。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/platforms/macos/Sources/InputController.mm#L753-L760" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>InputController.mm<wbr><span>:753-760</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/platforms/linux/Sources/ProjectKey.cpp#L1434-L1448" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp<wbr><span>:1434-1448</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/platforms/windows/Sources/Common/Protocol.h#L66-L70" class="cite">platforms/<wbr>windows/<wbr>Sources/<wbr>Common/<wbr>Protocol.h<wbr><span>:66-70</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/4e21b633a02e0ae9ee1a50b8e8b2d2b28e849f19/platforms/ios/build.sh#L16-L23" class="cite">platforms/<wbr>ios/<wbr>build.sh<wbr><span>:16-23</span></a></p>
 <h2 id="閱讀程式碼的起點">閱讀程式碼的起點</h2>
 <div class="table"><table>
