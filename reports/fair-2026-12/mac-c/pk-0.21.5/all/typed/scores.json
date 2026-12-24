@@ -1,0 +1,435 @@
+{
+  "rows": 5700,
+  "chars": 64275,
+  "registers": {
+    "all": {
+      "rows": 5700,
+      "chars": 64275,
+      "systems": {
+        "projectkey": {
+          "right": 5079,
+          "accuracy": 0.8910526315789473,
+          "wilson95": [
+            0.8826991483895752,
+            0.898879377615661
+          ],
+          "strict": 5008,
+          "char_errors": 815,
+          "cer": 0.012679891092959937,
+          "adjudicated": 5079
+        }
+      }
+    },
+    "academic": {
+      "rows": 300,
+      "chars": 4397,
+      "systems": {
+        "projectkey": {
+          "right": 260,
+          "accuracy": 0.8666666666666667,
+          "wilson95": [
+            0.8235282375596923,
+            0.9005335833978915
+          ],
+          "strict": 250,
+          "char_errors": 58,
+          "cer": 0.013190811917216284,
+          "adjudicated": 260
+        }
+      }
+    },
+    "chat": {
+      "rows": 300,
+      "chars": 3110,
+      "systems": {
+        "projectkey": {
+          "right": 277,
+          "accuracy": 0.9233333333333333,
+          "wilson95": [
+            0.8875898958224255,
+            0.9483723883740576
+          ],
+          "strict": 276,
+          "char_errors": 28,
+          "cer": 0.0090032154340836,
+          "adjudicated": 277
+        }
+      }
+    },
+    "education": {
+      "rows": 300,
+      "chars": 3574,
+      "systems": {
+        "projectkey": {
+          "right": 278,
+          "accuracy": 0.9266666666666666,
+          "wilson95": [
+            0.8914686580705395,
+            0.9510760063164669
+          ],
+          "strict": 270,
+          "char_errors": 25,
+          "cer": 0.006994963626189144,
+          "adjudicated": 278
+        }
+      }
+    },
+    "finance": {
+      "rows": 300,
+      "chars": 3902,
+      "systems": {
+        "projectkey": {
+          "right": 272,
+          "accuracy": 0.9066666666666666,
+          "wilson95": [
+            0.8684146026387537,
+            0.9346357806051119
+          ],
+          "strict": 268,
+          "char_errors": 36,
+          "cer": 0.009226037929267043,
+          "adjudicated": 272
+        }
+      }
+    },
+    "forum": {
+      "rows": 300,
+      "chars": 3359,
+      "systems": {
+        "projectkey": {
+          "right": 273,
+          "accuracy": 0.91,
+          "wilson95": [
+            0.8722229888603474,
+            0.9374097745740417
+          ],
+          "strict": 273,
+          "char_errors": 31,
+          "cer": 0.00922893718368562,
+          "adjudicated": 273
+        }
+      }
+    },
+    "gazette": {
+      "rows": 300,
+      "chars": 3936,
+      "systems": {
+        "projectkey": {
+          "right": 269,
+          "accuracy": 0.8966666666666666,
+          "wilson95": [
+            0.8570598272138836,
+            0.9262434154584114
+          ],
+          "strict": 266,
+          "char_errors": 42,
+          "cer": 0.010670731707317074,
+          "adjudicated": 269
+        }
+      }
+    },
+    "health": {
+      "rows": 300,
+      "chars": 3272,
+      "systems": {
+        "projectkey": {
+          "right": 280,
+          "accuracy": 0.9333333333333333,
+          "wilson95": [
+            0.8992769401678006,
+            0.9564324846002529
+          ],
+          "strict": 278,
+          "char_errors": 21,
+          "cer": 0.006418092909535452,
+          "adjudicated": 280
+        }
+      }
+    },
+    "legal": {
+      "rows": 300,
+      "chars": 3793,
+      "systems": {
+        "projectkey": {
+          "right": 241,
+          "accuracy": 0.8033333333333333,
+          "wilson95": [
+            0.7546412312433717,
+            0.8443553660942658
+          ],
+          "strict": 236,
+          "char_errors": 76,
+          "cer": 0.020036910097548113,
+          "adjudicated": 241
+        }
+      }
+    },
+    "news": {
+      "rows": 300,
+      "chars": 3451,
+      "systems": {
+        "projectkey": {
+          "right": 269,
+          "accuracy": 0.8966666666666666,
+          "wilson95": [
+            0.8570598272138836,
+            0.9262434154584114
+          ],
+          "strict": 257,
+          "char_errors": 38,
+          "cer": 0.011011301072153,
+          "adjudicated": 269
+        }
+      }
+    },
+    "prompt": {
+      "rows": 300,
+      "chars": 3252,
+      "systems": {
+        "projectkey": {
+          "right": 281,
+          "accuracy": 0.9366666666666666,
+          "wilson95": [
+            0.9032086872024095,
+            0.9590831177561675
+          ],
+          "strict": 281,
+          "char_errors": 21,
+          "cer": 0.006457564575645757,
+          "adjudicated": 281
+        }
+      }
+    },
+    "prose": {
+      "rows": 300,
+      "chars": 3114,
+      "systems": {
+        "projectkey": {
+          "right": 232,
+          "accuracy": 0.7733333333333333,
+          "wilson95": [
+            0.722674679110446,
+            0.8170804965124799
+          ],
+          "strict": 232,
+          "char_errors": 88,
+          "cer": 0.028259473346178548,
+          "adjudicated": 232
+        }
+      }
+    },
+    "review": {
+      "rows": 300,
+      "chars": 2756,
+      "systems": {
+        "projectkey": {
+          "right": 273,
+          "accuracy": 0.91,
+          "wilson95": [
+            0.8722229888603474,
+            0.9374097745740417
+          ],
+          "strict": 271,
+          "char_errors": 32,
+          "cer": 0.011611030478955007,
+          "adjudicated": 273
+        }
+      }
+    },
+    "service": {
+      "rows": 300,
+      "chars": 3279,
+      "systems": {
+        "projectkey": {
+          "right": 283,
+          "accuracy": 0.9433333333333334,
+          "wilson95": [
+            0.9111340416738992,
+            0.9643225236657248
+          ],
+          "strict": 283,
+          "char_errors": 20,
+          "cer": 0.006099420555047271,
+          "adjudicated": 283
+        }
+      }
+    },
+    "speech": {
+      "rows": 300,
+      "chars": 3592,
+      "systems": {
+        "projectkey": {
+          "right": 281,
+          "accuracy": 0.9366666666666666,
+          "wilson95": [
+            0.9032086872024095,
+            0.9590831177561675
+          ],
+          "strict": 272,
+          "char_errors": 22,
+          "cer": 0.006124721603563474,
+          "adjudicated": 281
+        }
+      }
+    },
+    "subtitle": {
+      "rows": 300,
+      "chars": 2937,
+      "systems": {
+        "projectkey": {
+          "right": 280,
+          "accuracy": 0.9333333333333333,
+          "wilson95": [
+            0.8992769401678006,
+            0.9564324846002529
+          ],
+          "strict": 280,
+          "char_errors": 25,
+          "cer": 0.008512087163772558,
+          "adjudicated": 280
+        }
+      }
+    },
+    "tech": {
+      "rows": 300,
+      "chars": 3629,
+      "systems": {
+        "projectkey": {
+          "right": 274,
+          "accuracy": 0.9133333333333333,
+          "wilson95": [
+            0.876044040968005,
+            0.9401711026569075
+          ],
+          "strict": 274,
+          "char_errors": 30,
+          "cer": 0.008266740148801324,
+          "adjudicated": 274
+        }
+      }
+    },
+    "travel": {
+      "rows": 300,
+      "chars": 3328,
+      "systems": {
+        "projectkey": {
+          "right": 279,
+          "accuracy": 0.93,
+          "wilson95": [
+            0.8953639892540933,
+            0.9537630553234367
+          ],
+          "strict": 268,
+          "char_errors": 25,
+          "cer": 0.007512019230769231,
+          "adjudicated": 279
+        }
+      }
+    },
+    "verse": {
+      "rows": 300,
+      "chars": 2516,
+      "systems": {
+        "projectkey": {
+          "right": 260,
+          "accuracy": 0.8666666666666667,
+          "wilson95": [
+            0.8235282375596923,
+            0.9005335833978915
+          ],
+          "strict": 260,
+          "char_errors": 52,
+          "cer": 0.02066772655007949,
+          "adjudicated": 260
+        }
+      }
+    },
+    "wiki": {
+      "rows": 300,
+      "chars": 3078,
+      "systems": {
+        "projectkey": {
+          "right": 217,
+          "accuracy": 0.7233333333333334,
+          "wilson95": [
+            0.6701300555965444,
+            0.7708894171685294
+          ],
+          "strict": 213,
+          "char_errors": 145,
+          "cer": 0.04710851202079272,
+          "adjudicated": 217
+        }
+      }
+    }
+  },
+  "lengths": {
+    "4–8 字": {
+      "rows": 1850,
+      "chars": 11637,
+      "systems": {
+        "projectkey": {
+          "right": 1667,
+          "accuracy": 0.9010810810810811,
+          "wilson95": [
+            0.8866341506707783,
+            0.913865801949508
+          ],
+          "strict": 1659,
+          "char_errors": 242,
+          "cer": 0.02079573773309272,
+          "adjudicated": 1667
+        }
+      }
+    },
+    "9–16 字": {
+      "rows": 3037,
+      "chars": 36405,
+      "systems": {
+        "projectkey": {
+          "right": 2714,
+          "accuracy": 0.8936450444517616,
+          "wilson95": [
+            0.8821789507365745,
+            0.904116563952847
+          ],
+          "strict": 2675,
+          "char_errors": 414,
+          "cer": 0.011372064276885044,
+          "adjudicated": 2714
+        }
+      }
+    },
+    "17–40 字": {
+      "rows": 813,
+      "chars": 16233,
+      "systems": {
+        "projectkey": {
+          "right": 698,
+          "accuracy": 0.8585485854858549,
+          "wilson95": [
+            0.8329047776022581,
+            0.8808200139851409
+          ],
+          "strict": 674,
+          "char_errors": 159,
+          "cer": 0.009794862317501386,
+          "adjudicated": 698
+        }
+      }
+    }
+  },
+  "systems": {},
+  "pairs": [],
+  "macro_accuracy": {
+    "all": {
+      "projectkey": 0.8910526315789473
+    },
+    "written": {
+      "projectkey": 0.896
+    },
+    "collected": {
+      "projectkey": 0.8725
+    }
+  }
+}

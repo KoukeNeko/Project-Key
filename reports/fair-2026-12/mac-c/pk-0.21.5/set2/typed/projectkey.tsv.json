@@ -1,0 +1,18 @@
+{
+  "system": "projectkey",
+  "version": "0.21.5",
+  "commit": "3fc4214400193d1b6ea003e5299e246ae59007f1",
+  "models_tag": "models-2026-12-25",
+  "models_sha256": {
+    "data.txt": "b5c465560d266ae0a81b440079df3c64234a007120e518048208dc9e6ac189df",
+    "bigram.bin": "496cd8731d33bfb99479d5e64eb7769611a9f4bf6148612d8b7e6f101b3a148e",
+    "chars.bin": "b36c6bb8163e847b32a9c1705d71b59cc050a4029911730b905a0687ee61564d",
+    "sentence.bin": "c5b550ff1af1f0fac767619889d892bd427c23a7a3052e588f45dd886e705b97"
+  },
+  "testset": "fresh-2026-12-c-typed.tsv",
+  "testset_sha256": "2711d71478c0c79a66381e0d0d097bcb99d987b52b029486a28111927f801333",
+  "condition": "typed",
+  "platform": "windows-x64-engine",
+  "rows": 1500,
+  "timestamp_utc": "2026-12-24T18:51:28.208760+00:00"
+}
