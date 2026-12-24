@@ -217,7 +217,7 @@ DLL 與伺服器共用 `Session` 與 `Panels`。視窗執行緒會加入呼叫�
 
 判斷結果經 `Controller::setApp()` 交給共用引擎的 `GameMode`，由它決定是否放行按鍵、哪些鍵開始聊天，以及何時結束。使用者對各程式的選擇優先於自動判斷，連同聊天鍵以文字存在 `GameApps` 設定。滑鼠游標是否隱藏由伺服器的 `Recorder` 查詢，因為目前收到按鍵的程式就是使用中的程式。
 
-有些遊戲只在聊天欄位啟用輸入法。文字服務在 `kShowMode` 中回報這種情況，`GameMode` 就不自動停用輸入法。回覆附上目前狀態，語言列據此顯示 X；輸入法選單的勾選項目送出 `kToggleGame`。操作方式見[輸入方式](input-methods.md#遊戲模式-alpha)。
+有些遊戲只在聊天欄位啟用輸入法。文字服務在 `kShowMode` 中回報這種情況，`GameMode` 就不自動停用輸入法。回覆附上目前狀態，只有停用輸入法時（`kSuspended`）語言列才顯示 X；輸入法選單的勾選項目送出 `kToggleGame`。操作方式見[輸入方式](input-methods.md#遊戲模式-alpha)。
 
 來源：[platforms/windows/Sources/Common/Games.h:49-97]() [platforms/windows/Sources/Server/Server.cpp:400-407]() [platforms/windows/Sources/Server/Server.cpp:523-530]() [platforms/windows/Sources/Server/Session.h:27-34]() [core/engine/controller/GameMode.cpp:47-82]() [core/engine/common/GameApps.h:11-71]() [platforms/windows/Sources/TextService/LangBarButton.cpp:244-249]()
 
