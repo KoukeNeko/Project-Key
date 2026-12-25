@@ -55,7 +55,9 @@ constexpr int kMaxContext = 4096;
 constexpr size_t kCacheSlack = 32;
 // Keep one context of hot prefixes for incremental reads. makeRoom protects
 // every ancestor still needed by a live branch, even beyond this target.
-#ifdef __APPLE__
+#if defined(__APPLE__) && TARGET_OS_IOS
+constexpr size_t kPrefixBudget = 48 + kCacheSlack;
+#elif defined(__APPLE__)
 constexpr size_t kPrefixBudget = 80 + kCacheSlack;
 #else
 constexpr size_t kPrefixBudget = 64;

@@ -3,25 +3,40 @@
 // in the system keyboard's colors over its own background, driving the shared
 // Controller. A key sends the key it stands on, as a hardware keyboard would.
 #import <UIKit/UIKit.h>
+#import <os/log.h>
+#import <os/proc.h>
+#import <os/signpost.h>
 
 #import "GIFPanel.h"
 
 #include <algorithm>
+#include <array>
+#include <atomic>
+#include <cctype>
 #include <cmath>
 #include <memory>
 #include <optional>
 #include <string>
-#include <unordered_map>
+#include <vector>
 
+#include "common/FileReads.h"
 #include "controller/Controller.h"
 #include "controller/InPlaceReview.h"
+#include "engines/GlideDecoder.h"
+#include "model/EnglishWords.h"
 #include "KeyOdds.h"
 
 using ProjectKey::Key;
 
+@class PKKeyButton;
+
 @interface PKKeyboardViewController : UIInputViewController <UIScrollViewDelegate, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout>
 - (void)reloadCandidates;
 - (void)updateKeyOdds;
+- (void)drainPendingCommits;
+- (void)enqueuePreviewCommit:(PKKeyButton *)key atPoint:(CGPoint)point;
+- (void)handleLongPressForKey:(PKKeyButton *)key;
+- (void)commitGlidePoints:(const std::vector<ProjectKey::GlidePoint> &)points;
 @end
 
 namespace {
@@ -32,6 +47,32 @@ NSString *String(const std::string &s) {
 
 std::string Std(NSString *s) {
   return s.UTF8String ?: "";
+}
+
+void TruncateUtf8Tail(std::string &s, size_t maxBytes = 96) {
+  if (s.size() <= maxBytes) return;
+  size_t cut = s.size() - maxBytes;
+  while (cut < s.size() && (static_cast<unsigned char>(s[cut]) & 0xC0) == 0x80) cut++;
+  s.erase(0, cut);
+}
+
+os_log_t KeyboardLog() {
+  static os_log_t log = os_log_create("org.projectkey.ios.keyboard", OS_LOG_CATEGORY_POINTS_OF_INTEREST);
+  return log;
+}
+
+size_t AvailableMemoryBytes() {
+  return os_proc_available_memory();  // 0 on environments that do not report it (treat as sufficient)
+}
+
+constexpr int64_t kReleasePagesAfterIdle = 15 * NSEC_PER_SEC;
+static dispatch_source_t gIdlePages, gMemoryPressure;
+
+static void ReleasePagesWhenIdle() {
+  if (gIdlePages) {
+    dispatch_source_set_timer(gIdlePages, dispatch_time(DISPATCH_TIME_NOW, kReleasePagesAfterIdle),
+                              DISPATCH_TIME_FOREVER, 2 * NSEC_PER_SEC);
+  }
 }
 
 // The settings the app writes (App/ProjectKeyApp.swift), in the app group named in Info.plist.
@@ -48,6 +89,7 @@ NSString *const kClearedChoicesKey = @"ClearedChoices";  // the last request don
 NSString *const kIOS18StyleKey = @"IOS18Style";
 NSString *const kHapticsKey = @"Haptics";  // 0 off, 1 light, 2 medium, 3 heavy; light when unset
 NSString *const kCharacterPreviewKey = @"CharacterPreview";  // on when unset
+NSString *const kGlideTypingKey = @"GlideTyping";          // on when unset
 // The 顏文字 page's 自訂 section: one item a line. App/ProjectKeyApp.swift has the same default.
 NSString *const kCustomSymbolsKey = @"CustomSymbols",
              *const kDefaultCustomSymbols = @"(´・ω・`)\n(╯°□°)╯︵ ┻━┻\n¯\\_(ツ)_/¯\n(｡•̀ᴗ-)✧\nಠ_ಠ";
@@ -80,6 +122,15 @@ class DefaultsSettings : public ProjectKey::Settings {
   }
 };
 
+KeyOdds &SharedKeyOddsWithEnv(ProjectKey::Environment *initEnv);
+ProjectKey::GlideDecoder &SharedGlideDecoderWithEnv(ProjectKey::Environment *initEnv,
+                                                    std::shared_ptr<ProjectKey::EnglishWords> initEnglish = nullptr);
+
+static std::shared_ptr<ProjectKey::EnglishWords> &SharedEnglishWordsStorage() {
+  static std::shared_ptr<ProjectKey::EnglishWords> words;
+  return words;
+}
+
 // Loaded once per extension process; the system relaunches the process often.
 ProjectKey::Environment &SharedEnvironment() {
   static ProjectKey::Environment *environment = [] {
@@ -110,13 +161,16 @@ ProjectKey::Environment &SharedEnvironment() {
         NSLog(@"Project Key: cannot load %@", path);
       }
     }
-    // Optional compact sentence model (PKSM0002 INT8 read-only mmap).
-    if (NSString *path = [bundle pathForResource:@"sentence" ofType:@"bin"]) {
-      auto sentences = std::make_shared<ProjectKey::SentenceModel>();
-      if (sentences->load(path.fileSystemRepresentation)) {
-        env->sentences = sentences;
-      } else {
-        NSLog(@"Project Key: cannot load %@", path);
+    // Optional compact sentence model (PKSM0002 INT8 read-only mmap), gated by available memory headroom.
+    const size_t avail = AvailableMemoryBytes();
+    if (avail == 0 || avail >= 24u * 1024u * 1024u) {
+      if (NSString *path = [bundle pathForResource:@"sentence" ofType:@"bin"]) {
+        auto sentences = std::make_shared<ProjectKey::SentenceModel>();
+        if (sentences->load(path.fileSystemRepresentation)) {
+          env->sentences = sentences;
+        } else {
+          NSLog(@"Project Key: cannot load %@", path);
+        }
       }
     }
     // 日's lexicon, read when 日 is first switched to (Controller::setJapaneseMode); its other files beside it.
@@ -126,6 +180,13 @@ ProjectKey::Environment &SharedEnvironment() {
       env->mixedWords->load(mixed.fileSystemRepresentation);
     } else if (NSString *mixed = [bundle pathForResource:@"mixed-words" ofType:@"txt"]) {
       env->mixedWords->load(mixed.fileSystemRepresentation);
+    }
+    auto englishWords = std::make_shared<ProjectKey::EnglishWords>();
+    if (NSString *en = [bundle pathForResource:@"english-words" ofType:@"txt"]) {
+      if (englishWords->load(en.fileSystemRepresentation)) {
+        SharedEnglishWordsStorage() = englishWords;
+        env->isEnglish = [englishWords](const std::string &text) { return englishWords->contains(text); };
+      }
     }
     env->userModel = ProjectKey::NewUserModel();
     // What the user typed, learned in the keyboard's own container on this device. The
@@ -146,26 +207,91 @@ ProjectKey::Environment &SharedEnvironment() {
     static DefaultsSettings settings;
     env->settings = &settings;
     env->candidatesAlwaysOpen = true;  // the bar lists them as soon as a syllable is typed
-    // Read from storage a page at a time, the models would stall the first keys of each word.
+    gIdlePages = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+    dispatch_source_set_event_handler(gIdlePages, ^{
+      ProjectKey::ReleaseModelPages(*env);
+      ProjectKey::FileReads::DropCache();
+    });
+    dispatch_resume(gIdlePages);
+    gMemoryPressure = dispatch_source_create(DISPATCH_SOURCE_TYPE_MEMORYPRESSURE, 0,
+                                             DISPATCH_MEMORYPRESSURE_WARN | DISPATCH_MEMORYPRESSURE_CRITICAL,
+                                             dispatch_get_main_queue());
+    dispatch_source_set_event_handler(gMemoryPressure, ^{
+      ProjectKey::ReleaseModelPages(*env);
+      ProjectKey::FileReads::DropCache();
+    });
+    dispatch_resume(gMemoryPressure);
+    std::weak_ptr<ProjectKey::RefineCoordinator> refines = env->refines;
+    env->refines->setPost([refines] {
+      dispatch_async(dispatch_get_main_queue(), ^{
+        if (auto coordinator = refines.lock()) coordinator->deliver();
+      });
+    });
+    // Warm mapped models, KeyOdds, and GlideDecoder off the main thread so the first taps/glides do not stall.
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
       if (env->bigram) env->bigram->readAhead();
       if (env->chars) env->chars->readAhead();
+      (void)SharedKeyOddsWithEnv(env);
+      SharedGlideDecoderWithEnv(env, SharedEnglishWordsStorage()).warmUp();
     });
     return env;
   }();
   return *environment;
 }
 
+KeyOdds &SharedKeyOddsWithEnv(ProjectKey::Environment *initEnv) {
+  static KeyOdds *odds = nullptr;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    ProjectKey::Environment &env = initEnv ? *initEnv : SharedEnvironment();
+    odds = new KeyOdds(*env.lm, env.chars.get());
+  });
+  return *odds;
+}
+
+ProjectKey::GlideDecoder &SharedGlideDecoderWithEnv(ProjectKey::Environment *initEnv,
+                                                    std::shared_ptr<ProjectKey::EnglishWords> initEnglish) {
+  static ProjectKey::GlideDecoder *decoder = nullptr;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    ProjectKey::Environment &env = initEnv ? *initEnv : SharedEnvironment();
+    auto english = initEnglish ? initEnglish : SharedEnglishWordsStorage();
+    decoder = new ProjectKey::GlideDecoder(env.lm, env.chars, english, env.mixedWords);
+  });
+  return *decoder;
+}
+
 class ClientAdapter : public ProjectKey::Client {
  public:
+  struct ProxyWriteGuard {
+    bool &flag;
+    bool prev;
+    explicit ProxyWriteGuard(bool &f) : flag(f), prev(f) { flag = true; }
+    ~ProxyWriteGuard() { flag = prev; }
+  };
+
   __weak PKKeyboardViewController *owner;
   std::string marked;  // the composition as last shown
+  std::string cachedBeforeCaret;
+  bool beforeCaretValid = false;
+  bool inProxyWrite = false;
   ProjectKey::PanelContent panel;  // as last shown, for the review's (Controller::reviewing), which Controller::panel leaves out
   // While a key is handled, the compositions it goes through are held back and only the last is shown.
   bool deferring = false;
   std::optional<ProjectKey::Composition> pending;
 
   id<UITextDocumentProxy> proxy() { return owner.textDocumentProxy; }
+
+  void invalidateBeforeCaret() {
+    beforeCaretValid = false;
+    cachedBeforeCaret.clear();
+  }
+
+  void appendBeforeCaret(const std::string &text) {
+    if (!beforeCaretValid || text.empty()) return;
+    cachedBeforeCaret += text;
+    TruncateUtf8Tail(cachedBeforeCaret);
+  }
 
   void flush() {
     if (!pending) return;
@@ -175,31 +301,54 @@ class ClientAdapter : public ProjectKey::Client {
     [owner updateKeyOdds];
   }
 
-  void show(const ProjectKey::Composition &composition) {
-    // Each deletes a whole character, of any number of UTF-16 units.
-    NSString *before = composition.replaceBefore ? proxy().documentContextBeforeInput : nil;
-    for (NSUInteger units = composition.replaceBefore, end = before.length; units > 0;) {
-      NSUInteger length = end ? [before rangeOfComposedCharacterSequenceAtIndex:end - 1].length : 1;
+  void clearMarked() {
+    if (marked.empty()) return;
+    NSString *nsMarked = String(marked);
+    [proxy() unmarkText];
+    NSUInteger end = nsMarked.length;
+    while (end > 0) {
+      NSRange seq = [nsMarked rangeOfComposedCharacterSequenceAtIndex:end - 1];
       [proxy() deleteBackward];
-      end -= std::min(end, length);
-      units -= std::min(units, length);
+      end = seq.location;
+    }
+    marked.clear();
+  }
+
+  void show(const ProjectKey::Composition &composition) {
+    ProxyWriteGuard write(inProxyWrite);
+    // Each deletes a whole character, of any number of UTF-16 units.
+    if (composition.replaceBefore) {
+      NSString *before = proxy().documentContextBeforeInput;
+      for (NSUInteger units = composition.replaceBefore, end = before.length; units > 0;) {
+        NSUInteger length = end ? [before rangeOfComposedCharacterSequenceAtIndex:end - 1].length : 1;
+        [proxy() deleteBackward];
+        end -= std::min(end, length);
+        units -= std::min(units, length);
+      }
+      invalidateBeforeCaret();
+    }
+    if (composition.text.empty()) {
+      clearMarked();
+      return;
     }
     marked = composition.text;
     NSString *nsText = String(composition.text);
     NSUInteger caret = std::min<NSUInteger>(composition.caret, nsText.length);
     [proxy() setMarkedText:nsText selectedRange:NSMakeRange(caret, 0)];
-    if (composition.text.empty()) [proxy() unmarkText];
   }
 
   void insertText(const std::string &text) override {
     pending.reset();  // the commit replaces it
-    // Committing through a mark leaves the text underlined in some apps, so drop the mark and insert plain text.
-    if (!marked.empty()) {
-      [proxy() setMarkedText:@"" selectedRange:NSMakeRange(0, 0)];
-      [proxy() unmarkText];
-      marked.clear();
+    {
+      ProxyWriteGuard write(inProxyWrite);
+      // Drop the mark via unmarkText + deleteBackward rather than setMarkedText:@"", which
+      // UITextDocumentProxy ignores in several host apps (leaving marked Zhuyin behind).
+      clearMarked();
+      if (!text.empty()) {
+        [proxy() insertText:String(text)];
+        appendBeforeCaret(text);
+      }
     }
-    if (!text.empty()) [proxy() insertText:String(text)];
     [owner updateKeyOdds];
   }
 
@@ -221,7 +370,14 @@ class ClientAdapter : public ProjectKey::Client {
   void hidePanel() override { [owner reloadCandidates]; }
   void showIndicator(const std::string &) override {}
   void beep() override {}
-  std::string textBeforeCaret() override { return Std(proxy().documentContextBeforeInput); }
+  std::string textBeforeCaret() override {
+    if (!beforeCaretValid) {
+      cachedBeforeCaret = Std(proxy().documentContextBeforeInput);
+      TruncateUtf8Tail(cachedBeforeCaret);
+      beforeCaretValid = true;
+    }
+    return cachedBeforeCaret;
+  }
   bool hasSelection() const override { return owner.textDocumentProxy.selectedText.length > 0; }
 };
 
@@ -343,17 +499,76 @@ UIColor *PressedColor(BOOL function) {
 @property(nonatomic, copy) NSString *hint;
 @property(nonatomic, strong) UILabel *hintLabel;
 @property(nonatomic) BOOL previews;  // shows what it types above the finger, as the system's letter keys do
-@property(nonatomic, strong) UILabel *preview;
 @property(nonatomic, weak) PKKeyButton *tracked;  // the key under the finger, which may have slid off this one
+@property(nonatomic) CGPoint lastTouchPoint;
+@property(nonatomic) BOOL longPressFired;
+- (void)pressUp;
 @end
 
-// The character key a finger is on. As on the system keyboard, it types when the next key goes
-// down rather than on release, so two thumbs typing fast keep the order and show one preview.
+// The character key a finger is on. Visual/haptic feedback fires immediately on TouchDown,
+// while committing the previous held key is queued asynchronously in strict FIFO order.
 static __weak PKKeyButton *gHeld;
 static BOOL gShowsPreview = YES;  // kCharacterPreviewKey
+static BOOL gGlideEnabled = YES;  // kGlideTypingKey
+static BOOL gGlideActive = NO;
+static CGFloat gGlideThreshold = 50.0;  // 1.3 * pitchX; updated on layout
+static CGFloat gGlidePathLength = 0.0;
+static std::vector<ProjectKey::GlidePoint> gGlidePoints;
+static UILabel *gSharedPreview;
+static CGSize gSharedPreviewShadowSize;
+static __weak PKKeyButton *gSharedPreviewOwner;
+static NSTimer *gLongPressTimer;
+static __weak PKKeyButton *gLongPressKey;
+static void (^gCommitPreview)(PKKeyButton *key, CGPoint point);
+static void (^gLongPressHandler)(PKKeyButton *key);
+static BOOL (^gCanGlide)(void);
+static void (^gGlideUpdate)(const std::vector<ProjectKey::GlidePoint> &points);
+static void (^gGlideCommit)(const std::vector<ProjectKey::GlidePoint> &points);
+static void (^gGlideCancel)(void);
 // The Zhuyin key a touch at this point of the keys' view goes to, weighing how likely each is
 // (KeyOdds); nil leaves it to the keys' frames.
 static PKKeyButton *(^gKeyAt)(CGPoint point);
+
+static void EnsureSharedPreview(UIView *host) {
+  if (!host) return;
+  if (!gSharedPreview) {
+    gSharedPreview = [[UILabel alloc] init];
+    gSharedPreview.font = [UIFont systemFontOfSize:32];
+    gSharedPreview.textAlignment = NSTextAlignmentCenter;
+    gSharedPreview.textColor = UIColor.labelColor;
+    gSharedPreview.layer.cornerRadius = 10;
+    gSharedPreview.layer.cornerCurve = kCACornerCurveContinuous;
+    gSharedPreview.layer.shadowColor = UIColor.blackColor.CGColor;
+    gSharedPreview.layer.shadowOffset = CGSizeMake(0, 1);
+    gSharedPreview.layer.shadowRadius = 2;
+    gSharedPreview.layer.shadowOpacity = 0.3;
+    gSharedPreview.userInteractionEnabled = NO;
+    gSharedPreview.hidden = YES;
+  }
+  if (gSharedPreview.superview != host) [host addSubview:gSharedPreview];
+}
+
+static void CancelLongPressTimer() {
+  [gLongPressTimer invalidate];
+  gLongPressTimer = nil;
+  gLongPressKey = nil;
+}
+
+static void StartLongPressTimer(PKKeyButton *key) {
+  CancelLongPressTimer();
+  if (!key || key.hint.length == 0) return;
+  gLongPressKey = key;
+  gLongPressTimer = [NSTimer scheduledTimerWithTimeInterval:0.35 repeats:NO block:^(NSTimer *) {
+    PKKeyButton *target = gLongPressKey;
+    gLongPressTimer = nil;
+    gLongPressKey = nil;
+    if (!target) return;
+    target.longPressFired = YES;
+    if (gHeld == target || gHeld.tracked == target) gHeld = nil;
+    [target pressUp];
+    if (gLongPressHandler) gLongPressHandler(target);
+  }];
+}
 
 @implementation PKKeyButton
 
@@ -402,56 +617,96 @@ static PKKeyButton *(^gKeyAt)(CGPoint point);
 
 - (void)pressDown {
   self.backgroundColor = PressedColor(self.function);
-  if (!self.previews || !gShowsPreview) return;
-  if (!self.preview) {
-    self.preview = [[UILabel alloc] init];
-    self.preview.font = [UIFont systemFontOfSize:32];
-    self.preview.textAlignment = NSTextAlignmentCenter;
-    self.preview.textColor = UIColor.labelColor;
-    self.preview.layer.cornerRadius = 10;
-    self.preview.layer.cornerCurve = kCACornerCurveContinuous;
-    self.preview.layer.shadowColor = UIColor.blackColor.CGColor;
-    self.preview.layer.shadowOffset = CGSizeMake(0, 1);
-    self.preview.layer.shadowRadius = 2;
-    self.preview.layer.shadowOpacity = 0.3;
-    self.preview.userInteractionEnabled = NO;
-  }
-  self.preview.text = [self titleForState:UIControlStateNormal];
+  if (!self.previews || !gShowsPreview || !self.superview) return;
+  EnsureSharedPreview(self.superview);
+  gSharedPreviewOwner = self;
+  gSharedPreview.text = [self titleForState:UIControlStateNormal];
   // On the layer, which the corners round; a label's own background ignores them.
-  self.preview.layer.backgroundColor = [OpaqueKeyColor() resolvedColorWithTraitCollection:self.traitCollection].CGColor;
+  gSharedPreview.layer.backgroundColor = [OpaqueKeyColor() resolvedColorWithTraitCollection:self.traitCollection].CGColor;
   // Above the key, within the keyboard; the top row's reaches over the candidate bar.
   CGRect key = self.frame;
   CGFloat width = CGRectGetWidth(key) + 16, height = CGRectGetHeight(key) + 4;
   CGFloat x = MIN(MAX(CGRectGetMidX(key) - width / 2, 0), CGRectGetWidth(self.superview.bounds) - width);
-  self.preview.frame = CGRectMake(x, MAX(0, CGRectGetMinY(key) - height), width, height);
-  [self.superview addSubview:self.preview];
+  CGRect frame = CGRectMake(x, MAX(0, CGRectGetMinY(key) - height), width, height);
+  gSharedPreview.frame = frame;
+  if (!CGSizeEqualToSize(gSharedPreviewShadowSize, frame.size)) {
+    gSharedPreviewShadowSize = frame.size;
+    gSharedPreview.layer.shadowPath =
+        [UIBezierPath bezierPathWithRoundedRect:gSharedPreview.bounds cornerRadius:gSharedPreview.layer.cornerRadius].CGPath;
+  }
+  [self.superview bringSubviewToFront:gSharedPreview];
+  gSharedPreview.hidden = NO;
 }
 
 - (void)pressUp {
   self.backgroundColor = KeyColor(self.function);
-  [self.preview removeFromSuperview];
+  if (gSharedPreviewOwner == self) {
+    gSharedPreview.hidden = YES;
+    gSharedPreviewOwner = nil;
+  }
 }
 
-// Character keys track the finger themselves: the press follows it across the
-// character keys and the key under it on release is the one typed.
+// Character keys track the finger themselves: visual/haptic feedback fires immediately on
+// touch-down, and committing the previous or released key runs asynchronously in FIFO order.
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-  [gHeld commit];
-  if (!self.previews) return [super touchesBegan:touches withEvent:event];
+  os_log_t log = KeyboardLog();
+  os_signpost_id_t spid = os_signpost_id_generate(log);
+  os_signpost_interval_begin(log, spid, "TouchDownFeedback");
+  if (gHeld) [gHeld commit];
+  self.longPressFired = NO;
+  if (!self.previews) {
+    [super touchesBegan:touches withEvent:event];
+    if (self.hint.length > 0) StartLongPressTimer(self);
+    os_signpost_interval_end(log, spid, "TouchDownFeedback");
+    return;
+  }
   gHeld = self;
   self.tracked = self;
+  UITouch *touch = touches.anyObject;
+  CGPoint p0 = [touch locationInView:self.superview];
+  self.lastTouchPoint = p0;
+  gGlideActive = NO;
+  gGlidePathLength = 0.0;
+  gGlidePoints.clear();
+  gGlidePoints.push_back({static_cast<float>(p0.x), static_cast<float>(p0.y), touch.timestamp});
   [self sendActionsForControlEvents:UIControlEventTouchDown];
+  if (self.hint.length > 0) StartLongPressTimer(self);
+  os_signpost_interval_end(log, spid, "TouchDownFeedback");
 }
 
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
   if (!self.previews) return [super touchesMoved:touches withEvent:event];
   if (gHeld != self) return;
-  CGPoint point = [touches.anyObject locationInView:self.superview];
+  UITouch *touch = touches.anyObject;
+  CGPoint point = [touch locationInView:self.superview];
+  self.lastTouchPoint = point;
+  if (!gGlidePoints.empty()) {
+    CGFloat dx = point.x - gGlidePoints.back().x;
+    CGFloat dy = point.y - gGlidePoints.back().y;
+    CGFloat step = hypot(dx, dy);
+    if (step >= 2.5) {
+      gGlidePathLength += step;
+      gGlidePoints.push_back({static_cast<float>(point.x), static_cast<float>(point.y), touch.timestamp});
+    }
+  }
+  if (!gGlideActive && gGlideEnabled && gCanGlide && gCanGlide() && gGlidePathLength > gGlideThreshold) {
+    gGlideActive = YES;
+    CancelLongPressTimer();
+    [self.tracked pressUp];
+    self.tracked = nil;
+  }
+  if (gGlideActive) {
+    if (gGlideUpdate) gGlideUpdate(gGlidePoints);
+    return;
+  }
   PKKeyButton *weighed = gKeyAt ? gKeyAt(point) : nil;
   if (weighed) {
     if (weighed != self.tracked) {
+      CancelLongPressTimer();
       [self.tracked pressUp];
       self.tracked = weighed;
       [weighed pressDown];
+      if (weighed.hint.length > 0) StartLongPressTimer(weighed);
     }
     return;
   }
@@ -459,35 +714,139 @@ static PKKeyButton *(^gKeyAt)(CGPoint point);
     if (![view isKindOfClass:PKKeyButton.class] || view.hidden || view.alpha < 0.01) continue;
     PKKeyButton *key = (PKKeyButton *)view;
     if (!key.previews || key == self.tracked || !CGRectContainsPoint(key.frame, point)) continue;
+    CancelLongPressTimer();
     [self.tracked pressUp];
     self.tracked = key;
     [key pressDown];
+    if (key.hint.length > 0) StartLongPressTimer(key);
     break;
   }
 }
 
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-  if (!self.previews) return [super touchesEnded:touches withEvent:event];
-  if (gHeld == self) [self commit];
+  if (!self.previews) {
+    if (gLongPressKey == self) CancelLongPressTimer();
+    if (self.longPressFired) {
+      self.longPressFired = NO;
+      [super touchesCancelled:touches withEvent:event];
+      return;
+    }
+    return [super touchesEnded:touches withEvent:event];
+  }
+  if (gHeld == self) {
+    UITouch *touch = touches.anyObject;
+    CGPoint point = [touch locationInView:self.superview];
+    self.lastTouchPoint = point;
+    if (gGlideActive) {
+      gGlidePoints.push_back({static_cast<float>(point.x), static_cast<float>(point.y), touch.timestamp});
+    }
+    [self commit];
+  }
 }
 
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+  if (gLongPressKey == self || gLongPressKey == self.tracked) CancelLongPressTimer();
   if (!self.previews) return [super touchesCancelled:touches withEvent:event];
   if (gHeld != self) return;
   gHeld = nil;
+  if (gGlideActive) {
+    gGlideActive = NO;
+    gGlidePathLength = 0.0;
+    gGlidePoints.clear();
+    if (gGlideCancel) gGlideCancel();
+  }
   [self.tracked pressUp];
 }
 
 - (void)commit {
-  gHeld = nil;
-  for (UIGestureRecognizer *press in self.gestureRecognizers) {  // a finger left down must not long-press too
-    press.enabled = NO;
-    press.enabled = YES;
+  if (gGlideActive) {
+    std::vector<ProjectKey::GlidePoint> points;
+    points.swap(gGlidePoints);
+    gGlideActive = NO;
+    gGlidePathLength = 0.0;
+    CancelLongPressTimer();
+    gHeld = nil;
+    [self.tracked pressUp];
+    self.tracked = nil;
+    if (gGlideCommit) gGlideCommit(points);
+    return;
   }
-  // The target registered for touch-up also takes the press off.
-  [self.tracked sendActionsForControlEvents:UIControlEventTouchUpInside];
+  PKKeyButton *target = self.tracked ?: self;
+  CGPoint point = self.lastTouchPoint;
+  BOOL fired = self.longPressFired || target.longPressFired;
+  self.longPressFired = target.longPressFired = NO;
+  if (gLongPressKey == self || gLongPressKey == target) CancelLongPressTimer();
+  gHeld = nil;
+  gGlidePoints.clear();
+  gGlidePathLength = 0.0;
+  [target pressUp];
+  if (!fired && gCommitPreview) gCommitPreview(target, point);
 }
 
+@end
+
+// Smooth trail drawn over the keys during a glide gesture; fades out on lift.
+@interface PKGlideTrailView : UIView
+- (void)updateWithPoints:(const std::vector<ProjectKey::GlidePoint> &)points;
+- (void)fadeOutAndClear;
+@end
+
+@implementation PKGlideTrailView
++ (Class)layerClass {
+  return CAShapeLayer.class;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame {
+  if ((self = [super initWithFrame:frame])) {
+    self.userInteractionEnabled = NO;
+    self.opaque = NO;
+    self.backgroundColor = UIColor.clearColor;
+    self.hidden = YES;
+    CAShapeLayer *shape = (CAShapeLayer *)self.layer;
+    shape.fillColor = nil;
+    shape.lineWidth = 5.0;
+    shape.lineCap = kCALineCapRound;
+    shape.lineJoin = kCALineJoinRound;
+  }
+  return self;
+}
+
+- (void)updateWithPoints:(const std::vector<ProjectKey::GlidePoint> &)points {
+  if (points.size() < 2) return;
+  [self.layer removeAllAnimations];
+  self.alpha = 1.0;
+  self.hidden = NO;
+  UIBezierPath *path = [UIBezierPath bezierPath];
+  [path moveToPoint:CGPointMake(points[0].x, points[0].y)];
+  for (size_t i = 1; i + 1 < points.size(); ++i) {
+    CGPoint p1 = CGPointMake(points[i].x, points[i].y);
+    CGPoint mid = CGPointMake((points[i].x + points[i + 1].x) * 0.5f, (points[i].y + points[i + 1].y) * 0.5f);
+    [path addQuadCurveToPoint:mid controlPoint:p1];
+  }
+  [path addLineToPoint:CGPointMake(points.back().x, points.back().y)];
+  CAShapeLayer *shape = (CAShapeLayer *)self.layer;
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  shape.strokeColor = [UIColor.systemBlueColor colorWithAlphaComponent:0.55].CGColor;
+  shape.path = path.CGPath;
+  [CATransaction commit];
+}
+
+- (void)fadeOutAndClear {
+  if (self.hidden) return;
+  [UIView animateWithDuration:0.14 delay:0 options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionCurveEaseOut
+    animations:^{ self.alpha = 0.0; }
+    completion:^(BOOL finished) {
+      if (!finished) return;
+      CAShapeLayer *shape = (CAShapeLayer *)self.layer;
+      [CATransaction begin];
+      [CATransaction setDisableActions:YES];
+      shape.path = nil;
+      [CATransaction commit];
+      self.hidden = YES;
+      self.alpha = 1.0;
+    }];
+}
 @end
 
 // The keys, over the whole keyboard and above the candidate bar so the top row's previews
@@ -505,36 +864,72 @@ static PKKeyButton *(^gKeyAt)(CGPoint point);
 }
 @end
 
-// The Zhuyin key a touch goes to: the score weighs each key's odds against the touch's distance
-// from its center, so the likelier of two neighbors takes part of the other's edge, at most kReach of it.
-// Read off the keys once, so the touch areas can ask it of every point without asking the views.
+struct TouchHit {
+  int primary = -1;
+  int alternate = -1;
+  float altPenalty = 0.0f;
+};
+
+// The Zhuyin key a touch goes to: O(1) 3x3 neighbor lookup over the 4x10 grid plus ㄦ.
+// Also reports a runner-up neighbor key when the touch falls close to a key boundary.
 struct TouchMap {
   static constexpr double kReach = 0.25, kOddsWeight = 0.25, kSpread = 0.5;
+  static constexpr double kAltScoreMargin = 1.2;
   std::vector<CGRect> others;  // the other keys, which keep their own face
-  std::vector<PKKeyButton *> keys;
-  std::vector<CGRect> frames;    // keys'
-  std::vector<double> logOdds;   // keys', 0 for a key KeyOdds leaves out
-  CGFloat top = 0, pitchX = 0, pitchY = 0, reachX = 0, reachY = 0;
+  std::array<PKKeyButton *, KeyOdds::kKeyCount> keys{};
+  std::array<CGRect, KeyOdds::kKeyCount> frames{};
+  std::array<char, KeyOdds::kKeyCount> keyChars{};
+  std::array<float, KeyOdds::kKeyCount> logOdds{};
+  bool hasKeys = false;
+  CGFloat left = 0, top = 0, rowTop = 0, pitchX = 0, pitchY = 0, reachX = 0, reachY = 0;
 
-  // -1 leaves the touch to the keys' frames.
-  int indexAt(CGPoint point) const {
-    if (keys.empty() || point.y < top) return -1;  // above: the candidate bar's
+  TouchHit hitAt(CGPoint point) const {
+    TouchHit hit;
+    if (!hasKeys || point.y < top || pitchX <= 0 || pitchY <= 0) return hit;  // above: the candidate bar's
     for (const CGRect &other : others) {
-      if (CGRectContainsPoint(other, point)) return -1;
+      if (CGRectContainsPoint(other, point)) return hit;
     }
-    int best = -1;
-    double bestScore = -INFINITY;
-    for (size_t i = 0; i < frames.size(); i++) {
-      if (!CGRectContainsPoint(CGRectInset(frames[i], -reachX, -reachY), point)) continue;
-      double dx = (point.x - CGRectGetMidX(frames[i])) / pitchX, dy = (point.y - CGRectGetMidY(frames[i])) / pitchY;
-      double score = kOddsWeight * logOdds[i] - (dx * dx + dy * dy) / (2 * kSpread * kSpread);
+    const int centerCol = std::clamp(static_cast<int>(std::floor((point.x - left) / pitchX)), 0, 9);
+    const int centerRow = std::clamp(static_cast<int>(std::floor((point.y - rowTop) / pitchY)), 0, 3);
+    double bestScore = -INFINITY, secondScore = -INFINITY;
+    auto consider = [&](int i) {
+      const size_t idx = static_cast<size_t>(i);
+      if (!keys[idx] || !CGRectContainsPoint(CGRectInset(frames[idx], -reachX, -reachY), point)) return;
+      const double dx = (point.x - CGRectGetMidX(frames[idx])) / pitchX;
+      const double dy = (point.y - CGRectGetMidY(frames[idx])) / pitchY;
+      const double score = kOddsWeight * static_cast<double>(logOdds[idx]) - (dx * dx + dy * dy) / (2 * kSpread * kSpread);
       if (score > bestScore) {
+        secondScore = bestScore;
+        hit.alternate = hit.primary;
         bestScore = score;
-        best = static_cast<int>(i);
+        hit.primary = i;
+      } else if (score > secondScore) {
+        secondScore = score;
+        hit.alternate = i;
+      }
+    };
+    for (int r = std::max(0, centerRow - 1); r <= std::min(3, centerRow + 1); ++r) {
+      for (int c = std::max(0, centerCol - 1); c <= std::min(9, centerCol + 1); ++c) {
+        consider(r * 10 + c);
       }
     }
-    return best;
+    consider(40);  // _erKey on the bottom row
+    if (hit.primary >= 0 && hit.alternate >= 0 && (bestScore - secondScore) < kAltScoreMargin) {
+      hit.altPenalty = std::max(0.05f, static_cast<float>((bestScore - secondScore) * 0.43429448));
+    } else {
+      hit.alternate = -1;
+      hit.altPenalty = 0.0f;
+    }
+    return hit;
   }
+
+  // -1 leaves the touch to the keys' frames.
+  int indexAt(CGPoint point) const { return hitAt(point).primary; }
+};
+
+struct PendingCommit {
+  __weak PKKeyButton *button = nil;
+  CGPoint point = CGPointZero;
 };
 
 // Each Zhuyin key's touch area tinted over the keys, to tune KeyOdds by eye (kShowsTouchAreas).
@@ -734,10 +1129,33 @@ static UIFont *SymbolFont(NSString *symbol) {
   UISegmentedControl *_hapticsControl;
   NSArray<UISwitch *> *_settingSwitches;  // SettingSwitches()' order
   PKKeyButton *_panelBackKey, *_panelDeleteKey;
-  std::unordered_map<std::string, double> _keyOdds;  // KeyOdds::after(_oddsReading, _oddsContext); empty until read
+  std::array<float, KeyOdds::kKeyCount> _logOdds;  // updated asynchronously on _oddsQueue
   std::string _oddsReading;
   std::string _oddsContext;
+  BOOL _hasOddsRequest;
+  std::atomic<uint64_t> _oddsGeneration;
+  dispatch_queue_t _oddsQueue;
+  std::vector<PendingCommit> _pendingCommits;
+  BOOL _commitDrainScheduled;
+  BOOL _drainingCommits;
+  NSMutableArray<UIButton *> *_barPool;
+  NSMutableArray<UIButton *> *_barCandidates;
+  NSMutableArray<UIView *> *_barOtherViews;
+  int _lastBarKind;  // 0 other, 1 candidates
+  std::vector<std::string> _lastBarRow0;
+  int _lastBarSelection;
+  std::string _lastBarPageLabel;
+  size_t _lastBarCandCount;
+  BOOL _lastBarReviewReady;
+  BOOL _lastBarExpanded;
+  CGFloat _lastBarWidth;
   PKTouchAreasView *_touchAreas;
+  PKGlideTrailView *_glideTrail;
+  std::vector<std::string> _englishGlideWords;
+  NSUInteger _englishGlideInsertedLength;
+  NSInteger _englishGlideSelected;
+  std::vector<std::string> _nextPredictions;
+  BOOL _forceIdleTools;
   TouchMap _cachedTouchMap;
   BOOL _touchMapValid;
   NSSet<PKKeyButton *> *_weighedKeys;  // the Zhuyin keys, which weighedKeyAt: chooses among
@@ -757,8 +1175,16 @@ static UIFont *SymbolFont(NSString *symbol) {
   _client = std::make_unique<ClientAdapter>();
   _client->owner = self;
   _controller = std::make_unique<ProjectKey::Controller>(SharedEnvironment(), *_client);
+  _controller->setDeferredRerank(true);
   _review = std::make_unique<ProjectKey::InPlaceReview>(*_controller, *_client, *SharedEnvironment().settings);
   _controller->setJapaneseMode(false);  // a new keyboard starts in 中, whatever the shared environment last had
+  _logOdds.fill(0.0f);
+  _oddsGeneration.store(0, std::memory_order_relaxed);
+  _oddsQueue = dispatch_queue_create("org.projectkey.ios.keyodds",
+                                     dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0));
+  _barPool = [NSMutableArray array];
+  _barCandidates = [NSMutableArray array];
+  _barOtherViews = [NSMutableArray array];
 
   _bar = [[UIScrollView alloc] init];
   _grid = [[UIScrollView alloc] init];
@@ -787,8 +1213,6 @@ static UIFont *SymbolFont(NSString *symbol) {
       key.keys = spec.keys;
       key.hint = spec.hint;
       key.previews = YES;
-      [key addTarget:self action:@selector(typeZhuyin:) forControlEvents:UIControlEventTouchUpInside];
-      [self addLongPress:key];
       [keys addObject:key];
       [_keys addSubview:key];
     }
@@ -854,8 +1278,7 @@ static UIFont *SymbolFont(NSString *symbol) {
   [_pageKey addTarget:self action:@selector(switchPage) forControlEvents:UIControlEventTouchUpInside];
   _modeKey = [PKKeyButton keyWithTitle:@"ABC" symbol:nil function:YES];
   [_modeKey addTarget:self action:@selector(switchMode) forControlEvents:UIControlEventTouchUpInside];
-  // The English page is set aside until it types well: the key shows only with 日 on, for 中 and 日 (updatePage).
-  _modeKey.hidden = YES;
+  _modeKey.hidden = NO;
   for (PKKeyButton *key in @[ _pageKey, _modeKey ]) {
     key.titleLabel.adjustsFontSizeToFitWidth = YES;  // ㄅㄆㄇ is wider than ?123
     key.titleLabel.minimumScaleFactor = 0.7;
@@ -864,7 +1287,6 @@ static UIFont *SymbolFont(NSString *symbol) {
   _commaKey.keys = @"<";  // Shift+, is the full-width comma
   _commaKey.hint = @"。";
   [_commaKey addTarget:self action:@selector(typeComma) forControlEvents:UIControlEventTouchUpInside];
-  [self addLongPress:_commaKey];
   _globeKey = [PKKeyButton keyWithTitle:@"" symbol:@"globe" function:YES];
   [_globeKey addTarget:self action:@selector(handleInputModeListFromView:withEvent:) forControlEvents:UIControlEventAllTouchEvents];
   _spaceKey = [PKKeyButton keyWithTitle:@"注音" symbol:nil function:NO];
@@ -873,7 +1295,6 @@ static UIFont *SymbolFont(NSString *symbol) {
   _erKey = [PKKeyButton keyWithTitle:@"ㄦ" symbol:nil function:NO];
   _erKey.keys = @"-";
   _erKey.previews = YES;
-  [_erKey addTarget:self action:@selector(typeEr) forControlEvents:UIControlEventTouchUpInside];
   _deleteKey = [PKKeyButton keyWithTitle:@"" symbol:@"delete.left" function:YES];
   [_deleteKey addTarget:self action:@selector(startDelete) forControlEvents:UIControlEventTouchDown];
   [_deleteKey addTarget:self action:@selector(stopDelete) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
@@ -967,11 +1388,38 @@ static UIFont *SymbolFont(NSString *symbol) {
     [strut.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor], [strut.widthAnchor constraintEqualToConstant:0]
   ]];
 
+  _englishGlideInsertedLength = 0;
+  _englishGlideSelected = 0;
+  _forceIdleTools = NO;
+  _glideTrail = [[PKGlideTrailView alloc] init];
+  [_keys addSubview:_glideTrail];
+  EnsureSharedPreview(_keys);
   NSMutableSet *weighed = [NSMutableSet setWithObject:_erKey];
   for (NSArray<PKKeyButton *> *row in _zhuyinRows) [weighed addObjectsFromArray:row];
   _weighedKeys = weighed;
   gKeyAt = ^PKKeyButton *(CGPoint point) {
     return [weakSelf weighedKeyAt:point];
+  };
+  gCommitPreview = ^(PKKeyButton *key, CGPoint point) {
+    [weakSelf enqueuePreviewCommit:key atPoint:point];
+  };
+  gLongPressHandler = ^(PKKeyButton *key) {
+    [weakSelf handleLongPressForKey:key];
+  };
+  gCanGlide = ^BOOL {
+    PKKeyboardViewController *strong = weakSelf;
+    return strong && !strong->_symbols && !strong->_japanese && strong->_page == PanelPage::kNone && !strong->_expanded;
+  };
+  gGlideUpdate = ^(const std::vector<ProjectKey::GlidePoint> &points) {
+    PKKeyboardViewController *strong = weakSelf;
+    if (strong) [strong->_glideTrail updateWithPoints:points];
+  };
+  gGlideCommit = ^(const std::vector<ProjectKey::GlidePoint> &points) {
+    [weakSelf commitGlidePoints:points];
+  };
+  gGlideCancel = ^{
+    PKKeyboardViewController *strong = weakSelf;
+    if (strong) [strong->_glideTrail fadeOutAndClear];
   };
   if (kShowsTouchAreas) {
     _touchAreas = [[PKTouchAreasView alloc] init];
@@ -992,6 +1440,9 @@ static UIFont *SymbolFont(NSString *symbol) {
 
 - (void)viewWillAppear:(BOOL)animated {
   [super viewWillAppear:animated];
+  if (_client) _client->invalidateBeforeCaret();
+  _hasOddsRequest = NO;
+  _lastBarKind = 0;
   NSInteger request = [SharedDefaults() integerForKey:kClearChoicesRequestKey];
   if (request != [NSUserDefaults.standardUserDefaults integerForKey:kClearedChoicesKey]) {
     ProjectKey::ClearChoices(SharedEnvironment(), /*clearStats=*/false);
@@ -999,6 +1450,9 @@ static UIFont *SymbolFont(NSString *symbol) {
   }
   NSUserDefaults *defaults = SharedDefaults();
   gShowsPreview = [defaults objectForKey:kCharacterPreviewKey] ? [defaults boolForKey:kCharacterPreviewKey] : YES;
+  gGlideEnabled = [defaults objectForKey:kGlideTypingKey] ? [defaults boolForKey:kGlideTypingKey] : YES;
+  _forceIdleTools = NO;
+  [self clearEnglishGlide];
   [self applyHaptics:[defaults objectForKey:kHapticsKey] ? [defaults integerForKey:kHapticsKey] : 1];
   _customSymbols = Lines(kCustomSymbolsKey, kDefaultCustomSymbols);
   _romanized = ProjectKey::RomanizationOf(ProjectKey::KeyboardLayoutInUse(SharedEnvironment())) !=
@@ -1013,35 +1467,56 @@ static UIFont *SymbolFont(NSString *symbol) {
   [self reloadCandidates];
 }
 
-// Shared by every keyboard the process shows, as the dictionary is.
-static KeyOdds &SharedKeyOdds() {
-  static KeyOdds odds(*SharedEnvironment().lm);
-  return odds;
-}
-
 - (void)updateKeyOdds {
-  if (!self.viewIfLoaded.window || _romanized) return;  // viewDidAppear reads them; the pinyin keys weigh no odds
+  if (!self.viewIfLoaded.window || _romanized || _english || _japanese || _symbols) return;
   std::string reading = _controller->typingReading();
-  std::string context = _client ? _client->textBeforeCaret() : "";
-  if (_client && !_client->marked.empty()) context += _client->marked;
-  if (!_keyOdds.empty() && reading == _oddsReading && context == _oddsContext) return;
+  std::string context = _client ? (_client->cachedBeforeCaret + _client->marked) : "";
+  if (_hasOddsRequest && reading == _oddsReading && context == _oddsContext) return;
+  _hasOddsRequest = YES;
   _oddsReading = reading;
   _oddsContext = context;
-  ProjectKey::Environment &env = SharedEnvironment();
-  _keyOdds = SharedKeyOdds().after(reading, context, env.chars.get());
-  _touchMapValid = NO;
-  if (kShowsTouchAreas) [_touchAreas setNeedsDisplay];
+  const uint64_t generation = _oddsGeneration.fetch_add(1, std::memory_order_acq_rel) + 1;
+  __weak PKKeyboardViewController *weakSelf = self;
+  dispatch_async(_oddsQueue, ^{
+    PKKeyboardViewController *strong = weakSelf;
+    if (!strong || strong->_oddsGeneration.load(std::memory_order_acquire) != generation) return;
+    os_log_t log = KeyboardLog();
+    os_signpost_id_t spid = os_signpost_id_generate(log);
+    os_signpost_interval_begin(log, spid, "KeyOddsAsync");
+    ProjectKey::Environment &env = SharedEnvironment();
+    const std::array<float, KeyOdds::kKeyCount> result =
+        SharedKeyOddsWithEnv(nullptr).logOddsAfter(reading, context, env.chars.get());
+    os_signpost_interval_end(log, spid, "KeyOddsAsync");
+    if (strong->_oddsGeneration.load(std::memory_order_acquire) != generation) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      PKKeyboardViewController *mainSelf = weakSelf;
+      if (!mainSelf || mainSelf->_oddsGeneration.load(std::memory_order_acquire) != generation) return;
+      mainSelf->_logOdds = result;
+      mainSelf->_cachedTouchMap.logOdds = result;
+      if (kShowsTouchAreas) [mainSelf->_touchAreas setNeedsDisplay];
+    });
+  });
 }
 
-- (TouchMap)touchMap {
-  if (_english || _japanese || _symbols || _romanized || _keys.hidden) return TouchMap{};  // the odds are Zhuyin's
-  if (_touchMapValid) return _cachedTouchMap;
+- (TouchMap)rebuildTouchMapGeometry {
   TouchMap map;
+  map.logOdds = _logOdds;
+  if (_english || _japanese || _symbols || _romanized || _keys.hidden) {
+    _cachedTouchMap = map;
+    _touchMapValid = YES;
+    return _cachedTouchMap;
+  }
   CGRect first = _zhuyinRows[0][0].frame, below = _zhuyinRows[1][0].frame;
   CGFloat width = CGRectGetWidth(first), height = CGRectGetHeight(first);
   CGFloat pitchY = CGRectGetMinY(below) - CGRectGetMinY(first);
-  if (width <= 0 || pitchY <= height) return map;  // not laid out yet
-  map.top = CGRectGetMinY(first) - (pitchY - height) / 2;
+  if (width <= 0 || pitchY <= height) {
+    _cachedTouchMap = map;
+    _touchMapValid = NO;
+    return map;  // not laid out yet
+  }
+  map.left = CGRectGetMinX(first) - kKeyGap / 2;
+  map.rowTop = CGRectGetMinY(first) - (pitchY - height) / 2;
+  map.top = map.rowTop;
   map.pitchX = width + kKeyGap;
   map.pitchY = pitchY;
   map.reachX = kKeyGap / 2 + TouchMap::kReach * width;
@@ -1051,26 +1526,36 @@ static KeyOdds &SharedKeyOdds() {
       map.others.push_back(view.frame);
     }
   }
-  auto add = [&](PKKeyButton *key) {
-    auto odds = _keyOdds.find(Std([key titleForState:UIControlStateNormal]));
-    map.keys.push_back(key);
-    map.frames.push_back(key.frame);
-    map.logOdds.push_back(odds == _keyOdds.end() ? 0 : std::log(odds->second));
-  };
+  size_t idx = 0;
   for (NSArray<PKKeyButton *> *row in _zhuyinRows) {
-    for (PKKeyButton *key in row) add(key);
+    for (PKKeyButton *key in row) {
+      map.keys[idx] = key;
+      map.frames[idx] = key.frame;
+      std::string k = Std(key.keys);
+      map.keyChars[idx] = k.empty() ? 0 : k[0];
+      ++idx;
+    }
   }
-  add(_erKey);
+  map.keys[40] = _erKey;
+  map.frames[40] = _erKey.frame;
+  std::string erKey = Std(_erKey.keys);
+  map.keyChars[40] = erKey.empty() ? 0 : erKey[0];
+  map.hasKeys = true;
   _cachedTouchMap = map;
   _touchMapValid = YES;
   return _cachedTouchMap;
 }
 
+- (TouchMap)touchMap {
+  if (!_touchMapValid) return [self rebuildTouchMapGeometry];
+  return _cachedTouchMap;
+}
+
 - (PKKeyButton *)weighedKeyAt:(CGPoint)point {
   if (_english || _japanese || _symbols || _romanized || _keys.hidden) return nil;
-  if (!_touchMapValid) [self touchMap];
+  if (!_touchMapValid) [self rebuildTouchMapGeometry];
   int index = _cachedTouchMap.indexAt(point);
-  return (index < 0 || static_cast<size_t>(index) >= _cachedTouchMap.keys.size()) ? nil : _cachedTouchMap.keys[index];
+  return (index < 0 || static_cast<size_t>(index) >= KeyOdds::kKeyCount) ? nil : _cachedTouchMap.keys[static_cast<size_t>(index)];
 }
 
 - (void)applyStyle {
@@ -1082,13 +1567,50 @@ static KeyOdds &SharedKeyOdds() {
 
 - (void)viewWillDisappear:(BOOL)animated {
   [super viewWillDisappear:animated];
+  CancelLongPressTimer();
+  gGlideActive = NO;
+  gGlidePathLength = 0.0;
+  gGlidePoints.clear();
+  [_glideTrail fadeOutAndClear];
+  [self clearEnglishGlide];
+  if (gHeld) {
+    PKKeyButton *target = gHeld.tracked ?: gHeld;
+    gHeld = nil;
+    [target pressUp];
+  }
+  [self drainPendingCommits];
   [self stopDelete];
+  _controller->dropRefine();
   _controller->deactivate();
   [self showPanel:PanelPage::kNone];
+  ProjectKey::ReleaseModelPages(SharedEnvironment());
+  ProjectKey::FileReads::DropCache();
+}
+
+- (void)didReceiveMemoryWarning {
+  [super didReceiveMemoryWarning];
+  _controller->dropRefine();
+  ProjectKey::ReleaseModelPages(SharedEnvironment());
+  ProjectKey::FileReads::DropCache();
+  [_barPool removeAllObjects];
+}
+
+- (void)selectionDidChange:(id<UITextInput>)textInput {
+  [super selectionDidChange:textInput];
+  if (_client && !_client->inProxyWrite && !_controller->isComposing()) {
+    _client->invalidateBeforeCaret();
+    _forceIdleTools = NO;
+    [self reloadCandidates];
+  }
 }
 
 - (void)textDidChange:(id<UITextInput>)textInput {
   [super textDidChange:textInput];
+  if (_client && !_client->inProxyWrite && !_controller->isComposing()) {
+    _client->invalidateBeforeCaret();
+    _forceIdleTools = NO;
+    [self reloadCandidates];
+  }
   [self updateReturnKey];
 }
 
@@ -1140,6 +1662,8 @@ static KeyOdds &SharedKeyOdds() {
   }
   _touchAreas.frame = _keys.bounds;
   [_touchAreas setNeedsDisplay];
+  _glideTrail.frame = _keys.bounds;
+  gGlideThreshold = (unit + kKeyGap) * 1.3;
   // The panel's bottom row stands where the keys' does: ㄅㄆㄇ, the tabs, delete.
   _panel.frame = self.view.bounds;
   CGFloat side = unit * 1.4, pageTop = y - rowGap;  // the pages end above the bottom row
@@ -1153,10 +1677,50 @@ static KeyOdds &SharedKeyOdds() {
   [_symbolGrid.collectionViewLayout invalidateLayout];
   _gifPanel.frame = CGRectMake(0, kTopInset, width, pageTop - kTopInset);
   _settingsPanel.frame = CGRectMake(0, kTopInset, width, pageTop - kTopInset);
+  [self rebuildTouchMapGeometry];
   [self updateReturnKey];
 }
 
 #pragma mark - Keys
+
+- (void)enqueuePreviewCommit:(PKKeyButton *)key atPoint:(CGPoint)point {
+  if (!key) return;
+  _pendingCommits.push_back({key, point});
+  if (_commitDrainScheduled) return;
+  _commitDrainScheduled = YES;
+  __weak PKKeyboardViewController *weakSelf = self;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [weakSelf drainPendingCommits];
+  });
+}
+
+- (void)drainPendingCommits {
+  if (_drainingCommits) return;
+  _commitDrainScheduled = NO;
+  if (_pendingCommits.empty()) return;
+  _drainingCommits = YES;
+  std::vector<PendingCommit> queue;
+  queue.swap(_pendingCommits);
+  for (const PendingCommit &item : queue) {
+    PKKeyButton *key = item.button;
+    if (!key) continue;
+    if (key == _erKey) {
+      [self typeErAtPoint:item.point];
+    } else if ([_weighedKeys containsObject:key]) {
+      [self typeZhuyin:key atPoint:item.point];
+    } else {
+      [key sendActionsForControlEvents:UIControlEventTouchUpInside];
+    }
+  }
+  _drainingCommits = NO;
+  if (!_pendingCommits.empty() && !_commitDrainScheduled) {
+    _commitDrainScheduled = YES;
+    __weak PKKeyboardViewController *weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [weakSelf drainPendingCommits];
+    });
+  }
+}
 
 - (void)click {
   [UIDevice.currentDevice playInputClick];
@@ -1164,15 +1728,15 @@ static KeyOdds &SharedKeyOdds() {
   [_haptics prepare];  // keeps the next one prompt
 }
 
-- (BOOL)choosing {
+- (BOOL)hasCandidates {
   const auto &panel = _controller->panel();
-  return panel && !panel->rows.empty() && panel->selectedRow >= 0;  // the row shown while typing is no choice
+  return panel && !panel->rows.empty();
 }
 
-// Like Gboard, the bar lists candidates as soon as a syllable is complete.
-// Down opens them, and does nothing while a syllable is unfinished.
-- (void)showCandidates {
-  if (_controller->isComposing() && ![self choosing]) _controller->handleKey(Press("", Key::kDown));
+- (int)activeCandidateRow:(const ProjectKey::PanelContent &)panel {
+  if (panel.rows.empty()) return -1;
+  if (panel.selectedRow >= 0 && static_cast<size_t>(panel.selectedRow) < panel.rows.size()) return panel.selectedRow;
+  return 0;
 }
 
 // A key takes the engine through several compositions; the app and the bar get only the last.
@@ -1187,32 +1751,73 @@ static KeyOdds &SharedKeyOdds() {
 }
 
 - (void)send:(const ProjectKey::KeyEvent &)event {
+  [self clearEnglishGlide];
+  _forceIdleTools = NO;
+  os_log_t log = KeyboardLog();
+  os_signpost_id_t spid = os_signpost_id_generate(log);
+  os_signpost_interval_begin(log, spid, "KeyCommitEngine");
   [self batch:^{
     // The review's candidates are tapped here: the keys that number them on a keyboard type Zhuyin.
     if (event.key == Key::kCharacter) self->_controller->finishReview(false);
-    // The candidates are always open, so the keys act as when composing; Space alone pages them,
-    // unless a syllable is still being typed, which Space gives tone 1.
-    if (event.key != Key::kSpace || self->_controller->isTypingSyllable()) {
-      for (int i = 0; i < 2 && [self choosing]; i++) self->_controller->handleKey(Press("", Key::kEscape));
-    }
     if (!self->_review->handleKey(event)) {
       self->_client->flush();
+      ClientAdapter::ProxyWriteGuard write(self->_client->inProxyWrite);
       switch (event.key) {
-        case Key::kSpace: [self.textDocumentProxy insertText:@" "]; break;
-        case Key::kReturn: [self.textDocumentProxy insertText:@"\n"]; break;
-        case Key::kBackspace: [self.textDocumentProxy deleteBackward]; break;
-        default: [self.textDocumentProxy insertText:String(event.characters)]; break;
+        case Key::kSpace:
+          [self.textDocumentProxy insertText:@" "];
+          self->_client->appendBeforeCaret(" ");
+          break;
+        case Key::kReturn:
+          [self.textDocumentProxy insertText:@"\n"];
+          self->_client->appendBeforeCaret("\n");
+          break;
+        case Key::kBackspace:
+          [self.textDocumentProxy deleteBackward];
+          self->_client->invalidateBeforeCaret();
+          break;
+        default:
+          [self.textDocumentProxy insertText:String(event.characters)];
+          self->_client->appendBeforeCaret(event.characters);
+          break;
       }
     }
-    [self showCandidates];
   }];
+  os_signpost_interval_end(log, spid, "KeyCommitEngine");
+  ReleasePagesWhenIdle();
+  if (_controller->canRefine()) {
+    const size_t avail = AvailableMemoryBytes();
+    if (avail == 0 || avail >= 18u * 1024u * 1024u) {
+      __weak PKKeyboardViewController *weakSelf = self;
+      dispatch_async(dispatch_get_main_queue(), ^{
+        PKKeyboardViewController *strong = weakSelf;
+        if (!strong) return;
+        const size_t nowAvail = AvailableMemoryBytes();
+        if (nowAvail != 0 && nowAvail < 18u * 1024u * 1024u) return;
+        if (strong->_controller->canRefine()) strong->_controller->refine();
+      });
+    }
+  }
 }
 
 - (void)typeZhuyin:(PKKeyButton *)key {
   [self send:Press(Std(key.keys))];
 }
 
+- (void)typeZhuyin:(PKKeyButton *)key atPoint:(CGPoint)point {
+  ProjectKey::KeyEvent event = Press(Std(key.keys));
+  if (!_romanized && !_english && !_japanese && !_symbols) {
+    if (!_touchMapValid) [self rebuildTouchMapGeometry];
+    const TouchHit hit = _cachedTouchMap.hitAt(point);
+    if (hit.primary >= 0 && _cachedTouchMap.keys[static_cast<size_t>(hit.primary)] == key && hit.alternate >= 0) {
+      event.altKey = _cachedTouchMap.keyChars[static_cast<size_t>(hit.alternate)];
+      event.altPenalty = hit.altPenalty;
+    }
+  }
+  [self send:event];
+}
+
 - (void)typeComma {
+  [self drainPendingCommits];
   if (_english) {
     [self typeText:@","];
   } else if (_romanized || [self letters]) {
@@ -1222,7 +1827,7 @@ static KeyOdds &SharedKeyOdds() {
   }
 }
 
-- (void)typeEr {
+- (void)typeErAtPoint:(CGPoint)point {
   if (_english) {
     [self typeText:@"."];
   } else if (_japanese) {
@@ -1230,7 +1835,7 @@ static KeyOdds &SharedKeyOdds() {
   } else if (_romanized) {
     [self send:Press(".")];  // 。
   } else {
-    [self typeZhuyin:_erKey];
+    [self typeZhuyin:_erKey atPoint:point];
   }
 }
 
@@ -1244,18 +1849,20 @@ static KeyOdds &SharedKeyOdds() {
 }
 
 - (void)toggleShift {
+  [self drainPendingCommits];
   _shift = !_shift;
   [self updatePage];
 }
 
-// Space takes the candidate in the gray box, as a tap on it does; it gives tone 1 while a syllable is typed.
+// Space applies 1st tone while a syllable can take it; otherwise confirms the highlighted candidate.
 - (void)typeSpace {
+  [self drainPendingCommits];
   if (_controller->reviewing()) {
     [self pressReview:Press("", Key::kReturn)];
     return;
   }
-  if ([self choosing] && !_controller->isTypingSyllable()) {
-    _expanded = NO;
+  _expanded = NO;
+  if ([self hasCandidates] && !_controller->isTypingSyllable()) {
     int index = static_cast<int>([self selectedCandidate]);
     [self batch:^{ self->_review->chooseAndCommit(index); }];
     return;
@@ -1264,6 +1871,7 @@ static KeyOdds &SharedKeyOdds() {
 }
 
 - (void)typeReturn {
+  [self drainPendingCommits];
   [self send:Press("", Key::kReturn)];
 }
 
@@ -1271,25 +1879,146 @@ static KeyOdds &SharedKeyOdds() {
   [self typeText:key.keys];
 }
 
+- (void)clearEnglishGlide {
+  _englishGlideWords.clear();
+  _englishGlideInsertedLength = 0;
+  _englishGlideSelected = 0;
+}
+
+- (void)commitGlidePoints:(const std::vector<ProjectKey::GlidePoint> &)points {
+  [_glideTrail fadeOutAndClear];
+  [self drainPendingCommits];
+  if (points.size() < 2 || _symbols || _japanese || _page != PanelPage::kNone) return;
+
+  std::vector<ProjectKey::GlideKey> layoutKeys;
+  auto addButton = [&](PKKeyButton *key, BOOL lettersOnly, BOOL allowSemicolon) {
+    if (!key || key.hidden || !key.keys.length) return;
+    std::string k = Std(key.keys);
+    if (k.size() != 1) return;
+    char ch = k[0];
+    if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+    if (lettersOnly) {
+      const bool ok = (ch >= 'a' && ch <= 'z') || (allowSemicolon && ch == ';');
+      if (!ok) return;
+    }
+    CGRect f = key.frame;
+    layoutKeys.push_back({ch, static_cast<float>(CGRectGetMidX(f)), static_cast<float>(CGRectGetMidY(f)),
+                          static_cast<float>(CGRectGetWidth(f)), static_cast<float>(CGRectGetHeight(f))});
+  };
+
+  auto &decoder = SharedGlideDecoderWithEnv(nullptr);
+  if (_english) {
+    for (NSArray<PKKeyButton *> *row in _englishRows) {
+      for (PKKeyButton *key in row) addButton(key, YES, NO);
+    }
+    auto results = decoder.decodeEnglish(points, layoutKeys, 5);
+    if (results.empty()) return;
+    [_haptics impactOccurred];
+    [_haptics prepare];
+
+    BOOL capitalize = _shift;
+    if (_shift) {
+      _shift = NO;
+      [self updatePage];
+    }
+    std::vector<std::string> words;
+    words.reserve(results.size());
+    for (const auto &cand : results) {
+      std::string w = cand.text;
+      if (capitalize && !w.empty() && w[0] >= 'a' && w[0] <= 'z') {
+        w[0] = static_cast<char>(w[0] - 'a' + 'A');
+      }
+      words.push_back(std::move(w));
+    }
+    std::string before = _client->textBeforeCaret();
+    BOOL needSpace = NO;
+    if (!before.empty()) {
+      unsigned char last = static_cast<unsigned char>(before.back());
+      needSpace = std::isalnum(last) || last == ',' || last == '.' || last == '!' || last == '?' ||
+                  last == ';' || last == ':' || last == ')' || last == ']';
+    }
+    std::string insertion = (needSpace ? " " : "") + words.front();
+    NSString *nsWord = String(words.front());
+    NSString *nsInsert = String(insertion);
+    {
+      ClientAdapter::ProxyWriteGuard write(_client->inProxyWrite);
+      [self.textDocumentProxy insertText:nsInsert];
+      _client->appendBeforeCaret(insertion);
+    }
+    _englishGlideWords = std::move(words);
+    _englishGlideInsertedLength = nsWord.length;
+    _englishGlideSelected = 0;
+    [self reloadCandidates];
+    return;
+  }
+
+  BOOL abbreviated = SharedEnvironment().settings->flag(ProjectKey::Setting::kAbbreviated);
+  std::vector<ProjectKey::GlideCandidate> results;
+  if (_romanized) {
+    for (NSArray<PKKeyButton *> *row in _pinyinRows) {
+      for (PKKeyButton *key in row) addButton(key, YES, YES);
+    }
+    ProjectKey::Romanization rom = ProjectKey::RomanizationOf(ProjectKey::KeyboardLayoutInUse(SharedEnvironment()));
+    results = decoder.decodePinyin(points, layoutKeys, rom, abbreviated, 3);
+  } else {
+    for (NSArray<PKKeyButton *> *row in _zhuyinRows) {
+      for (PKKeyButton *key in row) addButton(key, NO, NO);
+    }
+    addButton(_erKey, NO, NO);
+    std::string context = _client ? (_client->cachedBeforeCaret + _client->marked) : "";
+    results = decoder.decodeZhuyin(points, layoutKeys, abbreviated, context, 3);
+  }
+  if (results.empty()) return;
+  [_haptics impactOccurred];
+  [_haptics prepare];
+
+  const std::string seq = results.front().text;
+  [self clearEnglishGlide];
+  _forceIdleTools = NO;
+  [self batch:^{
+    self->_controller->finishReview(false);
+    for (char ch : seq) {
+      ProjectKey::KeyEvent event = Press(std::string(1, ch));
+      if (!self->_review->handleKey(event)) {
+        self->_client->flush();
+        ClientAdapter::ProxyWriteGuard write(self->_client->inProxyWrite);
+        [self.textDocumentProxy insertText:String(event.characters)];
+        self->_client->appendBeforeCaret(event.characters);
+      }
+    }
+  }];
+  ReleasePagesWhenIdle();
+  if (_controller->canRefine()) {
+    const size_t avail = AvailableMemoryBytes();
+    if (avail == 0 || avail >= 18u * 1024u * 1024u) {
+      __weak PKKeyboardViewController *weakSelf = self;
+      dispatch_async(dispatch_get_main_queue(), ^{
+        PKKeyboardViewController *strong = weakSelf;
+        if (!strong) return;
+        const size_t nowAvail = AvailableMemoryBytes();
+        if (nowAvail != 0 && nowAvail < 18u * 1024u * 1024u) return;
+        if (strong->_controller->canRefine()) strong->_controller->refine();
+      });
+    }
+  }
+}
+
 // Text as it is, after what is composed.
 - (void)typeText:(NSString *)text {
+  [self drainPendingCommits];
+  [self clearEnglishGlide];
   _controller->deactivate();
-  [self.textDocumentProxy insertText:text];
+  {
+    ClientAdapter::ProxyWriteGuard write(_client->inProxyWrite);
+    [self.textDocumentProxy insertText:text];
+    _client->appendBeforeCaret(Std(text));
+  }
   [self reloadCandidates];
 }
 
-- (void)addLongPress:(PKKeyButton *)key {
-  UILongPressGestureRecognizer *press = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(longPress:)];
-  press.minimumPressDuration = 0.35;
-  press.cancelsTouchesInView = YES;
-  [key addGestureRecognizer:press];
-}
-
 // A long press types the key's small label as it is, after what is composed.
-- (void)longPress:(UILongPressGestureRecognizer *)press {
-  if (press.state != UIGestureRecognizerStateBegan) return;
-  PKKeyButton *key = (PKKeyButton *)press.view;
-  [key pressUp];
+- (void)handleLongPressForKey:(PKKeyButton *)key {
+  [self drainPendingCommits];
   if (key == _commaKey && !_english) {
     [self send:_romanized || [self letters] ? Press(".") : Press(">", Key::kCharacter, true)];  // 。: Shift+. in Zhuyin's punctuation, . in pinyin's and romaji's
     return;
@@ -1298,6 +2027,7 @@ static KeyOdds &SharedKeyOdds() {
 }
 
 - (void)startDelete {
+  [self drainPendingCommits];
   [self stopDelete];
   [self deleteOnce];
   __weak PKKeyboardViewController *weakSelf = self;
@@ -1309,6 +2039,9 @@ static KeyOdds &SharedKeyOdds() {
       if (!inner) {
         [timer invalidate];
         return;
+      }
+      if (inner->_controller->isComposing() || inner.textDocumentProxy.hasText) {
+        [inner click];
       }
       [inner deleteOnce];
     }];
@@ -1325,6 +2058,9 @@ static KeyOdds &SharedKeyOdds() {
 }
 
 - (void)switchPage {
+  [self drainPendingCommits];
+  [self clearEnglishGlide];
+  _forceIdleTools = NO;
   _controller->deactivate();
   _symbols = !_symbols;
   [self updatePage];
@@ -1343,12 +2079,27 @@ static KeyOdds &SharedKeyOdds() {
   return _english || (_japanese && [self japaneseSetting] == 1);
 }
 
-// ABC and ㄅㄆㄇ (拼音 for a romanization) switch between the letters and Chinese, from the symbols too;
-// with 日 on, あ and ㄅㄆㄇ switch between 中 and 日.
+// Cycles 中 ↔ ABC (or 中 → 日 → ABC → 中 when Japanese is enabled).
 - (void)switchMode {
+  [self drainPendingCommits];
+  [self clearEnglishGlide];
+  _forceIdleTools = NO;
   if ([self japaneseSetting]) {
-    BOOL japanese = !_japanese;
-    _japanese = _controller->setJapaneseMode(japanese) && japanese;  // stays 中 without 日's files
+    if (!_japanese && !_english) {
+      _controller->deactivate();
+      if (_controller->setJapaneseMode(true)) {
+        _japanese = YES;
+      } else {
+        _english = YES;
+      }
+    } else if (_japanese) {
+      _controller->setJapaneseMode(false);
+      _japanese = NO;
+      _english = YES;
+    } else {
+      _controller->deactivate();
+      _english = NO;
+    }
     _symbols = _shift = NO;
     [self updatePage];
     [self reloadCandidates];
@@ -1374,18 +2125,20 @@ static KeyOdds &SharedKeyOdds() {
   }
   for (NSArray<PKKeyButton *> *row in _symbolRows) for (PKKeyButton *key in row) key.hidden = !_symbols;
   _touchAreas.hidden = _symbols || letters || _romanized || _japanese;
-  _modeKey.hidden = ![self japaneseSetting];
+  _modeKey.hidden = NO;
   UIImageSymbolConfiguration *style = [_shiftKey imageForState:UIControlStateNormal].symbolConfiguration;
   [_shiftKey setImage:[UIImage systemImageNamed:_shift ? @"shift.fill" : @"shift" withConfiguration:style] forState:UIControlStateNormal];
   NSString *chinese = _romanized ? @"拼音" : @"ㄅㄆㄇ";
   NSString *typing = _english ? @"ABC" : _japanese ? @"あ" : chinese;
   [_pageKey setTitle:_symbols ? typing : @"?123" forState:UIControlStateNormal];
-  [_modeKey setTitle:_english || _japanese ? chinese : _modeKey.hidden ? @"ABC" : @"あ" forState:UIControlStateNormal];
+  NSString *nextMode = _english ? chinese : (_japanese ? @"ABC" : ([self japaneseSetting] ? @"あ" : @"ABC"));
+  [_modeKey setTitle:nextMode forState:UIControlStateNormal];
   [_panelBackKey setTitle:_japanese ? @"あ" : chinese forState:UIControlStateNormal];
   [_commaKey setTitle:_english ? @"," : _japanese ? @"、" : @"，" forState:UIControlStateNormal];
   _commaKey.hint = _english ? @";" : @"。";
   [_erKey setTitle:_english ? @"." : _japanese ? @"ー" : _romanized ? @"。" : @"ㄦ" forState:UIControlStateNormal];
   [_spaceKey setTitle:_english ? @"English" : _japanese ? @"日文" : _romanized ? @"拼音" : @"注音" forState:UIControlStateNormal];
+  [self rebuildTouchMapGeometry];
 }
 
 - (void)updateReturnKey {
@@ -1402,9 +2155,10 @@ static KeyOdds &SharedKeyOdds() {
 - (size_t)selectedCandidate {
   const auto &panel = _controller->panel();
   const auto &candidates = _controller->candidates();
-  if (!panel || candidates.empty() || panel->selectedRow < 0 ||
-      static_cast<size_t>(panel->selectedRow) >= panel->rows.size()) return 0;
-  const auto &row = panel->rows[static_cast<size_t>(panel->selectedRow)];
+  if (!panel || candidates.empty()) return 0;
+  const int rowIndex = [self activeCandidateRow:*panel];
+  if (rowIndex < 0) return 0;
+  const auto &row = panel->rows[static_cast<size_t>(rowIndex)];
   if (panel->selection < 0 || static_cast<size_t>(panel->selection) >= row.size()) return 0;
   auto it = std::find(candidates.begin(), candidates.end(), row[static_cast<size_t>(panel->selection)]);
   return it == candidates.end() ? 0 : static_cast<size_t>(it - candidates.begin());
@@ -1415,23 +2169,72 @@ static KeyOdds &SharedKeyOdds() {
 // sentence, tapped to commit.
 - (void)reloadCandidates {
   if (!_bar || _batching) return;
-  for (UIView *view in _bar.subviews) [view removeFromSuperview];
+  os_log_t log = KeyboardLog();
+  os_signpost_id_t spid = os_signpost_id_generate(log);
+  os_signpost_interval_begin(log, spid, "CandidatesReload");
+  const auto &panel = _controller->panel();
+  BOOL choosing = [self hasCandidates], idle = NO;
+  BOOL reviewReady = _controller->reviewReady();
+  BOOL reviewing = _controller->reviewing();
+  CGFloat barWidth = CGRectGetWidth(_bar.bounds);
+  if (!reviewing && choosing && _page == PanelPage::kNone && _lastBarKind == 1 &&
+      _lastBarReviewReady == reviewReady && _lastBarExpanded == _expanded &&
+      _lastBarSelection == panel->selection && _lastBarPageLabel == panel->pageLabel &&
+      _lastBarCandCount == _controller->candidates().size() && _lastBarWidth == barWidth &&
+      _lastBarRow0 == panel->rows[0] && _expanded == _gridShown) {
+    BOOL more = choosing && !panel->pageLabel.empty();
+    _expandKey.hidden = !more;
+    _hideKey.hidden = YES;
+    [self updateReturnKey];
+    os_signpost_interval_end(log, spid, "CandidatesReload");
+    return;
+  }
+  for (UIButton *button in _barCandidates) {
+    [button removeFromSuperview];
+    if (_barPool.count < 32) [_barPool addObject:button];
+  }
+  [_barCandidates removeAllObjects];
+  for (UIView *view in _barOtherViews) [view removeFromSuperview];
+  [_barOtherViews removeAllObjects];
   _barCount = 0;
   _barX = 10;  // inset so the gray box stays inside the keyboard's rounded corner
   _bar.contentSize = CGSizeZero;
   _bar.contentOffset = CGPointZero;
-  const auto &panel = _controller->panel();
-  BOOL choosing = [self choosing], idle = NO;
-  if (_controller->reviewReady()) [self addReviewButton];  // before the tools below
-  if (_controller->reviewing()) {
+  _lastBarKind = 0;
+  if (reviewReady) [self addReviewButton];  // before the tools below
+  if (reviewing) {
     [self fillReviewBar];
   } else if (choosing) {
     // The bar starts at the first candidate, even when the word as typed is further on.
-    [self extendBarTo:2 * CGRectGetWidth(_bar.bounds) count:0];
+    [self extendBarTo:2 * barWidth count:0];
+    if (_page == PanelPage::kNone) {
+      _lastBarKind = 1;
+      _lastBarRow0 = panel->rows[0];
+      _lastBarSelection = panel->selection;
+      _lastBarPageLabel = panel->pageLabel;
+      _lastBarCandCount = _controller->candidates().size();
+      _lastBarReviewReady = reviewReady;
+      _lastBarExpanded = _expanded;
+      _lastBarWidth = barWidth;
+    }
   } else if (!_client->marked.empty()) {
     UIButton *button = [self candidate:String(_client->marked) selected:NO];
     [button addTarget:self action:@selector(typeReturn) forControlEvents:UIControlEventTouchUpInside];
-    [self addToBar:button];
+    [self addToBar:button pooled:NO];
+  } else if (_english && !_englishGlideWords.empty()) {
+    for (size_t i = 0; i < _englishGlideWords.size(); ++i) {
+      UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
+      button.titleLabel.font = [UIFont systemFontOfSize:19];
+      [button setTitleColor:UIColor.labelColor forState:UIControlStateNormal];
+      [button setTitleColor:[UIColor.labelColor colorWithAlphaComponent:0.35] forState:UIControlStateHighlighted];
+      [button setTitle:String(_englishGlideWords[i]) forState:UIControlStateNormal];
+      button.layer.cornerRadius = 8;
+      button.layer.cornerCurve = kCACornerCurveContinuous;
+      button.backgroundColor = static_cast<NSInteger>(i) == _englishGlideSelected ? UIColor.tertiarySystemFillColor : UIColor.clearColor;
+      button.tag = kCandidateTag + static_cast<NSInteger>(i);
+      [button addTarget:self action:@selector(pickEnglishGlideCandidate:) forControlEvents:UIControlEventTouchUpInside];
+      [self addToBar:button pooled:NO];
+    }
   } else {
     [self fillIdleBar];
     idle = YES;
@@ -1444,13 +2247,14 @@ static KeyOdds &SharedKeyOdds() {
   [self fillGrid];
   if (_expanded != _gridShown) [self showGridAnimated:NO];
   [self updateReturnKey];
+  os_signpost_interval_end(log, spid, "CandidatesReload");
 }
 
 // Reselects a word of the sentence just sent, while that can still be opened.
 - (void)addReviewButton {
   UIButton *button = [self tool:nil title:@"重選" label:@"重選注音詞"];
   [button addTarget:self action:@selector(openReview) forControlEvents:UIControlEventTouchUpInside];
-  [self addToBar:button];
+  [self addToBar:button pooled:NO];
   __weak PKKeyboardViewController *weakSelf = self;
   __weak UIButton *shown = button;
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, ProjectKey::CommitReview::kOpenSeconds * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
@@ -1467,26 +2271,69 @@ static KeyOdds &SharedKeyOdds() {
         UIButton *button = [self candidate:String(panel.rows[0][c]) selected:static_cast<int>(c) == panel.selection];
         button.tag = kCandidateTag + static_cast<NSInteger>(c);
         [button addTarget:self action:@selector(pickFromRow:) forControlEvents:UIControlEventTouchUpInside];
-        [self addToBar:button];
+        [self addToBar:button pooled:NO];
       }
       if (panel.pageLabel.empty()) break;
     }
     UIButton *button = [self tool:tool.symbol title:nil label:tool.label];
     button.tag = i;
     [button addTarget:self action:@selector(useReviewTool:) forControlEvents:UIControlEventTouchUpInside];
-    [self addToBar:button];
+    [self addToBar:button pooled:NO];
   }
 }
 
-// With nothing typed, on every page: the panel's tools, a step quieter than candidates, and
-// hiding the keyboard in ⌄'s place.
+// With nothing typed, on Chinese pages show next-word predictions (with a compact tools toggle)
+// just like Apple's native iOS keyboard; fall back to the 4 tool icons when no context exists.
 - (void)fillIdleBar {
+  _nextPredictions.clear();
+  if (!_english && !_japanese && !_symbols && !_forceIdleTools && _client) {
+    _nextPredictions = _controller->nextWordPredictions(_client->textBeforeCaret(), 16);
+  }
+  if (!_nextPredictions.empty()) {
+    UIButton *tools = [self tool:@"square.grid.2x2" title:nil label:@"工具"];
+    [tools addTarget:self action:@selector(showIdleTools) forControlEvents:UIControlEventTouchUpInside];
+    [self addToBar:tools pooled:NO];
+    for (size_t i = 0; i < _nextPredictions.size(); ++i) {
+      UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
+      button.titleLabel.font = [UIFont systemFontOfSize:20];
+      [button setTitleColor:UIColor.labelColor forState:UIControlStateNormal];
+      [button setTitleColor:[UIColor.labelColor colorWithAlphaComponent:0.35] forState:UIControlStateHighlighted];
+      [button setTitle:String(_nextPredictions[i]) forState:UIControlStateNormal];
+      button.layer.cornerRadius = 8;
+      button.layer.cornerCurve = kCACornerCurveContinuous;
+      button.tag = kCandidateTag + static_cast<NSInteger>(i);
+      [button addTarget:self action:@selector(pickPrediction:) forControlEvents:UIControlEventTouchUpInside];
+      [self addToBar:button pooled:NO];
+    }
+    return;
+  }
   for (UIButton *tool in @[ [self tool:@"face.smiling" title:nil label:@"表情符號" page:PanelPage::kEmoji],
                             [self tool:nil title:@"GIF" label:@"GIF" page:PanelPage::kGIF],
                             [self tool:nil title:@":-)" label:@"顏文字" page:PanelPage::kKaomoji],
                             [self tool:@"gearshape" title:nil label:@"設定" page:PanelPage::kSettings] ]) {
-    [self addToBar:tool];
+    [self addToBar:tool pooled:NO];
   }
+}
+
+- (void)showIdleTools {
+  [self click];
+  _forceIdleTools = YES;
+  [self reloadCandidates];
+}
+
+- (void)pickPrediction:(UIButton *)button {
+  [self drainPendingCommits];
+  [self click];
+  NSInteger index = button.tag - kCandidateTag;
+  if (index < 0 || static_cast<size_t>(index) >= _nextPredictions.size()) return;
+  const std::string word = _nextPredictions[static_cast<size_t>(index)];
+  {
+    ClientAdapter::ProxyWriteGuard write(_client->inProxyWrite);
+    [self.textDocumentProxy insertText:String(word)];
+    _client->appendBeforeCaret(word);
+  }
+  [self updateKeyOdds];
+  [self reloadCandidates];
 }
 
 - (UIButton *)tool:(NSString *)symbol title:(NSString *)title label:(NSString *)label page:(PanelPage)page {
@@ -1518,12 +2365,16 @@ static KeyOdds &SharedKeyOdds() {
 #pragma mark - Panel
 
 - (void)openPanel:(UIButton *)tool {
+  [self drainPendingCommits];
+  [self clearEnglishGlide];
   [self click];
   [self showPanel:static_cast<PanelPage>(tool.tag)];
 }
 
 - (void)closePanel {
+  [self drainPendingCommits];
   [self click];
+  _forceIdleTools = NO;
   [self showPanel:PanelPage::kNone];
 }
 
@@ -1698,7 +2549,7 @@ static KeyOdds &SharedKeyOdds() {
   [_hapticsControl addTarget:self action:@selector(changeHaptics) forControlEvents:UIControlEventValueChanged];
   [rows addArrangedSubview:[self settingRow:@"觸覺回饋" control:_hapticsControl]];
   NSMutableArray<UISwitch *> *switches = [NSMutableArray array];
-  for (NSString *title in @[ @"字元預覽", @"簡拼", @"近似音" ]) {
+  for (NSString *title in @[ @"字元預覽", @"滑動輸入", @"簡拼", @"近似音" ]) {
     UISwitch *control = [[UISwitch alloc] init];
     control.tag = static_cast<NSInteger>(switches.count);
     [control addTarget:self action:@selector(changeSwitch:) forControlEvents:UIControlEventValueChanged];
@@ -1716,11 +2567,11 @@ static KeyOdds &SharedKeyOdds() {
   UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[ label, control ]];
   row.alignment = UIStackViewAlignmentCenter;
   [label setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
-  [row.heightAnchor constraintEqualToConstant:44].active = YES;
+  [row.heightAnchor constraintEqualToConstant:40].active = YES;
   return row;
 }
 
-// The engine's settings behind 簡拼 and 近似音, the switches after 字元預覽.
+// The engine's settings behind 簡拼 and 近似音, the switches after 字元預覽 and 滑動輸入.
 static const ProjectKey::Setting kSwitchSettings[] = {ProjectKey::Setting::kAbbreviated, ProjectKey::Setting::kFuzzySounds};
 
 - (void)updateSettings {
@@ -1730,8 +2581,9 @@ static const ProjectKey::Setting kSwitchSettings[] = {ProjectKey::Setting::kAbbr
   _hapticsControl.selectedSegmentIndex = [defaults objectForKey:kHapticsKey] ? [defaults integerForKey:kHapticsKey] : 1;
   _hapticsControl.enabled = access;
   _settingSwitches[0].on = gShowsPreview;
-  for (NSUInteger i = 1; i < _settingSwitches.count; i++) {
-    _settingSwitches[i].on = SharedEnvironment().settings->flag(kSwitchSettings[i - 1]);
+  _settingSwitches[1].on = gGlideEnabled;
+  for (NSUInteger i = 2; i < _settingSwitches.count; i++) {
+    _settingSwitches[i].on = SharedEnvironment().settings->flag(kSwitchSettings[i - 2]);
   }
   for (UISwitch *control in _settingSwitches) control.enabled = access;
 }
@@ -1747,8 +2599,11 @@ static const ProjectKey::Setting kSwitchSettings[] = {ProjectKey::Setting::kAbbr
   if (control.tag == 0) {
     gShowsPreview = control.on;
     [SharedDefaults() setBool:control.on forKey:kCharacterPreviewKey];
+  } else if (control.tag == 1) {
+    gGlideEnabled = control.on;
+    [SharedDefaults() setBool:control.on forKey:kGlideTypingKey];
   } else {
-    SharedEnvironment().settings->set(kSwitchSettings[control.tag - 1], control.on ? 1 : 0);
+    SharedEnvironment().settings->set(kSwitchSettings[control.tag - 2], control.on ? 1 : 0);
   }
 }
 
@@ -1810,16 +2665,18 @@ static const ProjectKey::Setting kSwitchSettings[] = {ProjectKey::Setting::kAbbr
 - (void)extendBarTo:(CGFloat)right count:(size_t)count {
   const auto &panel = _controller->panel();
   std::string current;
-  if (panel && panel->selectedRow >= 0 && static_cast<size_t>(panel->selectedRow) < panel->rows.size()) {
-    const auto &row = panel->rows[static_cast<size_t>(panel->selectedRow)];
-    if (panel->selection >= 0 && static_cast<size_t>(panel->selection) < row.size()) current = row[static_cast<size_t>(panel->selection)];
+  if (panel) {
+    const int rowIndex = [self activeCandidateRow:*panel];
+    if (rowIndex >= 0) {
+      const auto &row = panel->rows[static_cast<size_t>(rowIndex)];
+      if (panel->selection >= 0 && static_cast<size_t>(panel->selection) < row.size()) current = row[static_cast<size_t>(panel->selection)];
+    }
   }
   const auto &candidates = _controller->candidates();
   for (; _barCount < candidates.size() && (_barX < right || _barCount < count); _barCount++) {
-    UIButton *button = [self candidate:String(candidates[_barCount]) selected:candidates[_barCount] == current];
+    UIButton *button = [self pooledCandidate:String(candidates[_barCount]) selected:candidates[_barCount] == current];
     button.tag = kCandidateTag + static_cast<NSInteger>(_barCount);
-    [button addTarget:self action:@selector(pickCandidate:) forControlEvents:UIControlEventTouchUpInside];
-    [self addToBar:button];
+    [self addToBar:button pooled:YES];
   }
 }
 
@@ -1828,10 +2685,12 @@ static CGFloat ChipWidth(UIButton *button) {
   return MAX(40, CGRectGetWidth(button.bounds) + 20);
 }
 
-- (void)addToBar:(UIButton *)button {
+- (void)addToBar:(UIButton *)button pooled:(BOOL)pooled {
   CGFloat w = ChipWidth(button);
   button.frame = CGRectMake(_barX, _chipTop, w, kChipHeight);
   [_bar addSubview:button];
+  if (pooled) [_barCandidates addObject:button];
+  else [_barOtherViews addObject:button];
   _barX += w + 4;
   _bar.contentSize = CGSizeMake(_barX + 6, _barHeight);
 }
@@ -1853,9 +2712,12 @@ static CGFloat ChipWidth(UIButton *button) {
   CGFloat line = 1 / self.traitCollection.displayScale;
   const auto &panel = _controller->panel();
   std::string current;
-  if (panel && panel->selectedRow >= 0 && static_cast<size_t>(panel->selectedRow) < panel->rows.size()) {
-    const auto &row = panel->rows[static_cast<size_t>(panel->selectedRow)];
-    if (panel->selection >= 0 && static_cast<size_t>(panel->selection) < row.size()) current = row[static_cast<size_t>(panel->selection)];
+  if (panel) {
+    const int rowIndex = [self activeCandidateRow:*panel];
+    if (rowIndex >= 0) {
+      const auto &row = panel->rows[static_cast<size_t>(rowIndex)];
+      if (panel->selection >= 0 && static_cast<size_t>(panel->selection) < row.size()) current = row[static_cast<size_t>(panel->selection)];
+    }
   }
   const auto &candidates = _controller->candidates();
   for (; _gridCount < candidates.size() && _barHeight + (_gridRow - 1) * kGridRowHeight < bottom; _gridCount++) {
@@ -1889,12 +2751,30 @@ static CGFloat ChipWidth(UIButton *button) {
     if (scrollView.isDragging || scrollView.isDecelerating) [self followCategory];  // a jump lights its own
     return;
   }
-  if (![self choosing]) return;
+  if (![self hasCandidates]) return;
   if (scrollView == _bar) {
     [self extendBarTo:_bar.contentOffset.x + 2 * CGRectGetWidth(_bar.bounds) count:0];
   } else if (_expanded) {
     [self extendGridTo:_grid.contentOffset.y + 2 * CGRectGetHeight(_grid.bounds)];
   }
+}
+
+- (UIButton *)pooledCandidate:(NSString *)title selected:(BOOL)selected {
+  UIButton *button = _barPool.lastObject;
+  if (button) {
+    [_barPool removeLastObject];
+  } else {
+    button = [UIButton buttonWithType:UIButtonTypeCustom];
+    button.titleLabel.font = [UIFont systemFontOfSize:20];
+    [button setTitleColor:UIColor.labelColor forState:UIControlStateNormal];
+    [button setTitleColor:[UIColor.labelColor colorWithAlphaComponent:0.35] forState:UIControlStateHighlighted];
+    button.layer.cornerRadius = 8;
+    button.layer.cornerCurve = kCACornerCurveContinuous;
+    [button addTarget:self action:@selector(pickCandidate:) forControlEvents:UIControlEventTouchUpInside];
+  }
+  [button setTitle:title forState:UIControlStateNormal];
+  button.backgroundColor = selected ? UIColor.tertiarySystemFillColor : UIColor.clearColor;
+  return button;
 }
 
 // The selected candidate sits in a gray box, as the system keyboard marks the one Space takes.
@@ -1911,7 +2791,28 @@ static CGFloat ChipWidth(UIButton *button) {
   return button;
 }
 
+- (void)pickEnglishGlideCandidate:(UIButton *)button {
+  [self drainPendingCommits];
+  [self click];
+  NSInteger index = button.tag - kCandidateTag;
+  if (index < 0 || static_cast<size_t>(index) >= _englishGlideWords.size()) return;
+  if (index == _englishGlideSelected) return;
+  NSString *replacement = String(_englishGlideWords[static_cast<size_t>(index)]);
+  {
+    ClientAdapter::ProxyWriteGuard write(_client->inProxyWrite);
+    for (NSUInteger i = 0; i < _englishGlideInsertedLength; ++i) {
+      [self.textDocumentProxy deleteBackward];
+    }
+    [self.textDocumentProxy insertText:replacement];
+    _client->invalidateBeforeCaret();
+  }
+  _englishGlideInsertedLength = replacement.length;
+  _englishGlideSelected = index;
+  [self reloadCandidates];
+}
+
 - (void)pickCandidate:(UIButton *)button {
+  [self drainPendingCommits];
   [self click];
   _expanded = NO;
   int index = static_cast<int>(button.tag - kCandidateTag);
@@ -1920,17 +2821,20 @@ static CGFloat ChipWidth(UIButton *button) {
 
 // A candidate of the word reselected.
 - (void)pickFromRow:(UIButton *)button {
+  [self drainPendingCommits];
   [self click];
   int index = static_cast<int>(button.tag - kCandidateTag);
   [self batch:^{ self->_review->clickCandidate(0, index); }];
 }
 
 - (void)openReview {
+  [self drainPendingCommits];
   [self click];
   [self batch:^{ self->_review->open(); }];
 }
 
 - (void)useReviewTool:(UIButton *)button {
+  [self drainPendingCommits];
   [self click];
   const ReviewTool &tool = kReviewTools[button.tag];
   ProjectKey::KeyEvent event = Press("", tool.key);
@@ -1943,6 +2847,7 @@ static CGFloat ChipWidth(UIButton *button) {
 }
 
 - (void)toggleGrid {
+  [self drainPendingCommits];
   [self click];
   _expanded = !_expanded;
   if (_expanded) {

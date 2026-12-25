@@ -76,6 +76,8 @@ class Reading {
   static bool IsPrefix(Romanization r, const std::string& letters);
   // Whole syllables spelled by `letters` (toneless Zhuyin, or with tone mark for Gwoyeu tones 2-4).
   static const std::vector<std::string>& WholeSyllables(Romanization r, const std::string& letters);
+  // Every valid whole-syllable spelling in `r` (e.g. ~410 Hanyu Pinyin spellings or Shuangpin pairs).
+  static std::vector<std::string> AllSpellings(Romanization r);
   // Initials whose spelling starts with `letters` (exact matches first), for 簡拼.
   static std::vector<std::string> InitialsFor(Romanization r, const std::string& letters);
   // Toneless Zhuyin syllables whose spelling starts with `letters`, for incomplete prefix completions.

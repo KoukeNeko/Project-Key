@@ -497,6 +497,67 @@ bool Controller::keepPinnedRow(const Segment& segment) const {
   return std::find(words.begin(), words.end(), segment.text) != words.end();
 }
 
+bool Controller::buildProgressiveCandidates(std::vector<std::string>& out, int* readingIndex) {
+  out.clear();
+  progressiveFullSpan_ = 0;
+  progressivePrefixIndex_ = -1;
+  progressivePrefixSpan_ = 0;
+  *readingIndex = -1;
+  const auto& segs = composer_->segments();
+  const size_t total = composer_->readingCount();
+  if (segs.empty() || total == 0) return false;
+
+  std::unordered_set<std::string> seen;
+  auto pushUnique = [&](const std::string& w) -> bool {
+    if (w.empty() || !seen.insert(w).second) return false;
+    out.push_back(w);
+    return true;
+  };
+
+  // 1. Full decoded sentence covering all uncommitted syllables (grows as the user types).
+  const std::string full = composer_->text();
+  if (pushUnique(full) && segs.size() >= 2) progressiveFullSpan_ = total;
+
+  // 2. Multi-segment prefix shortcut (everything except the last segment) when 3+ segments exist,
+  // so fixing just the trailing word takes a single tap without cursor movement.
+  if (segs.size() >= 3 && segs.back().length < total) {
+    std::string prefix;
+    for (size_t i = 0; i + 1 < segs.size(); ++i) prefix += segs[i].text;
+    if (pushUnique(prefix)) {
+      progressivePrefixIndex_ = static_cast<int>(out.size() - 1);
+      progressivePrefixSpan_ = total - segs.back().length;
+    }
+  }
+
+  // 3. Romanized English offers when typing Pinyin.
+  const Segment& firstSeg = segs.front();
+  if (offersAt(firstSeg)) {
+    for (const auto& word : roman_.offers) pushUnique(word);
+  }
+
+  // 4. Prefix candidates starting at syllable 0 (segment 0 homophones -> longer -> single chars).
+  for (const std::string& cand : composer_->candidates(firstSeg, /*fromEnd=*/false)) {
+    pushUnique(cand);
+  }
+
+  // 5. Zhuyin literal candidate (e.g. ㄋㄧˇ), placed at the end of the first row.
+  if (!romanized() && !out.empty() && !firstSeg.reading.empty() && firstSeg.reading[0] != '_' &&
+      firstSeg.reading.find(Reading::kOr) == std::string::npos) {
+    std::string zhuyin;
+    for (char c : firstSeg.reading) {
+      if (c != '-' && c != Composer::kAnyTone) zhuyin += c;
+    }
+    if (!zhuyin.empty() && seen.find(zhuyin) == seen.end()) {
+      int firstRow = static_cast<int>(firstRowSize(out));
+      int limit = columns();
+      *readingIndex = firstRow < limit || span(zhuyin, limit) > 1 ? firstRow : limit - 1;
+      if (progressivePrefixIndex_ >= *readingIndex) ++progressivePrefixIndex_;
+      out.insert(out.begin() + *readingIndex, zhuyin);
+    }
+  }
+  return !out.empty();
+}
+
 std::vector<std::string> Controller::choicesFor(const Segment& segment, int* readingIndex) const {
   std::vector<std::string> candidates = composer_->candidates(segment, choosesFromEnd(segment.start));
   if (env_.candidatesAlwaysOpen) {
@@ -593,6 +654,7 @@ void Controller::openListAt(size_t start, bool render, const std::string& promot
   toast_.clear();
   toastHintShown_ = false;
   undoLine_.clear();
+  if (progressiveTouch() && promoted.empty()) start = 0;
   activeStart_ = start;
   activeEnd_ = end;
   // 日 from inside a word, where the cursor was moved back to: the rest of the word, as 中 lists from the cursor.
@@ -610,7 +672,12 @@ void Controller::openListAt(size_t start, bool render, const std::string& promot
   if (!segment) return;
   // After an explicit +, the new user phrase takes priority over the automatic prediction.
   if (!promoted.empty()) segment->text = promoted;
-  std::vector<std::string> candidates = choicesFor(*segment, &readingIndex_);
+  std::vector<std::string> candidates;
+  if (progressiveTouch() && start == 0 && promoted.empty()) {
+    buildProgressiveCandidates(candidates, &readingIndex_);
+  } else {
+    candidates = choicesFor(*segment, &readingIndex_);
+  }
   if (candidates.empty()) return;
   if (keepPinnedRow(*segment)) {
     std::string readingWord = readingIndex_ >= 0 ? candidates[readingIndex_] : "";
@@ -645,6 +712,61 @@ void Controller::choose(int index) {
 }
 
 void Controller::chooseAndCommit(int index) {
+  if (progressiveTouch()) {
+    if (index < 0 || index >= static_cast<int>(candidates_.size()) || composer_->segments().empty()) return;
+    env_.refines->cancelAndWait();
+    if (index == 0 && progressiveFullSpan_ > 0) {
+      choosing_ = false;
+      commitSentence();
+      return;
+    }
+    if (index == progressivePrefixIndex_ && progressivePrefixSpan_ > 0) {
+      const size_t count = progressivePrefixSpan_;
+      std::string text;
+      for (const Segment& s : composer_->segments()) {
+        if (s.start + s.length <= count) text += s.text;
+      }
+      std::string learnChunk = learningText(composer_->segments(), count);
+      commitProgressivePrefix(count, text, learnChunk);
+      return;
+    }
+    if (index == readingIndex_) {
+      const std::string literal = candidates_[index];
+      const size_t count = composer_->segments().front().length;
+      if (count >= composer_->readingCount()) {
+        choosing_ = false;
+        commitText(literal, "");
+      } else {
+        commitProgressivePrefix(count, literal, "");
+      }
+      return;
+    }
+    if (romanCandidate(index)) {
+      sendRoman(candidates_[index], /*learn=*/true);
+      return;
+    }
+    const Segment firstSeg = composer_->segments().front();
+    const std::string picked = candidates_[index];
+    const std::string pickedReading = composer_->readingOf(firstSeg, picked, /*fromEnd=*/false);
+    const size_t pickedLen = pickedReading.empty() ? firstSeg.length : IComposer::SyllableCount(pickedReading);
+    const size_t totalBefore = composer_->readingCount();
+    const auto& activeChoices = romanized() ? env_.pinyinUserChoices : env_.userChoices;
+    const uint64_t beforeVer = activeChoices ? activeChoices->version() : 0;
+    composer_->choose(firstSeg, picked, /*fromEnd=*/false);
+    if (activeChoices && activeChoices->version() != beforeVer) {
+      if (romanized()) env_.pinyinUserChoicesDirty = true;
+      else env_.userChoicesDirty = true;
+      SaveUserChoices(env_, /*force=*/false);
+    }
+    if (pickedLen >= totalBefore || pickedLen >= composer_->readingCount()) {
+      choosing_ = false;
+      commitSentence();
+      return;
+    }
+    commitProgressivePrefix(pickedLen, picked, picked);
+    return;
+  }
+  if (!choosing_ && env_.candidatesAlwaysOpen && rowSegment_) openListAt(*rowSegment_, /*render=*/false);
   if (!choosing_ || index < 0 || index >= static_cast<int>(candidates_.size())) return;
   pick(index, /*moveOn=*/false);
   if (composer_->isEmpty()) return;  // the Zhuyin itself, which already sent the composition

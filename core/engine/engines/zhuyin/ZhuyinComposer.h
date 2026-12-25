@@ -63,6 +63,7 @@ class ZhuyinComposer final : public GridComposer {
   bool isSyllableKeys(const std::string& keys) const override;
 
   KeyResult typeReadingKey(char key, bool singleSyllable = false) override;
+  KeyResult typeReadingKeyWithAlt(char key, char altKey, float altPenalty);
   KeyResult completeWithFirstTone() override;
   bool typeKeys(const std::string& keys) override;
   bool insertPunctuation(char key, bool control = false) override;
@@ -137,6 +138,10 @@ class ZhuyinComposer final : public GridComposer {
 
   bool applyChoice(size_t start, const Candidate& candidate, const Segment& segment,
                    const std::string& correctedKeys = {});
+  struct PendingAlt {
+    char key = 0;
+    float penalty = 0.0f;
+  };
   struct SlotMeta {
     std::string rawKeys;  // empty for punctuation/emoji/literal barriers
     bool toned = false;
@@ -144,6 +149,9 @@ class ZhuyinComposer final : public GridComposer {
     bool locked = false;
     bool isMixed = false;
     MixedSlot mixed;
+    std::string altReading;
+    float altPenalty = 0.0f;
+    std::vector<PendingAlt> rawAlts;
   };
 
   struct RunnerUpOffer {
@@ -162,6 +170,11 @@ class ZhuyinComposer final : public GridComposer {
   void showReading(bool ending = false);
   void hideReading();
   void endReading();
+  bool trySpatialCorrection(char key, PendingAlt incoming);
+  void attachSpatialAlt(size_t slot, const std::string& sylKeys, const std::vector<PendingAlt>& sylAlts);
+  void repartitionAbbreviatedRun();
+  bool rejoinAbbreviatedForTone(char toneKey);
+  bool splitAbbreviatedForTone(const std::string& sylKeys, bool sylOverwritten, bool deferWalk);
   void replaceReadings(size_t start, size_t length, const std::string& reading);
   bool insertReading(const std::string& reading, const std::string& letters = "");
   bool insertReading(const std::string& reading, const std::string& letters, SlotMeta meta);
@@ -216,6 +229,12 @@ class ZhuyinComposer final : public GridComposer {
   // The sentence model's reranks (refine, refineJob), apart from the key walks' decoder_: a rerank can then run on
   // another thread while keys are typed. Shared with a job, which can outlive the composer.
   std::shared_ptr<LatticeDecoder> refiner_;
+  std::unique_ptr<LatticeDecoder> abbrevDecoder_;
+  Profile profile_ = Profile::kDefault;
+  double contextWeight_ = LatticeDecoder::kContextWeight;
+  double trigramWeight_ = LatticeDecoder::kTrigramWeight;
+  double charWeight_ = LatticeDecoder::kCharWeight;
+  std::shared_ptr<const PersonalModel> personal_;
   bool refined_ = false;   // segments_ are refiner_'s rerank
   uint64_t revision_ = 0;  // of segments_, which a rerank done meanwhile must not replace
 
@@ -228,6 +247,9 @@ class ZhuyinComposer final : public GridComposer {
   bool readingShown_ = false;
   bool rerankOpen_ = false;
   std::string pendingKeys_;
+  std::vector<PendingAlt> pendingAlts_;
+  PendingAlt incomingAlt_;
+  bool replayingAlt_ = false;
   bool pendingOverwritten_ = false;
   bool pendingSoftSpace_ = false;
   char leadingCapital_ = 0;

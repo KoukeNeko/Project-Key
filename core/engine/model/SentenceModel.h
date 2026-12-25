@@ -18,6 +18,10 @@
 #include "common/FileReads.h"
 #include "MemoryMappedFile.h"
 
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+
 namespace ProjectKey {
 
 // A rerank run in the background (RefineCoordinator) goes stale once a newer one starts: the model then stops it
@@ -120,7 +124,9 @@ class SentenceModel {
   };
   // The 512-wide, 8-layer model takes about 26 KiB per node. A call can hold
   // up to one sentence (context) and one run beyond the cached prefixes.
-#if defined(__linux__) || defined(__APPLE__)
+#if defined(__APPLE__) && TARGET_OS_IOS
+  static constexpr size_t kCacheSize = 64;   // ~1.7 MiB of cached prefixes to fit iOS extension memory limits
+#elif defined(__linux__) || defined(__APPLE__)
   // A typed sentence reaches past 64 prefixes: fewer are evicted and computed again on every key.
   static constexpr size_t kCacheSize = 128;  // about 3.5 MiB of cached prefixes
 #else

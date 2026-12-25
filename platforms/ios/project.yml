@@ -57,11 +57,17 @@ targets:
       - path: build/mcbopomofo/Source/Engine/gramambular2/reading_grid.cpp
       - path: build/data.txt
         buildPhase: resources
+      - path: build/data.txt.pklx
+        buildPhase: resources
       - path: build/models
         buildPhase: resources
       - path: ../../core/data/emoji.txt  # the emoji panel's groups and the emoji a word offers
         buildPhase: resources
       - path: ../../core/data/EMOJI-NOTICE.txt
+        buildPhase: resources
+      - path: ../../core/data/english-words.txt  # English words for mixed input and English glide typing
+        buildPhase: resources
+      - path: ../../core/data/SCOWL-LICENSE.txt
         buildPhase: resources
       - path: ../../THIRD_PARTY_NOTICES.md
         buildPhase: resources

@@ -90,6 +90,24 @@ bool Controller::composingSpace(bool empty) {
   }
   if (composer_->hasPendingReading()) {
     typed_ = true;
+    if (progressiveTouch() && !candidates_.empty()) {
+      const std::string open = typingReading();
+      bool hasRealFirstTone = false;
+      if (!open.empty() && env_.lm) {
+        for (const auto& u : env_.lm->getUnigrams(open)) {
+          if (u.value() != open) {
+            hasRealFirstTone = true;
+            break;
+          }
+        }
+      }
+      if (!hasRealFirstTone || composer_->completeWithFirstTone() == Composer::KeyResult::kInvalid) {
+        chooseAndCommit(0);
+        return true;
+      }
+      refresh();
+      return true;
+    }
     if (composer_->completeWithFirstTone() == Composer::KeyResult::kInvalid) client_.beep();
     else if (boBan()) startChoosingAt(0, /*render=*/false);
     refresh();
@@ -123,6 +141,10 @@ bool Controller::composingSpace(bool empty) {
     } else {
       startChoosingAt(defaultSegment());
     }
+    return true;
+  }
+  if (!empty && progressiveTouch() && !candidates_.empty()) {
+    chooseAndCommit(0);
     return true;
   }
   switch (env_.settings->get(Setting::kSpaceAction)) {
@@ -176,7 +198,8 @@ bool Controller::composingDown() {
 
 bool Controller::composingReturn() {
   if (selectAnchor_) return addSelectedWord();
-  if (!boBan() && env_.settings->get(Setting::kReturnAction) == 1) {
+  if ((!boBan() && env_.settings->get(Setting::kReturnAction) == 1) ||
+      (progressiveTouch() && !romanized())) {
     commitSentence();
     return true;
   }
@@ -283,9 +306,12 @@ void Controller::beginComposition() {
   }
 }
 
-void Controller::typeReading(char key) {
+void Controller::typeReading(char key, char altKey, float altPenalty) {
   bool single = boBan();
-  if (composer_->typeReadingKey(key, single) == Composer::KeyResult::kInvalid) client_.beep();
+  Composer::KeyResult result = !single && zhuyinComposer()
+                                   ? zhuyinComposer()->typeReadingKeyWithAlt(key, altKey, altPenalty)
+                                   : composer_->typeReadingKey(key, single);
+  if (result == Composer::KeyResult::kInvalid) client_.beep();
   else if (single && !composer_->hasPendingReading()) startChoosingAt(0, /*render=*/false);
 }
 
@@ -336,7 +362,7 @@ bool Controller::typePunctuation(char& key, bool control, bool empty) {
     bool standalone = empty && !japanese_ && !romanized() && !boBan() &&
                       composer_->segments().size() == 1 &&
                       composer_->candidates(composer_->segments().front()).size() <= 1;
-    if (romanized() || boBan() || standalone) {
+    if (romanized() || boBan() || standalone || (env_.candidatesAlwaysOpen && !japanese_)) {
       commit();
     } else {
       refresh();
@@ -367,7 +393,7 @@ bool Controller::typeIntoComposition(const KeyEvent& event, char& key, bool empt
   if (run || startsNumber(event, key) || (!japanese_ && !event.shift && !event.control && composer_->isReadingKey(key))) {
     if (empty) beginComposition();
     if (run) typeRoman(key);
-    else typeReading(key);
+    else typeReading(key, event.altKey, event.altPenalty);
     commitOverflow();
     refresh();
     return true;

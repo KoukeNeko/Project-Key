@@ -17,6 +17,7 @@ namespace ProjectKey {
 inline constexpr uint32_t kNoWord = UINT32_MAX;
 inline constexpr double kEndScore = -0.72;
 inline constexpr size_t kWordsPerNode = 10;
+inline constexpr size_t kAbbrevWordsPerNode = 48;
 inline constexpr size_t kProposalWordsPerNode = 60;
 
 inline uint64_t PairKey(uint32_t first, uint32_t second) {

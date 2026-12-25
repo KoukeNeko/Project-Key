@@ -121,6 +121,8 @@ struct KeyEvent {
   bool dead = false;    // the system's layout types nothing with it alone, but with the key after it (^ then e: ê)
   uint8_t physicalKey = 0;  // Linux input code, zero for repeats and synthetic events
   bool emojiList = false;  // the platform's own key for the emoji groups, which opens them where ~ would (Setting::kEmojiList)
+  char altKey = 0;         // runner-up layout key when a touch lands near a key border (0 for none)
+  float altPenalty = 0.0f; // positive log10 spatial penalty relative to the primary key
 };
 
 // What the badge draws for a ModeLabel: 繁, 簡, a or A over a fill of its left half (半形) or all of it (全形).
