@@ -44,6 +44,8 @@ class GameMode {
   void startChat(Settings& settings, bool byKey, Clock::time_point now);
   // Whether its key has only now opened the chat: right Shift after it is then the habit of opening it.
   bool justOpenedByKey(Clock::time_point now) const;
+  // The game opens the chat itself: the last key may only have been one in its menus, so it is not remembered.
+  void forgetPressed() { pressed_.clear(); }
   // wrongKey: closed by hand; a key that had opened it is not the chat's, and is forgotten.
   void endChat(Settings& settings, bool wrongKey);
 

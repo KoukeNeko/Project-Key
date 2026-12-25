@@ -50,7 +50,7 @@ class Controller {
   void setCapsLock(bool on) { env_.capsLock = on; }
   void handleCapsLock(std::optional<bool> on = std::nullopt);
   // The system opened or closed the input method (Ctrl+Space on Windows, or the app): closed is 英, open is 中 or
-  // 日 as last typed in. Nothing changes when the mode is already that, or 英 is off.
+  // 日 as last typed in. Nothing changes when the mode is already that, or 英 is off. In a game, open starts its chat, closed ends it.
   void setOpen(bool open);
   // Another modifier (Control, Alt, Windows) pressed; it ends a lone Shift.
   void handleOtherModifier();

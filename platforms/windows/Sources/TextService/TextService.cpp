@@ -1927,6 +1927,7 @@ void TextService::openChanged() {
   if (context && !keyboardDisabled(context)) {
     finishReview();
     request(context, {Protocol::Request::kOpen, {}, *open});
+    if (game_ == GameState::kChatting) syncOpen(/*leaving=*/false);  // closed by the game, yet its chat goes on (setOpen)
   }
   SafeRelease(context);
 }

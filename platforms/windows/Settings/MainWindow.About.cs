@@ -77,7 +77,7 @@ public sealed partial class MainWindow {
       ("JapanesePrivate", 0),
       ("JapaneseTraditional", 0),
       ("ModePerApp", 0),
-      ("GameMode", 1),
+      ("GameMode", 0),
       ("ShowModeOnFocus", 1),
       ("Juche", 0),
       ("ShiftToggle", 1),

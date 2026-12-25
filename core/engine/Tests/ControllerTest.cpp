@@ -1250,6 +1250,10 @@ int main(int argc, char** argv) {
     };
     game.setApp("game.exe", true);
     notes.setApp("notes.exe");
+    // Off until the user turns it on.
+    assert(game.gameState() == GameState::kNotOffered);
+    prefs.set(Setting::kGameMode, 1);
+    game.setApp("game.exe", true);
     // Before a field takes focus too: the input method was chosen in the middle of the game.
     assert(game.gameState() == GameState::kSuspended && !game.handleKey(w) && prefs.games.empty());
     game.showMode();
@@ -1451,6 +1455,24 @@ int main(int argc, char** argv) {
     assert(!game.handleKey(u) && game.gameState() == GameState::kChatting);
     game.deactivate();
 
+    // A game that opens the input method for its text fields and closes it after them: the key before is not taken for
+    // the chat's, and one that is outlasts the game closing it before the field is there.
+    prefs.games.clear();
+    game.showMode();
+    game.handleKey(enter);
+    game.setOpen(true);
+    assert(game.gameState() == GameState::kChatting && prefs.games == "mouse.exe\tauto\t\n");
+    Type(game, "su3");
+    assert(!a.marked.empty());
+    game.setOpen(false);
+    assert(game.gameState() == GameState::kSuspended && a.marked.empty() && !modes.englishMode);
+    prefs.games = "mouse.exe\tauto\tT\n";
+    game.showMode();
+    game.handleKey(t);
+    game.setOpen(false);
+    assert(game.gameState() == GameState::kChatting && !modes.englishMode);
+    game.deactivate();
+
     // Lines of an unknown form are as the default, and none is lost.
     auto apps = ReadGameApps("a\ton\tT,Y\n\nb\nc\tlater\t/\tT,\textra\n");
     assert(apps.size() == 3 && apps[0].on == true && apps[0].chatKeys.size() == 2 && !apps[1].on && !apps[2].on && apps[2].chatKeys.front() == "/");
@@ -1458,6 +1480,7 @@ int main(int argc, char** argv) {
     // Right Shift long after a key does not take it for the chat's.
     GameMode late;
     MemorySettings own;
+    own.set(Setting::kGameMode, 1);
     late.setApp("late.exe", true);
     late.refresh(own, false);
     const auto start = Clock::now();

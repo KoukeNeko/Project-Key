@@ -49,7 +49,7 @@
 | | `Caps Lock` | 在「快捷鍵」啟用後切換英文。未啟用單按 Shift 時，依序切換已啟用的語言 |
 | | `Ctrl+Space` | Windows 內建的輸入法開關，切換英文與先前的中文或日文 |
 | | `Shift+Space` | 切換全形與半形 |
-| 遊戲中（僅 Windows） | 單按右 `Shift` | 開始或結束聊天。遊戲模式（Alpha）預設開啟：在遊戲中停用輸入法，僅於聊天時恢復。先按遊戲的聊天鍵（`Enter`、`T`、`Y` 或 `/`），再按右 `Shift`，之後該鍵會自動開始聊天；`Enter` 送出或 `Esc` 取消後結束 |
+| 遊戲中（僅 Windows） | 單按右 `Shift` | 開始或結束聊天。遊戲模式（Alpha）預設關閉，在設定中開啟後：在遊戲中停用輸入法，僅於聊天時恢復。先按遊戲的聊天鍵（`Enter`、`T`、`Y` 或 `/`），再按右 `Shift`，之後該鍵會自動開始聊天；`Enter` 送出或 `Esc` 取消後結束 |
 | | 右 `Alt`（macOS 右 `⌥`） | 按住錄音、放開辨識；連按兩下免持錄音（須開啟語音輸入並下載模型） |
 
 完整按鍵表（含 iOS、滑鼠與朗讀程式操作）見 Wiki：[完整按鍵表](https://koukeneko.github.io/Project-Key/wiki/keybindings.html)。

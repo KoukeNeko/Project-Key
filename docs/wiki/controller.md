@@ -77,7 +77,7 @@ classDiagram
   Environment o-- RefineCoordinator
 ```
 
-來源：[core/engine/controller/Controller.h:32-48]() [core/engine/controller/Controller.h:454-464]() [core/engine/controller/Environment.h:65-165]() [core/engine/controller/RefineCoordinator.h:26-97]() [core/engine/controller/GameMode.h:17-62]() [core/engine/controller/InPlaceReview.h:96-98]() [core/engine/controller/DictationController.h:51-52]() [core/engine/controller/CommitReview.h:109-115]()
+來源：[core/engine/controller/Controller.h:32-48]() [core/engine/controller/Controller.h:454-464]() [core/engine/controller/Environment.h:65-165]() [core/engine/controller/RefineCoordinator.h:26-97]() [core/engine/controller/GameMode.h:17-64]() [core/engine/controller/InPlaceReview.h:96-98]() [core/engine/controller/DictationController.h:51-52]() [core/engine/controller/CommitReview.h:109-115]()
 
 ## 建立組字引擎
 

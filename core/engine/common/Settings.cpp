@@ -56,6 +56,7 @@ int Settings::DefaultValue(Setting setting) {
     case Setting::kBackslashKey:
     case Setting::kCjkSpacing:
     case Setting::kZhuyinReconversion:
+    case Setting::kGameMode:
       return 0;
     case Setting::kControlPunctuation:
 #ifdef __APPLE__
