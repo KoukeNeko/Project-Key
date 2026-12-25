@@ -2149,6 +2149,90 @@ int main(int argc, char** argv) {
     auto cands = sp.candidates(sp.segments().front());
     assert(!cands.empty() && cands.front() == "他們");
     assert(sp.choose(sp.segments().front(), "他們") && sp.text() == "他們");
+
+    // 5. Spatial altPenalty is a negative score penalty: a valid primary phrase must not flip to a weaker alt.
+    sp.clear();
+    assert(sp.typeReadingKeyWithAlt('w', 'q', 0.3f) == Composer::KeyResult::kHandled);
+    assert(sp.typeReadingKeyWithAlt('8', 0, 0.0f) == Composer::KeyResult::kHandled);
+    assert(sp.completeWithFirstTone() == Composer::KeyResult::kHandled);
+    assert(sp.typeReadingKeyWithAlt('a', 0, 0.0f) == Composer::KeyResult::kHandled);
+    assert(sp.typeReadingKeyWithAlt('p', 0, 0.0f) == Composer::KeyResult::kHandled);
+    assert(sp.typeReadingKeyWithAlt('7', 0, 0.0f) == Composer::KeyResult::kHandled);
+    assert(sp.text() == "他們");
+  }
+
+  // Abbreviated Zhuyin multi-path syllable splitting, cross-slot phrases, mixed abbreviated+toned input,
+  // and full-syllable rejoin on tone.
+  {
+    ProjectKey::ZhuyinComposer ab(lm, nullptr, nullptr, Composer::kContextWeight, Composer::kTrigramWeight,
+                                  nullptr, Composer::kCharWeight, nullptr, /*abbreviated=*/true, false, false);
+    auto typeSeq = [&](const std::string& keys) {
+      ab.clear();
+      for (char c : keys) {
+        auto r = (c == ' ') ? ab.completeWithFirstTone() : ab.typeReadingKey(c);
+        assert(r == Composer::KeyResult::kHandled);
+      }
+    };
+
+    // 1. Pure first-symbol pairs that also form valid single syllables split into common words.
+    typeSeq("wj");  // ㄊㄨ -> 台灣 / 臺灣
+    assert(ab.readingCount() == 2 && (ab.text() == "台灣" || ab.text() == "臺灣"));
+
+    typeSeq("au");  // ㄇㄧ -> 沒有
+    assert(ab.readingCount() == 2 && ab.text() == "沒有");
+
+    // 2. Cross-boundary abbreviated sentence: ㄨㄇㄧㄑ -> 我們 + ㄧ*-ㄑ* (要求 / 一起).
+    typeSeq("jauf");
+    assert(ab.readingCount() == 4 && ab.segments().size() == 2 && ab.segments()[0].text == "我們" &&
+           ab.segments()[1].reading == "ㄧ*-ㄑ*");
+    {
+      auto cands = ab.candidates(ab.segments()[1]);
+      assert(std::find(cands.begin(), cands.end(), "一起") != cands.end());
+    }
+
+    // 3. Backspace removes one typed key at a time and re-optimizes remaining untoned run.
+    assert(ab.backspace());
+    assert(ab.backspace());
+    assert(ab.readingCount() == 2 && ab.text() == "我們");
+    assert(ab.backspace());
+    assert(ab.readingCount() == 1);
+    assert(ab.backspace());
+    assert(ab.readingCount() == 0 && ab.isEmpty());
+
+    // 4. Re-merge when a following key makes a stronger merged phrase: ㄊㄨ -> 台灣, +ㄖ -> 突然.
+    typeSeq("wjb");
+    assert(ab.readingCount() == 2 && ab.text() == "突然");
+
+    // Multi-word abbreviated sentence containing a split pair: ㄐㄊㄇㄧ -> 今天沒有.
+    typeSeq("rwau");
+    assert(ab.readingCount() == 4 && ab.text() == "今天沒有");
+
+    // 5. Mixed abbreviated + full toned syllable: ㄊ + ㄨㄢ(1st tone) -> 台灣 (not rare 湍), ㄇ + ㄧㄡˇ -> 沒有.
+    typeSeq("wj0 ");
+    assert(ab.readingCount() == 2 && (ab.text() == "台灣" || ab.text() == "臺灣"));
+
+    typeSeq("au.3");
+    assert(ab.readingCount() == 2 && ab.text() == "沒有");
+
+    // 6. Full toned syllables rejoin cleanly even after intermediate split on untoned prefix.
+    typeSeq("wj6");  // ㄊㄨˊ
+    assert(ab.readingCount() == 1 && ab.segments().size() == 1 && ab.segments()[0].reading == "ㄊㄨˊ");
+
+    typeSeq("wj06");  // ㄊㄨㄢˊ
+    assert(ab.readingCount() == 1 && ab.segments().size() == 1 && ab.segments()[0].reading == "ㄊㄨㄢˊ");
+
+    typeSeq("au04");  // ㄇㄧㄢˋ
+    assert(ab.readingCount() == 1 && ab.segments().size() == 1 && ab.segments()[0].reading == "ㄇㄧㄢˋ");
+
+    typeSeq("su3");  // ㄋㄧˇ
+    assert(ab.readingCount() == 1 && ab.text() == "你");
+
+    // 7. Non-abbreviated mode must never split untoned syllables.
+    ProjectKey::ZhuyinComposer fullOnly(lm, nullptr, nullptr, Composer::kContextWeight, Composer::kTrigramWeight,
+                                        nullptr, Composer::kCharWeight, nullptr, /*abbreviated=*/false, false, false);
+    assert(fullOnly.typeReadingKey('w') == Composer::KeyResult::kHandled);
+    assert(fullOnly.typeReadingKey('j') == Composer::KeyResult::kHandled);
+    assert(fullOnly.readingCount() <= 1 && fullOnly.pendingReading() == "ㄊㄨ");
   }
 
   std::printf("ComposerTest passed\n");

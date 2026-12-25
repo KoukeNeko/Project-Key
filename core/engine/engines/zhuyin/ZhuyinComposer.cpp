@@ -44,6 +44,10 @@ ZhuyinComposer::ZhuyinComposer(std::shared_ptr<Lexicon> lm, std::shared_ptr<cons
                    personal),
       chars_(bigram_ && chars && chars->isLoaded() ? chars : nullptr),
       refiner_(decoder_.newRefiner()),
+      contextWeight_(contextWeight),
+      trigramWeight_(trigramWeight),
+      charWeight_(charWeight),
+      personal_(std::move(personal)),
       abbreviated_(abbreviated),
       omitTones_(omitTones),
       fuzzy_(fuzzy),
@@ -76,10 +80,15 @@ IComposer::KeyResult ZhuyinComposer::typeReadingKey(char key, bool singleSyllabl
     if (singleSyllable) return KeyResult::kInvalid;
     if (!readingShown_) showReading(/*ending=*/true);
     if (readingShown_ && grid_.cursor() > 0) {
-      meta_[grid_.cursor() - 1] = SlotMeta{pendingKeys_, false, pendingOverwritten_, false, false, {}};
+      SlotMeta closed{pendingKeys_, false, pendingOverwritten_, false, false, {}};
+      closed.rawAlts = pendingAlts_;
+      meta_[grid_.cursor() - 1] = std::move(closed);
     }
     shown = shown || readingShown_;
     endReading();
+  }
+  if (abbreviated_ && !singleSyllable && !mixed && isToneKey(key) && !reading_.isEmpty() && !reading_.hasToneMarkerOnly()) {
+    rejoinAbbreviatedForTone(key);
   }
   BopomofoReadingBuffer untoned = reading_;
   hideReading();
@@ -159,6 +168,7 @@ IComposer::KeyResult ZhuyinComposer::typeReadingKey(char key, bool singleSyllabl
   pendingKeys_ += key;
   pendingAlts_.push_back(incomingAlt_);
   showReading();
+  if (abbreviated_ && !singleSyllable && !mixed) repartitionAbbreviatedRun();
   if (mixed) {
     reparseActiveRun(/*forceWalk=*/shown || readingShown_);
   } else if (shown || readingShown_) {
@@ -323,6 +333,9 @@ IComposer::KeyResult ZhuyinComposer::completeWithFirstTone() {
     reparseActiveRun(/*forceWalk=*/true);
     return KeyResult::kHandled;
   }
+  if (abbreviated_ && !mixedActive() && !reading_.isEmpty() && !reading_.hasToneMarkerOnly()) {
+    rejoinAbbreviatedForTone(' ');
+  }
   BopomofoReadingBuffer untoned = reading_;
   hideReading();
   std::string sylKeys = pendingKeys_ + ' ';
@@ -360,6 +373,7 @@ bool ZhuyinComposer::typeKeys(const std::string& keys) {
   deferWalks_ = true;
   bool valid = IComposer::typeKeys(keys);
   deferWalks_ = false;
+  if (abbreviated_ && !mixedActive()) repartitionAbbreviatedRun();
   if (std::exchange(walkDeferred_, false)) walk();
   return valid;
 }
@@ -391,6 +405,9 @@ IComposer::KeyResult ZhuyinComposer::insertPendingSyllable(const BopomofoReading
     std::string anyBase = std::string(Reading::StripTone(syllable)) + kAnyTone;
     meta.toned = false;
     inserted = insertReading(anyBase, "", meta);
+  }
+  if (!inserted && abbreviated_ && splitAbbreviatedForTone(sylKeys, sylOverwritten, deferWalk)) {
+    return KeyResult::kHandled;
   }
   if (!inserted) {
     reading_ = untoned;
@@ -480,7 +497,300 @@ void ZhuyinComposer::showReading(bool ending) {
   if (!reading_.syllable().isEmpty()) {
     reading = reading_.composedString() + kAnyTone;
   }
-  readingShown_ = !reading.empty() && dictionary_->hasUnigrams(reading) && insertReading(reading);
+  SlotMeta openMeta{pendingKeys_, false, pendingOverwritten_, false, false, {}};
+  openMeta.rawAlts = pendingAlts_;
+  readingShown_ = !reading.empty() && dictionary_->hasUnigrams(reading) && insertReading(reading, "", std::move(openMeta));
+}
+
+bool ZhuyinComposer::rejoinAbbreviatedForTone(char toneKey) {
+  if (!abbreviated_ || reading_.isEmpty() || reading_.hasToneMarkerOnly() || pendingKeys_.empty()) return false;
+  const BopomofoKeyboardLayout* layout = reading_.keyboardLayout();
+  const size_t baseEnd = (readingShown_ && grid_.cursor() > 0) ? grid_.cursor() - 1 : grid_.cursor();
+  const size_t maxCount = std::min<size_t>(2, baseEnd);
+  for (size_t count = maxCount; count >= 1; --count) {
+    bool ok = true;
+    std::string prefixKeys;
+    for (size_t s = baseEnd - count; s < baseEnd; ++s) {
+      const SlotMeta& m = meta_[s];
+      if (m.locked || m.isMixed || m.toned || m.overwritten || m.rawKeys.empty()) {
+        ok = false;
+        break;
+      }
+      prefixKeys += m.rawKeys;
+    }
+    if (!ok) continue;
+    const std::string combinedKeys = prefixKeys + pendingKeys_;
+    const std::string tonedSeq = toneKey == ' ' ? combinedKeys : combinedKeys + toneKey;
+    BopomofoSyllable syl = layout->syllableFromKeySequence(tonedSeq);
+    if (syl.isEmpty() || layout->keySequenceFromSyllable(syl) != tonedSeq) continue;
+    if (toneKey == ' ' ? syl.hasToneMarker() : !syl.hasToneMarker()) continue;
+    auto mergedUnigrams = lm_->getUnigrams(syl.composedString());
+    if (mergedUnigrams.empty()) continue;
+
+    // Do not rejoin into an ultra-rare syllable (e.g. ㄊㄨㄢ "湍" or ㄅㄧㄠˋ "鰾") when keeping the
+    // existing abbreviated prefix + toned tail forms a far stronger dictionary phrase (e.g. 台灣, 不要).
+    const std::string openSeq = toneKey == ' ' ? pendingKeys_ : pendingKeys_ + toneKey;
+    BopomofoSyllable openSyl = layout->syllableFromKeySequence(openSeq);
+    if (!openSyl.isEmpty() && layout->keySequenceFromSyllable(openSyl) == openSeq &&
+        (toneKey == ' ' ? !openSyl.hasToneMarker() : openSyl.hasToneMarker())) {
+      std::string splitPhrase;
+      for (size_t s = baseEnd - count; s < baseEnd; ++s) {
+        if (!splitPhrase.empty()) splitPhrase += kSeparator;
+        splitPhrase += grid_.readings()[s];
+      }
+      splitPhrase += kSeparator + openSyl.composedString();
+      auto splitUnigrams = dictionary_->getUnigrams(splitPhrase);
+      if (!splitUnigrams.empty() && splitUnigrams.front().score() > mergedUnigrams.front().score() + 1.5) continue;
+    }
+
+    hideReading();
+    std::vector<PendingAlt> combinedAlts;
+    combinedAlts.reserve(combinedKeys.size());
+    for (size_t s = baseEnd - count; s < baseEnd; ++s) {
+      const SlotMeta& m = meta_[s];
+      for (size_t k = 0; k < m.rawKeys.size(); ++k) {
+        combinedAlts.push_back(k < m.rawAlts.size() ? m.rawAlts[k] : PendingAlt{});
+      }
+    }
+    for (size_t k = 0; k < pendingKeys_.size(); ++k) {
+      combinedAlts.push_back(k < pendingAlts_.size() ? pendingAlts_[k] : PendingAlt{});
+    }
+    grid_.setCursor(baseEnd);
+    for (size_t i = 0; i < count; ++i) deleteReadingBeforeCursor();
+    reading_.clear();
+    for (char c : combinedKeys) reading_.combineKey(c);
+    pendingKeys_ = combinedKeys;
+    pendingAlts_ = std::move(combinedAlts);
+    pendingOverwritten_ = false;
+    pendingSoftSpace_ = false;
+    return true;
+  }
+  return false;
+}
+
+bool ZhuyinComposer::splitAbbreviatedForTone(const std::string& sylKeys, bool sylOverwritten, bool deferWalk) {
+  if (!abbreviated_ || pendingKeys_.size() < 3 || sylKeys.size() != pendingKeys_.size() + 1) return false;
+  const char toneChar = sylKeys.back();
+  if (toneChar != ' ' && !isToneKey(toneChar)) return false;
+  const BopomofoKeyboardLayout* layout = reading_.keyboardLayout();
+  for (size_t split = 1; split < pendingKeys_.size(); ++split) {
+    const std::string p1 = pendingKeys_.substr(0, split);
+    const std::string p2 = pendingKeys_.substr(split);
+    BopomofoSyllable syl1 = layout->syllableFromKeySequence(p1);
+    if (syl1.isEmpty() || syl1.hasToneMarker() || layout->keySequenceFromSyllable(syl1) != p1) continue;
+    const std::string r1 = syl1.composedString() + kAnyTone;
+    if (!dictionary_->hasUnigrams(r1)) continue;
+    const std::string toned2 = toneChar == ' ' ? p2 : p2 + toneChar;
+    BopomofoSyllable syl2 = layout->syllableFromKeySequence(toned2);
+    if (syl2.isEmpty() || layout->keySequenceFromSyllable(syl2) != toned2) continue;
+    if (toneChar == ' ' ? syl2.hasToneMarker() : !syl2.hasToneMarker()) continue;
+    const std::string r2 = syl2.composedString();
+    if (!dictionary_->hasUnigrams(r2) || !dictionary_->hasUnigrams(r1 + kSeparator + r2)) continue;
+
+    SlotMeta m1{p1, false, false, false, false, {}};
+    for (size_t i = 0; i < split; ++i) m1.rawAlts.push_back(i < pendingAlts_.size() ? pendingAlts_[i] : PendingAlt{});
+    if (!insertReading(r1, "", std::move(m1))) continue;
+    const std::string keys2 = p2 + toneChar;
+    SlotMeta m2{keys2, true, sylOverwritten, false, false, {}};
+    if (!insertReading(r2, "", std::move(m2))) {
+      deleteReadingBeforeCursor();
+      continue;
+    }
+    if (grid_.cursor() > 0) {
+      std::vector<PendingAlt> alts2;
+      for (size_t i = split; i < pendingKeys_.size(); ++i) {
+        alts2.push_back(i < pendingAlts_.size() ? pendingAlts_[i] : PendingAlt{});
+      }
+      alts2.push_back(incomingAlt_);
+      attachSpatialAlt(grid_.cursor() - 1, keys2, alts2);
+    }
+    reading_.clear();
+    pendingKeys_.clear();
+    pendingAlts_.clear();
+    pendingOverwritten_ = false;
+    pendingSoftSpace_ = false;
+    if (!deferWalk) walk();
+    return true;
+  }
+  return false;
+}
+
+void ZhuyinComposer::repartitionAbbreviatedRun() {
+  if (!abbreviated_ || deferWalks_ || replayingAlt_) return;
+  if (!reading_.isEmpty() && !readingShown_) return;
+  const size_t end = grid_.cursor();
+  if (end == 0) return;
+
+  constexpr size_t kMaxAbbrevRunKeys = 16;
+  size_t runStart = end;
+  size_t totalKeys = 0;
+  while (runStart > 0) {
+    const SlotMeta& m = meta_[runStart - 1];
+    const std::string& r = grid_.readings()[runStart - 1];
+    if (m.locked || m.isMixed || m.toned || m.overwritten || m.rawKeys.empty() || r.empty() || r[0] == '_') break;
+    if (totalKeys + m.rawKeys.size() > kMaxAbbrevRunKeys) break;
+    totalKeys += m.rawKeys.size();
+    --runStart;
+  }
+  if (runStart == end || totalKeys <= 1) return;
+
+  std::string rawKeys;
+  rawKeys.reserve(totalKeys);
+  std::vector<PendingAlt> rawAlts;
+  rawAlts.reserve(totalKeys);
+  std::vector<std::pair<size_t, size_t>> currentRanges;
+  currentRanges.reserve(end - runStart);
+  bool anyMultiSlot = false;
+  for (size_t s = runStart; s < end; ++s) {
+    const SlotMeta& m = meta_[s];
+    const size_t from = rawKeys.size();
+    rawKeys += m.rawKeys;
+    for (size_t k = 0; k < m.rawKeys.size(); ++k) {
+      rawAlts.push_back(k < m.rawAlts.size() ? m.rawAlts[k] : PendingAlt{});
+    }
+    if (m.rawKeys.size() >= 2) anyMultiSlot = true;
+    currentRanges.emplace_back(from, rawKeys.size());
+  }
+  const size_t M = rawKeys.size();
+  const BopomofoKeyboardLayout* layout = reading_.keyboardLayout();
+  std::vector<bool> canMergeNext(M, false);
+  bool anyMergePair = false;
+  for (size_t i = 0; i + 1 < M; ++i) {
+    const std::string sub = rawKeys.substr(i, 2);
+    BopomofoSyllable syl = layout->syllableFromKeySequence(sub);
+    if (!syl.isEmpty() && !syl.hasToneMarker() && layout->keySequenceFromSyllable(syl) == sub &&
+        dictionary_->hasUnigrams(syl.composedString() + kAnyTone)) {
+      canMergeNext[i] = true;
+      anyMergePair = true;
+    }
+  }
+  if (!anyMergePair && !anyMultiSlot) return;
+
+  struct SylEdge {
+    size_t from = 0;
+    size_t to = 0;
+    std::string reading;
+  };
+  std::vector<std::vector<SylEdge>> edgesFrom(M);
+  for (size_t i = 0; i < M; ++i) {
+    const size_t maxLen = std::min<size_t>(3, M - i);
+    for (size_t len = 1; len <= maxLen; ++len) {
+      const std::string sub = rawKeys.substr(i, len);
+      BopomofoSyllable syl = layout->syllableFromKeySequence(sub);
+      if (syl.isEmpty() || syl.hasToneMarker() || layout->keySequenceFromSyllable(syl) != sub) continue;
+      std::string r = syl.composedString() + kAnyTone;
+      if (!dictionary_->hasUnigrams(r)) continue;
+      edgesFrom[i].push_back({i, i + len, std::move(r)});
+    }
+  }
+
+  struct AbbrevSpan {
+    size_t start = 0;
+    size_t length = 0;
+    std::string reading;
+    std::vector<std::pair<size_t, size_t>> ranges;
+  };
+  Lattice lattice;
+  lattice.length = M;
+  lattice.allowPickExtension = false;
+  lattice.allowSandhi = false;
+  lattice.markDoubtful = false;
+  lattice.softSingleToneless = true;
+  lattice.isRomanized = false;
+  lattice.readingShown = true;  // never run SentenceModel synchronously during repartition
+  lattice.keepMemo = false;
+
+  constexpr double kAbbrevSplitPenalty = -0.35;
+  constexpr size_t kMaxSpanSyllables = 4;
+  std::vector<AbbrevSpan> spans;
+  std::vector<std::pair<size_t, size_t>> pathRanges;
+  auto dfs = [&](auto&& self, size_t origin, size_t pos, size_t depth, int breaks, const std::string& reading) -> void {
+    if (depth > 0) {
+      auto unigrams = dictionary_->getUnigrams(reading);
+      if (!unigrams.empty()) {
+        LatticeNode ln;
+        ln.start = origin;
+        ln.length = pos - origin;
+        ln.unitCount = depth;
+        ln.reading = reading;
+        ln.extraPenalty = breaks * kAbbrevSplitPenalty;
+        ln.unigramsOwned = std::move(unigrams);
+        lattice.nodes.push_back(std::move(ln));
+        spans.push_back({origin, pos - origin, reading, pathRanges});
+      }
+    }
+    if (depth >= kMaxSpanSyllables || pos >= M) return;
+    for (const SylEdge& e : edgesFrom[pos]) {
+      const int edgeBreak = (e.to < M && canMergeNext[e.to - 1]) ? 1 : 0;
+      const std::string nextReading = depth == 0 ? e.reading : reading + kSeparator + e.reading;
+      if (depth > 0 && !dictionary_->hasUnigrams(nextReading)) continue;
+      pathRanges.emplace_back(e.from, e.to);
+      self(self, origin, e.to, depth + 1, breaks + edgeBreak, nextReading);
+      pathRanges.pop_back();
+    }
+  };
+  for (size_t origin = 0; origin < M; ++origin) dfs(dfs, origin, origin, 0, 0, "");
+  if (lattice.nodes.empty()) return;
+
+  std::stable_sort(lattice.nodes.begin(), lattice.nodes.end(), [](const LatticeNode& a, const LatticeNode& b) {
+    return a.start != b.start ? a.start < b.start : a.length < b.length;
+  });
+
+  if (!abbrevDecoder_) {
+    abbrevDecoder_ = std::make_unique<LatticeDecoder>(lm_, bigram_, userModel_, contextWeight_, trigramWeight_,
+                                                      chars_, charWeight_, personal_);
+    abbrevDecoder_->setProfile(profile_);
+    if (userChoices_) abbrevDecoder_->setUserChoices(userChoices_);
+  }
+  std::string prefixHan = decoder_.hanBefore();
+  for (const Segment& seg : segments_) {
+    if (seg.start + seg.length <= runStart) prefixHan += seg.text;
+  }
+  abbrevDecoder_->setTextBefore(prefixHan);
+  DecodeResult res = abbrevDecoder_->decode(lattice);
+  if (res.segments.empty()) return;
+
+  std::vector<std::pair<size_t, size_t>> newRanges;
+  size_t covered = 0;
+  for (const Segment& seg : res.segments) {
+    const AbbrevSpan* matched = nullptr;
+    for (const AbbrevSpan& sp : spans) {
+      if (sp.start == seg.start && sp.length == seg.length && sp.reading == seg.reading) {
+        matched = &sp;
+        break;
+      }
+    }
+    if (!matched || seg.start != covered) return;
+    for (const auto& range : matched->ranges) newRanges.push_back(range);
+    covered = seg.start + seg.length;
+  }
+  if (covered != M || newRanges.empty() || newRanges == currentRanges) return;
+
+  const bool hadOpen = readingShown_;
+  grid_.setCursor(end);
+  for (size_t i = runStart; i < end; ++i) deleteReadingBeforeCursor();
+  for (const auto& [from, to] : newRanges) {
+    const std::string slice = rawKeys.substr(from, to - from);
+    BopomofoSyllable syl = layout->syllableFromKeySequence(slice);
+    SlotMeta m{slice, false, false, false, false, {}};
+    m.rawAlts.assign(rawAlts.begin() + static_cast<ptrdiff_t>(from), rawAlts.begin() + static_cast<ptrdiff_t>(to));
+    insertReading(syl.composedString() + kAnyTone, "", std::move(m));
+  }
+  reading_.clear();
+  pendingKeys_.clear();
+  pendingAlts_.clear();
+  pendingOverwritten_ = false;
+  pendingSoftSpace_ = false;
+  if (hadOpen) {
+    const auto [lastFrom, lastTo] = newRanges.back();
+    pendingKeys_ = rawKeys.substr(lastFrom, lastTo - lastFrom);
+    pendingAlts_.assign(rawAlts.begin() + static_cast<ptrdiff_t>(lastFrom),
+                        rawAlts.begin() + static_cast<ptrdiff_t>(lastTo));
+    for (char c : pendingKeys_) reading_.combineKey(c);
+    readingShown_ = true;
+  } else {
+    readingShown_ = false;
+  }
 }
 
 bool ZhuyinComposer::insertReading(const std::string& reading, const std::string& letters) {
@@ -851,6 +1161,7 @@ bool ZhuyinComposer::backspace() {
     pendingOverwritten_ = false;
     pendingSoftSpace_ = false;
     showReading();
+    if (abbreviated_) repartitionAbbreviatedRun();
     if (shown || readingShown_) walk();
     return true;
   }
@@ -887,6 +1198,7 @@ bool ZhuyinComposer::backspace() {
   deleteReadingBeforeCursor();
   if (grid_.length() == 0) leadingCapital_ = 0;
   runnerUps_.clear();
+  if (abbreviated_ && !mixedActive()) repartitionAbbreviatedRun();
   walk();
   if (mixedActive() && grid_.cursor() > 0) reparseActiveRun(/*forceWalk=*/false);
   return true;
@@ -908,8 +1220,10 @@ void ZhuyinComposer::setTextBefore(const std::string& text) {
 }
 
 void ZhuyinComposer::setProfile(Profile profile) {
+  profile_ = profile;
   GridComposer::setProfile(profile);
   refiner_->setProfile(profile);
+  if (abbrevDecoder_) abbrevDecoder_->setProfile(profile);
 }
 
 void ZhuyinComposer::setSentenceModel(std::shared_ptr<const SentenceModel> sentences) {
@@ -965,6 +1279,7 @@ void ZhuyinComposer::setUserChoices(std::shared_ptr<UserChoices> userChoices) {
   static_cast<ZhuyinModel&>(*dictionary_).setUserChoices(userChoices_);
   decoder_.setUserChoices(userChoices_);
   refiner_->setUserChoices(userChoices_);
+  if (abbrevDecoder_) abbrevDecoder_->setUserChoices(userChoices_);
   walk();
 }
 
@@ -1000,7 +1315,9 @@ void ZhuyinComposer::clear() {
   else refiner_->clearMemory();
   if (scratch_) {
     decoder_.clearMemory();
+    if (abbrevDecoder_) abbrevDecoder_->clearMemory();
   } else {
+    if (abbrevDecoder_) abbrevDecoder_->clearMemory();
     releaseMemory();
   }
 }
@@ -1052,7 +1369,7 @@ Lattice ZhuyinComposer::walkLattice() const {
       ln.length = 1;
       ln.unitCount = 1;
       ln.reading = meta_[i].altReading;
-      ln.extraPenalty = meta_[i].altPenalty;
+      ln.extraPenalty = -meta_[i].altPenalty;
       ln.unigramsOwned = std::move(unigrams1);
       lattice.nodes.push_back(std::move(ln));
     }
@@ -1080,7 +1397,7 @@ Lattice ZhuyinComposer::walkLattice() const {
         ln.length = e - s;
         ln.unitCount = e - s;
         ln.reading = std::move(spanReading);
-        ln.extraPenalty = meta_[i].altPenalty;
+        ln.extraPenalty = -meta_[i].altPenalty;
         ln.unigramsOwned = std::move(unigrams);
         lattice.nodes.push_back(std::move(ln));
       }
