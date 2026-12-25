@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstddef>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -23,6 +24,9 @@ class EnglishWords {
 
   // Whether each word of `text`, words separated by spaces, is one, in any case (ok, OK).
   bool contains(std::string_view text) const;
+
+  // Iterates every loaded word in sorted order (used once to index glide-typing templates).
+  void forEachWord(const std::function<void(std::string_view)>& fn) const;
 
  private:
   bool containsMapped(std::string_view word) const;

@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cctype>
 #include <cmath>
 #include <memory>
 #include <optional>
@@ -21,6 +22,8 @@
 #include "common/FileReads.h"
 #include "controller/Controller.h"
 #include "controller/InPlaceReview.h"
+#include "engines/GlideDecoder.h"
+#include "model/EnglishWords.h"
 #include "KeyOdds.h"
 
 using ProjectKey::Key;
@@ -33,6 +36,7 @@ using ProjectKey::Key;
 - (void)drainPendingCommits;
 - (void)enqueuePreviewCommit:(PKKeyButton *)key atPoint:(CGPoint)point;
 - (void)handleLongPressForKey:(PKKeyButton *)key;
+- (void)commitGlidePoints:(const std::vector<ProjectKey::GlidePoint> &)points;
 @end
 
 namespace {
@@ -85,6 +89,7 @@ NSString *const kClearedChoicesKey = @"ClearedChoices";  // the last request don
 NSString *const kIOS18StyleKey = @"IOS18Style";
 NSString *const kHapticsKey = @"Haptics";  // 0 off, 1 light, 2 medium, 3 heavy; light when unset
 NSString *const kCharacterPreviewKey = @"CharacterPreview";  // on when unset
+NSString *const kGlideTypingKey = @"GlideTyping";          // on when unset
 // The 顏文字 page's 自訂 section: one item a line. App/ProjectKeyApp.swift has the same default.
 NSString *const kCustomSymbolsKey = @"CustomSymbols",
              *const kDefaultCustomSymbols = @"(´・ω・`)\n(╯°□°)╯︵ ┻━┻\n¯\\_(ツ)_/¯\n(｡•̀ᴗ-)✧\nಠ_ಠ";
@@ -118,6 +123,13 @@ class DefaultsSettings : public ProjectKey::Settings {
 };
 
 KeyOdds &SharedKeyOddsWithEnv(ProjectKey::Environment *initEnv);
+ProjectKey::GlideDecoder &SharedGlideDecoderWithEnv(ProjectKey::Environment *initEnv,
+                                                    std::shared_ptr<ProjectKey::EnglishWords> initEnglish = nullptr);
+
+static std::shared_ptr<ProjectKey::EnglishWords> &SharedEnglishWordsStorage() {
+  static std::shared_ptr<ProjectKey::EnglishWords> words;
+  return words;
+}
 
 // Loaded once per extension process; the system relaunches the process often.
 ProjectKey::Environment &SharedEnvironment() {
@@ -169,6 +181,13 @@ ProjectKey::Environment &SharedEnvironment() {
     } else if (NSString *mixed = [bundle pathForResource:@"mixed-words" ofType:@"txt"]) {
       env->mixedWords->load(mixed.fileSystemRepresentation);
     }
+    auto englishWords = std::make_shared<ProjectKey::EnglishWords>();
+    if (NSString *en = [bundle pathForResource:@"english-words" ofType:@"txt"]) {
+      if (englishWords->load(en.fileSystemRepresentation)) {
+        SharedEnglishWordsStorage() = englishWords;
+        env->isEnglish = [englishWords](const std::string &text) { return englishWords->contains(text); };
+      }
+    }
     env->userModel = ProjectKey::NewUserModel();
     // What the user typed, learned in the keyboard's own container on this device. The
     // system ends the extension at any time, so the model is saved after every commit.
@@ -208,11 +227,12 @@ ProjectKey::Environment &SharedEnvironment() {
         if (auto coordinator = refines.lock()) coordinator->deliver();
       });
     });
-    // Warm mapped models and KeyOdds off the main thread so the first taps do not stall.
+    // Warm mapped models, KeyOdds, and GlideDecoder off the main thread so the first taps/glides do not stall.
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
       if (env->bigram) env->bigram->readAhead();
       if (env->chars) env->chars->readAhead();
       (void)SharedKeyOddsWithEnv(env);
+      SharedGlideDecoderWithEnv(env, SharedEnglishWordsStorage()).warmUp();
     });
     return env;
   }();
@@ -227,6 +247,18 @@ KeyOdds &SharedKeyOddsWithEnv(ProjectKey::Environment *initEnv) {
     odds = new KeyOdds(*env.lm, env.chars.get());
   });
   return *odds;
+}
+
+ProjectKey::GlideDecoder &SharedGlideDecoderWithEnv(ProjectKey::Environment *initEnv,
+                                                    std::shared_ptr<ProjectKey::EnglishWords> initEnglish) {
+  static ProjectKey::GlideDecoder *decoder = nullptr;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    ProjectKey::Environment &env = initEnv ? *initEnv : SharedEnvironment();
+    auto english = initEnglish ? initEnglish : SharedEnglishWordsStorage();
+    decoder = new ProjectKey::GlideDecoder(env.lm, env.chars, english, env.mixedWords);
+  });
+  return *decoder;
 }
 
 class ClientAdapter : public ProjectKey::Client {
@@ -464,6 +496,11 @@ UIColor *PressedColor(BOOL function) {
 // while committing the previous held key is queued asynchronously in strict FIFO order.
 static __weak PKKeyButton *gHeld;
 static BOOL gShowsPreview = YES;  // kCharacterPreviewKey
+static BOOL gGlideEnabled = YES;  // kGlideTypingKey
+static BOOL gGlideActive = NO;
+static CGFloat gGlideThreshold = 50.0;  // 1.3 * pitchX; updated on layout
+static CGFloat gGlidePathLength = 0.0;
+static std::vector<ProjectKey::GlidePoint> gGlidePoints;
 static UILabel *gSharedPreview;
 static CGSize gSharedPreviewShadowSize;
 static __weak PKKeyButton *gSharedPreviewOwner;
@@ -471,6 +508,10 @@ static NSTimer *gLongPressTimer;
 static __weak PKKeyButton *gLongPressKey;
 static void (^gCommitPreview)(PKKeyButton *key, CGPoint point);
 static void (^gLongPressHandler)(PKKeyButton *key);
+static BOOL (^gCanGlide)(void);
+static void (^gGlideUpdate)(const std::vector<ProjectKey::GlidePoint> &points);
+static void (^gGlideCommit)(const std::vector<ProjectKey::GlidePoint> &points);
+static void (^gGlideCancel)(void);
 // The Zhuyin key a touch at this point of the keys' view goes to, weighing how likely each is
 // (KeyOdds); nil leaves it to the keys' frames.
 static PKKeyButton *(^gKeyAt)(CGPoint point);
@@ -608,7 +649,13 @@ static void StartLongPressTimer(PKKeyButton *key) {
   }
   gHeld = self;
   self.tracked = self;
-  self.lastTouchPoint = [touches.anyObject locationInView:self.superview];
+  UITouch *touch = touches.anyObject;
+  CGPoint p0 = [touch locationInView:self.superview];
+  self.lastTouchPoint = p0;
+  gGlideActive = NO;
+  gGlidePathLength = 0.0;
+  gGlidePoints.clear();
+  gGlidePoints.push_back({static_cast<float>(p0.x), static_cast<float>(p0.y), touch.timestamp});
   [self sendActionsForControlEvents:UIControlEventTouchDown];
   if (self.hint.length > 0) StartLongPressTimer(self);
   os_signpost_interval_end(log, spid, "TouchDownFeedback");
@@ -617,8 +664,28 @@ static void StartLongPressTimer(PKKeyButton *key) {
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
   if (!self.previews) return [super touchesMoved:touches withEvent:event];
   if (gHeld != self) return;
-  CGPoint point = [touches.anyObject locationInView:self.superview];
+  UITouch *touch = touches.anyObject;
+  CGPoint point = [touch locationInView:self.superview];
   self.lastTouchPoint = point;
+  if (!gGlidePoints.empty()) {
+    CGFloat dx = point.x - gGlidePoints.back().x;
+    CGFloat dy = point.y - gGlidePoints.back().y;
+    CGFloat step = hypot(dx, dy);
+    if (step >= 2.5) {
+      gGlidePathLength += step;
+      gGlidePoints.push_back({static_cast<float>(point.x), static_cast<float>(point.y), touch.timestamp});
+    }
+  }
+  if (!gGlideActive && gGlideEnabled && gCanGlide && gCanGlide() && gGlidePathLength > gGlideThreshold) {
+    gGlideActive = YES;
+    CancelLongPressTimer();
+    [self.tracked pressUp];
+    self.tracked = nil;
+  }
+  if (gGlideActive) {
+    if (gGlideUpdate) gGlideUpdate(gGlidePoints);
+    return;
+  }
   PKKeyButton *weighed = gKeyAt ? gKeyAt(point) : nil;
   if (weighed) {
     if (weighed != self.tracked) {
@@ -654,7 +721,12 @@ static void StartLongPressTimer(PKKeyButton *key) {
     return [super touchesEnded:touches withEvent:event];
   }
   if (gHeld == self) {
-    self.lastTouchPoint = [touches.anyObject locationInView:self.superview];
+    UITouch *touch = touches.anyObject;
+    CGPoint point = [touch locationInView:self.superview];
+    self.lastTouchPoint = point;
+    if (gGlideActive) {
+      gGlidePoints.push_back({static_cast<float>(point.x), static_cast<float>(point.y), touch.timestamp});
+    }
     [self commit];
   }
 }
@@ -664,20 +736,104 @@ static void StartLongPressTimer(PKKeyButton *key) {
   if (!self.previews) return [super touchesCancelled:touches withEvent:event];
   if (gHeld != self) return;
   gHeld = nil;
+  if (gGlideActive) {
+    gGlideActive = NO;
+    gGlidePathLength = 0.0;
+    gGlidePoints.clear();
+    if (gGlideCancel) gGlideCancel();
+  }
   [self.tracked pressUp];
 }
 
 - (void)commit {
+  if (gGlideActive) {
+    std::vector<ProjectKey::GlidePoint> points;
+    points.swap(gGlidePoints);
+    gGlideActive = NO;
+    gGlidePathLength = 0.0;
+    CancelLongPressTimer();
+    gHeld = nil;
+    [self.tracked pressUp];
+    self.tracked = nil;
+    if (gGlideCommit) gGlideCommit(points);
+    return;
+  }
   PKKeyButton *target = self.tracked ?: self;
   CGPoint point = self.lastTouchPoint;
   BOOL fired = self.longPressFired || target.longPressFired;
   self.longPressFired = target.longPressFired = NO;
   if (gLongPressKey == self || gLongPressKey == target) CancelLongPressTimer();
   gHeld = nil;
+  gGlidePoints.clear();
+  gGlidePathLength = 0.0;
   [target pressUp];
   if (!fired && gCommitPreview) gCommitPreview(target, point);
 }
 
+@end
+
+// Smooth trail drawn over the keys during a glide gesture; fades out on lift.
+@interface PKGlideTrailView : UIView
+- (void)updateWithPoints:(const std::vector<ProjectKey::GlidePoint> &)points;
+- (void)fadeOutAndClear;
+@end
+
+@implementation PKGlideTrailView
++ (Class)layerClass {
+  return CAShapeLayer.class;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame {
+  if ((self = [super initWithFrame:frame])) {
+    self.userInteractionEnabled = NO;
+    self.opaque = NO;
+    self.backgroundColor = UIColor.clearColor;
+    self.hidden = YES;
+    CAShapeLayer *shape = (CAShapeLayer *)self.layer;
+    shape.fillColor = nil;
+    shape.lineWidth = 5.0;
+    shape.lineCap = kCALineCapRound;
+    shape.lineJoin = kCALineJoinRound;
+  }
+  return self;
+}
+
+- (void)updateWithPoints:(const std::vector<ProjectKey::GlidePoint> &)points {
+  if (points.size() < 2) return;
+  [self.layer removeAllAnimations];
+  self.alpha = 1.0;
+  self.hidden = NO;
+  UIBezierPath *path = [UIBezierPath bezierPath];
+  [path moveToPoint:CGPointMake(points[0].x, points[0].y)];
+  for (size_t i = 1; i + 1 < points.size(); ++i) {
+    CGPoint p1 = CGPointMake(points[i].x, points[i].y);
+    CGPoint mid = CGPointMake((points[i].x + points[i + 1].x) * 0.5f, (points[i].y + points[i + 1].y) * 0.5f);
+    [path addQuadCurveToPoint:mid controlPoint:p1];
+  }
+  [path addLineToPoint:CGPointMake(points.back().x, points.back().y)];
+  CAShapeLayer *shape = (CAShapeLayer *)self.layer;
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  shape.strokeColor = [UIColor.systemBlueColor colorWithAlphaComponent:0.55].CGColor;
+  shape.path = path.CGPath;
+  [CATransaction commit];
+}
+
+- (void)fadeOutAndClear {
+  if (self.hidden) return;
+  [UIView animateWithDuration:0.14 delay:0 options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionCurveEaseOut
+    animations:^{ self.alpha = 0.0; }
+    completion:^(BOOL finished) {
+      if (!finished) return;
+      CAShapeLayer *shape = (CAShapeLayer *)self.layer;
+      [CATransaction begin];
+      [CATransaction setDisableActions:YES];
+      shape.path = nil;
+      [CATransaction commit];
+      self.hidden = YES;
+      self.alpha = 1.0;
+    }];
+}
 @end
 
 // The keys, over the whole keyboard and above the candidate bar so the top row's previews
@@ -981,6 +1137,10 @@ static UIFont *SymbolFont(NSString *symbol) {
   BOOL _lastBarExpanded;
   CGFloat _lastBarWidth;
   PKTouchAreasView *_touchAreas;
+  PKGlideTrailView *_glideTrail;
+  std::vector<std::string> _englishGlideWords;
+  NSUInteger _englishGlideInsertedLength;
+  NSInteger _englishGlideSelected;
   TouchMap _cachedTouchMap;
   BOOL _touchMapValid;
   NSSet<PKKeyButton *> *_weighedKeys;  // the Zhuyin keys, which weighedKeyAt: chooses among
@@ -1103,8 +1263,7 @@ static UIFont *SymbolFont(NSString *symbol) {
   [_pageKey addTarget:self action:@selector(switchPage) forControlEvents:UIControlEventTouchUpInside];
   _modeKey = [PKKeyButton keyWithTitle:@"ABC" symbol:nil function:YES];
   [_modeKey addTarget:self action:@selector(switchMode) forControlEvents:UIControlEventTouchUpInside];
-  // The English page is set aside until it types well: the key shows only with 日 on, for 中 and 日 (updatePage).
-  _modeKey.hidden = YES;
+  _modeKey.hidden = NO;
   for (PKKeyButton *key in @[ _pageKey, _modeKey ]) {
     key.titleLabel.adjustsFontSizeToFitWidth = YES;  // ㄅㄆㄇ is wider than ?123
     key.titleLabel.minimumScaleFactor = 0.7;
@@ -1214,6 +1373,10 @@ static UIFont *SymbolFont(NSString *symbol) {
     [strut.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor], [strut.widthAnchor constraintEqualToConstant:0]
   ]];
 
+  _englishGlideInsertedLength = 0;
+  _englishGlideSelected = 0;
+  _glideTrail = [[PKGlideTrailView alloc] init];
+  [_keys addSubview:_glideTrail];
   EnsureSharedPreview(_keys);
   NSMutableSet *weighed = [NSMutableSet setWithObject:_erKey];
   for (NSArray<PKKeyButton *> *row in _zhuyinRows) [weighed addObjectsFromArray:row];
@@ -1226,6 +1389,21 @@ static UIFont *SymbolFont(NSString *symbol) {
   };
   gLongPressHandler = ^(PKKeyButton *key) {
     [weakSelf handleLongPressForKey:key];
+  };
+  gCanGlide = ^BOOL {
+    PKKeyboardViewController *strong = weakSelf;
+    return strong && !strong->_symbols && !strong->_japanese && strong->_page == PanelPage::kNone && !strong->_expanded;
+  };
+  gGlideUpdate = ^(const std::vector<ProjectKey::GlidePoint> &points) {
+    PKKeyboardViewController *strong = weakSelf;
+    if (strong) [strong->_glideTrail updateWithPoints:points];
+  };
+  gGlideCommit = ^(const std::vector<ProjectKey::GlidePoint> &points) {
+    [weakSelf commitGlidePoints:points];
+  };
+  gGlideCancel = ^{
+    PKKeyboardViewController *strong = weakSelf;
+    if (strong) [strong->_glideTrail fadeOutAndClear];
   };
   if (kShowsTouchAreas) {
     _touchAreas = [[PKTouchAreasView alloc] init];
@@ -1256,6 +1434,8 @@ static UIFont *SymbolFont(NSString *symbol) {
   }
   NSUserDefaults *defaults = SharedDefaults();
   gShowsPreview = [defaults objectForKey:kCharacterPreviewKey] ? [defaults boolForKey:kCharacterPreviewKey] : YES;
+  gGlideEnabled = [defaults objectForKey:kGlideTypingKey] ? [defaults boolForKey:kGlideTypingKey] : YES;
+  [self clearEnglishGlide];
   [self applyHaptics:[defaults objectForKey:kHapticsKey] ? [defaults integerForKey:kHapticsKey] : 1];
   _customSymbols = Lines(kCustomSymbolsKey, kDefaultCustomSymbols);
   _romanized = ProjectKey::RomanizationOf(ProjectKey::KeyboardLayoutInUse(SharedEnvironment())) !=
@@ -1371,6 +1551,11 @@ static UIFont *SymbolFont(NSString *symbol) {
 - (void)viewWillDisappear:(BOOL)animated {
   [super viewWillDisappear:animated];
   CancelLongPressTimer();
+  gGlideActive = NO;
+  gGlidePathLength = 0.0;
+  gGlidePoints.clear();
+  [_glideTrail fadeOutAndClear];
+  [self clearEnglishGlide];
   if (gHeld) {
     PKKeyButton *target = gHeld.tracked ?: gHeld;
     gHeld = nil;
@@ -1456,6 +1641,8 @@ static UIFont *SymbolFont(NSString *symbol) {
   }
   _touchAreas.frame = _keys.bounds;
   [_touchAreas setNeedsDisplay];
+  _glideTrail.frame = _keys.bounds;
+  gGlideThreshold = (unit + kKeyGap) * 1.3;
   // The panel's bottom row stands where the keys' does: ㄅㄆㄇ, the tabs, delete.
   _panel.frame = self.view.bounds;
   CGFloat side = unit * 1.4, pageTop = y - rowGap;  // the pages end above the bottom row
@@ -1543,6 +1730,7 @@ static UIFont *SymbolFont(NSString *symbol) {
 }
 
 - (void)send:(const ProjectKey::KeyEvent &)event {
+  [self clearEnglishGlide];
   os_log_t log = KeyboardLog();
   os_signpost_id_t spid = os_signpost_id_generate(log);
   os_signpost_interval_begin(log, spid, "KeyCommitEngine");
@@ -1669,9 +1857,133 @@ static UIFont *SymbolFont(NSString *symbol) {
   [self typeText:key.keys];
 }
 
+- (void)clearEnglishGlide {
+  _englishGlideWords.clear();
+  _englishGlideInsertedLength = 0;
+  _englishGlideSelected = 0;
+}
+
+- (void)commitGlidePoints:(const std::vector<ProjectKey::GlidePoint> &)points {
+  [_glideTrail fadeOutAndClear];
+  [self drainPendingCommits];
+  if (points.size() < 2 || _symbols || _japanese || _page != PanelPage::kNone) return;
+
+  std::vector<ProjectKey::GlideKey> layoutKeys;
+  auto addButton = [&](PKKeyButton *key, BOOL lettersOnly, BOOL allowSemicolon) {
+    if (!key || key.hidden || !key.keys.length) return;
+    std::string k = Std(key.keys);
+    if (k.size() != 1) return;
+    char ch = k[0];
+    if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+    if (lettersOnly) {
+      const bool ok = (ch >= 'a' && ch <= 'z') || (allowSemicolon && ch == ';');
+      if (!ok) return;
+    }
+    CGRect f = key.frame;
+    layoutKeys.push_back({ch, static_cast<float>(CGRectGetMidX(f)), static_cast<float>(CGRectGetMidY(f)),
+                          static_cast<float>(CGRectGetWidth(f)), static_cast<float>(CGRectGetHeight(f))});
+  };
+
+  auto &decoder = SharedGlideDecoderWithEnv(nullptr);
+  if (_english) {
+    for (NSArray<PKKeyButton *> *row in _englishRows) {
+      for (PKKeyButton *key in row) addButton(key, YES, NO);
+    }
+    auto results = decoder.decodeEnglish(points, layoutKeys, 5);
+    if (results.empty()) return;
+    [_haptics impactOccurred];
+    [_haptics prepare];
+
+    BOOL capitalize = _shift;
+    if (_shift) {
+      _shift = NO;
+      [self updatePage];
+    }
+    std::vector<std::string> words;
+    words.reserve(results.size());
+    for (const auto &cand : results) {
+      std::string w = cand.text;
+      if (capitalize && !w.empty() && w[0] >= 'a' && w[0] <= 'z') {
+        w[0] = static_cast<char>(w[0] - 'a' + 'A');
+      }
+      words.push_back(std::move(w));
+    }
+    std::string before = _client->textBeforeCaret();
+    BOOL needSpace = NO;
+    if (!before.empty()) {
+      unsigned char last = static_cast<unsigned char>(before.back());
+      needSpace = std::isalnum(last) || last == ',' || last == '.' || last == '!' || last == '?' ||
+                  last == ';' || last == ':' || last == ')' || last == ']';
+    }
+    std::string insertion = (needSpace ? " " : "") + words.front();
+    NSString *nsWord = String(words.front());
+    NSString *nsInsert = String(insertion);
+    {
+      ClientAdapter::ProxyWriteGuard write(_client->inProxyWrite);
+      [self.textDocumentProxy insertText:nsInsert];
+      _client->appendBeforeCaret(insertion);
+    }
+    _englishGlideWords = std::move(words);
+    _englishGlideInsertedLength = nsWord.length;
+    _englishGlideSelected = 0;
+    [self reloadCandidates];
+    return;
+  }
+
+  BOOL abbreviated = SharedEnvironment().settings->flag(ProjectKey::Setting::kAbbreviated);
+  std::vector<ProjectKey::GlideCandidate> results;
+  if (_romanized) {
+    for (NSArray<PKKeyButton *> *row in _pinyinRows) {
+      for (PKKeyButton *key in row) addButton(key, YES, YES);
+    }
+    ProjectKey::Romanization rom = ProjectKey::RomanizationOf(ProjectKey::KeyboardLayoutInUse(SharedEnvironment()));
+    results = decoder.decodePinyin(points, layoutKeys, rom, abbreviated, 3);
+  } else {
+    for (NSArray<PKKeyButton *> *row in _zhuyinRows) {
+      for (PKKeyButton *key in row) addButton(key, NO, NO);
+    }
+    addButton(_erKey, NO, NO);
+    std::string context = _client ? (_client->cachedBeforeCaret + _client->marked) : "";
+    results = decoder.decodeZhuyin(points, layoutKeys, abbreviated, context, 3);
+  }
+  if (results.empty()) return;
+  [_haptics impactOccurred];
+  [_haptics prepare];
+
+  const std::string seq = results.front().text;
+  [self clearEnglishGlide];
+  [self batch:^{
+    self->_controller->finishReview(false);
+    for (char ch : seq) {
+      ProjectKey::KeyEvent event = Press(std::string(1, ch));
+      if (!self->_review->handleKey(event)) {
+        self->_client->flush();
+        ClientAdapter::ProxyWriteGuard write(self->_client->inProxyWrite);
+        [self.textDocumentProxy insertText:String(event.characters)];
+        self->_client->appendBeforeCaret(event.characters);
+      }
+    }
+  }];
+  ReleasePagesWhenIdle();
+  if (_controller->canRefine()) {
+    const size_t avail = AvailableMemoryBytes();
+    if (avail == 0 || avail >= 18u * 1024u * 1024u) {
+      __weak PKKeyboardViewController *weakSelf = self;
+      dispatch_async(dispatch_get_main_queue(), ^{
+        PKKeyboardViewController *strong = weakSelf;
+        if (!strong) return;
+        const size_t nowAvail = AvailableMemoryBytes();
+        if (nowAvail != 0 && nowAvail < 18u * 1024u * 1024u) return;
+        if (strong->_controller->canRefine()) strong->_controller->refine();
+      });
+    }
+  }
+}
+
 // Text as it is, after what is composed.
 - (void)typeText:(NSString *)text {
   [self drainPendingCommits];
+  [self clearEnglishGlide];
   _controller->deactivate();
   {
     ClientAdapter::ProxyWriteGuard write(_client->inProxyWrite);
@@ -1721,6 +2033,7 @@ static UIFont *SymbolFont(NSString *symbol) {
 
 - (void)switchPage {
   [self drainPendingCommits];
+  [self clearEnglishGlide];
   _controller->deactivate();
   _symbols = !_symbols;
   [self updatePage];
@@ -1739,13 +2052,26 @@ static UIFont *SymbolFont(NSString *symbol) {
   return _english || (_japanese && [self japaneseSetting] == 1);
 }
 
-// ABC and ㄅㄆㄇ (拼音 for a romanization) switch between the letters and Chinese, from the symbols too;
-// with 日 on, あ and ㄅㄆㄇ switch between 中 and 日.
+// Cycles 中 ↔ ABC (or 中 → 日 → ABC → 中 when Japanese is enabled).
 - (void)switchMode {
   [self drainPendingCommits];
+  [self clearEnglishGlide];
   if ([self japaneseSetting]) {
-    BOOL japanese = !_japanese;
-    _japanese = _controller->setJapaneseMode(japanese) && japanese;  // stays 中 without 日's files
+    if (!_japanese && !_english) {
+      _controller->deactivate();
+      if (_controller->setJapaneseMode(true)) {
+        _japanese = YES;
+      } else {
+        _english = YES;
+      }
+    } else if (_japanese) {
+      _controller->setJapaneseMode(false);
+      _japanese = NO;
+      _english = YES;
+    } else {
+      _controller->deactivate();
+      _english = NO;
+    }
     _symbols = _shift = NO;
     [self updatePage];
     [self reloadCandidates];
@@ -1771,13 +2097,14 @@ static UIFont *SymbolFont(NSString *symbol) {
   }
   for (NSArray<PKKeyButton *> *row in _symbolRows) for (PKKeyButton *key in row) key.hidden = !_symbols;
   _touchAreas.hidden = _symbols || letters || _romanized || _japanese;
-  _modeKey.hidden = ![self japaneseSetting];
+  _modeKey.hidden = NO;
   UIImageSymbolConfiguration *style = [_shiftKey imageForState:UIControlStateNormal].symbolConfiguration;
   [_shiftKey setImage:[UIImage systemImageNamed:_shift ? @"shift.fill" : @"shift" withConfiguration:style] forState:UIControlStateNormal];
   NSString *chinese = _romanized ? @"拼音" : @"ㄅㄆㄇ";
   NSString *typing = _english ? @"ABC" : _japanese ? @"あ" : chinese;
   [_pageKey setTitle:_symbols ? typing : @"?123" forState:UIControlStateNormal];
-  [_modeKey setTitle:_english || _japanese ? chinese : _modeKey.hidden ? @"ABC" : @"あ" forState:UIControlStateNormal];
+  NSString *nextMode = _english ? chinese : (_japanese ? @"ABC" : ([self japaneseSetting] ? @"あ" : @"ABC"));
+  [_modeKey setTitle:nextMode forState:UIControlStateNormal];
   [_panelBackKey setTitle:_japanese ? @"あ" : chinese forState:UIControlStateNormal];
   [_commaKey setTitle:_english ? @"," : _japanese ? @"、" : @"，" forState:UIControlStateNormal];
   _commaKey.hint = _english ? @";" : @"。";
@@ -1866,6 +2193,20 @@ static UIFont *SymbolFont(NSString *symbol) {
     UIButton *button = [self candidate:String(_client->marked) selected:NO];
     [button addTarget:self action:@selector(typeReturn) forControlEvents:UIControlEventTouchUpInside];
     [self addToBar:button pooled:NO];
+  } else if (_english && !_englishGlideWords.empty()) {
+    for (size_t i = 0; i < _englishGlideWords.size(); ++i) {
+      UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
+      button.titleLabel.font = [UIFont systemFontOfSize:19];
+      [button setTitleColor:UIColor.labelColor forState:UIControlStateNormal];
+      [button setTitleColor:[UIColor.labelColor colorWithAlphaComponent:0.35] forState:UIControlStateHighlighted];
+      [button setTitle:String(_englishGlideWords[i]) forState:UIControlStateNormal];
+      button.layer.cornerRadius = 8;
+      button.layer.cornerCurve = kCACornerCurveContinuous;
+      button.backgroundColor = static_cast<NSInteger>(i) == _englishGlideSelected ? UIColor.tertiarySystemFillColor : UIColor.clearColor;
+      button.tag = kCandidateTag + static_cast<NSInteger>(i);
+      [button addTarget:self action:@selector(pickEnglishGlideCandidate:) forControlEvents:UIControlEventTouchUpInside];
+      [self addToBar:button pooled:NO];
+    }
   } else {
     [self fillIdleBar];
     idle = YES;
@@ -1954,6 +2295,7 @@ static UIFont *SymbolFont(NSString *symbol) {
 
 - (void)openPanel:(UIButton *)tool {
   [self drainPendingCommits];
+  [self clearEnglishGlide];
   [self click];
   [self showPanel:static_cast<PanelPage>(tool.tag)];
 }
@@ -2135,7 +2477,7 @@ static UIFont *SymbolFont(NSString *symbol) {
   [_hapticsControl addTarget:self action:@selector(changeHaptics) forControlEvents:UIControlEventValueChanged];
   [rows addArrangedSubview:[self settingRow:@"觸覺回饋" control:_hapticsControl]];
   NSMutableArray<UISwitch *> *switches = [NSMutableArray array];
-  for (NSString *title in @[ @"字元預覽", @"簡拼", @"近似音" ]) {
+  for (NSString *title in @[ @"字元預覽", @"滑動輸入", @"簡拼", @"近似音" ]) {
     UISwitch *control = [[UISwitch alloc] init];
     control.tag = static_cast<NSInteger>(switches.count);
     [control addTarget:self action:@selector(changeSwitch:) forControlEvents:UIControlEventValueChanged];
@@ -2153,11 +2495,11 @@ static UIFont *SymbolFont(NSString *symbol) {
   UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[ label, control ]];
   row.alignment = UIStackViewAlignmentCenter;
   [label setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
-  [row.heightAnchor constraintEqualToConstant:44].active = YES;
+  [row.heightAnchor constraintEqualToConstant:40].active = YES;
   return row;
 }
 
-// The engine's settings behind 簡拼 and 近似音, the switches after 字元預覽.
+// The engine's settings behind 簡拼 and 近似音, the switches after 字元預覽 and 滑動輸入.
 static const ProjectKey::Setting kSwitchSettings[] = {ProjectKey::Setting::kAbbreviated, ProjectKey::Setting::kFuzzySounds};
 
 - (void)updateSettings {
@@ -2167,8 +2509,9 @@ static const ProjectKey::Setting kSwitchSettings[] = {ProjectKey::Setting::kAbbr
   _hapticsControl.selectedSegmentIndex = [defaults objectForKey:kHapticsKey] ? [defaults integerForKey:kHapticsKey] : 1;
   _hapticsControl.enabled = access;
   _settingSwitches[0].on = gShowsPreview;
-  for (NSUInteger i = 1; i < _settingSwitches.count; i++) {
-    _settingSwitches[i].on = SharedEnvironment().settings->flag(kSwitchSettings[i - 1]);
+  _settingSwitches[1].on = gGlideEnabled;
+  for (NSUInteger i = 2; i < _settingSwitches.count; i++) {
+    _settingSwitches[i].on = SharedEnvironment().settings->flag(kSwitchSettings[i - 2]);
   }
   for (UISwitch *control in _settingSwitches) control.enabled = access;
 }
@@ -2184,8 +2527,11 @@ static const ProjectKey::Setting kSwitchSettings[] = {ProjectKey::Setting::kAbbr
   if (control.tag == 0) {
     gShowsPreview = control.on;
     [SharedDefaults() setBool:control.on forKey:kCharacterPreviewKey];
+  } else if (control.tag == 1) {
+    gGlideEnabled = control.on;
+    [SharedDefaults() setBool:control.on forKey:kGlideTypingKey];
   } else {
-    SharedEnvironment().settings->set(kSwitchSettings[control.tag - 1], control.on ? 1 : 0);
+    SharedEnvironment().settings->set(kSwitchSettings[control.tag - 2], control.on ? 1 : 0);
   }
 }
 
@@ -2371,6 +2717,26 @@ static CGFloat ChipWidth(UIButton *button) {
     button.layer.cornerCurve = kCACornerCurveContinuous;
   }
   return button;
+}
+
+- (void)pickEnglishGlideCandidate:(UIButton *)button {
+  [self drainPendingCommits];
+  [self click];
+  NSInteger index = button.tag - kCandidateTag;
+  if (index < 0 || static_cast<size_t>(index) >= _englishGlideWords.size()) return;
+  if (index == _englishGlideSelected) return;
+  NSString *replacement = String(_englishGlideWords[static_cast<size_t>(index)]);
+  {
+    ClientAdapter::ProxyWriteGuard write(_client->inProxyWrite);
+    for (NSUInteger i = 0; i < _englishGlideInsertedLength; ++i) {
+      [self.textDocumentProxy deleteBackward];
+    }
+    [self.textDocumentProxy insertText:replacement];
+    _client->invalidateBeforeCaret();
+  }
+  _englishGlideInsertedLength = replacement.length;
+  _englishGlideSelected = index;
+  [self reloadCandidates];
 }
 
 - (void)pickCandidate:(UIButton *)button {

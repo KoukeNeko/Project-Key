@@ -19,7 +19,7 @@ iOS 版是開發中的自訂鍵盤，由提供設定的主程式與執行引擎�
 
 ## 引擎連接
 
-`SharedEnvironment()` 在每個擴充行程中建立一次，載入詞庫（含 `data.txt.pklx`）、二元模型、字元模型與中英混打詞表，並接上背景 `RefineCoordinator`。在 Apple 平台（含 iOS）上，模型與詞庫直接從唯讀記憶體映射讀取（不逐次呼叫 `pread()`），並在閒置、鍵盤收起或收到記憶體警告時呼叫 `ReleaseModelPages()` 與 `FileReads::DropCache()` 歸還頁面。系統經常重新啟動擴充，因此模型與 `KeyOdds` 都在背景預先讀取，減少第一次按鍵的等待。`candidatesAlwaysOpen` 設為開啟，完成音節後即可直接從 `typingRow()` 填入 `Controller::candidates()` 與候選列，不需每鍵送出 `kEscape`／`kDown`。
+`SharedEnvironment()` 在每個擴充行程中建立一次，載入詞庫（含 `data.txt.pklx`）、二元模型、字元模型、英文單字表（`english-words.txt`）與中英混打詞表，並接上背景 `RefineCoordinator`。在 Apple 平台（含 iOS）上，模型與詞庫直接從唯讀記憶體映射讀取（不逐次呼叫 `pread()`），並在閒置、鍵盤收起或收到記憶體警告時呼叫 `ReleaseModelPages()` 與 `FileReads::DropCache()` 歸還頁面。系統經常重新啟動擴充，因此模型、`KeyOdds` 與共用的滑動解碼器（`GlideDecoder`）都在背景預先讀取，減少第一次按鍵與滑動的等待。`candidatesAlwaysOpen` 設為開啟，完成音節後即可直接從 `typingRow()` 填入 `Controller::candidates()` 與候選列，不需每鍵送出 `kEscape`／`kDown`。
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,17 @@ flowchart TD
 
 ## 鍵盤頁面
 
-中文頁依鍵盤方案顯示大千注音或拼音字母。每個注音鍵對應實體鍵盤的字元，引擎收到的內容與桌面版的大千鍵盤相同。`?123` 切換到全形標點頁。
+中文頁依鍵盤方案顯示大千注音或拼音字母。每個注音鍵對應實體鍵盤的字元，引擎收到的內容與桌面版的大千鍵盤相同。`?123` 切換到全形標點頁。模式鍵一律顯示：未開啟日文時於中文與英文（`ABC`）之間切換；開啟日文後於中、日、英三頁循環。羅馬字輸入使用字母頁，注音式日文沿用大千鍵（中文使用拼音時不可用）。
 
-日文設定開啟後，會出現在中文與日文之間切換的按鍵。羅馬字輸入使用字母頁，注音式日文沿用大千鍵；中文使用拼音時，後者不可用。未開啟日文時模式鍵隱藏，所以目前無法從鍵盤進入英文頁。
+## 滑動輸入（Glide Typing）
+
+在中文（大千注音與所有拼音／雙拼方案）與英文 QWERTY 頁面按下字元鍵後，短距離滑動（小於約 1.3 個鍵寬）仍維持鄰鍵微調；滑行超過門檻即切換為滑動輸入並繪製軌跡，放開手指時交由共用引擎的 `core/engine/engines/GlideDecoder` 依 SHARK2 幾何匹配與語言模型評分解碼：
+
+- **大千注音**：同時支援一筆一音節（含可選聲調鍵）與開啟簡拼時的一筆連詞（2–4 個注音錨點），解碼後的按鍵序列一次送入 `Controller`。
+- **拼音與雙拼**：直接沿用 `Reading::AllSpellings()` 的全部拼音方案表，解碼音節與簡拼。
+- **英文 QWERTY**：以 `english-words.txt` 搭配詞頻先驗與官方大小寫表解碼單字，自動補空白、支援 Shift 首字大寫，並於候選列顯示前幾名候選詞供單擊替換。
+
+主程式與鍵盤內設定面板皆提供「滑動輸入」（`GlideTyping`，預設開啟）開關。
 
 來源：[platforms/ios/Keyboard/KeyboardViewController.mm:251-298]() [platforms/ios/Keyboard/KeyboardViewController.mm:1334-1389]()
 

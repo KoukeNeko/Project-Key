@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "engines/Composer.h"
+#include "engines/GlideDecoder.h"
 #include "controller/Controller.h"
 #include "model/Big5.h"
 #include "model/InputMacro.h"
@@ -2233,6 +2234,117 @@ int main(int argc, char** argv) {
     assert(fullOnly.typeReadingKey('w') == Composer::KeyResult::kHandled);
     assert(fullOnly.typeReadingKey('j') == Composer::KeyResult::kHandled);
     assert(fullOnly.readingCount() <= 1 && fullOnly.pendingReading() == "ㄊㄨ");
+
+    // 8. Abbreviated candidate ordering & lattice width: after 今天 (rw) + ㄎㄅ (d1), ㄎ*-ㄅ* candidates
+    // (e.g. 課表) must come before 3-char wildcard collisions (ㄊ*-ㄎ*-ㄅ* like 桃科八), and bigram context
+    // must be able to promote 課表 even when ranked past kWordsPerNode (10) in raw unigram order.
+    typeSeq("rwd1");
+    assert(ab.readingCount() == 4 && ab.segments().size() >= 2 && ab.segments().back().length == 2);
+    {
+      auto cands = ab.candidates(ab.segments().back(), /*fromEnd=*/true);
+      auto posKebiao = std::find(cands.begin(), cands.end(), "課表");
+      assert(posKebiao != cands.end());
+      for (auto it = cands.begin(); it != posKebiao; ++it) {
+        assert(ProjectKey::CharModel::CodePoints(*it).size() == 2);
+      }
+    }
+    {
+      std::string biPath = tempPath("ComposerTest-abbrev-kebiao.bin");
+      assert(ProjectKey::Bigram::save(biPath, {"今天", "課表"}, {{0ull << 32 | 1, -0.2f}}));
+      auto bi = std::make_shared<ProjectKey::Bigram>();
+      assert(bi->load(biPath));
+      ProjectKey::ZhuyinComposer abBi(lm, bi, nullptr, Composer::kContextWeight, Composer::kTrigramWeight,
+                                      nullptr, Composer::kCharWeight, nullptr, /*abbreviated=*/true, false, false);
+      for (char c : std::string("rwd1")) assert(abBi.typeReadingKey(c) == Composer::KeyResult::kHandled);
+      assert(abBi.text() == "今天課表");
+      std::remove(biPath.c_str());
+    }
+  }
+
+  // GlideDecoder: Daqian Zhuyin (single syllable + abbreviated multi-syllable), Pinyin, and English QWERTY.
+  {
+    auto englishWords = std::make_shared<ProjectKey::EnglishWords>();
+    const bool loadedEnglish = englishWords->load("core/data/english-words.txt") ||
+                               englishWords->load("../../core/data/english-words.txt");
+    assert(loadedEnglish && "english-words.txt not found");
+    ProjectKey::GlideDecoder glide(lm, nullptr, englishWords, nullptr);
+
+    auto makeGrid = [](const std::vector<std::string>& rows) {
+      std::vector<ProjectKey::GlideKey> keys;
+      for (size_t r = 0; r < rows.size(); ++r) {
+        for (size_t c = 0; c < rows[r].size(); ++c) {
+          char ch = rows[r][c];
+          if (ch == ' ') continue;
+          keys.push_back({ch, 20.0f + static_cast<float>(c) * 40.0f, 20.0f + static_cast<float>(r) * 50.0f, 36.0f, 44.0f});
+        }
+      }
+      return keys;
+    };
+    auto synthPath = [](const std::vector<ProjectKey::GlideKey>& keys, const std::string& seq) {
+      std::vector<ProjectKey::GlidePoint> pts;
+      auto centerOf = [&](char ch) {
+        for (const auto& k : keys) {
+          if (k.key == ch) return std::pair<float, float>{k.x, k.y};
+        }
+        assert(false && "key not in synthetic layout");
+        return std::pair<float, float>{0.0f, 0.0f};
+      };
+      for (size_t i = 0; i + 1 < seq.size(); ++i) {
+        auto [x0, y0] = centerOf(seq[i]);
+        auto [x1, y1] = centerOf(seq[i + 1]);
+        for (int s = 0; s < 8; ++s) {
+          float t = static_cast<float>(s) / 8.0f;
+          pts.push_back({x0 + t * (x1 - x0), y0 + t * (y1 - y0), 0.01 * static_cast<double>(pts.size())});
+        }
+      }
+      auto [xe, ye] = centerOf(seq.back());
+      pts.push_back({xe, ye, 0.01 * static_cast<double>(pts.size())});
+      return pts;
+    };
+
+    const auto daqian = makeGrid({"1234567890", "qwertyuiop", "asdfghjkl;", "zxcvbnm,./"});
+    // Zhuyin single toned syllable: ㄋ→ㄧ→ˇ ("su3")
+    {
+      auto res = glide.decodeZhuyin(synthPath(daqian, "su3"), daqian, /*abbreviated=*/true);
+      assert(!res.empty() && res.front().text == "su3");
+    }
+    // Zhuyin single untoned syllable: ㄏ→ㄠ ("cl")
+    {
+      auto res = glide.decodeZhuyin(synthPath(daqian, "cl"), daqian, /*abbreviated=*/true);
+      assert(!res.empty() && res.front().text == "cl");
+    }
+    // Zhuyin abbreviated 2-char word: ㄋ→ㄏ ("sc" -> 你好) and ㄨ→ㄇ ("ja" -> 我們)
+    {
+      auto res1 = glide.decodeZhuyin(synthPath(daqian, "sc"), daqian, /*abbreviated=*/true);
+      assert(!res1.empty() && res1.front().text == "sc");
+      auto res2 = glide.decodeZhuyin(synthPath(daqian, "ja"), daqian, /*abbreviated=*/true);
+      assert(!res2.empty() && res2.front().text == "ja");
+    }
+    // Zhuyin abbreviated 4-char two-word glide: ㄨ→ㄇ→ㄧ→ㄑ ("jauf")
+    {
+      auto res = glide.decodeZhuyin(synthPath(daqian, "jauf"), daqian, /*abbreviated=*/true);
+      assert(!res.empty() && res.front().text == "jauf");
+    }
+
+    const auto qwerty = makeGrid({"1234567890", "qwertyuiop", "asdfghjkl'", " zxcvbnm?!"});
+    // Hanyu Pinyin single syllables: "hao", "zhong"
+    {
+      auto r1 = glide.decodePinyin(synthPath(qwerty, "hao"), qwerty, ProjectKey::Romanization::kHanyu, true);
+      assert(!r1.empty() && r1.front().text == "hao");
+      auto r2 = glide.decodePinyin(synthPath(qwerty, "zhong"), qwerty, ProjectKey::Romanization::kHanyu, true);
+      assert(!r2.empty() && r2.front().text == "zhong");
+    }
+    // English QWERTY words: "hello", "world", "the", "keyboard"
+    {
+      auto r1 = glide.decodeEnglish(synthPath(qwerty, "helo"), qwerty);
+      assert(!r1.empty() && r1.front().text == "hello");
+      auto r2 = glide.decodeEnglish(synthPath(qwerty, "world"), qwerty);
+      assert(!r2.empty() && r2.front().text == "world");
+      auto r3 = glide.decodeEnglish(synthPath(qwerty, "the"), qwerty);
+      assert(!r3.empty() && r3.front().text == "the");
+      auto r4 = glide.decodeEnglish(synthPath(qwerty, "keyboard"), qwerty);
+      assert(!r4.empty() && r4.front().text == "keyboard");
+    }
   }
 
   std::printf("ComposerTest passed\n");

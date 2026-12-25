@@ -97,6 +97,18 @@ const std::vector<std::string>& Reading::WholeSyllables(Romanization r, const st
   return it != whole.end() ? it->second : kEmpty;
 }
 
+std::vector<std::string> Reading::AllSpellings(Romanization r) {
+  std::vector<std::string> spellings;
+  if (r == Romanization::kNone) return spellings;
+  const auto& whole = SpellingsOf(r).whole;
+  spellings.reserve(whole.size());
+  for (const auto& [letters, syllables] : whole) {
+    if (!letters.empty() && !syllables.empty()) spellings.push_back(letters);
+  }
+  std::sort(spellings.begin(), spellings.end());
+  return spellings;
+}
+
 std::vector<std::string> Reading::InitialsFor(Romanization r, const std::string& letters) {
   std::vector<std::string> initials;
   if (r == Romanization::kNone || letters.empty()) return initials;

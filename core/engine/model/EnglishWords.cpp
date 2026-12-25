@@ -197,4 +197,20 @@ bool EnglishWords::contains(std::string_view text) const {
   return any;
 }
 
+void EnglishWords::forEachWord(const std::function<void(std::string_view)>& fn) const {
+  if (!fn) return;
+  if (!mappedSorted_) {
+    for (std::string_view w : fallbackWords_) fn(w);
+    return;
+  }
+  size_t pos = dataStart_;
+  std::string line;
+  while (pos < dataEnd_) {
+    size_t lineStart = pos, nextLineStart = dataEnd_;
+    readLineContaining(pos, dataStart_, dataEnd_, lineStart, nextLineStart, line);
+    if (!line.empty() && line[0] != '#') fn(line);
+    pos = nextLineStart;
+  }
+}
+
 }  // namespace ProjectKey

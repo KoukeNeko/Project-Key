@@ -401,8 +401,11 @@ void LatticeDecoder::Walk::addWords() {
       continue;
     }
     const size_t choicesBefore = choices_.size();
+    const bool wildcardPhrase =
+        node.unitCount >= 2 && !node.punctuation && node.reading.find(kAnyTone) != std::string::npos;
+    const size_t wordLimit = wildcardPhrase ? kAbbrevWordsPerNode : kWordsPerNode;
     size_t added = 0, scanned = 0;
-    for (; scanned < unigrams.size() && added < kWordsPerNode; scanned++) {
+    for (; scanned < unigrams.size() && added < wordLimit; scanned++) {
       if (IsMacro(unigrams[scanned].rawValue())) continue;
       addWord(node, unigrams[scanned].value(), unigrams[scanned].score(), /*applyReadingPrior=*/true, scanned);
       added++;

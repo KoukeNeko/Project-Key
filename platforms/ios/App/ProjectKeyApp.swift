@@ -36,6 +36,7 @@ struct ContentView: View {
   @AppStorage("IOS18Style", store: sharedDefaults) private var ios18Style = false  // the keyboard's kIOS18StyleKey
   @AppStorage("Haptics", store: sharedDefaults) private var haptics = 1  // kHapticsKey: 0 off, 1 light, 2 medium, 3 heavy
   @AppStorage("CharacterPreview", store: sharedDefaults) private var characterPreview = true  // kCharacterPreviewKey
+  @AppStorage("GlideTyping", store: sharedDefaults) private var glideTyping = true  // kGlideTypingKey
   // One item a line, with the keyboard's default (kCustomSymbolsKey).
   @AppStorage("CustomSymbols", store: sharedDefaults) private var customSymbols =
     "(´・ω・`)\n(╯°□°)╯︵ ┻━┻\n¯\\_(ツ)_/¯\n(｡•̀ᴗ-)✧\nಠ_ಠ"
@@ -134,6 +135,10 @@ struct ContentView: View {
             Text("重").tag(3)
           }
           Toggle("字元預覽", isOn: $characterPreview)
+          Toggle(isOn: $glideTyping) {
+            Text("滑動輸入")
+            Text("在注音、拼音或英文鍵盤上滑動即可輸入，短距離滑動仍可微調按鍵")
+          }
           NavigationLink {
             ItemListView(title: "自訂符號", lines: $customSymbols)
           } label: {

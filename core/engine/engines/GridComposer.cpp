@@ -131,14 +131,38 @@ void GridComposer::addSpanChoices(const Segment& segment, bool fromEnd, Choices&
       }
     }
   }
+  auto hasWildcard = [&](size_t from, size_t to) {
+    const std::vector<std::string>& all = grid_.readings();
+    for (size_t i = from; i < to && i < all.size(); ++i) {
+      if (!all[i].empty() && all[i].back() == IComposer::kAnyTone) return true;
+    }
+    return false;
+  };
+  const bool deferWildcardLonger = segment.length >= 2;
   if (!fromEnd) {
-    for (size_t to = maxEnd; to > end; to--) add(segment.start, to, nullptr);
-    for (size_t to = end; to > segment.start; to--) add(segment.start, to, to == end && chosen ? &*chosen : nullptr);
+    for (size_t to = maxEnd; to > end; to--) {
+      if (!deferWildcardLonger || !hasWildcard(segment.start, to)) add(segment.start, to, nullptr);
+    }
+    if (end > segment.start) add(segment.start, end, chosen ? &*chosen : nullptr);
+    if (deferWildcardLonger) {
+      for (size_t to = maxEnd; to > end; to--) {
+        if (hasWildcard(segment.start, to)) add(segment.start, to, nullptr);
+      }
+    }
+    for (size_t to = end; to > segment.start + 1; to--) add(segment.start, to - 1, nullptr);
     return;
   }
-  for (size_t from = longest; from < segment.start; from++) add(from, end, nullptr);
-  for (size_t from = segment.start; from < end; from++) {
-    add(from, end, from == segment.start && chosen ? &*chosen : nullptr);
+  for (size_t from = longest; from < segment.start; from++) {
+    if (!deferWildcardLonger || !hasWildcard(from, end)) add(from, end, nullptr);
+  }
+  if (segment.start < end) add(segment.start, end, chosen ? &*chosen : nullptr);
+  if (deferWildcardLonger) {
+    for (size_t from = longest; from < segment.start; from++) {
+      if (hasWildcard(from, end)) add(from, end, nullptr);
+    }
+  }
+  for (size_t from = segment.start + 1; from < end; from++) {
+    add(from, end, nullptr);
   }
 }
 
