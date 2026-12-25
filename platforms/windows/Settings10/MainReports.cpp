@@ -234,7 +234,7 @@ std::wstring SettingsWindow::DiagnosticsReport() {
       {L"OmitTones", 0},          {L"DigitPicks", 0},       {L"ShuangpinKeys", 1},      {L"Abbreviated", 0},
       {L"FuzzySounds", 0},        {L"MixedInput", 1},       {L"CapsLockToggle", 0},     {L"EnglishPhraseFirst", 0},
       {L"JapanesePrivate", 0},    {L"JapaneseTraditional", 0}, {L"ModePerApp", 0},     {L"ShowModeOnFocus", 1},
-      {L"Juche", 0},              {L"ShiftToggle", 1},      {L"SimplifiedToggle", 0},   {L"FullWidthToggle", 1},
+      {L"GameMode", 0},           {L"Juche", 0},              {L"ShiftToggle", 1},      {L"SimplifiedToggle", 0},   {L"FullWidthToggle", 1},
       {L"EmojiList", 0},          {L"EnglishToZhuyin", 1},  {L"ZhuyinToEnglish", 1},    {L"TabSwitchesMode", 1},
       {L"Dictation", 0},          {L"NextDoubtful", 1},     {L"KeypadPicks", 0},
       {L"TypingCandidates", 1},   {L"ShowModeBadge", 1},    {L"ShowWidthFill", 1},      {L"InputWindow", 0},

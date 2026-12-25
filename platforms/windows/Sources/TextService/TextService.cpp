@@ -1928,8 +1928,8 @@ void TextService::openChanged() {
   ITfContext* context = focusedContext();
   if (context && !keyboardDisabled(context)) {
     finishReview();
-    request(context, {Protocol::Request::kOpen, {}, *open});
-    if (game_ == GameState::kChatting) syncOpen(/*leaving=*/false);  // closed by the game, yet its chat goes on (setOpen)
+    const bool answered = request(context, {Protocol::Request::kOpen, {}, *open}).has_value();
+    if (answered && game_ == GameState::kChatting) syncOpen(/*leaving=*/false);  // closed by the game, yet its chat goes on (setOpen)
   }
   SafeRelease(context);
 }
