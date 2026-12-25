@@ -2040,6 +2040,9 @@ static UIFont *SymbolFont(NSString *symbol) {
         [timer invalidate];
         return;
       }
+      if (inner->_controller->isComposing() || inner.textDocumentProxy.hasText) {
+        [inner click];
+      }
       [inner deleteOnce];
     }];
   }];
