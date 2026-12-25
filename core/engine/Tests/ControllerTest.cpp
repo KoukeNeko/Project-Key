@@ -8405,7 +8405,7 @@ int main(int argc, char** argv) {
 
     // Bigram nextWordPredictions returns top continuations following committed Hanzi.
     {
-      std::string biPath = TempPath("ControllerTest-nextwords.bin");
+      std::string biPath = (TestRoot() / "ControllerTest-nextwords.bin").string();
       assert(ProjectKey::Bigram::save(biPath, {"今天", "天氣", "課表", "晚上"},
                                       {{0ull << 32 | 1, -0.3f}, {0ull << 32 | 2, -0.5f}, {0ull << 32 | 3, -0.8f}}));
       auto bi = std::make_shared<ProjectKey::Bigram>();
