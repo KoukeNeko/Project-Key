@@ -90,15 +90,26 @@ bool Controller::composingSpace(bool empty) {
   }
   if (composer_->hasPendingReading()) {
     typed_ = true;
-    if (composer_->completeWithFirstTone() == Composer::KeyResult::kInvalid) {
-      if (progressiveTouch() && !candidates_.empty()) {
+    if (progressiveTouch() && !candidates_.empty()) {
+      const std::string open = typingReading();
+      bool hasRealFirstTone = false;
+      if (!open.empty() && env_.lm) {
+        for (const auto& u : env_.lm->getUnigrams(open)) {
+          if (u.value() != open) {
+            hasRealFirstTone = true;
+            break;
+          }
+        }
+      }
+      if (!hasRealFirstTone || composer_->completeWithFirstTone() == Composer::KeyResult::kInvalid) {
         chooseAndCommit(0);
         return true;
       }
-      client_.beep();
-    } else if (boBan()) {
-      startChoosingAt(0, /*render=*/false);
+      refresh();
+      return true;
     }
+    if (composer_->completeWithFirstTone() == Composer::KeyResult::kInvalid) client_.beep();
+    else if (boBan()) startChoosingAt(0, /*render=*/false);
     refresh();
     return true;
   }
