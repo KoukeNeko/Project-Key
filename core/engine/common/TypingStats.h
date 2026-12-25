@@ -40,6 +40,7 @@ class TypingStats {
   explicit TypingStats(std::string path) : path_(std::move(path)) {
     std::string text;
     if (!LearningFile::Read(path_, text, true, LearningFile::Format::Statistics)) return;
+    stamp_ = FileStamp(path_);  // after reading, which may have encrypted an older file
     std::istringstream in(std::move(text));
     std::string version;
     if (!(in >> version) || version != "PK1") return;
@@ -55,9 +56,9 @@ class TypingStats {
     saved_ = true;
   }
 
-  // After a focus change, notice a cleared snapshot before counting new input.
+  // Before counting new input, notice a snapshot cleared or saved elsewhere.
   void resume() {
-    if (saved_ && !dirty_ && missing()) *this = TypingStats(path_);
+    if (!dirty_) reread();
   }
 
   // No snapshot on disk: never saved, or deleted since. False when that cannot be told.
@@ -122,11 +123,8 @@ class TypingStats {
     auto now = std::chrono::steady_clock::now();
     if (!force && now - last_ < std::chrono::seconds(5)) return;
     last_ = now;
-    // A settings window deleted the snapshot. Never recreate the old history.
-    if (saved_ && missing()) {
-      *this = TypingStats(path_);
-      return;
-    }
+    // Never write over another server's counts, or recreate a history the settings window deleted.
+    if (reread()) return;
     if (SaveLearningFile(path_, [&](std::ostream& out) {
           out << "PK1 " << characters_;
           for (auto n : keys_) out << ' ' << n;
@@ -135,6 +133,7 @@ class TypingStats {
         })) {
       dirty_ = false;
       saved_ = true;
+      stamp_ = FileStamp(path_);
     }
   }
 
@@ -330,7 +329,17 @@ class TypingStats {
     return days_[0];
   }
 
+  // Whether the snapshot changed since it was read or saved here. It is read again, dropping the
+  // counts not saved yet, as ReloadLearningFile does; one that cannot be read leaves them for later.
+  bool reread() {
+    if (FileStamp(path_) == stamp_) return false;
+    TypingStats now(path_);
+    if (now.saved_ || missing()) *this = std::move(now);
+    return true;
+  }
+
   std::string path_;
+  std::optional<FileVersion> stamp_;
   std::array<uint64_t, 128> keys_{};
   std::array<Day, 7> days_{};
   uint64_t characters_ = 0;

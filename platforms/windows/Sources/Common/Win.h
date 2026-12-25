@@ -37,9 +37,16 @@ inline void PrioritizeTypingThread() {
 // app container, whose token keeps the user.
 std::wstring UserSid();
 
-// One engine server per user: \\.\pipe\ProjectKey-<SID>.
-inline std::wstring PipeName() {
+// The one pipe of a user, whatever the session: text services up to 0.21.5, which stay loaded in running apps, use it.
+inline std::wstring LegacyPipeName() {
   return L"\\\\.\\pipe\\ProjectKey-" + UserSid();
+}
+
+// One engine server per user and session, as its windows show only on its own desktop: \\.\pipe\ProjectKey-<SID>-<session>.
+inline std::wstring PipeName() {
+  DWORD session = 0;
+  ProcessIdToSessionId(GetCurrentProcessId(), &session);
+  return LegacyPipeName() + L"-" + std::to_wstring(session);
 }
 
 // The folder a module (or the executable, for nullptr) was loaded from, with a trailing backslash.

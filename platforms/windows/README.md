@@ -10,7 +10,7 @@
 | `ProjectKeyServer.exe` | 每位使用者一個行程 | 持有詞庫、上下文模型、選字紀錄、語音辨識與中／英狀態；繪製候選視窗與中／英標記；讀寫登錄檔設定 |
 | `Settings\ProjectKeySettings.exe` | 由輸入法或開始選單開啟 | WinUI 3 設定視窗 |
 
-文字服務與伺服器透過 named pipe `\\.\pipe\ProjectKey-<使用者 SID>` 溝通，ACL 開放予 AppContainer 與低完整性層級以支援 Store App 與沙盒 App；伺服器僅對一般（非沙盒）App 啟用個人化學習與語音輸入。
+文字服務與伺服器透過 named pipe `\\.\pipe\ProjectKey-<使用者 SID>-<工作階段 ID>` 溝通，ACL 開放予 AppContainer 與低完整性層級以支援 Store App 與沙盒 App；伺服器僅對一般（非沙盒）App 啟用個人化學習與語音輸入。
 
 ### 安全桌面（UAC、登入畫面）
 

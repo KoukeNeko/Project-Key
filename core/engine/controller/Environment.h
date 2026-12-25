@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "common/Client.h"
+#include "common/LearningFile.h"
 #include "common/Settings.h"
 #include "common/Utf8.h"
 #include "controller/RefineCoordinator.h"
@@ -31,10 +32,6 @@
 #include "UserOverrideModel.h"
 
 namespace ProjectKey {
-
-// When a file was written, how long it is and which file it is: each save replaces the file, so a
-// save within one tick of a coarse clock (Windows') that DPAPI's padding leaves the length of still differs.
-using FileVersion = std::tuple<std::filesystem::file_time_type, std::uintmax_t, uint64_t>;
 
 // At startup, once: the 語音模型 chosen before kAutomaticSpeech (stored only once chosen) becomes every mode's,
 // chosen by hand and saved so the settings windows show it; 台灣黑熊 without it downloaded becomes the Qwen3-ASR
@@ -295,8 +292,6 @@ std::string ExcludedPhrasesPath(const Environment& env);
 // 日's own words and those it excludes, beside them too, with kana readings ("漢字 か-ん-じ").
 std::string JapanesePhrasesPath(const Environment& env);
 std::string JapaneseExcludedPath(const Environment& env);
-// The file's version; none when it is missing.
-std::optional<FileVersion> FileStamp(const std::string& utf8Path);
 // Reads choices.txt, pinyin-choices.txt and personal.txt again when another program (the settings
 // window, LearningRecords) changed them, dropping what was learned here since the last save.
 void ReloadLearning(Environment& env);

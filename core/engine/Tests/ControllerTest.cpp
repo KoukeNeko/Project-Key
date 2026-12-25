@@ -973,6 +973,27 @@ int main(int argc, char** argv) {
       typing.deactivate();
       assert(Contains(TypingStats(file.string()).report(), "Backspace  2"));
     }
+    {
+      // Two servers of one user, on two desktops, count in turn: neither writes over the other's.
+      fs::remove(file);
+      TypingStats here(file.string()), there(file.string());
+      auto press = [](TypingStats& counts) {
+        counts.resume();
+        counts.press(14, 0, 20260101);
+        counts.flush(true);
+      };
+      for (int i = 0; i < 2; ++i) {
+        press(here);
+        press(there);
+      }
+      assert(Contains(TypingStats(file.string()).report(), "Backspace  4"));
+      // Counts still unsaved when the other saves are dropped, not its file.
+      here.resume();
+      here.press(14, 0, 20260101);
+      press(there);
+      here.flush(true);
+      assert(Contains(TypingStats(file.string()).report(), "Backspace  5"));
+    }
     TypingStats counts((dir / "daily").string());
     for (int i = 1; i <= 8; ++i) {
       assert(counts.press(30, 0, 20260100 + i).empty());
