@@ -47,6 +47,7 @@ void ClearPinyinChoices(Environment& env) {
   if (env.pinyinUserChoices) {
     env.pinyinUserChoices->clear();
     env.pinyinUserChoicesDirty = true;
+    env.pinyinUserChoicesStamp = FileStamp(PinyinUserChoicesPath(env));
     SaveUserChoices(env, /*force=*/true);
   }
 }
@@ -60,15 +61,18 @@ void ClearChoices(Environment& env, bool clearStats) {
   // All data was deleted, with counts not saved yet. Clearing only the choices leaves the counts.
   if (clearStats && env.typingStats && env.typingStats->missing()) env.typingStats.reset();
   ClearRecentChoices(env);
+  // Whatever the files hold by now goes too: it is not read again first.
   if (env.userChoices) {
     env.userChoices->clear();
     env.userChoicesDirty = true;
+    env.userChoicesStamp = FileStamp(env.userChoicesPath);
   }
   ClearPinyinChoices(env);
   if (env.userChoicesDirty) SaveUserChoices(env, /*force=*/true);
   if (!env.personal) return;
   env.personal->clear();
   env.personalDirty = true;
+  env.personalStamp = FileStamp(env.personalPath);
   SavePersonal(env, /*force=*/true);
 }
 

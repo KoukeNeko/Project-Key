@@ -333,6 +333,19 @@ int main(int argc, char** argv) {
     uint64_t version = env.personal->version();
     ReloadLearning(env);
     assert(env.personal->version() == version && has("^再見"));
+    // One that began while there was no file does not write over what another server saved since.
+    Environment late;
+    late.personal = std::make_shared<PersonalModel>();
+    late.personalPath = env.personalPath;
+    late.personal->learn("晚安");
+    late.personalDirty = true;
+    SavePersonal(late, true);
+    assert(late.personal->counts() == env.personal->counts() && !late.personalDirty);
+    // Clearing empties the files even if they were never read here.
+    late.personalStamp.reset();
+    ClearChoices(late, /*clearStats=*/false);
+    ReloadLearning(env);
+    assert(late.personal->empty() && env.personal->empty());
     assert(LearningRecords::Clear(folder));
     ReloadLearning(env);
     assert(env.userChoices->empty() && env.personal->empty() && LearningRecords::Choices(folder).empty());

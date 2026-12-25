@@ -34,7 +34,7 @@ inline bool SaveLearning(const std::shared_ptr<Model>& model, const std::string&
   saved = now;
   LearningFile::Lock lock(path);
   if (!lock) return false;
-  if (known && ReloadLearningFile(model, path, known, dirty, refines)) return true;
+  if (ReloadLearningFile(model, path, known, dirty, refines)) return true;
   if (model->save(path)) dirty = false;
   known = FileStamp(path);
   return false;

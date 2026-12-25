@@ -710,9 +710,10 @@ int SelfTest() {
   return failure.empty() ? 0 : 1;
 }
 
+constexpr DWORD kRetryMs = 50;
 constexpr DWORD kLegacyPipeRetryMs = 10000;
 
-// Serves the clients of one pipe name; returns only when the name cannot be had.
+// Serves the clients of one pipe name; returns when another server has it.
 void Listen(const std::wstring& name, SECURITY_ATTRIBUTES* security) {
   auto create = [&](DWORD flags) {
     return CreateNamedPipeW(name.c_str(), PIPE_ACCESS_DUPLEX | flags,
@@ -722,14 +723,16 @@ void Listen(const std::wstring& name, SECURITY_ATTRIBUTES* security) {
   HANDLE pipe = create(FILE_FLAG_FIRST_PIPE_INSTANCE);  // no one else may own the name
   while (pipe != INVALID_HANDLE_VALUE) {
     const bool connected = ConnectNamedPipe(pipe, nullptr) || GetLastError() == ERROR_PIPE_CONNECTED;
-    const HANDLE next = create(0);  // before this one closes, so the name is never free for another server
+    // Before this one closes, so the name is never free for another server. Out of resources: once there are some.
+    HANDLE next;
+    while ((next = create(0)) == INVALID_HANDLE_VALUE) Sleep(kRetryMs);
     if (!connected) {
       CloseHandle(pipe);
     } else if (gConnections.fetch_add(1) >= kMaxConnections) {
       gConnections--;
       DisconnectNamedPipe(pipe);
       CloseHandle(pipe);
-      Sleep(50);  // a client that keeps reconnecting does not keep this loop busy
+      Sleep(kRetryMs);  // a client that keeps reconnecting does not keep this loop busy
     } else {
       try {
         std::thread(Serve, pipe).detach();
