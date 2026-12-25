@@ -206,7 +206,19 @@ InputMode Controller::modeBeforeEnglish() const {
 }
 
 void Controller::setOpen(bool open) {
-  if (game_.suspended() || !env_.settings->flag(Setting::kEnglishMode) || open != EnglishModeActive(env_)) return;
+  // A game that opens the input method in its text fields and closes it outside them (Minecraft 26.1 and 26.2).
+  if (game_.suspended()) {
+    if (!open) return;
+    game_.forgetPressed();
+    startChat(/*byKey=*/false, GameMode::Clock::now());
+    return;
+  }
+  if (game_.chatting() && !open) {
+    // Its chat key opened the input method before the field was there, and the game closed it once more.
+    if (!game_.justOpenedByKey(GameMode::Clock::now())) endChat(/*wrongKey=*/false);
+    return;
+  }
+  if (!env_.settings->flag(Setting::kEnglishMode) || open != EnglishModeActive(env_)) return;
   commit();
   forgetEnglishRun();
   env_.shiftWalk.reset();

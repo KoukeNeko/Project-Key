@@ -16,7 +16,7 @@ namespace ProjectKey.Settings;
 // 遊戲模式, and the apps it knows, which the engine server lists as they are played (core/engine/common/GameApps.h).
 public sealed partial class MainWindow {
   private void BindGameMode() {
-    Bind(GameMode, "GameMode");
+    Bind(GameMode, "GameMode", false);
     showDefaults.Add(ShowGames);
     languageRefresh.Add(ShowGames);
     Activated += (_, args) => {  // one may have been played since

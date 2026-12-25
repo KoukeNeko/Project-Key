@@ -375,8 +375,9 @@ Card SettingsWindow::AddCard(Panel parent, const char* header, const char* descr
     settings_.push_back({header, Find<NavigationViewItem>(page_->first), card, {header, page_->second, group_, description ? description : ""}});
     if (auto element = control.try_as<FrameworkElement>()) AddOptions(card, {to_string(unbox_value_or<hstring>(element.Tag(), L""))});
   }
-  Localize([card, header, description] {
+  Localize([card, header, description, toggle = control.try_as<ToggleSwitch>()] {
     if (header) card.header.Text(Tr(header));
+    if (header && toggle) Automation::AutomationProperties::SetName(toggle, Tr(header));  // for screen readers
     if (description) card.description.Text(Tr(description));
     card.header.Visibility(card.header.Text().empty() ? Visibility::Collapsed : Visibility::Visible);
     card.description.Visibility(card.description.Text().empty() ? Visibility::Collapsed : Visibility::Visible);
@@ -867,6 +868,10 @@ void SettingsWindow::BuildGeneral() {
   Bind(modePerApp, L"ModePerApp", false);
   Bind(showModeOnFocus, L"ShowModeOnFocus", true);
   Bind(juche, L"Juche", false);
+  Group(page, "遊戲");
+  auto gameMode = Toggle();
+  AddCard(page, "遊戲模式（Alpha）", "在遊戲中停用輸入法，僅於聊天時恢復。此功能仍在 Alpha 測試階段，部分遊戲可能偵測有誤。", gameMode);
+  Bind(gameMode, L"GameMode", false);
 }
 
 static void Slide(const Media::TranslateTransform& what, double to, bool animated) {
