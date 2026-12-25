@@ -119,7 +119,7 @@
   MOD --&gt; DATA
   MOD --&gt; USER
 </pre></figure>
-<p>macOS、Linux 與 iOS 的前端在自己的行程內建立 <code>Controller</code>。Windows 的文字服務是載入每個應用程式的 DLL，詞庫與模型則由每位使用者一個的伺服器行程持有，兩者以 named pipe 溝通，應用程式不必各自載入一份模型。</p>
+<p>macOS、Linux 與 iOS 的前端在自己的行程內建立 <code>Controller</code>。Windows 的文字服務是載入每個應用程式的 DLL，詞庫與模型則由每個登入工作階段一個的伺服器行程持有，兩者以 named pipe 溝通，應用程式不必各自載入一份模型。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/macos/Sources/InputController.mm#L1538" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>InputController.mm<wbr><span>:1538</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/windows/Sources/Server/Server.cpp#L444-L455" class="cite">platforms/<wbr>windows/<wbr>Sources/<wbr>Server/<wbr>Server.cpp<wbr><span>:444-455</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/Keyboard/KeyboardViewController.mm#L759" class="cite">platforms/<wbr>ios/<wbr>Keyboard/<wbr>KeyboardViewController.mm<wbr><span>:759</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/linux/Sources/ProjectKey.cpp#L880-L892" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp<wbr><span>:880-892</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/windows/README.md#L7-L13" class="cite">platforms/<wbr>windows/<wbr>README.md<wbr><span>:7-13</span></a></p>
 <h2 id="引擎內部的分工">引擎內部的分工</h2>
 <p><code>Controller</code> 處理按鍵規則與候選視窗的狀態，實際的組字交給 <code>IComposer</code> 的實作。注音、拼音與日文各有一個 composer，共用同一組介面，所以 <code>Controller</code> 的多數流程不需要知道目前是哪一種讀音系統。</p>

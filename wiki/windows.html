@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Windows 文字服務與伺服器 · Project Key Wiki</title>
-<meta name="description" content="Windows 版分成兩個主要部分：載入每個應用程式的 TSF 文字服務 ProjectKey.dll，以及每位使用者一個的伺服器行程 ProjectKeyServer.exe。前者只轉送按鍵與改寫文件，後者持有引擎、模型與學習資料，並繪製候選視窗。設定程式與安裝流程見 Windows 設定程式與安裝。">
+<meta name="description" content="Windows 版分成兩個主要部分：載入每個應用程式的 TSF 文字服務 ProjectKey.dll，以及每個登入工作階段一個的伺服器行程 ProjectKeyServer.exe。前者只轉送按鍵與改寫文件，後者持有引擎、模型與學習資料，並繪製候選視窗。設定程式與安裝流程見 Windows 設定程式與安裝。">
 <link rel="canonical" href="https://koukeneko.github.io/Project-Key/wiki/windows.html">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#F2F0EA">
@@ -13,7 +13,7 @@
 <meta property="og:locale" content="zh_TW">
 <meta property="og:url" content="https://koukeneko.github.io/Project-Key/wiki/windows.html">
 <meta property="og:title" content="Windows 文字服務與伺服器">
-<meta property="og:description" content="Windows 版分成兩個主要部分：載入每個應用程式的 TSF 文字服務 ProjectKey.dll，以及每位使用者一個的伺服器行程 ProjectKeyServer.exe。前者只轉送按鍵與改寫文件，後者持有引擎、模型與學習資料，並繪製候選視窗。設定程式與安裝流程見 Windows 設定程式與安裝。">
+<meta property="og:description" content="Windows 版分成兩個主要部分：載入每個應用程式的 TSF 文字服務 ProjectKey.dll，以及每個登入工作階段一個的伺服器行程 ProjectKeyServer.exe。前者只轉送按鍵與改寫文件，後者持有引擎、模型與學習資料，並繪製候選視窗。設定程式與安裝流程見 Windows 設定程式與安裝。">
 <meta property="og:image" content="https://koukeneko.github.io/Project-Key/wiki/og.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
@@ -47,7 +47,7 @@
     <article>
 <h1>Windows 文字服務與伺服器</h1>
 <details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#行程分工">行程分工</a></li><li class="h2"><a href="#類別與協定資料">類別與協定資料</a></li><li class="h2"><a href="#文字服務的生命週期">文字服務的生命週期</a></li><li class="h2"><a href="#一次按鍵的流程">一次按鍵的流程</a></li><li class="h3"><a href="#送出後重選">送出後重選</a></li><li class="h2"><a href="#管道協定">管道協定</a></li><li class="h2"><a href="#連線-逾時與安全性">連線、逾時與安全性</a></li><li class="h2"><a href="#安全桌面">安全桌面</a></li><li class="h2"><a href="#遊戲模式">遊戲模式</a></li><li class="h2"><a href="#伺服器行程">伺服器行程</a></li><li class="h2"><a href="#候選視窗">候選視窗</a></li><li class="h2"><a href="#建置與測試">建置與測試</a></li></ul></details>
-<p>Windows 版分成兩個主要部分：載入每個應用程式的 TSF 文字服務 <code>ProjectKey.dll</code>，以及每位使用者一個的伺服器行程 <code>ProjectKeyServer.exe</code>。前者只轉送按鍵與改寫文件，後者持有引擎、模型與學習資料，並繪製候選視窗。設定程式與安裝流程見 <a href="windows-settings.html">Windows 設定程式與安裝</a>。</p>
+<p>Windows 版分成兩個主要部分：載入每個應用程式的 TSF 文字服務 <code>ProjectKey.dll</code>，以及每個登入工作階段一個的伺服器行程 <code>ProjectKeyServer.exe</code>。前者只轉送按鍵與改寫文件，後者持有引擎、模型與學習資料，並繪製候選視窗。設定程式與安裝流程見 <a href="windows-settings.html">Windows 設定程式與安裝</a>。</p>
 <h2 id="行程分工">行程分工</h2>
 <p>TSF 會把文字服務載入到使用者打字的每個行程，而且應用程式關閉前不會換成新版。因此 DLL 刻意做得很少：它回報按鍵與游標位置、執行伺服器回覆的動作，其餘判斷都在伺服器。更新伺服器後，選字、排序與視窗外觀在所有已開啟的應用程式同時生效，不必重新啟動它們。</p>
 <figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">flowchart TD
@@ -190,7 +190,7 @@
 <p>改寫前，<code>checkReview()</code> 會確認焦點、游標位置與游標前的文字都和送出時相同，再只替換有差異的部分。文件有其他編輯、焦點改變、逾時或輸入其他按鍵時，DLL 以 <code>kFinishReview</code> 結束重選。其他平台使用引擎的 <code>InPlaceReview</code>，見 <a href="candidates.html">候選字、顯示與送出後重選</a>。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/windows/Sources/TextService/TextService.cpp#L704-L810" class="cite">platforms/<wbr>windows/<wbr>Sources/<wbr>TextService/<wbr>TextService.cpp<wbr><span>:704-810</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/windows/Sources/TextService/TextService.cpp#L881-L915" class="cite">platforms/<wbr>windows/<wbr>Sources/<wbr>TextService/<wbr>TextService.cpp<wbr><span>:881-915</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/windows/Sources/TextService/TextService.cpp#L952-L955" class="cite">platforms/<wbr>windows/<wbr>Sources/<wbr>TextService/<wbr>TextService.cpp<wbr><span>:952-955</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/windows/Sources/Common/ReviewRange.h#L8-L24" class="cite">platforms/<wbr>windows/<wbr>Sources/<wbr>Common/<wbr>ReviewRange.h<wbr><span>:8-24</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/windows/Sources/Server/Session.cpp#L66-L77" class="cite">platforms/<wbr>windows/<wbr>Sources/<wbr>Server/<wbr>Session.cpp<wbr><span>:66-77</span></a></p>
 <h2 id="管道協定">管道協定</h2>
-<p>管道名稱為 <code>\\.\pipe\ProjectKey-&lt;使用者 SID&gt;</code>，採訊息模式。數值為 little-endian，字串為帶長度的 UTF-8。<code>Reader</code> 在資料不足時設為失敗並回傳空值，呼叫端以 <code>ok()</code> 檢查，截斷的訊息不會讀到範圍外。</p>
+<p>管道名稱為 <code>\\.\pipe\ProjectKey-&lt;使用者 SID&gt;-&lt;工作階段 ID&gt;</code>，採訊息模式。候選視窗只能顯示在伺服器所在的桌面，所以同一位使用者若同時有兩個工作階段（例如遠端桌面或子工作階段），各用自己的伺服器。0.21.5 以前的 DLL 使用不含工作階段 ID 的名稱；伺服器也接聽這個名稱，由先啟動的一個持有。兩個伺服器共用學習紀錄與打字統計檔案，以資料夾內的 <code>learning.lock</code> 輪流寫入；儲存前若發現檔案已由另一個更新，就改為重新讀取，不覆寫。數值為 little-endian，字串為帶長度的 UTF-8。<code>Reader</code> 在資料不足時設為失敗並回傳空值，呼叫端以 <code>ok()</code> 檢查，截斷的訊息不會讀到範圍外。</p>
 <p>目前版本是 5，仍接受版本 4。應用程式可能長時間使用舊 DLL，所以伺服器以收到的訊息版本回覆；從版本 5 起，新增內容只能是接在末端的欄位或新動作，每個動作帶有長度，舊的一方可略過不認得的部分。</p>
 <div class="table"><table>
 <thead>
