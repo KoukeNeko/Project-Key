@@ -212,7 +212,7 @@
 <li>評測由專案自己設計與執行。去污染只能確認 Project Key 的訓練文字，其他系統是否學過這些文字無法查核。</li>
 <li>表中只列部分輸入法，完整名單在 <code>docs/benchmark.md</code>。原始輸出放在另一個分支，不在目前的原始碼中。</li>
 </ul>
-<p>拉風輸入法 0.14.0 另以引擎介面測試，在相同 5,700 句答對 4,875 句，為 85.5%。它沒有經過實際安裝的 macOS 前端，因此不列入同一張表。</p>
+<p>拉風輸入法 0.14.0 另以引擎介面測試，在相同 5,700 句答對 4,875 句，為 85.5%（未列入上方實裝版主表）。唯音輸入法 5.2.3 則以內建 <code>vChewingDebuggable</code> 無頭掛具同集加測，詳見 <code>docs/benchmark.md</code>：原廠辭典 55.8%（3,179 句，52.1 MB），外掛善解 1.3.0 DOTF 為 70.7%（250.6 MB；解除 2 秒逾時上限為 71.7%），外掛 Project Key DOTF 為 68.8%（242.3 MB；解除逾時上限為 72.6%）。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/docs/benchmark.md#L5-L28" class="cite">docs/<wbr>benchmark.md<wbr><span>:5-28</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/docs/benchmark.md#L30-L44" class="cite">docs/<wbr>benchmark.md<wbr><span>:30-44</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/tools/fair-eval/PROTOCOL.md#L92-L96" class="cite">tools/<wbr>fair-eval/<wbr>PROTOCOL.md<wbr><span>:92-96</span></a></p>
 <h2 id="日文盲測">日文盲測</h2>
 <p>題組共 600 句，一半取自日文維基百科，一半由語言模型撰寫。評測比較同一引擎的兩種設定：<code>base</code> 不使用日文整句模型，<code>neural</code> 使用。主要指標是字元正確率，協定的目標為 <code>neural</code> 達到 95%。</p>
