@@ -462,10 +462,10 @@ struct SettingsForm: View {
   @AppStorage(PKEnglishModeKey) private var englishMode = true
   @AppStorage(PKShiftToggleKey) private var shiftToggle = true
   @AppStorage(PKShiftSideKey) private var shiftSide = 0
-  @AppStorage(PKFullWidthToggleKey) private var fullWidthToggle = true
+  @AppStorage(PKFullWidthToggleKey) private var fullWidthToggle = false
   @AppStorage(PKModePerAppKey) private var modePerApp = false
   @AppStorage(PKShowModeOnFocusKey) private var showModeOnFocus = true
-  @AppStorage(PKShowWidthFillKey) private var showWidthFill = true
+  @AppStorage(PKShowWidthFillKey) private var showWidthFill = false
   @AppStorage(PKShowModeBadgeKey) private var showModeBadge = true
   @AppStorage(PKCapsLockToggleKey) private var capsLockToggle = false
   @AppStorage("JapanesePrivate") private var japanesePrivate = false
