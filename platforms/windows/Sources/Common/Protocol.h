@@ -79,6 +79,9 @@ enum class Request : uint8_t {
   kOpen = 28,  // the system opened (down) or closed the input method: Controller::setOpen
   kReloadSpeech = 29,  // from the settings app: dictation, its model or its downloads changed, and the other models did not
   kToggleGame = 30,    // the language bar's menu: 遊戲模式 on or off in this app (Controller::toggleGameMode)
+  kTriggerOcr = 31,    // the language bar's menu or text service: start Shottr-style screen OCR capture
+  kReloadOcr = 32,     // from the settings app: OCR setting, shortcut, engine, or downloaded model changed
+  kPollOcr = 33,       // text service polls for pending OCR text to insert into its focused field
 };
 
 // Where the windows go (Request::kPlace), in physical screen pixels.

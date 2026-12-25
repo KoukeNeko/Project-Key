@@ -121,6 +121,7 @@ public sealed partial class MainWindow : Window {
     Bind(CjkSpacing, "CjkSpacing", false);
     Bind(TabSwitchesMode, "TabSwitchesMode");
     Bind(Dictation, "Dictation", false);
+    BindOcr();
     Bind(TraditionalChinese, "TraditionalChinese");
     Bind(Simplified, "Simplified", false);
     Bind(SimplifiedToggle, "SimplifiedToggle", false);
@@ -252,6 +253,8 @@ public sealed partial class MainWindow : Window {
     ShowWidthFillCard.IsEnabled = fullWidthToggle && ShowModeBadge.IsOn;
     BadgeColorCard.IsEnabled = ShowModeOnFocusCard.IsEnabled = ShowModeBadge.IsOn;
     DictationKeyCard.IsEnabled = MicrophoneCard.IsEnabled = Dictation.IsOn;
+    OcrKeyCard.IsEnabled = OcrActionCard.IsEnabled = OcrKeepLineBreaksCard.IsEnabled =
+        OcrQrCodeCard.IsEnabled = OcrEngineCard.IsEnabled = Ocr.IsOn;
     FuzzySoundsCard.IsEnabled = chinese;
     EnglishPhraseFirstCard.Visibility = (ZhuyinToEnglish.IsOn || mixedInputActive) ? Visibility.Visible : Visibility.Collapsed;
     TabSwitchesModeCard.IsEnabled = EnglishMode.IsOn && (ZhuyinToEnglish.IsOn || mixedInputActive || EnglishToZhuyin.IsOn);
@@ -270,13 +273,30 @@ public sealed partial class MainWindow : Window {
 
   private void FollowAvailability() {
     foreach (var toggle in new[] { TraditionalChinese, Simplified, SimplifiedToggle, ShiftToggle, EnglishMode, BoBan, Abbreviated, MixedInput, FullWidthToggle,
-                                 Dictation, TypingCandidates, InputWindow, ZhuyinToEnglish, EnglishToZhuyin, ShowModeBadge })
+                                 Dictation, Ocr, TypingCandidates, InputWindow, ZhuyinToEnglish, EnglishToZhuyin, ShowModeBadge })
       toggle.Toggled += (_, _) => UpdateAvailability();
     foreach (var box in new[] { Japanese, InputMethod, SimplifiedInputMethod, Vertical })
       box.SelectionChanged += (_, _) => UpdateAvailability();
     Japanese.DropDownOpened += (_, _) => UpdateAvailability();
     languageRefresh.Add(UpdateAvailability);
     UpdateAvailability();
+  }
+
+  private void BindOcr() {
+    Bind(Ocr, "Ocr", false);
+    Bind(OcrAction, "OcrAction", 0);
+    Bind(OcrKeepLineBreaks, "OcrKeepLineBreaks", true);
+    Bind(OcrQrCode, "OcrQrCode", true);
+    Bind(OcrEngine, "OcrEngine", 0);
+    Ocr.Toggled += (_, _) => {
+      if (!restoring) SendToServer(32);  // Protocol.h: Request::kReloadOcr
+    };
+    OcrEngine.SelectionChanged += (_, _) => {
+      if (!restoring) SendToServer(32);
+    };
+    BindHotkey(OcrKeyButton, "OcrKey", "OcrModifiers", DefaultOcrVk, DefaultOcrMods,
+               allowLoneModifier: false, onChanged: () => { if (!restoring) SendToServer(32); });
+    Start(() => CheckForReleases(AddOnReleases(OcrModelCard, OcrModel)));
   }
 
 #if ADVANCED_MODEL
@@ -477,6 +497,7 @@ public sealed partial class MainWindow : Window {
     foreach (Action showDefault in showDefaults) showDefault();
     restoring = false;
     await SendToServer(29);  // Protocol.h: Request::kReloadSpeech drops/reloads dictation on default reset
+    await SendToServer(32);  // Protocol.h: Request::kReloadOcr unregisters OCR hotkey on default reset
     if (result != ContentDialogResult.Secondary) return;
     try {
       foreach (string name in new[] { "phrases.txt", "exclude-phrases.txt", "japanese-phrases.txt", "japanese-exclude-phrases.txt", "personal.txt", "choices.txt", "pinyin-choices.txt", "typing-stats.txt" }) {

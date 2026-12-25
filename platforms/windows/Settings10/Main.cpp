@@ -129,6 +129,9 @@ constexpr wchar_t kMarkup[] = LR"(
     <NavigationViewItem x:Name="VoiceItem" Tag="VoicePage" Visibility="Collapsed">
       <NavigationViewItem.Icon><FontIcon Glyph="&#xE720;" /></NavigationViewItem.Icon>
     </NavigationViewItem>
+    <NavigationViewItem x:Name="OcrItem" Tag="OcrPage">
+      <NavigationViewItem.Icon><FontIcon Glyph="&#xE8B7;" /></NavigationViewItem.Icon>
+    </NavigationViewItem>
     <NavigationViewItem x:Name="ChooseItem" Tag="ChoosePage">
       <NavigationViewItem.Icon><FontIcon Glyph="&#xE8FD;" /></NavigationViewItem.Icon>
     </NavigationViewItem>
@@ -158,6 +161,7 @@ constexpr wchar_t kMarkup[] = LR"(
       <StackPanel x:Name="GeneralPage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="ModePage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="VoicePage" Spacing="12" Visibility="Collapsed" />
+      <StackPanel x:Name="OcrPage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="ChoosePage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="WindowPage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="WordsPage" Spacing="12" Visibility="Collapsed" />
@@ -173,6 +177,7 @@ constexpr wchar_t kMarkup[] = LR"(
 constexpr std::pair<const wchar_t*, const char*> kNavigation[] = {
     {L"LanguagesHeader", "語言"}, {L"InputsItem", "中文"},     {L"EnglishItem", "英文"},     {L"JapaneseItem", "日文"},
     {L"SharedHeader", "共用設定"}, {L"GeneralItem", "一般設定"}, {L"ModeItem", "快捷鍵"},     {L"VoiceItem", "語音輸入"},
+    {L"OcrItem", "螢幕取字"},
     {L"ChooseItem", "組字與選字"}, {L"WindowItem", "外觀與顯示"}, {L"PersonalHeader", "個人化"}, {L"WordsItem", "詞庫與學習"},
     {L"StatsItem", "打字統計"},   {L"SystemHeader", "系統"},     {L"UpdatesItem", "更新"},     {L"AboutItem", "關於"},
 };
@@ -300,6 +305,7 @@ SettingsWindow::SettingsWindow(const wchar_t* editFile) : XamlWindow(kSettingsCl
   BuildGeneral();
   BuildMode();
   BuildVoice();
+  BuildOcr();
   BuildWindow();
   BuildChoose();
   BuildWords(editFile);
@@ -1125,6 +1131,41 @@ void SettingsWindow::BuildVoice() {
 #endif
 }
 
+void SettingsWindow::BuildOcr() {
+  StackPanel page = BeginPage(L"OcrItem");
+  Group(page, "螢幕擷取");
+  auto ocr = Toggle();
+  ToggleButton ocrKey;
+  ocrKey.MinWidth(160);
+  auto action = Combo({"複製到剪貼簿", "複製並輸入至游標處", "僅輸入至游標處"});
+  auto keepBreaks = Toggle();
+  auto qrCode = Toggle();
+  AddCard(page, "啟用螢幕取字（OCR）", "框選螢幕區域辨識文字或 QR Code，放開後自動複製到剪貼簿", ocr);
+  cards_[L"OcrKey"] = AddCard(page, "螢幕取字快捷鍵", "按下快捷鍵後框選螢幕區域（Esc 或右鍵取消）", ocrKey);
+  cards_[L"OcrAction"] = AddCard(page, "辨識後動作", nullptr, action);
+  cards_[L"OcrKeepLineBreaks"] = AddCard(page, "保留換行", "辨識多行文字時保留原有換行；仍可在結果通知中單次切換", keepBreaks);
+  cards_[L"OcrQrCode"] = AddCard(page, "同時辨識 QR Code", "框選區域內含 QR Code 時自動解碼內容，網址可在通知中開啟", qrCode);
+  Group(page, "辨識引擎");
+  auto engine = Combo({"系統內建", "本機離線模型"});
+  cards_[L"OcrEngine"] = AddCard(page, "辨識引擎", "使用作業系統內建的文字辨識，或切換為下載的本機離線模型", engine);
+  Card modelCard = AddCard(page, "本機 OCR 模型", "可選下載，提供跨平台一致的中文、英文與日文辨識；約 25 MB");
+  Bind(ocr, L"Ocr", false);
+  Bind(action, L"OcrAction", 0);
+  Bind(keepBreaks, L"OcrKeepLineBreaks", true);
+  Bind(qrCode, L"OcrQrCode", true);
+  Bind(engine, L"OcrEngine", 0);
+  ocr.Toggled([this](auto&&, auto&&) {
+    if (!quiet_) SendToServer(Request::kReloadOcr);
+  });
+  engine.SelectionChanged([this](auto&&, auto&&) {
+    if (!quiet_) SendToServer(Request::kReloadOcr);
+  });
+  BindHotkey(ocrKey, kOcrKeyValue, kOcrModifiersValue, kDefaultOcrVk, kDefaultOcrMods, false, [this] {
+    if (!quiet_) SendToServer(Request::kReloadOcr);
+  });
+  CheckForReleases(AddOnRow(*this, modelCard.slot, kOcrModel));
+}
+
 // 麥克風: 跟隨系統, saved as no value, then the microphones by the name the server opens them by
 // (their endpoints' friendly names, core/engine/speech/Microphone.h), and the saved one while it is unplugged.
 fire_and_forget SettingsWindow::ListMicrophones(ComboBox picker, Card card) {
@@ -1474,6 +1515,10 @@ void SettingsWindow::BindAvailability() {
       card(L"Microphone").Enable(on(L"Dictation"));
       for (auto key : {L"SpeechChinese", L"SpeechEnglish", L"SpeechJapanese"}) card(key).Enable(!on(L"AutomaticSpeech"));
     }
+    bool ocrOn = on(L"Ocr");
+    for (const wchar_t* name : {L"OcrKey", L"OcrAction", L"OcrKeepLineBreaks", L"OcrQrCode", L"OcrEngine"}) {
+      card(name).Enable(ocrOn);
+    }
     card(L"FuzzySounds").Enable(chinese);
     card(L"HalfWidthPunctuation").Enable(chinese);
     card(L"HalfWidthMarks").Enable(chinese);
@@ -1497,7 +1542,7 @@ void SettingsWindow::BindAvailability() {
     card(L"RowWidth").Enable(combos_.at(L"Vertical").SelectedIndex() == 0);
   };
   for (const wchar_t* name : {L"TraditionalChinese", L"Simplified", L"SimplifiedToggle", L"ShiftToggle", L"EnglishMode", L"BoBan", L"Abbreviated",
-                              L"MixedInput", L"FullWidthToggle", L"Dictation", L"AutomaticSpeech", L"TypingCandidates",
+                              L"MixedInput", L"FullWidthToggle", L"Dictation", L"Ocr", L"AutomaticSpeech", L"TypingCandidates",
                               L"InputWindow", L"ZhuyinToEnglish", L"EnglishToZhuyin", L"ShowModeBadge"}) {
     if (auto toggle = toggles_.find(name); toggle != toggles_.end()) toggle->second.Toggled([update](auto&&, auto&&) { update(); });
   }
@@ -1527,6 +1572,7 @@ fire_and_forget SettingsWindow::Restore() {
   for (auto& showDefault : showDefaults_) showDefault();
   quiet_ = false;
   co_await SendToServer(Request::kReloadSpeech);  // which drops dictation, off by default
+  co_await SendToServer(Request::kReloadOcr);     // which drops OCR hotkey, off by default
   if (result != ContentDialogResult::Secondary) co_return;
   bool failed = false;
   for (const wchar_t* name : {L"phrases.txt", L"exclude-phrases.txt", L"japanese-phrases.txt", L"japanese-exclude-phrases.txt",

@@ -16,6 +16,8 @@ public sealed partial class MainWindow {
   private const int DefaultSimplifiedMods = ModControl | ModShift;
   private const int DefaultEmojiVk = 0xC0;
   private const int DefaultEmojiMods = ModShift;
+  private const int DefaultOcrVk = 'O';
+  private const int DefaultOcrMods = ModControl | ModShift;
   private const string RecordingKeyProp = "ProjectKeyRecordingKey";
   private delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
   private HookProc? keyHookProc;

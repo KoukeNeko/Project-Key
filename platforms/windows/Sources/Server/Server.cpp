@@ -165,6 +165,110 @@ bool UseNewestModels() {
   return UseNewestModels(gEnvironment, Narrow(ModuleDirectory(nullptr)), UserData().empty() ? "" : Narrow(UserData() + L"models"));
 }
 
+// On-demand Shottr-style screen OCR launcher & global hotkey (Setting::kOcr).
+// Launching ProjectKeyOcr.exe keeps WinRT and screen capture memory out of ProjectKeyServer.exe.
+void LaunchOcr() {
+  static std::atomic<std::chrono::steady_clock::rep> lastLaunch{0};
+  auto now = std::chrono::steady_clock::now().time_since_epoch().count();
+  auto prev = lastLaunch.load();
+  auto minGap = std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::milliseconds(300)).count();
+  if (prev != 0 && now - prev < minGap) return;
+  if (!lastLaunch.compare_exchange_strong(prev, now)) return;
+
+  std::wstring exe = ModuleDirectory(nullptr) + L"ProjectKeyOcr.exe";
+  STARTUPINFOW si{sizeof(si)};
+  PROCESS_INFORMATION pi{};
+  std::wstring cmd = L"\"" + exe + L"\"";
+  if (CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+  }
+}
+
+class OcrHotkey {
+ public:
+  static OcrHotkey& Shared() {
+    static OcrHotkey* instance = new OcrHotkey();
+    return *instance;
+  }
+
+  void start() {
+    bool expected = false;
+    if (!started_.compare_exchange_strong(expected, true)) return;
+    std::thread([this] { run(); }).detach();
+  }
+
+  void reload() {
+    HWND hwnd = hwnd_.load();
+    if (hwnd) PostMessageW(hwnd, kReloadMsg, 0, 0);
+  }
+
+ private:
+  static constexpr UINT kReloadMsg = WM_APP + 11;
+  static constexpr int kHotkeyId = 1;
+
+  static UINT WinModifiers(uint32_t mods) {
+    UINT out = MOD_NOREPEAT;
+    if (mods & kModControl) out |= MOD_CONTROL;
+    if (mods & kModAlt) out |= MOD_ALT;
+    if (mods & kModShift) out |= MOD_SHIFT;
+    return out;
+  }
+
+  static void ApplyBinding(HWND hwnd) {
+    UnregisterHotKey(hwnd, kHotkeyId);
+    DWORD enabled = 0, size = sizeof(enabled);
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\ProjectKey", L"Ocr", RRF_RT_REG_DWORD, nullptr, &enabled, &size) != ERROR_SUCCESS ||
+        enabled == 0) {
+      return;
+    }
+    DWORD vk = kDefaultOcrVk, mods = kDefaultOcrMods;
+    size = sizeof(vk);
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\ProjectKey", kOcrKeyValue, RRF_RT_REG_DWORD, nullptr, &vk, &size) != ERROR_SUCCESS ||
+        vk == 0) {
+      vk = kDefaultOcrVk;
+    }
+    size = sizeof(mods);
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\ProjectKey", kOcrModifiersValue, RRF_RT_REG_DWORD, nullptr, &mods, &size) !=
+        ERROR_SUCCESS) {
+      mods = kDefaultOcrMods;
+    }
+    RegisterHotKey(hwnd, kHotkeyId, WinModifiers(mods & kModMask), vk);
+  }
+
+  static LRESULT CALLBACK Proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    if (msg == WM_HOTKEY && wParam == kHotkeyId) {
+      LaunchOcr();
+      return 0;
+    }
+    if (msg == kReloadMsg) {
+      ApplyBinding(hwnd);
+      return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wParam, lParam);
+  }
+
+  void run() {
+    WNDCLASSEXW wc{sizeof(wc)};
+    wc.lpfnWndProc = Proc;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.lpszClassName = L"ProjectKeyOcrHotkey";
+    RegisterClassExW(&wc);
+    HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
+    if (!hwnd) return;
+    hwnd_.store(hwnd);
+    ApplyBinding(hwnd);
+    MSG msg{};
+    while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+      TranslateMessage(&msg);
+      DispatchMessageW(&msg);
+    }
+  }
+
+  std::atomic<bool> started_{false};
+  std::atomic<HWND> hwnd_{nullptr};
+};
+
 // Dictation (Request::kDictationKey, kDictated): the microphone records while the right Alt is held
 // in whichever app has it, and the speech model (core/engine/speech/SpeechModel.h) the settings app
 // downloads transcribes on a thread of its own. Built without llama.cpp, there is never a model,
@@ -518,6 +622,14 @@ class Connection : public Session {
         if (message.type == Protocol::Request::kReloadModels && !UseNewestModels()) Log(L"cannot load the downloaded models");
         Dictation::Shared().reload(gSettings.flag(Setting::kDictation));  // after the speech model was downloaded or removed, or dictation toggled
         break;
+      case Protocol::Request::kReloadOcr:
+        if (!FromSettings(pipe_)) break;
+        gSettings.invalidate();
+        OcrHotkey::Shared().reload();
+        break;
+      case Protocol::Request::kTriggerOcr:
+        if (plainApp_ && gSettings.flag(Setting::kOcr)) LaunchOcr();
+        break;
       case Protocol::Request::kDictationKey: dictationKey(message.down); break;
       case Protocol::Request::kDictated: tickDictation(/*previews=*/message.down); break;
       case Protocol::Request::kShowMode:
@@ -843,6 +955,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
   gFonts = std::make_unique<Layout::Fonts>();
   ConfigureEnvironment(gEnvironment, gSettings, *gFonts);
   Dictation::Shared().turn(gSettings.flag(Setting::kDictation));
+  OcrHotkey::Shared().start();
   std::thread(CheckForUpdates).detach();
   // Starting up read the whole dictionary and much else once; typing reads back the little it needs.
   SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1));

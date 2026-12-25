@@ -22,6 +22,8 @@ const AddOn kBlackBear{L"blackbear", "blackbear-", {"speech.gguf", "speech-encod
                        "將刪除此模型的所有版本與未完成的下載。重新下載後即可再次使用。"};
 const AddOn kQwen{L"speech", "speech-", {"speech.gguf", "speech-encoder.gguf"}, "移除 Qwen3-ASR？",
                   "將刪除此模型的所有版本與未完成的下載。重新下載後即可再次使用。"};
+const AddOn kOcrModel{L"ocr", "ocr-", {"det.onnx", "rec.onnx", "keys.txt"}, "移除本機 OCR 模型？",
+                      "將刪除此模型的所有版本與未完成的下載。重新下載後即可再次使用。"};
 
 namespace {
 
@@ -167,7 +169,8 @@ fire_and_forget DownloadRelease(std::shared_ptr<ReleasesRow> row, std::string da
     co_return;
   }
   lease.close();
-  SendToServer(row->addOn ? Request::kReloadSpeech : Request::kReloadModels);
+  SendToServer(!row->addOn ? Request::kReloadModels
+                           : row->prefix == "ocr-" ? Request::kReloadOcr : Request::kReloadSpeech);
   Show(row, Installed(*row));
 }
 
@@ -193,7 +196,7 @@ fire_and_forget RemoveAddOn(std::shared_ptr<ReleasesRow> row) {
     // (core/engine/model/Models.h), so the server lets go of it on kReloadSpeech, and then it can go.
     std::error_code error;
     for (const auto& entry : fs::directory_iterator(row->folder, error)) fs::remove(entry.path() / L"models-version.txt", error);
-    co_await SendToServer(Request::kReloadSpeech);
+    co_await SendToServer(row->prefix == "ocr-" ? Request::kReloadOcr : Request::kReloadSpeech);
     co_await resume_background();
     for (int attempt = 0; attempt < 20 && !removed; attempt++) {
       fs::remove_all(row->folder, error);

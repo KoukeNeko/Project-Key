@@ -63,9 +63,7 @@ std::vector<ChangelogRelease> LoadBundledChangelog();
 void PopulateHistory(UpdatePageState* ui, const std::vector<ChangelogRelease>& releases);
 void CheckForUpdate(UpdatePageState* ui);
 void CheckForModels(GtkLabel* label);
-#ifdef PROJECTKEY_ADVANCED_MODEL
 GtkWidget* AddOnRow(const AddOn& addOn);
-#endif
 
 // GtkLearning.cpp
 void ShowLearningRecords(GtkWidget* parent);

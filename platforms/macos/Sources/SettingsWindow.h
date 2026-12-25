@@ -73,6 +73,13 @@ FOUNDATION_EXPORT NSString *const PKAutomaticSpeechKey;    // 依輸入模式自
 FOUNDATION_EXPORT NSString *const PKSpeechChineseKey;      // 中文、英文、日文的語音模型 by hand: 0 台灣黑熊 BlackBear-ASR, 1 Qwen3-ASR
 FOUNDATION_EXPORT NSString *const PKSpeechEnglishKey;
 FOUNDATION_EXPORT NSString *const PKSpeechJapaneseKey;
+FOUNDATION_EXPORT NSString *const PKOcrKey;                // 螢幕取字（OCR）: Shottr-style region capture for text & QR
+FOUNDATION_EXPORT NSString *const PKOcrKeyCodeKey;         // 螢幕取字快捷鍵: keyCode (default kVK_ANSI_2)
+FOUNDATION_EXPORT NSString *const PKOcrModifiersKey;       // 螢幕取字快捷鍵: NSEventModifierFlags (default Option | Shift)
+FOUNDATION_EXPORT NSString *const PKOcrActionKey;          // 辨識後動作 (OcrAction): 0 複製, 1 複製並輸入, 2 僅輸入
+FOUNDATION_EXPORT NSString *const PKOcrKeepLineBreaksKey;  // 保留換行 (Setting::kOcrKeepLineBreaks)
+FOUNDATION_EXPORT NSString *const PKOcrQrCodeKey;          // 同時辨識 QR Code (Setting::kOcrQrCode)
+FOUNDATION_EXPORT NSString *const PKOcrEngineKey;          // 辨識引擎 (OcrEngineMode): 0 系統內建, 1 本機離線模型
 FOUNDATION_EXPORT NSString *const PKCheckForUpdatesKey;    // the update service checks for a newer release daily, offered in its menu
 
 FOUNDATION_EXPORT void PKCheckRelease(void (^completion)(NSString *_Nullable, NSString *_Nullable, NSNumber *_Nullable));
@@ -105,6 +112,10 @@ FOUNDATION_EXPORT NSString *const PKQueryMicrophonesNotification;     // setting
 FOUNDATION_EXPORT NSString *const PKMicrophonesNotification;          // ProjectKey.app replies with their names
 FOUNDATION_EXPORT NSString *const PKOpenSettingsNotification;          // ProjectKey.app asks Project Key 設定.app to show settings
 FOUNDATION_EXPORT NSString *const PKOpenWelcomeNotification;           // ProjectKey.app asks Project Key 設定.app to show welcome
+FOUNDATION_EXPORT NSString *const PKReloadOcrNotification;             // settings toggled OCR or changed its shortcut/model
+FOUNDATION_EXPORT NSString *const PKTriggerOcrNotification;            // input menu or shortcut asks ProjectKey to start OCR capture
+FOUNDATION_EXPORT BOOL PKOcrPermissionGranted(void);
+FOUNDATION_EXPORT BOOL PKRequestOcrPermission(void);
 // Shared preferences for both sandboxed apps. Tests use standard defaults.
 FOUNDATION_EXPORT NSUserDefaults *PKDefaults(void);
 // The input method's bundle: this one, or the installed one in the settings app (nil when not installed).

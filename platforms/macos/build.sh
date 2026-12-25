@@ -30,7 +30,7 @@ if [ "${1:-}" = --require-models ]; then
 fi
 BUILD=build
 CORE=../../core/engine  # the engine shared with Windows
-ENGINE=$(find "$CORE/common" "$CORE/controller" "$CORE/engines" "$CORE/model" -name '*.cpp' | sort)
+ENGINE=$(find "$CORE/common" "$CORE/controller" "$CORE/engines" "$CORE/model" "$CORE/ocr" -name '*.cpp' | sort)
 MCB=$BUILD/mcbopomofo
 APP=$BUILD/ProjectKey.app
 CXXFLAGS="-std=c++20 -O2 -Wall -mmacosx-version-min=13.0 -I$MCB/Source/Engine -I$CORE -I$BUILD"
@@ -145,6 +145,16 @@ c++ $CXXFLAGS -fobjc-arc -ISources Sources/RegisterHelper/main.mm \
 # shellcheck disable=SC2086
 codesign --force $SIGN "$APP/Contents/Helpers/ProjectKeyRegister"
 echo "built $APP/Contents/Helpers/ProjectKeyRegister"
+
+# On-demand Shottr-style screen OCR helper (Vision + ScreenCaptureKit + optional local model).
+# Kept out of ProjectKey so Vision memory returns to the OS after each capture.
+# shellcheck disable=SC2086
+c++ $CXXFLAGS -fobjc-arc -ISources Sources/OcrHelper/main.mm "$CORE/common/Settings.cpp" "$CORE/ocr/OcrPostProcess.cpp" \
+  -framework Cocoa -framework Carbon -framework CoreGraphics -framework ScreenCaptureKit -framework Vision \
+  -o "$APP/Contents/Helpers/ProjectKeyOCR"
+# shellcheck disable=SC2086
+codesign --force $SIGN "$APP/Contents/Helpers/ProjectKeyOCR"
+echo "built $APP/Contents/Helpers/ProjectKeyOCR"
 
 if [ -n "${PROJECTKEY_LLAMA:-}" ]; then
   # shellcheck disable=SC2086

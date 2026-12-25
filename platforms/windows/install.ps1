@@ -52,7 +52,7 @@ if ($Elevated) {
     $serverExe = "$Dest\ProjectKeyServer.exe"
     Move-Aside $serverExe
     # Only the installed ones: the setup window runs a ProjectKeySettings from the unpacked release.
-    Get-Process ProjectKeyServer, ProjectKeySettings -ErrorAction SilentlyContinue | Where-Object Path -like "$Dest\*" | Stop-Process -Force
+    Get-Process ProjectKeyServer, ProjectKeySettings, ProjectKeyOcr -ErrorAction SilentlyContinue | Where-Object Path -like "$Dest\*" | Stop-Process -Force
     Start-Sleep -Milliseconds 300
     New-Item -ItemType Directory -Force $Dest | Out-Null
     # Not the server just moved aside: a failed install needs it back.

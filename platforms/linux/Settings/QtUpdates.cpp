@@ -495,8 +495,7 @@ void CheckForModels(QNetworkAccessManager& network, QLabel* label, const AddOn* 
   });
 }
 
-#ifdef PROJECTKEY_ADVANCED_MODEL
-// 進階模型 or 語音模型: its version or a link that downloads a newer one, and 移除 once one is downloaded;
+// 進階模型、語音模型或 OCR 模型: its version or a link that downloads a newer one, and 移除 once one is downloaded;
 // changed() after a download or removal, as some rows show only with both speech models (ShowRow).
 QWidget* AddOnRow(QNetworkAccessManager& network, const AddOn& addOn, std::function<void()> changed) {
   auto* advanced = new QWidget;
@@ -533,4 +532,3 @@ QWidget* AddOnRow(QNetworkAccessManager& network, const AddOn& addOn, std::funct
   });
   return advanced;
 }
-#endif

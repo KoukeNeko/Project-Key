@@ -163,11 +163,20 @@ STDMETHODIMP LangBarButton::GetTooltipString(BSTR* tooltip) {
 
 // Without what opens the settings window on the secure desktop, where none is started.
 std::vector<MenuItem> LangBarButton::menuItems() const {
-  std::vector<MenuItem> items = InputMenu(simplifiedOffered_, simplified_, fullWidth_, release_, widthOffered_, true, FindWindowW(L"ProjectKey.Keyboard", nullptr) != nullptr, game_);
+  bool ocrOffered = false;
+  if (!service_ || !service_->secure()) {
+    DWORD val = 0, size = sizeof(val);
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\ProjectKey", L"Ocr", RRF_RT_REG_DWORD, nullptr, &val, &size) == ERROR_SUCCESS) {
+      ocrOffered = val != 0;
+    }
+  }
+  std::vector<MenuItem> items = InputMenu(simplifiedOffered_, simplified_, fullWidth_, release_, widthOffered_, true,
+                                          FindWindowW(L"ProjectKey.Keyboard", nullptr) != nullptr, game_, ocrOffered);
   if (service_ && service_->secure()) {
     std::erase_if(items, [](const MenuItem& item) {
       return item.command == MenuCommand::kSettings || item.command == MenuCommand::kEditPhrases ||
-             item.command == MenuCommand::kEditExcluded || item.command == MenuCommand::kUpdate;
+             item.command == MenuCommand::kEditExcluded || item.command == MenuCommand::kUpdate ||
+             item.command == MenuCommand::kOcr;
     });
   }
   return items;
@@ -233,6 +242,9 @@ STDMETHODIMP LangBarButton::OnMenuSelect(UINT id) {
       break;
     case MenuCommand::kOnScreenKeyboard:
       if (service_) service_->toggleKeyboard();
+      break;
+    case MenuCommand::kOcr:
+      if (service_) service_->triggerOcr();
       break;
     case MenuCommand::kSeparator:
       break;

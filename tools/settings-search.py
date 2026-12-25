@@ -136,4 +136,5 @@ result = f"{before}    {START}\n" + "\n".join(generated) + f"\n    {END}{after}"
 if result != source:
     if args.check:
         raise SystemExit("Run python3 tools/settings-search.py to update macos/Sources/SettingsForm.swift")
-    FORM.write_text(result, encoding="utf-8")
+    with FORM.open("w", encoding="utf-8", newline="\n") as f:
+        f.write(result)

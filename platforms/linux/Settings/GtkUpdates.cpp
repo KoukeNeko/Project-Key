@@ -709,8 +709,7 @@ void CheckForModels(GtkLabel* label) {
   g_object_unref(message);
 }
 
-#ifdef PROJECTKEY_ADVANCED_MODEL
-// 進階模型 or 語音模型: its version, or a link that downloads a newer one (CheckForModels), and 移除
+// 進階模型、語音模型或 OCR 模型: its version, or a link that downloads a newer one (CheckForModels), and 移除
 // once one is downloaded. The addon loads it, and drops it after a removal, when told to reload its models.
 GtkWidget* AddOnRow(const AddOn& addOn) {
   GtkWidget* value = nullptr;
@@ -760,4 +759,3 @@ GtkWidget* AddOnRow(const AddOn& addOn) {
   CheckForModels(GTK_LABEL(value));
   return row;
 }
-#endif

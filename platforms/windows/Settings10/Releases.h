@@ -21,8 +21,8 @@ struct AddOn {
   const char* removeBody;
   std::filesystem::path folder() const { return UserData() / folderName; }
 };
-// The speech models Setting::kSpeechModel chooses between, in its order.
-extern const AddOn kBlackBear, kQwen;
+// The speech models Setting::kSpeechModel chooses between, in its order, plus optional local OCR model.
+extern const AddOn kBlackBear, kQwen, kOcrModel;
 
 struct ReleaseFile {
   std::string name, digest, url;  // digest: sha256:<hex>, as GitHub gives it

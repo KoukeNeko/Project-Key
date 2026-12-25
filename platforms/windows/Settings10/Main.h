@@ -53,6 +53,7 @@ class SettingsWindow : public XamlWindow {
   void BuildGeneral();
   void BuildMode();
   void BuildVoice();
+  void BuildOcr();
   void BuildWindow();
   void BuildChoose();
   void BuildWords(const wchar_t* editFile);

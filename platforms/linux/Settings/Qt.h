@@ -54,9 +54,7 @@ void PopulateQtHistory(QtUpdateUI* ui, const std::vector<ChangelogRelease>& rele
 void CheckForUpdateQt(QtUpdateUI* ui);
 void CheckForModels(QNetworkAccessManager& network, QLabel* label, const AddOn* addOn = nullptr, std::function<void(bool)> showRemove = nullptr,
                     bool automatic = false);
-#ifdef PROJECTKEY_ADVANCED_MODEL
 QWidget* AddOnRow(QNetworkAccessManager& network, const AddOn& addOn, std::function<void()> changed);
-#endif
 
 // QtLearning.cpp
 void ShowLearningRecords(QWidget* parent);

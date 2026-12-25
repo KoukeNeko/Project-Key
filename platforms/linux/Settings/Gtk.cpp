@@ -1004,9 +1004,7 @@ class SettingsWindow {
                            })),
                            const_cast<Row*>(&row));
         break;
-#ifdef PROJECTKEY_ADVANCED_MODEL
       case Row::kSpeechModel: widget = AddOnRow(SpeechAddOn(row.key)); break;
-#endif
       case Row::kStats: return addStats(section, row);
       case Row::kShowFolder: widget = ButtonRow("顯示", G_CALLBACK(OpenUserFolder)); break;
       case Row::kRestore: widget = ButtonRow("恢復…", G_CALLBACK(AskRestore)); break;

@@ -55,6 +55,13 @@ NSString *const PKAutomaticSpeechKey = @"AutomaticSpeech";
 NSString *const PKSpeechChineseKey = @"SpeechChinese";
 NSString *const PKSpeechEnglishKey = @"SpeechEnglish";
 NSString *const PKSpeechJapaneseKey = @"SpeechJapanese";
+NSString *const PKOcrKey = @"Ocr";
+NSString *const PKOcrKeyCodeKey = @"OcrKeyCode";
+NSString *const PKOcrModifiersKey = @"OcrModifiers";
+NSString *const PKOcrActionKey = @"OcrAction";
+NSString *const PKOcrKeepLineBreaksKey = @"OcrKeepLineBreaks";
+NSString *const PKOcrQrCodeKey = @"OcrQrCode";
+NSString *const PKOcrEngineKey = @"OcrEngine";
 NSString *const PKCheckForUpdatesKey = @"CheckForUpdates";
 NSString *const PKCandidatePositionKey = @"CandidatePosition";
 NSString *const PKNextDoubtfulKey = @"NextDoubtful";
@@ -99,6 +106,16 @@ NSString *const PKQueryMicrophonesNotification = @"org.projectkey.inputmethod.Pr
 NSString *const PKMicrophonesNotification = @"org.projectkey.inputmethod.ProjectKey.Microphones";
 NSString *const PKOpenSettingsNotification = @"org.projectkey.inputmethod.ProjectKey.OpenSettings";
 NSString *const PKOpenWelcomeNotification = @"org.projectkey.inputmethod.ProjectKey.OpenWelcome";
+NSString *const PKReloadOcrNotification = @"org.projectkey.inputmethod.ProjectKey.ReloadOcr";
+NSString *const PKTriggerOcrNotification = @"org.projectkey.inputmethod.ProjectKey.TriggerOcr";
+
+BOOL PKOcrPermissionGranted(void) {
+  return CGPreflightScreenCaptureAccess();
+}
+
+BOOL PKRequestOcrPermission(void) {
+  return CGRequestScreenCaptureAccess();
+}
 
 // The settings app is the bundled process that is not the input method; the tests have no bundle.
 static BOOL InSettingsApp(void) {
@@ -678,6 +695,8 @@ void PKLaunchSettingsApp(BOOL welcome) {
     PKSimplifiedModifiersKey : @(NSEventModifierFlagControl | NSEventModifierFlagShift),
     PKDictationKeyCodeKey : @(kVK_RightOption),
     PKDictationModifiersKey : @0,
+    PKOcrKeyCodeKey : @(kVK_ANSI_2),
+    PKOcrModifiersKey : @(NSEventModifierFlagOption | NSEventModifierFlagShift),
     PKCandidateSizeKey : @0,
   }];
   [PKDefaults() registerDefaults:defaults];

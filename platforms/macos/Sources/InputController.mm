@@ -137,6 +137,11 @@ ProjectKey::HotkeyBinding SimplifiedHotkey() {
                            NSEventModifierFlagControl | NSEventModifierFlagShift);
 }
 
+ProjectKey::HotkeyBinding OcrHotkey() {
+  return ReadHotkeyBinding(PKOcrKeyCodeKey, PKOcrModifiersKey, kVK_ANSI_2,
+                           NSEventModifierFlagOption | NSEventModifierFlagShift);
+}
+
 ProjectKey::HotkeyBinding EmojiHotkey() {
   return ReadHotkeyBinding(PKEmojiKeyCodeKey, PKEmojiModifiersKey, kVK_ANSI_Grave, NSEventModifierFlagShift);
 }
@@ -1694,6 +1699,7 @@ static SEL MenuAction(ProjectKey::MenuCommand command) {
     case ProjectKey::MenuCommand::kSettings: return @selector(showSettings:);
     case ProjectKey::MenuCommand::kEditPhrases: return @selector(editUserPhrases:);
     case ProjectKey::MenuCommand::kEditExcluded: return @selector(editExcludedPhrases:);
+    case ProjectKey::MenuCommand::kOcr: return @selector(triggerOcr:);
     case ProjectKey::MenuCommand::kGameMode:  // not offered here yet
     case ProjectKey::MenuCommand::kSeparator: return nil;
   }
@@ -1713,7 +1719,8 @@ static SEL MenuAction(ProjectKey::MenuCommand command) {
   for (const ProjectKey::MenuItem &item : ProjectKey::InputMenu(ProjectKey::SwitchesScript(settings),
                                                                 ProjectKey::WritesSimplified(SharedEnvironment()), SharedEnvironment().fullWidth, release,
                                                                 settings.flag(ProjectKey::Setting::kFullWidthToggle), /*keyboardOffered=*/true,
-                                                                PKOnScreenKeyboard.shared.visible)) {
+                                                                PKOnScreenKeyboard.shared.visible, ProjectKey::GameState::kNotOffered,
+                                                                settings.flag(ProjectKey::Setting::kOcr))) {
     if (item.command == ProjectKey::MenuCommand::kSeparator) {
       [menu addItem:NSMenuItem.separatorItem];
       continue;
@@ -1731,6 +1738,37 @@ static SEL MenuAction(ProjectKey::MenuCommand command) {
 
 - (void)authorizeStorage:(id)sender {
   PrepareLearning(&SharedEnvironment(), YES);
+}
+
+- (void)triggerOcr:(id)sender {
+  if (IsSecureEventInputEnabled()) return;
+  NSURL *helperURL = [NSBundle.mainBundle.bundleURL URLByAppendingPathComponent:@"Contents/Helpers/ProjectKeyOCR"];
+  if (!helperURL || access(helperURL.fileSystemRepresentation, X_OK) != 0) return;
+
+  NSTask *task = [[NSTask alloc] init];
+  task.executableURL = helperURL;
+  NSPipe *outPipe = [NSPipe pipe];
+  task.standardOutput = outPipe;
+  NSError *error = nil;
+  if (![task launchAndReturnError:&error]) return;
+
+  NSFileHandle *reader = outPipe.fileHandleForReading;
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    NSData *data = [reader readDataToEndOfFile];
+    [task waitUntilExit];
+    if (data.length < 4) return;
+    const auto *bytes = static_cast<const uint8_t *>(data.bytes);
+    uint32_t len = static_cast<uint32_t>(bytes[0]) | (static_cast<uint32_t>(bytes[1]) << 8) |
+                   (static_cast<uint32_t>(bytes[2]) << 16) | (static_cast<uint32_t>(bytes[3]) << 24);
+    if (len == 0 || len > (1u << 20) || data.length < 4u + len) return;
+    NSString *text = [[NSString alloc] initWithBytes:bytes + 4 length:len encoding:NSUTF8StringEncoding];
+    if (text.length == 0) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      PKInputController *target = gFocused;
+      if (!target || !target->_client || !target->_client->client || IsSecureEventInputEnabled()) return;
+      [target->_client->client insertText:text replacementRange:NSMakeRange(NSNotFound, NSNotFound)];
+    });
+  });
 }
 
 - (void)toggleOnScreenKeyboard:(id)sender {
@@ -2098,6 +2136,12 @@ static SEL MenuAction(ProjectKey::MenuCommand command) {
                             SharedEnvironment().settings->flag(ProjectKey::Setting::kSimplifiedToggle) &&
                             ProjectKey::MatchesShortcut(SimplifiedHotkey(), event.keyCode, event.modifierFlags)) {
                           self->_controller->toggleSimplified();
+                          return YES;
+                        }
+                        if (SharedEnvironment().settings->flag(ProjectKey::Setting::kOcr) &&
+                            !IsSecureEventInputEnabled() &&
+                            ProjectKey::MatchesShortcut(OcrHotkey(), event.keyCode, event.modifierFlags)) {
+                          [self triggerOcr:nil];
                           return YES;
                         }
                         if (event.keyCode == kVK_Tab) {
