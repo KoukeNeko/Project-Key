@@ -109,7 +109,7 @@
 </table></div>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/windows/Settings10/Xaml.h#L74-L93" class="cite">platforms/<wbr>windows/<wbr>Settings10/<wbr>Xaml.h<wbr><span>:74-93</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/windows/Settings10/Xaml.cpp#L290-L369" class="cite">platforms/<wbr>windows/<wbr>Settings10/<wbr>Xaml.cpp<wbr><span>:290-369</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/windows/Settings10/Xaml.cpp#L474-L478" class="cite">platforms/<wbr>windows/<wbr>Settings10/<wbr>Xaml.cpp<wbr><span>:474-478</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/windows/Settings10/Xaml.cpp#L793-L805" class="cite">platforms/<wbr>windows/<wbr>Settings10/<wbr>Xaml.cpp<wbr><span>:793-805</span></a></p>
 <h2 id="設定頁與儲存">設定頁與儲存</h2>
-<p>主視窗以左側導覽分頁，兩個程式的頁面相同：中文、英文、日文、一般設定、快捷鍵、語音輸入、組字與選字、外觀與顯示、詞庫與學習、打字統計、更新、關於。語音輸入頁只在建置時加入語音模型支援才出現。遊戲模式（Alpha）頁目前僅 Windows 11 的設定程式提供。</p>
+<p>主視窗以左側導覽分頁，兩個程式的頁面相同：中文、英文、日文、一般設定、快捷鍵、語音輸入、組字與選字、外觀與顯示、詞庫與學習、打字統計、更新、關於。語音輸入頁只在建置時加入語音模型支援才出現。遊戲模式（Alpha）頁目前僅 Windows 11 的設定程式提供；Windows 10 的設定程式只在一般設定頁提供開關，沒有遊戲清單。</p>
 <figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">flowchart TD
   A[&quot;設定控制項&quot;] --&gt;|&quot;變更時立即寫入&quot;| B[&quot;HKCU Software ProjectKey&quot;]
   B --&gt;|&quot;變更通知&quot;| C[&quot;伺服器的 RegistrySettings&quot;]
