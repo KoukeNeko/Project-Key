@@ -1039,7 +1039,7 @@ void SettingsWindow::BuildMode() {
   Bind(shiftSide, L"ShiftSide", 0);
   Bind(simplifiedToggle, L"SimplifiedToggle", false);
   BindHotkey(simplifiedKey, kSimplifiedKeyValue, kSimplifiedModifiersValue, kDefaultSimplifiedVk, kDefaultSimplifiedMods, false);
-  Bind(fullWidthToggle, L"FullWidthToggle");
+  Bind(fullWidthToggle, L"FullWidthToggle", false);
   Bind(controlPunctuation, L"ControlPunctuation", 1);
   Bind(halfWidthPunctuation, L"HalfWidthPunctuation", 0);
   auto showWidthMarks = [halfWidthPunctuation, widthMarksCard] { widthMarksCard.Show(halfWidthPunctuation.SelectedIndex() == 2); };
@@ -1223,7 +1223,7 @@ void SettingsWindow::BuildWindow() {
   BindSwatches(themeColors, themeColorName, false);
   Bind(showModeBadge, L"ShowModeBadge", true);
   BindSwatches(badgeColors, badgeColorName, true);
-  Bind(showWidthFill, L"ShowWidthFill", true);
+  Bind(showWidthFill, L"ShowWidthFill", false);
   Bind(proofPreview, L"ProofPreview", 2);
   Bind(choosingProof, L"ChoosingProof", 2);
   Bind(inputWindow, L"InputWindow", false);

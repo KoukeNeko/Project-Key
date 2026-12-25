@@ -100,7 +100,7 @@ public sealed partial class MainWindow : Window {
     Bind(CapsLockToggle, "CapsLockToggle", false);
     Bind(ShiftToggle, "ShiftToggle");
     Bind(ShiftSide, "ShiftSide", 0);
-    Bind(FullWidthToggle, "FullWidthToggle");
+    Bind(FullWidthToggle, "FullWidthToggle", false);
     Bind(ControlPunctuation, "ControlPunctuation", 1);
     Bind(HalfWidthPunctuation, "HalfWidthPunctuation", 0);
     BindWidthMarks();
@@ -108,7 +108,7 @@ public sealed partial class MainWindow : Window {
     Bind(ModePerApp, "ModePerApp", false);
     BindGameMode();
     Bind(ShowModeOnFocus, "ShowModeOnFocus", true);
-    Bind(ShowWidthFill, "ShowWidthFill", true);
+    Bind(ShowWidthFill, "ShowWidthFill", false);
     Bind(ShowModeBadge, "ShowModeBadge", true);
     Bind(Japanese, "Japanese", 0);
     Bind(JapanesePrivate, "JapanesePrivate", false);

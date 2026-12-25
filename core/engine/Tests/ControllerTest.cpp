@@ -65,8 +65,12 @@ namespace {
 
 class MemorySettings : public Settings {
  public:
-  // Shift's punctuation, which the tests type, whatever the platform's default
-  MemorySettings() { values_[Setting::kControlPunctuation] = 0; }
+  // Shift's punctuation, which the tests type, whatever the platform's default; and full-width, which is off by default
+  MemorySettings() {
+    values_[Setting::kControlPunctuation] = 0;
+    values_[Setting::kFullWidthToggle] = 1;
+    values_[Setting::kShowWidthFill] = 1;
+  }
   std::optional<int> stored(Setting setting) const override {
     auto it = values_.find(setting);
     return it == values_.end() ? std::nullopt : std::optional<int>(it->second);
@@ -3996,6 +4000,7 @@ int main(int argc, char** argv) {
   };
   KeyEvent keypad = Numpad("2");
   assert(!MemorySettings().flag(Setting::kKeypadPicks));  // #125: off by default, for typing numbers
+  assert(!Settings::DefaultValue(Setting::kFullWidthToggle) && !Settings::DefaultValue(Setting::kShowWidthFill));  // full-width is opt-in
   settings.set(Setting::kKeypadPicks, 1);
   Type(controller, "su3");
   std::vector<std::string> firstRow = client.panel.rows[0];
@@ -4365,7 +4370,7 @@ int main(int argc, char** argv) {
   assert(controller.handleKey(shiftSpace) && !env.fullWidth && client.indicator == "ａ");
   TapShift(controller);
   assert(client.indicator == "ㄅ" && ModeGlyphOf(client.indicator)->fill == 0);
-  settings.remove(Setting::kShowWidthFill);
+  settings.set(Setting::kShowWidthFill, 1);
   assert(controller.handleKey(shiftSpace) && client.indicator == "ㄅ全");
   assert(controller.handleKey(shiftSpace) && client.indicator == "ㄅ半");
   settings.set(Setting::kFullWidthToggle, 0);  // turned off, it is the plain space again
@@ -4379,7 +4384,7 @@ int main(int argc, char** argv) {
   assert(!ModeGlyphOf("あ簡") && !ModeGlyphOf("ㄅ全半"));
   controller.toggleFullWidth();
   assert(!env.fullWidth);
-  settings.remove(Setting::kFullWidthToggle);
+  settings.set(Setting::kFullWidthToggle, 1);
 
   // 空白鍵 (#20): with a composition, Space opens the candidates (0), commits and types a space (1),
   // commits as Tab does (2), or does nothing (3); a syllable still pending takes it as the first tone.
