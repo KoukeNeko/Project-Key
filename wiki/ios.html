@@ -46,7 +46,7 @@
     <details class="files"><summary>相關原始檔 <small>8</small></summary><ul><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/common/LearningFile.h">core/<wbr>engine/<wbr>common/<wbr>LearningFile.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/controller/CommitReview.h">core/<wbr>engine/<wbr>controller/<wbr>CommitReview.h</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/App/ProjectKeyApp.swift">platforms/<wbr>ios/<wbr>App/<wbr>ProjectKeyApp.swift</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/Keyboard/GIFPanel.mm">platforms/<wbr>ios/<wbr>Keyboard/<wbr>GIFPanel.mm</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/Keyboard/KeyOdds.mm">platforms/<wbr>ios/<wbr>Keyboard/<wbr>KeyOdds.mm</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/Keyboard/KeyboardViewController.mm">platforms/<wbr>ios/<wbr>Keyboard/<wbr>KeyboardViewController.mm</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/build.sh">platforms/<wbr>ios/<wbr>build.sh</a></li><li><a class="cite" href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/project.yml">platforms/<wbr>ios/<wbr>project.yml</a></li></ul></details>
     <article>
 <h1>iOS 鍵盤</h1>
-<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#專案組成">專案組成</a></li><li class="h2"><a href="#引擎連接">引擎連接</a></li><li class="h2"><a href="#鍵盤頁面">鍵盤頁面</a></li><li class="h2"><a href="#觸控範圍與按鍵機率">觸控範圍與按鍵機率</a></li><li class="h2"><a href="#候選列與面板">候選列與面板</a></li><li class="h2"><a href="#設定與完整取用">設定與完整取用</a></li><li class="h2"><a href="#學習紀錄與網路">學習紀錄與網路</a></li><li class="h2"><a href="#目前的模型範圍">目前的模型範圍</a></li></ul></details>
+<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#專案組成">專案組成</a></li><li class="h2"><a href="#引擎連接">引擎連接</a></li><li class="h2"><a href="#鍵盤頁面">鍵盤頁面</a></li><li class="h2"><a href="#滑動輸入-glide-typing">滑動輸入（Glide Typing）</a></li><li class="h2"><a href="#觸控範圍與按鍵機率">觸控範圍與按鍵機率</a></li><li class="h2"><a href="#候選列與面板">候選列與面板</a></li><li class="h2"><a href="#設定與完整取用">設定與完整取用</a></li><li class="h2"><a href="#學習紀錄與網路">學習紀錄與網路</a></li><li class="h2"><a href="#目前的模型範圍">目前的模型範圍</a></li></ul></details>
 <p>iOS 版是開發中的自訂鍵盤，由提供設定的主程式與執行引擎的鍵盤擴充組成。</p>
 <h2 id="專案組成">專案組成</h2>
 <p><code>project.yml</code> 是 XcodeGen 的專案定義，包含 <code>ProjectKey</code> 主程式與 <code>Keyboard</code> 擴充，最低版本為 iOS 17。擴充直接編譯 <code>core/engine</code> 與 McBopomofo 的原始碼，沒有另外產生函式庫。引擎部分以資料夾指定，納入 <code>common</code>、<code>controller</code>、<code>engines</code> 與 <code>model</code> 的所有 <code>.cpp</code>；<code>speech</code> 不在其中，因此沒有語音辨識。</p>
@@ -76,42 +76,54 @@
 </tr>
 </tbody>
 </table></div>
-<p><code>build.sh</code> 產生資源與專案，並以 Release 組態建置模擬器版本。未最佳化的引擎載入詞庫過慢，系統會放棄啟動該鍵盤並改用內建鍵盤。</p>
+<p><code>build.sh</code> 產生 <code>data.txt.pklx</code> 扁平詞庫索引與 Xcode 專案，並以 Release 組態建置模擬器版本。未最佳化的引擎載入詞庫過慢，系統會放棄啟動該鍵盤並改用內建鍵盤。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/project.yml#L1-L91" class="cite">platforms/<wbr>ios/<wbr>project.yml<wbr><span>:1-91</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/build.sh#L14-L31" class="cite">platforms/<wbr>ios/<wbr>build.sh<wbr><span>:14-31</span></a></p>
 <h2 id="引擎連接">引擎連接</h2>
-<p><code>SharedEnvironment()</code> 在每個擴充行程中建立一次，載入詞庫、二元模型、字元模型與中英混打詞表。系統經常重新啟動擴充，因此模型在背景預先讀取，減少第一次按鍵的等待。<code>candidatesAlwaysOpen</code> 設為開啟，完成音節後即可列出候選字。</p>
+<p><code>SharedEnvironment()</code> 在每個擴充行程中建立一次，載入詞庫（含 <code>data.txt.pklx</code>）、二元模型、字元模型、英文單字表（<code>english-words.txt</code>）與中英混打詞表，並接上背景 <code>RefineCoordinator</code>。在 Apple 平台（含 iOS）上，模型與詞庫直接從唯讀記憶體映射讀取（不逐次呼叫 <code>pread()</code>），並在閒置、鍵盤收起或收到記憶體警告時呼叫 <code>ReleaseModelPages()</code> 與 <code>FileReads::DropCache()</code> 歸還頁面。系統經常重新啟動擴充，因此模型、<code>KeyOdds</code> 與共用的滑動解碼器（<code>GlideDecoder</code>）都在背景預先讀取，減少第一次按鍵與滑動的等待。<code>candidatesAlwaysOpen</code> 設為開啟，完成音節後即可直接從 <code>typingRow()</code> 填入 <code>Controller::candidates()</code> 與候選列，不需每鍵送出 <code>kEscape</code>／<code>kDown</code>。</p>
 <figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">flowchart TD
-  A[&quot;觸控按鍵&quot;] --&gt; B[&quot;send：建立 KeyEvent&quot;]
+  A[&quot;觸控按下：立即高亮、共用預覽氣泡與觸覺回饋&quot;] --&gt; B[&quot;排程 FIFO 送鍵：send 建立 KeyEvent（含邊界備選鍵）&quot;]
   B --&gt; C[&quot;InPlaceReview::handleKey&quot;]
-  C --&gt; I[&quot;Controller&quot;]
+  C --&gt; I[&quot;Controller（搭配背景 RefineCoordinator）&quot;]
   I --&gt; D{&quot;引擎是否處理&quot;}
-  D --&gt;|&quot;是&quot;| E[&quot;ClientAdapter&quot;]
+  D --&gt;|&quot;是&quot;| E[&quot;ClientAdapter（快取游標前文字）&quot;]
   D --&gt;|&quot;否&quot;| F[&quot;直接寫入 textDocumentProxy&quot;]
   E --&gt; G[&quot;標記文字或送出文字&quot;]
-  E --&gt; H[&quot;重新載入候選列&quot;]
+  E --&gt; H[&quot;候選按鈕物件池更新候選列&quot;]
 </pre></figure>
-<p>一次按鍵可能讓引擎經過數個中間狀態。<code>batch</code> 期間會暫存組字區更新，只把最後的結果交給應用程式與候選列。送出文字前先清除標記文字，因為部分應用程式直接從標記狀態送出時會留下底線。替換游標前的文字時，每次 <code>deleteBackward</code> 會刪除一個完整字元，因此刪除次數依字元長度換算，不直接使用 UTF-16 單位數。</p>
+<p>兩指連打時，按下第二鍵會先完成當幀的視覺與觸覺回饋，上一鍵的引擎解碼則排入 FIFO 佇列於下一個 RunLoop 執行，任何非預覽功能鍵（空白、送出、退格、候選字等）會先清空佇列以維持按鍵順序。預覽氣泡全鍵盤共用同一個 <code>UILabel</code> 並快取 <code>shadowPath</code>，長按提示改用單一輕量 <code>NSTimer</code>。一次按鍵可能讓引擎經過數個中間狀態，<code>batch</code> 期間會暫存組字區更新，只把最後的結果交給應用程式與候選列；候選列使用按鈕物件池重複利用既有 <code>UIButton</code>。<code>ClientAdapter</code> 會快取 <code>documentContextBeforeInput</code>（只在空組字啟動、游標變更或文字遭替換時重新讀取），避免每鍵跨行程 IPC。送出文字前先清除標記文字，因為部分應用程式直接從標記狀態送出時會留下底線。替換游標前的文字時，每次 <code>deleteBackward</code> 會刪除一個完整字元，因此刪除次數依字元長度換算，不直接使用 UTF-16 單位數。</p>
 <p><code>ClientAdapter</code> 沒有實作模式提示與提示音，相關方法為空。鍵盤也沒有語音輸入。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/Keyboard/KeyboardViewController.mm#L83-L157" class="cite">platforms/<wbr>ios/<wbr>Keyboard/<wbr>KeyboardViewController.mm<wbr><span>:83-157</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/Keyboard/KeyboardViewController.mm#L159-L226" class="cite">platforms/<wbr>ios/<wbr>Keyboard/<wbr>KeyboardViewController.mm<wbr><span>:159-226</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/Keyboard/KeyboardViewController.mm#L1177-L1209" class="cite">platforms/<wbr>ios/<wbr>Keyboard/<wbr>KeyboardViewController.mm<wbr><span>:1177-1209</span></a></p>
 <h2 id="鍵盤頁面">鍵盤頁面</h2>
-<p>中文頁依鍵盤方案顯示大千注音或拼音字母。每個注音鍵對應實體鍵盤的字元，引擎收到的內容與桌面版的大千鍵盤相同。<code>?123</code> 切換到全形標點頁。</p>
-<p>日文設定開啟後，會出現在中文與日文之間切換的按鍵。羅馬字輸入使用字母頁，注音式日文沿用大千鍵；中文使用拼音時，後者不可用。未開啟日文時模式鍵隱藏，所以目前無法從鍵盤進入英文頁。</p>
+<p>中文頁依鍵盤方案顯示大千注音或拼音字母。每個注音鍵對應實體鍵盤的字元，引擎收到的內容與桌面版的大千鍵盤相同。<code>?123</code> 切換到全形標點頁。模式鍵一律顯示：未開啟日文時於中文與英文（<code>ABC</code>）之間切換；開啟日文後於中、日、英三頁循環。羅馬字輸入使用字母頁，注音式日文沿用大千鍵（中文使用拼音時不可用）。</p>
+<h2 id="滑動輸入-glide-typing">滑動輸入（Glide Typing）</h2>
+<p>在中文（大千注音與所有拼音／雙拼方案）與英文 QWERTY 頁面按下字元鍵後，短距離滑動（小於約 1.3 個鍵寬）仍維持鄰鍵微調；滑行超過門檻即切換為滑動輸入並繪製軌跡，放開手指時交由共用引擎的 <code>core/engine/engines/GlideDecoder</code> 依 SHARK2 幾何匹配與語言模型評分解碼：</p>
+<ul>
+<li><strong>大千注音</strong>：同時支援一筆一音節（含可選聲調鍵）與開啟簡拼時的一筆連詞（2–4 個注音錨點），解碼後的按鍵序列一次送入 <code>Controller</code>。</li>
+<li><strong>拼音與雙拼</strong>：直接沿用 <code>Reading::AllSpellings()</code> 的全部拼音方案表，解碼音節與簡拼。</li>
+<li><strong>英文 QWERTY</strong>：以 <code>english-words.txt</code> 搭配詞頻先驗與官方大小寫表解碼單字，自動補空白、支援 Shift 首字大寫，並於候選列顯示前幾名候選詞供單擊替換。</li>
+</ul>
+<p>主程式與鍵盤內設定面板皆提供「滑動輸入」（<code>GlideTyping</code>，預設開啟）開關。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/Keyboard/KeyboardViewController.mm#L251-L298" class="cite">platforms/<wbr>ios/<wbr>Keyboard/<wbr>KeyboardViewController.mm<wbr><span>:251-298</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/Keyboard/KeyboardViewController.mm#L1334-L1389" class="cite">platforms/<wbr>ios/<wbr>Keyboard/<wbr>KeyboardViewController.mm<wbr><span>:1334-1389</span></a></p>
 <h2 id="觸控範圍與按鍵機率">觸控範圍與按鍵機率</h2>
-<p>注音鍵較小，<code>KeyOdds</code> 會依目前音節估計下一個符號的機率。它先從詞庫取出每個音節的權重，再找出符合已輸入部分的音節。游標前有漢字時，會以 0.65 的權重混入字元模型的結果。</p>
+<p>注音鍵較小，<code>KeyOdds</code> 會依目前音節估計下一個符號的機率。它先從詞庫取出每個音節的權重與基準字元機率總和，並建立字元到音節的反向索引。游標前有漢字時，透過 <code>CharModel::continuations()</code> 做單次範圍掃描並快取 <code>(ctxFirst, ctxSecond)</code>，再以 0.65 的權重混入字元模型結果，直接輸出固定大小的 <code>std::array&lt;float, 41&gt;</code> 對數機率陣列，並於獨立序列背景佇列非同步更新。</p>
 <figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">flowchart TD
-  A[&quot;目前音節&quot;] --&gt; C[&quot;KeyOdds::after&quot;]
-  B[&quot;游標前最多兩個漢字&quot;] --&gt; C
-  C --&gt; D[&quot;各鍵機率&quot;]
-  D --&gt; E[&quot;TouchMap&quot;]
+  A[&quot;目前音節&quot;] --&gt; C[&quot;KeyOdds::logOddsAfter（背景佇列＋快取）&quot;]
+  B[&quot;游標前最多兩個漢字（快取文字）&quot;] --&gt; C
+  C --&gt; D[&quot;41 鍵對數機率陣列&quot;]
+  D --&gt; E[&quot;TouchMap（O(1) 3×3 鄰鍵判定）&quot;]
   F[&quot;觸控座標&quot;] --&gt; E
-  E --&gt; G[&quot;選定的注音鍵&quot;]
+  E --&gt; G[&quot;主選鍵＋邊界備選鍵與偏移扣分&quot;]
+  G --&gt; H[&quot;ZhuyinComposer 音節合法性與詞格空間容錯&quot;]
 </pre></figure>
-<p><code>TouchMap</code> 將機率與觸控點到鍵中心的距離合併計分。可能性較高的鍵能延伸到相鄰鍵的邊緣，範圍不超過鍵寬的四分之一。機率中有 15% 平均分給所有鍵，沒有任何鍵會因機率過低而無法按到。拼音、日文、字母與符號頁使用一般按鍵範圍。</p>
+<p><code>TouchMap</code> 的幾何座標僅在版面配置或切換頁時計算一次，觸控當下直接以行列座標檢查周圍 3×3 鄰鍵（與 <code>ㄦ</code> 鍵），將機率與距離合併計分。可能性較高的鍵能延伸到相鄰鍵的邊緣，範圍不超過鍵寬的四分之一；機率中有 15% 平均分給所有鍵。當觸控落在兩鍵邊界且分數接近時，<code>KeyEvent</code> 會一併帶上備選鍵與空間偏移扣分（<code>altKey</code>／<code>altPenalty</code>），由 <code>core/engine</code> 的 <code>ZhuyinComposer</code> 進行音節合法性修正與詞格備選展開。拼音、日文、字母與符號頁使用一般按鍵範圍。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/Keyboard/KeyOdds.mm#L15-L18" class="cite">platforms/<wbr>ios/<wbr>Keyboard/<wbr>KeyOdds.mm<wbr><span>:15-18</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/Keyboard/KeyOdds.mm#L73-L158" class="cite">platforms/<wbr>ios/<wbr>Keyboard/<wbr>KeyOdds.mm<wbr><span>:73-158</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/Keyboard/KeyboardViewController.mm#L508-L538" class="cite">platforms/<wbr>ios/<wbr>Keyboard/<wbr>KeyboardViewController.mm<wbr><span>:508-538</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/Keyboard/KeyboardViewController.mm#L1022-L1074" class="cite">platforms/<wbr>ios/<wbr>Keyboard/<wbr>KeyboardViewController.mm<wbr><span>:1022-1074</span></a></p>
 <h2 id="候選列與面板">候選列與面板</h2>
-<p>候選列依狀態顯示不同內容：選字時顯示可水平捲動的候選字，組字但未選字時顯示整句，重選已送出的詞時顯示該詞的候選字與操作按鈕，沒有輸入時顯示工具。候選字較多時可展開成覆蓋按鍵的格狀清單。</p>
-<p>點選候選字會呼叫 <code>chooseAndCommit()</code>，把整句一起送出。這與桌面版先替換詞語再繼續編輯的流程不同。</p>
+<p>iOS 鍵盤採用貼合 Apple 原生注音鍵盤的<strong>漸進式組字與選詞</strong>（由共用 <code>Controller</code> 在 <code>candidatesAlwaysOpen</code> 模式下驅動）：</p>
+<ul>
+<li><strong>輸入框保留注音</strong>：未確認的音節全部以空白分隔的注音符號顯示於組字區（例如 <code>ㄐ ㄊ ㄎ ㄅ</code> 或 <code>ㄋㄧˇ ㄏㄠˇ</code>），Backspace 可逐碼刪除，標點鍵則立即送出前段子句與標點。</li>
+<li><strong>候選列隨輸入增長並由左而右漸進確認</strong>：第 1 格為整串音節的最佳整句解碼（隨輸入越變越長），其後依序提供多段前綴捷徑、開頭詞候選與單字。點選整句（或按空白／換行）直接全部送出；點選前面較短的前綴詞時，先送出該前綴並留下剩餘注音於輸入框，候選列立即收縮為剩餘音節的候選並以上文重排。</li>
+<li><strong>送出後下一詞聯想</strong>：未組字且游標前有中文字時，候選列自動以 <code>Bigram</code> 與 <code>CharModel</code> 列出下一詞聯想（左側保留工具列切換鈕可進入表情符號、GIF、顏文字與設定）；無上下文時顯示四個工具按鈕。候選字較多時可展開成覆蓋按鍵的格狀清單。</li>
+</ul>
 <p>主程式開啟「送出後重選注音詞」後，送出注音句子的十秒內，候選列會顯示「重選」。進入重選後，候選列提供取消、上一個詞、下一個詞與下一頁按鈕，各自對應實體鍵盤的按鍵；空白鍵套用目前的候選字，輸入其他字元則結束重選。這項設定預設關閉。</p>
 <p>沒有輸入時可開啟表情符號、GIF、顏文字與設定面板。最近使用的符號保存在鍵盤自己的偏好設定中，表情符號與顏文字各最多 32 項。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/Keyboard/KeyboardViewController.mm#L1413-L1511" class="cite">platforms/<wbr>ios/<wbr>Keyboard/<wbr>KeyboardViewController.mm<wbr><span>:1413-1511</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/Keyboard/KeyboardViewController.mm#L1667-L1679" class="cite">platforms/<wbr>ios/<wbr>Keyboard/<wbr>KeyboardViewController.mm<wbr><span>:1667-1679</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/Keyboard/KeyboardViewController.mm#L1914-L1943" class="cite">platforms/<wbr>ios/<wbr>Keyboard/<wbr>KeyboardViewController.mm<wbr><span>:1914-1943</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/Keyboard/KeyboardViewController.mm#L1251-L1264" class="cite">platforms/<wbr>ios/<wbr>Keyboard/<wbr>KeyboardViewController.mm<wbr><span>:1251-1264</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/controller/CommitReview.h#L18-L25" class="cite">core/<wbr>engine/<wbr>controller/<wbr>CommitReview.h<wbr><span>:18-25</span></a></p>
@@ -125,14 +137,14 @@
 <p>只有 GIF 面板的程式碼會連線到網路，並需要完整取用與建置時提供的 GIPHY 金鑰。請求內容是熱門圖片，或面板預設分類的關鍵字，不含輸入的文字。選取圖片後，資料會複製到剪貼簿，由使用者自行貼上。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/Keyboard/KeyboardViewController.mm#L130-L147" class="cite">platforms/<wbr>ios/<wbr>Keyboard/<wbr>KeyboardViewController.mm<wbr><span>:130-147</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/common/LearningFile.h#L28-L35" class="cite">core/<wbr>engine/<wbr>common/<wbr>LearningFile.h<wbr><span>:28-35</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/common/LearningFile.h#L195-L199" class="cite">core/<wbr>engine/<wbr>common/<wbr>LearningFile.h<wbr><span>:195-199</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/Keyboard/GIFPanel.mm#L197-L224" class="cite">platforms/<wbr>ios/<wbr>Keyboard/<wbr>GIFPanel.mm<wbr><span>:197-224</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/Keyboard/GIFPanel.mm#L306-L318" class="cite">platforms/<wbr>ios/<wbr>Keyboard/<wbr>GIFPanel.mm<wbr><span>:306-318</span></a></p>
 <h2 id="目前的模型範圍">目前的模型範圍</h2>
-<p>建置腳本加入 <code>bigram.bin</code>、<code>chars.bin</code> 與日文資料，不加入中文的 <code>sentence.bin</code>。擴充保留載入該檔案的程式碼，資源存在時才會使用。模型以唯讀方式映射到記憶體，以配合鍵盤擴充的記憶體限制。</p>
+<p>建置腳本加入 <code>data.txt.pklx</code>、<code>bigram.bin</code>、<code>chars.bin</code> 與日文資料，不加入中文的 <code>sentence.bin</code>。擴充保留載入該檔案的程式碼，並依 <code>os_proc_available_memory()</code> 在記憶體充裕（至少 24 MB，模擬器回傳 0 時視為未知）且資源存在時載入，重排時亦會檢查可用記憶體（至少 18 MB），同時於 iOS 縮小 <code>SentenceModel</code> 快取預算（<code>kCacheSize = 64</code>）。模型以唯讀方式映射到記憶體，以配合鍵盤擴充的記憶體限制。</p>
 <p>各模型的作用見<a href="decoder.html">格狀解碼器與 n-gram</a>與<a href="sentence-model.html">整句模型與背景重排</a>。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/build.sh#L2-L6" class="cite">platforms/<wbr>ios/<wbr>build.sh<wbr><span>:2-6</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/build.sh#L16-L23" class="cite">platforms/<wbr>ios/<wbr>build.sh<wbr><span>:16-23</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/ios/Keyboard/KeyboardViewController.mm#L97-L121" class="cite">platforms/<wbr>ios/<wbr>Keyboard/<wbr>KeyboardViewController.mm<wbr><span>:97-121</span></a></p>
 
     </article>
     <nav class="near" aria-label="前後頁"><a class="prev" rel="prev" href="linux.html"><small>上一頁</small>Linux（Fcitx5）</a><a class="next" rel="next" href="settings.html"><small>下一頁</small>設定與儲存</a></nav>
   </main>
-  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#專案組成">專案組成</a></li><li class="h2"><a href="#引擎連接">引擎連接</a></li><li class="h2"><a href="#鍵盤頁面">鍵盤頁面</a></li><li class="h2"><a href="#觸控範圍與按鍵機率">觸控範圍與按鍵機率</a></li><li class="h2"><a href="#候選列與面板">候選列與面板</a></li><li class="h2"><a href="#設定與完整取用">設定與完整取用</a></li><li class="h2"><a href="#學習紀錄與網路">學習紀錄與網路</a></li><li class="h2"><a href="#目前的模型範圍">目前的模型範圍</a></li></ul></nav>
+  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#專案組成">專案組成</a></li><li class="h2"><a href="#引擎連接">引擎連接</a></li><li class="h2"><a href="#鍵盤頁面">鍵盤頁面</a></li><li class="h2"><a href="#滑動輸入-glide-typing">滑動輸入（Glide Typing）</a></li><li class="h2"><a href="#觸控範圍與按鍵機率">觸控範圍與按鍵機率</a></li><li class="h2"><a href="#候選列與面板">候選列與面板</a></li><li class="h2"><a href="#設定與完整取用">設定與完整取用</a></li><li class="h2"><a href="#學習紀錄與網路">學習紀錄與網路</a></li><li class="h2"><a href="#目前的模型範圍">目前的模型範圍</a></li></ul></nav>
 </div>
 <dialog class="view" aria-label="架構圖">
   <form method="dialog"><button>關閉</button></form>
