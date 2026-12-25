@@ -82,7 +82,7 @@ public sealed partial class MainWindow {
       ("Juche", 0),
       ("ShiftToggle", 1),
       ("SimplifiedToggle", 0),
-      ("FullWidthToggle", 1),
+      ("FullWidthToggle", 0),
       ("BackslashKey", 0),
       ("EmojiList", 0),
       ("EnglishToZhuyin", 1),
@@ -93,7 +93,7 @@ public sealed partial class MainWindow {
       ("KeypadPicks", 0),
       ("TypingCandidates", 1),
       ("ShowModeBadge", 1),
-      ("ShowWidthFill", 1),
+      ("ShowWidthFill", 0),
       ("InputWindow", 0),
       ("RememberChoices", 1),
     ];

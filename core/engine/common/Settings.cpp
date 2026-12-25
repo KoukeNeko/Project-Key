@@ -16,6 +16,8 @@ int Settings::DefaultValue(Setting setting) {
       return 3;  // 自動, as macOS registers it
 #endif
     case Setting::kCapsLockToggle:
+    case Setting::kFullWidthToggle:
+    case Setting::kShowWidthFill:
     case Setting::kAbbreviated:
     case Setting::kBoBan:
     case Setting::kOmitTones:
