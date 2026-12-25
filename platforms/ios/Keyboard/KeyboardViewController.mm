@@ -301,6 +301,19 @@ class ClientAdapter : public ProjectKey::Client {
     [owner updateKeyOdds];
   }
 
+  void clearMarked() {
+    if (marked.empty()) return;
+    NSString *nsMarked = String(marked);
+    [proxy() unmarkText];
+    NSUInteger end = nsMarked.length;
+    while (end > 0) {
+      NSRange seq = [nsMarked rangeOfComposedCharacterSequenceAtIndex:end - 1];
+      [proxy() deleteBackward];
+      end = seq.location;
+    }
+    marked.clear();
+  }
+
   void show(const ProjectKey::Composition &composition) {
     ProxyWriteGuard write(inProxyWrite);
     // Each deletes a whole character, of any number of UTF-16 units.
@@ -314,23 +327,23 @@ class ClientAdapter : public ProjectKey::Client {
       }
       invalidateBeforeCaret();
     }
+    if (composition.text.empty()) {
+      clearMarked();
+      return;
+    }
     marked = composition.text;
     NSString *nsText = String(composition.text);
     NSUInteger caret = std::min<NSUInteger>(composition.caret, nsText.length);
     [proxy() setMarkedText:nsText selectedRange:NSMakeRange(caret, 0)];
-    if (composition.text.empty()) [proxy() unmarkText];
   }
 
   void insertText(const std::string &text) override {
     pending.reset();  // the commit replaces it
     {
       ProxyWriteGuard write(inProxyWrite);
-      // Committing through a mark leaves the text underlined in some apps, so drop the mark and insert plain text.
-      if (!marked.empty()) {
-        [proxy() setMarkedText:@"" selectedRange:NSMakeRange(0, 0)];
-        [proxy() unmarkText];
-        marked.clear();
-      }
+      // Drop the mark via unmarkText + deleteBackward rather than setMarkedText:@"", which
+      // UITextDocumentProxy ignores in several host apps (leaving marked Zhuyin behind).
+      clearMarked();
       if (!text.empty()) {
         [proxy() insertText:String(text)];
         appendBeforeCaret(text);
