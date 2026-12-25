@@ -570,7 +570,6 @@ void Controller::describeChoice(PanelContent& content) {
 void Controller::refresh() {
   rowSegment_.reset();
   if (composer_->isEmpty()) {
-    if (!pendingLearn_.empty()) learn(std::exchange(pendingLearn_, ""));
     roman_ = {};
     choosing_ = false;
     progressiveFullSpan_ = 0;
