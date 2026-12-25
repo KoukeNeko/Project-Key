@@ -375,8 +375,9 @@ Card SettingsWindow::AddCard(Panel parent, const char* header, const char* descr
     settings_.push_back({header, Find<NavigationViewItem>(page_->first), card, {header, page_->second, group_, description ? description : ""}});
     if (auto element = control.try_as<FrameworkElement>()) AddOptions(card, {to_string(unbox_value_or<hstring>(element.Tag(), L""))});
   }
-  Localize([card, header, description] {
+  Localize([card, header, description, toggle = control.try_as<ToggleSwitch>()] {
     if (header) card.header.Text(Tr(header));
+    if (header && toggle) Automation::AutomationProperties::SetName(toggle, Tr(header));  // for screen readers
     if (description) card.description.Text(Tr(description));
     card.header.Visibility(card.header.Text().empty() ? Visibility::Collapsed : Visibility::Visible);
     card.description.Visibility(card.description.Text().empty() ? Visibility::Collapsed : Visibility::Visible);
