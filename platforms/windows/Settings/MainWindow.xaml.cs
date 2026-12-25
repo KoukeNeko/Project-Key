@@ -515,7 +515,7 @@ public sealed partial class MainWindow : Window {
       try {
         string sid = WindowsIdentity.GetCurrent().User!.Value;
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-        using var pipe = new NamedPipeClientStream(".", "ProjectKey-" + sid, PipeDirection.InOut, PipeOptions.Asynchronous);
+        using var pipe = new NamedPipeClientStream(".", $"ProjectKey-{sid}-{Process.GetCurrentProcess().SessionId}", PipeDirection.InOut, PipeOptions.Asynchronous);
         await pipe.ConnectAsync(1000, cts.Token);
         pipe.ReadMode = PipeTransmissionMode.Message;
         // Protocol.h: kVersion (4), the request, an empty key event, no context. A server of another

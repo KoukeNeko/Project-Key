@@ -47,6 +47,7 @@ void ClearPinyinChoices(Environment& env) {
   if (env.pinyinUserChoices) {
     env.pinyinUserChoices->clear();
     env.pinyinUserChoicesDirty = true;
+    env.pinyinUserChoicesStamp = FileStamp(PinyinUserChoicesPath(env));
     SaveUserChoices(env, /*force=*/true);
   }
 }
@@ -60,15 +61,18 @@ void ClearChoices(Environment& env, bool clearStats) {
   // All data was deleted, with counts not saved yet. Clearing only the choices leaves the counts.
   if (clearStats && env.typingStats && env.typingStats->missing()) env.typingStats.reset();
   ClearRecentChoices(env);
+  // Whatever the files hold by now goes too: it is not read again first.
   if (env.userChoices) {
     env.userChoices->clear();
     env.userChoicesDirty = true;
+    env.userChoicesStamp = FileStamp(env.userChoicesPath);
   }
   ClearPinyinChoices(env);
   if (env.userChoicesDirty) SaveUserChoices(env, /*force=*/true);
   if (!env.personal) return;
   env.personal->clear();
   env.personalDirty = true;
+  env.personalStamp = FileStamp(env.personalPath);
   SavePersonal(env, /*force=*/true);
 }
 
@@ -146,28 +150,6 @@ std::string JapanesePhrasesPath(const Environment& env) {
 
 std::string JapaneseExcludedPath(const Environment& env) {
   return Utf8(Path(env.userPhrasesPath).parent_path() / "japanese-exclude-phrases.txt");
-}
-
-std::optional<FileVersion> FileStamp(const std::string& utf8Path) {
-  std::error_code error;
-  auto written = std::filesystem::last_write_time(Path(utf8Path), error);
-  if (error) return std::nullopt;
-  auto size = std::filesystem::file_size(Path(utf8Path), error);
-  if (error) return std::nullopt;
-  uint64_t id = 0;
-#ifdef _WIN32
-  HANDLE file = CreateFileW(Path(utf8Path).c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                            nullptr, OPEN_EXISTING, 0, nullptr);
-  BY_HANDLE_FILE_INFORMATION info{};
-  if (file != INVALID_HANDLE_VALUE) {
-    if (GetFileInformationByHandle(file, &info)) id = (static_cast<uint64_t>(info.nFileIndexHigh) << 32) | info.nFileIndexLow;
-    CloseHandle(file);
-  }
-#else
-  struct stat info;
-  if (::stat(Path(utf8Path).c_str(), &info) == 0) id = info.st_ino;
-#endif
-  return FileVersion(written, size, id);
 }
 
 void ReloadLearning(Environment& env) {

@@ -226,7 +226,7 @@ macOS 與 Windows 可用環境變數 `PROJECTKEY_DATA_DIR` 指定其他資料夾
 | `models/` | 下載的選字模型。macOS 只會留下舊版的資料夾，不再載入 | 否 |
 | `blackbear/`、`speech/` | 台灣黑熊與 Qwen3-ASR 語音模型 | 否 |
 | `welcome-state.txt` | 僅 Linux，上次看過的更新摘要版本 | 否 |
-| `.lock` 結尾的檔案 | 僅 Linux，下載模型時的鎖定檔，沒有內容 | 否 |
+| `.lock` 結尾的檔案 | 鎖定檔，沒有內容。Linux 在下載模型時使用，Windows 在寫入上述個人資料時使用 | 否 |
 
 來源：[platforms/macos/Sources/SettingsWindow.mm:109-163]() [platforms/windows/Sources/Server/Server.cpp:87-95]() [platforms/windows/Settings/MainWindow.xaml.cs:492-497]() [platforms/linux/Settings/Rows.h:85-124]() [platforms/linux/Settings/Rows.h:292-305]() [platforms/linux/Settings/Rows.h:841-877]() [platforms/linux/Settings/Messages.h:11-37]() [core/engine/common/LearningFile.h:138-150]() [platforms/ios/Keyboard/KeyboardViewController.mm:131-145]() [platforms/macos/README.md:49]()
 

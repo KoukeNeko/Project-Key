@@ -333,6 +333,19 @@ int main(int argc, char** argv) {
     uint64_t version = env.personal->version();
     ReloadLearning(env);
     assert(env.personal->version() == version && has("^再見"));
+    // One that began while there was no file does not write over what another server saved since.
+    Environment late;
+    late.personal = std::make_shared<PersonalModel>();
+    late.personalPath = env.personalPath;
+    late.personal->learn("晚安");
+    late.personalDirty = true;
+    SavePersonal(late, true);
+    assert(late.personal->counts() == env.personal->counts() && !late.personalDirty);
+    // Clearing empties the files even if they were never read here.
+    late.personalStamp.reset();
+    ClearChoices(late, /*clearStats=*/false);
+    ReloadLearning(env);
+    assert(late.personal->empty() && env.personal->empty());
     assert(LearningRecords::Clear(folder));
     ReloadLearning(env);
     assert(env.userChoices->empty() && env.personal->empty() && LearningRecords::Choices(folder).empty());
@@ -972,6 +985,43 @@ int main(int argc, char** argv) {
       ClearChoices(cleared, /*clearStats=*/true);
       typing.deactivate();
       assert(Contains(TypingStats(file.string()).report(), "Backspace  2"));
+    }
+    {
+      // Two servers of one user, on two desktops, count in turn: neither writes over the other's.
+      fs::remove(file);
+      TypingStats here(file.string()), there(file.string());
+      auto press = [](TypingStats& counts) {
+        counts.resume();
+        counts.press(14, 0, 20260101);
+        counts.flush(true);
+      };
+      for (int i = 0; i < 2; ++i) {
+        press(here);
+        press(there);
+      }
+      assert(Contains(TypingStats(file.string()).report(), "Backspace  4"));
+      // Counts still unsaved when the other saves are dropped, not its file.
+      here.resume();
+      here.press(14, 0, 20260101);
+      press(there);
+      here.flush(true);
+      assert(Contains(TypingStats(file.string()).report(), "Backspace  5"));
+    }
+    {
+      // Writers of one folder take turns, so none replaces a file another changed after it was read.
+      std::string shared = (dir / "shared").string();
+      auto add = [&] {
+        for (int i = 0; i < 50; ++i) {
+          LearningFile::Lock lock(shared);
+          assert(lock);
+          int value = std::atoi(ReadFileText(shared).c_str());
+          assert(SavePrivateFile(shared, [&](std::ostream& out) { out << value + 1; }));
+        }
+      };
+      std::thread other(add);
+      add();
+      other.join();
+      assert(ReadFileText(shared) == "100");
     }
     TypingStats counts((dir / "daily").string());
     for (int i = 1; i <= 8; ++i) {

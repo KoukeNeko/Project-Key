@@ -56,7 +56,7 @@ flowchart TD
   MOD --> USER
 ```
 
-macOS、Linux 與 iOS 的前端在自己的行程內建立 `Controller`。Windows 的文字服務是載入每個應用程式的 DLL，詞庫與模型則由每位使用者一個的伺服器行程持有，兩者以 named pipe 溝通，應用程式不必各自載入一份模型。
+macOS、Linux 與 iOS 的前端在自己的行程內建立 `Controller`。Windows 的文字服務是載入每個應用程式的 DLL，詞庫與模型則由每個登入工作階段一個的伺服器行程持有，兩者以 named pipe 溝通，應用程式不必各自載入一份模型。
 
 來源：[platforms/macos/Sources/InputController.mm:1538]() [platforms/windows/Sources/Server/Server.cpp:444-455]() [platforms/ios/Keyboard/KeyboardViewController.mm:759]() [platforms/linux/Sources/ProjectKey.cpp:880-892]() [platforms/windows/README.md:7-13]()
 

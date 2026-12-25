@@ -710,6 +710,43 @@ int SelfTest() {
   return failure.empty() ? 0 : 1;
 }
 
+constexpr DWORD kRetryMs = 50;
+constexpr DWORD kLegacyPipeRetryMs = 10000;
+
+// Serves the clients of one pipe name; returns when another server has it.
+void Listen(const std::wstring& name, SECURITY_ATTRIBUTES* security) {
+  auto create = [&](DWORD flags) {
+    return CreateNamedPipeW(name.c_str(), PIPE_ACCESS_DUPLEX | flags,
+                            PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+                            PIPE_UNLIMITED_INSTANCES, 65536, 65536, 0, security);
+  };
+  HANDLE pipe = create(FILE_FLAG_FIRST_PIPE_INSTANCE);  // no one else may own the name
+  while (pipe != INVALID_HANDLE_VALUE) {
+    const bool connected = ConnectNamedPipe(pipe, nullptr) || GetLastError() == ERROR_PIPE_CONNECTED;
+    // Before this one closes, so the name is never free for another server. Out of resources: once there are some.
+    HANDLE next;
+    while ((next = create(0)) == INVALID_HANDLE_VALUE) Sleep(kRetryMs);
+    if (!connected) {
+      CloseHandle(pipe);
+    } else if (gConnections.fetch_add(1) >= kMaxConnections) {
+      gConnections--;
+      DisconnectNamedPipe(pipe);
+      CloseHandle(pipe);
+      Sleep(kRetryMs);  // a client that keeps reconnecting does not keep this loop busy
+    } else {
+      try {
+        std::thread(Serve, pipe).detach();
+      } catch (const std::system_error&) {  // out of threads: this client goes without, the others keep theirs
+        gConnections--;
+        DisconnectNamedPipe(pipe);
+        CloseHandle(pipe);
+        Log(L"cannot start a thread for a connection");
+      }
+    }
+    pipe = next;
+  }
+}
+
 constexpr std::wstring_view kNoBreakawayArg = L"--no-breakaway";
 
 // If an older DLL (still loaded in a running MSIX app across an upgrade) or another packaged
@@ -815,37 +852,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
     Log(L"cannot build pipe security descriptor");
     return 1;
   }
-  std::wstring name = PipeName();
-  DWORD first = FILE_FLAG_FIRST_PIPE_INSTANCE;  // no one else may own the name
-  for (;;) {
-    HANDLE pipe = CreateNamedPipeW(name.c_str(), PIPE_ACCESS_DUPLEX | first,
-                                   PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
-                                   PIPE_UNLIMITED_INSTANCES, 65536, 65536, 0, security);
-    if (pipe == INVALID_HANDLE_VALUE) {
-      Log(L"cannot create " + name);
-      return 1;
+  // Apps that still have an older text service. While another session's server holds that name it
+  // serves them, on its own desktop; once it is gone they need this one.
+  std::thread([security] {
+    for (;;) {
+      Listen(LegacyPipeName(), security);
+      Sleep(kLegacyPipeRetryMs);
     }
-    first = 0;
-    if (!ConnectNamedPipe(pipe, nullptr) && GetLastError() != ERROR_PIPE_CONNECTED) {
-      CloseHandle(pipe);
-      continue;
-    }
-    if (gConnections >= kMaxConnections) {
-      DisconnectNamedPipe(pipe);
-      CloseHandle(pipe);
-      Sleep(50);  // a client that keeps reconnecting does not keep this loop busy
-      continue;
-    }
-    gConnections++;
-    try {
-      std::thread(Serve, pipe).detach();
-    } catch (const std::system_error&) {  // out of threads: this client goes without, the others keep theirs
-      gConnections--;
-      DisconnectNamedPipe(pipe);
-      CloseHandle(pipe);
-      Log(L"cannot start a thread for a connection");
-    }
-  }
+  }).detach();
+  Listen(PipeName(), security);
+  Log(L"cannot create " + PipeName());
   CloseHandle(instance);
-  return 0;
+  return 1;
 }
