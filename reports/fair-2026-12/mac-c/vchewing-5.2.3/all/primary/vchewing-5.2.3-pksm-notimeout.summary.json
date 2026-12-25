@@ -1,0 +1,32 @@
+{
+  "total": 5700,
+  "dpCorrect": 3125,
+  "correct": 4068,
+  "changedFromDP": 1865,
+  "correctedByRerank": 996,
+  "regressedByRerank": 53,
+  "rerankScheduledCases": 5700,
+  "rerankAppliedCases": 5700,
+  "rerankTimeoutCases": 0,
+  "rerankCircuitOpenCases": 0,
+  "outcomeCounts": {
+    "applied(selected: 0)": 3835,
+    "applied(selected: 1)": 647,
+    "applied(selected: 10)": 32,
+    "applied(selected: 11)": 25,
+    "applied(selected: 12)": 16,
+    "applied(selected: 13)": 7,
+    "applied(selected: 14)": 5,
+    "applied(selected: 2)": 320,
+    "applied(selected: 3)": 258,
+    "applied(selected: 4)": 136,
+    "applied(selected: 5)": 154,
+    "applied(selected: 6)": 77,
+    "applied(selected: 7)": 56,
+    "applied(selected: 8)": 60,
+    "applied(selected: 9)": 72
+  },
+  "meanInputMilliseconds": 9.26,
+  "meanTotalMilliseconds": 1544.8,
+  "maxTotalMilliseconds": 5137.94
+}

@@ -1,0 +1,2550 @@
+{
+  "rows": 5700,
+  "chars": 64275,
+  "registers": {
+    "all": {
+      "rows": 5700,
+      "chars": 64275,
+      "systems": {
+        "projectkey": {
+          "right": 5053,
+          "accuracy": 0.8864912280701754,
+          "wilson95": [
+            0.8779946099302434,
+            0.8944672531426752
+          ],
+          "strict": 4982,
+          "char_errors": 846,
+          "cer": 0.013162193698949824,
+          "adjudicated": 5053
+        },
+        "bopomola-formal": {
+          "right": 4872,
+          "accuracy": 0.8547368421052631,
+          "wilson95": [
+            0.8453503458660891,
+            0.8636455175626176
+          ],
+          "strict": 4799,
+          "char_errors": 1148,
+          "cer": 0.017860754570206146,
+          "adjudicated": 4872
+        },
+        "vchewing": {
+          "right": 3077,
+          "accuracy": 0.5398245614035088,
+          "wilson95": [
+            0.5268631299727361,
+            0.5527323502440377
+          ],
+          "strict": 3022,
+          "char_errors": 4843,
+          "cer": 0.07534811357448463,
+          "adjudicated": 3077
+        },
+        "vchewing-5.2.3": {
+          "right": 3179,
+          "accuracy": 0.5577192982456141,
+          "wilson95": [
+            0.5447913077352046,
+            0.5705695424468155
+          ],
+          "strict": 3125,
+          "char_errors": 4658,
+          "cer": 0.07246985608712563,
+          "adjudicated": 3179
+        },
+        "vchewing-5.2.3-pksm": {
+          "right": 3920,
+          "accuracy": 0.6877192982456141,
+          "wilson95": [
+            0.6755656161364331,
+            0.6996201276166413
+          ],
+          "strict": 3861,
+          "char_errors": 3227,
+          "cer": 0.05020614546868923,
+          "adjudicated": 3920
+        },
+        "vchewing-5.2.3-pksm-notimeout": {
+          "right": 4137,
+          "accuracy": 0.7257894736842105,
+          "wilson95": [
+            0.7140589895654484,
+            0.7372158255842775
+          ],
+          "strict": 4068,
+          "char_errors": 2732,
+          "cer": 0.04250486192143135,
+          "adjudicated": 4137
+        },
+        "vchewing-5.2.3-sjtl": {
+          "right": 4030,
+          "accuracy": 0.7070175438596491,
+          "wilson95": [
+            0.6950659275180721,
+            0.7186903132563464
+          ],
+          "strict": 3970,
+          "char_errors": 2988,
+          "cer": 0.046487747957993,
+          "adjudicated": 4030
+        },
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 4089,
+          "accuracy": 0.7173684210526315,
+          "wilson95": [
+            0.7055356486691661,
+            0.7289084041439732
+          ],
+          "strict": 4023,
+          "char_errors": 2830,
+          "cer": 0.0440295604823026,
+          "adjudicated": 4089
+        }
+      }
+    },
+    "academic": {
+      "rows": 300,
+      "chars": 4397,
+      "systems": {
+        "projectkey": {
+          "right": 260,
+          "accuracy": 0.8666666666666667,
+          "wilson95": [
+            0.8235282375596923,
+            0.9005335833978915
+          ],
+          "strict": 250,
+          "char_errors": 58,
+          "cer": 0.013190811917216284,
+          "adjudicated": 260
+        },
+        "bopomola-formal": {
+          "right": 244,
+          "accuracy": 0.8133333333333334,
+          "wilson95": [
+            0.7653812197581603,
+            0.8533625181510477
+          ],
+          "strict": 232,
+          "char_errors": 73,
+          "cer": 0.016602228792358426,
+          "adjudicated": 244
+        },
+        "vchewing": {
+          "right": 166,
+          "accuracy": 0.5533333333333333,
+          "wilson95": [
+            0.4967552375839196,
+            0.6085628454644562
+          ],
+          "strict": 156,
+          "char_errors": 264,
+          "cer": 0.0600409370025017,
+          "adjudicated": 166
+        },
+        "vchewing-5.2.3": {
+          "right": 176,
+          "accuracy": 0.5866666666666667,
+          "wilson95": [
+            0.5301906147082908,
+            0.6409512702453198
+          ],
+          "strict": 166,
+          "char_errors": 246,
+          "cer": 0.05594723675233113,
+          "adjudicated": 176
+        },
+        "vchewing-5.2.3-pksm": {
+          "right": 195,
+          "accuracy": 0.65,
+          "wilson95": [
+            0.5944391107069823,
+            0.7017679978665748
+          ],
+          "strict": 184,
+          "char_errors": 202,
+          "cer": 0.04594041391858085,
+          "adjudicated": 195
+        },
+        "vchewing-5.2.3-pksm-notimeout": {
+          "right": 218,
+          "accuracy": 0.7266666666666667,
+          "wilson95": [
+            0.6736074254437421,
+            0.7739944275118551
+          ],
+          "strict": 206,
+          "char_errors": 144,
+          "cer": 0.032749602001364564,
+          "adjudicated": 218
+        },
+        "vchewing-5.2.3-sjtl": {
+          "right": 204,
+          "accuracy": 0.68,
+          "wilson95": [
+            0.6252238884745567,
+            0.7302246418137117
+          ],
+          "strict": 192,
+          "char_errors": 175,
+          "cer": 0.039799863543324994,
+          "adjudicated": 204
+        },
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 214,
+          "accuracy": 0.7133333333333334,
+          "wilson95": [
+            0.6597183706875451,
+            0.7615539615059583
+          ],
+          "strict": 200,
+          "char_errors": 149,
+          "cer": 0.03388674095974528,
+          "adjudicated": 214
+        }
+      }
+    },
+    "chat": {
+      "rows": 300,
+      "chars": 3110,
+      "systems": {
+        "projectkey": {
+          "right": 276,
+          "accuracy": 0.92,
+          "wilson95": [
+            0.8837267592355772,
+            0.9456531447703825
+          ],
+          "strict": 275,
+          "char_errors": 29,
+          "cer": 0.00932475884244373,
+          "adjudicated": 276
+        },
+        "bopomola-formal": {
+          "right": 276,
+          "accuracy": 0.92,
+          "wilson95": [
+            0.8837267592355772,
+            0.9456531447703825
+          ],
+          "strict": 273,
+          "char_errors": 29,
+          "cer": 0.00932475884244373,
+          "adjudicated": 276
+        },
+        "vchewing": {
+          "right": 185,
+          "accuracy": 0.6166666666666667,
+          "wilson95": [
+            0.5605031387181294,
+            0.6698801679501927
+          ],
+          "strict": 184,
+          "char_errors": 175,
+          "cer": 0.05627009646302251,
+          "adjudicated": 185
+        },
+        "vchewing-5.2.3": {
+          "right": 189,
+          "accuracy": 0.63,
+          "wilson95": [
+            0.574044554842382,
+            0.682668272588034
+          ],
+          "strict": 188,
+          "char_errors": 166,
+          "cer": 0.05337620578778135,
+          "adjudicated": 189
+        },
+        "vchewing-5.2.3-pksm": {
+          "right": 234,
+          "accuracy": 0.78,
+          "wilson95": [
+            0.7297473816630526,
+            0.8231725543409205
+          ],
+          "strict": 233,
+          "char_errors": 97,
+          "cer": 0.031189710610932477,
+          "adjudicated": 234
+        },
+        "vchewing-5.2.3-pksm-notimeout": {
+          "right": 243,
+          "accuracy": 0.81,
+          "wilson95": [
+            0.7617962077665443,
+            0.8503651499521403
+          ],
+          "strict": 242,
+          "char_errors": 84,
+          "cer": 0.027009646302250803,
+          "adjudicated": 243
+        },
+        "vchewing-5.2.3-sjtl": {
+          "right": 238,
+          "accuracy": 0.7933333333333333,
+          "wilson95": [
+            0.7439449828281532,
+            0.8353044739379138
+          ],
+          "strict": 237,
+          "char_errors": 88,
+          "cer": 0.02829581993569132,
+          "adjudicated": 238
+        },
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 240,
+          "accuracy": 0.8,
+          "wilson95": [
+            0.7510710758191262,
+            0.8413431413279878
+          ],
+          "strict": 239,
+          "char_errors": 84,
+          "cer": 0.027009646302250803,
+          "adjudicated": 240
+        }
+      }
+    },
+    "education": {
+      "rows": 300,
+      "chars": 3574,
+      "systems": {
+        "projectkey": {
+          "right": 277,
+          "accuracy": 0.9233333333333333,
+          "wilson95": [
+            0.8875898958224255,
+            0.9483723883740576
+          ],
+          "strict": 269,
+          "char_errors": 27,
+          "cer": 0.007554560716284275,
+          "adjudicated": 277
+        },
+        "bopomola-formal": {
+          "right": 263,
+          "accuracy": 0.8766666666666667,
+          "wilson95": [
+            0.8346262756019334,
+            0.909182685927221
+          ],
+          "strict": 255,
+          "char_errors": 50,
+          "cer": 0.013989927252378288,
+          "adjudicated": 263
+        },
+        "vchewing": {
+          "right": 184,
+          "accuracy": 0.6133333333333333,
+          "wilson95": [
+            0.5571245193580237,
+            0.6666764071197748
+          ],
+          "strict": 179,
+          "char_errors": 197,
+          "cer": 0.055120313374370455,
+          "adjudicated": 184
+        },
+        "vchewing-5.2.3": {
+          "right": 190,
+          "accuracy": 0.6333333333333333,
+          "wilson95": [
+            0.5774367137328146,
+            0.6858584938881248
+          ],
+          "strict": 185,
+          "char_errors": 189,
+          "cer": 0.05288192501398993,
+          "adjudicated": 190
+        },
+        "vchewing-5.2.3-pksm": {
+          "right": 226,
+          "accuracy": 0.7533333333333333,
+          "wilson95": [
+            0.7015546968662916,
+            0.7987061976134935
+          ],
+          "strict": 221,
+          "char_errors": 123,
+          "cer": 0.03441522104085059,
+          "adjudicated": 226
+        },
+        "vchewing-5.2.3-pksm-notimeout": {
+          "right": 237,
+          "accuracy": 0.79,
+          "wilson95": [
+            0.7403888770058533,
+            0.8322781995696902
+          ],
+          "strict": 231,
+          "char_errors": 97,
+          "cer": 0.027140458869613877,
+          "adjudicated": 237
+        },
+        "vchewing-5.2.3-sjtl": {
+          "right": 230,
+          "accuracy": 0.7666666666666667,
+          "wilson95": [
+            0.7156186531529524,
+            0.8109717620889269
+          ],
+          "strict": 224,
+          "char_errors": 110,
+          "cer": 0.03077783995523223,
+          "adjudicated": 230
+        },
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 232,
+          "accuracy": 0.7733333333333333,
+          "wilson95": [
+            0.722674679110446,
+            0.8170804965124799
+          ],
+          "strict": 226,
+          "char_errors": 104,
+          "cer": 0.029099048684946838,
+          "adjudicated": 232
+        }
+      }
+    },
+    "finance": {
+      "rows": 300,
+      "chars": 3902,
+      "systems": {
+        "projectkey": {
+          "right": 272,
+          "accuracy": 0.9066666666666666,
+          "wilson95": [
+            0.8684146026387537,
+            0.9346357806051119
+          ],
+          "strict": 268,
+          "char_errors": 36,
+          "cer": 0.009226037929267043,
+          "adjudicated": 272
+        },
+        "bopomola-formal": {
+          "right": 269,
+          "accuracy": 0.8966666666666666,
+          "wilson95": [
+            0.8570598272138836,
+            0.9262434154584114
+          ],
+          "strict": 264,
+          "char_errors": 37,
+          "cer": 0.009482316760635571,
+          "adjudicated": 269
+        },
+        "vchewing": {
+          "right": 138,
+          "accuracy": 0.46,
+          "wilson95": [
+            0.40446314706846787,
+            0.5165482906452503
+          ],
+          "strict": 136,
+          "char_errors": 307,
+          "cer": 0.0786776012301384,
+          "adjudicated": 138
+        },
+        "vchewing-5.2.3": {
+          "right": 150,
+          "accuracy": 0.5,
+          "wilson95": [
+            0.44377951569606355,
+            0.5562204843039364
+          ],
+          "strict": 148,
+          "char_errors": 285,
+          "cer": 0.07303946694003076,
+          "adjudicated": 150
+        },
+        "vchewing-5.2.3-pksm": {
+          "right": 194,
+          "accuracy": 0.6466666666666666,
+          "wilson95": [
+            0.5910330286618123,
+            0.698591699721221
+          ],
+          "strict": 192,
+          "char_errors": 200,
+          "cer": 0.051255766273705795,
+          "adjudicated": 194
+        },
+        "vchewing-5.2.3-pksm-notimeout": {
+          "right": 220,
+          "accuracy": 0.7333333333333333,
+          "wilson95": [
+            0.6805726054333048,
+            0.7801940079033394
+          ],
+          "strict": 216,
+          "char_errors": 149,
+          "cer": 0.03818554587391081,
+          "adjudicated": 220
+        },
+        "vchewing-5.2.3-sjtl": {
+          "right": 212,
+          "accuracy": 0.7066666666666667,
+          "wilson95": [
+            0.6527939122809436,
+            0.7553136595315126
+          ],
+          "strict": 209,
+          "char_errors": 163,
+          "cer": 0.04177344951307022,
+          "adjudicated": 212
+        },
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 218,
+          "accuracy": 0.7266666666666667,
+          "wilson95": [
+            0.6736074254437421,
+            0.7739944275118551
+          ],
+          "strict": 214,
+          "char_errors": 149,
+          "cer": 0.03818554587391081,
+          "adjudicated": 218
+        }
+      }
+    },
+    "forum": {
+      "rows": 300,
+      "chars": 3359,
+      "systems": {
+        "projectkey": {
+          "right": 270,
+          "accuracy": 0.9,
+          "wilson95": [
+            0.8608335372651187,
+            0.9290520855976999
+          ],
+          "strict": 270,
+          "char_errors": 37,
+          "cer": 0.011015183090205419,
+          "adjudicated": 270
+        },
+        "bopomola-formal": {
+          "right": 277,
+          "accuracy": 0.9233333333333333,
+          "wilson95": [
+            0.8875898958224255,
+            0.9483723883740576
+          ],
+          "strict": 277,
+          "char_errors": 29,
+          "cer": 0.008633521881512354,
+          "adjudicated": 277
+        },
+        "vchewing": {
+          "right": 162,
+          "accuracy": 0.54,
+          "wilson95": [
+            0.4834517093547498,
+            0.5955368529315322
+          ],
+          "strict": 161,
+          "char_errors": 218,
+          "cer": 0.06490026793688598,
+          "adjudicated": 162
+        },
+        "vchewing-5.2.3": {
+          "right": 170,
+          "accuracy": 0.5666666666666667,
+          "wilson95": [
+            0.5100989215349749,
+            0.6215486822754948
+          ],
+          "strict": 169,
+          "char_errors": 202,
+          "cer": 0.06013694551949985,
+          "adjudicated": 170
+        },
+        "vchewing-5.2.3-pksm": {
+          "right": 216,
+          "accuracy": 0.72,
+          "wilson95": [
+            0.6666561143508489,
+            0.7677809782237013
+          ],
+          "strict": 215,
+          "char_errors": 138,
+          "cer": 0.041083655849955346,
+          "adjudicated": 216
+        },
+        "vchewing-5.2.3-pksm-notimeout": {
+          "right": 223,
+          "accuracy": 0.7433333333333333,
+          "wilson95": [
+            0.6910470907971772,
+            0.7894666631110373
+          ],
+          "strict": 222,
+          "char_errors": 121,
+          "cer": 0.03602262578148258,
+          "adjudicated": 223
+        },
+        "vchewing-5.2.3-sjtl": {
+          "right": 227,
+          "accuracy": 0.7566666666666667,
+          "wilson95": [
+            0.7050648155932666,
+            0.801778459077042
+          ],
+          "strict": 226,
+          "char_errors": 117,
+          "cer": 0.034831795177136055,
+          "adjudicated": 227
+        },
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 227,
+          "accuracy": 0.7566666666666667,
+          "wilson95": [
+            0.7050648155932666,
+            0.801778459077042
+          ],
+          "strict": 226,
+          "char_errors": 114,
+          "cer": 0.03393867222387616,
+          "adjudicated": 227
+        }
+      }
+    },
+    "gazette": {
+      "rows": 300,
+      "chars": 3936,
+      "systems": {
+        "projectkey": {
+          "right": 269,
+          "accuracy": 0.8966666666666666,
+          "wilson95": [
+            0.8570598272138836,
+            0.9262434154584114
+          ],
+          "strict": 266,
+          "char_errors": 42,
+          "cer": 0.010670731707317074,
+          "adjudicated": 269
+        },
+        "bopomola-formal": {
+          "right": 230,
+          "accuracy": 0.7666666666666667,
+          "wilson95": [
+            0.7156186531529524,
+            0.8109717620889269
+          ],
+          "strict": 226,
+          "char_errors": 109,
+          "cer": 0.02769308943089431,
+          "adjudicated": 230
+        },
+        "vchewing": {
+          "right": 124,
+          "accuracy": 0.41333333333333333,
+          "wilson95": [
+            0.35904872975468016,
+            0.4698093852917091
+          ],
+          "strict": 120,
+          "char_errors": 337,
+          "cer": 0.08561991869918699,
+          "adjudicated": 124
+        },
+        "vchewing-5.2.3": {
+          "right": 125,
+          "accuracy": 0.4166666666666667,
+          "wilson95": [
+            0.3622760912488083,
+            0.4731644039881045
+          ],
+          "strict": 121,
+          "char_errors": 334,
+          "cer": 0.08485772357723577,
+          "adjudicated": 125
+        },
+        "vchewing-5.2.3-pksm": {
+          "right": 178,
+          "accuracy": 0.5933333333333334,
+          "wilson95": [
+            0.5369084047860073,
+            0.6473982405486505
+          ],
+          "strict": 174,
+          "char_errors": 229,
+          "cer": 0.05818089430894309,
+          "adjudicated": 178
+        },
+        "vchewing-5.2.3-pksm-notimeout": {
+          "right": 200,
+          "accuracy": 0.6666666666666666,
+          "wilson95": [
+            0.6115124564374689,
+            0.7176065530887056
+          ],
+          "strict": 194,
+          "char_errors": 172,
+          "cer": 0.04369918699186992,
+          "adjudicated": 200
+        },
+        "vchewing-5.2.3-sjtl": {
+          "right": 178,
+          "accuracy": 0.5933333333333334,
+          "wilson95": [
+            0.5369084047860073,
+            0.6473982405486505
+          ],
+          "strict": 173,
+          "char_errors": 225,
+          "cer": 0.057164634146341466,
+          "adjudicated": 178
+        },
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 184,
+          "accuracy": 0.6133333333333333,
+          "wilson95": [
+            0.5571245193580237,
+            0.6666764071197748
+          ],
+          "strict": 178,
+          "char_errors": 203,
+          "cer": 0.05157520325203252,
+          "adjudicated": 184
+        }
+      }
+    },
+    "health": {
+      "rows": 300,
+      "chars": 3272,
+      "systems": {
+        "projectkey": {
+          "right": 280,
+          "accuracy": 0.9333333333333333,
+          "wilson95": [
+            0.8992769401678006,
+            0.9564324846002529
+          ],
+          "strict": 278,
+          "char_errors": 21,
+          "cer": 0.006418092909535452,
+          "adjudicated": 280
+        },
+        "bopomola-formal": {
+          "right": 270,
+          "accuracy": 0.9,
+          "wilson95": [
+            0.8608335372651187,
+            0.9290520855976999
+          ],
+          "strict": 268,
+          "char_errors": 37,
+          "cer": 0.011308068459657702,
+          "adjudicated": 270
+        },
+        "vchewing": {
+          "right": 171,
+          "accuracy": 0.57,
+          "wilson95": [
+            0.5134411603148373,
+            0.6247888236861557
+          ],
+          "strict": 170,
+          "char_errors": 217,
+          "cer": 0.066320293398533,
+          "adjudicated": 171
+        },
+        "vchewing-5.2.3": {
+          "right": 180,
+          "accuracy": 0.6,
+          "wilson95": [
+            0.5436365958921487,
+            0.6538348098235558
+          ],
+          "strict": 178,
+          "char_errors": 200,
+          "cer": 0.061124694376528114,
+          "adjudicated": 180
+        },
+        "vchewing-5.2.3-pksm": {
+          "right": 217,
+          "accuracy": 0.7233333333333334,
+          "wilson95": [
+            0.6701300555965444,
+            0.7708894171685294
+          ],
+          "strict": 215,
+          "char_errors": 139,
+          "cer": 0.04248166259168704,
+          "adjudicated": 217
+        },
+        "vchewing-5.2.3-pksm-notimeout": {
+          "right": 232,
+          "accuracy": 0.7733333333333333,
+          "wilson95": [
+            0.722674679110446,
+            0.8170804965124799
+          ],
+          "strict": 230,
+          "char_errors": 111,
+          "cer": 0.0339242053789731,
+          "adjudicated": 232
+        },
+        "vchewing-5.2.3-sjtl": {
+          "right": 227,
+          "accuracy": 0.7566666666666667,
+          "wilson95": [
+            0.7050648155932666,
+            0.801778459077042
+          ],
+          "strict": 225,
+          "char_errors": 126,
+          "cer": 0.03850855745721271,
+          "adjudicated": 227
+        },
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 231,
+          "accuracy": 0.77,
+          "wilson95": [
+            0.7191446131872076,
+            0.814028182245195
+          ],
+          "strict": 229,
+          "char_errors": 114,
+          "cer": 0.03484107579462103,
+          "adjudicated": 231
+        }
+      }
+    },
+    "legal": {
+      "rows": 300,
+      "chars": 3793,
+      "systems": {
+        "projectkey": {
+          "right": 241,
+          "accuracy": 0.8033333333333333,
+          "wilson95": [
+            0.7546412312433717,
+            0.8443553660942658
+          ],
+          "strict": 236,
+          "char_errors": 76,
+          "cer": 0.020036910097548113,
+          "adjudicated": 241
+        },
+        "bopomola-formal": {
+          "right": 198,
+          "accuracy": 0.66,
+          "wilson95": [
+            0.6046744528574022,
+            0.7112797962877253
+          ],
+          "strict": 193,
+          "char_errors": 150,
+          "cer": 0.039546533087266016,
+          "adjudicated": 198
+        },
+        "vchewing": {
+          "right": 97,
+          "accuracy": 0.3233333333333333,
+          "wilson95": [
+            0.27292539570782065,
+            0.37820845419443444
+          ],
+          "strict": 94,
+          "char_errors": 452,
+          "cer": 0.11916688636962826,
+          "adjudicated": 97
+        },
+        "vchewing-5.2.3": {
+          "right": 105,
+          "accuracy": 0.35,
+          "wilson95": [
+            0.2982320021334252,
+            0.40556088929301776
+          ],
+          "strict": 104,
+          "char_errors": 437,
+          "cer": 0.11521223306090166,
+          "adjudicated": 105
+        },
+        "vchewing-5.2.3-pksm": {
+          "right": 146,
+          "accuracy": 0.4866666666666667,
+          "wilson95": [
+            0.43063449555941596,
+            0.54303598367849
+          ],
+          "strict": 145,
+          "char_errors": 337,
+          "cer": 0.08884787766939098,
+          "adjudicated": 146
+        },
+        "vchewing-5.2.3-pksm-notimeout": {
+          "right": 161,
+          "accuracy": 0.5366666666666666,
+          "wilson95": [
+            0.48013206479514653,
+            0.5922741173006116
+          ],
+          "strict": 159,
+          "char_errors": 287,
+          "cer": 0.07566569997363565,
+          "adjudicated": 161
+        },
+        "vchewing-5.2.3-sjtl": {
+          "right": 145,
+          "accuracy": 0.48333333333333334,
+          "wilson95": [
+            0.4273544123992528,
+            0.5397336866481298
+          ],
+          "strict": 144,
+          "char_errors": 330,
+          "cer": 0.08700237279198524,
+          "adjudicated": 145
+        },
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 152,
+          "accuracy": 0.5066666666666667,
+          "wilson95": [
+            0.4503668302978268,
+            0.5627979300832202
+          ],
+          "strict": 151,
+          "char_errors": 310,
+          "cer": 0.0817295017136831,
+          "adjudicated": 152
+        }
+      }
+    },
+    "news": {
+      "rows": 300,
+      "chars": 3451,
+      "systems": {
+        "projectkey": {
+          "right": 269,
+          "accuracy": 0.8966666666666666,
+          "wilson95": [
+            0.8570598272138836,
+            0.9262434154584114
+          ],
+          "strict": 257,
+          "char_errors": 38,
+          "cer": 0.011011301072153,
+          "adjudicated": 269
+        },
+        "bopomola-formal": {
+          "right": 248,
+          "accuracy": 0.8266666666666667,
+          "wilson95": [
+            0.779773858896951,
+            0.8652993997743509
+          ],
+          "strict": 238,
+          "char_errors": 71,
+          "cer": 0.02057374674007534,
+          "adjudicated": 248
+        },
+        "vchewing": {
+          "right": 160,
+          "accuracy": 0.5333333333333333,
+          "wilson95": [
+            0.4768149071419254,
+            0.5890088947633094
+          ],
+          "strict": 151,
+          "char_errors": 262,
+          "cer": 0.07592002318168647,
+          "adjudicated": 160
+        },
+        "vchewing-5.2.3": {
+          "right": 163,
+          "accuracy": 0.5433333333333333,
+          "wilson95": [
+            0.4867738446108542,
+            0.5987970978659511
+          ],
+          "strict": 154,
+          "char_errors": 249,
+          "cer": 0.07215299913068676,
+          "adjudicated": 163
+        },
+        "vchewing-5.2.3-pksm": {
+          "right": 200,
+          "accuracy": 0.6666666666666666,
+          "wilson95": [
+            0.6115124564374689,
+            0.7176065530887056
+          ],
+          "strict": 188,
+          "char_errors": 176,
+          "cer": 0.05099971022891915,
+          "adjudicated": 200
+        },
+        "vchewing-5.2.3-pksm-notimeout": {
+          "right": 213,
+          "accuracy": 0.71,
+          "wilson95": [
+            0.6562544977485442,
+            0.7584354542544355
+          ],
+          "strict": 200,
+          "char_errors": 150,
+          "cer": 0.043465662126919734,
+          "adjudicated": 213
+        },
+        "vchewing-5.2.3-sjtl": {
+          "right": 198,
+          "accuracy": 0.66,
+          "wilson95": [
+            0.6046744528574022,
+            0.7112797962877253
+          ],
+          "strict": 188,
+          "char_errors": 173,
+          "cer": 0.05013039698638076,
+          "adjudicated": 198
+        },
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 201,
+          "accuracy": 0.67,
+          "wilson95": [
+            0.6149358529528834,
+            0.7207655367638146
+          ],
+          "strict": 191,
+          "char_errors": 167,
+          "cer": 0.04839177050130397,
+          "adjudicated": 201
+        }
+      }
+    },
+    "prompt": {
+      "rows": 300,
+      "chars": 3252,
+      "systems": {
+        "projectkey": {
+          "right": 279,
+          "accuracy": 0.93,
+          "wilson95": [
+            0.8953639892540933,
+            0.9537630553234367
+          ],
+          "strict": 279,
+          "char_errors": 23,
+          "cer": 0.007072570725707257,
+          "adjudicated": 279
+        },
+        "bopomola-formal": {
+          "right": 276,
+          "accuracy": 0.92,
+          "wilson95": [
+            0.8837267592355772,
+            0.9456531447703825
+          ],
+          "strict": 275,
+          "char_errors": 26,
+          "cer": 0.007995079950799507,
+          "adjudicated": 276
+        },
+        "vchewing": {
+          "right": 194,
+          "accuracy": 0.6466666666666666,
+          "wilson95": [
+            0.5910330286618123,
+            0.698591699721221
+          ],
+          "strict": 194,
+          "char_errors": 160,
+          "cer": 0.04920049200492005,
+          "adjudicated": 194
+        },
+        "vchewing-5.2.3": {
+          "right": 196,
+          "accuracy": 0.6533333333333333,
+          "wilson95": [
+            0.5978480294816255,
+            0.704941459282455
+          ],
+          "strict": 196,
+          "char_errors": 161,
+          "cer": 0.0495079950799508,
+          "adjudicated": 196
+        },
+        "vchewing-5.2.3-pksm": {
+          "right": 234,
+          "accuracy": 0.78,
+          "wilson95": [
+            0.7297473816630526,
+            0.8231725543409205
+          ],
+          "strict": 234,
+          "char_errors": 90,
+          "cer": 0.027675276752767528,
+          "adjudicated": 234
+        },
+        "vchewing-5.2.3-pksm-notimeout": {
+          "right": 246,
+          "accuracy": 0.82,
+          "wilson95": [
+            0.7725668007090917,
+            0.8593416975811631
+          ],
+          "strict": 246,
+          "char_errors": 72,
+          "cer": 0.02214022140221402,
+          "adjudicated": 246
+        },
+        "vchewing-5.2.3-sjtl": {
+          "right": 243,
+          "accuracy": 0.81,
+          "wilson95": [
+            0.7617962077665443,
+            0.8503651499521403
+          ],
+          "strict": 243,
+          "char_errors": 78,
+          "cer": 0.023985239852398525,
+          "adjudicated": 243
+        },
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 245,
+          "accuracy": 0.8166666666666667,
+          "wilson95": [
+            0.768971381917203,
+            0.8563547361825283
+          ],
+          "strict": 245,
+          "char_errors": 74,
+          "cer": 0.022755227552275523,
+          "adjudicated": 245
+        }
+      }
+    },
+    "prose": {
+      "rows": 300,
+      "chars": 3114,
+      "systems": {
+        "projectkey": {
+          "right": 226,
+          "accuracy": 0.7533333333333333,
+          "wilson95": [
+            0.7015546968662916,
+            0.7987061976134935
+          ],
+          "strict": 226,
+          "char_errors": 94,
+          "cer": 0.03018625561978163,
+          "adjudicated": 226
+        },
+        "bopomola-formal": {
+          "right": 228,
+          "accuracy": 0.76,
+          "wilson95": [
+            0.7085788114876385,
+            0.8048468433731936
+          ],
+          "strict": 228,
+          "char_errors": 98,
+          "cer": 0.03147077713551702,
+          "adjudicated": 228
+        },
+        "vchewing": {
+          "right": 154,
+          "accuracy": 0.5133333333333333,
+          "wilson95": [
+            0.4569640163215099,
+            0.569365504440584
+          ],
+          "strict": 154,
+          "char_errors": 237,
+          "cer": 0.07610789980732177,
+          "adjudicated": 154
+        },
+        "vchewing-5.2.3": {
+          "right": 159,
+          "accuracy": 0.53,
+          "wilson95": [
+            0.47350023294292987,
+            0.5857411887717816
+          ],
+          "strict": 159,
+          "char_errors": 229,
+          "cer": 0.073538856775851,
+          "adjudicated": 159
+        },
+        "vchewing-5.2.3-pksm": {
+          "right": 189,
+          "accuracy": 0.63,
+          "wilson95": [
+            0.574044554842382,
+            0.682668272588034
+          ],
+          "strict": 189,
+          "char_errors": 170,
+          "cer": 0.054592164418754016,
+          "adjudicated": 189
+        },
+        "vchewing-5.2.3-pksm-notimeout": {
+          "right": 199,
+          "accuracy": 0.6633333333333333,
+          "wilson95": [
+            0.6080919968616336,
+            0.7144446324740172
+          ],
+          "strict": 199,
+          "char_errors": 155,
+          "cer": 0.04977520873474631,
+          "adjudicated": 199
+        },
+        "vchewing-5.2.3-sjtl": {
+          "right": 197,
+          "accuracy": 0.6566666666666666,
+          "wilson95": [
+            0.601259803738608,
+            0.7081120652159959
+          ],
+          "strict": 197,
+          "char_errors": 159,
+          "cer": 0.051059730250481696,
+          "adjudicated": 197
+        },
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 199,
+          "accuracy": 0.6633333333333333,
+          "wilson95": [
+            0.6080919968616336,
+            0.7144446324740172
+          ],
+          "strict": 199,
+          "char_errors": 157,
+          "cer": 0.050417469492614005,
+          "adjudicated": 199
+        }
+      }
+    },
+    "review": {
+      "rows": 300,
+      "chars": 2756,
+      "systems": {
+        "projectkey": {
+          "right": 268,
+          "accuracy": 0.8933333333333333,
+          "wilson95": [
+            0.853296711326599,
+            0.9234241511551726
+          ],
+          "strict": 266,
+          "char_errors": 37,
+          "cer": 0.013425253991291727,
+          "adjudicated": 268
+        },
+        "bopomola-formal": {
+          "right": 274,
+          "accuracy": 0.9133333333333333,
+          "wilson95": [
+            0.876044040968005,
+            0.9401711026569075
+          ],
+          "strict": 274,
+          "char_errors": 29,
+          "cer": 0.010522496371552975,
+          "adjudicated": 274
+        },
+        "vchewing": {
+          "right": 177,
+          "accuracy": 0.59,
+          "wilson95": [
+            0.5335482145302328,
+            0.6441760506139014
+          ],
+          "strict": 177,
+          "char_errors": 212,
+          "cer": 0.07692307692307693,
+          "adjudicated": 177
+        },
+        "vchewing-5.2.3": {
+          "right": 182,
+          "accuracy": 0.6066666666666667,
+          "wilson95": [
+            0.550375270835491,
+            0.6602608952612607
+          ],
+          "strict": 182,
+          "char_errors": 205,
+          "cer": 0.07438316400580551,
+          "adjudicated": 182
+        },
+        "vchewing-5.2.3-pksm": {
+          "right": 222,
+          "accuracy": 0.74,
+          "wilson95": [
+            0.687551976638597,
+            0.7863793970790941
+          ],
+          "strict": 222,
+          "char_errors": 116,
+          "cer": 0.0420899854862119,
+          "adjudicated": 222
+        },
+        "vchewing-5.2.3-pksm-notimeout": {
+          "right": 224,
+          "accuracy": 0.7466666666666667,
+          "wilson95": [
+            0.694545883968659,
+            0.7925502501300793
+          ],
+          "strict": 224,
+          "char_errors": 113,
+          "cer": 0.04100145137880987,
+          "adjudicated": 224
+        },
+        "vchewing-5.2.3-sjtl": {
+          "right": 220,
+          "accuracy": 0.7333333333333333,
+          "wilson95": [
+            0.6805726054333048,
+            0.7801940079033394
+          ],
+          "strict": 220,
+          "char_errors": 119,
+          "cer": 0.043178519593613934,
+          "adjudicated": 220
+        },
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 220,
+          "accuracy": 0.7333333333333333,
+          "wilson95": [
+            0.6805726054333048,
+            0.7801940079033394
+          ],
+          "strict": 220,
+          "char_errors": 119,
+          "cer": 0.043178519593613934,
+          "adjudicated": 220
+        }
+      }
+    },
+    "service": {
+      "rows": 300,
+      "chars": 3279,
+      "systems": {
+        "projectkey": {
+          "right": 282,
+          "accuracy": 0.94,
+          "wilson95": [
+            0.9071605545391724,
+            0.961713630609928
+          ],
+          "strict": 282,
+          "char_errors": 21,
+          "cer": 0.006404391582799634,
+          "adjudicated": 282
+        },
+        "bopomola-formal": {
+          "right": 278,
+          "accuracy": 0.9266666666666666,
+          "wilson95": [
+            0.8914686580705395,
+            0.9510760063164669
+          ],
+          "strict": 277,
+          "char_errors": 26,
+          "cer": 0.007929246721561452,
+          "adjudicated": 278
+        },
+        "vchewing": {
+          "right": 163,
+          "accuracy": 0.5433333333333333,
+          "wilson95": [
+            0.4867738446108542,
+            0.5987970978659511
+          ],
+          "strict": 162,
+          "char_errors": 213,
+          "cer": 0.06495882891125343,
+          "adjudicated": 163
+        },
+        "vchewing-5.2.3": {
+          "right": 168,
+          "accuracy": 0.56,
+          "wilson95": [
+            0.5034220379912525,
+            0.6150608054381704
+          ],
+          "strict": 167,
+          "char_errors": 206,
+          "cer": 0.06282403171698689,
+          "adjudicated": 168
+        },
+        "vchewing-5.2.3-pksm": {
+          "right": 225,
+          "accuracy": 0.75,
+          "wilson95": [
+            0.698048403115165,
+            0.7956301111740967
+          ],
+          "strict": 225,
+          "char_errors": 112,
+          "cer": 0.034156755108264714,
+          "adjudicated": 225
+        },
+        "vchewing-5.2.3-pksm-notimeout": {
+          "right": 236,
+          "accuracy": 0.7866666666666666,
+          "wilson95": [
+            0.7368372917176351,
+            0.8292474046673848
+          ],
+          "strict": 236,
+          "char_errors": 88,
+          "cer": 0.02683745044220799,
+          "adjudicated": 236
+        },
+        "vchewing-5.2.3-sjtl": {
+          "right": 242,
+          "accuracy": 0.8066666666666666,
+          "wilson95": [
+            0.7582162440942372,
+            0.8473627334339237
+          ],
+          "strict": 241,
+          "char_errors": 86,
+          "cer": 0.026227508386703263,
+          "adjudicated": 242
+        },
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 244,
+          "accuracy": 0.8133333333333334,
+          "wilson95": [
+            0.7653812197581603,
+            0.8533625181510477
+          ],
+          "strict": 243,
+          "char_errors": 79,
+          "cer": 0.02409271119243672,
+          "adjudicated": 244
+        }
+      }
+    },
+    "speech": {
+      "rows": 300,
+      "chars": 3592,
+      "systems": {
+        "projectkey": {
+          "right": 279,
+          "accuracy": 0.93,
+          "wilson95": [
+            0.8953639892540933,
+            0.9537630553234367
+          ],
+          "strict": 270,
+          "char_errors": 24,
+          "cer": 0.0066815144766146995,
+          "adjudicated": 279
+        },
+        "bopomola-formal": {
+          "right": 265,
+          "accuracy": 0.8833333333333333,
+          "wilson95": [
+            0.842066856311687,
+            0.9149068655985141
+          ],
+          "strict": 256,
+          "char_errors": 48,
+          "cer": 0.013363028953229399,
+          "adjudicated": 265
+        },
+        "vchewing": {
+          "right": 200,
+          "accuracy": 0.6666666666666666,
+          "wilson95": [
+            0.6115124564374689,
+            0.7176065530887056
+          ],
+          "strict": 194,
+          "char_errors": 176,
+          "cer": 0.04899777282850779,
+          "adjudicated": 200
+        },
+        "vchewing-5.2.3": {
+          "right": 201,
+          "accuracy": 0.67,
+          "wilson95": [
+            0.6149358529528834,
+            0.7207655367638146
+          ],
+          "strict": 195,
+          "char_errors": 172,
+          "cer": 0.04788418708240535,
+          "adjudicated": 201
+        },
+        "vchewing-5.2.3-pksm": {
+          "right": 228,
+          "accuracy": 0.76,
+          "wilson95": [
+            0.7085788114876385,
+            0.8048468433731936
+          ],
+          "strict": 222,
+          "char_errors": 127,
+          "cer": 0.03535634743875279,
+          "adjudicated": 228
+        },
+        "vchewing-5.2.3-pksm-notimeout": {
+          "right": 237,
+          "accuracy": 0.79,
+          "wilson95": [
+            0.7403888770058533,
+            0.8322781995696902
+          ],
+          "strict": 231,
+          "char_errors": 103,
+          "cer": 0.028674832962138085,
+          "adjudicated": 237
+        },
+        "vchewing-5.2.3-sjtl": {
+          "right": 230,
+          "accuracy": 0.7666666666666667,
+          "wilson95": [
+            0.7156186531529524,
+            0.8109717620889269
+          ],
+          "strict": 226,
+          "char_errors": 119,
+          "cer": 0.033129175946547886,
+          "adjudicated": 230
+        },
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 234,
+          "accuracy": 0.78,
+          "wilson95": [
+            0.7297473816630526,
+            0.8231725543409205
+          ],
+          "strict": 229,
+          "char_errors": 113,
+          "cer": 0.03145879732739421,
+          "adjudicated": 234
+        }
+      }
+    },
+    "subtitle": {
+      "rows": 300,
+      "chars": 2937,
+      "systems": {
+        "projectkey": {
+          "right": 279,
+          "accuracy": 0.93,
+          "wilson95": [
+            0.8953639892540933,
+            0.9537630553234367
+          ],
+          "strict": 279,
+          "char_errors": 26,
+          "cer": 0.008852570650323459,
+          "adjudicated": 279
+        },
+        "bopomola-formal": {
+          "right": 278,
+          "accuracy": 0.9266666666666666,
+          "wilson95": [
+            0.8914686580705395,
+            0.9510760063164669
+          ],
+          "strict": 278,
+          "char_errors": 30,
+          "cer": 0.010214504596527068,
+          "adjudicated": 278
+        },
+        "vchewing": {
+          "right": 175,
+          "accuracy": 0.5833333333333334,
+          "wilson95": [
+            0.5268355960118954,
+            0.6377239087511918
+          ],
+          "strict": 172,
+          "char_errors": 184,
+          "cer": 0.06264896152536602,
+          "adjudicated": 175
+        },
+        "vchewing-5.2.3": {
+          "right": 188,
+          "accuracy": 0.6266666666666667,
+          "wilson95": [
+            0.5706551324362654,
+            0.6794753148036272
+          ],
+          "strict": 185,
+          "char_errors": 163,
+          "cer": 0.05549880830779707,
+          "adjudicated": 188
+        },
+        "vchewing-5.2.3-pksm": {
+          "right": 239,
+          "accuracy": 0.7966666666666666,
+          "wilson95": [
+            0.7475056883005968,
+            0.8383261486559936
+          ],
+          "strict": 237,
+          "char_errors": 87,
+          "cer": 0.0296220633299285,
+          "adjudicated": 239
+        },
+        "vchewing-5.2.3-pksm-notimeout": {
+          "right": 242,
+          "accuracy": 0.8066666666666666,
+          "wilson95": [
+            0.7582162440942372,
+            0.8473627334339237
+          ],
+          "strict": 240,
+          "char_errors": 83,
+          "cer": 0.02826012938372489,
+          "adjudicated": 242
+        },
+        "vchewing-5.2.3-sjtl": {
+          "right": 241,
+          "accuracy": 0.8033333333333333,
+          "wilson95": [
+            0.7546412312433717,
+            0.8443553660942658
+          ],
+          "strict": 239,
+          "char_errors": 84,
+          "cer": 0.028600612870275793,
+          "adjudicated": 241
+        },
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 241,
+          "accuracy": 0.8033333333333333,
+          "wilson95": [
+            0.7546412312433717,
+            0.8443553660942658
+          ],
+          "strict": 239,
+          "char_errors": 84,
+          "cer": 0.028600612870275793,
+          "adjudicated": 241
+        }
+      }
+    },
+    "tech": {
+      "rows": 300,
+      "chars": 3629,
+      "systems": {
+        "projectkey": {
+          "right": 272,
+          "accuracy": 0.9066666666666666,
+          "wilson95": [
+            0.8684146026387537,
+            0.9346357806051119
+          ],
+          "strict": 272,
+          "char_errors": 33,
+          "cer": 0.009093414163681455,
+          "adjudicated": 272
+        },
+        "bopomola-formal": {
+          "right": 271,
+          "accuracy": 0.9033333333333333,
+          "wilson95": [
+            0.8646182976832317,
+            0.9318497053701105
+          ],
+          "strict": 271,
+          "char_errors": 40,
+          "cer": 0.011022320198401764,
+          "adjudicated": 271
+        },
+        "vchewing": {
+          "right": 158,
+          "accuracy": 0.5266666666666666,
+          "wilson95": [
+            0.4701880390816568,
+            0.5824710024425311
+          ],
+          "strict": 158,
+          "char_errors": 271,
+          "cer": 0.07467621934417194,
+          "adjudicated": 158
+        },
+        "vchewing-5.2.3": {
+          "right": 164,
+          "accuracy": 0.5466666666666666,
+          "wilson95": [
+            0.49009847469408696,
+            0.6020548479732418
+          ],
+          "strict": 164,
+          "char_errors": 257,
+          "cer": 0.07081840727473133,
+          "adjudicated": 164
+        },
+        "vchewing-5.2.3-pksm": {
+          "right": 208,
+          "accuracy": 0.6933333333333334,
+          "wilson95": [
+            0.63898381076031,
+            0.7427942402900524
+          ],
+          "strict": 208,
+          "char_errors": 170,
+          "cer": 0.04684486084320749,
+          "adjudicated": 208
+        },
+        "vchewing-5.2.3-pksm-notimeout": {
+          "right": 227,
+          "accuracy": 0.7566666666666667,
+          "wilson95": [
+            0.7050648155932666,
+            0.801778459077042
+          ],
+          "strict": 227,
+          "char_errors": 132,
+          "cer": 0.03637365665472582,
+          "adjudicated": 227
+        },
+        "vchewing-5.2.3-sjtl": {
+          "right": 228,
+          "accuracy": 0.76,
+          "wilson95": [
+            0.7085788114876385,
+            0.8048468433731936
+          ],
+          "strict": 227,
+          "char_errors": 133,
+          "cer": 0.03664921465968586,
+          "adjudicated": 228
+        },
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 230,
+          "accuracy": 0.7666666666666667,
+          "wilson95": [
+            0.7156186531529524,
+            0.8109717620889269
+          ],
+          "strict": 229,
+          "char_errors": 128,
+          "cer": 0.03527142463488565,
+          "adjudicated": 230
+        }
+      }
+    },
+    "travel": {
+      "rows": 300,
+      "chars": 3328,
+      "systems": {
+        "projectkey": {
+          "right": 277,
+          "accuracy": 0.9233333333333333,
+          "wilson95": [
+            0.8875898958224255,
+            0.9483723883740576
+          ],
+          "strict": 266,
+          "char_errors": 28,
+          "cer": 0.008413461538461538,
+          "adjudicated": 277
+        },
+        "bopomola-formal": {
+          "right": 258,
+          "accuracy": 0.86,
+          "wilson95": [
+            0.8161683872681291,
+            0.8947286733084077
+          ],
+          "strict": 250,
+          "char_errors": 56,
+          "cer": 0.016826923076923076,
+          "adjudicated": 258
+        },
+        "vchewing": {
+          "right": 167,
+          "accuracy": 0.5566666666666666,
+          "wilson95": [
+            0.5000873803805711,
+            0.6118130828583282
+          ],
+          "strict": 161,
+          "char_errors": 278,
+          "cer": 0.08353365384615384,
+          "adjudicated": 167
+        },
+        "vchewing-5.2.3": {
+          "right": 167,
+          "accuracy": 0.5566666666666666,
+          "wilson95": [
+            0.5000873803805711,
+            0.6118130828583282
+          ],
+          "strict": 161,
+          "char_errors": 278,
+          "cer": 0.08353365384615384,
+          "adjudicated": 167
+        },
+        "vchewing-5.2.3-pksm": {
+          "right": 202,
+          "accuracy": 0.6733333333333333,
+          "wilson95": [
+            0.6183622084778602,
+            0.7239215614293613
+          ],
+          "strict": 194,
+          "char_errors": 197,
+          "cer": 0.059194711538461536,
+          "adjudicated": 202
+        },
+        "vchewing-5.2.3-pksm-notimeout": {
+          "right": 207,
+          "accuracy": 0.69,
+          "wilson95": [
+            0.635539195592947,
+            0.7396564752668917
+          ],
+          "strict": 198,
+          "char_errors": 178,
+          "cer": 0.05348557692307692,
+          "adjudicated": 207
+        },
+        "vchewing-5.2.3-sjtl": {
+          "right": 202,
+          "accuracy": 0.6733333333333333,
+          "wilson95": [
+            0.6183622084778602,
+            0.7239215614293613
+          ],
+          "strict": 195,
+          "char_errors": 188,
+          "cer": 0.056490384615384616,
+          "adjudicated": 202
+        },
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 204,
+          "accuracy": 0.68,
+          "wilson95": [
+            0.6252238884745567,
+            0.7302246418137117
+          ],
+          "strict": 197,
+          "char_errors": 183,
+          "cer": 0.05498798076923077,
+          "adjudicated": 204
+        }
+      }
+    },
+    "verse": {
+      "rows": 300,
+      "chars": 2516,
+      "systems": {
+        "projectkey": {
+          "right": 260,
+          "accuracy": 0.8666666666666667,
+          "wilson95": [
+            0.8235282375596923,
+            0.9005335833978915
+          ],
+          "strict": 260,
+          "char_errors": 51,
+          "cer": 0.02027027027027027,
+          "adjudicated": 260
+        },
+        "bopomola-formal": {
+          "right": 246,
+          "accuracy": 0.82,
+          "wilson95": [
+            0.7725668007090917,
+            0.8593416975811631
+          ],
+          "strict": 246,
+          "char_errors": 77,
+          "cer": 0.030604133545310015,
+          "adjudicated": 246
+        },
+        "vchewing": {
+          "right": 188,
+          "accuracy": 0.6266666666666667,
+          "wilson95": [
+            0.5706551324362654,
+            0.6794753148036272
+          ],
+          "strict": 188,
+          "char_errors": 198,
+          "cer": 0.07869634340222575,
+          "adjudicated": 188
+        },
+        "vchewing-5.2.3": {
+          "right": 192,
+          "accuracy": 0.64,
+          "wilson95": [
+            0.5842293027817257,
+            0.6922306652202609
+          ],
+          "strict": 192,
+          "char_errors": 194,
+          "cer": 0.07710651828298887,
+          "adjudicated": 192
+        },
+        "vchewing-5.2.3-pksm": {
+          "right": 229,
+          "accuracy": 0.7633333333333333,
+          "wilson95": [
+            0.7120967386448336,
+            0.807911296406522
+          ],
+          "strict": 229,
+          "char_errors": 112,
+          "cer": 0.04451510333863275,
+          "adjudicated": 229
+        },
+        "vchewing-5.2.3-pksm-notimeout": {
+          "right": 230,
+          "accuracy": 0.7666666666666667,
+          "wilson95": [
+            0.7156186531529524,
+            0.8109717620889269
+          ],
+          "strict": 230,
+          "char_errors": 110,
+          "cer": 0.04372019077901431,
+          "adjudicated": 230
+        },
+        "vchewing-5.2.3-sjtl": {
+          "right": 221,
+          "accuracy": 0.7366666666666667,
+          "wilson95": [
+            0.6840604961283282,
+            0.7832884973988395
+          ],
+          "strict": 221,
+          "char_errors": 122,
+          "cer": 0.04848966613672496,
+          "adjudicated": 221
+        },
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 222,
+          "accuracy": 0.74,
+          "wilson95": [
+            0.687551976638597,
+            0.7863793970790941
+          ],
+          "strict": 222,
+          "char_errors": 121,
+          "cer": 0.04809220985691574,
+          "adjudicated": 222
+        }
+      }
+    },
+    "wiki": {
+      "rows": 300,
+      "chars": 3078,
+      "systems": {
+        "projectkey": {
+          "right": 217,
+          "accuracy": 0.7233333333333334,
+          "wilson95": [
+            0.6701300555965444,
+            0.7708894171685294
+          ],
+          "strict": 213,
+          "char_errors": 145,
+          "cer": 0.04710851202079272,
+          "adjudicated": 217
+        },
+        "bopomola-formal": {
+          "right": 223,
+          "accuracy": 0.7433333333333333,
+          "wilson95": [
+            0.6910470907971772,
+            0.7894666631110373
+          ],
+          "strict": 218,
+          "char_errors": 133,
+          "cer": 0.043209876543209874,
+          "adjudicated": 223
+        },
+        "vchewing": {
+          "right": 114,
+          "accuracy": 0.38,
+          "wilson95": [
+            0.3269187515484564,
+            0.43611556159269804
+          ],
+          "strict": 111,
+          "char_errors": 485,
+          "cer": 0.15756985055230668,
+          "adjudicated": 114
+        },
+        "vchewing-5.2.3": {
+          "right": 114,
+          "accuracy": 0.38,
+          "wilson95": [
+            0.3269187515484564,
+            0.43611556159269804
+          ],
+          "strict": 111,
+          "char_errors": 485,
+          "cer": 0.15756985055230668,
+          "adjudicated": 114
+        },
+        "vchewing-5.2.3-pksm": {
+          "right": 138,
+          "accuracy": 0.46,
+          "wilson95": [
+            0.40446314706846787,
+            0.5165482906452503
+          ],
+          "strict": 134,
+          "char_errors": 405,
+          "cer": 0.13157894736842105,
+          "adjudicated": 138
+        },
+        "vchewing-5.2.3-pksm-notimeout": {
+          "right": 142,
+          "accuracy": 0.47333333333333333,
+          "wilson95": [
+            0.4175289975574689,
+            0.5298119609183433
+          ],
+          "strict": 137,
+          "char_errors": 383,
+          "cer": 0.1244314489928525,
+          "adjudicated": 142
+        },
+        "vchewing-5.2.3-sjtl": {
+          "right": 147,
+          "accuracy": 0.49,
+          "wilson95": [
+            0.433917048444718,
+            0.5463358109837115
+          ],
+          "strict": 143,
+          "char_errors": 393,
+          "cer": 0.1276803118908382,
+          "adjudicated": 147
+        },
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 151,
+          "accuracy": 0.5033333333333333,
+          "wilson95": [
+            0.4470719393535323,
+            0.5595104408369911
+          ],
+          "strict": 146,
+          "char_errors": 378,
+          "cer": 0.12280701754385964,
+          "adjudicated": 151
+        }
+      }
+    }
+  },
+  "lengths": {
+    "4–8 字": {
+      "rows": 1850,
+      "chars": 11637,
+      "systems": {
+        "projectkey": {
+          "right": 1659,
+          "accuracy": 0.8967567567567568,
+          "wilson95": [
+            0.8820592720481344,
+            0.9098099533201813
+          ],
+          "strict": 1651,
+          "char_errors": 249,
+          "cer": 0.02139726733694251,
+          "adjudicated": 1659
+        },
+        "bopomola-formal": {
+          "right": 1636,
+          "accuracy": 0.8843243243243243,
+          "wilson95": [
+            0.8689469409863173,
+            0.8981089435325824
+          ],
+          "strict": 1628,
+          "char_errors": 300,
+          "cer": 0.025779840164990978,
+          "adjudicated": 1636
+        },
+        "vchewing": {
+          "right": 1214,
+          "accuracy": 0.6562162162162162,
+          "wilson95": [
+            0.6342689786226532,
+            0.6775160433547898
+          ],
+          "strict": 1203,
+          "char_errors": 1006,
+          "cer": 0.08644839735326974,
+          "adjudicated": 1214
+        },
+        "vchewing-5.2.3": {
+          "right": 1234,
+          "accuracy": 0.667027027027027,
+          "wilson95": [
+            0.6452251296005911,
+            0.6881367105067788
+          ],
+          "strict": 1223,
+          "char_errors": 979,
+          "cer": 0.08412821173842056,
+          "adjudicated": 1234
+        },
+        "vchewing-5.2.3-pksm": {
+          "right": 1493,
+          "accuracy": 0.807027027027027,
+          "wilson95": [
+            0.788415512195667,
+            0.8243661226942557
+          ],
+          "strict": 1481,
+          "char_errors": 535,
+          "cer": 0.04597404829423391,
+          "adjudicated": 1493
+        },
+        "vchewing-5.2.3-pksm-notimeout": {
+          "right": 1493,
+          "accuracy": 0.807027027027027,
+          "wilson95": [
+            0.788415512195667,
+            0.8243661226942557
+          ],
+          "strict": 1481,
+          "char_errors": 535,
+          "cer": 0.04597404829423391,
+          "adjudicated": 1493
+        },
+        "vchewing-5.2.3-sjtl": {
+          "right": 1482,
+          "accuracy": 0.8010810810810811,
+          "wilson95": [
+            0.7822750982731227,
+            0.8186392866453404
+          ],
+          "strict": 1471,
+          "char_errors": 558,
+          "cer": 0.04795050270688322,
+          "adjudicated": 1482
+        },
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 1482,
+          "accuracy": 0.8010810810810811,
+          "wilson95": [
+            0.7822750982731227,
+            0.8186392866453404
+          ],
+          "strict": 1471,
+          "char_errors": 558,
+          "cer": 0.04795050270688322,
+          "adjudicated": 1482
+        }
+      }
+    },
+    "9–16 字": {
+      "rows": 3037,
+      "chars": 36405,
+      "systems": {
+        "projectkey": {
+          "right": 2700,
+          "accuracy": 0.8890352321369773,
+          "wilson95": [
+            0.8773693819675729,
+            0.8997181551345198
+          ],
+          "strict": 2661,
+          "char_errors": 432,
+          "cer": 0.011866501854140914,
+          "adjudicated": 2700
+        },
+        "bopomola-formal": {
+          "right": 2592,
+          "accuracy": 0.8534738228514982,
+          "wilson95": [
+            0.8404502616575174,
+            0.8656043054851794
+          ],
+          "strict": 2553,
+          "char_errors": 600,
+          "cer": 0.016481252575195716,
+          "adjudicated": 2592
+        },
+        "vchewing": {
+          "right": 1573,
+          "accuracy": 0.517945340796839,
+          "wilson95": [
+            0.5001627235912368,
+            0.5356826177308657
+          ],
+          "strict": 1540,
+          "char_errors": 2671,
+          "cer": 0.07336904271391292,
+          "adjudicated": 1573
+        },
+        "vchewing-5.2.3": {
+          "right": 1634,
+          "accuracy": 0.5380309515969707,
+          "wilson95": [
+            0.520262942067525,
+            0.5557028730279397
+          ],
+          "strict": 1601,
+          "char_errors": 2553,
+          "cer": 0.07012772970745777,
+          "adjudicated": 1634
+        },
+        "vchewing-5.2.3-pksm": {
+          "right": 2116,
+          "accuracy": 0.6967402041488311,
+          "wilson95": [
+            0.6801519559898414,
+            0.7128313731836672
+          ],
+          "strict": 2079,
+          "char_errors": 1566,
+          "cer": 0.04301606922126082,
+          "adjudicated": 2116
+        },
+        "vchewing-5.2.3-pksm-notimeout": {
+          "right": 2175,
+          "accuracy": 0.716167270332565,
+          "wilson95": [
+            0.6998671706349473,
+            0.7319212069423051
+          ],
+          "strict": 2136,
+          "char_errors": 1455,
+          "cer": 0.03996703749484961,
+          "adjudicated": 2175
+        },
+        "vchewing-5.2.3-sjtl": {
+          "right": 2151,
+          "accuracy": 0.7082647349357919,
+          "wilson95": [
+            0.691843136057973,
+            0.7241601370838581
+          ],
+          "strict": 2114,
+          "char_errors": 1508,
+          "cer": 0.04142288147232523,
+          "adjudicated": 2151
+        },
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 2152,
+          "accuracy": 0.7085940072439908,
+          "wilson95": [
+            0.6921773520762617,
+            0.7244836337503786
+          ],
+          "strict": 2114,
+          "char_errors": 1507,
+          "cer": 0.041395412718033237,
+          "adjudicated": 2152
+        }
+      }
+    },
+    "17–40 字": {
+      "rows": 813,
+      "chars": 16233,
+      "systems": {
+        "projectkey": {
+          "right": 694,
+          "accuracy": 0.8536285362853628,
+          "wilson95": [
+            0.8276679867619465,
+            0.8762629826424351
+          ],
+          "strict": 670,
+          "char_errors": 165,
+          "cer": 0.010164479763444834,
+          "adjudicated": 694
+        },
+        "bopomola-formal": {
+          "right": 644,
+          "accuracy": 0.7921279212792128,
+          "wilson95": [
+            0.7628926558142846,
+            0.8186155363023786
+          ],
+          "strict": 618,
+          "char_errors": 248,
+          "cer": 0.015277521098995873,
+          "adjudicated": 644
+        },
+        "vchewing": {
+          "right": 290,
+          "accuracy": 0.35670356703567035,
+          "wilson95": [
+            0.32452031602316517,
+            0.3902346128964505
+          ],
+          "strict": 279,
+          "char_errors": 1166,
+          "cer": 0.0718289903283435,
+          "adjudicated": 290
+        },
+        "vchewing-5.2.3": {
+          "right": 311,
+          "accuracy": 0.38253382533825336,
+          "wilson95": [
+            0.349752790133551,
+            0.4164197052469065
+          ],
+          "strict": 301,
+          "char_errors": 1126,
+          "cer": 0.06936487402205384,
+          "adjudicated": 311
+        },
+        "vchewing-5.2.3-pksm": {
+          "right": 311,
+          "accuracy": 0.38253382533825336,
+          "wilson95": [
+            0.349752790133551,
+            0.4164197052469065
+          ],
+          "strict": 301,
+          "char_errors": 1126,
+          "cer": 0.06936487402205384,
+          "adjudicated": 311
+        },
+        "vchewing-5.2.3-pksm-notimeout": {
+          "right": 469,
+          "accuracy": 0.5768757687576875,
+          "wilson95": [
+            0.5426314563275518,
+            0.6103970152820963
+          ],
+          "strict": 451,
+          "char_errors": 742,
+          "cer": 0.04570935748167314,
+          "adjudicated": 469
+        },
+        "vchewing-5.2.3-sjtl": {
+          "right": 397,
+          "accuracy": 0.4883148831488315,
+          "wilson95": [
+            0.45409059972778554,
+            0.5226490725875478
+          ],
+          "strict": 385,
+          "char_errors": 922,
+          "cer": 0.05679788085997659,
+          "adjudicated": 397
+        },
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 455,
+          "accuracy": 0.5596555965559655,
+          "wilson95": [
+            0.5253302600307763,
+            0.5934198339383105
+          ],
+          "strict": 438,
+          "char_errors": 765,
+          "cer": 0.04712622435778969,
+          "adjudicated": 455
+        }
+      }
+    }
+  },
+  "systems": {},
+  "pairs": [
+    {
+      "a": "projectkey",
+      "b": "bopomola-formal",
+      "a_only": 385,
+      "b_only": 204,
+      "accuracy_diff": 0.03175438596491228,
+      "accuracy_diff95": [
+        0.02368421052631579,
+        0.040175438596491225
+      ],
+      "error_ratio": 0.7814009661835749,
+      "error_ratio95": [
+        0.7317351598173516,
+        0.8358778625954199
+      ],
+      "cer_diff": -0.004698560871256321,
+      "cer_diff95": [
+        -0.005799993763447566,
+        -0.0035650346384369894
+      ],
+      "mcnemar_p": 7.694137358507281e-14,
+      "mcnemar_p_holm": 7.694137358507281e-14
+    },
+    {
+      "a": "projectkey",
+      "b": "vchewing",
+      "a_only": 2054,
+      "b_only": 78,
+      "accuracy_diff": 0.3466666666666667,
+      "accuracy_diff95": [
+        0.3335087719298246,
+        0.35947368421052633
+      ],
+      "error_ratio": 0.24666412504765536,
+      "error_ratio95": [
+        0.22977592100265856,
+        0.2637236084452975
+      ],
+      "cer_diff": -0.06218591987553481,
+      "cer_diff95": [
+        -0.0647451437206813,
+        -0.05969892338507762
+      ],
+      "mcnemar_p": 0.0,
+      "mcnemar_p_holm": 0.0
+    },
+    {
+      "a": "projectkey",
+      "b": "vchewing-5.2.3",
+      "a_only": 1961,
+      "b_only": 87,
+      "accuracy_diff": 0.3287719298245614,
+      "accuracy_diff95": [
+        0.3157894736842105,
+        0.34175438596491226
+      ],
+      "error_ratio": 0.2566441888139627,
+      "error_ratio95": [
+        0.23872990983927872,
+        0.2747163695299838
+      ],
+      "cer_diff": -0.05930766238817581,
+      "cer_diff95": [
+        -0.061820853984583875,
+        -0.056845488874325126
+      ],
+      "mcnemar_p": 0.0,
+      "mcnemar_p_holm": 0.0
+    },
+    {
+      "a": "projectkey",
+      "b": "vchewing-5.2.3-pksm",
+      "a_only": 1221,
+      "b_only": 88,
+      "accuracy_diff": 0.1987719298245614,
+      "accuracy_diff95": [
+        0.18736842105263157,
+        0.21035087719298246
+      ],
+      "error_ratio": 0.3634831460674157,
+      "error_ratio95": [
+        0.33969263381028086,
+        0.38789237668161436
+      ],
+      "cer_diff": -0.0370439517697394,
+      "cer_diff95": [
+        -0.03919976261498337,
+        -0.0348546687564984
+      ],
+      "mcnemar_p": 1.0191920666100683e-255,
+      "mcnemar_p_holm": 5.095960333050342e-255
+    },
+    {
+      "a": "projectkey",
+      "b": "vchewing-5.2.3-pksm-notimeout",
+      "a_only": 1012,
+      "b_only": 96,
+      "accuracy_diff": 0.1607017543859649,
+      "accuracy_diff95": [
+        0.15017543859649124,
+        0.1712280701754386
+      ],
+      "error_ratio": 0.41394753678822777,
+      "error_ratio95": [
+        0.3871763255240444,
+        0.4411764705882353
+      ],
+      "cer_diff": -0.029342668222481525,
+      "cer_diff95": [
+        -0.03130478337089907,
+        -0.027414652496943477
+      ],
+      "mcnemar_p": 1.7433810194009614e-193,
+      "mcnemar_p_holm": 5.230143058202884e-193
+    },
+    {
+      "a": "projectkey",
+      "b": "vchewing-5.2.3-sjtl",
+      "a_only": 1149,
+      "b_only": 126,
+      "accuracy_diff": 0.1794736842105263,
+      "accuracy_diff95": [
+        0.16824561403508773,
+        0.19052631578947368
+      ],
+      "error_ratio": 0.3874251497005988,
+      "error_ratio95": [
+        0.3613293051359517,
+        0.41348448687350836
+      ],
+      "cer_diff": -0.033325554259043176,
+      "cer_diff95": [
+        -0.03540140296180826,
+        -0.031193630652484917
+      ],
+      "mcnemar_p": 4.811042259747507e-207,
+      "mcnemar_p_holm": 1.9244169038990028e-206
+    },
+    {
+      "a": "projectkey",
+      "b": "vchewing-5.2.3-sjtl-notimeout",
+      "a_only": 1093,
+      "b_only": 129,
+      "accuracy_diff": 0.16912280701754387,
+      "accuracy_diff95": [
+        0.15789473684210525,
+        0.18
+      ],
+      "error_ratio": 0.4016139044072005,
+      "error_ratio95": [
+        0.37476923076923074,
+        0.4284802043422733
+      ],
+      "cer_diff": -0.030867366783352782,
+      "cer_diff95": [
+        -0.032908621902602984,
+        -0.028833449910624077
+      ],
+      "mcnemar_p": 9.760205673386305e-191,
+      "mcnemar_p_holm": 1.952041134677261e-190
+    }
+  ],
+  "macro_accuracy": {
+    "all": {
+      "projectkey": 0.8864912280701754,
+      "bopomola-formal": 0.8547368421052631,
+      "vchewing": 0.5398245614035088,
+      "vchewing-5.2.3": 0.5577192982456141,
+      "vchewing-5.2.3-pksm": 0.6877192982456141,
+      "vchewing-5.2.3-pksm-notimeout": 0.7257894736842104,
+      "vchewing-5.2.3-sjtl": 0.7070175438596491,
+      "vchewing-5.2.3-sjtl-notimeout": 0.7173684210526317
+    },
+    "written": {
+      "projectkey": 0.8906666666666666,
+      "bopomola-formal": 0.8591111111111112,
+      "vchewing": 0.5404444444444445,
+      "vchewing-5.2.3": 0.5602222222222223,
+      "vchewing-5.2.3-pksm": 0.6971111111111111,
+      "vchewing-5.2.3-pksm-notimeout": 0.7362222222222222,
+      "vchewing-5.2.3-sjtl": 0.7173333333333333,
+      "vchewing-5.2.3-sjtl-notimeout": 0.727111111111111
+    },
+    "collected": {
+      "projectkey": 0.8708333333333333,
+      "bopomola-formal": 0.8383333333333334,
+      "vchewing": 0.5375,
+      "vchewing-5.2.3": 0.5483333333333333,
+      "vchewing-5.2.3-pksm": 0.6525,
+      "vchewing-5.2.3-pksm-notimeout": 0.6866666666666666,
+      "vchewing-5.2.3-sjtl": 0.6683333333333333,
+      "vchewing-5.2.3-sjtl-notimeout": 0.6808333333333334
+    }
+  }
+}

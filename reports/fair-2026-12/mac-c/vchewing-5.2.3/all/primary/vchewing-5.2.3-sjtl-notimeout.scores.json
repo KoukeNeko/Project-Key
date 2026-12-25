@@ -1,0 +1,435 @@
+{
+  "rows": 5700,
+  "chars": 64275,
+  "registers": {
+    "all": {
+      "rows": 5700,
+      "chars": 64275,
+      "systems": {
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 4089,
+          "accuracy": 0.7173684210526315,
+          "wilson95": [
+            0.7055356486691661,
+            0.7289084041439732
+          ],
+          "strict": 4023,
+          "char_errors": 2830,
+          "cer": 0.0440295604823026,
+          "adjudicated": 4089
+        }
+      }
+    },
+    "academic": {
+      "rows": 300,
+      "chars": 4397,
+      "systems": {
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 214,
+          "accuracy": 0.7133333333333334,
+          "wilson95": [
+            0.6597183706875451,
+            0.7615539615059583
+          ],
+          "strict": 200,
+          "char_errors": 149,
+          "cer": 0.03388674095974528,
+          "adjudicated": 214
+        }
+      }
+    },
+    "chat": {
+      "rows": 300,
+      "chars": 3110,
+      "systems": {
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 240,
+          "accuracy": 0.8,
+          "wilson95": [
+            0.7510710758191262,
+            0.8413431413279878
+          ],
+          "strict": 239,
+          "char_errors": 84,
+          "cer": 0.027009646302250803,
+          "adjudicated": 240
+        }
+      }
+    },
+    "education": {
+      "rows": 300,
+      "chars": 3574,
+      "systems": {
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 232,
+          "accuracy": 0.7733333333333333,
+          "wilson95": [
+            0.722674679110446,
+            0.8170804965124799
+          ],
+          "strict": 226,
+          "char_errors": 104,
+          "cer": 0.029099048684946838,
+          "adjudicated": 232
+        }
+      }
+    },
+    "finance": {
+      "rows": 300,
+      "chars": 3902,
+      "systems": {
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 218,
+          "accuracy": 0.7266666666666667,
+          "wilson95": [
+            0.6736074254437421,
+            0.7739944275118551
+          ],
+          "strict": 214,
+          "char_errors": 149,
+          "cer": 0.03818554587391081,
+          "adjudicated": 218
+        }
+      }
+    },
+    "forum": {
+      "rows": 300,
+      "chars": 3359,
+      "systems": {
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 227,
+          "accuracy": 0.7566666666666667,
+          "wilson95": [
+            0.7050648155932666,
+            0.801778459077042
+          ],
+          "strict": 226,
+          "char_errors": 114,
+          "cer": 0.03393867222387616,
+          "adjudicated": 227
+        }
+      }
+    },
+    "gazette": {
+      "rows": 300,
+      "chars": 3936,
+      "systems": {
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 184,
+          "accuracy": 0.6133333333333333,
+          "wilson95": [
+            0.5571245193580237,
+            0.6666764071197748
+          ],
+          "strict": 178,
+          "char_errors": 203,
+          "cer": 0.05157520325203252,
+          "adjudicated": 184
+        }
+      }
+    },
+    "health": {
+      "rows": 300,
+      "chars": 3272,
+      "systems": {
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 231,
+          "accuracy": 0.77,
+          "wilson95": [
+            0.7191446131872076,
+            0.814028182245195
+          ],
+          "strict": 229,
+          "char_errors": 114,
+          "cer": 0.03484107579462103,
+          "adjudicated": 231
+        }
+      }
+    },
+    "legal": {
+      "rows": 300,
+      "chars": 3793,
+      "systems": {
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 152,
+          "accuracy": 0.5066666666666667,
+          "wilson95": [
+            0.4503668302978268,
+            0.5627979300832202
+          ],
+          "strict": 151,
+          "char_errors": 310,
+          "cer": 0.0817295017136831,
+          "adjudicated": 152
+        }
+      }
+    },
+    "news": {
+      "rows": 300,
+      "chars": 3451,
+      "systems": {
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 201,
+          "accuracy": 0.67,
+          "wilson95": [
+            0.6149358529528834,
+            0.7207655367638146
+          ],
+          "strict": 191,
+          "char_errors": 167,
+          "cer": 0.04839177050130397,
+          "adjudicated": 201
+        }
+      }
+    },
+    "prompt": {
+      "rows": 300,
+      "chars": 3252,
+      "systems": {
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 245,
+          "accuracy": 0.8166666666666667,
+          "wilson95": [
+            0.768971381917203,
+            0.8563547361825283
+          ],
+          "strict": 245,
+          "char_errors": 74,
+          "cer": 0.022755227552275523,
+          "adjudicated": 245
+        }
+      }
+    },
+    "prose": {
+      "rows": 300,
+      "chars": 3114,
+      "systems": {
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 199,
+          "accuracy": 0.6633333333333333,
+          "wilson95": [
+            0.6080919968616336,
+            0.7144446324740172
+          ],
+          "strict": 199,
+          "char_errors": 157,
+          "cer": 0.050417469492614005,
+          "adjudicated": 199
+        }
+      }
+    },
+    "review": {
+      "rows": 300,
+      "chars": 2756,
+      "systems": {
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 220,
+          "accuracy": 0.7333333333333333,
+          "wilson95": [
+            0.6805726054333048,
+            0.7801940079033394
+          ],
+          "strict": 220,
+          "char_errors": 119,
+          "cer": 0.043178519593613934,
+          "adjudicated": 220
+        }
+      }
+    },
+    "service": {
+      "rows": 300,
+      "chars": 3279,
+      "systems": {
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 244,
+          "accuracy": 0.8133333333333334,
+          "wilson95": [
+            0.7653812197581603,
+            0.8533625181510477
+          ],
+          "strict": 243,
+          "char_errors": 79,
+          "cer": 0.02409271119243672,
+          "adjudicated": 244
+        }
+      }
+    },
+    "speech": {
+      "rows": 300,
+      "chars": 3592,
+      "systems": {
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 234,
+          "accuracy": 0.78,
+          "wilson95": [
+            0.7297473816630526,
+            0.8231725543409205
+          ],
+          "strict": 229,
+          "char_errors": 113,
+          "cer": 0.03145879732739421,
+          "adjudicated": 234
+        }
+      }
+    },
+    "subtitle": {
+      "rows": 300,
+      "chars": 2937,
+      "systems": {
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 241,
+          "accuracy": 0.8033333333333333,
+          "wilson95": [
+            0.7546412312433717,
+            0.8443553660942658
+          ],
+          "strict": 239,
+          "char_errors": 84,
+          "cer": 0.028600612870275793,
+          "adjudicated": 241
+        }
+      }
+    },
+    "tech": {
+      "rows": 300,
+      "chars": 3629,
+      "systems": {
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 230,
+          "accuracy": 0.7666666666666667,
+          "wilson95": [
+            0.7156186531529524,
+            0.8109717620889269
+          ],
+          "strict": 229,
+          "char_errors": 128,
+          "cer": 0.03527142463488565,
+          "adjudicated": 230
+        }
+      }
+    },
+    "travel": {
+      "rows": 300,
+      "chars": 3328,
+      "systems": {
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 204,
+          "accuracy": 0.68,
+          "wilson95": [
+            0.6252238884745567,
+            0.7302246418137117
+          ],
+          "strict": 197,
+          "char_errors": 183,
+          "cer": 0.05498798076923077,
+          "adjudicated": 204
+        }
+      }
+    },
+    "verse": {
+      "rows": 300,
+      "chars": 2516,
+      "systems": {
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 222,
+          "accuracy": 0.74,
+          "wilson95": [
+            0.687551976638597,
+            0.7863793970790941
+          ],
+          "strict": 222,
+          "char_errors": 121,
+          "cer": 0.04809220985691574,
+          "adjudicated": 222
+        }
+      }
+    },
+    "wiki": {
+      "rows": 300,
+      "chars": 3078,
+      "systems": {
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 151,
+          "accuracy": 0.5033333333333333,
+          "wilson95": [
+            0.4470719393535323,
+            0.5595104408369911
+          ],
+          "strict": 146,
+          "char_errors": 378,
+          "cer": 0.12280701754385964,
+          "adjudicated": 151
+        }
+      }
+    }
+  },
+  "lengths": {
+    "4–8 字": {
+      "rows": 1850,
+      "chars": 11637,
+      "systems": {
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 1482,
+          "accuracy": 0.8010810810810811,
+          "wilson95": [
+            0.7822750982731227,
+            0.8186392866453404
+          ],
+          "strict": 1471,
+          "char_errors": 558,
+          "cer": 0.04795050270688322,
+          "adjudicated": 1482
+        }
+      }
+    },
+    "9–16 字": {
+      "rows": 3037,
+      "chars": 36405,
+      "systems": {
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 2152,
+          "accuracy": 0.7085940072439908,
+          "wilson95": [
+            0.6921773520762617,
+            0.7244836337503786
+          ],
+          "strict": 2114,
+          "char_errors": 1507,
+          "cer": 0.041395412718033237,
+          "adjudicated": 2152
+        }
+      }
+    },
+    "17–40 字": {
+      "rows": 813,
+      "chars": 16233,
+      "systems": {
+        "vchewing-5.2.3-sjtl-notimeout": {
+          "right": 455,
+          "accuracy": 0.5596555965559655,
+          "wilson95": [
+            0.5253302600307763,
+            0.5934198339383105
+          ],
+          "strict": 438,
+          "char_errors": 765,
+          "cer": 0.04712622435778969,
+          "adjudicated": 455
+        }
+      }
+    }
+  },
+  "systems": {},
+  "pairs": [],
+  "macro_accuracy": {
+    "all": {
+      "vchewing-5.2.3-sjtl-notimeout": 0.7173684210526317
+    },
+    "written": {
+      "vchewing-5.2.3-sjtl-notimeout": 0.727111111111111
+    },
+    "collected": {
+      "vchewing-5.2.3-sjtl-notimeout": 0.6808333333333334
+    }
+  }
+}
