@@ -26,7 +26,7 @@ flowchart TD
 | `Sources/Common` | 協定、版面量測、登錄檔與路徑、語音鍵比對 |
 | `compat`、`Tests` | 編譯相容標頭與測試 |
 
-DLL 匯出 COM 的註冊函式。註冊時寫入 `HKLM` 的 `InprocServer32`、zh-TW 語言設定檔，並登記鍵盤、顯示屬性、沉浸式介面、系統匣與 UI 元素等類別，讓市集應用程式與開始功能表也能使用。
+DLL 匯出 COM 的註冊函式。註冊時寫入 `HKLM` 的 `InprocServer32`、zh-TW 語言設定檔，並登記鍵盤、顯示屬性、沉浸式介面、系統匣與 UI 元素等類別，讓市集應用程式與開始功能表也能使用。其中 `TIPCAP_COMLESS` 讓輸入法也能在沒有初始化 COM 的執行緒啟用；Minecraft 26.2 以前使用的 GLFW 就是如此，少了這個類別，Windows 不會載入文字服務。因此 `ActivateEx` 啟用時不可使用 `CoCreateInstance`。
 
 來源：[platforms/windows/Sources/TextService/TextService.h:1-36]() [platforms/windows/Sources/TextService/Dll.cpp:75-133]() [platforms/windows/Sources/Server/Server.cpp:1-4]() [platforms/windows/Sources/Server/CandidateWindow.h:1-5]()
 

@@ -219,9 +219,11 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* threadMgr, TfClientId clientI
     keystrokes->AdviseKeyEventSink(clientId_, static_cast<ITfKeyEventSink*>(this), TRUE);
     keystrokes->Release();
   }
+  // Not CoCreateInstance: a TIPCAP_COMLESS thread has no COM. The SDK has no import library for it.
+  const auto createCategories =
+      reinterpret_cast<decltype(&TF_CreateCategoryMgr)>(GetProcAddress(GetModuleHandleW(L"msctf.dll"), "TF_CreateCategoryMgr"));
   ITfCategoryMgr* categories = nullptr;
-  if (SUCCEEDED(CoCreateInstance(CLSID_TF_CategoryMgr, nullptr, CLSCTX_INPROC_SERVER, IID_ITfCategoryMgr,
-                                 reinterpret_cast<void**>(&categories)))) {
+  if (createCategories && SUCCEEDED(createCategories(&categories))) {
     categories->RegisterGUID(kAttributeInput, &inputAtom_);
     categories->RegisterGUID(kAttributeActive, &activeAtom_);
     categories->Release();
