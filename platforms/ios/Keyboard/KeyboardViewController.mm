@@ -1141,6 +1141,8 @@ static UIFont *SymbolFont(NSString *symbol) {
   std::vector<std::string> _englishGlideWords;
   NSUInteger _englishGlideInsertedLength;
   NSInteger _englishGlideSelected;
+  std::vector<std::string> _nextPredictions;
+  BOOL _forceIdleTools;
   TouchMap _cachedTouchMap;
   BOOL _touchMapValid;
   NSSet<PKKeyButton *> *_weighedKeys;  // the Zhuyin keys, which weighedKeyAt: chooses among
@@ -1375,6 +1377,7 @@ static UIFont *SymbolFont(NSString *symbol) {
 
   _englishGlideInsertedLength = 0;
   _englishGlideSelected = 0;
+  _forceIdleTools = NO;
   _glideTrail = [[PKGlideTrailView alloc] init];
   [_keys addSubview:_glideTrail];
   EnsureSharedPreview(_keys);
@@ -1435,6 +1438,7 @@ static UIFont *SymbolFont(NSString *symbol) {
   NSUserDefaults *defaults = SharedDefaults();
   gShowsPreview = [defaults objectForKey:kCharacterPreviewKey] ? [defaults boolForKey:kCharacterPreviewKey] : YES;
   gGlideEnabled = [defaults objectForKey:kGlideTypingKey] ? [defaults boolForKey:kGlideTypingKey] : YES;
+  _forceIdleTools = NO;
   [self clearEnglishGlide];
   [self applyHaptics:[defaults objectForKey:kHapticsKey] ? [defaults integerForKey:kHapticsKey] : 1];
   _customSymbols = Lines(kCustomSymbolsKey, kDefaultCustomSymbols);
@@ -1582,6 +1586,8 @@ static UIFont *SymbolFont(NSString *symbol) {
   [super selectionDidChange:textInput];
   if (_client && !_client->inProxyWrite && !_controller->isComposing()) {
     _client->invalidateBeforeCaret();
+    _forceIdleTools = NO;
+    [self reloadCandidates];
   }
 }
 
@@ -1589,6 +1595,8 @@ static UIFont *SymbolFont(NSString *symbol) {
   [super textDidChange:textInput];
   if (_client && !_client->inProxyWrite && !_controller->isComposing()) {
     _client->invalidateBeforeCaret();
+    _forceIdleTools = NO;
+    [self reloadCandidates];
   }
   [self updateReturnKey];
 }
@@ -1731,6 +1739,7 @@ static UIFont *SymbolFont(NSString *symbol) {
 
 - (void)send:(const ProjectKey::KeyEvent &)event {
   [self clearEnglishGlide];
+  _forceIdleTools = NO;
   os_log_t log = KeyboardLog();
   os_signpost_id_t spid = os_signpost_id_generate(log);
   os_signpost_interval_begin(log, spid, "KeyCommitEngine");
@@ -1832,15 +1841,15 @@ static UIFont *SymbolFont(NSString *symbol) {
   [self updatePage];
 }
 
-// Space takes the candidate in the gray box, as a tap on it does; it gives tone 1 while a syllable is typed.
+// Space applies 1st tone while a syllable can take it; otherwise confirms the highlighted candidate.
 - (void)typeSpace {
   [self drainPendingCommits];
   if (_controller->reviewing()) {
     [self pressReview:Press("", Key::kReturn)];
     return;
   }
+  _expanded = NO;
   if ([self hasCandidates] && !_controller->isTypingSyllable()) {
-    _expanded = NO;
     int index = static_cast<int>([self selectedCandidate]);
     [self batch:^{ self->_review->chooseAndCommit(index); }];
     return;
@@ -1952,6 +1961,7 @@ static UIFont *SymbolFont(NSString *symbol) {
 
   const std::string seq = results.front().text;
   [self clearEnglishGlide];
+  _forceIdleTools = NO;
   [self batch:^{
     self->_controller->finishReview(false);
     for (char ch : seq) {
@@ -2034,6 +2044,7 @@ static UIFont *SymbolFont(NSString *symbol) {
 - (void)switchPage {
   [self drainPendingCommits];
   [self clearEnglishGlide];
+  _forceIdleTools = NO;
   _controller->deactivate();
   _symbols = !_symbols;
   [self updatePage];
@@ -2056,6 +2067,7 @@ static UIFont *SymbolFont(NSString *symbol) {
 - (void)switchMode {
   [self drainPendingCommits];
   [self clearEnglishGlide];
+  _forceIdleTools = NO;
   if ([self japaneseSetting]) {
     if (!_japanese && !_english) {
       _controller->deactivate();
@@ -2254,15 +2266,58 @@ static UIFont *SymbolFont(NSString *symbol) {
   }
 }
 
-// With nothing typed, on every page: the panel's tools, a step quieter than candidates, and
-// hiding the keyboard in ⌄'s place.
+// With nothing typed, on Chinese pages show next-word predictions (with a compact tools toggle)
+// just like Apple's native iOS keyboard; fall back to the 4 tool icons when no context exists.
 - (void)fillIdleBar {
+  _nextPredictions.clear();
+  if (!_english && !_japanese && !_symbols && !_forceIdleTools && _client) {
+    _nextPredictions = _controller->nextWordPredictions(_client->textBeforeCaret(), 16);
+  }
+  if (!_nextPredictions.empty()) {
+    UIButton *tools = [self tool:@"square.grid.2x2" title:nil label:@"工具"];
+    [tools addTarget:self action:@selector(showIdleTools) forControlEvents:UIControlEventTouchUpInside];
+    [self addToBar:tools pooled:NO];
+    for (size_t i = 0; i < _nextPredictions.size(); ++i) {
+      UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
+      button.titleLabel.font = [UIFont systemFontOfSize:20];
+      [button setTitleColor:UIColor.labelColor forState:UIControlStateNormal];
+      [button setTitleColor:[UIColor.labelColor colorWithAlphaComponent:0.35] forState:UIControlStateHighlighted];
+      [button setTitle:String(_nextPredictions[i]) forState:UIControlStateNormal];
+      button.layer.cornerRadius = 8;
+      button.layer.cornerCurve = kCACornerCurveContinuous;
+      button.tag = kCandidateTag + static_cast<NSInteger>(i);
+      [button addTarget:self action:@selector(pickPrediction:) forControlEvents:UIControlEventTouchUpInside];
+      [self addToBar:button pooled:NO];
+    }
+    return;
+  }
   for (UIButton *tool in @[ [self tool:@"face.smiling" title:nil label:@"表情符號" page:PanelPage::kEmoji],
                             [self tool:nil title:@"GIF" label:@"GIF" page:PanelPage::kGIF],
                             [self tool:nil title:@":-)" label:@"顏文字" page:PanelPage::kKaomoji],
                             [self tool:@"gearshape" title:nil label:@"設定" page:PanelPage::kSettings] ]) {
     [self addToBar:tool pooled:NO];
   }
+}
+
+- (void)showIdleTools {
+  [self click];
+  _forceIdleTools = YES;
+  [self reloadCandidates];
+}
+
+- (void)pickPrediction:(UIButton *)button {
+  [self drainPendingCommits];
+  [self click];
+  NSInteger index = button.tag - kCandidateTag;
+  if (index < 0 || static_cast<size_t>(index) >= _nextPredictions.size()) return;
+  const std::string word = _nextPredictions[static_cast<size_t>(index)];
+  {
+    ClientAdapter::ProxyWriteGuard write(_client->inProxyWrite);
+    [self.textDocumentProxy insertText:String(word)];
+    _client->appendBeforeCaret(word);
+  }
+  [self updateKeyOdds];
+  [self reloadCandidates];
 }
 
 - (UIButton *)tool:(NSString *)symbol title:(NSString *)title label:(NSString *)label page:(PanelPage)page {
@@ -2303,6 +2358,7 @@ static UIFont *SymbolFont(NSString *symbol) {
 - (void)closePanel {
   [self drainPendingCommits];
   [self click];
+  _forceIdleTools = NO;
   [self showPanel:PanelPage::kNone];
 }
 

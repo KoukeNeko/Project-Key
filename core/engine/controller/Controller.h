@@ -179,8 +179,10 @@ class Controller {
   // touch screen grid that shows them all, past the rows the panel holds.
   const std::vector<std::string>& candidates() const { return candidates_; }
   void choose(int index);
-  // A touch screen's pick: the candidate at that index, then the whole composition committed.
+  // A touch screen's pick: commits the picked prefix (or the full composition when it covers all syllables).
   void chooseAndCommit(int index);
+  // Context-based next-word predictions following `textBefore` (for touch prediction bar).
+  std::vector<std::string> nextWordPredictions(const std::string& textBefore, size_t maxCount = 16) const;
   // A click on the candidate window: the candidate at PanelContent::rows[row][index], picked
   // as the keypad's digits pick from the row shown while typing, or the chevron.
   void clickCandidate(int row, int index);
@@ -479,6 +481,14 @@ class Controller {
   size_t activeEnd_ = SIZE_MAX;  // where it ends, when only its part before the cursor is chosen
   std::vector<std::string> candidates_;
   int readingIndex_ = -1;  // where the syllables' Zhuyin sits in candidates_; -1 for none
+  // Touch progressive mode (candidatesAlwaysOpen): candidate 0 is the full decoded sentence
+  // when multiple segments exist, and an optional multi-segment prefix shortcut sits right after it.
+  size_t progressiveFullSpan_ = 0;
+  int progressivePrefixIndex_ = -1;
+  size_t progressivePrefixSpan_ = 0;
+  bool progressiveTouch() const { return env_.candidatesAlwaysOpen && !japanese_ && !boBan() && !roman_.preferred; }
+  bool buildProgressiveCandidates(std::vector<std::string>& out, int* readingIndex);
+  void commitProgressivePrefix(size_t count, const std::string& text, const std::string& learnChunk);
   int selection_ = 0;
   // Candidates packed into grid rows of columns() columns: where each row
   // starts, and the column each candidate starts at.

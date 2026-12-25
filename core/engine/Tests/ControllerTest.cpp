@@ -1497,30 +1497,37 @@ int main(int argc, char** argv) {
   Type(controller, "l");
   assert(client.marked == "ㄋㄧㄠ" && client.panel.pendingReading.empty());
   EscapeAll(controller, client);
-  // Where the candidates are always open, the syllable still open keeps its Zhuyin among them.
+  // Where the candidates are always open (touch progressive Zhuyin), all uncommitted syllables stay
+  // as spaced Zhuyin in marked text, and candidates grow from syllable 0 (full sentence -> prefixes).
   env.candidatesAlwaysOpen = true;
   Type(controller, "su");
   assert(controller.handleKey(Special(ProjectKey::Key::kDown)) && client.marked == "ㄋㄧ");
   Type(controller, "c");  // ㄋㄧ ends as its word; ㄏ is open
-  assert(controller.handleKey(Special(ProjectKey::Key::kDown)) && HasSuffix(client.marked, "ㄏ"));
+  assert(controller.handleKey(Special(ProjectKey::Key::kDown)) && client.marked == "ㄋㄧ ㄏ");
   EscapeAll(controller, client);
-  // There the first candidate, the likeliest, is the one selected, not the word in the sentence:
-  // with 好 chosen alone, the candidates up to the cursor still start with 你好.
   settings.set(Setting::kCandidatePosition, 1);
   Type(controller, "su3cl");
+  assert(client.marked == "ㄋㄧˇ ㄏㄠ");
+  assert(!controller.candidates().empty() && controller.candidates()[0] == "你好");
   assert(controller.handleKey(Special(ProjectKey::Key::kDown)));
-  const std::vector<std::string>& ending = controller.candidates();
-  controller.choose(static_cast<int>(std::find(ending.begin(), ending.end(), "好") - ending.begin()));
-  if (controller.panel() && controller.panel()->selectedRow >= 0) controller.handleKey(Special(ProjectKey::Key::kEscape));
-  assert(client.marked == "你好" && controller.handleKey(Special(ProjectKey::Key::kDown)));
   assert(controller.candidates()[0] == "你好" && client.panel.rows[client.panel.selectedRow][client.panel.selection] == "你好");
   EscapeAll(controller, client);
-  // The text shows 要現, two words, so 現 comes first, ahead of the phrase 藥線 with the same Zhuyin:
-  // taking the first keeps the text as shown.
+  // Progressive sentence candidate: 要現 stays as ㄧㄠˋ ㄒㄧㄢˋ in marked text, with 要現 first,
+  // followed by prefix 要; picking 要 commits 要 and leaves ㄒㄧㄢˋ in marked text.
+  client.committed.clear();
   Type(controller, "ul4vu04");
-  assert(controller.handleKey(Special(ProjectKey::Key::kDown)) && client.marked == "要現");
-  assert(controller.candidates()[0] == "現" && client.panel.rows[client.panel.selectedRow][client.panel.selection] == "現");
-  EscapeAll(controller, client);
+  assert(client.marked == "ㄧㄠˋ ㄒㄧㄢˋ");
+  assert(!controller.candidates().empty() && controller.candidates()[0] == "要現");
+  {
+    const auto& cands = controller.candidates();
+    auto yaoIt = std::find(cands.begin(), cands.end(), "要");
+    assert(yaoIt != cands.end());
+    controller.chooseAndCommit(static_cast<int>(yaoIt - cands.begin()));
+    assert(client.committed == "要" && client.marked == "ㄒㄧㄢˋ");
+    assert(!controller.candidates().empty() && controller.candidates()[0] == "現");
+    controller.chooseAndCommit(0);
+    assert(client.committed == "要現" && client.marked.empty());
+  }
   settings.remove(Setting::kCandidatePosition);
   env.candidatesAlwaysOpen = false;
   size_t before = client.committed.size();
@@ -8357,15 +8364,68 @@ int main(int argc, char** argv) {
     q.altPenalty = 0.3f;
     assert(ctrl.handleKey(q));
     Type(ctrl, "8 ap7");
-    assert(host.marked == "他們");
+    assert(host.marked == "ㄊㄚ ㄇㄣ˙");
+    assert(!ctrl.candidates().empty() && ctrl.candidates()[0] == "他們");
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)));
+    assert(host.committed == "他們" && host.marked.empty());
 
-    // With abbreviated off, an un-inserted syllable must not keep stale candidates for the prior word.
+    // Progressive abbreviated flow: ㄐ ㄊ ㄎ ㄅ stays as spaced Zhuyin in marked text while
+    // candidate 0 grows from 1 -> 2 -> 3 -> 4 chars; tapping prefix 今天 commits 今天 and leaves ㄎ ㄅ.
+    host.committed.clear();
+    Type(ctrl, "rw");
+    assert(host.marked == "ㄐ ㄊ" && !ctrl.candidates().empty() && ctrl.candidates()[0] == "今天");
+    Type(ctrl, "d1");
+    assert(host.marked == "ㄐ ㄊ ㄎ ㄅ");
+    assert(ProjectKey::CharModel::CodePoints(ctrl.candidates()[0]).size() == 4);
+    {
+      const auto& pc = ctrl.candidates();
+      auto jtIt = std::find(pc.begin(), pc.end(), "今天");
+      assert(jtIt != pc.end() && jtIt - pc.begin() <= 2);
+      review.chooseAndCommit(static_cast<int>(jtIt - pc.begin()));
+      assert(host.committed == "今天" && host.marked == "ㄎ ㄅ");
+      auto kbIt = std::find(ctrl.candidates().begin(), ctrl.candidates().end(), "課表");
+      assert(kbIt != ctrl.candidates().end());
+      review.chooseAndCommit(static_cast<int>(kbIt - ctrl.candidates().begin()));
+      assert(host.committed == "今天課表" && host.marked.empty());
+    }
+
+    // Space after abbreviated untoned phrase with no 1st tone (rw -> 今天) commits candidate 0.
+    host.committed.clear();
+    Type(ctrl, "rw");
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kSpace)));
+    assert(host.committed == "今天" && host.marked.empty());
+
+    // Punctuation commits the clause + punctuation immediately in touch progressive mode.
+    host.committed.clear();
+    Type(ctrl, "rw");
+    ProjectKey::KeyEvent comma = Press("<");
+    comma.shift = true;
+    assert(ctrl.handleKey(comma));
+    assert(host.committed == "今天，" && host.marked.empty());
+
+    // Bigram nextWordPredictions returns top continuations following committed Hanzi.
+    {
+      std::string biPath = TempPath("ControllerTest-nextwords.bin");
+      assert(ProjectKey::Bigram::save(biPath, {"今天", "天氣", "課表", "晚上"},
+                                      {{0ull << 32 | 1, -0.3f}, {0ull << 32 | 2, -0.5f}, {0ull << 32 | 3, -0.8f}}));
+      auto bi = std::make_shared<ProjectKey::Bigram>();
+      assert(bi->load(biPath));
+      Environment biEnv = local;
+      biEnv.bigram = bi;
+      FakeClient biHost;
+      Controller biCtrl(biEnv, biHost);
+      auto preds = biCtrl.nextWordPredictions("請問今天", 5);
+      assert(preds.size() == 3 && preds[0] == "天氣" && preds[1] == "課表" && preds[2] == "晚上");
+      std::remove(biPath.c_str());
+    }
+
+    // With abbreviated off, marked text keeps spaced Zhuyin (ㄋㄧˇ ㄏ) and prefix candidates stay available.
     EscapeAll(ctrl, host);
     prefs.set(Setting::kAbbreviated, 0);
     Type(ctrl, "su3");
-    assert(!ctrl.candidates().empty());
+    assert(host.marked == "ㄋㄧˇ" && !ctrl.candidates().empty());
     Type(ctrl, "c");
-    assert(ctrl.isTypingSyllable() && ctrl.candidates().empty());
+    assert(host.marked == "ㄋㄧˇ ㄏ" && ctrl.isTypingSyllable() && !ctrl.candidates().empty());
   }
 
   std::printf("ControllerTest passed\n");

@@ -1085,7 +1085,7 @@ std::string ZhuyinComposer::popFront(size_t count) {
   size_t cursor = grid_.cursor();
   grid_.setCursor(count);
   while (grid_.cursor() > 0) deleteReadingBeforeCursor();
-  grid_.setCursor(cursor - count);
+  grid_.setCursor(cursor > count ? cursor - count : 0);
   recentSinglePicks_.clear();
   undoableChoices_.clear();
   runnerUps_.clear();

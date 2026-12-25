@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cctype>
 #include <string_view>
+#include <unordered_map>
+#include <unordered_set>
 
 #include "common/TypingStats.h"
 #include "common/PhraseFile.h"
@@ -919,6 +921,106 @@ void Controller::commitOverflow() {
   roman_.keys = KeysAfter(roman_.keys, sent, RomanizationOf(spec_.keyboardLayout) >= Romanization::kMicrosoft);
   updateRomanOffers();
   pinnedRow_.reset();
+}
+
+void Controller::commitProgressivePrefix(size_t count, const std::string& text, const std::string& learnChunk) {
+  std::vector<std::string> sent;
+  if (romanized()) {
+    for (size_t i = 0; i < count; ++i) sent.push_back(composer_->typedLetters(i));
+  }
+  const std::string beforeHan = client_.knowsTextBeforeCaret() ? client_.textBeforeCaret() : recentText_;
+  std::string popped = composer_->popFront(count);
+  if (popped != text) composer_->setTextBefore(beforeHan + text);
+  sendComposed(text);
+  pendingLearn_ += learnChunk;
+  if (romanized()) {
+    roman_.keys = KeysAfter(roman_.keys, sent, RomanizationOf(spec_.keyboardLayout) >= Romanization::kMicrosoft);
+    updateRomanOffers();
+  }
+  choosing_ = false;
+  pinnedRow_.reset();
+  refresh();
+}
+
+std::vector<std::string> Controller::nextWordPredictions(const std::string& textBefore, size_t maxCount) const {
+  if (maxCount == 0 || textBefore.empty()) return {};
+  std::vector<uint32_t> cps = CharModel::CodePoints(textBefore);
+  size_t hanStart = cps.size();
+  while (hanStart > 0 && CharModel::IsHan(cps[hanStart - 1]) && cps.size() - hanStart < 4) --hanStart;
+  if (hanStart == cps.size()) return {};
+
+  auto encodeRange = [&](size_t from, size_t to) {
+    std::string s;
+    for (size_t i = from; i < to; ++i) {
+      uint32_t cp = cps[i];
+      if (cp < 0x80) {
+        s.push_back(static_cast<char>(cp));
+      } else if (cp < 0x800) {
+        s.push_back(static_cast<char>(0xC0 | (cp >> 6)));
+        s.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+      } else if (cp < 0x10000) {
+        s.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+        s.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+        s.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+      } else {
+        s.push_back(static_cast<char>(0xF0 | (cp >> 18)));
+        s.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
+        s.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+        s.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+      }
+    }
+    return s;
+  };
+
+  std::vector<std::string> results;
+  std::unordered_set<std::string> seen;
+  const bool simplify = WritesSimplified(env_);
+  auto pushWord = [&](const std::string& word) {
+    if (word.empty() || results.size() >= maxCount) return;
+    std::string display = simplify ? composedText(word) : word;
+    if (seen.insert(display).second) results.push_back(std::move(display));
+  };
+
+  if (env_.bigram && env_.bigram->isLoaded()) {
+    for (size_t from = hanStart; from < cps.size() && results.size() < maxCount; ++from) {
+      for (const std::string& w : env_.bigram->nextWords(encodeRange(from, cps.size()), maxCount)) {
+        pushWord(w);
+      }
+    }
+  }
+  if (results.size() < maxCount && env_.chars && env_.chars->isLoaded()) {
+    const uint32_t c2 = cps.back();
+    const uint32_t c1 = (cps.size() - hanStart >= 2) ? cps[cps.size() - 2] : CharModel::kBoundary;
+    std::vector<CharModel::Continuation> deltas;
+    env_.chars->continuations(c1, c2, deltas);
+    std::unordered_map<uint32_t, double> byChar;
+    for (const auto& d : deltas) {
+      if (CharModel::IsHan(d.codePoint)) byChar[d.codePoint] += d.delta;
+    }
+    std::vector<std::pair<double, uint32_t>> ranked;
+    ranked.reserve(byChar.size());
+    for (const auto& [cp, score] : byChar) ranked.emplace_back(score, cp);
+    const size_t need = std::min(ranked.size(), maxCount - results.size());
+    std::partial_sort(ranked.begin(), ranked.begin() + static_cast<ptrdiff_t>(need), ranked.end(),
+                      [](const auto& a, const auto& b) { return a.first > b.first; });
+    for (size_t i = 0; i < need; ++i) {
+      std::vector<uint32_t> one{ranked[i].second};
+      uint32_t cp = one[0];
+      std::string ch;
+      if (cp < 0x10000) {
+        ch.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+        ch.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+        ch.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+      } else {
+        ch.push_back(static_cast<char>(0xF0 | (cp >> 18)));
+        ch.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
+        ch.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+        ch.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+      }
+      pushWord(ch);
+    }
+  }
+  return results;
 }
 
 void Controller::commit(std::string_view suffix) {

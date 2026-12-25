@@ -90,8 +90,15 @@ bool Controller::composingSpace(bool empty) {
   }
   if (composer_->hasPendingReading()) {
     typed_ = true;
-    if (composer_->completeWithFirstTone() == Composer::KeyResult::kInvalid) client_.beep();
-    else if (boBan()) startChoosingAt(0, /*render=*/false);
+    if (composer_->completeWithFirstTone() == Composer::KeyResult::kInvalid) {
+      if (progressiveTouch() && !candidates_.empty()) {
+        chooseAndCommit(0);
+        return true;
+      }
+      client_.beep();
+    } else if (boBan()) {
+      startChoosingAt(0, /*render=*/false);
+    }
     refresh();
     return true;
   }
@@ -123,6 +130,10 @@ bool Controller::composingSpace(bool empty) {
     } else {
       startChoosingAt(defaultSegment());
     }
+    return true;
+  }
+  if (!empty && progressiveTouch() && !candidates_.empty()) {
+    chooseAndCommit(0);
     return true;
   }
   switch (env_.settings->get(Setting::kSpaceAction)) {
@@ -176,7 +187,8 @@ bool Controller::composingDown() {
 
 bool Controller::composingReturn() {
   if (selectAnchor_) return addSelectedWord();
-  if (!boBan() && env_.settings->get(Setting::kReturnAction) == 1) {
+  if ((!boBan() && env_.settings->get(Setting::kReturnAction) == 1) ||
+      (progressiveTouch() && !romanized())) {
     commitSentence();
     return true;
   }
@@ -339,7 +351,7 @@ bool Controller::typePunctuation(char& key, bool control, bool empty) {
     bool standalone = empty && !japanese_ && !romanized() && !boBan() &&
                       composer_->segments().size() == 1 &&
                       composer_->candidates(composer_->segments().front()).size() <= 1;
-    if (romanized() || boBan() || standalone) {
+    if (romanized() || boBan() || standalone || (env_.candidatesAlwaysOpen && !japanese_)) {
       commit();
     } else {
       refresh();
