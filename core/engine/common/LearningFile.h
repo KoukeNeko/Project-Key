@@ -1,10 +1,13 @@
 #pragma once
 
+#include <chrono>
 #include <climits>
 #include <optional>
 #include <sstream>
+#include <thread>
 #include <tuple>
 #ifndef _WIN32
+#include <cerrno>
 #include <sys/file.h>
 #endif
 #include "common/PrivateFile.h"
@@ -178,35 +181,55 @@ inline void Migrate(const std::filesystem::path& folder) {
   }
 }
 #endif
-// A settings dialog may stay open while the input service appends a word.
-// Serialize the compare-and-replace step across both processes.
-inline bool UpdatePhrases(const std::string& path, const std::string& original, std::string replacement) {
-#ifdef _WIN32
-  HANDLE mutex = CreateMutexW(nullptr, FALSE, L"Local\\ProjectKey.PhraseUpdate");
-  if (!mutex) return Fail(path, kSaveError);
-  const DWORD result = WaitForSingleObject(mutex, 3000);
-  const bool locked = result == WAIT_OBJECT_0 || result == WAIT_ABANDONED;
-  struct Guard {
-    HANDLE handle;
-    bool locked;
-    ~Guard() {
-      if (locked) ReleaseMutex(handle);
-      CloseHandle(handle);
+
+// Held while a file is compared with what was read of it and replaced, so the processes that write
+// the files of one folder take turns. A file, not a named mutex: on Windows an engine server runs
+// in each of the user's sessions, and those do not share the Local\ names. False after a failure, reported.
+class Lock {
+ public:
+  explicit Lock(const std::string& path) {
+    constexpr std::chrono::milliseconds kWait{3000}, kRetry{10};
+    auto folder = Path(path).parent_path();
+    if (folder.empty()) folder = ".";
+    if (CreatePrivateFolder(folder)) {
+      const auto until = std::chrono::steady_clock::now() + kWait;
+      while (!(held_ = take(folder)) && taken() && std::chrono::steady_clock::now() < until) std::this_thread::sleep_for(kRetry);
     }
-  } guard{mutex, locked};
+    if (!held_) Fail(path, kSaveError);
+  }
+  Lock(const Lock&) = delete;
+  Lock& operator=(const Lock&) = delete;
+  explicit operator bool() const { return held_; }
+
+#ifdef _WIN32
+  ~Lock() { if (held_) CloseHandle(file_); }
+
+ private:
+  bool take(const std::filesystem::path& folder) {
+    file_ = CreateFileW((folder / "learning.lock").c_str(), GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_HIDDEN, nullptr);
+    return file_ != INVALID_HANDLE_VALUE;
+  }
+  static bool taken() { return GetLastError() == ERROR_SHARING_VIOLATION; }
+  HANDLE file_ = INVALID_HANDLE_VALUE;
 #else
-  const auto parent = Path(path).parent_path();
-  std::error_code error;
-  std::filesystem::create_directories(parent, error);
-  if (error) return Fail(path, kSaveError);
-  struct Guard {
-    int fd;
-    ~Guard() { if (fd >= 0) close(fd); }
-  } guard{open(parent.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC)};
-  const bool locked = guard.fd >= 0 && flock(guard.fd, LOCK_EX | LOCK_NB) == 0;
+  ~Lock() { if (folder_ >= 0) close(folder_); }
+
+ private:
+  bool take(const std::filesystem::path& folder) {
+    if (folder_ < 0) folder_ = open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    return folder_ >= 0 && flock(folder_, LOCK_EX | LOCK_NB) == 0;
+  }
+  static bool taken() { return errno == EWOULDBLOCK; }
+  int folder_ = -1;
 #endif
+  bool held_ = false;
+};
+
+// A settings dialog may stay open while the input service appends a word.
+inline bool UpdatePhrases(const std::string& path, const std::string& original, std::string replacement) {
+  Lock lock(path);
+  if (!lock) return false;
   std::string current;
-  if (!locked) return Fail(path, kSaveError);
   if (!Read(path, current, false, Format::Phrases)) return false;
   if (current != original) return Fail(path, kConflict);
   return Protect(path, replacement) || Fail(path, kSaveError);

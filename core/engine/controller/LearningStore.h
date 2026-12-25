@@ -32,6 +32,8 @@ inline bool SaveLearning(const std::shared_ptr<Model>& model, const std::string&
   if (!dirty || !model || path.empty()) return false;
   if (!force && saved != std::chrono::steady_clock::time_point{} && now - saved < std::chrono::seconds(5)) return false;
   saved = now;
+  LearningFile::Lock lock(path);
+  if (!lock) return false;
   if (known && ReloadLearningFile(model, path, known, dirty, refines)) return true;
   if (model->save(path)) dirty = false;
   known = FileStamp(path);

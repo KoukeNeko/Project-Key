@@ -39,8 +39,13 @@ class TypingStats {
 
   explicit TypingStats(std::string path) : path_(std::move(path)) {
     std::string text;
-    if (!LearningFile::Read(path_, text, true, LearningFile::Format::Statistics)) return;
-    stamp_ = FileStamp(path_);  // after reading, which may have encrypted an older file
+    do {
+      stamp_ = FileStamp(path_);
+      if (!LearningFile::Read(path_, text, true, LearningFile::Format::Statistics)) {
+        stamp_.reset();
+        return;
+      }
+    } while (FileStamp(path_) != stamp_);  // saved elsewhere meanwhile, or an older file this reading encrypted
     std::istringstream in(std::move(text));
     std::string version;
     if (!(in >> version) || version != "PK1") return;
@@ -123,6 +128,8 @@ class TypingStats {
     auto now = std::chrono::steady_clock::now();
     if (!force && now - last_ < std::chrono::seconds(5)) return;
     last_ = now;
+    LearningFile::Lock lock(path_);
+    if (!lock) return;
     // Never write over another server's counts, or recreate a history the settings window deleted.
     if (reread()) return;
     if (SaveLearningFile(path_, [&](std::ostream& out) {

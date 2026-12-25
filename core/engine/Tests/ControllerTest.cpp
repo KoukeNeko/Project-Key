@@ -994,6 +994,22 @@ int main(int argc, char** argv) {
       here.flush(true);
       assert(Contains(TypingStats(file.string()).report(), "Backspace  5"));
     }
+    {
+      // Writers of one folder take turns, so none replaces a file another changed after it was read.
+      std::string shared = (dir / "shared").string();
+      auto add = [&] {
+        for (int i = 0; i < 50; ++i) {
+          LearningFile::Lock lock(shared);
+          assert(lock);
+          int value = std::atoi(ReadFileText(shared).c_str());
+          assert(SavePrivateFile(shared, [&](std::ostream& out) { out << value + 1; }));
+        }
+      };
+      std::thread other(add);
+      add();
+      other.join();
+      assert(ReadFileText(shared) == "100");
+    }
     TypingStats counts((dir / "daily").string());
     for (int i = 1; i <= 8; ++i) {
       assert(counts.press(30, 0, 20260100 + i).empty());

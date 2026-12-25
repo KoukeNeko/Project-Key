@@ -714,32 +714,33 @@ constexpr DWORD kLegacyPipeRetryMs = 10000;
 
 // Serves the clients of one pipe name; returns only when the name cannot be had.
 void Listen(const std::wstring& name, SECURITY_ATTRIBUTES* security) {
-  DWORD first = FILE_FLAG_FIRST_PIPE_INSTANCE;  // no one else may own the name
-  for (;;) {
-    HANDLE pipe = CreateNamedPipeW(name.c_str(), PIPE_ACCESS_DUPLEX | first,
-                                   PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
-                                   PIPE_UNLIMITED_INSTANCES, 65536, 65536, 0, security);
-    if (pipe == INVALID_HANDLE_VALUE) return;
-    first = 0;
-    if (!ConnectNamedPipe(pipe, nullptr) && GetLastError() != ERROR_PIPE_CONNECTED) {
+  auto create = [&](DWORD flags) {
+    return CreateNamedPipeW(name.c_str(), PIPE_ACCESS_DUPLEX | flags,
+                            PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+                            PIPE_UNLIMITED_INSTANCES, 65536, 65536, 0, security);
+  };
+  HANDLE pipe = create(FILE_FLAG_FIRST_PIPE_INSTANCE);  // no one else may own the name
+  while (pipe != INVALID_HANDLE_VALUE) {
+    const bool connected = ConnectNamedPipe(pipe, nullptr) || GetLastError() == ERROR_PIPE_CONNECTED;
+    const HANDLE next = create(0);  // before this one closes, so the name is never free for another server
+    if (!connected) {
       CloseHandle(pipe);
-      continue;
-    }
-    if (gConnections >= kMaxConnections) {
-      DisconnectNamedPipe(pipe);
-      CloseHandle(pipe);
-      Sleep(50);  // a client that keeps reconnecting does not keep this loop busy
-      continue;
-    }
-    gConnections++;
-    try {
-      std::thread(Serve, pipe).detach();
-    } catch (const std::system_error&) {  // out of threads: this client goes without, the others keep theirs
+    } else if (gConnections.fetch_add(1) >= kMaxConnections) {
       gConnections--;
       DisconnectNamedPipe(pipe);
       CloseHandle(pipe);
-      Log(L"cannot start a thread for a connection");
+      Sleep(50);  // a client that keeps reconnecting does not keep this loop busy
+    } else {
+      try {
+        std::thread(Serve, pipe).detach();
+      } catch (const std::system_error&) {  // out of threads: this client goes without, the others keep theirs
+        gConnections--;
+        DisconnectNamedPipe(pipe);
+        CloseHandle(pipe);
+        Log(L"cannot start a thread for a connection");
+      }
     }
+    pipe = next;
   }
 }
 
