@@ -2346,9 +2346,10 @@ static CGFloat ChipWidth(UIButton *button) {
   if (button) {
     [_barPool removeLastObject];
   } else {
-    button = [UIButton buttonWithType:UIButtonTypeSystem];
+    button = [UIButton buttonWithType:UIButtonTypeCustom];
     button.titleLabel.font = [UIFont systemFontOfSize:20];
-    button.tintColor = UIColor.labelColor;
+    [button setTitleColor:UIColor.labelColor forState:UIControlStateNormal];
+    [button setTitleColor:[UIColor.labelColor colorWithAlphaComponent:0.35] forState:UIControlStateHighlighted];
     button.layer.cornerRadius = 8;
     button.layer.cornerCurve = kCACornerCurveContinuous;
     [button addTarget:self action:@selector(pickCandidate:) forControlEvents:UIControlEventTouchUpInside];
