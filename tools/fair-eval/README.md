@@ -14,6 +14,7 @@
 | `run.py` | 對凍結的測試集執行一套系統，輸出每列送出的文字 |
 | `score.py` | 計算正確率、CER、信賴區間與成對檢定；輸出盲評用的錯誤清單 |
 | [`adapters/llavon/`](#拉風輸入法引擎測試) | 拉風輸入法的 macOS 引擎測試，直接呼叫 C API，與實裝版分開報告 |
+| [`adapters/vchewing/`](#唯音輸入法-523-引擎測試) | 唯音輸入法 v5.2.3 的無頭掛具測試，呼叫 `vChewingDebuggable --cli benchmark`，支援原廠辭典與外掛 DOTF 模型 |
 | `adapters/projectkey/build.ps1` | 以 MSVC 建置 Project Key 的評測介面程式 |
 | `adapters/shanjie/` | 善解的逐鍵驅動程式（Rust，呼叫善解自身的 `cli::replay`）；第二個參數選聊天或書面設定 |
 | `mac/` | macOS 安裝版的驅動程式：`imedrive.swift` 與建出兩個 App 的 `build.sh`，見下方「macOS 安裝版」 |
@@ -209,3 +210,30 @@ python3 -I benchmark.py "$work/driver" "$release" "$work/variants.tsv" "$work/re
 程式會核對第三批三份題庫的 SHA-256，依 wiki、written、其餘五類的順序執行。先輸入「你好」暖機 15 秒，再逐句清空前文、以大千鍵位連續送鍵，按 Return 後等引擎完成非同步選字。每句最多等 10 秒，逾時或沒有輸出即停止。測試不載入使用者詞庫，不操作候選字。
 
 `results/llavon.tsv` 記錄題號、送出文字及按鍵呼叫耗時。耗時未含等待推論的時間，不能當作輸入延遲。請檢查 `service.log` 的模型載入與後端紀錄。若只取得字表候選，該次結果無效。`sha256.json` 記錄輸入與執行檔雜湊，`scores.json` 和 `scores.md` 由共用的 [score.py](score.py) 產生。此測試未經 macOS 組字視窗，僅評估無前文的引擎選字。
+
+## 唯音輸入法 5.2.3 引擎測試
+
+使用 [vChewing-macOS 5.2.3](https://github.com/vChewing/vChewing-macOS/releases/tag/5.2.3)（commit `6ecf5415`）內建的無頭評測介面 `vChewingDebuggable --cli benchmark`，不需安裝輸入來源，且每次請求皆在隔離的 `InMemoryDefaultsStore` 內執行，不影響本機使用者偏好與詞庫。請先準備 Xcode、Python 3 與已登入的 GitHub CLI。
+
+```bash
+work=$(mktemp -d)
+gh repo clone vChewing/vChewing-macOS "$work/src" -- --branch 5.2.3 --depth 1
+xcodebuild -project "$work/src/vChewing.xcodeproj" -scheme vChewingDebuggable \
+  -configuration Release -derivedDataPath "$work/dd" \
+  CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO build
+app="$work/dd/Build/Products/Release/vChewingDebuggable.app"
+
+# 1. 原廠辭典（無 DOTF）
+python3 -I tools/fair-eval/adapters/vchewing/benchmark.py "$app" "$work/results/stock" \
+  --system-code vchewing-5.2.3 --conditions primary context typed
+
+# 2. 外掛 DOTF 模型（以 Project Key models-2026-12-25 sentence.bin 或善解 1.3.0 tinylm.sjtl 為例）
+#    先依 Issue #231 / BopoMola #143 規格於 $work/dotf/ 備妥模型與 manifest.json（含相符之 model_crc32）
+python3 -I tools/fair-eval/adapters/vchewing/benchmark.py "$app" "$work/results/pksm" \
+  --system-code vchewing-5.2.3-pksm --manifest "$work/dotf/manifest.json" \
+  --conditions primary typed --workers 4 --isolate-circuit-breaker
+```
+
+- **偏好隔離**：每筆請求皆顯式設定 `FetchSuggestionsFromPerceptionOverrideModel: false`、`UserPhrasesDatabaseBypassed: true` 與 `CheckUpdateAutomatically: false`（與 `mac/iso.sh` 一致），並採用大千鍵位（`keyboardParser: 0`）、關閉狂打模式（`furiousTyping: "off"`）。
+- **防斷路器連鎖（`--isolate-circuit-breaker`）**：唯音 5.2.3 的 `ProcessRerankBackend` 內建 2.0 秒單次 RPC 逾時，且 `RerankCircuitBreaker` 於滑動視窗（20 句、最少 8 句）逾時率達 25% 或改選率達 75% 時會永久停用本會話的 DOTF。若依題庫原序於單一會話跑 Project Key DOTF，第 9 句即會跳脫；加上 `--isolate-circuit-breaker` 會先將長短句交錯，並將任何遭斷路器略過的列改以獨立 2 句小批次重跑，使每句皆在未修改版 2.0 秒逾時規則下獲得獨立評估。
+- **記憶體與計分**：腳本透過 macOS `proc_pid_rusage`（`RUSAGE_INFO_V4`）同步追蹤 `vChewingDebuggable` 與其啟動的 `reranker` 子行程，記錄各行程峰值 RSS、footprint 與 `ri_lifetime_max_phys_footprint`。計分預設呼叫 `score.py` 不帶 `--variants`（與第三批 `mac-c` 主表完全一致），亦可傳入 `--variants` 附加 MOE 異體詞表。
