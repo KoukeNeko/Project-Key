@@ -348,6 +348,18 @@ bool Controller::typePunctuation(char& key, bool control, bool empty) {
     if (!reading.empty()) halfWidth = HalfWidthPunctuation(env_.lm->getUnigrams(reading).front().value());
     if (!TypesHalfWidth(*env_.settings, halfWidth)) halfWidth.clear();
   }
+  // In Zhuyin mixed input, keep email/identifier joiners (@, _, +) unlocked inside the active run
+  // so local@domain.tld and snake_case parse as one unit while Chinese punctuation stays unchanged.
+  if (chinese && !control && !typesItself && !boBan() && !env_.fullWidth && (!empty || capital_ != 0) &&
+      ZhuyinComposer::isMixedPunctuation(key) && zhuyinComposer() && zhuyinComposer()->mixedActive()) {
+    if (!halfWidth.empty() || !composer_->punctuationReading(key, control).empty()) {
+      if (empty) beginComposition();
+      if (zhuyinComposer()->insertMixedPunctuation(key, halfWidth)) {
+        refresh();
+        return true;
+      }
+    }
+  }
   if (!typesItself &&
       (halfWidth.empty() ? composer_->insertPunctuation(key, control) : composer_->insertLiteral(halfWidth))) {
     if (key == '.' && !control && spec_.mixedInput && zhuyinComposer() && composer_->text() == "。") {
@@ -388,13 +400,26 @@ bool Controller::typeIntoComposition(const KeyEvent& event, char& key, bool empt
   }
   flushKana();
   bool letter = (key >= 'a' && key <= 'z') || (key >= 'A' && key <= 'Z');
+  bool romanEmail = romanized() && spec_.mixedInput && !event.control && !env_.fullWidth && !roman_.keys.empty() &&
+                    roman_.keys.find('@') != std::string::npos &&
+                    ((key >= '0' && key <= '9') || key == '.' || key == '-');
+  bool romanMixed = romanized() && spec_.mixedInput && !event.control && !env_.fullWidth && !roman_.keys.empty() &&
+                    (key == '@' ||
+                     ((roman_.literal || roman_.preferred) &&
+                      (ZhuyinComposer::isMixedPunctuation(key) ||
+                       ((key >= '0' && key <= '9') && (roman_.literal || !composer_->isReadingKey(key))))));
   bool run = romanized() && !event.control && (empty || !roman_.keys.empty()) &&
-             (letter || (!roman_.literal && !empty && composer_->isReadingKey(key)));
+             (letter || romanEmail || romanMixed || (!roman_.literal && !empty && composer_->isReadingKey(key)));
   if (run || startsNumber(event, key) || (!japanese_ && !event.shift && !event.control && composer_->isReadingKey(key))) {
     if (empty) beginComposition();
     if (run) typeRoman(key);
     else typeReading(key, event.altKey, event.altPenalty);
     commitOverflow();
+    refresh();
+    return true;
+  }
+  if (!japanese_ && !empty && event.shift && !event.control && !env_.fullWidth && !boBan() &&
+      key >= 'A' && key <= 'Z' && zhuyinComposer() && zhuyinComposer()->typeMixedCapital(key)) {
     refresh();
     return true;
   }

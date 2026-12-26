@@ -321,6 +321,31 @@ IComposer::KeyResult ZhuyinComposer::completeWithFirstTone() {
   KeepMemo keep(keepMemo_);
   if (reading_.isEmpty()) {
     if (isNumberSlot(grid_.cursor()) && (meta_[grid_.cursor() - 1].overwritten || !numberSpells(' '))) return KeyResult::kInvalid;
+    // Unknown-Latin fallback may still be a self-corrected Zhuyin syllable waiting for first tone (snowhmji -> snow磋).
+    if (mixedActive() && pendingKeys_.empty() && grid_.cursor() == meta_.size() && !meta_.empty() &&
+        meta_.back().isMixed && meta_.back().mixed.fallback && !abbreviated_ && !omitTones_) {
+      auto grid = grid_;
+      auto typed = typed_;
+      auto meta = meta_;
+      auto runnerUps = runnerUps_;
+      pendingKeys_ = " ";
+      pendingAlts_.assign(1, {});
+      pendingOverwritten_ = false;
+      reparseActiveRun(/*forceWalk=*/true);
+      bool resolvedNonFallback = reading_.isEmpty() && pendingKeys_.empty() && grid_.cursor() > 0 &&
+                                 meta_[grid_.cursor() - 1].isMixed && !meta_[grid_.cursor() - 1].mixed.fallback;
+      if (endsToned() || resolvedNonFallback) return KeyResult::kHandled;
+      grid_ = std::move(grid);
+      typed_ = std::move(typed);
+      meta_ = std::move(meta);
+      for (size_t i = 0; i < meta_.size(); i++) {
+        if (meta_[i].isMixed) static_cast<ZhuyinModel&>(*dictionary_).setMixedDisplay(grid_.readings()[i], meta_[i].mixed.display);
+      }
+      runnerUps_ = std::move(runnerUps);
+      endReading();
+      walk();
+      return KeyResult::kInvalid;
+    }
     // A reordered syllable takes at most three symbols. Do not reinterpret just the end of a word.
     if (trailingPureEnglish() && grid_.cursor() == meta_.size() &&
         (meta_.back().mixed.rawKeys.size() > 3 || meta_.back().mixed.rawKeys.find('-') != std::string::npos))
@@ -1032,6 +1057,67 @@ bool ZhuyinComposer::insertPunctuation(char key, bool control) {
 
 bool ZhuyinComposer::insertLiteral(const std::string& text) { return insertSymbols(kLiteral + text); }
 
+bool ZhuyinComposer::acceptsMixedCapital(char key) const {
+  if (!mixedActive() || isEmpty() || key < 'A' || key > 'Z') return false;
+  if (grid_.cursor() != meta_.size()) return false;
+  return leadingCapital_ != 0 || trailingPureEnglish() || !pendingKeys_.empty() || !reading_.isEmpty();
+}
+
+bool ZhuyinComposer::typeMixedCapital(char key) {
+  if (!acceptsMixedCapital(key)) return false;
+  std::string lit = kLiteral + std::string(1, key);
+  if (!lm_->hasUnigrams(lit)) return false;
+  KeepMemo keep(keepMemo_);
+  undoableChoices_.clear();
+  hideReading();
+  if (!pendingKeys_.empty()) {
+    std::string pending = pendingKeys_;
+    std::string fallbackReading = kLiteral + pending;
+    if (!lm_->hasUnigrams(fallbackReading)) {
+      // Preserve raw keys without losing them even if literal unigram is absent.
+      for (char c : pending) {
+        std::string one = kLiteral + std::string(1, c);
+        if (lm_->hasUnigrams(one)) insertReading(one, "", SlotMeta{std::string(1, c), false, true, false, false, {}});
+      }
+    } else {
+      insertReading(fallbackReading, "", SlotMeta{pending, false, true, false, false, {}});
+    }
+    endReading();
+  }
+  if (!insertReading(lit, "", SlotMeta{std::string(1, key), true, false, false, false, {}})) return false;
+  runnerUps_.clear();
+  reparseActiveRun(/*forceWalk=*/true);
+  return true;
+}
+
+bool ZhuyinComposer::insertMixedPunctuation(char key, const std::string& halfWidth) {
+  std::string reading = halfWidth.empty() ? punctuationReading(key, false) : std::string(kLiteral) + halfWidth;
+  if (!mixedActive() || reading.empty() || !lm_->hasUnigrams(reading)) return false;
+  KeepMemo keep(keepMemo_);
+  finishNumber(lm_->getUnigrams(reading).front().value());
+  if (!pendingKeys_.empty()) {
+    if (!readingShown_) showReading(/*ending=*/true);
+    if (readingShown_ && grid_.cursor() > 0) {
+      meta_[grid_.cursor() - 1] = SlotMeta{pendingKeys_, false, pendingOverwritten_, false, false, {}};
+    } else {
+      // Preserve unshowable pending keys (e.g. invalid Zhuyin or lone tone) so email/identifier parsing sees them.
+      for (char c : pendingKeys_) {
+        std::string one = kLiteral + std::string(1, c);
+        if (lm_->hasUnigrams(one)) insertReading(one, "", SlotMeta{std::string(1, c), false, true, false, false, {}});
+      }
+    }
+    endReading();
+  } else {
+    endReading();
+  }
+  mixedPunctReadings_[key] = reading;
+  if (!insertReading(reading, "", SlotMeta{std::string(1, key), true, false, false, false, {}})) return false;
+  undoableChoices_.clear();
+  runnerUps_.clear();
+  reparseActiveRun(/*forceWalk=*/true);
+  return true;
+}
+
 bool ZhuyinComposer::insertSymbols(const std::string& reading, const std::string& letters) {
   if (!lm_->hasUnigrams(reading)) return false;
   finishNumber(lm_->getUnigrams(reading).front().value());
@@ -1293,6 +1379,7 @@ void ZhuyinComposer::clear() {
   endReading();
   leadingCapital_ = 0;
   runnerUps_.clear();
+  mixedPunctReadings_.clear();
   grid_.clear();
   typed_.clear();
   meta_.clear();

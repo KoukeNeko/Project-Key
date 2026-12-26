@@ -120,6 +120,21 @@ void Controller::setPersonalEnabled(bool enabled) {
   }
 }
 
+void Controller::setFieldKind(FieldKind kind) {
+  if (fieldKind_ == kind) return;
+  if (kind != FieldKind::kNormal) {
+    finishReview(false);
+    endLookup();
+    forgetEnglishRun();
+    if (kind == FieldKind::kPassword) dictation_.interrupt();
+    commit();
+    clearTransientState();
+    recentText_.clear();
+  }
+  fieldKind_ = kind;
+  fieldLatin_ = kind == FieldKind::kLatin;
+}
+
 void Controller::setProfile(Composer::Profile profile) {
   profile_ = profile;
   if (composer_) composer_->setProfile(profile_);
@@ -408,11 +423,13 @@ void Controller::reset() {
 
 void Controller::dictationKey(bool down, std::chrono::steady_clock::time_point now) {
   shiftAlone_ = false;
+  if (fieldKind_ == FieldKind::kPassword) return;
   dictation_.key(down, now);
 }
 
 void Controller::dictationUnavailable(bool loading) {
   shiftAlone_ = false;
+  if (fieldKind_ == FieldKind::kPassword) return;
   dictation_.unavailable(loading);
 }
 
@@ -483,6 +500,24 @@ bool Controller::resumeZhuyin(const std::string& initial, char next, bool replac
 
 bool Controller::handleKey(const KeyEvent& event) {
   if (review_) finishReview(false);
+  if (fieldKind_ == FieldKind::kPassword) {
+    shiftAlone_ = false;
+    return false;
+  }
+  if (fieldLatin_) {
+    shiftAlone_ = false;
+    dictation_.interrupt();
+    forgetEnglishRun();
+    recentText_.clear();
+    env_.capsLock = event.capsLock;
+    std::string lowered = Lowercase(event.characters);
+    if (event.capsLock && !event.shift && lowered != event.characters &&
+        SwitchesMode(*env_.settings, Setting::kCapsLockToggle)) {
+      insertText(lowered);
+      return true;
+    }
+    return false;
+  }
   if (game_.chatting() && game_.leftChat(client_.pointerHidden())) endChat(/*wrongKey=*/false);
   if (game_.suspended()) {
     shiftAlone_ = false;

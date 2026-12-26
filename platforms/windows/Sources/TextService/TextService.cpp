@@ -392,7 +392,9 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
   } else {
     KeyEvent k;
     k.capsLock = (GetKeyState(VK_CAPITAL) & 1) != 0;
-    request(context, {Protocol::Request::kShowMode, k, managedWindow_ && managedWindow_ == GetFocus()});
+    Protocol::Message show{Protocol::Request::kShowMode, k, managedWindow_ && managedWindow_ == GetFocus()};
+    show.fieldKind = fieldKindOf(context);
+    request(context, show);
     syncOpen(/*leaving=*/false);  // the mode may have changed in another app, or the state in a field without input
   }
   if (context) context->Release();
@@ -633,17 +635,11 @@ static HWND ReviewView(ITfContext* context) {
   return hwnd;
 }
 
-static bool ReviewScope(ITfContext* context, TfEditCookie cookie, ITfRange* range) {
-  TF_STATUS status{};
-  if (context->GetStatus(&status) != S_OK || (status.dwDynamicFlags & (TS_SD_READONLY | TS_SD_LOADING)) ||
-      (status.dwStaticFlags & TS_SS_DISJOINTSEL)) return false;
-  HWND focus = GetFocus();
-  wchar_t name[80]{};
-  if (!focus || !GetClassNameW(focus, name, 80)) return false;
-  if (!_wcsicmp(name, L"Edit"))
-    return IsWindowUnicode(focus) && !(GetWindowLongPtrW(focus, GWL_STYLE) & (ES_PASSWORD | ES_READONLY)) &&
-           !SendMessageW(focus, EM_GETPASSWORDCHAR, 0, 0);
-
+// Reads TSF GUID_PROP_INPUTSCOPE into `scopes`. Returns false on COM failure, true with empty `scopes` when unset.
+static bool ReadInputScopes(ITfContext* context, TfEditCookie cookie, ITfRange* range,
+                            std::vector<InputScope>& scopes, bool* missing = nullptr) {
+  scopes.clear();
+  if (missing) *missing = false;
   // The SDK declares this GUID in InputScope.h but not all uuid.lib versions define it.
   static constexpr GUID scopeId = {0x1713dd5a, 0x68e7, 0x4a5b, {0x9a,0xf6,0x59,0x2a,0x59,0x5c,0x77,0x8d}};
   ITfReadOnlyProperty* prop = nullptr;
@@ -655,28 +651,92 @@ static bool ReviewScope(ITfContext* context, TfEditCookie cookie, ITfRange* rang
   ITfInputScope* scope = nullptr;
   if (hr == S_OK && value.vt == VT_UNKNOWN && value.punkVal)
     value.punkVal->QueryInterface(IID_PPV_ARGS(&scope));
-  bool missing = value.vt == VT_EMPTY;
+  bool isEmpty = value.vt == VT_EMPTY;
+  if (missing) *missing = isEmpty;
   VariantClear(&value);
-  if (!scope) {
+  if (!scope) return (hr == S_FALSE || hr == S_OK) && isEmpty;
+  InputScope* list = nullptr;
+  UINT count = 0;
+  hr = scope->GetInputScopes(&list, &count);
+  scope->Release();
+  if (hr != S_OK || !list || !count || count > 32) {
+    CoTaskMemFree(list);
+    return false;
+  }
+  scopes.assign(list, list + count);
+  CoTaskMemFree(list);
+  return true;
+}
+
+static bool IsPasswordEdit(HWND focus) {
+  if (!focus) return false;
+  wchar_t name[80]{};
+  if (!GetClassNameW(focus, name, 80) || _wcsicmp(name, L"Edit") != 0) return false;
+  return (GetWindowLongPtrW(focus, GWL_STYLE) & ES_PASSWORD) != 0 || SendMessageW(focus, EM_GETPASSWORDCHAR, 0, 0) != 0;
+}
+
+FieldKind TextService::fieldKindOf(ITfContext* context) {
+  if (IsPasswordEdit(GetFocus())) return FieldKind::kPassword;
+  if (!context) return FieldKind::kNormal;
+  FieldKind kind = FieldKind::kNormal;
+  editSession(context, TF_ES_READ, [&](TfEditCookie cookie) {
+    ITfRange* range = nullptr;
+    TF_SELECTION sel{};
+    ULONG count = 0;
+    if (context->GetSelection(cookie, TF_DEFAULT_SELECTION, 1, &sel, &count) == S_OK && count == 1 && sel.range) {
+      range = sel.range;
+    } else {
+      context->GetStart(cookie, &range);
+    }
+    if (!range) return;
+    std::vector<InputScope> scopes;
+    bool ok = ReadInputScopes(context, cookie, range, scopes);
+    range->Release();
+    if (!ok) return;
+    for (InputScope s : scopes) {
+      if (s == IS_PASSWORD || s == IS_NUMERIC_PASSWORD || s == IS_NUMERIC_PIN ||
+          s == IS_ALPHANUMERIC_PIN || s == IS_ALPHANUMERIC_PIN_SET) {
+        kind = FieldKind::kPassword;
+        return;
+      }
+      if (s == IS_EMAIL_SMTPEMAILADDRESS || s == IS_EMAIL_USERNAME || s == IS_EMAILNAME_OR_ADDRESS ||
+          s == IS_LOGINNAME || s == IS_ALPHANUMERIC_HALFWIDTH || s == IS_NUMBER || s == IS_DIGITS ||
+          s == IS_TELEPHONE_FULLTELEPHONENUMBER || s == IS_TELEPHONE_LOCALNUMBER) {
+        kind = FieldKind::kLatin;
+      }
+    }
+  }, true);
+  return kind;
+}
+
+static bool ReviewScope(ITfContext* context, TfEditCookie cookie, ITfRange* range) {
+  TF_STATUS status{};
+  if (context->GetStatus(&status) != S_OK || (status.dwDynamicFlags & (TS_SD_READONLY | TS_SD_LOADING)) ||
+      (status.dwStaticFlags & TS_SS_DISJOINTSEL)) return false;
+  HWND focus = GetFocus();
+  wchar_t name[80]{};
+  if (!focus || !GetClassNameW(focus, name, 80)) return false;
+  if (!_wcsicmp(name, L"Edit"))
+    return IsWindowUnicode(focus) && !(GetWindowLongPtrW(focus, GWL_STYLE) & (ES_PASSWORD | ES_READONLY)) &&
+           !SendMessageW(focus, EM_GETPASSWORDCHAR, 0, 0);
+
+  std::vector<InputScope> scopes;
+  bool missing = false;
+  if (!ReadInputScopes(context, cookie, range, scopes, &missing)) return false;
+  if (scopes.empty()) {
     // Word document panes may have no input-scope property. Only accept a
     // missing value in the editor itself, never a password dialog or a failed query.
-    if ((hr != S_FALSE && hr != S_OK) || !missing || _wcsicmp(name, L"_WwG")) return false;
+    if (!missing || _wcsicmp(name, L"_WwG")) return false;
     wchar_t path[MAX_PATH]{};
     DWORD size = GetModuleFileNameW(nullptr, path, MAX_PATH);
     if (!size || size >= MAX_PATH) return false;
     const wchar_t* file = wcsrchr(path, L'\\');
     return file && !_wcsicmp(file + 1, L"WINWORD.EXE");
   }
-  InputScope* list = nullptr;
-  UINT count = 0;
-  hr = scope->GetInputScopes(&list, &count);
-  scope->Release();
-  bool allowed = hr == S_OK && list && count && count <= 32;
-  for (UINT i = 0; allowed && i < count; ++i)
-    allowed = list[i] == IS_DEFAULT || list[i] == IS_TEXT || list[i] == IS_CHAT ||
-              list[i] == IS_SEARCH || list[i] == IS_SEARCH_INCREMENTAL;
-  CoTaskMemFree(list);
-  return allowed;
+  for (InputScope s : scopes) {
+    if (s != IS_DEFAULT && s != IS_TEXT && s != IS_CHAT && s != IS_SEARCH && s != IS_SEARCH_INCREMENTAL) return false;
+  }
+  return true;
 }
 
 bool TextService::hasReviewFocus(ITfContext* context) const {

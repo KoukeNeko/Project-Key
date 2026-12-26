@@ -465,6 +465,16 @@ void SyncCapsLock(const Environment& env, bool leaving) {
   xcb_flush(state.conn);
 }
 
+FieldKind FieldKindOf(fcitx::CapabilityFlags flags) {
+  if (flags.test(fcitx::CapabilityFlag::Password)) return FieldKind::kPassword;
+  if (flags.test(fcitx::CapabilityFlag::Email) || flags.test(fcitx::CapabilityFlag::Alpha) ||
+      flags.test(fcitx::CapabilityFlag::Digit) || flags.test(fcitx::CapabilityFlag::Number) ||
+      flags.test(fcitx::CapabilityFlag::Dialable)) {
+    return FieldKind::kLatin;
+  }
+  return FieldKind::kNormal;
+}
+
 }  // namespace
 
 class Session;
@@ -1284,6 +1294,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
     auto capabilities = event.inputContext()->capabilityFlags();
     controller.setPersonalEnabled(!capabilities.test(fcitx::CapabilityFlag::Password) &&
                                   !capabilities.test(fcitx::CapabilityFlag::Sensitive));
+    controller.setFieldKind(FieldKindOf(capabilities));
     fcitx::Key key = event.rawKey();
     fcitx::KeySym sym = key.sym();
     if (!event.isRelease() && SwitchesScript(settings_) && settings_.flag(Setting::kSimplifiedToggle) &&
@@ -1419,6 +1430,10 @@ class Engine : public fcitx::InputMethodEngineV2 {
     dictation_.turn(settings_.flag(Setting::kDictation));  // also after 恢復設定, which sets no config through setConfig
     Session* session = event.inputContext()->propertyFor(&factory_);
     Active active(session);
+    auto flags = event.inputContext()->capabilityFlags();
+    session->controller.setPersonalEnabled(!flags.test(fcitx::CapabilityFlag::Password) &&
+                                           !flags.test(fcitx::CapabilityFlag::Sensitive));
+    session->controller.setFieldKind(FieldKindOf(flags));
     session->controller.setApp(event.inputContext()->program());  // empty when the frontend cannot tell, as for some Wayland apps
     if (event.type() == fcitx::EventType::InputContextFocusIn) session->focused();
     else session->controller.showMode();
@@ -1437,11 +1452,16 @@ class Engine : public fcitx::InputMethodEngineV2 {
     return desktop && std::strstr(desktop, "COSMIC") ? "fcitx-projectkey-symbolic" : "";
   }
 
-  std::string subMode(const fcitx::InputMethodEntry&, fcitx::InputContext&) override {
+  std::string subMode(const fcitx::InputMethodEntry&, fcitx::InputContext& ic) override {
+    Session* session = ic.propertyFor(&factory_);
+    if (session && session->controller.englishMode()) return "英";
     return ProjectKey::EnglishModeActive(environment_) ? "英" : ProjectKey::JapaneseModeActive(environment_) ? "日" : "中";
   }
-  std::string subModeLabelImpl(const fcitx::InputMethodEntry&, fcitx::InputContext&) override {
-    return ProjectKey::ModeLabel(environment_);
+  std::string subModeLabelImpl(const fcitx::InputMethodEntry&, fcitx::InputContext& ic) override {
+    Session* session = ic.propertyFor(&factory_);
+    bool forceLatin = session && (session->controller.fieldKind() == FieldKind::kPassword ||
+                                  (session->controller.fieldKind() == FieldKind::kLatin && session->controller.englishMode()));
+    return ProjectKey::ModeLabel(environment_, forceLatin);
   }
 
   const fcitx::Configuration* getConfig() const override { return &config_; }
@@ -1563,6 +1583,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
     auto flags = ic->capabilityFlags();
     controller.setPersonalEnabled(!flags.test(fcitx::CapabilityFlag::Password) &&
                                   !flags.test(fcitx::CapabilityFlag::Sensitive));
+    controller.setFieldKind(FieldKindOf(flags));
     if (tap.hasKeyEvent && session->review.handleKey(tap.keyEvent)) {
       if (controller.refinePending()) controller.refine();
     } else if (tap.hasKeyEvent && tap.keyEvent.key == Key::kBackspace) {

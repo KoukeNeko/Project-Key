@@ -27,6 +27,39 @@ std::string LeadingLowercase(char cap) {
   return cap ? std::string(1, static_cast<char>(std::tolower(static_cast<unsigned char>(cap)))) : std::string();
 }
 
+// Whether `local` is a valid email local-part (RFC 5321/5322 dot-atom subset used in everyday addresses).
+bool IsValidEmailLocal(std::string_view local) {
+  if (local.empty() || local.size() > 64 || local.front() == '.' || local.back() == '.' ||
+      local.find("..") != std::string_view::npos) {
+    return false;
+  }
+  bool hasAlnum = false;
+  for (char c : local) {
+    bool alnum = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+    hasAlnum = hasAlnum || alnum;
+    if (!alnum && c != '.' && c != '_' && c != '+' && c != '-') return false;
+  }
+  return hasAlnum;
+}
+
+// Whether `domain` is a valid partial or complete domain while typing after '@'.
+bool IsValidDomainPrefix(std::string_view domain) {
+  if (domain.size() > kMaxDomainLength) return false;
+  if (domain.empty()) return true;
+  if (domain.front() == '.' || domain.front() == '-' || domain.find("..") != std::string_view::npos) return false;
+  size_t labelLen = 0;
+  for (char c : domain) {
+    if (c == '.') {
+      if (labelLen == 0 || labelLen > kMaxDomainLabel) return false;
+      labelLen = 0;
+      continue;
+    }
+    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-')) return false;
+    if (++labelLen > kMaxDomainLabel) return false;
+  }
+  return true;
+}
+
 }  // namespace
 
 void ZhuyinComposer::setMixedConfig(ZhuyinMixedConfig config) {
@@ -239,7 +272,17 @@ void ZhuyinComposer::recordMixedChoice(const MixedSlot& slot, const std::string&
   userChoices_->observe("", "", key, chosen, slot.alternatives.front());
 }
 
-enum class ZhuyinComposer::EdgeKind { kZhuyin, kZhuyinPhrase, kOpenZhuyin, kNumber, kMixed, kEnglish, kEnglishSpace, kSkip };
+enum class ZhuyinComposer::EdgeKind {
+  kZhuyin,
+  kZhuyinPhrase,
+  kOpenZhuyin,
+  kPunctuation,
+  kNumber,
+  kMixed,
+  kEnglish,
+  kEnglishSpace,
+  kSkip,
+};
 
 struct ZhuyinComposer::Edge {
   size_t from = 0;
@@ -305,6 +348,29 @@ void ZhuyinComposer::addZhuyinEdges(KeyRun& run) const {
       e.score = -0.5;
       edges.push_back(std::move(e));
       continue;
+    }
+    if (isMixedPunctuation(rawKeys[i]) || (rawKeys[i] >= 'A' && rawKeys[i] <= 'Z')) {
+      std::string reading;
+      if (rawKeys[i] >= 'A' && rawKeys[i] <= 'Z') {
+        reading = std::string(kLiteral) + rawKeys[i];
+      } else {
+        auto it = mixedPunctReadings_.find(rawKeys[i]);
+        reading = it != mixedPunctReadings_.end() ? it->second : punctuationReading(rawKeys[i], false);
+      }
+      if (!reading.empty() && lm_->hasUnigrams(reading)) {
+        Edge e;
+        e.from = i;
+        e.to = i + 1;
+        e.kind = EdgeKind::kPunctuation;
+        e.score = 0.0;
+        e.toned = true;
+        e.readings = {reading};
+        e.subKeys = {rawKeys.substr(i, 1)};
+        e.subToned = {true};
+        e.subOverwritten = {false};
+        edges.push_back(std::move(e));
+        continue;
+      }
     }
     BopomofoReadingBuffer buf(layout);
     size_t pos = i;
@@ -638,6 +704,53 @@ void ZhuyinComposer::addNumberEdges(KeyRun& run) const {
   }
 }
 
+// Digits immediately following an English word (user123, iphone16, pass3, gpt4) or an English word
+// plus dot (test.123 before @ in test.123@gmail.com). Valid toned Zhuyin (line284 -> LINE大) still outscores -2.0.
+void ZhuyinComposer::addTrailingNumberEdges(KeyRun& run, const std::vector<bool>& englishEnds) const {
+  if (!mixedConfig_.englishEnabled) return;
+  const std::string& rawKeys = run.rawKeys;
+  const size_t N = run.N;
+  const BopomofoKeyboardLayout* layout = reading_.keyboardLayout();
+  for (size_t k = 1; k < N; k++) {
+    if (!englishEnds[k]) continue;
+    size_t i = k;
+    if (rawKeys[k] == '.' && k + 1 < N && IsNumberKey(rawKeys[k + 1]) && rawKeys[k + 1] != '.') {
+      i = k + 1;
+    } else if (run.canStartRun[k] || !IsNumberKey(rawKeys[k]) || rawKeys[k] == '.') {
+      continue;
+    }
+    size_t digits = 0;
+    for (size_t j = i + 1; j <= N && IsNumberKey(rawKeys[j - 1]); j++) {
+      bool point = rawKeys[j - 1] == '.';
+      if (point && rawKeys[j - 2] == '.') break;
+      if (!point) digits++;
+      bool lastPoint = point && j == N;
+      bool loneToneDigit = digits == 1 && !point && isToneKey(rawKeys[i]);
+      if (!lastPoint && (point || (digits < 2 && !loneToneDigit))) continue;
+      if (j < N && IsNumberKey(rawKeys[j])) {
+        const Edge* next = run.hasSingleZhuyin[j] && run.singleZhuyin[j].toned && !run.singleZhuyin[j].overwritten
+                               ? &run.singleZhuyin[j]
+                               : nullptr;
+        bool openPoint = rawKeys[j] == '.' && (j + 1 == N || !std::isdigit(static_cast<unsigned char>(rawKeys[j + 1])));
+        if (!openPoint && (!next || rawKeys.find_first_not_of("0123456789.", j) >= next->to)) continue;
+      }
+      bool zhuyin = (abbreviated_ || omitTones_) &&
+                    (spellsSyllables(rawKeys.substr(i), j - i) ||
+                     (j == N && j - i > 2 && layout->syllableFromKeySequence(rawKeys.substr(j - 1)).hasConsonant() &&
+                      spellsSyllables(rawKeys.substr(i, j - i - 1), j - i - 1)));
+      Edge number;
+      number.from = i;
+      number.to = j;
+      number.kind = EdgeKind::kNumber;
+      number.score = zhuyin ? -13.0 : lastPoint ? -2.1 : -2.0;
+      number.mixed.rawKeys = rawKeys.substr(i, j - i);
+      number.mixed.pureEnglish = true;
+      applyMixedAlternatives(number.mixed, 0);
+      run.edges.push_back(std::move(number));
+    }
+  }
+}
+
 void ZhuyinComposer::addMixedWordEdges(KeyRun& run) const {
   auto& [rawKeys, isDigit, isKept, runStart, N, hasCap, ending, edges, singleZhuyin, hasSingleZhuyin, reorderedAt, reorderedFirst, canStartRun] = run;
   // MixedWord edges: prefix + 1..4 clean toned Zhuyin syllables (e.g. cp+ㄓˊ -> CP值, 3c+ㄔㄢˇ-ㄆㄧㄣˇ -> 3C產品).
@@ -727,8 +840,76 @@ bool ZhuyinComposer::hyphenatedEnglish(const std::string& word, bool live) const
   }
 }
 
-// Keeps unknown initials as one token independently of the dictionary's 32-character lookup limit. A soft
-// space starts a fresh token.
+// Whether [from, to) can be tiled purely by clean toned Zhuyin syllables (including reordered ones).
+bool ZhuyinComposer::isCleanZhuyinSpan(const KeyRun& run, size_t from, size_t to) const {
+  if (from >= to || to > run.N) return false;
+  std::vector<bool> reach(to - from + 1, false);
+  reach[0] = true;
+  for (size_t p = from; p < to; ++p) {
+    if (!reach[p - from]) continue;
+    if (run.hasSingleZhuyin[p]) {
+      const Edge& se = run.singleZhuyin[p];
+      if (se.toned && !se.overwritten && se.to <= to) reach[se.to - from] = true;
+    }
+    if (run.reorderedAt[p] >= 0) {
+      const Edge& re = run.edges[static_cast<size_t>(run.reorderedAt[p])];
+      if (re.to <= to) reach[re.to - from] = true;
+    }
+  }
+  return reach[to - from];
+}
+
+// Whether `token` is a single open Zhuyin syllable with at most one key correction (e.g. hmji before Space -> 磋,
+// zso before 3 -> 餒, cl. before 4 -> 後). Must stay open Zhuyin rather than becoming an unknown-Latin fallback.
+bool ZhuyinComposer::isSingleCorrectedOpen(std::string_view token) const {
+  if (token.empty() || token.size() > 4) return false;
+  const BopomofoKeyboardLayout* layout = reading_.keyboardLayout();
+  BopomofoReadingBuffer buf(layout);
+  int replaced = 0;
+  for (char c : token) {
+    if (!buf.isValidKey(c) || isToneKey(c)) return false;
+    BopomofoSyllable before = buf.syllable();
+    buf.combineKey(c);
+    if (buf.hasToneMarker()) return false;
+    if (ComponentCount(buf.syllable()) <= ComponentCount(before)) {
+      if (buf.syllable() == before || ++replaced > 1) return false;
+    }
+  }
+  return !buf.isEmpty() && dictionary_->hasUnigrams(buf.composedString() + kAnyTone);
+}
+
+// Whether `token` can be tiled purely by non-overwritten, non-skipped Zhuyin syllables (including untoned ones
+// like rupwu0 for 今天 when 1st-tone Space was omitted, or sucl for 你好).
+bool ZhuyinComposer::spellsCleanZhuyin(std::string_view token) const {
+  const BopomofoKeyboardLayout* layout = reading_.keyboardLayout();
+  const size_t n = token.size();
+  std::vector<bool> reach(n + 1, false);
+  reach[0] = true;
+  for (size_t i = 0; i < n; ++i) {
+    if (!reach[i]) continue;
+    BopomofoReadingBuffer buf(layout);
+    for (size_t pos = i; pos < n && pos - i < 4; ++pos) {
+      char c = token[pos];
+      if (!buf.isValidKey(c)) break;
+      if (buf.isEmpty() && isToneKey(c)) break;
+      BopomofoSyllable before = buf.syllable();
+      buf.combineKey(c);
+      if (buf.hasToneMarker()) {
+        if (dictionary_->hasUnigrams(buf.composedString())) reach[pos + 1] = true;
+        break;
+      }
+      if (ComponentCount(buf.syllable()) <= ComponentCount(before)) break;
+      if (pos + 1 - i >= 2 && dictionary_->hasUnigrams(buf.composedString() + kAnyTone)) {
+        reach[pos + 1] = true;
+      }
+    }
+  }
+  return reach[n];
+}
+
+// Keeps unknown initials (#103) and clearly non-Zhuyin alphanumeric runs (snowlinouo, rtx5090, asdf1234)
+// as literal English in toned mode, below all valid Zhuyin/correction/number scores (-4.0) and above
+// broken/skipped Zhuyin (-12 to -25).
 void ZhuyinComposer::addInitialsEdge(KeyRun& run, size_t i) const {
   const std::string& rawKeys = run.rawKeys;
   const size_t N = run.N;
@@ -749,6 +930,137 @@ void ZhuyinComposer::addInitialsEdge(KeyRun& run, size_t i) const {
     applyMixedAlternatives(literal.mixed, 0);
     run.edges.push_back(std::move(literal));
   }
+}
+
+void ZhuyinComposer::addUnknownLatinEdges(KeyRun& run, size_t i) const {
+  if (abbreviated_ || omitTones_ || !mixedConfig_.englishEnabled) return;
+  // Never swallow a leading clean toned Zhuyin syllable (e.g. fm4 in 去K書): canStartRun already starts after it.
+  if (run.hasSingleZhuyin[i] && run.singleZhuyin[i].toned && !run.singleZhuyin[i].overwritten) return;
+  const std::string& rawKeys = run.rawKeys;
+  const size_t N = run.N;
+  if (N - i < 4) return;
+  size_t end = i;
+  while (end < N && end - i < 64 &&
+         ((rawKeys[end] >= 'a' && rawKeys[end] <= 'z') || (rawKeys[end] >= '0' && rawKeys[end] <= '9'))) {
+    ++end;
+  }
+  if (end - i < 4) return;
+  char cap = (i == 0 && run.hasCap) ? leadingCapital_ : 0;
+  for (size_t j = i + 4; j <= end; ++j) {
+    bool atBoundary = j == end || (run.hasSingleZhuyin[j] && run.singleZhuyin[j].toned && !run.singleZhuyin[j].overwritten);
+    if (!atBoundary) continue;
+    std::string sub = rawKeys.substr(i, j - i);
+    bool hasLetter = std::any_of(sub.begin(), sub.end(), [](char c) { return c >= 'a' && c <= 'z'; });
+    if (!hasLetter) continue;
+    if (!cap && consecutiveInitials(sub)) continue;  // handled by addInitialsEdge at score 0.0
+    if (sub.size() <= 32 && englishOf(sub, cap)) continue;
+    if (!cap && (isSingleCorrectedOpen(sub) || spellsCleanZhuyin(sub))) continue;
+    Edge literal;
+    literal.from = i;
+    literal.to = j;
+    literal.kind = EdgeKind::kEnglish;
+    literal.score = -8.0;
+    literal.mixed.rawKeys = sub;
+    literal.mixed.pureEnglish = true;
+    literal.mixed.hasLeadingCapital = (cap != 0);
+    literal.mixed.fallback = true;
+    literal.mixed.alternatives.push_back(cap ? std::string(1, cap) + sub : sub);
+    applyMixedAlternatives(literal.mixed, cap);
+    run.edges.push_back(std::move(literal));
+  }
+}
+
+// Complete email (local@domain.tld with any IANA TLD) or live email prefix while typing (snowlinouo@gmail.).
+void ZhuyinComposer::addEmailEdge(KeyRun& run, size_t i, size_t j, const std::string& slice, char cap) const {
+  auto endsCleanZhuyinAt = [&](size_t pos) {
+    return std::any_of(run.edges.begin(), run.edges.end(), [&](const Edge& e) {
+      return (e.kind == EdgeKind::kZhuyin || e.kind == EdgeKind::kZhuyinPhrase) && e.toned && !e.overwritten &&
+             e.to == pos;
+    });
+  };
+  if (i > 0 && (run.rawKeys[i - 1] == '_' || run.rawKeys[i - 1] == '+') && !endsCleanZhuyinAt(i - 1)) return;
+  std::string displayFull = cap ? std::string(1, cap) + slice : slice;
+  size_t at = displayFull.find('@');
+  if (at == std::string::npos || at == 0 || displayFull.find('@', at + 1) != std::string::npos) return;
+  std::string_view local = std::string_view(displayFull).substr(0, at);
+  std::string_view domain = std::string_view(displayFull).substr(at + 1);
+  if (!IsValidEmailLocal(local)) return;
+  size_t localEndInRun = i + at - (cap ? 1 : 0);
+  bool complete = !domain.empty() && DomainOf(LowercaseAscii(std::string(domain))) != DomainEnding::kNone;
+  if (!complete) {
+    if (j != run.N || !IsValidDomainPrefix(domain)) return;
+    if (cap == 0 && isCleanZhuyinSpan(run, i, localEndInRun) && domain.find('.') == std::string_view::npos) return;
+    if (!domain.empty() && domain.find('.') == std::string_view::npos &&
+        isCleanZhuyinSpan(run, localEndInRun + 1, j)) return;
+  }
+  Edge ee;
+  ee.from = i;
+  ee.to = j;
+  ee.kind = EdgeKind::kEnglish;
+  // Base sits above any <local> + ＠ + <domain> split while cancelling out against preceding Chinese.
+  ee.score = (complete ? (cap ? 1.25 : 1.20) : (cap ? 0.95 : 0.90)) +
+             0.03 * static_cast<double>(std::min<size_t>(j - i, 12));
+  ee.mixed.rawKeys = slice;
+  ee.mixed.pureEnglish = true;
+  ee.mixed.hasLeadingCapital = (cap != 0);
+  ee.mixed.alternatives.push_back(std::move(displayFull));
+  applyMixedAlternatives(ee.mixed, cap);
+  run.edges.push_back(std::move(ee));
+}
+
+// Underscore-joined identifier (john_doe, user_123, snake_case) while leaving Chinese 我—你 untouched.
+void ZhuyinComposer::addIdentifierEdge(KeyRun& run, size_t i, size_t j, const std::string& slice, char cap) const {
+  if (i > 0 && run.rawKeys[i - 1] == '_') {
+    bool afterCleanZhuyin = std::any_of(run.edges.begin(), run.edges.end(), [&](const Edge& e) {
+      return (e.kind == EdgeKind::kZhuyin || e.kind == EdgeKind::kZhuyinPhrase) && e.toned && !e.overwritten &&
+             e.to == i - 1;
+    });
+    if (!afterCleanZhuyin) return;
+  }
+  std::string displayFull = cap ? std::string(1, cap) + slice : slice;
+  if (displayFull.empty() || !std::isalnum(static_cast<unsigned char>(displayFull.front()))) return;
+  if (j < run.N && !std::isalnum(static_cast<unsigned char>(displayFull.back()))) return;
+  size_t firstUs = slice.find('_');
+  size_t lastUs = slice.rfind('_');
+  if (firstUs == std::string::npos) return;
+  if (cap == 0 && firstUs > 0 && isCleanZhuyinSpan(run, i, i + firstUs)) return;
+  if (i + lastUs + 1 < j && isCleanZhuyinSpan(run, i + lastUs + 1, j)) return;
+  Edge ee;
+  ee.from = i;
+  ee.to = j;
+  ee.kind = EdgeKind::kEnglish;
+  // Base sits above any <word> + — + <word> split (e.g. john—doe, GitHub—GitLab).
+  ee.score = (cap ? 0.95 : 0.90) + 0.03 * static_cast<double>(std::min<size_t>(j - i, 12));
+  ee.mixed.rawKeys = slice;
+  ee.mixed.pureEnglish = true;
+  ee.mixed.hasLeadingCapital = (cap != 0);
+  ee.mixed.alternatives.push_back(std::move(displayFull));
+  applyMixedAlternatives(ee.mixed, cap);
+  run.edges.push_back(std::move(ee));
+}
+
+// Alphanumeric token with an internal uppercase letter (MyPassWord, AbCd123, aBc, SnowLin).
+void ZhuyinComposer::addMixedCaseEdge(KeyRun& run, size_t i, size_t j, const std::string& slice, char cap) const {
+  std::string displayFull = cap ? std::string(1, cap) + slice : slice;
+  size_t lastUpper = displayFull.find_last_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+  bool knownTail = false;
+  if (lastUpper != std::string::npos && displayFull.size() - lastUpper >= 2 && displayFull.size() - lastUpper <= 32) {
+    knownTail = englishOf(LowercaseAscii(displayFull.substr(lastUpper)), 0).has_value();
+  }
+  Edge ee;
+  ee.from = i;
+  ee.to = j;
+  ee.kind = EdgeKind::kEnglish;
+  // Base sits above any split across the uppercase letter; a known trailing camelCase word (MyPass)
+  // keeps its final letter from being stolen by a following Zhuyin syllable (MyPass我 vs MyPas橠).
+  ee.score = (cap ? 0.95 : 0.90) + (knownTail ? 0.05 : 0.0) +
+             0.03 * static_cast<double>(std::min<size_t>(j - i, 12));
+  ee.mixed.rawKeys = slice;
+  ee.mixed.pureEnglish = true;
+  ee.mixed.hasLeadingCapital = (cap != 0);
+  ee.mixed.alternatives.push_back(std::move(displayFull));
+  applyMixedAlternatives(ee.mixed, cap);
+  run.edges.push_back(std::move(ee));
 }
 
 // An address (example.com) or hyphenated words (yt-dlp) from key i up to key j.
@@ -900,23 +1212,53 @@ void ZhuyinComposer::addEnglishEdges(KeyRun& run) const {
     if (!run.canStartRun[i] || rawKeys[i] == kSoftSpace) continue;
     char cap = (i == 0 && run.hasCap) ? leadingCapital_ : 0;
     if (!cap) addInitialsEdge(run, i);
-    bool dotted = false, spaced = false;
-    for (size_t j = i + 1; j <= N && j - i <= kMaxDomainLength; j++) {
+    addUnknownLatinEdges(run, i);
+    bool dotted = false, spaced = false, hasAt = false, hasUnderscore = false, hasPlus = false, hasUpper = false;
+    for (size_t j = i + 1; j <= N && j - i <= kMaxDomainLength + 65; j++) {
       char lastCh = rawKeys[j - 1];
-      bool okCh = (lastCh >= 'a' && lastCh <= 'z') || (lastCh >= '0' && lastCh <= '9') ||
-                  lastCh == ' ' || lastCh == kSoftSpace || lastCh == '.' || lastCh == '-';
+      bool isLower = lastCh >= 'a' && lastCh <= 'z';
+      bool isUpper = lastCh >= 'A' && lastCh <= 'Z';
+      bool isDig = lastCh >= '0' && lastCh <= '9';
+      bool okCh = isLower || isUpper || isDig || lastCh == ' ' || lastCh == kSoftSpace ||
+                  lastCh == '.' || lastCh == '-' || lastCh == '@' || lastCh == '_' || lastCh == '+';
       if (!okCh) break;
       dotted = dotted || lastCh == '.';
       spaced = spaced || lastCh == ' ' || lastCh == kSoftSpace;
-      if (j - i > 32) {
+      hasAt = hasAt || lastCh == '@';
+      hasUnderscore = hasUnderscore || lastCh == '_';
+      hasPlus = hasPlus || lastCh == '+';
+      hasUpper = hasUpper || isUpper;
+      if (spaced && (hasAt || hasUnderscore || hasPlus || hasUpper)) break;
+      if (j - i > 32 && !hasAt) {
         if (spaced) break;
-        if (!dotted) {
-          // Only look ahead for the first dot. Never extend the English dictionary search.
-          if (j - i == 33 && std::string_view(rawKeys).substr(i + 32, kMaxDomainLabel - 31).find('.') ==
-                                 std::string_view::npos) break;
+        if (hasUpper || hasUnderscore) {
+          if (j - i > 64) break;
+        } else if (!dotted) {
+          // Only look ahead for the first dot or '@'. Never extend the English dictionary search.
+          auto tail = std::string_view(rawKeys).substr(i + 32, std::min<size_t>(kMaxDomainLabel - 31, N - (i + 32)));
+          if (j - i == 33 && tail.find('.') == std::string_view::npos && tail.find('@') == std::string_view::npos) break;
           continue;
         }
       }
+      if (hasAt) {
+        std::string slice = rawKeys.substr(i, j - i);
+        addEmailEdge(run, i, j, slice, cap);
+        continue;
+      }
+      if (hasPlus) continue;  // '+' joins email local-parts (hi+test@example.com), not standalone words
+      if (hasUnderscore) {
+        if (!dotted && rawKeys.substr(i, j - i).find('-') == std::string::npos) {
+          addIdentifierEdge(run, i, j, rawKeys.substr(i, j - i), cap);
+        }
+        continue;
+      }
+      if (hasUpper) {
+        if (!dotted && rawKeys.substr(i, j - i).find('-') == std::string::npos) {
+          addMixedCaseEdge(run, i, j, rawKeys.substr(i, j - i), cap);
+        }
+        continue;
+      }
+      if (j - i > kMaxDomainLength) break;
       if (lastCh == ' ' || lastCh == kSoftSpace || lastCh == '.' || (lastCh == '-' && j != N)) continue;
       std::string typed = ReplaceSoftSpaces(rawKeys.substr(i, j - i));
       if (typed.find("  ") != std::string::npos) break;
@@ -1022,7 +1364,7 @@ void ZhuyinComposer::insertPath(const KeyRun& run, const std::vector<Edge>& best
       carry.clear();
       continue;
     }
-    if (e.kind == EdgeKind::kZhuyin || e.kind == EdgeKind::kZhuyinPhrase) {
+    if (e.kind == EdgeKind::kZhuyin || e.kind == EdgeKind::kZhuyinPhrase || e.kind == EdgeKind::kPunctuation) {
       for (size_t k = 0; k < e.readings.size(); k++) {
         std::string rk = (k == 0 ? carry : std::string()) + e.subKeys[k];
         if (k == 0) carry.clear();
@@ -1053,7 +1395,7 @@ void ZhuyinComposer::offerRunnerUps(const KeyRun& run, const std::vector<Edge>& 
   std::unordered_map<size_t, size_t> slotAtKey;
   size_t slot = runStart;
   for (const Edge& e : bestEdges) {
-    if (e.kind == EdgeKind::kZhuyin || e.kind == EdgeKind::kZhuyinPhrase) {
+    if (e.kind == EdgeKind::kZhuyin || e.kind == EdgeKind::kZhuyinPhrase || e.kind == EdgeKind::kPunctuation) {
       size_t keyPos = e.from;
       for (size_t k = 0; k < e.readings.size(); k++) {
         slotAtKey[keyPos] = slot + k;
@@ -1136,7 +1478,8 @@ void ZhuyinComposer::reparseActiveRun(bool forceWalk, bool ending) {
   bool allCleanToned = true;
   for (size_t s = runStart; s < cursor; s++) {
     if (meta_[s].isMixed || !meta_[s].toned || meta_[s].overwritten || isNumberSlot(s + 1) ||
-        meta_[s].rawKeys.find(kSoftSpace) != std::string::npos) {
+        meta_[s].rawKeys.find(kSoftSpace) != std::string::npos ||
+        (!meta_[s].rawKeys.empty() && !reading_.isValidKey(meta_[s].rawKeys.front()))) {
       allCleanToned = false;
       break;
     }
@@ -1185,13 +1528,21 @@ void ZhuyinComposer::reparseActiveRun(bool forceWalk, bool ending) {
   for (const Edge& e : run.edges) {
     if ((e.kind == EdgeKind::kZhuyin || e.kind == EdgeKind::kZhuyinPhrase) && e.toned && !e.overwritten) {
       run.canStartRun[e.to] = true;
-    } else if (e.kind == EdgeKind::kEnglishSpace) {
+    } else if (e.kind == EdgeKind::kEnglishSpace || e.kind == EdgeKind::kPunctuation) {
       run.canStartRun[e.to] = true;
     }
   }
   addNumberEdges(run);
   addMixedWordEdges(run);
   addEnglishEdges(run);
+  std::vector<bool> englishEnds(N + 1, false);
+  for (const Edge& e : run.edges) {
+    if (e.kind == EdgeKind::kEnglish && !e.offerOnly && e.to < N && !e.mixed.rawKeys.empty() &&
+        e.mixed.rawKeys.back() != ' ' && e.mixed.rawKeys.back() != kSoftSpace) {
+      englishEnds[e.to] = true;
+    }
+  }
+  addTrailingNumberEdges(run, englishEnds);
 
   std::vector<Edge> bestEdges = bestPath(run);
   if (bestEdges.empty()) {
@@ -1224,6 +1575,39 @@ void ZhuyinComposer::reparseActiveRun(bool forceWalk, bool ending) {
   offerRunnerUps(run, bestEdges, hasMixedEdge);
 
   if (forceWalk || gridChanged || readingShown_ != wasShown) walk();
+}
+
+// Whether `local` is a valid email local-part (RFC 5321/5322 dot-atom subset used in everyday addresses).
+bool IsValidEmailLocal(std::string_view local) {
+  if (local.empty() || local.size() > 64 || local.front() == '.' || local.back() == '.' ||
+      local.find("..") != std::string_view::npos) {
+    return false;
+  }
+  bool hasAlnum = false;
+  for (char c : local) {
+    bool alnum = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+    hasAlnum = hasAlnum || alnum;
+    if (!alnum && c != '.' && c != '_' && c != '+' && c != '-') return false;
+  }
+  return hasAlnum;
+}
+
+// Whether `domain` is a valid partial or complete domain while typing after '@'.
+bool IsValidDomainPrefix(std::string_view domain) {
+  if (domain.size() > kMaxDomainLength) return false;
+  if (domain.empty()) return true;
+  if (domain.front() == '.' || domain.front() == '-' || domain.find("..") != std::string_view::npos) return false;
+  size_t labelLen = 0;
+  for (char c : domain) {
+    if (c == '.') {
+      if (labelLen == 0 || labelLen > kMaxDomainLabel) return false;
+      labelLen = 0;
+      continue;
+    }
+    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-')) return false;
+    if (++labelLen > kMaxDomainLabel) return false;
+  }
+  return true;
 }
 
 }  // namespace ProjectKey
