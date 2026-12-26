@@ -176,6 +176,9 @@ void PKShowSettings(void) {
   if (!visible) PKShowSettings();
   return YES;
 }
+- (void)applicationWillTerminate:(NSNotification *)notification {
+  Post(PKReloadOcrNotification);
+}
 @end
 
 int main(int argc, const char *argv[]) {
@@ -233,6 +236,7 @@ int main(int argc, const char *argv[]) {
       return 1;
     }
     [PKSettingsWindow registerDefaults];
+    Post(PKReloadOcrNotification);  // recover from any prior crash while recording an OCR hotkey
     NSDistributedNotificationCenter *center = NSDistributedNotificationCenter.defaultCenter;
     [center addObserverForName:PKOpenSettingsNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) {
       PKShowSettings();

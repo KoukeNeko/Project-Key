@@ -73,6 +73,9 @@
         <NavigationViewItem Content="語音輸入" Tag="VoicePage" x:Name="VoiceItem" Visibility="Collapsed">
           <NavigationViewItem.Icon><FontIcon Glyph="&#xE720;" /></NavigationViewItem.Icon>
         </NavigationViewItem>
+        <NavigationViewItem Content="螢幕取字" Tag="OcrPage" x:Name="OcrItem">
+          <NavigationViewItem.Icon><FontIcon Glyph="&#xE8FE;" /></NavigationViewItem.Icon>
+        </NavigationViewItem>
         <NavigationViewItem x:Name="Localized9" Content="組字與選字" Tag="ChoosePage">
           <NavigationViewItem.Icon><FontIcon Glyph="&#xE8FD;" /></NavigationViewItem.Icon>
         </NavigationViewItem>
@@ -325,6 +328,39 @@
           </tk:SettingsCard>
           <tk:SettingsCard x:Name="BlackBearSpeech" Header="台灣黑熊 BlackBear-ASR" Description="OpenFormosa 開發，聽得懂臺灣國語；約 1.5 GB" />
           <tk:SettingsCard x:Name="QwenSpeech" Header="Qwen3-ASR 0.6B" Description="約 1 GB" />
+        </StackPanel>
+        <StackPanel x:Name="OcrPage" Spacing="4" Visibility="Collapsed">
+          <TextBlock x:Name="OcrSectionCapture" Margin="0,0,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="螢幕擷取" />
+          <tk:SettingsCard x:Name="OcrCard" Header="啟用螢幕取字（OCR）" Description="框選螢幕區域辨識文字或 QR Code，放開後自動複製到剪貼簿">
+            <ToggleSwitch x:Name="Ocr" OffContent="關閉" OnContent="開啟" />
+          </tk:SettingsCard>
+          <tk:SettingsCard x:Name="OcrKeyCard" Header="螢幕取字快捷鍵" Description="點擊後按下想設定的組合鍵或功能鍵（Esc 取消）">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <ToggleButton x:Name="OcrKeyButton" MinWidth="160" />
+              <Button x:Name="OcrKeyResetButton" Content="重設" />
+            </StackPanel>
+          </tk:SettingsCard>
+          <tk:SettingsCard x:Name="OcrActionCard" Header="辨識後動作">
+            <ComboBox x:Name="OcrAction" MinWidth="180">
+              <ComboBoxItem x:Name="OcrActionCopy" Content="複製到剪貼簿" />
+              <ComboBoxItem x:Name="OcrActionBoth" Content="複製並輸入至游標處" />
+              <ComboBoxItem x:Name="OcrActionInsert" Content="僅輸入至游標處" />
+            </ComboBox>
+          </tk:SettingsCard>
+          <tk:SettingsCard x:Name="OcrKeepLineBreaksCard" Header="保留換行" Description="辨識多行文字時保留原有換行；仍可在結果通知中單次切換">
+            <ToggleSwitch x:Name="OcrKeepLineBreaks" OffContent="關閉" OnContent="開啟" />
+          </tk:SettingsCard>
+          <tk:SettingsCard x:Name="OcrQrCodeCard" Header="同時辨識 QR Code" Description="框選區域內含 QR Code 時自動解碼內容，網址可在通知中開啟">
+            <ToggleSwitch x:Name="OcrQrCode" OffContent="關閉" OnContent="開啟" />
+          </tk:SettingsCard>
+          <TextBlock x:Name="OcrSectionEngine" Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="辨識引擎" />
+          <tk:SettingsCard x:Name="OcrEngineCard" Header="辨識引擎" Description="使用作業系統內建的文字辨識，或切換為下載的本機離線模型">
+            <ComboBox x:Name="OcrEngine" MinWidth="180">
+              <ComboBoxItem x:Name="OcrEngineNative" Content="系統內建" />
+              <ComboBoxItem x:Name="OcrEngineModel" Content="本機離線模型" />
+            </ComboBox>
+          </tk:SettingsCard>
+          <tk:SettingsCard x:Name="OcrModelCard" Header="本機 OCR 模型" Description="可選下載，提供跨平台一致的中文、英文與日文辨識；約 25 MB" />
         </StackPanel>
         <StackPanel x:Name="WindowPage" Spacing="4" Visibility="Collapsed">
           <TextBlock x:Name="Localized117" Margin="0,0,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="顯示與排列" />

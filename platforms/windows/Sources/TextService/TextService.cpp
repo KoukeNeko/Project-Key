@@ -1396,6 +1396,10 @@ void TextService::toggleGame() {
   requestForFocus({Protocol::Request::kToggleGame});
 }
 
+void TextService::triggerOcr() {
+  if (!secure_) engine_.send({Protocol::Request::kTriggerOcr});
+}
+
 void TextService::requestForFocus(const Protocol::Message& message) {
   finishReview();
   ITfDocumentMgr* document = nullptr;

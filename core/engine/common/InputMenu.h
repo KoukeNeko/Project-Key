@@ -21,6 +21,7 @@ enum class MenuCommand : unsigned {
   kEditPhrases,
   kEditExcluded,
   kGameMode,
+  kOcr,
 };
 
 struct MenuItem {
@@ -38,11 +39,12 @@ inline constexpr bool kOnScreenKeyboardInMenu = false;
 // game: 遊戲模式 in the app the menu is over.
 inline std::vector<MenuItem> InputMenu(bool simplifiedOffered, bool simplified, bool fullWidth, const std::string& release,
                                        bool widthOffered, bool keyboardOffered = false, bool keyboardVisible = false,
-                                       GameState game = GameState::kNotOffered) {
+                                       GameState game = GameState::kNotOffered, bool ocrOffered = false) {
   std::vector<MenuItem> items;
   if (simplifiedOffered) items.push_back({MenuCommand::kSimplified, "簡體中文", true, simplified});
   if (widthOffered) items.push_back({MenuCommand::kFullWidth, "全形", true, fullWidth});
   if (game != GameState::kNotOffered) items.push_back({MenuCommand::kGameMode, "遊戲模式（Alpha）", true, game != GameState::kOff});
+  if (ocrOffered) items.push_back({MenuCommand::kOcr, "螢幕取字（OCR）"});
   if (keyboardOffered && kOnScreenKeyboardInMenu) items.push_back({MenuCommand::kOnScreenKeyboard, "螢幕鍵盤", true, keyboardVisible});
   if (!items.empty()) items.push_back({MenuCommand::kSeparator, ""});
   if (!release.empty()) items.push_back({MenuCommand::kUpdate, "更新到 " + release});

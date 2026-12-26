@@ -104,6 +104,11 @@ enum class Setting {
   kSpeechEnglish,
   kSpeechJapanese,
   kGameMode,            // 遊戲模式: in a game the input method takes no key until its chat is open (GameMode)
+  kOcr,                 // 螢幕取字（OCR）: Shottr-style region capture for on-device text & QR recognition
+  kOcrAction,           // 辨識後動作 (OcrAction): 0 複製到剪貼簿, 1 複製並輸入至游標處, 2 僅輸入至游標處
+  kOcrKeepLineBreaks,   // 保留換行: preserve line breaks by default (toggleable per capture in the Toast)
+  kOcrQrCode,           // 同時辨識 QR Code: decode QR codes in the selected area
+  kOcrEngine,           // 辨識引擎 (OcrEngineMode): 0 系統內建, 1 本機離線模型
   kCount,               // not a setting: how many there are, for a platform that registers every default
 };
 

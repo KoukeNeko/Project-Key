@@ -94,6 +94,7 @@ class TextService : public ITfTextInputProcessorEx,
   void toggleFullWidth();
   void toggleGame();
   void toggleKeyboard();
+  void triggerOcr();
   bool englishMode() const { return englishMode_; }
   // On the secure desktop (UAC, sign-in): the engine runs in this process and nothing else is started.
   bool secure() const { return secure_; }

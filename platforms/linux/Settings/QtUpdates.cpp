@@ -428,6 +428,10 @@ struct ModelsDownload : QObject {
       if (reply->error() != QNetworkReply::NoError || !written || "sha256:" + hash->result().toHex().toStdString() != file.digest) {
         return fail();
       }
+      if (addOn && std::string_view(addOn->folder) == ProjectKey::OcrModel::kFolder &&
+          file.name == ProjectKey::OcrModel::kRunnerName) {
+        if (::chmod((stage.path / file.name).c_str(), 0700) != 0) return fail();
+      }
       done += file.size;
       index++;
       next();
@@ -461,7 +465,9 @@ void CheckForModels(QNetworkAccessManager& network, QLabel* label, const AddOn* 
   QObject::connect(reply, &QNetworkReply::finished, label, [&network, reply, label, addOn, showRemove, automatic] {
     // Leave the response available to the other rows sharing this request.
     std::vector<ModelsRelease> releases;
-    for (const QJsonValue& value : QJsonDocument::fromJson(reply->peek(reply->bytesAvailable())).array()) {
+    QJsonDocument doc = QJsonDocument::fromJson(reply->peek(reply->bytesAvailable()));
+    bool fetched = reply->error() == QNetworkReply::NoError && doc.isArray();
+    for (const QJsonValue& value : doc.array()) {
       QJsonObject release = value.toObject();
       ModelsRelease parsed{release.value("tag_name").toString().toStdString(), release.value("draft").toBool(), {}};
       for (const QJsonValue& asset : release.value("assets").toArray()) {
@@ -475,8 +481,12 @@ void CheckForModels(QNetworkAccessManager& network, QLabel* label, const AddOn* 
     }
     NewerModels newer = addOn ? FindNewerAddOn(releases, *addOn) : FindNewerModels(releases);
     if (newer.date.empty()) {
-      if (addOn && AddOnVersion(*addOn).empty()) ModelsFailure(network, label, addOn, showRemove, true);
-      else if (addOn) label->setText(QString::fromStdString(Interface::Label(InstalledAddOnText(*addOn))));
+      if (addOn && AddOnVersion(*addOn).empty()) {
+        if (fetched) label->setText(Interface::Tr("尚未發布"));
+        else ModelsFailure(network, label, addOn, showRemove, true);
+      } else if (addOn) {
+        label->setText(QString::fromStdString(Interface::Label(InstalledAddOnText(*addOn))));
+      }
       return;
     }
     auto start = [&network, label, newer, addOn, showRemove] {
@@ -495,8 +505,7 @@ void CheckForModels(QNetworkAccessManager& network, QLabel* label, const AddOn* 
   });
 }
 
-#ifdef PROJECTKEY_ADVANCED_MODEL
-// 進階模型 or 語音模型: its version or a link that downloads a newer one, and 移除 once one is downloaded;
+// 進階模型、語音模型或 OCR 模型: its version or a link that downloads a newer one, and 移除 once one is downloaded;
 // changed() after a download or removal, as some rows show only with both speech models (ShowRow).
 QWidget* AddOnRow(QNetworkAccessManager& network, const AddOn& addOn, std::function<void()> changed) {
   auto* advanced = new QWidget;
@@ -533,4 +542,3 @@ QWidget* AddOnRow(QNetworkAccessManager& network, const AddOn& addOn, std::funct
   });
   return advanced;
 }
-#endif

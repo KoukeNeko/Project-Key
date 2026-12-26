@@ -45,6 +45,10 @@ inline constexpr Term kTerms[] = {
     // Voice
     {"語音輸入", {"聽寫、口述、說話", "听写、语音识别、说话", "dictation、speech to text、talk", "音声認識、口述、ディクテーション"}},
     {"麥克風", {"收音、錄音裝置", "话筒、录音设备", "input device、audio", "録音、入力デバイス"}},
+    // OCR
+    {"螢幕取字", {"截圖取字、圖片轉文字、掃描文字、OCR、Shottr", "截图识字、图片转文字、扫描文字、OCR、Shottr", "ocr、screenshot text、text recognition、capture、shottr", "文字認識、スクショ文字、OCR、Shottr"}},
+    {"QR Code", {"二維碼、條碼、掃碼", "二维码、条码、扫码", "barcode、qr、scan", "バーコード、QRコード"}},
+    {"保留換行", {"移除換行、合併段落、斷行", "移除换行、合并段落、断行", "line breaks、newlines、single line", "改行、段落"}},
     // Candidates
     {"顯示候選字", {"聯想、即時候選", "联想、候选词", "suggestion、prediction、autocomplete", "予測変換、サジェスト"}},
     {"候選字排列", {"直排、橫排、垂直、水平", "竖排、横排、候选词", "vertical、horizontal、orientation", "縦書き、横書き、向き"}},

@@ -12,39 +12,62 @@ namespace {
 
 using Controls::Primitives::ToggleButton;
 
-// The thread's keyboard hook while a button records; the recorder says whether it took the key.
+// The thread's or low-level keyboard hook while a button records; the recorder says whether it took the key.
 HHOOK gHook = nullptr;
-std::function<bool(WPARAM, LPARAM)> gRecorder;
+HWND gRecordedHwnd = nullptr;
+std::function<bool(int rawVk, uint32_t scan, bool extended, bool up, bool repeat)> gRecorder;
 
 LRESULT CALLBACK RecordHook(int code, WPARAM wParam, LPARAM lParam) {
-  if (code == HC_ACTION && gRecorder && gRecorder(wParam, lParam)) return 1;
+  if (code == HC_ACTION && gRecorder) {
+    bool up = (lParam & (1u << 31)) != 0;
+    bool repeat = !up && ((lParam & (1 << 30)) != 0);
+    bool extended = (lParam & (1 << 24)) != 0;
+    if (gRecorder(static_cast<int>(wParam), static_cast<uint32_t>((lParam >> 16) & 0xFF), extended, up, repeat)) return 1;
+  }
   return CallNextHookEx(nullptr, code, wParam, lParam);
 }
 
-bool IsModifier(int vk) { return vk >= VK_LSHIFT && vk <= VK_RMENU; }
+LRESULT CALLBACK RecordLowLevelHook(int code, WPARAM wParam, LPARAM lParam) {
+  if (code == HC_ACTION && gRecorder && gRecordedHwnd && GetForegroundWindow() == gRecordedHwnd) {
+    bool down = wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN;
+    bool up = wParam == WM_KEYUP || wParam == WM_SYSKEYUP;
+    if (down || up) {
+      const auto* info = reinterpret_cast<const KBDLLHOOKSTRUCT*>(lParam);
+      if (gRecorder(static_cast<int>(info->vkCode), info->scanCode, (info->flags & LLKHF_EXTENDED) != 0, up, false)) return 1;
+    }
+  }
+  return CallNextHookEx(nullptr, code, wParam, lParam);
+}
+
+bool IsModifier(int vk, bool allowWin = false) {
+  return (vk >= VK_LSHIFT && vk <= VK_RMENU) || (allowWin && (vk == VK_LWIN || vk == VK_RWIN));
+}
 
 int ModifiersFrom(const std::set<int>& held) {
   int mods = 0;
   if (held.contains(VK_LCONTROL) || held.contains(VK_RCONTROL)) mods |= kModControl;
   if (held.contains(VK_LMENU) || held.contains(VK_RMENU)) mods |= kModAlt;
   if (held.contains(VK_LSHIFT) || held.contains(VK_RSHIFT)) mods |= kModShift;
+  if (held.contains(VK_LWIN) || held.contains(VK_RWIN)) mods |= kModWin;
   return mods;
 }
 
-int CurrentModifiers() {
+int CurrentModifiers(bool includeWin = false) {
   int mods = 0;
   if (GetKeyState(VK_CONTROL) & 0x8000) mods |= kModControl;
   if (GetKeyState(VK_MENU) & 0x8000) mods |= kModAlt;
   if (GetKeyState(VK_SHIFT) & 0x8000) mods |= kModShift;
+  if (includeWin && ((GetKeyState(VK_LWIN) & 0x8000) || (GetKeyState(VK_RWIN) & 0x8000))) mods |= kModWin;
   return mods;
 }
 
-bool IsAcceptable(int vk, int mods, bool allowLoneModifier) {
+bool IsAcceptable(int vk, int mods, bool allowLoneModifier, bool allowGlobalKeys = false) {
   // Caps Lock still locks, and may switch 中/英.
-  if (vk == 0 || vk == VK_CAPITAL || vk == VK_SNAPSHOT || vk == VK_PACKET || vk == 0xFF) return false;
-  if ((vk >= VK_SHIFT && vk <= VK_MENU) || vk == VK_LWIN || vk == VK_RWIN || IsModifier(vk)) return false;
+  if (vk == 0 || vk == VK_CAPITAL || vk == VK_PACKET || vk == 0xFF) return false;
+  if (vk == VK_SNAPSHOT) return allowGlobalKeys;
+  if ((vk >= VK_SHIFT && vk <= VK_MENU) || vk == VK_LWIN || vk == VK_RWIN || IsModifier(vk, allowGlobalKeys)) return false;
   if (mods == kModAlt && (vk == VK_F4 || vk == VK_TAB || vk == VK_ESCAPE)) return false;  // Windows' own
-  if (mods & (kModControl | kModAlt)) return true;
+  if (mods & (kModControl | kModAlt | (allowGlobalKeys ? kModWin : 0))) return true;
   // Shift with punctuation, as Shift+` is the emoji key.
   if (!allowLoneModifier && mods == kModShift && ((vk >= VK_OEM_1 && vk <= VK_OEM_3) || (vk >= VK_OEM_4 && vk <= VK_OEM_8) || vk == VK_OEM_102)) {
     return true;
@@ -59,6 +82,7 @@ std::wstring ModifiersPrefix(int mods) {
   if (mods & kModControl) text += L"Ctrl+";
   if (mods & kModAlt) text += L"Alt+";
   if (mods & kModShift) text += L"Shift+";
+  if (mods & kModWin) text += L"Win+";
   return text;
 }
 
@@ -75,6 +99,7 @@ std::wstring KeyName(int vk) {
     case VK_LSHIFT: return side("左 ", L"Shift");
     case VK_SHIFT: return L"Shift";
     case VK_APPS: return std::wstring(Tr("選單鍵"));
+    case VK_SNAPSHOT: return L"Print Screen";
     case VK_INSERT: return L"Insert";
     case VK_DELETE: return L"Delete";
     case VK_HOME: return L"Home";
@@ -129,18 +154,20 @@ void SettingsWindow::StopKeyRecording() {
   if (stopRecording_) stopRecording_();
 }
 
-void SettingsWindow::BindHotkey(ToggleButton button, const wchar_t* keyValue, const wchar_t* modsValue, int defaultVk, int defaultMods,
-                                bool allowLoneModifier, std::function<void()> changed) {
+std::function<void()> SettingsWindow::BindHotkey(ToggleButton button, const wchar_t* keyValue, const wchar_t* modsValue, int defaultVk,
+                                                 int defaultMods, bool allowLoneModifier, std::function<void()> changed,
+                                                 bool allowGlobalKeys) {
   struct State {
     int vk, mods;
     bool recording = false, updating = false;
     std::set<int> held;
     int pendingModifier = 0;  // a lone modifier pressed, which is the key once released alone
   };
+  const int modMask = static_cast<int>(allowGlobalKeys ? kOcrModMask : kModMask);
   auto state = std::make_shared<State>();
   state->vk = Read(keyValue, defaultVk);
   if (state->vk == 0) state->vk = defaultVk;
-  state->mods = Read(modsValue, defaultMods) & kModMask;
+  state->mods = Read(modsValue, defaultMods) & modMask;
   HWND window = hwnd;
   // The key the button shows, unchecked, and changed when it is the button's checking that changes.
   auto setButton = [button, state](bool checked, const std::wstring& text) {
@@ -152,6 +179,7 @@ void SettingsWindow::BindHotkey(ToggleButton button, const wchar_t* keyValue, co
   auto unhook = [state, window] {
     if (gHook) UnhookWindowsHookEx(gHook);
     gHook = nullptr;
+    gRecordedHwnd = nullptr;
     RemovePropW(window, kRecordingKeyProp);
     state->recording = false;
     state->held.clear();
@@ -180,14 +208,14 @@ void SettingsWindow::BindHotkey(ToggleButton button, const wchar_t* keyValue, co
       if (changed) changed();
     });
   };
-  auto record = [state, unhook, setButton, later, preview, finish, allowLoneModifier](WPARAM wParam, LPARAM lParam) {
-    int raw = static_cast<int>(wParam);
-    if (raw == 0xFF || raw == VK_LWIN || raw == VK_RWIN) return false;  // Windows handles the Windows key
-    bool up = lParam & (1u << 31), repeat = !up && (lParam & (1 << 30)), extended = lParam & (1 << 24);
-    int vk = static_cast<int>(ResolveVirtualKey(raw, (lParam >> 16) & 0xFF, extended));
+  auto record = [state, unhook, setButton, later, preview, finish, allowLoneModifier, allowGlobalKeys, modMask](
+                    int raw, uint32_t scan, bool extended, bool up, bool repeat) {
+    if (raw == 0xFF) return false;
+    if (!allowGlobalKeys && (raw == VK_LWIN || raw == VK_RWIN)) return false;  // Windows handles the Windows key
+    int vk = static_cast<int>(ResolveVirtualKey(raw, scan, extended));
     if (!up) {
       if (repeat) return true;
-      if (IsModifier(vk)) {
+      if (IsModifier(vk, allowGlobalKeys)) {
         state->held.insert(vk);
         if (allowLoneModifier && state->held.size() == 1) {
           state->pendingModifier = vk;
@@ -199,18 +227,18 @@ void SettingsWindow::BindHotkey(ToggleButton button, const wchar_t* keyValue, co
         return true;
       }
       state->pendingModifier = 0;
-      int mods = ModifiersFrom(state->held) | CurrentModifiers();
+      int mods = (ModifiersFrom(state->held) | CurrentModifiers(allowGlobalKeys)) & modMask;
       if (vk == VK_ESCAPE && mods == 0) {
         unhook();
         later([state, setButton] { setButton(false, FormatHotkey(state->vk, state->mods)); });
-      } else if (IsAcceptable(vk, mods, allowLoneModifier)) {
+      } else if (IsAcceptable(vk, mods, allowLoneModifier, allowGlobalKeys)) {
         finish(vk, mods);
       } else {
         preview(std::wstring(Tr(allowLoneModifier ? "請改用功能鍵、修飾鍵或組合鍵" : "請改用功能鍵或組合鍵")));
       }
       return true;
     }
-    if (IsModifier(vk)) {
+    if (IsModifier(vk, allowGlobalKeys)) {
       state->held.erase(vk);
       if (allowLoneModifier && state->pendingModifier == vk && state->held.empty()) {
         finish(vk, 0);
@@ -222,7 +250,7 @@ void SettingsWindow::BindHotkey(ToggleButton button, const wchar_t* keyValue, co
   };
 
   setButton(false, FormatHotkey(state->vk, state->mods));
-  button.Checked([this, state, button, window, stop, record, setButton](auto&&, auto&&) {
+  button.Checked([this, state, button, window, stop, record, allowGlobalKeys](auto&&, auto&&) {
     if (state->updating) return;
     StopKeyRecording();
     SetPropW(window, kRecordingKeyProp, reinterpret_cast<HANDLE>(1));
@@ -230,8 +258,14 @@ void SettingsWindow::BindHotkey(ToggleButton button, const wchar_t* keyValue, co
     state->pendingModifier = 0;
     state->recording = true;
     stopRecording_ = stop;
+    gRecordedHwnd = window;
     gRecorder = record;
-    gHook = SetWindowsHookExW(WH_KEYBOARD, RecordHook, nullptr, GetCurrentThreadId());
+    if (allowGlobalKeys) {
+      gHook = SetWindowsHookExW(WH_KEYBOARD_LL, RecordLowLevelHook, GetModuleHandleW(nullptr), 0);
+    }
+    if (!gHook) {
+      gHook = SetWindowsHookExW(WH_KEYBOARD, RecordHook, nullptr, GetCurrentThreadId());
+    }
     if (!gHook) {
       stop();
       return;
@@ -244,6 +278,15 @@ void SettingsWindow::BindHotkey(ToggleButton button, const wchar_t* keyValue, co
   Localize([state, setButton] {
     if (!state->recording) setButton(false, FormatHotkey(state->vk, state->mods));
   });
+  auto resetToDefault = [state, stop, setButton, keyValue, modsValue, defaultVk, defaultMods, changed] {
+    stop();
+    Write(keyValue, defaultVk);
+    Write(modsValue, defaultMods);
+    state->vk = defaultVk;
+    state->mods = defaultMods;
+    setButton(false, FormatHotkey(state->vk, state->mods));
+    if (changed) changed();
+  };
   showDefaults_.push_back([state, stop, setButton, defaultVk, defaultMods, changed] {
     stop();
     state->vk = defaultVk;
@@ -251,6 +294,7 @@ void SettingsWindow::BindHotkey(ToggleButton button, const wchar_t* keyValue, co
     setButton(false, FormatHotkey(state->vk, state->mods));
     if (changed) changed();
   });
+  return resetToDefault;
 }
 
 }  // namespace ProjectKey::Settings10

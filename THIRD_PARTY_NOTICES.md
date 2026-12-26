@@ -76,6 +76,37 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+### quirc
+
+- **用途**：螢幕取字（OCR）的本機 QR Code 解碼
+- **授權條款**：ISC
+- **版本**：`92ebeb54`
+- **著作權**：Copyright (C) 2010-2012 Daniel Beer <dlbeer@gmail.com>
+- **來源**：<https://github.com/dlbeer/quirc>
+- **檔案位置**：`core/engine/ocr/third_party/quirc/`
+
+靜態編譯進共用引擎與 Windows／Linux 螢幕取字輔助程式（`core/engine/ocr/QrDecoder.h`），用於完全離線解碼 QR Code。
+
+```text
+ISC License
+
+Copyright (C) 2010-2012 Daniel Beer <dlbeer@gmail.com>
+
+Permission to use, copy, modify, and/or distribute this software for
+any purpose with or without fee is hereby granted, provided that the
+above copyright notice and this permission notice appear in all
+copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL
+WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE
+AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL
+DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR
+PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.
+```
+
 ### miniaudio
 
 - **用途**：語音輸入時擷取麥克風聲音

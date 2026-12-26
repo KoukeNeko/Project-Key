@@ -584,6 +584,12 @@ void ReadModelsFile(ModelsDownload* download) {
         g_object_unref(download->in);
         download->in = nullptr;
         if (!download->out || digest != download->models.files[download->index].digest) return EndModelsDownload(download, false);
+        const ModelsFile& doneFile = download->models.files[download->index];
+        if (const AddOn* addOn = AddOnOf(download->label);
+            addOn && std::string_view(addOn->folder) == ProjectKey::OcrModel::kFolder &&
+            doneFile.name == ProjectKey::OcrModel::kRunnerName) {
+          if (::chmod((download->stage.path / doneFile.name).c_str(), 0700) != 0) return EndModelsDownload(download, false);
+        }
         download->index++;
         NextModelsFile(download);
       },
@@ -660,12 +666,14 @@ void CheckForModels(GtkLabel* label) {
         GBytes* body = soup_session_send_and_read_finish(session, result, nullptr);
         SoupMessage* message = soup_session_get_async_result_message(session, result);
         std::vector<ModelsRelease> releases;
+        bool fetched = false;
         if (body && message && soup_message_get_status(message) == SOUP_STATUS_OK) {
           JsonParser* parser = json_parser_new();
           gsize size = 0;
           const char* text = static_cast<const char*>(g_bytes_get_data(body, &size));
           JsonNode* root = json_parser_load_from_data(parser, text, static_cast<gssize>(size), nullptr) ? json_parser_get_root(parser) : nullptr;
           JsonArray* array = root && JSON_NODE_HOLDS_ARRAY(root) ? json_node_get_array(root) : nullptr;
+          if (array) fetched = true;
           for (guint i = 0; array && i < json_array_get_length(array); i++) {
             JsonObject* release = json_array_get_object_element(array, i);
             if (!release || !json_object_has_member(release, "tag_name") || !json_object_has_member(release, "assets")) continue;
@@ -698,8 +706,12 @@ void CheckForModels(GtkLabel* label) {
             // The welcome window's 選字模型 row downloads it without asking.
             if (g_object_get_data(G_OBJECT(label), "automatic")) StartModelsDownload(label);
           } else if (const auto* addOn = AddOnOf(label)) {
-            if (AddOnVersion(*addOn).empty()) ModelsFailure(label, true);
-            else gtk_label_set_text(label, Interface::Label(InstalledAddOnText(*addOn)).c_str());
+            if (AddOnVersion(*addOn).empty()) {
+              if (fetched) gtk_label_set_text(label, Interface::Tr("尚未發布"));
+              else ModelsFailure(label, true);
+            } else {
+              gtk_label_set_text(label, Interface::Label(InstalledAddOnText(*addOn)).c_str());
+            }
           }
           g_object_unref(label);
         }
@@ -709,8 +721,7 @@ void CheckForModels(GtkLabel* label) {
   g_object_unref(message);
 }
 
-#ifdef PROJECTKEY_ADVANCED_MODEL
-// 進階模型 or 語音模型: its version, or a link that downloads a newer one (CheckForModels), and 移除
+// 進階模型、語音模型或 OCR 模型: its version, or a link that downloads a newer one (CheckForModels), and 移除
 // once one is downloaded. The addon loads it, and drops it after a removal, when told to reload its models.
 GtkWidget* AddOnRow(const AddOn& addOn) {
   GtkWidget* value = nullptr;
@@ -760,4 +771,3 @@ GtkWidget* AddOnRow(const AddOn& addOn) {
   CheckForModels(GTK_LABEL(value));
   return row;
 }
-#endif

@@ -11,22 +11,26 @@ public sealed partial class MainWindow {
   private const int ModControl = 1;
   private const int ModAlt = 2;
   private const int ModShift = 4;
+  private const int ModWin = 8;
   private const int DefaultDictationVk = 0xA5;
   private const int DefaultSimplifiedVk = 'F';
   private const int DefaultSimplifiedMods = ModControl | ModShift;
   private const int DefaultEmojiVk = 0xC0;
   private const int DefaultEmojiMods = ModShift;
+  private const int DefaultOcrVk = 'O';
+  private const int DefaultOcrMods = ModControl | ModShift;
   private const string RecordingKeyProp = "ProjectKeyRecordingKey";
   private delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
   private HookProc? keyHookProc;
   private IntPtr keyHook;
   private Action? stopRecording;
 
-  private void BindHotkey(ToggleButton button, string keyValue, string modsValue, int defaultVk, int defaultMods,
-                          bool allowLoneModifier, Action? onChanged = null) {
+  private Action BindHotkey(ToggleButton button, string keyValue, string modsValue, int defaultVk, int defaultMods,
+                            bool allowLoneModifier, Action? onChanged = null, bool allowGlobalKeys = false) {
+    int modMask = allowGlobalKeys ? (ModControl | ModAlt | ModShift | ModWin) : (ModControl | ModAlt | ModShift);
     int savedVk = Read(keyValue, defaultVk);
     if (savedVk == 0) savedVk = defaultVk;
-    int savedMods = Read(modsValue, defaultMods) & (ModControl | ModAlt | ModShift);
+    int savedMods = Read(modsValue, defaultMods) & modMask;
     bool recording = false;
     bool updatingButton = false;
     IntPtr recordedHwnd = IntPtr.Zero;
@@ -81,22 +85,16 @@ public sealed partial class MainWindow {
       DispatcherQueue.TryEnqueue(() => SetButton(false, FormatHotkey(savedVk, savedMods)));
     }
 
-    IntPtr OnRecordHook(int code, IntPtr wParam, IntPtr lParam) {
-      if (code != 0) return CallNextHookEx(IntPtr.Zero, code, wParam, lParam);  // HC_ACTION = 0
-      int rawVk = wParam.ToInt32();
-      if (rawVk == 0xFF) return CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
-      if (rawVk is 0x5B or 0x5C) return CallNextHookEx(IntPtr.Zero, code, wParam, lParam);  // let OS handle Win key
+    IntPtr HandleRecordedKey(int rawVk, uint scan, bool extended, bool up, bool repeat) {
+      if (rawVk == 0xFF) return IntPtr.Zero;
+      if (!allowGlobalKeys && rawVk is 0x5B or 0x5C) return IntPtr.Zero;  // let OS handle Win key
 
-      long lp = lParam.ToInt64();
-      bool up = (lp & (1L << 31)) != 0;
-      bool repeat = !up && (lp & (1L << 30)) != 0;
-      bool extended = (lp & (1L << 24)) != 0;
-      uint scan = (uint)((lp >> 16) & 0xFF);
       int vk = ResolveRecordedVk(rawVk, scan, extended);
+      bool isMod = (vk is >= 0xA0 and <= 0xA5) || (allowGlobalKeys && vk is 0x5B or 0x5C);
 
       if (!up) {
         if (repeat) return (IntPtr)1;
-        if (vk is >= 0xA0 and <= 0xA5) {
+        if (isMod) {
           heldModVks.Add(vk);
           if (allowLoneModifier && heldModVks.Count == 1) {
             pendingModifierVk = vk;
@@ -110,12 +108,12 @@ public sealed partial class MainWindow {
           return (IntPtr)1;
         }
         pendingModifierVk = 0;
-        int mods = ModifiersFrom(heldModVks) | CurrentModifiers();
+        int mods = (ModifiersFrom(heldModVks) | CurrentModifiers(allowGlobalKeys)) & modMask;
         if (vk == 0x1B && mods == 0) {
           CancelCapture();
           return (IntPtr)1;
         }
-        if (IsAcceptableHotkey(vk, mods, allowLoneModifier)) {
+        if (IsAcceptableHotkey(vk, mods, allowLoneModifier, allowGlobalKeys)) {
           FinishCapture(vk, mods);
         } else {
           string msg = allowLoneModifier ? InterfaceLanguage.Text("請改用功能鍵、修飾鍵或組合鍵") : InterfaceLanguage.Text("請改用功能鍵或組合鍵");
@@ -124,7 +122,7 @@ public sealed partial class MainWindow {
         return (IntPtr)1;
       }
 
-      if (vk is >= 0xA0 and <= 0xA5) {
+      if (isMod) {
         heldModVks.Remove(vk);
         if (allowLoneModifier && pendingModifierVk == vk && heldModVks.Count == 0) {
           FinishCapture(vk, 0);
@@ -135,6 +133,32 @@ public sealed partial class MainWindow {
         return (IntPtr)1;
       }
       return (IntPtr)1;
+    }
+
+    IntPtr OnRecordHook(int code, IntPtr wParam, IntPtr lParam) {
+      if (code != 0) return CallNextHookEx(IntPtr.Zero, code, wParam, lParam);  // HC_ACTION = 0
+      int rawVk = wParam.ToInt32();
+      long lp = lParam.ToInt64();
+      bool up = (lp & (1L << 31)) != 0;
+      bool repeat = !up && (lp & (1L << 30)) != 0;
+      bool extended = (lp & (1L << 24)) != 0;
+      uint scan = (uint)((lp >> 16) & 0xFF);
+      IntPtr handled = HandleRecordedKey(rawVk, scan, extended, up, repeat);
+      return handled != IntPtr.Zero ? handled : CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
+    }
+
+    IntPtr OnRecordLowLevelHook(int code, IntPtr wParam, IntPtr lParam) {
+      if (code != 0 || recordedHwnd == IntPtr.Zero || GetForegroundWindow() != recordedHwnd) {
+        return CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
+      }
+      int msg = wParam.ToInt32();
+      bool down = msg is 0x0100 or 0x0104;  // WM_KEYDOWN, WM_SYSKEYDOWN
+      bool up = msg is 0x0101 or 0x0105;    // WM_KEYUP, WM_SYSKEYUP
+      if (!down && !up) return CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
+      var info = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
+      bool extended = (info.flags & 0x01) != 0;
+      IntPtr handled = HandleRecordedKey((int)info.vkCode, info.scanCode, extended, up, repeat: false);
+      return handled != IntPtr.Zero ? handled : CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
     }
 
     SetButton(false, FormatHotkey(savedVk, savedMods));
@@ -148,8 +172,15 @@ public sealed partial class MainWindow {
       pendingModifierVk = 0;
       recording = true;
       stopRecording = stopAction;
-      keyHookProc = OnRecordHook;
-      keyHook = SetWindowsHookExW(2, keyHookProc, IntPtr.Zero, GetCurrentThreadId());  // WH_KEYBOARD = 2
+      if (allowGlobalKeys) {
+        // Low-level hook runs before RegisterHotKey and Shell so Win, PrintScreen, and the current OCR key record cleanly.
+        keyHookProc = OnRecordLowLevelHook;
+        keyHook = SetWindowsHookExW(13, keyHookProc, GetModuleHandleW(null), 0);  // WH_KEYBOARD_LL = 13
+      }
+      if (keyHook == IntPtr.Zero) {
+        keyHookProc = OnRecordHook;
+        keyHook = SetWindowsHookExW(2, keyHookProc, IntPtr.Zero, GetCurrentThreadId());  // WH_KEYBOARD = 2
+      }
       if (keyHook == IntPtr.Zero) {
         Unhook();
         SetButton(false, FormatHotkey(savedVk, savedMods));
@@ -163,6 +194,16 @@ public sealed partial class MainWindow {
       StopRecording();
     };
 
+    void ResetToDefault() {
+      StopRecording();
+      Write(keyValue, defaultVk);
+      Write(modsValue, defaultMods);
+      savedVk = defaultVk;
+      savedMods = defaultMods;
+      SetButton(false, FormatHotkey(savedVk, savedMods));
+      onChanged?.Invoke();
+    }
+
     showDefaults.Add(() => {
       StopRecording();
       savedVk = defaultVk;
@@ -170,6 +211,8 @@ public sealed partial class MainWindow {
       SetButton(false, FormatHotkey(savedVk, savedMods));
       onChanged?.Invoke();
     });
+
+    return ResetToDefault;
   }
 
   private static int ResolveRecordedVk(int vk, uint scan, bool extended) => vk switch {
@@ -184,22 +227,25 @@ public sealed partial class MainWindow {
     if (heldModVks.Contains(0xA2) || heldModVks.Contains(0xA3)) mods |= ModControl;
     if (heldModVks.Contains(0xA4) || heldModVks.Contains(0xA5)) mods |= ModAlt;
     if (heldModVks.Contains(0xA0) || heldModVks.Contains(0xA1)) mods |= ModShift;
+    if (heldModVks.Contains(0x5B) || heldModVks.Contains(0x5C)) mods |= ModWin;
     return mods;
   }
 
-  private static int CurrentModifiers() {
+  private static int CurrentModifiers(bool includeWin = false) {
     int mods = 0;
     if ((GetKeyState(0x11) & 0x8000) != 0) mods |= ModControl;
     if ((GetKeyState(0x12) & 0x8000) != 0) mods |= ModAlt;
     if ((GetKeyState(0x10) & 0x8000) != 0) mods |= ModShift;
+    if (includeWin && (((GetKeyState(0x5B) & 0x8000) != 0) || ((GetKeyState(0x5C) & 0x8000) != 0))) mods |= ModWin;
     return mods;
   }
 
-  private static bool IsAcceptableHotkey(int vk, int mods, bool allowLoneModifier) {
-    if (vk is 0x00 or 0x14 or 0x2C or 0xE7 or 0xFF) return false;  // 0x14: Caps Lock still locks, and may switch 中/英
+  private static bool IsAcceptableHotkey(int vk, int mods, bool allowLoneModifier, bool allowGlobalKeys = false) {
+    if (vk is 0x00 or 0x14 or 0xE7 or 0xFF) return false;  // 0x14: Caps Lock still locks, and may switch 中/英
+    if (vk == 0x2C) return allowGlobalKeys;  // Print Screen allowed for global OCR hotkey
     if (vk is >= 0x10 and <= 0x12 or 0x5B or 0x5C or (>= 0xA0 and <= 0xA5)) return false;
     if (mods == ModAlt && vk is 0x73 or 0x09 or 0x1B) return false;  // Alt+F4, Alt+Tab, Alt+Esc
-    if ((mods & (ModControl | ModAlt)) != 0) return true;
+    if ((mods & (ModControl | ModAlt | (allowGlobalKeys ? ModWin : 0))) != 0) return true;
     if (!allowLoneModifier && mods == ModShift && vk is (>= 0xBA and <= 0xC0) or (>= 0xDB and <= 0xDF) or 0xE2) return true;
     return vk is (>= 0x70 and <= 0x87) or 0x5D or 0x2D or 0x2E or 0x24 or 0x23 or 0x21 or 0x22 or 0x91 or 0x13 or 0x90
         or (>= 0xA6 and <= 0xB7);
@@ -210,6 +256,7 @@ public sealed partial class MainWindow {
     if ((mods & ModControl) != 0) parts.Add("Ctrl");
     if ((mods & ModAlt) != 0) parts.Add("Alt");
     if ((mods & ModShift) != 0) parts.Add("Shift");
+    if ((mods & ModWin) != 0) parts.Add("Win");
     return parts.Count > 0 ? string.Join("+", parts) + "+" : "";
   }
 
@@ -229,6 +276,7 @@ public sealed partial class MainWindow {
       case 0xA0: return InterfaceLanguage.Text("左 ") + "Shift";
       case 0x10: return "Shift";
       case 0x5D: return InterfaceLanguage.Text("選單鍵");
+      case 0x2C: return "Print Screen";
       case 0x2D: return "Insert";
       case 0x2E: return "Delete";
       case 0x24: return "Home";
@@ -271,6 +319,21 @@ public sealed partial class MainWindow {
     }
     return $"0x{vk:X2}";
   }
+
+  [StructLayout(LayoutKind.Sequential)]
+  private record struct KBDLLHOOKSTRUCT {
+    public uint vkCode;
+    public uint scanCode;
+    public uint flags;
+    public uint time;
+    public IntPtr dwExtraInfo;
+  }
+
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+  private static extern IntPtr GetModuleHandleW(string? lpModuleName);
+
+  [DllImport("user32.dll")]
+  private static extern IntPtr GetForegroundWindow();
 
   [DllImport("user32.dll", SetLastError = true)]
   private static extern IntPtr SetWindowsHookExW(int idHook, HookProc lpfn, IntPtr hMod, uint dwThreadId);

@@ -482,6 +482,14 @@ struct SettingsForm: View {
   @AppStorage(PKDictationKey) private var dictation = false
   @AppStorage(PKDictationKeyCodeKey) private var dictationKeyCode = Int(kVK_RightOption)
   @AppStorage(PKDictationModifiersKey) private var dictationModifiers = 0
+  @AppStorage(PKOcrKey) private var ocr = false
+  @AppStorage(PKOcrKeyCodeKey) private var ocrKeyCode = Int(kVK_ANSI_2)
+  @AppStorage(PKOcrModifiersKey) private var ocrModifiers = Int(NSEvent.ModifierFlags.option.union(.shift).rawValue)
+  @AppStorage(PKOcrActionKey) private var ocrAction = 0
+  @AppStorage(PKOcrKeepLineBreaksKey) private var ocrKeepLineBreaks = true
+  @AppStorage(PKOcrQrCodeKey) private var ocrQrCode = true
+  @AppStorage(PKOcrEngineKey) private var ocrEngine = 0
+  @State private var screenCaptureAllowed = PKOcrPermissionGranted()
   @AppStorage(PKAutomaticSpeechKey) private var automaticSpeech = true
   @AppStorage(PKSpeechChineseKey) private var speechChinese = 0
   @AppStorage(PKSpeechEnglishKey) private var speechEnglish = 1
@@ -521,14 +529,15 @@ struct SettingsForm: View {
   // The speech models dictation chooses between (PKAutomaticSpeechKey), in PKSpeechChineseKey's order.
   @ObservedObject var blackBear: ModelsUpdater
   @ObservedObject var qwen: ModelsUpdater
+  @ObservedObject var ocrModel: ModelsUpdater
   let clearChoices: () -> Void
 
   // The pages, listed in a sidebar as on the other platforms; 語音輸入 only where it is supported.
   private enum Page: String, CaseIterable {
-    case general = "一般設定", mode = "快捷鍵", inputs = "中文", english = "英文", japanese = "日文", voice = "語音輸入"
+    case general = "一般設定", mode = "快捷鍵", inputs = "中文", english = "英文", japanese = "日文", voice = "語音輸入", ocr = "螢幕取字"
     case choose = "組字與選字", window = "外觀與顯示", words = "詞庫與學習", stats = "打字統計"
     case updates = "更新", about = "關於"
-    static let runs: [[Page]] = [[.inputs, .english, .japanese], [.general, .mode, .voice, .choose, .window], [.words, .stats], [.updates, .about]]
+    static let runs: [[Page]] = [[.inputs, .english, .japanese], [.general, .mode, .voice, .ocr, .choose, .window], [.words, .stats], [.updates, .about]]
 
     @ViewBuilder var icon: some View {
       switch self {
@@ -537,6 +546,7 @@ struct SettingsForm: View {
       case .japanese: Text("あ")
       case .mode: Image(systemName: "command")
       case .voice: Image(systemName: "mic.fill")
+      case .ocr: Image(systemName: "text.viewfinder")
       case .window: Image(systemName: "rectangle.split.3x1.fill")
       case .choose: Image(systemName: "checklist")
       case .words: Image(systemName: "books.vertical.fill")
@@ -612,6 +622,14 @@ struct SettingsForm: View {
     add(.voice, "日文", "辨識模型\t台灣黑熊\tQwen3-ASR", blackBear.supported && blackBear.hasInstalledVersion && qwen.hasInstalledVersion)
     add(.voice, "台灣黑熊 BlackBear-ASR", "辨識模型\tOpenFormosa 開發，聽得懂臺灣國語；約 1.5 GB", blackBear.supported)
     add(.voice, "Qwen3-ASR 0.6B", "辨識模型\t約 1 GB", blackBear.supported)
+    add(.ocr, "啟用螢幕取字（OCR）", "螢幕擷取\t框選螢幕區域辨識文字或 QR Code，放開後自動複製到剪貼簿")
+    add(.ocr, "螢幕取字快捷鍵", "螢幕擷取\t點擊後按下想設定的組合鍵或功能鍵（Esc 取消）")
+    add(.ocr, "螢幕錄製權限", "螢幕擷取\t已授權\t未授權\t需要「螢幕錄製」權限才能擷取畫面文字，影像僅在本機處理，不會儲存或上傳")
+    add(.ocr, "辨識後動作", "螢幕擷取\t複製到剪貼簿\t複製並輸入至游標處\t僅輸入至游標處")
+    add(.ocr, "保留換行", "螢幕擷取\t辨識多行文字時保留原有換行；仍可在結果通知中單次切換")
+    add(.ocr, "同時辨識 QR Code", "螢幕擷取\t框選區域內含 QR Code 時自動解碼內容，網址可在通知中開啟")
+    add(.ocr, "辨識引擎", "辨識引擎\t系統內建\t本機離線模型\t使用作業系統內建的文字辨識，或切換為下載的本機離線模型")
+    add(.ocr, "本機 OCR 模型", "辨識引擎\t可選下載，提供跨平台一致的中文、英文與日文辨識；約 25 MB")
     add(.window, "輸入時顯示候選字", "顯示與排列\t關閉後可按 ↓ 選字，整句預覽仍依下方設定顯示")
     add(.window, "候選字排列", "顯示與排列\t橫式\t直式")
     add(.window, "每列欄數", "顯示與排列\t6\t7\t8\t9")
@@ -974,6 +992,7 @@ struct SettingsForm: View {
         await blackBear.check()
         await qwen.check()
       }
+      await ocrModel.check()
     }
   }
 
@@ -1071,6 +1090,7 @@ struct SettingsForm: View {
     case .japanese: japanesePage
     case .mode: modePage
     case .voice: voicePage
+    case .ocr: ocrPage
     case .window: windowPage
     case .choose: choosePage
     case .words: wordsPage
@@ -1345,6 +1365,80 @@ struct SettingsForm: View {
       SpeechModelRow(updater: blackBear, title: "台灣黑熊 BlackBear-ASR", detail: "OpenFormosa 開發，聽得懂臺灣國語；約 1.5 GB",
                      removeTitle: "移除台灣黑熊？")
       SpeechModelRow(updater: qwen, title: "Qwen3-ASR 0.6B", detail: "約 1 GB", removeTitle: "移除 Qwen3-ASR？")
+    }
+  }
+
+  @ViewBuilder private var ocrPage: some View {
+    Section(ui("螢幕擷取")) {
+      Toggle(isOn: $ocr) {
+        SettingTitle("啟用螢幕取字（OCR）")
+        Text(ui("框選螢幕區域辨識文字或 QR Code，放開後自動複製到剪貼簿"))
+      }
+      .onChange(of: ocr) { _ in
+        DistributedNotificationCenter.default().postNotificationName(.PKReloadOcr, object: nil, userInfo: nil, deliverImmediately: true)
+      }
+      HotkeyRecorderRow(id: "ocr", title: "螢幕取字快捷鍵", detail: "點擊後按下想設定的組合鍵或功能鍵（Esc 取消）",
+                        keyCode: $ocrKeyCode, modifiers: $ocrModifiers,
+                        allowLoneModifier: false, activeRecorder: $recordingTarget,
+                        onRecordingChanged: { recording in
+                          DistributedNotificationCenter.default().postNotificationName(
+                            recording ? .PKPauseOcrHotkey : .PKReloadOcr, object: nil, userInfo: nil, deliverImmediately: true)
+                        })
+        .onChange(of: ocrKeyCode) { _ in
+          DistributedNotificationCenter.default().postNotificationName(.PKReloadOcr, object: nil, userInfo: nil, deliverImmediately: true)
+        }
+        .onChange(of: ocrModifiers) { _ in
+          DistributedNotificationCenter.default().postNotificationName(.PKReloadOcr, object: nil, userInfo: nil, deliverImmediately: true)
+        }
+      LabeledContent {
+        HStack(spacing: 8) {
+          Text(ui(screenCaptureAllowed ? "已授權" : "未授權"))
+            .foregroundColor(screenCaptureAllowed ? .secondary : .orange)
+          if !screenCaptureAllowed {
+            Button(ui("要求權限…")) {
+              screenCaptureAllowed = PKRequestOcrPermission()
+              if !screenCaptureAllowed, let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+                NSWorkspace.shared.open(url)
+              }
+            }
+          }
+        }
+      } label: {
+        SettingTitle("螢幕錄製權限")
+        Text(ui("需要「螢幕錄製」權限才能擷取畫面文字，影像僅在本機處理，不會儲存或上傳"))
+      }
+      .onAppear { screenCaptureAllowed = PKOcrPermissionGranted() }
+      Picker(selection: $ocrAction, label: SettingTitle("辨識後動作")) {
+        Text(ui("複製到剪貼簿")).tag(0)
+        Text(ui("複製並輸入至游標處")).tag(1)
+        Text(ui("僅輸入至游標處")).tag(2)
+      }
+      .disabled(!ocr)
+      Toggle(isOn: $ocrKeepLineBreaks) {
+        SettingTitle("保留換行")
+        Text(ui("辨識多行文字時保留原有換行；仍可在結果通知中單次切換"))
+      }
+      .disabled(!ocr)
+      Toggle(isOn: $ocrQrCode) {
+        SettingTitle("同時辨識 QR Code")
+        Text(ui("框選區域內含 QR Code 時自動解碼內容，網址可在通知中開啟"))
+      }
+      .disabled(!ocr)
+    }
+    Section(ui("辨識引擎")) {
+      Picker(selection: $ocrEngine) {
+        Text(ui("系統內建")).tag(0)
+        Text(ui("本機離線模型")).tag(1)
+      } label: {
+        SettingTitle("辨識引擎")
+        Text(ui("使用作業系統內建的文字辨識，或切換為下載的本機離線模型"))
+      }
+      .disabled(!ocr)
+      .onChange(of: ocrEngine) { _ in
+        DistributedNotificationCenter.default().postNotificationName(.PKReloadOcr, object: nil, userInfo: nil, deliverImmediately: true)
+      }
+      SpeechModelRow(updater: ocrModel, title: "本機 OCR 模型", detail: "可選下載，提供跨平台一致的中文、英文與日文辨識；約 25 MB",
+                     removeTitle: "移除本機 OCR 模型？")
     }
   }
 
@@ -2601,7 +2695,7 @@ final class ModelsUpdater: ObservableObject {
     let browser_download_url: URL
   }
   enum State {
-    case current, available(Release), downloading(Double), checkFailed, failed
+    case current, unavailable, available(Release), downloading(Double), checkFailed, failed
   }
 
   // speech: in its folder, SpeechFolder's (core/engine/controller/Controller.h), from <folder>-YYYY-MM-DD releases.
@@ -2609,21 +2703,30 @@ final class ModelsUpdater: ObservableObject {
 
   static func speech(_ folder: String, for models: PKModels) -> ModelsUpdater {
     if let made = sharedSpeech[folder] { return made }
-    let made = ModelsUpdater(models: models, folder: folder)
+    let made = ModelsUpdater(models: models, folder: folder, prefix: folder + "-", required: ["speech.gguf", "speech-encoder.gguf"])
+    sharedSpeech[folder] = made
+    return made
+  }
+  static func ocr(for models: PKModels) -> ModelsUpdater {
+    let folder = PKOcrModelFolder()
+    if let made = sharedSpeech[folder] { return made }
+    let made = ModelsUpdater(models: models, folder: folder, prefix: PKOcrModelPrefix(), required: PKOcrModelRequiredFiles())
     sharedSpeech[folder] = made
     return made
   }
   @Published private(set) var state = State.current
   private let models: PKModels
   private let folder: String
+  private let prefix: String
+  private let required: [String]
 
-  private init(models: PKModels, folder: String) {
+  private init(models: PKModels, folder: String, prefix: String, required: [String]) {
     self.models = models
     self.folder = folder
+    self.prefix = prefix
+    self.required = required
   }
 
-  private var prefix: String { folder + "-" }
-  private let required = ["speech.gguf", "speech-encoder.gguf"]
   var hasInstalledVersion: Bool { !version.isEmpty }
   private var version: String { models.speechVersion(in: folder) }
   private var downloads: URL { models.speechDownloads(in: folder) }
@@ -2646,7 +2749,7 @@ final class ModelsUpdater: ObservableObject {
 
   func check() async {
     switch state {
-    case .current, .failed, .checkFailed: break
+    case .current, .unavailable, .failed, .checkFailed: break
     case .available, .downloading: return
     }
     struct GitHubRelease: Decodable {
@@ -2672,7 +2775,7 @@ final class ModelsUpdater: ObservableObject {
           && required.allSatisfy { name in release.assets.contains { $0.name == name && $0.digest != nil && isSafe($0) } }
     }
     guard let newest = complete.max(by: { $0.tag_name < $1.tag_name }) else {
-      if version.isEmpty { state = .checkFailed }
+      if version.isEmpty { state = .unavailable }
       return
     }
     let date = String(newest.tag_name.dropFirst(prefix.count))
@@ -2730,6 +2833,11 @@ final class ModelsUpdater: ObservableObject {
                 try await Task.detached(operation: { try sha256(of: target) }).value == file.digest else {
             throw URLError(.badServerResponse)
           }
+          if folder == PKOcrModelFolder() && file.name == PKOcrModelRunnerName() {
+            guard Darwin.chmod(target.path, 0o700) == 0 else {
+              throw CocoaError(.fileWriteUnknown)
+            }
+          }
           done += file.size
         }
         // Written last: a folder with it is complete (core/engine/model/Models.h).
@@ -2764,6 +2872,7 @@ struct ModelsState: View {
   var body: some View {
     switch updater.state {
     case .current: Text(ui(current ?? updater.installed))
+    case .unavailable: Text(ui(current ?? "尚未發布"))
     case .available(let release):
       Button(ui(updater.incomplete ? "重新下載" : "下載") + " \(release.date)（\(release.megabytes) MB）") { updater.download(release) }
     case .downloading(let fraction): Text(ui("下載中 ") + "\(Int(fraction * 100))%")
@@ -2969,6 +3078,7 @@ private struct HotkeyRecorderRow: View {
   let allowLoneModifier: Bool
   @Binding var activeRecorder: String?
   var labelColor: Color = .primary
+  var onRecordingChanged: ((Bool) -> Void)? = nil
 
   @State private var monitor: Any?
   @State private var promptText = "請按壓組合鍵"
@@ -3001,6 +3111,7 @@ private struct HotkeyRecorderRow: View {
 
   private func startRecording() {
     activeRecorder = id
+    onRecordingChanged?(true)
     heldModifierKeyCodes.removeAll()
     pendingLoneModifier = nil
     promptText = "請按壓組合鍵"
@@ -3017,10 +3128,12 @@ private struct HotkeyRecorderRow: View {
   }
 
   private func removeMonitor() {
+    let hadMonitor = monitor != nil
     if let monitor {
       NSEvent.removeMonitor(monitor)
       self.monitor = nil
     }
+    if hadMonitor { onRecordingChanged?(false) }
     heldModifierKeyCodes.removeAll()
     pendingLoneModifier = nil
   }
@@ -3140,6 +3253,7 @@ final class SettingsFormFactory: NSObject {
   @MainActor @objc static func makeView(clearChoices: @escaping () -> Void, models: PKModels) -> NSView {
     let view = NSHostingView(rootView: SettingsForm(models: models, blackBear: ModelsUpdater.speech("blackbear", for: models),
                                                     qwen: ModelsUpdater.speech("speech", for: models),
+                                                    ocrModel: ModelsUpdater.ocr(for: models),
                                                     clearChoices: clearChoices).defaultAppStorage(PKDefaults()))
     // The window takes its toolbar and title from the split view, as a SwiftUI window would.
     if #available(macOS 14, *) { view.sceneBridgingOptions = [.toolbars, .title] }
@@ -3781,5 +3895,40 @@ private let interfaceMessages: [String: [String]] = [
   "無法讀取授權內容": ["无法读取许可内容", "Unable to read the licenses", "ライセンスを読み込めません"],
   "檔案可能已損壞，請重新安裝 Project Key": ["文件可能已损坏，请重新安装 Project Key", "The file may be damaged. Reinstall Project Key.", "ファイルが壊れている可能性があります。Project Key を再インストールしてください"],
   "在 GitHub 查看原始檔案": ["在 GitHub 查看原始文件", "View the original file on GitHub", "GitHub で元のファイルを見る"],
+  "螢幕取字（OCR）": ["屏幕取字（OCR）", "Screen OCR", "画面 OCR"],
+  "螢幕取字": ["屏幕取字", "Screen OCR", "画面 OCR"],
+  "啟用螢幕取字（OCR）": ["启用屏幕取字（OCR）", "Enable Screen OCR", "画面 OCR を有効にする"],
+  "框選螢幕區域辨識文字或 QR Code，放開後自動複製到剪貼簿": ["框选屏幕区域识别文字或 QR Code，放开后自动复制到剪贴簿", "Capture a screen area to recognize text or QR codes and copy it to the clipboard.", "画面の範囲を選択して文字や QR コードを認識し、クリップボードにコピーします"],
+  "螢幕取字快捷鍵": ["屏幕取字快捷键", "Screen OCR shortcut", "画面 OCR ショートカット"],
+  "按下快捷鍵後框選螢幕區域（Esc 或右鍵取消）": ["按下快捷键后框选屏幕区域（Esc 或右键取消）", "Press the shortcut, then drag to select an area (Esc or right-click cancels).", "ショートカットを押して範囲を選択します（Esc または右クリックでキャンセル）"],
+  "辨識後動作": ["识别后动作", "After recognition", "認識後の動作"],
+  "複製到剪貼簿": ["复制到剪贴簿", "Copy to clipboard", "クリップボードにコピー"],
+  "複製並輸入至游標處": ["复制并输入至光标处", "Copy and insert at cursor", "コピーしてカーソル位置に入力"],
+  "僅輸入至游標處": ["仅输入至光标处", "Insert at cursor only", "カーソル位置に入力のみ"],
+  "保留換行": ["保留换行", "Keep line breaks", "改行を保持"],
+  "移除換行": ["删除换行", "Remove line breaks", "改行を削除"],
+  "辨識多行文字時保留原有換行；仍可在結果通知中單次切換": ["识别多行文字时保留原有换行；仍可在结果通知中单次切换", "Preserve line breaks in multi-line text. You can still toggle per capture in the toast.", "複数行の改行を保持します。結果通知から 1 回ごとに切り替えることもできます"],
+  "同時辨識 QR Code": ["同时识别 QR Code", "Detect QR codes", "QR コードも認識"],
+  "框選區域內含 QR Code 時自動解碼內容，網址可在通知中開啟": ["框选区域内含 QR Code 时自动解码内容，网址可在通知中开启", "Automatically decode QR codes in the selected area and offer opening links.", "選択範囲に QR コードがある場合、内容をデコードしてリンクを開けます"],
+  "辨識引擎": ["识别引擎", "Recognition engine", "認識エンジン"],
+  "系統內建": ["系统内建", "System built-in", "システム内蔵"],
+  "本機離線模型": ["本机离线模型", "Local offline model", "ローカルオフラインモデル"],
+  "使用作業系統內建的文字辨識，或切換為下載的本機離線模型": ["使用作业系统内建的文字识别，或切换为下载的本机离线模型", "Use the OS built-in OCR or switch to the downloaded local model.", "OS 標準の文字認識、またはダウンロードしたローカルモデルを使用します"],
+  "本機 OCR 模型": ["本机 OCR 模型", "Local OCR model", "ローカル OCR モデル"],
+  "可選下載，提供跨平台一致的中文、英文與日文辨識；約 25 MB": ["可选下载，提供跨平台一致的中文、英语与日语识别；约 25 MB", "Optional download for consistent CJK and English OCR across platforms. About 25 MB.", "任意のダウンロード。クロスプラットフォーム対応の日中英 OCR モデル（約 25 MB）"],
+  "移除本機 OCR 模型？": ["删除本机 OCR 模型？", "Remove local OCR model?", "ローカル OCR モデルを削除しますか？"],
+  "螢幕錄製權限": ["屏幕录制权限", "Screen Recording access", "画面収録の許可"],
+  "需要「螢幕錄製」權限才能擷取畫面文字，影像僅在本機處理，不會儲存或上傳": ["需要“屏幕录制”权限才能撷取画面文字，影像仅在本机处理，不会保存或上传", "Screen Recording access is needed to capture screen text. Images stay on-device and are never saved or uploaded.", "画面の文字を取得するには「画面収録」の許可が必要です。画像はローカル処理のみで保存・送信されません"],
+  "已複製 %s 字": ["已复制 %s 字", "Copied %s chars", "%s 文字をコピーしました"],
+  "已輸入 %s 字": ["已输入 %s 字", "Inserted %s chars", "%s 文字を入力しました"],
+  "已複製並輸入 %s 字": ["已复制并输入 %s 字", "Copied and inserted %s chars", "%s 文字をコピーして入力しました"],
+  "已複製 QR Code": ["已复制 QR Code", "Copied QR code", "QR コードをコピーしました"],
+  "開啟連結": ["开启连结", "Open link", "リンクを開く"],
+  "插入": ["插入", "Insert", "挿入"],
+  "未偵測到文字": ["未侦测到文字", "No text detected", "文字が検出されませんでした"],
+  "尚無可用的 OCR 引擎，請在設定下載並切換至本機離線模型": ["尚无可用的 OCR 引擎，请在设置下载并切换至本机离线模型", "No OCR engine available. Download and switch to the local offline model in Settings.", "利用可能な OCR エンジンがありません。設定からローカルオフラインモデルをダウンロードして切り替えてください"],
+  "拖曳框選文字或 QR Code · 按住空白鍵移動 · Esc 取消": ["拖曳框选文字或 QR Code · 按住空格键移动 · Esc 取消", "Drag to select text or QR code · Hold Space to move · Esc cancels", "ドラッグで文字や QR コードを選択・Space で移動・Esc でキャンセル"],
+  "螢幕擷取": ["屏幕撷取", "Screen capture", "画面キャプチャ"],
+  "尚未發布": ["尚未发布", "Not yet released", "未公開"],
 // End generated messages
 ]

@@ -606,3 +606,38 @@ Project Key 與所用軟體、詞庫、模型的授權條文|Licenses for Projec
 無法讀取授權內容|Unable to read the licenses|ライセンスを読み込めません
 檔案可能已損壞，請重新安裝 Project Key|The file may be damaged. Reinstall Project Key.|ファイルが壊れている可能性があります。Project Key を再インストールしてください
 在 GitHub 查看原始檔案|View the original file on GitHub|GitHub で元のファイルを見る
+螢幕取字（OCR）|Screen OCR|画面 OCR
+螢幕取字|Screen OCR|画面 OCR
+啟用螢幕取字（OCR）|Enable Screen OCR|画面 OCR を有効にする
+框選螢幕區域辨識文字或 QR Code，放開後自動複製到剪貼簿|Capture a screen area to recognize text or QR codes and copy it to the clipboard.|画面の範囲を選択して文字や QR コードを認識し、クリップボードにコピーします
+螢幕取字快捷鍵|Screen OCR shortcut|画面 OCR ショートカット
+按下快捷鍵後框選螢幕區域（Esc 或右鍵取消）|Press the shortcut, then drag to select an area (Esc or right-click cancels).|ショートカットを押して範囲を選択します（Esc または右クリックでキャンセル）
+辨識後動作|After recognition|認識後の動作
+複製到剪貼簿|Copy to clipboard|クリップボードにコピー
+複製並輸入至游標處|Copy and insert at cursor|コピーしてカーソル位置に入力
+僅輸入至游標處|Insert at cursor only|カーソル位置に入力のみ
+保留換行|Keep line breaks|改行を保持
+移除換行|Remove line breaks|改行を削除
+辨識多行文字時保留原有換行；仍可在結果通知中單次切換|Preserve line breaks in multi-line text. You can still toggle per capture in the toast.|複数行の改行を保持します。結果通知から 1 回ごとに切り替えることもできます
+同時辨識 QR Code|Detect QR codes|QR コードも認識
+框選區域內含 QR Code 時自動解碼內容，網址可在通知中開啟|Automatically decode QR codes in the selected area and offer opening links.|選択範囲に QR コードがある場合、内容をデコードしてリンクを開けます
+辨識引擎|Recognition engine|認識エンジン
+系統內建|System built-in|システム内蔵
+本機離線模型|Local offline model|ローカルオフラインモデル
+使用作業系統內建的文字辨識，或切換為下載的本機離線模型|Use the OS built-in OCR or switch to the downloaded local model.|OS 標準の文字認識、またはダウンロードしたローカルモデルを使用します
+本機 OCR 模型|Local OCR model|ローカル OCR モデル
+可選下載，提供跨平台一致的中文、英文與日文辨識；約 25 MB|Optional download for consistent CJK and English OCR across platforms. About 25 MB.|任意のダウンロード。クロスプラットフォーム対応の日中英 OCR モデル（約 25 MB）
+移除本機 OCR 模型？|Remove local OCR model?|ローカル OCR モデルを削除しますか？
+螢幕錄製權限|Screen Recording access|画面収録の許可
+需要「螢幕錄製」權限才能擷取畫面文字，影像僅在本機處理，不會儲存或上傳|Screen Recording access is needed to capture screen text. Images stay on-device and are never saved or uploaded.|画面の文字を取得するには「画面収録」の許可が必要です。画像はローカル処理のみで保存・送信されません
+已複製 %s 字|Copied %s chars|%s 文字をコピーしました
+已輸入 %s 字|Inserted %s chars|%s 文字を入力しました
+已複製並輸入 %s 字|Copied and inserted %s chars|%s 文字をコピーして入力しました
+已複製 QR Code|Copied QR code|QR コードをコピーしました
+開啟連結|Open link|リンクを開く
+插入|Insert|挿入
+未偵測到文字|No text detected|文字が検出されませんでした
+尚無可用的 OCR 引擎，請在設定下載並切換至本機離線模型|No OCR engine available. Download and switch to the local offline model in Settings.|利用可能な OCR エンジンがありません。設定からローカルオフラインモデルをダウンロードして切り替えてください
+拖曳框選文字或 QR Code · 按住空白鍵移動 · Esc 取消|Drag to select text or QR code · Hold Space to move · Esc cancels|ドラッグで文字や QR コードを選択・Space で移動・Esc でキャンセル
+螢幕擷取|Screen capture|画面キャプチャ
+尚未發布|Not yet released|未公開

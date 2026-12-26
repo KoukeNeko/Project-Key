@@ -29,8 +29,13 @@
 #include <fcitx/statusarea.h>
 #include <fcitx/text.h>
 #include <fcitx/userinterfacemanager.h>
+#include <fcntl.h>
 #include <notifications_public.h>
+#include <spawn.h>
+#include <sys/wait.h>
 #include <unistd.h>
+
+extern char** environ;
 #define explicit xkb_explicit  // xkb.h names a field explicit, a keyword in C++
 #include <xcb/xkb.h>
 #undef explicit
@@ -46,6 +51,7 @@
 #include <cstring>
 #include <filesystem>
 #include <cctype>
+#include <cerrno>
 #include <functional>
 #include <map>
 #include <memory>
@@ -57,16 +63,11 @@
 #include <vector>
 
 #ifdef PROJECTKEY_ADVANCED_MODEL
-#include <fcntl.h>
 #include <signal.h>
-#include <spawn.h>
-#include <sys/wait.h>
 
 #include "speech/DictationPreview.h"
 #include "speech/Microphone.h"
 #include "speech/SpeechProtocol.h"
-
-extern char** environ;
 #endif
 #include "controller/Controller.h"
 #include "controller/InPlaceReview.h"
@@ -144,6 +145,11 @@ FCITX_CONFIG_ENUM_NAME_WITH_I18N(Japanese, N_("關閉"), N_("羅馬字"), N_("�
 // Setting::kSpeechChinese, kSpeechEnglish and kSpeechJapanese's numbers: what dictation listens with (SettingsRows::kSpeechModels).
 enum class SpeechModelChoice { BlackBear, Qwen3ASR };
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(SpeechModelChoice, N_("台灣黑熊"), N_("Qwen3-ASR"));
+// Setting::kOcrAction (OcrAction) and Setting::kOcrEngine (OcrEngineMode).
+enum class OcrActionChoice { Copy, CopyAndInsert, Insert };
+FCITX_CONFIG_ENUM_NAME_WITH_I18N(OcrActionChoice, N_("複製到剪貼簿"), N_("複製並輸入至游標處"), N_("僅輸入至游標處"));
+enum class OcrEngineChoice { Native, Model };
+FCITX_CONFIG_ENUM_NAME_WITH_I18N(OcrEngineChoice, N_("系統內建"), N_("本機離線模型"));
 // Setting::kThemeColor, in Metrics::Colors::ThemeColor's order.
 enum class ThemeColor { Teal, Blue, Purple, Pink, Orange, Green, Graphite, System, Custom };
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(ThemeColor, N_("青綠"), N_("藍"), N_("紫"), N_("粉"), N_("橘"), N_("綠"), N_("石墨"), N_("跟隨系統"), N_("自訂"));
@@ -277,6 +283,16 @@ FCITX_CONFIGURATION(
     fcitx::OptionWithAnnotation<SpeechModelChoice, SpeechModelChoiceI18NAnnotation> speechJapanese{
         this, "SpeechJapanese", "日文", static_cast<SpeechModelChoice>(Settings::DefaultValue(Setting::kSpeechJapanese))};
     fcitx::Option<bool> checkForUpdates{this, "CheckForUpdates", "自動檢查更新", DefaultFlag(Setting::kCheckForUpdates)};
+    fcitx::Option<bool> ocr{this, "Ocr", "啟用螢幕取字（OCR）", DefaultFlag(Setting::kOcr)};
+    fcitx::Option<fcitx::Key, fcitx::KeyConstrain> ocrKey{
+        this, "OcrKey", "螢幕取字快捷鍵", fcitx::Key("Control+Shift+O"),
+        fcitx::KeyConstrain(fcitx::KeyConstrainFlag::AllowModifierLess)};
+    fcitx::OptionWithAnnotation<OcrActionChoice, OcrActionChoiceI18NAnnotation> ocrAction{
+        this, "OcrAction", "辨識後動作", static_cast<OcrActionChoice>(Settings::DefaultValue(Setting::kOcrAction))};
+    fcitx::Option<bool> ocrKeepLineBreaks{this, "OcrKeepLineBreaks", "保留換行", DefaultFlag(Setting::kOcrKeepLineBreaks)};
+    fcitx::Option<bool> ocrQrCode{this, "OcrQrCode", "同時辨識 QR Code", DefaultFlag(Setting::kOcrQrCode)};
+    fcitx::OptionWithAnnotation<OcrEngineChoice, OcrEngineChoiceI18NAnnotation> ocrEngine{
+        this, "OcrEngine", "辨識引擎", static_cast<OcrEngineChoice>(Settings::DefaultValue(Setting::kOcrEngine))};
     // Held to dictate: a modifier alone, a key that types nothing, or a combination (Settings/Rows.h's RecordedKey).
     fcitx::Option<fcitx::Key, fcitx::KeyConstrain> dictationKey{
         this, "DictationKey", "語音輸入鍵", fcitx::Key(FcitxKey_Alt_R),
@@ -334,6 +350,11 @@ class ConfigSettings : public Settings {
       case Setting::kBackslashKey: return *config_.backslashKey;
       case Setting::kModePerApp: return *config_.modePerApp;
       case Setting::kGameMode: break;  // not offered here yet
+      case Setting::kOcr: return *config_.ocr;
+      case Setting::kOcrAction: return static_cast<int>(*config_.ocrAction);
+      case Setting::kOcrKeepLineBreaks: return *config_.ocrKeepLineBreaks;
+      case Setting::kOcrQrCode: return *config_.ocrQrCode;
+      case Setting::kOcrEngine: return static_cast<int>(*config_.ocrEngine);
       case Setting::kShowModeOnFocus: return *config_.showModeOnFocus;
       case Setting::kShowWidthFill: return *config_.showWidthFill;
       case Setting::kShowModeBadge: return *config_.showModeBadge;
@@ -1304,6 +1325,16 @@ class Engine : public fcitx::InputMethodEngineV2 {
       event.filterAndAccept();
       return;
     }
+    if (!event.isRelease() && settings_.flag(Setting::kOcr) &&
+        !event.inputContext()->capabilityFlags().test(fcitx::CapabilityFlag::Password) &&
+        !event.inputContext()->capabilityFlags().test(fcitx::CapabilityFlag::Sensitive) &&
+        event.key().check(config_.ocrKey->normalize())) {
+      if (!event.key().states().test(fcitx::KeyState::Repeat)) {
+        launchOcr(event.inputContext());
+      }
+      event.filterAndAccept();
+      return;
+    }
     // While dictation is on, its key is Project Key's, pressed and released.
     if (handleDictationKey(controller, event)) return;
     switch (sym) {
@@ -1698,7 +1729,9 @@ class Engine : public fcitx::InputMethodEngineV2 {
     Interface::selection = Interface::Read();
     checkAction_.setShortText(Interface::Tr("檢查 Project Key 安裝"));
     std::string release = settings_.flag(Setting::kCheckForUpdates) ? newerRelease_ : "";
-    for (const MenuItem& item : InputMenu(SwitchesScript(settings_), WritesSimplified(environment_), environment_.fullWidth, release, settings_.flag(Setting::kFullWidthToggle), panel_.shows(*ic), keyboardVisible_)) {
+    for (const MenuItem& item : InputMenu(SwitchesScript(settings_), WritesSimplified(environment_), environment_.fullWidth, release,
+                                          settings_.flag(Setting::kFullWidthToggle), panel_.shows(*ic), keyboardVisible_,
+                                          GameState::kNotOffered, settings_.flag(Setting::kOcr))) {
       auto [at, made] = menuActions_.try_emplace(item.command);
       fcitx::SimpleAction& action = at->second;
       if (made) {
@@ -1751,6 +1784,9 @@ class Engine : public fcitx::InputMethodEngineV2 {
         }
         syncMenu(ic);
         return;
+      case MenuCommand::kOcr:
+        launchOcr(ic);
+        return;
       case MenuCommand::kGameMode:  // not offered here yet
       case MenuCommand::kSeparator:
         return;
@@ -1768,6 +1804,79 @@ class Engine : public fcitx::InputMethodEngineV2 {
   }
   void reloadAdvanced() {
     dictation_.reload();
+  }
+  void launchOcr(fcitx::InputContext* ic) {
+#ifdef PROJECTKEY_OCR_HELPER
+    if (!settings_.flag(Setting::kOcr)) return;
+    if (ic && (ic->capabilityFlags().test(fcitx::CapabilityFlag::Password) ||
+               ic->capabilityFlags().test(fcitx::CapabilityFlag::Sensitive))) {
+      return;
+    }
+    if (access(PROJECTKEY_OCR_HELPER, X_OK) != 0) return;
+    auto target = ic ? ic->watch() : fcitx::TrackableObjectReference<fcitx::InputContext>();
+    uint64_t generation = ++ocrGeneration_;
+    std::string action = std::to_string(settings_.get(Setting::kOcrAction));
+    std::string keepBreaks = std::to_string(settings_.get(Setting::kOcrKeepLineBreaks));
+    std::string qr = std::to_string(settings_.get(Setting::kOcrQrCode));
+    std::string engine = std::to_string(settings_.get(Setting::kOcrEngine));
+    uint32_t accent = Metrics::Colors::ThemeOf(settings_.get(Setting::kThemeColor), Metrics::Colors::kNoColor,
+                                               static_cast<uint32_t>(settings_.get(Setting::kCustomThemeColor)))
+                          .accent;
+    char hex[16];
+    std::snprintf(hex, sizeof(hex), "%06x", accent & 0xFFFFFFu);
+    std::string accentStr(hex);
+    std::thread([this, target, generation, action, keepBreaks, qr, engine, accentStr]() mutable {
+      int outPipe[2]{-1, -1};
+      if (pipe2(outPipe, O_CLOEXEC) != 0) return;
+      posix_spawn_file_actions_t actions;
+      posix_spawn_file_actions_init(&actions);
+      posix_spawn_file_actions_adddup2(&actions, outPipe[1], STDOUT_FILENO);
+      char program[] = PROJECTKEY_OCR_HELPER;
+      char flagAction[] = "--action";
+      char flagKeepBreaks[] = "--keep-breaks";
+      char flagQr[] = "--qr";
+      char flagEngine[] = "--engine";
+      char flagAccent[] = "--accent";
+      char* argv[] = {program,       flagAction, action.data(), flagKeepBreaks, keepBreaks.data(), flagQr,
+                      qr.data(),     flagEngine, engine.data(), flagAccent,     accentStr.data(),  nullptr};
+      pid_t pid = -1;
+      int spawned = posix_spawn(&pid, program, &actions, nullptr, argv, environ);
+      posix_spawn_file_actions_destroy(&actions);
+      close(outPipe[1]);
+      if (spawned != 0) {
+        close(outPipe[0]);
+        return;
+      }
+      FILE* stream = fdopen(outPipe[0], "rb");
+      if (!stream) {
+        close(outPipe[0]);
+        int status = 0;
+        waitpid(pid, &status, 0);
+        return;
+      }
+      uint8_t hdr[4]{};
+      while (std::fread(hdr, 1, sizeof(hdr), stream) == sizeof(hdr)) {
+        uint32_t len = static_cast<uint32_t>(hdr[0]) | (static_cast<uint32_t>(hdr[1]) << 8) |
+                       (static_cast<uint32_t>(hdr[2]) << 16) | (static_cast<uint32_t>(hdr[3]) << 24);
+        if (len == 0 || len > (1u << 20)) break;
+        std::string text(len, '\0');
+        if (std::fread(text.data(), 1, len, stream) != len) break;
+        refineDispatcher_.schedule([this, target, generation, text = std::move(text)]() {
+          if (generation != ocrGeneration_ || !settings_.flag(Setting::kOcr)) return;
+          fcitx::InputContext* ctx = target.get();
+          if (ctx && ctx->hasFocus() && !ctx->capabilityFlags().test(fcitx::CapabilityFlag::Password) &&
+              !ctx->capabilityFlags().test(fcitx::CapabilityFlag::Sensitive)) {
+            ctx->commitString(text);
+          }
+        });
+      }
+      std::fclose(stream);
+      int status = 0;
+      waitpid(pid, &status, 0);
+    }).detach();
+#else
+    (void)ic;
+#endif
   }
   // A step of dictation (Client::dictate), from the session of ic. While recording, the session that
   // has the focus (or else the one it started in) gets the microphone's level to draw.
@@ -1900,6 +2009,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
   fcitx::TrackableObjectReference<fcitx::InputContext> dictating_;  // where the recording started
   std::optional<std::string> unfocusedDictation_;  // said while no field of Project Key's had the focus
   std::unique_ptr<fcitx::EventSourceTime> dictationTimer_;  // while recording
+  uint64_t ocrGeneration_ = 0;
   UpdateCheck updates_{instance_->eventLoop()};
   SettingsObject settingsObject_{environment_, config_, [this] { reloadAdvanced(); }, [this] {
     Interface::selection = Interface::Read();
