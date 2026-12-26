@@ -34,7 +34,7 @@
 <tr><td>Rime</td><td>依方案而定，可自訂</td><td><code>fcitx5-rime</code></td></tr>
 <tr><td>Project Key</td><td>注音、拼音、雙拼、日文（Beta）</td><td>使用下方安裝指令</td></tr>
 </tbody></table></div>
-<p>想用發行版官方套件庫、設定簡單，可選前兩者。想完全自訂方案，可選 Rime。想以整句上下文自動選字，可試 Project Key。</p>
+<p>前兩者可從發行版官方套件庫安裝，設定也簡單。Rime 適合需要完全自訂方案的人。需要依整句上下文自動選字時，可試 Project Key。</p>
 <h2>從官方套件庫安裝 Fcitx5</h2>
 <p>以 Debian 與 Ubuntu 的新酷音為例：</p>
 <pre><code>sudo apt install fcitx5 fcitx5-chewing
@@ -43,7 +43,7 @@ im-config -n fcitx5</code></pre>
 <h2>安裝 Project Key</h2>
 <p>以一般使用者執行，不加 <code>sudo</code>。需要管理員權限時，安裝程式會要求密碼。</p>
 <pre><code>curl -fsSL https://github.com/KoukeNeko/Project-Key/releases/latest/download/install.sh | sh</code></pre>
-<p>這行指令會安裝套件、選用 Fcitx5、設定自動啟動，並加入 Project Key。執行前可以先<a href="https://github.com/KoukeNeko/Project-Key/blob/main/platforms/linux/install.sh">查看安裝程式的內容</a>。</p>
+<p>這行指令會安裝套件、將系統的輸入法框架設為 Fcitx5、設定自動啟動，並加入 Project Key。執行前可以先<a href="https://github.com/KoukeNeko/Project-Key/blob/main/platforms/linux/install.sh">查看安裝程式的內容</a>。</p>
 <div class="tbl"><table>
 <thead><tr><th>發行版</th><th>安裝方式</th></tr></thead>
 <tbody>
@@ -58,7 +58,7 @@ im-config -n fcitx5</code></pre>
 <pre><code>gnome-extensions enable project-key@koukeneko.github.io</code></pre>
 <h3>候選字變成方框</h3>
 <p>系統可能缺少中文字型。Debian 與 Ubuntu 可安裝 <code>fonts-noto-cjk</code>。</p>
-<h3>想知道哪裡沒設定好</h3>
+<h3>檢查安裝與設定</h3>
 <p>一般 Fcitx5 問題可執行 <code>fcitx5-diagnose</code>。使用 Project Key 時，在 Fcitx5 的 Project Key 選單選「檢查 Project Key 安裝」。</p>
 <h2>更新與移除</h2>
 <p>再次執行安裝指令即可更新。移除時執行：</p>

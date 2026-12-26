@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Project Key 免費中文輸入法｜注音、拼音、日文，支援 Mac、Windows、Linux</title>
-<meta name="description" content="Project Key 是免費開源的中文輸入法，支援注音、拼音、雙拼與日文輸入（Beta），打完整句再依上下文選字，全程離線執行。適用於 macOS、Windows 與 Linux。">
+<meta name="description" content="Project Key 是免費、公開原始碼的中文輸入法，支援注音、拼音、雙拼與日文輸入（Beta），依整句上下文選字，在本機執行。適用於 macOS、Windows 與 Linux。">
 <!-- Carried over from the previous gh-pages landing page: Search Console verification, canonical URL, share card. -->
 <meta name="google-site-verification" content="wUlDky6BYiaTRt3bYhsLmSqYRRPMu_xpuxBMCK92nz4">
 <link rel="canonical" href="https://koukeneko.github.io/Project-Key/">
@@ -15,7 +15,7 @@
 <meta property="og:locale" content="zh_TW">
 <meta property="og:url" content="https://koukeneko.github.io/Project-Key/">
 <meta property="og:title" content="Project Key 免費中文輸入法｜注音、拼音、日文，支援 Mac、Windows、Linux">
-<meta property="og:description" content="免費開源的中文輸入法，支援注音、拼音、雙拼與日文輸入（Beta），打完整句再依上下文選字，全程離線執行。適用於 macOS、Windows 與 Linux。">
+<meta property="og:description" content="免費、公開原始碼的中文輸入法，支援注音、拼音、雙拼與日文輸入（Beta），依整句上下文選字，在本機執行。適用於 macOS、Windows 與 Linux。">
 <meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
@@ -27,7 +27,7 @@
   "@type": "SoftwareApplication",
   "name": "Project Key",
   "alternateName": "Project Key 輸入法",
-  "description": "免費開源的中文輸入法，提供注音、拼音、雙拼與日文輸入（Beta），支援 macOS、Windows 與 Linux（Fcitx5）。打完整句再依上下文選字並標出沒把握的詞；支援大千、倚天、許氏、漢語拼音、雙拼共 24 種排列，另可選配離線語音輸入。",
+  "description": "免費、公開原始碼的中文輸入法，提供注音、拼音、雙拼與日文輸入（Beta），支援 macOS、Windows 與 Linux（Fcitx5）。依整句上下文選字，並標出可能選錯的詞；支援大千、倚天、許氏、漢語拼音、雙拼共 24 種排列，另可選配離線語音輸入。",
   "url": "https://koukeneko.github.io/Project-Key/",
   "image": "https://koukeneko.github.io/Project-Key/og.png",
   "applicationCategory": "UtilitiesApplication",
@@ -320,12 +320,12 @@ footer a:hover{color:var(--ink);text-decoration:underline}
     <div class="cap"><span class="res"><i class="k"></i><span>引擎選出</span><strong id="cap-s"></strong></span><span id="cap-n"></span></div>
   </div>
   <div class="head">
-    <h1 id="h1">打完整句再轉換，<br>少停下來挑字。</h1>
+    <h1 id="h1">看整句選字的<br>中文輸入法</h1>
   </div>
   <div class="row">
-    <p>Project Key 是免費開源的中文輸入法，適用 macOS、Windows 與 Linux，從選字到語音辨識全部離線執行。整句打完再看前後文排同音字，不用每兩個字就停下來選。</p>
+    <p>免費、公開原始碼，支援注音、拼音、雙拼與日文（Beta），可在 macOS、Windows 與 Linux 使用。選字與語音辨識<span class="nb">都在本機執行。</span></p>
     <div class="go">
-      <div class="stat">注音盲測一次打對<b>5,053<span>/5,700</span></b></div>
+      <div class="stat">注音盲測整句正確<b>5,053<span>/5,700</span></b></div>
       <div class="inst">
         <span class="os">macOS · Homebrew</span>
         <div class="cmd"><code id="c-hero">brew install --cask koukeneko/tap/project-key</code><button class="copy" type="button" data-copy="c-hero">複製</button></div>
@@ -338,34 +338,34 @@ footer a:hover{color:var(--ink);text-decoration:underline}
 <section class="sec wrap" id="how" aria-labelledby="how-h">
   <p class="eyebrow">選字機制</p>
   <div class="top2">
-    <h2 id="how-h">不只看單詞，<span class="nb">連整句一起算</span></h2>
-    <p class="lede">上面這句 11 個音節，光算單字同音組合就有 195 兆種。多數注音輸入法只看到相鄰兩個詞，Project Key 會同時比對三層資訊，挑出<b>整句讀起來最順</b>的那個寫法。</p>
+    <h2 id="how-h">以整句為單位選字</h2>
+    <p class="lede">上面這句有 11 個音節，光看單字，同音組合就約有 195 兆種。Project Key 把詞庫、相鄰三字和整句模型的分數合併計算，選出分數最高的寫法。</p>
   </div>
-  <div class="layers" role="img" aria-label="同一句「明天早上七點要去搭高鐵」上的三層評分：詞庫看常用詞與詞頻，相鄰三字看連續三個字的搭配，整句語言模型看整句通順度">
+  <div class="layers" role="img" aria-label="同一句「明天早上七點要去搭高鐵」上的三層評分：詞庫看詞與詞頻，相鄰三字看連續三個字的搭配，整句模型看整句通順度">
     <span></span>
     <div class="row-c" aria-hidden="true">
       <span class="ch2"><small>ㄇㄧㄥˊ</small>明</span><span class="ch2"><small>ㄊㄧㄢ</small>天</span><span class="ch2"><small>ㄗㄠˇ</small>早</span><span class="ch2"><small>ㄕㄤˋ</small>上</span><span class="ch2"><small>ㄑㄧ</small>七</span><span class="ch2"><small>ㄉㄧㄢˇ</small>點</span><span class="ch2"><small>ㄧㄠˋ</small>要</span><span class="ch2"><small>ㄑㄩˋ</small>去</span><span class="ch2"><small>ㄉㄚ</small>搭</span><span class="ch2"><small>ㄍㄠ</small>高</span><span class="ch2"><small>ㄊㄧㄝˇ</small>鐵</span>
     </div>
-    <p class="lab"><b>詞庫</b>先用常用詞與詞頻組出候選斷詞</p>
+    <p class="lab"><b>詞庫</b>列出同音的詞和各自的詞頻</p>
     <div class="lg" aria-hidden="true">
       <span class="w" style="grid-column:1/span 2">明天</span><span class="w" style="grid-column:3/span 2">早上</span><span class="w" style="grid-column:5/span 2">七點</span><span class="w" style="grid-column:7/span 1">要</span><span class="w" style="grid-column:8/span 1">去</span><span class="w" style="grid-column:9/span 1">搭</span><span class="w" style="grid-column:10/span 2">高鐵</span>
     </div>
-    <p class="lab"><b>相鄰三字</b>看每三個連續字平常常不常這樣接</p>
+    <p class="lab"><b>相鄰三字</b>評估連續三個字的搭配</p>
     <div class="lg" aria-hidden="true" id="tri"></div>
-    <p class="lab"><b>整句語言模型</b>用小型字元級 GPT-2 判斷整句通不通順</p>
+    <p class="lab"><b>整句模型</b>用字元級 GPT-2 評估整句是否通順</p>
     <div class="lg" aria-hidden="true"><span class="wh" style="grid-column:1/-1"></span></div>
   </div>
-  <p class="fine">組合數為各讀音在詞庫中的單字數相乘：30 × 18 × 11 × 14 × 71 × 14 × 37 × 21 × 13 × 39 × 6 = 195,380,444,619,360。引擎實際以詞為單位比對，上圖斷詞為示意；首屏路徑圖每欄僅畫出最常用的幾個字，上下順序不代表排名。詞庫源自 McBopomofo。</p>
+  <p class="fine">組合數為各讀音在詞庫中的單字數相乘：30 × 18 × 11 × 14 × 71 × 14 × 37 × 21 × 13 × 39 × 6 = 195,380,444,619,360。引擎實際以詞為單位比對，上圖的斷詞是示意。頁首路線圖每欄只畫出最常用的幾個字，上下位置不代表排名。詞庫源自 McBopomofo。</p>
 </section>
 
 <section class="sec wrap" id="score" aria-labelledby="score-h">
   <p class="eyebrow">公開盲測</p>
   <div class="grid">
     <div>
-      <h2 id="score-h"><span class="nb">5,700 句盲測，</span><span class="nb">5,053 句一次打對</span></h2>
-      <p class="lede">第三批測試集收錄 19 種領域共 5,700 句（真實語料 4 類 1,200 句、生成語料 15 類 4,500 句），完全不進訓練或調參。每句用大千鍵位一口氣打完、不手動選字，直接拿輸出與原句比對。</p>
+      <h2 id="score-h"><span class="nb">5,700 句盲測，</span><span class="nb">5,053 句整句正確</span></h2>
+      <p class="lede">第三批測試集共 5,700 句，分成 19 類：真實語料 4 類 1,200 句，生成語料 15 類 4,500 句。題目未用於 Project Key 的訓練或調校。每句以大千鍵位逐鍵輸入，中途不選字，再與原句比對。</p>
       <div class="acts">
-        <a class="btn line" href="benchmark.html">看其他 11 套輸入法對比 →</a>
+        <a class="btn line" href="benchmark.html">與其他 11 套輸入法比較 →</a>
         <a class="more" href="https://github.com/KoukeNeko/Project-Key/blob/fair-eval-2026-12/reports/fair-2026-12/mac-c/README.md">完整報告與重現方式 ↗</a>
       </div>
     </div>
@@ -382,7 +382,7 @@ footer a:hover{color:var(--ink);text-decoration:underline}
         <div><h3>維基 wiki<span>217<small> / 300</small></span></h3><div class="dots" id="d-wiki"></div></div>
       </div>
       <p class="key"><span><i></i>整句正確</span><span><i class="x"></i>含錯字（真實 4 類共 155 句）</span></p>
-      <p class="fine">上圖為真實語料 4 類共 1,200 句（整句正確 1,045 句、87.1%）；其餘 15 個生成分類共 4,500 句為 89.1%。數據為 Project Key 0.21.5（models-2026-12-25）由共用 C++20 核心引擎（Windows x64）同集測得；帶前文全體正確率 90.3%、打字習慣 89.1%。Windows 峰值工作集 31.5 MB／提交 21.9 MB，macOS 峰值 footprint † 沿用同架構實測值 28.2 MB（0.19.3 macOS 實裝版為 88.4%、28.1 MB）。</p>
+      <p class="fine">上圖為真實語料 4 類共 1,200 句，整句正確 1,045 句（87.1%）；其餘 15 類生成語料為 89.1%。成績由 Project Key 0.21.5（models-2026-12-25）的核心引擎在 Windows x64 上測得。同一批題目，在游標前放入最多 64 字前文時，整句正確率為 90.3%；依打字習慣把輕聲改打本調時為 89.1%。Windows 峰值工作集 31.5 MB、提交記憶體 21.9 MB。† 0.21.5 未在 macOS 重測記憶體，28.2 MB 是模型結構相同的開發版（072c1a4）在 macOS 實測的 footprint。0.19.3 在 macOS 實測為 88.4%、28.1 MB。</p>
     </div>
   </div>
 </section>
@@ -391,8 +391,8 @@ footer a:hover{color:var(--ink);text-decoration:underline}
   <p class="eyebrow">快速修正</p>
   <div class="grid">
     <div>
-      <h2 id="fix-h">沒把握的字先畫底線，<span class="nb">按 Tab 跳過去改</span></h2>
-      <p class="lede">以盲測第 448 句「我明天再買一把新的還你」為例，舊版 0.16.0 曾把「再」選成「在」。只要引擎對某個字沒那麼有把握，就會先加上底線；按 <code>Space</code> 開候選再按 <code>Tab</code>，游標直接跳過去改那一個字。</p>
+      <h2 id="fix-h">以底線標出<span class="nb">可能選錯的字</span></h2>
+      <p class="lede">第一批盲測的 c0448 句，原句是「我明天再買一把新的還你」。0.16.0 在沒有前文時把「再」選成「在」，並在這個字加上底線。在 macOS 按 <code>Space</code> 開候選，再按 <code>Tab</code> 就會跳到這個字；Windows 與 Linux 預設在開候選時就停在這裡。</p>
     </div>
     <div class="demo" id="demo" tabindex="0" aria-label="修正示範，可用鍵盤操作">
       <div class="pre" id="pre"><span class="txt" id="pre-t" aria-live="polite"></span><span class="st-t" id="pre-s"></span></div>
@@ -400,35 +400,35 @@ footer a:hover{color:var(--ink);text-decoration:underline}
       <svg class="lat" id="fixsvg" role="img" aria-label="「在、再、載」三個同音字中，路線先經過「在」，修正後改經「再」"></svg>
       <ol class="steps" id="steps">
         <li><button type="button" data-s="0"><span class="keys"><kbd>輸入</kbd></span><span>整句打完，「在」出現底線</span></button></li>
-        <li><button type="button" data-s="1"><span class="keys"><kbd>Space</kbd><kbd>Tab</kbd></span><span>開候選，跳到沒把握的「在」</span></button></li>
+        <li><button type="button" data-s="1"><span class="keys"><kbd>Space</kbd><kbd>Tab</kbd></span><span>開候選，跳到加底線的「在」</span></button></li>
         <li><button type="button" data-s="2"><span class="keys"><kbd>2</kbd><i>或</i><kbd>→</kbd><kbd>Enter</kbd></span><span>改成「再」</span></button></li>
         <li><button type="button" data-s="3"><span class="keys"><kbd>Enter</kbd></span><span>送出整句</span></button></li>
       </ol>
-      <div class="ctl"><button class="btn" type="button" id="next">下一步</button><p>點一下示範區，也能直接用鍵盤照著按。</p></div>
+      <div class="ctl"><button class="btn" type="button" id="next">下一步</button><p>點選示範區後，也可以用鍵盤依上列步驟操作。</p></div>
     </div>
   </div>
 </section>
 
 <section class="sec wrap" id="features" aria-labelledby="feat-h">
   <p class="eyebrow">功能與設定</p>
-  <h2 id="feat-h">平常打字會用到的細節</h2>
+  <h2 id="feat-h">輸入方式與常用功能</h2>
   <div class="feat-cols">
     <div class="feat-col">
       <p class="lab">輸入方式</p>
       <ul class="feat-list">
-        <li><h3>注音</h3><p>支援大千、倚天、許氏、倚天 26 鍵與 IBM 五種鍵盤排列；依系統鍵位判讀，QWERTZ、AZERTY 鍵盤也正常。</p></li>
-        <li><h3>拼音<span class="tag">BETA</span></h3><p>包含漢語拼音、注音二式與 8 種雙拼共 19 種方案，同樣支援整句上下文選字。</p></li>
-        <li><h3>日文假名<span class="tag">BETA</span></h3><p>開啟「日文輸入」後可用 <code>Shift</code> 切到日文，以羅馬字或注音打假名再轉漢字。</p></li>
-        <li><h3>省略聲調與簡拼<span class="tag">設定中開啟</span></h3><p>可省略一聲空白連打（如 <code>ㄕㄉㄜ</code> →「是的」），或只打聲母簡拼（如 <code>ㄎㄧ</code> →「可以」）。</p></li>
+        <li><h3>注音</h3><p>支援大千、倚天、許氏、倚天 26 鍵與 IBM 五種排列。按鍵依系統鍵盤配置判讀，QWERTZ、AZERTY 鍵盤也能用。</p></li>
+        <li><h3>拼音<span class="tag">BETA</span></h3><p>漢語拼音、注音二式等 11 種拼音，加上 8 種雙拼，共 19 種方案。選字方式與注音相同。</p></li>
+        <li><h3>日文假名<span class="tag">BETA</span></h3><p>開啟「日文輸入」後，按 <code>Shift</code> 切到日文，用羅馬字或注音輸入假名，再轉成漢字。</p></li>
+        <li><h3>省略聲調與簡拼<span class="tag">設定中開啟</span></h3><p>開啟省略聲調後不必按聲調鍵，<code>ㄕㄉㄜ</code> 會得到「是的」。簡拼則是每個字只打第一個注音，<code>ㄎㄧ</code> 會得到「可以」。</p></li>
       </ul>
     </div>
     <div class="feat-col">
-      <p class="lab">日常習慣與進階</p>
+      <p class="lab">編輯與個人化</p>
       <ul class="feat-list">
-        <li><h3>中英混打與互轉</h3><p>中文模式可直接打英文或 <code>USB線</code>、<code>GitHub</code> 等混詞；習慣自己切中英的話可在設定裡關掉「中英混打」，忘記切換時仍能按 <code>Tab</code> 把 <code>su3cl3</code> 轉回「你好」。</p></li>
-        <li><h3>自訂詞</h3><p>在設定中編輯 <code>phrases.txt</code>，存檔後下一句馬上就能打出。</p></li>
-        <li><h3>選字記憶</h3><p>手動改過的詞會在相同上下文優先出現；進到密碼管理器或安全輸入欄位會自動暫停學習。</p></li>
-        <li><h3>離線語音輸入<span class="tag">選用</span></h3><p>下載語音模型後，按住右 <code>Alt</code>（macOS 為右 <code>⌥</code>）說話、放開即轉文字，純 CPU 辨識。</p></li>
+        <li><h3>中英混打與互轉</h3><p>中文模式可直接輸入英文，以及 <code>USB線</code>、<code>CP值</code> 這類混合詞；習慣手動切換中英時，可在設定中關閉「中英混打」。忘記切換而打出 <code>su3cl3</code> 時，按 <code>Tab</code> 可轉成「你好」。</p></li>
+        <li><h3>自訂詞</h3><p>在設定中編輯 <code>phrases.txt</code>，存檔後下一句就能用。</p></li>
+        <li><h3>選字記憶</h3><p>改過的選字會在相同上下文優先出現，紀錄只存在本機。在安全輸入欄位會暫停學習，macOS 與 Windows 也會在常見的密碼管理器中暫停。</p></li>
+        <li><h3>離線語音輸入<span class="tag">BETA</span></h3><p>在設定中開啟並下載語音模型後，按住右 <code>Alt</code>（macOS 為右 <code>⌥</code>）錄音，放開後由本機 CPU 辨識並轉成文字。</p></li>
       </ul>
     </div>
   </div>
@@ -438,21 +438,21 @@ footer a:hover{color:var(--ink);text-decoration:underline}
 <section class="sec wrap" id="install" aria-labelledby="inst-h">
   <p class="eyebrow">下載與安裝</p>
   <div class="top2">
-    <h2 id="inst-h">跨平台共用<span class="nb">同一套核心引擎</span></h2>
-    <p class="lede">macOS、Windows 與 Linux 都能一行指令裝好，也可以下載單檔安裝程式。</p>
+    <h2 id="inst-h">四個平台共用<span class="nb">同一套引擎</span></h2>
+    <p class="lede">macOS、Windows 與 Linux 可用下列指令安裝，也可以下載安裝檔。iOS 目前需自行從原始碼建置。</p>
   </div>
   <div class="plat">
     <div><h3>macOS</h3><span class="req">13 以上<br>Apple 晶片</span><div class="cmd"><pre id="c-mac">brew install --cask koukeneko/tap/project-key</pre><button class="copy" type="button" data-copy="c-mac">複製</button></div>
       <p class="dl"><b>單檔安裝</b><a data-asset="-macos\.pkg$" data-name href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.21.5/ProjectKey-0.21.5-macos.pkg">ProjectKey-0.21.5-macos.pkg</a>（<span class="sz">187 MB</span>），按兩下開啟安裝程式。</p></div>
     <div><h3>Windows</h3><span class="req">Windows 10 1809 以上<br>x64 或 ARM64</span><div class="cmd"><pre id="c-win">scoop bucket add koukeneko https://github.com/KoukeNeko/scoop-bucket
 scoop install koukeneko/project-key</pre><button class="copy" type="button" data-copy="c-win">複製</button></div>
-      <p class="dl"><b>單檔安裝</b><a data-asset="-windows-x64-setup\.exe$" href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.21.5/ProjectKey-0.21.5-windows-x64-setup.exe">x64</a>（<span class="sz">243 MB</span>）或 <a data-asset="-windows-arm64-setup\.exe$" href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.21.5/ProjectKey-0.21.5-windows-arm64-setup.exe">ARM64</a>（<span class="sz">238 MB</span>）安裝程式，按兩下執行。安裝檔尚無數位簽章，遇到系統警告請見<a href="windows-chinese-input.html#warning">說明</a>。</p></div>
+      <p class="dl"><b>單檔安裝</b><a data-asset="-windows-x64-setup\.exe$" href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.21.5/ProjectKey-0.21.5-windows-x64-setup.exe">x64</a>（<span class="sz">243 MB</span>）或 <a data-asset="-windows-arm64-setup\.exe$" href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.21.5/ProjectKey-0.21.5-windows-arm64-setup.exe">ARM64</a>（<span class="sz">238 MB</span>）安裝程式，按兩下執行。安裝檔目前沒有數位簽章，遇到系統警告請見<a href="windows-chinese-input.html#warning">說明</a>。</p></div>
     <div><h3>Linux</h3><span class="req">Fcitx5<br>以一般使用者執行</span><div class="cmd"><pre id="c-linux">curl -fsSL https://github.com/KoukeNeko/Project-Key/releases/latest/download/install.sh | sh</pre><button class="copy" type="button" data-copy="c-linux">複製</button></div>
       <p class="dl"><b>單檔安裝</b>Arch 可下載 <a data-asset="\.pkg\.tar\.zst$" data-name href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.21.5/fcitx5-projectkey-0.21.5-1-x86_64.pkg.tar.zst">fcitx5-projectkey-0.21.5-1-x86_64.pkg.tar.zst</a>（<span class="sz">194 MB</span>），以 <code>sudo pacman -U</code> 安裝；Debian、Ubuntu 與 Fedora 需另裝資料套件，請直接用上方指令。</p></div>
     <div><h3>iOS</h3><span class="req">17 以上<br>大千與拼音</span><p class="note">需自行從原始碼建置，步驟見 <a href="https://github.com/KoukeNeko/Project-Key/tree/main/platforms/ios">platforms/ios</a>。</p></div>
   </div>
   <div class="after">
-    <p>Linux 安裝腳本不需 sudo；GNOME 桌面需重新登入才會生效。更新或移除時，自訂詞與選字紀錄都會保留。</p>
+    <p>執行 Linux 安裝指令時不要加 sudo，需要管理員權限時會另外要求密碼。GNOME 桌面要重新登入才會生效。更新或移除時，自訂詞與選字紀錄都會保留。</p>
     <a class="more" href="https://github.com/KoukeNeko/Project-Key/releases">所有版本 ↗</a>
   </div>
   <footer>
@@ -557,7 +557,7 @@ const JA = [
 ];
 const MODES = {
   zy: { cols: ZH, slots: 5, s: '明天早上七點要去搭高鐵', n: '<b>11</b> 個音節，單字組合 <b>195,380,444,619,360</b> 種' },
-  py: { cols: ZH.map((c, i) => [PY[i], c[1], c[2]]), slots: 5, py: 1, s: '明天早上七點要去搭高鐵', n: '拼音與雙拼共 <b>19</b> 種方案，一樣支援整句選字' },
+  py: { cols: ZH.map((c, i) => [PY[i], c[1], c[2]]), slots: 5, py: 1, s: '明天早上七點要去搭高鐵', n: '拼音與雙拼共 <b>19</b> 種方案，選字方式與注音相同' },
   ja: { cols: JA, slots: 4, ja: 1, s: '明日は記者に会う', n: '用羅馬字或注音輸入假名，再轉成漢字' },
 };
 const lat = document.getElementById('lat');
