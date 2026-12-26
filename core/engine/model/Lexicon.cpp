@@ -878,10 +878,11 @@ std::vector<Formosa::Gramambular2::LanguageModel::Unigram> Lexicon::getUnigrams(
   if (IsLiteral(key)) return {Unigram(key.substr(sizeof(kLiteral) - 1), 0)};
   if (!japanese_) {
     if (auto marks = Punctuation::Marks(key); !marks.empty()) {
+      const std::string& userKey = Punctuation::UserReading(key);
       std::unordered_set<std::string> excludedValues;
-      for (const Unigram& u : excludedPhrases_.getUnigrams(key)) excludedValues.insert(u.value());
+      for (const Unigram& u : excludedPhrases_.getUnigrams(userKey)) excludedValues.insert(u.value());
       std::unordered_set<std::string> inserted;
-      unigrams = filterAndTransformUnigrams(userPhrases_.getUnigrams(key), excludedValues, inserted);
+      unigrams = filterAndTransformUnigrams(userPhrases_.getUnigrams(userKey), excludedValues, inserted);
       std::vector<Unigram> built;
       built.reserve(marks.size());
       for (std::string_view mark : marks) built.emplace_back(std::string(mark), 0.0);
@@ -969,7 +970,7 @@ std::vector<Formosa::Gramambular2::LanguageModel::Unigram> Lexicon::getUnigrams(
 }
 
 bool Lexicon::isUserPhrase(const std::string& reading, const std::string& value) {
-  auto own = userPhrases_.getUnigrams(reading);
+  auto own = userPhrases_.getUnigrams(Punctuation::UserReading(reading));
   return std::any_of(own.begin(), own.end(), [&](const auto& unigram) { return unigram.value() == value; });
 }
 
@@ -978,7 +979,7 @@ bool Lexicon::hasUnigrams(const std::string& key) {
   if (key.rfind(kEmojiList, 0) == 0) return std::strtoul(key.c_str() + sizeof(kEmojiList) - 1, nullptr, 10) < emojiGroups_.size();
   if (key.rfind(kLiteral, 0) == 0) return IsLiteral(key);
   if (!japanese_ && !Punctuation::Marks(key).empty()) {
-    return !excludedPhrases_.hasUnigrams(key) || !getUnigrams(key).empty();
+    return !excludedPhrases_.hasUnigrams(Punctuation::UserReading(key)) || !getUnigrams(key).empty();
   }
   if (flat_.loaded() && key != " " && !excludedPhrases_.hasUnigrams(key)) {
     const auto range = flat_.find(key);

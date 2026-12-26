@@ -366,7 +366,7 @@ void Controller::typeRoman(char key) {
 bool Controller::typePunctuation(char& key, bool control, bool empty, bool hadEmptyComposition) {
   if (!composer_->hasPendingReading() &&
       (key == '`' || (key == '~' && env_.settings->flag(Setting::kEmojiList)))) {
-    if (hasPendingRomanPunctuation()) {
+    if (hasPendingRomanPunctuation() && composer_->cursor() == composer_->readingCount()) {
       commit();
       empty = true;
     }

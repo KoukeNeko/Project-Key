@@ -34,6 +34,11 @@ std::span<const std::string_view> Marks(std::string_view reading) {
   return {};
 }
 
+const std::string& UserReading(const std::string& reading) {
+  static const std::string quote = "_punctuation_HanyuPinyin_\"";
+  return reading == "_punctuation_HanyuPinyin_\"_close" ? quote : reading;
+}
+
 std::string Reading(Lexicon& lm, std::string_view layoutName, char key, bool control) {
   if (control && key != '?' && key != ':') {
     std::string reading = "_ctrl_punctuation_" + std::string(1, key);

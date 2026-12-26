@@ -1942,13 +1942,19 @@ int main(int argc, char** argv) {
       std::filesystem::path pDir = TestRoot() / "ComposerTest-punctuation-override";
       std::filesystem::create_directories(pDir);
       std::ofstream(pDir / "phrases.txt", std::ios::binary)
-          << "☆ _punctuation_HanyuPinyin_/\nMACRO@DATE_TODAY_SHORT _punctuation_HanyuPinyin_/\n";
-      std::ofstream(pDir / "excluded.txt", std::ios::binary) << "÷ _punctuation_HanyuPinyin_/\n";
+          << "☆ _punctuation_HanyuPinyin_/\nMACRO@DATE_TODAY_SHORT _punctuation_HanyuPinyin_/\n"
+             "★ _punctuation_HanyuPinyin_\"\n";
+      std::ofstream(pDir / "excluded.txt", std::ios::binary) << "÷ _punctuation_HanyuPinyin_/\n” _punctuation_HanyuPinyin_\"\n";
       customLm->loadUserPhrases((pDir / "phrases.txt").string(), (pDir / "excluded.txt").string());
       auto overridden = customLm->getUnigrams("_punctuation_HanyuPinyin_/");
       assert(overridden.size() == 5 && overridden[0].value() == "☆" &&
              !overridden[1].value().starts_with("MACRO@") && overridden[2].value() == "、" &&
              overridden[3].value() == "/" && overridden[4].value() == "／");
+      // The closing quote has the custom and excluded words of the " key, with only the marks in another order.
+      auto closing = customLm->getUnigrams("_punctuation_HanyuPinyin_\"_close");
+      assert(closing.size() == 7 && closing[0].value() == "★" && closing[1].value() == "」" && closing[2].value() == "「");
+      assert(std::none_of(closing.begin(), closing.end(), [](const auto& mark) { return mark.value() == "”"; }));
+      assert(customLm->isUserPhrase("_punctuation_HanyuPinyin_\"_close", "★"));
       std::filesystem::remove_all(pDir);
     }
 

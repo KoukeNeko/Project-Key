@@ -2419,6 +2419,12 @@ int main(int argc, char** argv) {
     Type(controller, "ni3");
     assert(controller.handleKey(Special(ProjectKey::Key::kSpace)) && client.marked.empty() &&
            client.committed.substr(before) == "你、");
+    // ` opens the symbols at the cursor too, before a pending mark.
+    before = client.committed.size();
+    assert(controller.handleKey(Press("/")) && client.marked == "、");
+    assert(controller.handleKey(Special(ProjectKey::Key::kLeft)));
+    assert(controller.handleKey(Press("`")) && client.committed.size() == before && client.marked.ends_with("、"));
+    EscapeAll(controller, client);
 
     // Windows TSF / Fcitx5 per-key textBeforeCaret snapshot (empty while a composition is open):
     // quote pairing on " still works for "", "ni3hao3", and "hello", and resets if the app cleared text.

@@ -24,6 +24,9 @@ namespace Punctuation {
 // Empty when the reading uses the loaded dictionary's own entries directly.
 std::span<const std::string_view> Marks(std::string_view reading);
 
+// The reading that the user's custom and excluded words list a mark under: the closing " has its key's.
+const std::string& UserReading(const std::string& reading);
+
 // Resolves the dictionary reading key (_ctrl_punctuation_<k>, _punctuation_<layout>_<k>, or
 // _punctuation_<k>) for a punctuation key in a layout. Shared by Zhuyin, Pinyin, and Japanese
 // composers so all composers follow one lookup rule.
