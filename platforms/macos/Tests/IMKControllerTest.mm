@@ -40,6 +40,8 @@
 @property(nonatomic) BOOL throwOnLineRect;
 @property(nonatomic) BOOL returnNonAttributedSubstring;
 @property(nonatomic) BOOL terminalView;  // iTerm2's: ignores setMarkedText's replacement range, and sends DEL on
+@property(nonatomic) BOOL slateEditor;  // Discord's: see setMarkedText
+@property(nonatomic) BOOL inKey;  // Chromium's keyDown: only the last marked text set in it arrives, in endKey
 @property(nonatomic) NSUInteger bundleLookupCount;
 @property(nonatomic) NSUInteger emptyInsertCount;
 @property(nonatomic) NSUInteger emptyMarkedClearCount;
@@ -52,7 +54,9 @@
 // The fake iTerm2 screen: rows of cells, with the rows above the shell's line blank after their text.
 constexpr NSUInteger kTerminalWidth = 80;
 
-@implementation FakeClient
+@implementation FakeClient {
+  void (^_keyMarkedText)(void);
+}
 - (instancetype)init {
   if ((self = [super init])) {
     _committed = [NSMutableString string];
@@ -90,7 +94,21 @@ constexpr NSUInteger kTerminalWidth = 80;
   if (_throwOnSelectedRange) [NSException raise:NSRangeException format:@"simulated selectedRange failure"];
   return NSMakeRange(_caretAtStart ? 0 : _committed.length + (_terminalView ? 2 * kTerminalWidth : 0), 0);
 }
+- (void)endKey {
+  _inKey = NO;
+  if (_keyMarkedText) _keyMarkedText();
+  _keyMarkedText = nil;
+}
 - (void)setMarkedText:(id)string selectionRange:(NSRange)selection replacementRange:(NSRange)range {
+  if (_inKey) {
+    _keyMarkedText = ^{ [self setMarkedText:string selectionRange:selection replacementRange:range]; };
+    return;
+  }
+  if (_slateEditor && range.location != NSNotFound) {
+    // Slate deletes one character at its caret for an empty marked text, and nothing for any other.
+    if (![string length] && _committed.length) [_committed deleteCharactersInRange:NSMakeRange(_committed.length - 1, 1)];
+    range = NSMakeRange(NSNotFound, 0);
+  }
   _setMarkedCount++;
   _lastSetMarkedReplacementRange = range;
   // The marked text takes its place; like Chromium, ignore the part past the text.
@@ -538,6 +556,31 @@ int main() {
           assert([controller handleEvent:Key(@"\r", kVK_Return) client:iterm]);
           assert([iterm.committed isEqualToString:[prompt stringByAppendingString:@"你好"]] && iterm.marked.length == 0);
         }
+      }
+    }
+
+    // Discord's editor ignores the range: the keys go one by one once the key is over, from IMK's Tab and the event tap's.
+    for (NSString *before in @[ @"", @"哈囉 " ]) {
+      for (BOOL tapped : {NO, YES}) {
+        FakeClient *discord = [[FakeClient alloc] init];
+        discord.bundle = @"com.hnc.Discord";
+        discord.slateEditor = YES;
+        [discord.committed appendString:before];
+        [controller handleEvent:Shift(YES) client:discord];
+        [controller handleEvent:Shift(NO) client:discord];
+        for (NSString *key in @[ @"s", @"u", @"3", @"c", @"l", @"3" ]) {
+          assert(![controller handleEvent:Key(key) client:discord]);
+          [discord.committed appendString:key];
+        }
+        discord.inKey = !tapped;
+        assert(tapped ? [controller handleInterceptedTabWithShift:NO]
+                      : [controller handleEvent:Key(@"\t", kVK_Tab) client:discord]);
+        [discord endKey];
+        assert([discord.marked isEqualToString:@"你好"]);  // else Chromium lets Tab move the focus
+        [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+        assert([discord.committed isEqualToString:before] && [discord.marked isEqualToString:@"你好"]);
+        assert([controller handleEvent:Key(@"\r", kVK_Return) client:discord]);
+        assert([discord.committed isEqualToString:[before stringByAppendingString:@"你好"]] && discord.marked.length == 0);
       }
     }
 
