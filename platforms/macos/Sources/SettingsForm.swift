@@ -1374,21 +1374,20 @@ struct SettingsForm: View {
         Text(ui("框選螢幕區域辨識文字或 QR Code，放開後自動複製到剪貼簿"))
       }
       .onChange(of: ocr) { _ in
-        DistributedNotificationCenter.default().post(name: NSNotification.Name(PKReloadOcrNotification), object: nil)
+        DistributedNotificationCenter.default().postNotificationName(.PKReloadOcr, object: nil, userInfo: nil, deliverImmediately: true)
       }
       HotkeyRecorderRow(id: "ocr", title: "螢幕取字快捷鍵", detail: "點擊後按下想設定的組合鍵或功能鍵（Esc 取消）",
                         keyCode: $ocrKeyCode, modifiers: $ocrModifiers,
                         allowLoneModifier: false, activeRecorder: $recordingTarget,
                         onRecordingChanged: { recording in
-                          DistributedNotificationCenter.default().post(
-                            name: NSNotification.Name(recording ? PKPauseOcrHotkeyNotification : PKReloadOcrNotification),
-                            object: nil)
+                          DistributedNotificationCenter.default().postNotificationName(
+                            recording ? .PKPauseOcrHotkey : .PKReloadOcr, object: nil, userInfo: nil, deliverImmediately: true)
                         })
         .onChange(of: ocrKeyCode) { _ in
-          DistributedNotificationCenter.default().post(name: NSNotification.Name(PKReloadOcrNotification), object: nil)
+          DistributedNotificationCenter.default().postNotificationName(.PKReloadOcr, object: nil, userInfo: nil, deliverImmediately: true)
         }
         .onChange(of: ocrModifiers) { _ in
-          DistributedNotificationCenter.default().post(name: NSNotification.Name(PKReloadOcrNotification), object: nil)
+          DistributedNotificationCenter.default().postNotificationName(.PKReloadOcr, object: nil, userInfo: nil, deliverImmediately: true)
         }
       LabeledContent {
         HStack(spacing: 8) {
@@ -1435,7 +1434,7 @@ struct SettingsForm: View {
       }
       .disabled(!ocr)
       .onChange(of: ocrEngine) { _ in
-        DistributedNotificationCenter.default().post(name: NSNotification.Name(PKReloadOcrNotification), object: nil)
+        DistributedNotificationCenter.default().postNotificationName(.PKReloadOcr, object: nil, userInfo: nil, deliverImmediately: true)
       }
       SpeechModelRow(updater: ocrModel, title: "本機 OCR 模型", detail: "可選下載，提供跨平台一致的中文、英文與日文辨識；約 25 MB",
                      removeTitle: "移除本機 OCR 模型？")
