@@ -1214,7 +1214,7 @@ void SettingsWindow::BuildWindow() {
   Bind(gridColumns, L"GridColumns", 0);
   Bind(rowWidth, L"RowWidth", 0);
   Bind(appearance, L"Appearance", 5, {5, 4, 0, 1});
-  // Mica and Mica Alt, chosen on Windows 11, draw as Acrylic here (CandidateWindow.cpp, MaterialOf).
+  // Mica and Mica Alt, chosen on Windows 11, draw as Acrylic here (Common/Win.h, MaterialOf).
   if (int stored = Read(L"Appearance", 5); stored == 2 || stored == 3) {
     quiet_ = true;
     appearance.SelectedIndex(3);

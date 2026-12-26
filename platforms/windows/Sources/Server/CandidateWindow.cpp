@@ -139,39 +139,8 @@ bool RoundsCorners() {
   return WindowsBuild() >= kWindows11Build;
 }
 
-bool HasSystemBackdrops() {
-  return WindowsBuild() >= 22621;
-}
-
 float PillRadius() {
   return RoundsCorners() ? kPillRadius : 0;
-}
-
-// Setting::kAppearance: 0 深色, 1 Acrylic, 2 Mica, 3 Mica Alt, 4 淺色, 5 自動. The system
-// material it shows through: 1 Acrylic, 2 Mica, 3 Mica Alt, or 0 none; Acrylic for the Micas before 22H2.
-int MaterialOf(int appearance) {
-  if (appearance < 1 || appearance > 3) return 0;
-  return HasSystemBackdrops() ? appearance : 1;
-}
-
-// Windows 10's Acrylic: the accent policy of SetWindowCompositionAttribute (undocumented; 1803 and later),
-// as its own Start and Action Center use. The window paints its tint (Fill) over the blur.
-void SetAccentAcrylic(HWND hwnd, bool on) {
-  struct AccentPolicy {
-    int state;  // 4 ACCENT_ENABLE_ACRYLICBLURBEHIND, 0 ACCENT_DISABLED
-    DWORD flags, gradient, animation;  // gradient: an AABBGGRR tint, all but clear under Fill's
-  };
-  struct CompositionData {
-    DWORD attribute;  // 19 WCA_ACCENT_POLICY
-    void* data;
-    SIZE_T size;
-  };
-  using SetComposition = BOOL(WINAPI*)(HWND, CompositionData*);
-  static const auto set = reinterpret_cast<SetComposition>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetWindowCompositionAttribute"));
-  if (!set) return;
-  AccentPolicy accent{on ? 4 : 0, 0, 0x01000000, 0};
-  CompositionData data{19, &accent, sizeof(accent)};
-  set(hwnd, &data);
 }
 
 // 淺色, or 自動 and the materials while apps are in Windows' light mode; cached briefly and
@@ -218,7 +187,8 @@ void ApplyAppearance(HWND hwnd, int material, bool light, DWM_WINDOW_CORNER_PREF
     DWM_SYSTEMBACKDROP_TYPE backdrop = kBackdrops[material];
     DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, &backdrop, sizeof(backdrop));
   } else {
-    SetAccentAcrylic(hwnd, material != 0);
+    // All but clear: the window paints its own tint (Fill) over the blur.
+    SetWindowAccent(hwnd, material != 0 ? 4 : 0, 0x01000000);
   }
   MARGINS margins = material ? MARGINS{-1, -1, -1, -1} : MARGINS{0, 0, 0, 0};
   DwmExtendFrameIntoClientArea(hwnd, &margins);

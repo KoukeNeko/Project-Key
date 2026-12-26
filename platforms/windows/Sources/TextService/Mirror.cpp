@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "Common/Protocol.h"
+#include "Common/Win.h"
 #include "TextService/Globals.h"
 
 namespace ProjectKey {
@@ -37,14 +38,31 @@ bool Shown(HWND hwnd) {
   return IsWindowVisible(hwnd) && !cloaked;
 }
 
+// ACCENT_ENABLE_BLURBEHIND (state 3) blurs the surface directly behind the mirror cleanly and
+// immediately on Windows 10, without the dark smear or partial blur of ACCENT_ENABLE_ACRYLICBLURBEHIND.
+void ApplyBlur(HWND hwnd, bool on) {
+  SetWindowAccent(hwnd, on ? 3 : 0);
+  MARGINS margins = on ? MARGINS{-1, -1, -1, -1} : MARGINS{0, 0, 0, 0};
+  DwmExtendFrameIntoClientArea(hwnd, &margins);
+}
+
 }  // namespace
 
-void Mirror::follow(HWND owner, DWORD server) {
+void Mirror::follow(HWND owner, DWORD server, bool blur) {
   if (!owner || !server) return;
-  if (owner == owner_ && server == server_ && hook_) return;
+  if (owner == owner_ && server == server_ && hook_) {
+    if (blur != blur_) {
+      blur_ = blur;
+      for (const Copy& copy : copies_) {
+        if (IsWindow(copy.window)) ApplyBlur(copy.window, blur_);
+      }
+    }
+    return;
+  }
   stop();
   owner_ = owner;
   server_ = server;
+  blur_ = blur;
   hook_ = SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_UNCLOAKED, nullptr, OnEvent, server_, 0, WINEVENT_OUTOFCONTEXT);
   if (!hook_) return;
   tMirror = this;
@@ -61,6 +79,7 @@ void Mirror::stop() {
   while (!copies_.empty()) drop(copies_.back().source);
   owner_ = nullptr;
   server_ = 0;
+  blur_ = false;
 }
 
 void CALLBACK Mirror::OnEvent(HWINEVENTHOOK hook, DWORD event, HWND hwnd, LONG object, LONG child, DWORD, DWORD) {
@@ -127,6 +146,7 @@ void Mirror::sync(HWND source) {
     // The corners the server gives each (CandidateWindow.cpp's ApplyAppearance); Windows 10 has none.
     DWM_WINDOW_CORNER_PREFERENCE corners = badge ? DWMWCP_ROUNDSMALL : DWMWCP_ROUND;
     DwmSetWindowAttribute(created.window, DWMWA_WINDOW_CORNER_PREFERENCE, &corners, sizeof(corners));
+    if (blur_) ApplyBlur(created.window, true);
     if (FAILED(DwmRegisterThumbnail(created.window, source, &created.thumbnail))) {
       DestroyWindow(created.window);
       return;
