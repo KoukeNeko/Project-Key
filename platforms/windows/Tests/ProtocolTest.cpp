@@ -39,6 +39,18 @@ int main() {
     assert(Protocol::ReadMessage(Protocol::WriteMessage(key), known) && !known.contextUnknown);
   }
   {
+    Protocol::Message show{Protocol::Request::kShowMode}, decoded;
+    show.fieldKind = FieldKind::kLatin;
+    auto bytes = Protocol::WriteMessage(show);
+    assert(Protocol::ReadMessage(bytes, decoded) && decoded.fieldKind == FieldKind::kLatin && !decoded.contextUnknown && !decoded.pollsRefine);
+    bytes.pop_back();  // older text service without fieldKind: defaults to kNormal
+    Protocol::Message legacy;
+    assert(Protocol::ReadMessage(bytes, legacy) && legacy.fieldKind == FieldKind::kNormal);
+    show.fieldKind = FieldKind::kNormal;
+    Protocol::Message normal;
+    assert(Protocol::ReadMessage(Protocol::WriteMessage(show), normal) && normal.fieldKind == FieldKind::kNormal);
+  }
+  {
     // Use explicit UTF-16 units even when running this test on Linux.
     std::wstring emoji{0xd83d, 0xde00};
     std::wstring prefix = emoji + L"城市與 GitHub ";

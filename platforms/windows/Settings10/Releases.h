@@ -14,15 +14,15 @@ namespace ProjectKey::Settings10 {
 // A model downloaded apart from the 選字模型 and never installed: a speech model
 // (core/engine/speech/SpeechModel.h), in a folder of its own under the user's data, a release per folder.
 struct AddOn {
-  const wchar_t* folderName;  // under UserData(), as SpeechFolder names it (core/engine/controller/Controller.h)
+  const char* folderName;  // under UserData(), as SpeechFolder names it (core/engine/controller/Controller.h)
   const char* prefix;
   std::vector<std::string> files;
   const char* removeTitle;
   const char* removeBody;
   std::filesystem::path folder() const { return UserData() / folderName; }
 };
-// The speech models Setting::kSpeechModel chooses between, in its order.
-extern const AddOn kBlackBear, kQwen;
+// The speech models Setting::kSpeechModel chooses between, in its order, plus optional local OCR model.
+extern const AddOn kBlackBear, kQwen, kOcrModel;
 
 struct ReleaseFile {
   std::string name, digest, url;  // digest: sha256:<hex>, as GitHub gives it

@@ -1107,6 +1107,8 @@ static UIFont *SymbolFont(NSString *symbol) {
   NSArray<NSArray<PKKeyButton *> *> *_zhuyinRows, *_pinyinRows, *_englishRows, *_symbolRows;
   PKKeyButton *_pageKey, *_modeKey, *_commaKey, *_globeKey, *_spaceKey, *_erKey, *_deleteKey, *_returnKey, *_shiftKey;
   BOOL _english;  // the letters page in place of Zhuyin's
+  BOOL _fieldForcedEnglish;  // _english set automatically for a password/email/ASCII field
+  BOOL _fieldSavedJapanese;  // _japanese before _fieldForcedEnglish switched to the letters page
   BOOL _japanese;  // 日: kana typed through the Controller, on the letters page (romaji) or Zhuyin's
   BOOL _romanized;  // the pinyin page in place of Zhuyin's, for a romanization
   BOOL _shift;    // the next letter is a capital
@@ -1438,8 +1440,54 @@ static UIFont *SymbolFont(NSString *symbol) {
   [self updateKeyOdds];  // after the keyboard shows: reading the syllables takes a moment the first time
 }
 
+static ProjectKey::FieldKind FieldKindOfProxy(id<UITextDocumentProxy> proxy) {
+  if (!proxy) return ProjectKey::FieldKind::kNormal;
+  if ([proxy respondsToSelector:@selector(isSecureTextEntry)] && proxy.isSecureTextEntry) {
+    return ProjectKey::FieldKind::kPassword;
+  }
+  if ([proxy respondsToSelector:@selector(keyboardType)]) {
+    UIKeyboardType type = proxy.keyboardType;
+    if (type == UIKeyboardTypeEmailAddress || type == UIKeyboardTypeASCIICapable ||
+        type == UIKeyboardTypeASCIICapableNumberPad || type == UIKeyboardTypeURL ||
+        type == UIKeyboardTypeNumberPad || type == UIKeyboardTypePhonePad || type == UIKeyboardTypeDecimalPad) {
+      return ProjectKey::FieldKind::kLatin;
+    }
+  }
+  return ProjectKey::FieldKind::kNormal;
+}
+
+- (void)syncFieldKind {
+  if (!_controller) return;
+  ProjectKey::FieldKind kind = FieldKindOfProxy(self.textDocumentProxy);
+  if (kind == _controller->fieldKind()) return;
+  _controller->setPersonalEnabled(kind != ProjectKey::FieldKind::kPassword);
+  _controller->setFieldKind(kind);
+  if (kind != ProjectKey::FieldKind::kNormal) {
+    if (!_english) {
+      _fieldForcedEnglish = YES;
+      _fieldSavedJapanese = _japanese;
+    }
+    _english = YES;
+    _japanese = NO;
+    _symbols = NO;
+    [self updatePage];
+  } else if (_fieldForcedEnglish) {
+    _fieldForcedEnglish = NO;
+    _english = NO;
+    if (_fieldSavedJapanese && [self japaneseSetting]) {
+      _japanese = YES;
+    } else {
+      _japanese = NO;
+      if (_fieldSavedJapanese) _controller->setJapaneseMode(false);
+    }
+    _fieldSavedJapanese = NO;
+    [self updatePage];
+  }
+}
+
 - (void)viewWillAppear:(BOOL)animated {
   [super viewWillAppear:animated];
+  [self syncFieldKind];
   if (_client) _client->invalidateBeforeCaret();
   _hasOddsRequest = NO;
   _lastBarKind = 0;
@@ -1606,6 +1654,7 @@ static UIFont *SymbolFont(NSString *symbol) {
 
 - (void)textDidChange:(id<UITextInput>)textInput {
   [super textDidChange:textInput];
+  [self syncFieldKind];
   if (_client && !_client->inProxyWrite && !_controller->isComposing()) {
     _client->invalidateBeforeCaret();
     _forceIdleTools = NO;
@@ -2081,9 +2130,15 @@ static UIFont *SymbolFont(NSString *symbol) {
 
 // Cycles 中 ↔ ABC (or 中 → 日 → ABC → 中 when Japanese is enabled).
 - (void)switchMode {
+  if (_controller && _controller->fieldKind() == ProjectKey::FieldKind::kPassword) return;
   [self drainPendingCommits];
   [self clearEnglishGlide];
   _forceIdleTools = NO;
+  _fieldForcedEnglish = NO;
+  _fieldSavedJapanese = NO;
+  if (_english && _controller && _controller->fieldKind() == ProjectKey::FieldKind::kLatin && _controller->fieldDirect()) {
+    _controller->toggleMode();
+  }
   if ([self japaneseSetting]) {
     if (!_japanese && !_english) {
       _controller->deactivate();
@@ -2098,6 +2153,7 @@ static UIFont *SymbolFont(NSString *symbol) {
       _english = YES;
     } else {
       _controller->deactivate();
+      _controller->setJapaneseMode(false);
       _english = NO;
     }
     _symbols = _shift = NO;
@@ -2106,6 +2162,7 @@ static UIFont *SymbolFont(NSString *symbol) {
     return;
   }
   _controller->deactivate();
+  _controller->setJapaneseMode(false);
   _english = !_english;
   _symbols = _shift = NO;
   [self updatePage];

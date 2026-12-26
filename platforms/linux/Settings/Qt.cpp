@@ -630,11 +630,9 @@ class SettingsWindow {
       case Row::kKey:
       case Row::kShortcut: addKey(section.form, row); break;
       case Row::kEditPhrases: addEditPhrases(section.form, row); break;
-#ifdef PROJECTKEY_ADVANCED_MODEL
       case Row::kSpeechModel:
         section.form->addRow(Label(row.title), AddOnRow(network, SpeechAddOn(row.key), [this] { refreshSaved(); }));
         break;
-#endif
       case Row::kStats: addStats(section, row); break;
       case Row::kShowFolder: addShowFolder(section.form, row); break;
       case Row::kRestore: addRestore(section.form, row); break;

@@ -79,6 +79,9 @@ enum class Request : uint8_t {
   kOpen = 28,  // the system opened (down) or closed the input method: Controller::setOpen
   kReloadSpeech = 29,  // from the settings app: dictation, its model or its downloads changed, and the other models did not
   kToggleGame = 30,    // the language bar's menu: 遊戲模式 on or off in this app (Controller::toggleGameMode)
+  kTriggerOcr = 31,    // the language bar's menu or text service: start Shottr-style screen OCR capture
+  kReloadOcr = 32,     // from the settings app: OCR setting, shortcut, engine, or downloaded model changed
+  kPollOcr = 33,       // text service polls for pending OCR text to insert into its focused field
 };
 
 // Where the windows go (Request::kPlace), in physical screen pixels.
@@ -311,6 +314,7 @@ struct Message {
   bool reviewable = false;
   bool pollsRefine = false;
   bool contextUnknown = false;  // kKeyDown: the app shows no text before the caret, so an empty context says nothing (Client::knowsTextBeforeCaret)
+  FieldKind fieldKind = FieldKind::kNormal;  // kShowMode: semantic kind of the focused field
   uint32_t version = kVersion;  // as read: the version the text service wrote it in
 };
 
@@ -337,11 +341,13 @@ inline std::string WriteMessage(const Message& m) {
   w.boolean(true);  // refines
   w.boolean(m.place.scrolls);
   w.boolean(m.key.emojiList);
-  if (m.key.physicalKey || m.reviewable || m.place.reviewPanel || m.pollsRefine || m.contextUnknown) w.u8(m.key.physicalKey);
-  if (m.reviewable || m.place.reviewPanel || m.pollsRefine || m.contextUnknown) w.boolean(m.reviewable);
-  if (m.place.reviewPanel || m.pollsRefine || m.contextUnknown) w.u32(m.place.reviewPanel);
-  if (m.pollsRefine || m.contextUnknown) w.boolean(m.pollsRefine);
-  if (m.contextUnknown) w.boolean(true);
+  const bool hasFieldKind = m.fieldKind != FieldKind::kNormal;
+  if (m.key.physicalKey || m.reviewable || m.place.reviewPanel || m.pollsRefine || m.contextUnknown || hasFieldKind) w.u8(m.key.physicalKey);
+  if (m.reviewable || m.place.reviewPanel || m.pollsRefine || m.contextUnknown || hasFieldKind) w.boolean(m.reviewable);
+  if (m.place.reviewPanel || m.pollsRefine || m.contextUnknown || hasFieldKind) w.u32(m.place.reviewPanel);
+  if (m.pollsRefine || m.contextUnknown || hasFieldKind) w.boolean(m.pollsRefine);
+  if (m.contextUnknown || hasFieldKind) w.boolean(m.contextUnknown);
+  if (hasFieldKind) w.u8(static_cast<uint8_t>(m.fieldKind));
   return w.bytes();
 }
 
@@ -380,6 +386,7 @@ inline bool ReadMessage(const std::string& bytes, Message& m) {
   m.place.reviewPanel = r.more() ? r.u32() : 0;
   if (r.more()) m.pollsRefine = r.boolean();
   if (r.more()) m.contextUnknown = r.boolean();  // absent from a text service from before it: the context counts as known
+  if (r.more()) m.fieldKind = static_cast<FieldKind>(std::min<uint8_t>(r.u8(), static_cast<uint8_t>(FieldKind::kLatin)));
   return r.ok();
 }
 

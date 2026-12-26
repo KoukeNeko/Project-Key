@@ -49,9 +49,10 @@ add_library(learning STATIC Sources/Storage.cpp ${LEARNING_SOURCES})
 target_link_libraries(learning PRIVATE PkgConfig::STORAGE)
 target_include_directories(learning PUBLIC "${CORE}" PRIVATE "${MCBOPOMOFO}/Source/Engine")  # CharModel.h includes MemoryMappedFile.h
 # The engine shared with macOS, Windows and iOS.
-file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS "${CORE}/common/*.cpp" "${CORE}/controller/*.cpp" "${CORE}/engines/*.cpp" "${CORE}/model/*.cpp")
+file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS "${CORE}/common/*.cpp" "${CORE}/controller/*.cpp" "${CORE}/engines/*.cpp" "${CORE}/model/*.cpp" "${CORE}/ocr/*.cpp")
+file(GLOB QUIRC_SOURCES CONFIGURE_DEPENDS "${CORE}/ocr/third_party/quirc/*.c")
 list(REMOVE_ITEM ENGINE_SOURCES ${LEARNING_SOURCES})
-add_library(engine STATIC ${ENGINE_SOURCES})
+add_library(engine STATIC ${ENGINE_SOURCES} ${QUIRC_SOURCES})
 target_include_directories(engine PUBLIC "${CORE}" "${MCBOPOMOFO}/Source/Engine")
 find_package(Threads REQUIRED)  # SentenceModel's matrix products
 target_link_libraries(engine PUBLIC learning McBopomofoLMLib MandarinLib gramambular2_lib Threads::Threads)
@@ -86,6 +87,8 @@ foreach(test ComposerTest ControllerTest JapaneseEval RefineReplay)
   add_executable(${test} "${CORE}/Tests/${test}.cpp")
   target_link_libraries(${test} engine)
 endforeach()
+add_executable(OcrTest "${CORE}/Tests/OcrTest.cpp" "${CORE}/ocr/OcrPostProcess.cpp" "${CORE}/ocr/QrDecoder.cpp" ${QUIRC_SOURCES})
+target_include_directories(OcrTest PRIVATE "${CORE}")
 add_executable(PoolStressTest "${CORE}/Tests/PoolStressTest.cpp")
 target_include_directories(PoolStressTest PRIVATE "${CORE}")
 target_link_libraries(PoolStressTest engine Threads::Threads)
@@ -124,8 +127,15 @@ if(Fcitx5Core_VERSION VERSION_GREATER_EQUAL 5.1.11)
   target_compile_definitions(projectkey PRIVATE PROJECTKEY_CUSTOM_INFO)
 endif()
 target_compile_definitions(projectkey PRIVATE PROJECTKEY_DATA_DIR="${DATA_DIR}" PROJECTKEY_VERSION="${PROJECT_VERSION}" FCITX_GETTEXT_DOMAIN="fcitx5-projectkey"
-  PROJECTKEY_SETTINGS="${CMAKE_INSTALL_FULL_BINDIR}/projectkey-settings")
+  PROJECTKEY_SETTINGS="${CMAKE_INSTALL_FULL_BINDIR}/projectkey-settings"
+  PROJECTKEY_OCR_HELPER="${CMAKE_INSTALL_FULL_BINDIR}/projectkey-ocr")
 set_target_properties(projectkey PROPERTIES PREFIX "")
+
+# On-demand Shottr-style screen OCR helper (X11/Portal capture, overlay, optional model / native tesseract + quirc QR).
+add_executable(projectkey-ocr Sources/OcrHelper.cpp "${CORE}/common/Settings.cpp" "${CORE}/ocr/OcrPostProcess.cpp" "${CORE}/ocr/QrDecoder.cpp" ${QUIRC_SOURCES})
+target_include_directories(projectkey-ocr PRIVATE "${CORE}")
+target_link_libraries(projectkey-ocr PRIVATE Qt${PROJECTKEY_QT}::Widgets PkgConfig::PANEL)
+install(TARGETS projectkey-ocr DESTINATION "${CMAKE_INSTALL_BINDIR}")
 
 # The settings window, opened from the Fcitx5 menu or the app launcher through the
 # projectkey-settings script: Qt on KDE, GTK (libadwaita) on GNOME when it is built.

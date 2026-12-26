@@ -2,6 +2,7 @@
 // the window says what the engine takes.
 #include "Returned.h"
 #include "common/Settings.h"
+#include "ocr/OcrModel.h"
 
 // What is wrong with the keys, in UTF-8; null when they can pick.
 extern "C" __declspec(dllexport) char* SelectionKeysError(const char* keys) noexcept {
@@ -18,6 +19,17 @@ extern "C" __declspec(dllexport) char* WidthMarks() noexcept {
     if (index > 0) text += index == ProjectKey::kPunctuationMarks ? "\n\n" : "\n";
     text += std::string(mark[0]) + '\t' + mark[1] + '\t' + mark[2];
     index++;
+  }
+  return Returned(text);
+}
+
+// OCR release manifest (core/engine/ocr/OcrModel.h): folder, release prefix, and required files,
+// separated by tabs so Settings/MainWindow.Models.cs keeps no second copy.
+extern "C" __declspec(dllexport) char* OcrModelManifest() noexcept {
+  std::string text = std::string(ProjectKey::OcrModel::kFolder) + '\t' + ProjectKey::OcrModel::kReleasePrefix;
+  for (const char* file : ProjectKey::OcrModel::kRequiredFiles) {
+    text += '\t';
+    text += file;
   }
   return Returned(text);
 }

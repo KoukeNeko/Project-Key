@@ -84,6 +84,10 @@ void DictationController::interrupt() {
   endPreview();
 }
 
+void DictationController::stop() {
+  if (state_.phase != DictationState::kIdle || !previewed_.empty()) cancel();
+}
+
 bool DictationController::escape(TimePoint now) {
   DictationState& dictation = state_;
   switch (dictation.phase) {

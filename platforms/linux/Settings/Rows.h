@@ -23,10 +23,12 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "model/Models.h"
+#include "ocr/OcrModel.h"
 #include "common/TypingStats.h"
 #include "common/PanelMetrics.h"
 #include "common/Settings.h"
@@ -117,9 +119,20 @@ inline const AddOn kSpeechModels[] = {
     {"台灣黑熊 BlackBear-ASR", "blackbear", "blackbear-", {"speech.gguf", "speech-encoder.gguf"}, "移除台灣黑熊？", "將刪除此模型的所有版本與未完成的下載。重新下載後即可再次使用。"},
     {"Qwen3-ASR 0.6B", "speech", "speech-", {"speech.gguf", "speech-encoder.gguf"}, "移除 Qwen3-ASR？", "將刪除此模型的所有版本與未完成的下載。重新下載後即可再次使用。"},
 };
+inline const AddOn kOcrModel = {
+    "本機 OCR 模型",
+    ProjectKey::OcrModel::kFolder,
+    ProjectKey::OcrModel::kReleasePrefix,
+    {ProjectKey::OcrModel::kRequiredFiles.begin(), ProjectKey::OcrModel::kRequiredFiles.end()},
+    "移除本機 OCR 模型？",
+    "將刪除此模型的所有版本與未完成的下載。重新下載後即可再次使用。",
+};
 
 // A kSpeechModel row's, by its key: the folder.
-inline const AddOn& SpeechAddOn(const std::string& folder) { return folder == kSpeechModels[1].folder ? kSpeechModels[1] : kSpeechModels[0]; }
+inline const AddOn& SpeechAddOn(const std::string& folder) {
+  if (folder == kOcrModel.folder) return kOcrModel;
+  return folder == kSpeechModels[1].folder ? kSpeechModels[1] : kSpeechModels[0];
+}
 
 inline std::filesystem::path DownloadedSpeech(int model) { return kSpeechModels[model == 1 ? 1 : 0].downloaded(); }
 
@@ -1335,6 +1348,7 @@ bool RowEnabled(const Row& row, Value value) {
   if (key == "NextDoubtful") return doubtfulInput;
   if (key == "ProofPreview" || key == "ChoosingProof") return doubtfulInput && !on("InputWindow");
   if (key == "SpeechChinese" || key == "SpeechEnglish" || key == "SpeechJapanese") return !on("AutomaticSpeech");  // kept for when it is off
+  if (key == "OcrAction" || key == "OcrKeepLineBreaks" || key == "OcrQrCode" || key == "OcrEngine") return on("Ocr");
   return true;
 }
 
@@ -1553,6 +1567,18 @@ inline const std::vector<Group>& Groups() {
            {Row::kSpeechModel, "speech", kSpeechModels[1].title, "約 1 GB"},
        }},
 #endif
+      {"螢幕取字", "edit-find-symbolic",
+       {
+           {Row::kHeading, "", "螢幕擷取"},
+           {Row::kToggle, "Ocr", "啟用螢幕取字（OCR）", "框選螢幕區域辨識文字或 QR Code，放開後自動複製到剪貼簿"},
+           {Row::kShortcut, "OcrKey", "螢幕取字快捷鍵", "點擊後按下想設定的組合鍵或功能鍵（Esc 取消）"},
+           {Row::kChoice, "OcrAction", "辨識後動作", nullptr, {"複製到剪貼簿", "複製並輸入至游標處", "僅輸入至游標處"}, {}, "Ocr"},
+           {Row::kToggle, "OcrKeepLineBreaks", "保留換行", "辨識多行文字時保留原有換行；仍可在結果通知中單次切換", {}, {}, "Ocr"},
+           {Row::kToggle, "OcrQrCode", "同時辨識 QR Code", "框選區域內含 QR Code 時自動解碼內容，網址可在通知中開啟", {}, {}, "Ocr"},
+           {Row::kHeading, "", "辨識引擎"},
+           {Row::kChoice, "OcrEngine", "辨識引擎", "使用作業系統內建的文字辨識，或切換為下載的本機離線模型", {"系統內建", "本機離線模型"}, {}, "Ocr"},
+           {Row::kSpeechModel, kOcrModel.folder, kOcrModel.title, "可選下載，提供跨平台一致的中文、英文與日文辨識；約 25 MB"},
+       }},
       {"組字與選字", "view-list-ordered-symbolic",
        {
            {Row::kHeading, "", "選字行為"},
