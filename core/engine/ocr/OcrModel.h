@@ -13,6 +13,8 @@ namespace ProjectKey::OcrModel {
 
 inline constexpr char kFolder[] = "ocr";
 inline constexpr char kReleasePrefix[] = "ocr-";
+inline constexpr char kRunnerName[] = "ocr-model";
+inline constexpr char kWinRunnerName[] = "ocr-model.exe";
 inline constexpr std::array<const char*, 3> kRequiredFiles = {
     "det.onnx",
     "rec.onnx",

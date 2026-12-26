@@ -23,10 +23,12 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "model/Models.h"
+#include "ocr/OcrModel.h"
 #include "common/TypingStats.h"
 #include "common/PanelMetrics.h"
 #include "common/Settings.h"
@@ -118,7 +120,11 @@ inline const AddOn kSpeechModels[] = {
     {"Qwen3-ASR 0.6B", "speech", "speech-", {"speech.gguf", "speech-encoder.gguf"}, "移除 Qwen3-ASR？", "將刪除此模型的所有版本與未完成的下載。重新下載後即可再次使用。"},
 };
 inline const AddOn kOcrModel = {
-    "本機 OCR 模型", "ocr", "ocr-", {"det.onnx", "rec.onnx", "keys.txt"}, "移除本機 OCR 模型？",
+    "本機 OCR 模型",
+    ProjectKey::OcrModel::kFolder,
+    ProjectKey::OcrModel::kReleasePrefix,
+    {ProjectKey::OcrModel::kRequiredFiles.begin(), ProjectKey::OcrModel::kRequiredFiles.end()},
+    "移除本機 OCR 模型？",
     "將刪除此模型的所有版本與未完成的下載。重新下載後即可再次使用。",
 };
 
@@ -1571,7 +1577,7 @@ inline const std::vector<Group>& Groups() {
            {Row::kToggle, "OcrQrCode", "同時辨識 QR Code", "框選區域內含 QR Code 時自動解碼內容，網址可在通知中開啟", {}, {}, "Ocr"},
            {Row::kHeading, "", "辨識引擎"},
            {Row::kChoice, "OcrEngine", "辨識引擎", "使用作業系統內建的文字辨識，或切換為下載的本機離線模型", {"系統內建", "本機離線模型"}, {}, "Ocr"},
-           {Row::kSpeechModel, "ocr", kOcrModel.title, "可選下載，提供跨平台一致的中文、英文與日文辨識；約 25 MB"},
+           {Row::kSpeechModel, kOcrModel.folder, kOcrModel.title, "可選下載，提供跨平台一致的中文、英文與日文辨識；約 25 MB"},
        }},
       {"組字與選字", "view-list-ordered-symbolic",
        {

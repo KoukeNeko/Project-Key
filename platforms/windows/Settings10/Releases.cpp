@@ -10,6 +10,7 @@
 #include <numeric>
 
 #include "model/Models.h"
+#include "ocr/OcrModel.h"
 
 namespace ProjectKey::Settings10 {
 
@@ -18,11 +19,14 @@ using namespace winrt::Windows::Data::Json;
 using namespace winrt::Windows::Web::Http;
 using winrt::Windows::Foundation::Uri;
 
-const AddOn kBlackBear{L"blackbear", "blackbear-", {"speech.gguf", "speech-encoder.gguf"}, "移除台灣黑熊？",
+const AddOn kBlackBear{"blackbear", "blackbear-", {"speech.gguf", "speech-encoder.gguf"}, "移除台灣黑熊？",
                        "將刪除此模型的所有版本與未完成的下載。重新下載後即可再次使用。"};
-const AddOn kQwen{L"speech", "speech-", {"speech.gguf", "speech-encoder.gguf"}, "移除 Qwen3-ASR？",
+const AddOn kQwen{"speech", "speech-", {"speech.gguf", "speech-encoder.gguf"}, "移除 Qwen3-ASR？",
                   "將刪除此模型的所有版本與未完成的下載。重新下載後即可再次使用。"};
-const AddOn kOcrModel{L"ocr", "ocr-", {"det.onnx", "rec.onnx", "keys.txt"}, "移除本機 OCR 模型？",
+const AddOn kOcrModel{OcrModel::kFolder,
+                      OcrModel::kReleasePrefix,
+                      {OcrModel::kRequiredFiles.begin(), OcrModel::kRequiredFiles.end()},
+                      "移除本機 OCR 模型？",
                       "將刪除此模型的所有版本與未完成的下載。重新下載後即可再次使用。"};
 
 namespace {
@@ -170,7 +174,7 @@ fire_and_forget DownloadRelease(std::shared_ptr<ReleasesRow> row, std::string da
   }
   lease.close();
   SendToServer(!row->addOn ? Request::kReloadModels
-                           : row->prefix == "ocr-" ? Request::kReloadOcr : Request::kReloadSpeech);
+                           : row->prefix == OcrModel::kReleasePrefix ? Request::kReloadOcr : Request::kReloadSpeech);
   Show(row, Installed(*row));
 }
 
@@ -196,7 +200,7 @@ fire_and_forget RemoveAddOn(std::shared_ptr<ReleasesRow> row) {
     // (core/engine/model/Models.h), so the server lets go of it on kReloadSpeech, and then it can go.
     std::error_code error;
     for (const auto& entry : fs::directory_iterator(row->folder, error)) fs::remove(entry.path() / L"models-version.txt", error);
-    co_await SendToServer(row->prefix == "ocr-" ? Request::kReloadOcr : Request::kReloadSpeech);
+    co_await SendToServer(row->prefix == OcrModel::kReleasePrefix ? Request::kReloadOcr : Request::kReloadSpeech);
     co_await resume_background();
     for (int attempt = 0; attempt < 20 && !removed; attempt++) {
       fs::remove_all(row->folder, error);

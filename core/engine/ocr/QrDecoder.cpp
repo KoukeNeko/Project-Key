@@ -32,7 +32,7 @@ std::vector<OcrBarcode> DecodeGrayscale(quirc* q, uint32_t width, uint32_t heigh
   if (invert) {
     for (size_t i = 0; i < total; i++) buf[i] = static_cast<uint8_t>(255u - gray[i]);
   } else {
-    std::memcpy(buf, gray.data(), total);
+    std::copy_n(gray.data(), total, buf);
   }
   quirc_end(q);
 

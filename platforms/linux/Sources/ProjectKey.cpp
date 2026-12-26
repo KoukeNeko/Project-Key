@@ -29,9 +29,13 @@
 #include <fcitx/statusarea.h>
 #include <fcitx/text.h>
 #include <fcitx/userinterfacemanager.h>
+#include <fcntl.h>
 #include <notifications_public.h>
+#include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+extern char** environ;
 #define explicit xkb_explicit  // xkb.h names a field explicit, a keyword in C++
 #include <xcb/xkb.h>
 #undef explicit
@@ -47,6 +51,7 @@
 #include <cstring>
 #include <filesystem>
 #include <cctype>
+#include <cerrno>
 #include <functional>
 #include <map>
 #include <memory>
@@ -58,16 +63,11 @@
 #include <vector>
 
 #ifdef PROJECTKEY_ADVANCED_MODEL
-#include <fcntl.h>
 #include <signal.h>
-#include <spawn.h>
-#include <sys/wait.h>
 
 #include "speech/DictationPreview.h"
 #include "speech/Microphone.h"
 #include "speech/SpeechProtocol.h"
-
-extern char** environ;
 #endif
 #include "controller/Controller.h"
 #include "controller/InPlaceReview.h"
@@ -1792,53 +1792,42 @@ class Engine : public fcitx::InputMethodEngineV2 {
     char hex[16];
     std::snprintf(hex, sizeof(hex), "%06x", accent & 0xFFFFFFu);
     std::string accentStr(hex);
-    std::thread([this, target, action, keepBreaks, qr, engine, accentStr]() {
+    std::thread([this, target, action, keepBreaks, qr, engine, accentStr]() mutable {
       int outPipe[2]{-1, -1};
-      if (pipe(outPipe) != 0) return;
-      pid_t pid = fork();
-      if (pid < 0) {
+      if (pipe2(outPipe, O_CLOEXEC) != 0) return;
+      posix_spawn_file_actions_t actions;
+      posix_spawn_file_actions_init(&actions);
+      posix_spawn_file_actions_adddup2(&actions, outPipe[1], STDOUT_FILENO);
+      char program[] = PROJECTKEY_OCR_HELPER;
+      char flagAction[] = "--action";
+      char flagKeepBreaks[] = "--keep-breaks";
+      char flagQr[] = "--qr";
+      char flagEngine[] = "--engine";
+      char flagAccent[] = "--accent";
+      char* argv[] = {program,       flagAction, action.data(), flagKeepBreaks, keepBreaks.data(), flagQr,
+                      qr.data(),     flagEngine, engine.data(), flagAccent,     accentStr.data(),  nullptr};
+      pid_t pid = -1;
+      int spawned = posix_spawn(&pid, program, &actions, nullptr, argv, environ);
+      posix_spawn_file_actions_destroy(&actions);
+      close(outPipe[1]);
+      if (spawned != 0) {
         close(outPipe[0]);
-        close(outPipe[1]);
         return;
       }
-      if (pid == 0) {
-        dup2(outPipe[1], STDOUT_FILENO);
+      FILE* stream = fdopen(outPipe[0], "rb");
+      if (!stream) {
         close(outPipe[0]);
-        close(outPipe[1]);
-        execl(PROJECTKEY_OCR_HELPER, PROJECTKEY_OCR_HELPER, "--action", action.c_str(), "--keep-breaks",
-              keepBreaks.c_str(), "--qr", qr.c_str(), "--engine", engine.c_str(), "--accent", accentStr.c_str(),
-              static_cast<char*>(nullptr));
-        _exit(127);
+        int status = 0;
+        waitpid(pid, &status, 0);
+        return;
       }
-      close(outPipe[1]);
       uint8_t hdr[4]{};
-      size_t got = 0;
-      while (got < 4) {
-        ssize_t n = read(outPipe[0], hdr + got, 4 - got);
-        if (n <= 0) break;
-        got += static_cast<size_t>(n);
-      }
-      std::string text;
-      if (got == 4) {
+      while (std::fread(hdr, 1, sizeof(hdr), stream) == sizeof(hdr)) {
         uint32_t len = static_cast<uint32_t>(hdr[0]) | (static_cast<uint32_t>(hdr[1]) << 8) |
                        (static_cast<uint32_t>(hdr[2]) << 16) | (static_cast<uint32_t>(hdr[3]) << 24);
-        if (len > 0 && len <= (1u << 20)) {
-          text.resize(len);
-          size_t readBytes = 0;
-          while (readBytes < len) {
-            ssize_t n = read(outPipe[0], text.data() + readBytes, len - readBytes);
-            if (n <= 0) {
-              text.clear();
-              break;
-            }
-            readBytes += static_cast<size_t>(n);
-          }
-        }
-      }
-      close(outPipe[0]);
-      int status = 0;
-      waitpid(pid, &status, 0);
-      if (!text.empty()) {
+        if (len == 0 || len > (1u << 20)) break;
+        std::string text(len, '\0');
+        if (std::fread(text.data(), 1, len, stream) != len) break;
         refineDispatcher_.schedule([this, target, text = std::move(text)]() {
           fcitx::InputContext* ctx = target.get();
           if (!ctx) ctx = instance_->lastFocusedInputContext();
@@ -1848,6 +1837,9 @@ class Engine : public fcitx::InputMethodEngineV2 {
           }
         });
       }
+      std::fclose(stream);
+      int status = 0;
+      waitpid(pid, &status, 0);
     }).detach();
 #else
     (void)ic;

@@ -28,6 +28,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -117,28 +118,42 @@ std::wstring FormatCount(const char* templateKey, uint32_t count) {
   return Widen(text);
 }
 
-bool CopyToClipboard(const std::string& utf8) {
+bool CopyToClipboard(const std::string& utf8, HWND owner = nullptr) {
   std::wstring wide = Widen(utf8);
+  HWND tempOwner = nullptr;
+  if (!owner) {
+    tempOwner = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, GetModuleHandleW(nullptr), nullptr);
+    owner = tempOwner;
+  }
+  if (!owner) return false;
+
+  bool copied = false;
   for (int attempt = 0; attempt < 5; attempt++) {
-    if (OpenClipboard(nullptr)) {
-      EmptyClipboard();
-      size_t bytes = (wide.size() + 1) * sizeof(wchar_t);
-      HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, bytes);
-      if (mem) {
-        if (void* ptr = GlobalLock(mem)) {
-          std::memcpy(ptr, wide.c_str(), bytes);
-          GlobalUnlock(mem);
-          SetClipboardData(CF_UNICODETEXT, mem);
-        } else {
-          GlobalFree(mem);
+    if (OpenClipboard(owner)) {
+      if (EmptyClipboard()) {
+        size_t bytes = (wide.size() + 1) * sizeof(wchar_t);
+        HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, bytes);
+        if (mem) {
+          if (void* ptr = GlobalLock(mem)) {
+            std::copy_n(wide.c_str(), wide.size() + 1, static_cast<wchar_t*>(ptr));
+            GlobalUnlock(mem);
+            if (SetClipboardData(CF_UNICODETEXT, mem) != nullptr) {
+              copied = true;
+            } else {
+              GlobalFree(mem);
+            }
+          } else {
+            GlobalFree(mem);
+          }
         }
       }
       CloseClipboard();
-      return mem != nullptr;
+      break;
     }
     Sleep(15);
   }
-  return false;
+  if (tempOwner) DestroyWindow(tempOwner);
+  return copied;
 }
 
 // Inserts UTF-8 text into the currently focused window via Unicode SendInput so OCR output
@@ -225,7 +240,7 @@ std::unique_ptr<CapturedScreen> CaptureVirtualScreen() {
 
   size_t totalBytes = static_cast<size_t>(screen->width) * static_cast<size_t>(screen->height) * 4u;
   screen->bgra.resize(totalBytes);
-  std::memcpy(screen->bgra.data(), bits, totalBytes);
+  std::copy_n(static_cast<const uint8_t*>(bits), totalBytes, screen->bgra.data());
 
   // Pre-build dimmed copy (~58% brightness) for flicker-free Shottr-style overlay rendering.
   void* dimBits = nullptr;
@@ -520,7 +535,7 @@ std::vector<uint8_t> CropBgra(const CapturedScreen& screen, const SelectionRect&
   size_t srcStride = static_cast<size_t>(screen.width) * 4u;
   for (int32_t row = 0; row < rect.height; row++) {
     const uint8_t* src = screen.bgra.data() + static_cast<size_t>(rect.y + row) * srcStride + static_cast<size_t>(rect.x) * 4u;
-    std::memcpy(out.data() + static_cast<size_t>(row) * rowBytes, src, rowBytes);
+    std::copy_n(src, rowBytes, out.data() + static_cast<size_t>(row) * rowBytes);
   }
   return out;
 }
@@ -552,7 +567,7 @@ bool ReadAllHandle(HANDLE h, void* data, size_t bytes) {
 // Optional downloaded local OCR model runner (<userData>/ocr/<version>/ocr-model.exe) over OcrProtocol.h.
 bool TryModelHelper(const std::filesystem::path& modelDir, uint32_t w, uint32_t h, const std::vector<uint8_t>& bgra,
                     bool detectQr, std::vector<OcrBlock>& blocks, std::vector<OcrBarcode>& barcodes) {
-  std::filesystem::path helper = modelDir / L"ocr-model.exe";
+  std::filesystem::path helper = modelDir / OcrModel::kWinRunnerName;
   std::error_code ec;
   if (!std::filesystem::is_regular_file(helper, ec)) return false;
 
@@ -626,11 +641,11 @@ winrt::Windows::Media::Ocr::OcrEngine CreateWindowsOcrEngine() {
   using winrt::Windows::Globalization::Language;
   using winrt::Windows::Media::Ocr::OcrEngine;
   if (auto engine = OcrEngine::TryCreateFromUserProfileLanguages()) return engine;
-  const wchar_t* preferred[] = {L"zh-Hant", L"zh-TW", L"zh-Hans", L"zh-CN", L"ja", L"en-US", L"en"};
+  const std::wstring_view preferred[] = {L"zh-Hant", L"zh-TW", L"zh-Hans", L"zh-CN", L"ja", L"en-US", L"en"};
   auto available = OcrEngine::AvailableRecognizerLanguages();
-  for (const wchar_t* tag : preferred) {
+  for (std::wstring_view tag : preferred) {
     for (auto const& lang : available) {
-      if (_wcsnicmp(lang.LanguageTag().c_str(), tag, wcslen(tag)) == 0) {
+      if (_wcsnicmp(lang.LanguageTag().c_str(), tag.data(), tag.size()) == 0) {
         if (auto engine = OcrEngine::TryCreateFromLanguage(lang)) return engine;
       }
     }
@@ -687,6 +702,7 @@ struct ToastState {
   OcrSessionState session;
   OcrAction action = OcrAction::kCopy;
   bool engineMissing = false;
+  bool copyFailed = false;
   bool light = false;
   uint32_t accentRgb = 0x14806f;
   float dpiScale = 1.0f;
@@ -704,8 +720,12 @@ struct ToastState {
     if (engineMissing) return Tr("尚無可用的 OCR 引擎，請在設定下載本機模型");
     const OcrResult& res = session.lastResult();
     if (res.empty()) return Tr("未偵測到文字");
-    if (res.kind == OcrKind::kBarcode) return Tr("已複製 QR Code");
     uint32_t chars = CountChars(session.activeText());
+    if (copyFailed) {
+      if (action == OcrAction::kCopyAndInsert) return FormatCount("已輸入 %s 字", chars);
+      return Tr("無法複製");
+    }
+    if (res.kind == OcrKind::kBarcode) return Tr("已複製 QR Code");
     if (action == OcrAction::kCopyAndInsert) return FormatCount("已複製並輸入 %s 字", chars);
     if (action == OcrAction::kInsert) return FormatCount("已輸入 %s 字", chars);
     return FormatCount("已複製 %s 字", chars);
@@ -864,7 +884,7 @@ LRESULT CALLBACK ToastProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
           if (x >= b.rect.left && x <= b.rect.right && y >= b.rect.top && y <= b.rect.bottom) {
             if (b.kind == ToastButton::Kind::kToggleBreaks) {
               if (auto updated = st->session.toggleLineBreaks()) {
-                CopyToClipboard(*updated);
+                st->copyFailed = !CopyToClipboard(*updated, hwnd);
                 SetTimer(hwnd, kToastDismissTimer, kToastHoldMs, nullptr);
                 InvalidateRect(hwnd, nullptr, FALSE);
               }
@@ -1027,7 +1047,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
   if (!toast.session.lastResult().empty()) {
     std::string text = toast.session.activeText();
     if (action == OcrAction::kCopy || action == OcrAction::kCopyAndInsert) {
-      CopyToClipboard(text);
+      toast.copyFailed = !CopyToClipboard(text);
     }
     if (action == OcrAction::kCopyAndInsert || action == OcrAction::kInsert) {
       InsertTextAtFocus(text);

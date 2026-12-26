@@ -428,6 +428,10 @@ struct ModelsDownload : QObject {
       if (reply->error() != QNetworkReply::NoError || !written || "sha256:" + hash->result().toHex().toStdString() != file.digest) {
         return fail();
       }
+      if (addOn && std::string_view(addOn->folder) == ProjectKey::OcrModel::kFolder &&
+          file.name == ProjectKey::OcrModel::kRunnerName) {
+        if (::chmod((stage.path / file.name).c_str(), 0700) != 0) return fail();
+      }
       done += file.size;
       index++;
       next();

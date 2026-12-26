@@ -117,6 +117,11 @@ FOUNDATION_EXPORT NSString *const PKPauseOcrHotkeyNotification;        // settin
 FOUNDATION_EXPORT NSString *const PKTriggerOcrNotification;            // input menu or shortcut asks ProjectKey to start OCR capture
 FOUNDATION_EXPORT BOOL PKOcrPermissionGranted(void);
 FOUNDATION_EXPORT BOOL PKRequestOcrPermission(void);
+// Shared OCR release manifest (core/engine/ocr/OcrModel.h).
+FOUNDATION_EXPORT NSString *PKOcrModelFolder(void);
+FOUNDATION_EXPORT NSString *PKOcrModelPrefix(void);
+FOUNDATION_EXPORT NSArray<NSString *> *PKOcrModelRequiredFiles(void);
+FOUNDATION_EXPORT NSString *PKOcrModelRunnerName(void);
 // Shared preferences for both sandboxed apps. Tests use standard defaults.
 FOUNDATION_EXPORT NSUserDefaults *PKDefaults(void);
 // The input method's bundle: this one, or the installed one in the settings app (nil when not installed).

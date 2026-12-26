@@ -163,7 +163,7 @@ bool ReadAllFd(int fd, void *data, size_t bytes) {
 // Optional downloaded local OCR model helper (<userData>/ocr/<version>/ocr-model) over OcrProtocol.h.
 bool TryModelHelper(const std::filesystem::path &modelDir, CGImageRef image, bool detectQr,
                     std::vector<OcrBlock> &blocks, std::vector<OcrBarcode> &barcodes) {
-  std::filesystem::path helper = modelDir / "ocr-model";
+  std::filesystem::path helper = modelDir / OcrModel::kRunnerName;
   if (access(helper.c_str(), X_OK) != 0) return false;
 
   uint32_t w = static_cast<uint32_t>(CGImageGetWidth(image));

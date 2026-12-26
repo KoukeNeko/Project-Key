@@ -14,6 +14,7 @@
 #include "common/InterfaceMessages.h"
 #include "common/Settings.h"
 #include "common/SettingsSearch.h"
+#include "ocr/OcrModel.h"
 
 void PKCheckRelease(void (^completion)(NSString *, NSString *, NSNumber *)) {
   PKProbe(completion);
@@ -117,6 +118,15 @@ BOOL PKOcrPermissionGranted(void) {
 BOOL PKRequestOcrPermission(void) {
   return CGRequestScreenCaptureAccess();
 }
+
+NSString *PKOcrModelFolder(void) { return @(ProjectKey::OcrModel::kFolder); }
+NSString *PKOcrModelPrefix(void) { return @(ProjectKey::OcrModel::kReleasePrefix); }
+NSArray<NSString *> *PKOcrModelRequiredFiles(void) {
+  NSMutableArray<NSString *> *files = [NSMutableArray arrayWithCapacity:ProjectKey::OcrModel::kRequiredFiles.size()];
+  for (const char *name : ProjectKey::OcrModel::kRequiredFiles) [files addObject:@(name)];
+  return files;
+}
+NSString *PKOcrModelRunnerName(void) { return @(ProjectKey::OcrModel::kRunnerName); }
 
 // The settings app is the bundled process that is not the input method; the tests have no bundle.
 static BOOL InSettingsApp(void) {

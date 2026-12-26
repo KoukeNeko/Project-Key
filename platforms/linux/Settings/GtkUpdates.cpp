@@ -584,6 +584,12 @@ void ReadModelsFile(ModelsDownload* download) {
         g_object_unref(download->in);
         download->in = nullptr;
         if (!download->out || digest != download->models.files[download->index].digest) return EndModelsDownload(download, false);
+        const ModelsFile& doneFile = download->models.files[download->index];
+        if (const AddOn* addOn = AddOnOf(download->label);
+            addOn && std::string_view(addOn->folder) == ProjectKey::OcrModel::kFolder &&
+            doneFile.name == ProjectKey::OcrModel::kRunnerName) {
+          if (::chmod((download->stage.path / doneFile.name).c_str(), 0700) != 0) return EndModelsDownload(download, false);
+        }
         download->index++;
         NextModelsFile(download);
       },

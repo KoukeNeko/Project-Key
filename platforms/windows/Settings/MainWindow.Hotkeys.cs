@@ -321,7 +321,7 @@ public sealed partial class MainWindow {
   }
 
   [StructLayout(LayoutKind.Sequential)]
-  private struct KBDLLHOOKSTRUCT {
+  private record struct KBDLLHOOKSTRUCT {
     public uint vkCode;
     public uint scanCode;
     public uint flags;

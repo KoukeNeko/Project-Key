@@ -51,8 +51,18 @@ public sealed partial class MainWindow {
       new(UserFolder("blackbear"), "blackbear-", ["speech.gguf", "speech-encoder.gguf"], "移除台灣黑熊？", "將刪除此模型的所有版本與未完成的下載。重新下載後即可再次使用。");
   internal static readonly AddOn QwenModel =
       new(UserFolder("speech"), "speech-", ["speech.gguf", "speech-encoder.gguf"], "移除 Qwen3-ASR？", "將刪除此模型的所有版本與未完成的下載。重新下載後即可再次使用。");
-  internal static readonly AddOn OcrModel =
-      new(UserFolder("ocr"), "ocr-", ["det.onnx", "rec.onnx", "keys.txt"], "移除本機 OCR 模型？", "將刪除此模型的所有版本與未完成的下載。重新下載後即可再次使用。");
+  [System.Runtime.InteropServices.DllImport("ProjectKeyStats.dll", ExactSpelling = true)]
+  [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.AssemblyDirectory)]
+  [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPUTF8Str)]
+  private static extern string? OcrModelManifest();
+
+  private static AddOn LoadOcrModel() {
+    string[] parts = (OcrModelManifest() ?? throw new InvalidOperationException("OcrModelManifest")).Split('\t');
+    return new(UserFolder(parts[0]), parts[1], parts[2..], "移除本機 OCR 模型？",
+               "將刪除此模型的所有版本與未完成的下載。重新下載後即可再次使用。");
+  }
+
+  internal static readonly AddOn OcrModel = LoadOcrModel();
 
   // The newest release of it this window downloaded, chosen as for the models; empty when there is none.
   private static string AddOnVersion(AddOn addOn) {
@@ -132,7 +142,7 @@ public sealed partial class MainWindow {
       foreach (string dir in Directory.Exists(addOn.Folder) ? Directory.GetDirectories(addOn.Folder) : []) {
         File.Delete(Path.Combine(dir, "models-version.txt"));
       }
-      await SendToServer(29);  // Protocol.h: Request::kReloadSpeech
+      await SendToServer((byte)(addOn.Prefix == OcrModel.Prefix ? 32 : 29));  // Protocol.h: Request::kReloadOcr, kReloadSpeech
       for (int attempt = 0; ; attempt++) {
         try {
           if (Directory.Exists(addOn.Folder)) Directory.Delete(addOn.Folder, true);
@@ -247,7 +257,7 @@ public sealed partial class MainWindow {
         throw;
       }
       if (Directory.Exists(previous)) Directory.Delete(previous, true);
-      await SendToServer((byte)(releasesOf.Prefix == "models-" ? 11 : releasesOf.Prefix == "ocr-" ? 32 : 29));  // Protocol.h: Request::kReloadModels, kReloadOcr, kReloadSpeech
+      await SendToServer((byte)(releasesOf.Prefix == "models-" ? 11 : releasesOf.Prefix == OcrModel.Prefix ? 32 : 29));  // Protocol.h: Request::kReloadModels, kReloadOcr, kReloadSpeech
       releasesOf.Card.Content = releasesOf.Around(releasesOf.Installed());
     } catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException
                                     or UnauthorizedAccessException or InvalidDataException) {

@@ -14,7 +14,7 @@ namespace ProjectKey::Settings10 {
 // A model downloaded apart from the 選字模型 and never installed: a speech model
 // (core/engine/speech/SpeechModel.h), in a folder of its own under the user's data, a release per folder.
 struct AddOn {
-  const wchar_t* folderName;  // under UserData(), as SpeechFolder names it (core/engine/controller/Controller.h)
+  const char* folderName;  // under UserData(), as SpeechFolder names it (core/engine/controller/Controller.h)
   const char* prefix;
   std::vector<std::string> files;
   const char* removeTitle;

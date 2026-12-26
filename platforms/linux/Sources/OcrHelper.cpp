@@ -7,7 +7,6 @@
 #include <gio/gio.h>
 #include <cerrno>
 #include <signal.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
 #include <QApplication>
@@ -131,36 +130,6 @@ void CopyToClipboard(const std::string& utf8) {
   }
 }
 
-bool WriteAllFd(int fd, const void* data, size_t bytes) {
-  const auto* p = static_cast<const uint8_t*>(data);
-  while (bytes > 0) {
-    ssize_t n = write(fd, p, bytes);
-    if (n < 0) {
-      if (errno == EINTR) continue;
-      return false;
-    }
-    if (n == 0) return false;
-    p += n;
-    bytes -= static_cast<size_t>(n);
-  }
-  return true;
-}
-
-bool ReadAllFd(int fd, void* data, size_t bytes) {
-  auto* p = static_cast<uint8_t*>(data);
-  while (bytes > 0) {
-    ssize_t n = read(fd, p, bytes);
-    if (n < 0) {
-      if (errno == EINTR) continue;
-      return false;
-    }
-    if (n == 0) return false;
-    p += n;
-    bytes -= static_cast<size_t>(n);
-  }
-  return true;
-}
-
 // Wayland screenshot via xdg-desktop-portal; loads image into RAM and unlinks temp file immediately.
 QImage CaptureViaPortal() {
   GError* err = nullptr;
@@ -254,7 +223,7 @@ QImage CaptureScreen(QRect& virtualGeom) {
 // Optional downloaded local OCR model helper (<userData>/ocr/<version>/ocr-model) over OcrProtocol.h.
 bool TryModelHelper(const std::filesystem::path& modelDir, const QImage& cropped, bool detectQr,
                     std::vector<OcrBlock>& blocks, std::vector<OcrBarcode>& barcodes) {
-  std::filesystem::path helper = modelDir / "ocr-model";
+  std::filesystem::path helper = modelDir / OcrModel::kRunnerName;
   if (access(helper.c_str(), X_OK) != 0) return false;
 
   QImage rgba = cropped.convertToFormat(QImage::Format_RGBA8888);
@@ -267,58 +236,37 @@ bool TryModelHelper(const std::filesystem::path& modelDir, const QImage& cropped
   req.languages = {"zh-Hant", "zh-Hans", "en-US", "ja-JP"};
   req.pixels.resize(static_cast<size_t>(req.stride) * req.height);
   for (uint32_t y = 0; y < req.height; y++) {
-    std::memcpy(req.pixels.data() + static_cast<size_t>(y) * req.stride, rgba.constScanLine(static_cast<int>(y)), req.stride);
+    std::copy_n(rgba.constScanLine(static_cast<int>(y)), req.stride,
+                req.pixels.data() + static_cast<size_t>(y) * req.stride);
   }
   std::vector<uint8_t> wire;
   if (!OcrIPC::EncodeRequest(req, wire)) return false;
 
-  int toChild[2]{-1, -1}, fromChild[2]{-1, -1};
-  if (pipe(toChild) != 0 || pipe(fromChild) != 0) {
-    if (toChild[0] >= 0) close(toChild[0]);
-    if (toChild[1] >= 0) close(toChild[1]);
-    if (fromChild[0] >= 0) close(fromChild[0]);
-    if (fromChild[1] >= 0) close(fromChild[1]);
-    return false;
-  }
-  pid_t pid = fork();
-  if (pid < 0) {
-    close(toChild[0]);
-    close(toChild[1]);
-    close(fromChild[0]);
-    close(fromChild[1]);
-    return false;
-  }
-  if (pid == 0) {
-    dup2(toChild[0], STDIN_FILENO);
-    dup2(fromChild[1], STDOUT_FILENO);
-    close(toChild[0]);
-    close(toChild[1]);
-    close(fromChild[0]);
-    close(fromChild[1]);
-    execl(helper.c_str(), helper.c_str(), modelDir.c_str(), static_cast<char*>(nullptr));
-    _exit(127);
-  }
-  close(toChild[0]);
-  close(fromChild[1]);
+  QProcess proc;
+  proc.start(QString::fromStdString(helper.string()), {QString::fromStdString(modelDir.string())});
+  if (!proc.waitForStarted(5000)) return false;
 
   uint32_t reqLen = static_cast<uint32_t>(wire.size());
-  bool ok = WriteAllFd(toChild[1], &reqLen, sizeof(reqLen)) && WriteAllFd(toChild[1], wire.data(), wire.size());
-  close(toChild[1]);
-
-  uint32_t respLen = 0;
-  std::vector<uint8_t> respWire;
-  if (ok && ReadAllFd(fromChild[0], &respLen, sizeof(respLen)) && respLen > 0 && respLen <= OcrIPC::kMaxFrameBytes) {
-    respWire.resize(respLen);
-    ok = ReadAllFd(fromChild[0], respWire.data(), respLen);
-  } else {
-    ok = false;
+  proc.write(reinterpret_cast<const char*>(&reqLen), sizeof(reqLen));
+  proc.write(reinterpret_cast<const char*>(wire.data()), static_cast<qint64>(wire.size()));
+  proc.closeWriteChannel();
+  if (!proc.waitForFinished(15000)) {
+    proc.kill();
+    proc.waitForFinished(1000);
+    return false;
   }
-  close(fromChild[0]);
-  int status = 0;
-  waitpid(pid, &status, 0);
+
+  QByteArray raw = proc.readAllStandardOutput();
+  if (raw.size() < 4) return false;
+  uint32_t respLen = static_cast<uint8_t>(raw[0]) | (static_cast<uint8_t>(raw[1]) << 8) |
+                     (static_cast<uint8_t>(raw[2]) << 16) | (static_cast<uint8_t>(raw[3]) << 24);
+  if (respLen == 0 || respLen > OcrIPC::kMaxFrameBytes || static_cast<size_t>(raw.size()) < 4u + respLen) {
+    return false;
+  }
 
   OcrIPC::Response resp;
-  if (!ok || !OcrIPC::DecodeResponse(respWire.data(), respWire.size(), resp) || resp.status != OcrIPC::Status::kOk) {
+  if (!OcrIPC::DecodeResponse(reinterpret_cast<const uint8_t*>(raw.constData() + 4), respLen, resp) ||
+      resp.status != OcrIPC::Status::kOk) {
     return false;
   }
   blocks = std::move(resp.blocks);

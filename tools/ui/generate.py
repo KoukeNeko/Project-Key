@@ -10,8 +10,8 @@ rows = [line.split('|') for line in Path(__file__).with_name('messages.txt').rea
 
 
 def to_simplified(texts):
-    if shutil.which('uconv'):
-        return subprocess.check_output(['uconv', '-x', 'Traditional-Simplified'], input='\n'.join(texts), text=True, encoding='utf-8').splitlines()
+    if uconv := shutil.which('uconv'):
+        return subprocess.check_output([uconv, '-x', 'Traditional-Simplified'], input='\n'.join(texts), text=True, encoding='utf-8').splitlines()  # nosec B603
     table = {}
     for line in (repo / 'core/data/TSCharacters.txt').read_text(encoding='utf-8').splitlines():
         if not line or line.startswith('#') or '\t' not in line:

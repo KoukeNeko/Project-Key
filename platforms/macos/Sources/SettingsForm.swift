@@ -2702,28 +2702,30 @@ final class ModelsUpdater: ObservableObject {
 
   static func speech(_ folder: String, for models: PKModels) -> ModelsUpdater {
     if let made = sharedSpeech[folder] { return made }
-    let made = ModelsUpdater(models: models, folder: folder, required: ["speech.gguf", "speech-encoder.gguf"])
+    let made = ModelsUpdater(models: models, folder: folder, prefix: folder + "-", required: ["speech.gguf", "speech-encoder.gguf"])
     sharedSpeech[folder] = made
     return made
   }
   static func ocr(for models: PKModels) -> ModelsUpdater {
-    if let made = sharedSpeech["ocr"] { return made }
-    let made = ModelsUpdater(models: models, folder: "ocr", required: ["det.onnx", "rec.onnx", "keys.txt"])
-    sharedSpeech["ocr"] = made
+    let folder = PKOcrModelFolder()
+    if let made = sharedSpeech[folder] { return made }
+    let made = ModelsUpdater(models: models, folder: folder, prefix: PKOcrModelPrefix(), required: PKOcrModelRequiredFiles())
+    sharedSpeech[folder] = made
     return made
   }
   @Published private(set) var state = State.current
   private let models: PKModels
   private let folder: String
+  private let prefix: String
   private let required: [String]
 
-  private init(models: PKModels, folder: String, required: [String]) {
+  private init(models: PKModels, folder: String, prefix: String, required: [String]) {
     self.models = models
     self.folder = folder
+    self.prefix = prefix
     self.required = required
   }
 
-  private var prefix: String { folder + "-" }
   var hasInstalledVersion: Bool { !version.isEmpty }
   private var version: String { models.speechVersion(in: folder) }
   private var downloads: URL { models.speechDownloads(in: folder) }
@@ -2829,6 +2831,11 @@ final class ModelsUpdater: ObservableObject {
           guard (response as? HTTPURLResponse)?.statusCode == 200,
                 try await Task.detached(operation: { try sha256(of: target) }).value == file.digest else {
             throw URLError(.badServerResponse)
+          }
+          if folder == PKOcrModelFolder() && file.name == PKOcrModelRunnerName() {
+            guard Darwin.chmod(target.path, 0o700) == 0 else {
+              throw CocoaError(.fileWriteUnknown)
+            }
           }
           done += file.size
         }

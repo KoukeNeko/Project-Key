@@ -145,6 +145,21 @@ ProjectKey::HotkeyBinding OcrHotkey() {
 void LaunchOcrHelper();
 void InsertOcrTextIfFocused(NSString *text);
 
+bool ReadAllOcrFd(int fd, void *data, size_t bytes) {
+  auto *p = static_cast<uint8_t *>(data);
+  while (bytes > 0) {
+    ssize_t n = read(fd, p, bytes);
+    if (n < 0) {
+      if (errno == EINTR) continue;
+      return false;
+    }
+    if (n == 0) return false;
+    p += n;
+    bytes -= static_cast<size_t>(n);
+  }
+  return true;
+}
+
 void LaunchOcrHelper() {
   if (IsSecureEventInputEnabled()) return;
   NSURL *helperURL = [NSBundle.mainBundle.bundleURL URLByAppendingPathComponent:@"Contents/Helpers/ProjectKeyOCR"];
@@ -159,18 +174,23 @@ void LaunchOcrHelper() {
 
   NSFileHandle *reader = outPipe.fileHandleForReading;
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-    NSData *data = [reader readDataToEndOfFile];
+    int fd = reader.fileDescriptor;
+    uint8_t hdr[4]{};
+    while (ReadAllOcrFd(fd, hdr, sizeof(hdr))) {
+      uint32_t len = static_cast<uint32_t>(hdr[0]) | (static_cast<uint32_t>(hdr[1]) << 8) |
+                     (static_cast<uint32_t>(hdr[2]) << 16) | (static_cast<uint32_t>(hdr[3]) << 24);
+      if (len == 0 || len > (1u << 20)) break;
+      std::string payload(len, '\0');
+      if (!ReadAllOcrFd(fd, payload.data(), len)) break;
+      NSString *text = [[NSString alloc] initWithBytes:payload.data() length:len encoding:NSUTF8StringEncoding];
+      if (text.length > 0) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+          InsertOcrTextIfFocused(text);
+        });
+      }
+    }
+    [reader closeFile];
     [task waitUntilExit];
-    if (data.length < 4) return;
-    const auto *bytes = static_cast<const uint8_t *>(data.bytes);
-    uint32_t len = static_cast<uint32_t>(bytes[0]) | (static_cast<uint32_t>(bytes[1]) << 8) |
-                   (static_cast<uint32_t>(bytes[2]) << 16) | (static_cast<uint32_t>(bytes[3]) << 24);
-    if (len == 0 || len > (1u << 20) || data.length < 4u + len) return;
-    NSString *text = [[NSString alloc] initWithBytes:bytes + 4 length:len encoding:NSUTF8StringEncoding];
-    if (text.length == 0) return;
-    dispatch_async(dispatch_get_main_queue(), ^{
-      InsertOcrTextIfFocused(text);
-    });
   });
 }
 
