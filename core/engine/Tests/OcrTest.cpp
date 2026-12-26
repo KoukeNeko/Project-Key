@@ -9,6 +9,7 @@
 #include "ocr/OcrPostProcess.h"
 #include "ocr/OcrProtocol.h"
 #include "ocr/OcrState.h"
+#include "ocr/QrDecoder.h"
 
 using namespace ProjectKey;
 using namespace ProjectKey::Ocr;
@@ -221,6 +222,74 @@ void TestModelDiscovery() {
   fs::remove_all(temp, ec);
 }
 
+void TestQrDecoderNormalAndInverted() {
+  static constexpr const char* kMatrix[29] = {
+      ".............................",
+      ".............................",
+      "..#######.#.##..##..#######..",
+      "..#.....#.....#...#.#.....#..",
+      "..#.###.#..#..#.#.#.#.###.#..",
+      "..#.###.#.#...#..##.#.###.#..",
+      "..#.###.#.###.#.###.#.###.#..",
+      "..#.....#.####....#.#.....#..",
+      "..#######.#.#.#.#.#.#######..",
+      "..........#.#.##..#..........",
+      "..#...#.###..#.#...#####..#..",
+      "..###.....###..####...##.#...",
+      "....###.##..#....########....",
+      "..#.###..###..#.#..#....##...",
+      ".....#..#...#..###.##..####..",
+      "..######..#...#..#....#..#...",
+      "....##.##....######.#####....",
+      ".....#.#.##.##.#..#.###.##...",
+      "..###.#.#.###.##..#######....",
+      "..........###..####...#......",
+      "..#######.###.....#.#.#......",
+      "..#.....#.....#.#.#...#####..",
+      "..#.###.#.####.##.#######.#..",
+      "..#.###.#..##.#....###..###..",
+      "..#.###.#..######.#.#..#.#...",
+      "..#.....#..#.#.#.....#####...",
+      "..#######.#.#.##.#..#...###..",
+      ".............................",
+      ".............................",
+  };
+  constexpr uint32_t kScale = 6;
+  constexpr uint32_t kDim = 29 * kScale;
+  std::vector<uint8_t> normal(kDim * kDim * 4u, 255);
+  std::vector<uint8_t> inverted(kDim * kDim * 4u, 0);
+  for (uint32_t r = 0; r < 29; r++) {
+    for (uint32_t c = 0; c < 29; c++) {
+      bool dark = kMatrix[r][c] == '#';
+      uint8_t v = dark ? 0 : 255;
+      uint8_t inv = dark ? 255 : 0;
+      for (uint32_t dy = 0; dy < kScale; dy++) {
+        for (uint32_t dx = 0; dx < kScale; dx++) {
+          size_t idx = (static_cast<size_t>(r * kScale + dy) * kDim + (c * kScale + dx)) * 4u;
+          normal[idx] = normal[idx + 1] = normal[idx + 2] = v;
+          normal[idx + 3] = 255;
+          inverted[idx] = inverted[idx + 1] = inverted[idx + 2] = inv;
+          inverted[idx + 3] = 255;
+        }
+      }
+    }
+  }
+
+  auto decoded = DecodeQrBgra(normal.data(), kDim, kDim, kDim * 4u);
+  assert(decoded.size() == 1);
+  assert(decoded[0].format == "QR");
+  assert(decoded[0].payload == "https://shottr.cc/");
+
+  auto decodedDark = DecodeQrRgba(inverted.data(), kDim, kDim, kDim * 4u);
+  assert(decodedDark.size() == 1);
+  assert(decodedDark[0].payload == "https://shottr.cc/");
+
+  OcrResult res = BuildResult({}, decoded);
+  assert(res.kind == OcrKind::kBarcode);
+  assert(res.openableUrl == "https://shottr.cc/");
+  assert(res.openableHost == "shottr.cc");
+}
+
 }  // namespace
 
 int main() {
@@ -233,6 +302,7 @@ int main() {
   TestSelectionAndSessionState();
   TestProtocolRoundTripAndBounds();
   TestModelDiscovery();
+  TestQrDecoderNormalAndInverted();
   std::puts("OcrTest passed.");
   return 0;
 }

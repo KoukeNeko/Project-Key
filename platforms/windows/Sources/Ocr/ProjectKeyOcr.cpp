@@ -41,6 +41,7 @@
 #include "ocr/OcrPostProcess.h"
 #include "ocr/OcrProtocol.h"
 #include "ocr/OcrState.h"
+#include "ocr/QrDecoder.h"
 
 #ifndef DWMWA_WINDOW_CORNER_PREFERENCE
 #define DWMWA_WINDOW_CORNER_PREFERENCE 33
@@ -995,7 +996,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
   std::vector<OcrBlock> blocks;
   std::vector<OcrBarcode> barcodes;
   bool recognized = false;
-  if (engineMode == OcrEngineMode::kModel) {
+  if (detectQr) {
+    barcodes = DecodeQrBgra(cropped.data(), static_cast<uint32_t>(pick.rect.width),
+                            static_cast<uint32_t>(pick.rect.height), static_cast<uint32_t>(pick.rect.width) * 4u);
+    if (!barcodes.empty()) recognized = true;
+  }
+  if (!recognized && engineMode == OcrEngineMode::kModel) {
     std::wstring dataDir = UserDataDir();
     if (!dataDir.empty()) {
       std::filesystem::path modelDir = OcrModel::FindInstalled(dataDir);

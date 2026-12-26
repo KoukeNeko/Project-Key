@@ -124,6 +124,8 @@ $engineSources = @('AssociatedPhrasesV2', 'ByteBlockBackedDictionary', 'McBopomo
   ForEach-Object { "$Engine\$_.cpp" }
 $engineSources += "$Engine\gramambular2\reading_grid.cpp", "$Engine\Mandarin\Mandarin.cpp"
 $engineObjects = @(Compile 'mcbopomofo' $engineSources @('/W0'))
+$quircSources = @(Get-ChildItem "$Core\ocr\third_party\quirc" -Filter *.c | ForEach-Object FullName)
+$engineObjects += Compile 'quirc' $quircSources @('/W0')
 $coreSources = @(Get-ChildItem "$Core\common", "$Core\controller", "$Core\engines", "$Core\model", "$Core\ocr" -Recurse -Filter *.cpp | ForEach-Object FullName)
 if ($Llama) { $coreSources += "$Core\speech\SpeechModel.cpp", "$Core\speech\BlackBear.cpp", "$Core\speech\Microphone.cpp" }
 $engineObjects += Compile 'engine' $coreSources

@@ -15,7 +15,7 @@ for test in ComposerTest ControllerTest; do
   "$BUILD/$test" "$MCB/Source/Data/data.txt"
 done
 # shellcheck disable=SC2086
-c++ $CXXFLAGS "$CORE/ocr/OcrPostProcess.cpp" "$CORE/Tests/OcrTest.cpp" -o "$BUILD/OcrTest"
+c++ $CXXFLAGS "$CORE/ocr/OcrPostProcess.cpp" "$CORE/ocr/QrDecoder.cpp" "$CORE/Tests/OcrTest.cpp" $QUIRC_OBJS -o "$BUILD/OcrTest"
 "$BUILD/OcrTest"
 # IMKControllerTest loads the dictionaries beside its executable, as the app does in Resources.
 ln -sf "$PWD/$MCB/Source/Data/data.txt" $BUILD/data.txt

@@ -52,6 +52,7 @@
 #include "ocr/OcrPostProcess.h"
 #include "ocr/OcrProtocol.h"
 #include "ocr/OcrState.h"
+#include "ocr/QrDecoder.h"
 
 using namespace ProjectKey;
 using namespace ProjectKey::Ocr;
@@ -713,7 +714,15 @@ int main(int argc, char* argv[]) {
   bool usedBlocks = false;
   bool engineFound = false;
 
-  if (static_cast<OcrEngineMode>(engineInt) == OcrEngineMode::kModel) {
+  // Built-in zero-dependency QR decoding (quirc) works even without zbarimg or OCR models.
+  if (detectQr) {
+    QImage rgba = cropped.convertToFormat(QImage::Format_RGBA8888);
+    barcodes = DecodeQrRgba(rgba.constBits(), static_cast<uint32_t>(rgba.width()),
+                            static_cast<uint32_t>(rgba.height()), static_cast<uint32_t>(rgba.bytesPerLine()));
+    if (!barcodes.empty()) engineFound = true;
+  }
+
+  if (!engineFound && static_cast<OcrEngineMode>(engineInt) == OcrEngineMode::kModel) {
     std::filesystem::path modelDir = OcrModel::FindInstalled(UserDataDir());
     if (!modelDir.empty() && TryModelHelper(modelDir, cropped, detectQr, blocks, barcodes)) {
       usedBlocks = true;
