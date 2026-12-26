@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>注音輸入法盲測 · Project Key</title>
-<meta name="description" content="12 套注音輸入法的選字盲測：19 個分類共 5,700 句，以 macOS 實裝版逐鍵輸入、不手動選字，比較整句正確率、字元錯誤率與記憶體用量。">
+<meta name="description" content="12 套注音輸入法的選字盲測：19 個分類共 5,700 句，在 macOS 上安裝後逐鍵輸入、不手動選字，比較整句正確率、字元錯誤率與記憶體用量。">
 <link rel="canonical" href="https://koukeneko.github.io/Project-Key/benchmark.html">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -15,7 +15,7 @@
 <meta property="og:locale" content="zh_TW">
 <meta property="og:url" content="https://koukeneko.github.io/Project-Key/benchmark.html">
 <meta property="og:title" content="注音輸入法盲測 · Project Key">
-<meta property="og:description" content="12 套注音輸入法的選字盲測：19 個分類共 5,700 句，以 macOS 實裝版逐鍵輸入、不手動選字，比較整句正確率、字元錯誤率與記憶體用量。">
+<meta property="og:description" content="12 套注音輸入法的選字盲測：19 個分類共 5,700 句，在 macOS 上安裝後逐鍵輸入、不手動選字，比較整句正確率、字元錯誤率與記憶體用量。">
 <meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
@@ -185,7 +185,7 @@ footer a:hover { color: var(--on); }
     <div class="head">
       <div>
         <h1 data-i="title">注音輸入法盲測</h1>
-        <p class="meta"><span data-i="m2">12 套輸入法 · 19 個分類 · 5,700 句</span><span data-i="m3">macOS 實裝版逐鍵輸入，不手動選字</span><span>2026-12-25</span></p>
+        <p class="meta"><span data-i="m2">12 套輸入法 · 19 個分類 · 5,700 句</span><span data-i="m3">在 macOS 上安裝後逐鍵輸入，不手動選字</span><span>2026-12-25</span></p>
       </div>
       <div class="controls">
         <div class="seg" role="group" data-i-label="condLabel" aria-label="測試條件">
@@ -316,7 +316,7 @@ const REGS = [
 ];
 const MEM_ROWS = [
   { pk: 1, cur: 1, name: { zh: 'Project Key 0.21.5（引擎加測）', en: 'Project Key 0.21.5 (engine)' }, proc: 'projectkey.exe (Win x64)', fp: '21.9 (Commit)', rss: '31.5 (WS)', note: { zh: 'models-2026-12-25，Windows 核心引擎實測（聲調鍵 P50 19.8 ms）；模型結構與 072c1a4 相同，圖表沿用 macOS footprint 28.2 MB†', en: 'models-2026-12-25 via Windows x64 core engine (tone P50 19.8 ms); same model layout as 072c1a4, chart uses macOS footprint 28.2 MB†' } },
-  { pk: 1, name: { zh: 'Project Key main（072c1a4，含日文）', en: 'Project Key main (072c1a4, +Japanese)' }, proc: 'ProjectKey', fp: '28.2', rss: '82.5', note: { zh: '含 162 MB 日文詞庫與神經語言模型，5.5 小時中文連打零額外開銷', en: 'Includes 162 MB Japanese lexicon & neural LM; zero overhead during 5.5h Chinese run' } },
+  { pk: 1, name: { zh: 'Project Key main（072c1a4，含日文）', en: 'Project Key main (072c1a4, +Japanese)' }, proc: 'ProjectKey', fp: '28.2', rss: '82.5', note: { zh: '含 162 MB 日文詞庫與神經語言模型，連續輸入中文 5.5 小時，用量與 0.19.3 相近', en: 'Includes 162 MB Japanese lexicon & neural LM; about the same as 0.19.3 over a 5.5 h Chinese run' } },
   { pk: 1, name: { zh: 'Project Key 0.19.3', en: 'Project Key 0.19.3' }, proc: 'ProjectKey', fp: '28.1', rss: '87.5', note: { zh: 'models-2026-12-18 同集加測（較 0.17.4 footprint −61%、RSS −68%）', en: 'models-2026-12-18 follow-up (−61% footprint, −68% RSS vs 0.17.4)' } },
   { pk: 1, name: { zh: 'Project Key 0.17.4', en: 'Project Key 0.17.4' }, proc: 'ProjectKey', fp: '71.9', rss: '275.6', note: { zh: '主批次基準版（models-2026-12-11）', en: 'Main batch baseline (models-2026-12-11)' } },
   { name: { zh: '千秋 2.0.0（開發者自測）', en: 'ChiaKey 2.0.0 (developer test)' }, proc: 'ChiaKey', fp: '7.8', rss: '—', note: { zh: '僅執行 300 句 · M5 Pro；整句正確率自測為 83.8%', en: '300 sentences only · M5 Pro; self-reported accuracy 83.8%' } },
@@ -325,12 +325,12 @@ const MEM_ROWS = [
   { name: { zh: '千秋 1.2.10', en: 'ChiaKey 1.2.10' }, proc: 'ChiaKey', fp: '40.5', rss: '97.0', note: { zh: '', en: '' } },
   { name: { zh: '狗哥智慧輸入法 1.7.0', en: 'Gouge 1.7.0' }, proc: '狗哥智慧輸入法', fp: '47.6', rss: '162.9', note: { zh: '', en: '' } },
   { name: { zh: '琦琦輸入法 1.5.6', en: 'KeyKey 1.5.6' }, proc: 'chichi77 KeyKey', fp: '46.1', rss: '148.6', note: { zh: '開發者實測 · M2 Pro', en: 'Developer test · M2 Pro' } },
-  { name: { zh: '唯音 5.2.3（原廠辭典，引擎加測）', en: 'vChewing 5.2.3 (stock, engine)' }, proc: 'vChewingDebuggable', fp: '52.1', rss: '107.1', note: { zh: '無頭掛具實測（不含 IMK 前端；主批次實裝版 5.1.5 為 58.4／131.6 MB）', en: 'Headless harness without IMK frontend (main batch 5.1.5: 58.4 / 131.6 MB)' } },
+  { name: { zh: '唯音 5.2.3（原廠辭典，引擎加測）', en: 'vChewing 5.2.3 (stock, engine)' }, proc: 'vChewingDebuggable', fp: '52.1', rss: '107.1', note: { zh: '以不含 IMK 前端的測試程式實測（主批次的 5.1.5 安裝版為 58.4／131.6 MB）', en: 'Headless harness without IMK frontend (main batch 5.1.5: 58.4 / 131.6 MB)' } },
   { name: { zh: 'Taipo 0.1.0-beta', en: 'Taipo 0.1.0-beta' }, proc: 'Taipo + TaipoKey2TextHelper', fp: '129.5', rss: '240.8', note: { zh: '41.7 + 87.8 MB（RSS 72.9 + 167.9 MB）', en: '41.7 + 87.8 MB (RSS 72.9 + 167.9 MB)' } },
   { name: { zh: '如喜 0.9.9.12.6', en: 'RuhI 0.9.9.12.6' }, proc: 'RuhI', fp: '150.6', rss: '193.7', note: { zh: '', en: '' } },
-  { name: { zh: '唯音 5.2.3 + Project Key DOTF（引擎加測）', en: 'vChewing 5.2.3 + PK DOTF (engine)' }, proc: 'vChewingDebuggable + reranker', fp: '242.3', rss: '309.6', note: { zh: '67.2 + 175.1 MB（RSS 123.2 + 186.3 MB）；無逾時診斷最長 10 句為 233.1 MB', en: '67.2 + 175.1 MB (RSS 123.2 + 186.3 MB); 233.1 MB on longest-10 no-timeout check' } },
+  { name: { zh: '唯音 5.2.3 + Project Key DOTF（引擎加測）', en: 'vChewing 5.2.3 + PK DOTF (engine)' }, proc: 'vChewingDebuggable + reranker', fp: '242.3', rss: '309.6', note: { zh: '67.2 + 175.1 MB（RSS 123.2 + 186.3 MB）；放寬逾時的診斷版只測最長的 10 句，合計 233.1 MB', en: '67.2 + 175.1 MB (RSS 123.2 + 186.3 MB); 233.1 MB on longest-10 no-timeout check' } },
   { name: { zh: '善解輸入法 1.3.0', en: 'BopoMola 1.3.0' }, proc: 'shanjie', fp: '249.9', rss: '143.4', note: { zh: '預設設定同集加測（1.2.2 為 footprint 243.3／RSS 434.0 MB）', en: 'Default settings, follow-up (1.2.2: footprint 243.3 / RSS 434.0 MB)' } },
-  { name: { zh: '唯音 5.2.3 + 善解 1.3.0 DOTF（引擎加測）', en: 'vChewing 5.2.3 + BopoMola DOTF (engine)' }, proc: 'vChewingDebuggable + reranker', fp: '250.6', rss: '312.7', note: { zh: '70.8 + 179.8 MB（RSS 116.6 + 194.0 MB）；無逾時診斷最長 10 句為 241.7 MB', en: '70.8 + 179.8 MB (RSS 116.6 + 194.0 MB); 241.7 MB on longest-10 no-timeout check' } },
+  { name: { zh: '唯音 5.2.3 + 善解 1.3.0 DOTF（引擎加測）', en: 'vChewing 5.2.3 + BopoMola DOTF (engine)' }, proc: 'vChewingDebuggable + reranker', fp: '250.6', rss: '312.7', note: { zh: '70.8 + 179.8 MB（RSS 116.6 + 194.0 MB）；放寬逾時的診斷版只測最長的 10 句，合計 241.7 MB', en: '70.8 + 179.8 MB (RSS 116.6 + 194.0 MB); 241.7 MB on longest-10 no-timeout check' } },
   { name: { zh: '0c 靈犀注音 0.2.19', en: '0c 0.2.19' }, proc: '0c + 0c-neural + 0c-server', fp: '280.9', rss: '478.6', note: { zh: '32.3 + 46.8 + 201.8 MB（RSS 69.2 + 198.8 + 210.6 MB）', en: '32.3 + 46.8 + 201.8 MB (RSS 69.2 + 198.8 + 210.6 MB)' } },
   { name: { zh: '知音 0.1.9', en: 'Zhiyin 0.1.9' }, proc: 'Zhiyin + python3.12', fp: '2,081.9', rss: '1,020.7', note: { zh: '27.3 + 2,054.6 MB（RSS 62.1 + 958.6 MB）', en: '27.3 + 2,054.6 MB (RSS 62.1 + 958.6 MB)' } },
 ];
@@ -341,7 +341,7 @@ const n0 = v => v.toLocaleString('en-US');
 const I18N = {
   zh: {
     doc: '注音輸入法盲測 · Project Key', navBoard: '排行榜', navRegs: '19 分類', navLens: '句長與條件', navMem: '記憶體', navMethod: '方法', navData: '完整報告 ↗',
-    title: '注音輸入法盲測', m2: '14 組受測設定 · 19 個分類 · 5,700 句', m3: 'macOS 實裝版逐鍵輸入，不手動選字',
+    title: '注音輸入法盲測', m2: '14 組受測設定 · 19 個分類 · 5,700 句', m3: '在 macOS 上安裝後逐鍵輸入，不手動選字',
     condLabel: '測試條件', cPrimary: '主要條件', cContext: '帶前文', cTyped: '打字習慣',
     all: '全部', real: '真實語料', gen: '生成語料', segLabel: '語料範圍', chartLabel: '各輸入法的峰值記憶體與整句正確率',
     roK: (c, r, n) => `<b>Project Key 0.21.5</b> · ${c}（${r} ${n} 句）`,
@@ -355,10 +355,10 @@ const I18N = {
     lenS: '4–8 字（1,850）', lenM: '9–16 字（3,037）', lenL: '17–40 字（813）',
     memTitle: '記憶體峰值明細（各行程）', memMeta: '主要條件執行期間每秒取樣，取三組測試集最大值（單位 MB）；依 footprint 由低至高排列',
     method: '方法', methodMeta: '第三批測試集（5,700 句、19 類）與評測工具皆已公開',
-    mTest: '測試集', dTest: '共 5,700 句、19 個分類各 300 句：4 個真實語料類（衛教、新聞、演講、維基百科，1,200 句）與 15 個生成語料類（4,500 句），讀音依教育部辭典並經雙模型校對與第三方仲裁，凍結後不再更動。',
-    mInput: '輸入方式', dInput: '主批次於 macOS 27.3（Apple M1 Pro）以實裝版輸入法逐鍵輸入整句注音後送出，中途不選字。整句與答案相同才算正確，異體字視為相同。另測「帶前文」（游標前放最多 64 字原文前文）與「打字習慣」（輕聲改本調）。',
-    mEnv: '執行環境', dEnv: '<a href="https://polobread.github.io/KeyKeyWeb/benchmark.html">琦琦 1.5.6（開發者實測）</a>使用 M2 Pro、macOS 27.2.1，第一組寫入一筆 Bigram 學習記錄，後兩組為空。主批次 11 套皆為 macOS 實裝版實測；除善解因沙盒容器受保護以既有預設設定跑單一組外，其餘各套執行前均以 iso.sh 隔離並關閉學習。主批次基準為 Project Key 0.17.4（88.1%），0.19.3 與含日文功能的 main（072c1a4）為 macOS 同集加測；0.21.5（models-2026-12-25）由跨平台共用之 C++20 核心引擎（Windows x64 <code>projectkey.exe</code>）同集加測；善解為 1.3.0 同集加測（主批次 1.2.2 為 85.4%）；知音 0.1.9 因前端 40 符號上限截斷長句（4–8 字為 78.8%）。<a href="https://chiaki.ch/works/chiakey">千秋 2.0.0</a> 的開發者自測整句正確率為 83.8%，未公布分項、帶前文成績與逐句輸出，因此排行榜仍列出本專案實測的 1.2.10。唯音 5.2.3 以內建無頭掛具 <code>vChewingDebuggable</code> 同集加測原廠辭典（55.8%，主批次 5.1.5 為 54.0%）與外掛 DOTF 模型（未改碼單句獨立：善解 1.3.0 DOTF 70.7%、Project Key DOTF 68.8%；因 2.0 秒 RPC 逾時未測帶前文，診斷解除逾時與斷路器後分別為 71.7% 與 72.6%）。',
-    mMem: '記憶體', dMem: '主要條件三組測試集中的 macOS 峰值 footprint 與 RSS；多行程系統為常駐行程加總。Project Key 由 0.17.4 的 71.9 MB 降至 0.19.3 的 28.1 MB；含 162 MB 日文資源之 072c1a4 為 28.2 MB（RSS 82.5 MB）。0.21.5（†）於 Windows x64 實測峰值工作集 31.5 MB、提交記憶體 21.9 MB；因模型結構與大小不變，圖表座標沿用 macOS 實測值 28.2 MB。',
+    mTest: '測試集', dTest: '共 5,700 句、19 個分類各 300 句：4 個真實語料類（衛教、新聞、演講、維基百科，1,200 句）與 15 個生成語料類（4,500 句），讀音依教育部辭典標注，由兩個語言模型各自校對，不一致處再由第三個模型判定。題目定稿後不再更動。',
+    mInput: '輸入方式', dInput: '主批次在 macOS 27.3（Apple M1 Pro）上，以安裝好的輸入法逐鍵輸入整句注音後送出，中途不選字。整句與答案相同才算正確，異體字視為相同。另測「帶前文」（游標前放最多 64 字原文前文）與「打字習慣」（輕聲改本調）。',
+    mEnv: '執行環境', dEnv: '<a href="https://polobread.github.io/KeyKeyWeb/benchmark.html">琦琦 1.5.6（開發者實測）</a>使用 M2 Pro、macOS 27.2.1，第一組寫入一筆 Bigram 學習記錄，後兩組為空。主批次的 11 套輸入法都在 macOS 上安裝後實測，執行前以 iso.sh 隔離成全新安裝的狀態，並關閉學習。善解輸入法的沙盒容器受系統保護，無法隔離，因此只測既有的預設設定。主批次基準為 Project Key 0.17.4（88.1%），0.19.3 與含日文功能的 main（072c1a4）為 macOS 同集加測；0.21.5（models-2026-12-25）由跨平台共用的 C++20 核心引擎（Windows x64 <code>projectkey.exe</code>）同集加測；善解為 1.3.0 同集加測（主批次 1.2.2 為 85.4%）；知音 0.1.9 因前端 40 符號上限截斷長句（4–8 字為 78.8%）。<a href="https://chiaki.ch/works/chiakey">千秋 2.0.0</a> 的開發者自測整句正確率為 83.8%，未公布分項、帶前文成績與逐句輸出，因此排行榜仍列出本專案實測的 1.2.10。唯音 5.2.3 以唯音原始碼內建、不含 IMK 前端的測試程式 <code>vChewingDebuggable</code> 同集加測原廠辭典（55.8%，主批次 5.1.5 為 54.0%），另測外掛 DOTF 模型。外掛測試保留唯音原有的 2.0 秒 RPC 逾時限制，並讓斷路器不影響後續句子：善解 1.3.0 DOTF 為 70.7%，Project Key DOTF 為 68.8%。帶前文時多數句子會逾時，因此未測。另以放寬逾時、停用斷路器的診斷版測試，兩者分別為 71.7% 與 72.6%。',
+    mMem: '記憶體', dMem: '主要條件三組測試集中的 macOS 峰值 footprint 與 RSS；多行程系統為常駐行程加總。Project Key 由 0.17.4 的 71.9 MB 降至 0.19.3 的 28.1 MB；含 162 MB 日文資源的 072c1a4 為 28.2 MB（RSS 82.5 MB）。0.21.5（†）於 Windows x64 實測峰值工作集 31.5 MB、提交記憶體 21.9 MB；因模型結構與大小不變，圖表座標沿用 macOS 實測值 28.2 MB。',
     mRepro: '如何重現', dRepro: '完整報告、逐句輸出、計分與記憶體紀錄見 <a href="https://github.com/KoukeNeko/Project-Key/blob/fair-eval-2026-12/reports/fair-2026-12/mac-c/README.md">reports/fair-2026-12/mac-c</a>；凍結測試集與隔離腳本位於 main 分支的 <a href="https://github.com/KoukeNeko/Project-Key/tree/main/tests/fair">tests/fair</a> 與 <a href="https://github.com/KoukeNeko/Project-Key/tree/main/tools/fair-eval">tools/fair-eval</a>。',
     fUpd: '資料更新 2026-12-26', fRep: '完整報告 README ↗', fTest: '測試集 tests/fair ↗', fTools: '評測工具 tools/fair-eval ↗', fWiki: 'Wiki：選字評測', fDl: '下載 Project Key 0.21.5 ↗',
     axX: '峰值記憶體 footprint MB · 對數刻度', tipMem: '峰值 footprint', tipRss: '峰值 RSS',
