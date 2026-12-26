@@ -623,7 +623,7 @@ struct SettingsForm: View {
     add(.voice, "台灣黑熊 BlackBear-ASR", "辨識模型\tOpenFormosa 開發，聽得懂臺灣國語；約 1.5 GB", blackBear.supported)
     add(.voice, "Qwen3-ASR 0.6B", "辨識模型\t約 1 GB", blackBear.supported)
     add(.ocr, "啟用螢幕取字（OCR）", "螢幕擷取\t框選螢幕區域辨識文字或 QR Code，放開後自動複製到剪貼簿")
-    add(.ocr, "螢幕取字快捷鍵", "螢幕擷取\t按下快捷鍵後框選螢幕區域（Esc 或右鍵取消）")
+    add(.ocr, "螢幕取字快捷鍵", "螢幕擷取\t點擊後按下想設定的組合鍵或功能鍵（Esc 取消）")
     add(.ocr, "螢幕錄製權限", "螢幕擷取\t已授權\t未授權\t需要「螢幕錄製」權限才能擷取畫面文字，影像僅在本機處理，不會儲存或上傳")
     add(.ocr, "辨識後動作", "螢幕擷取\t複製到剪貼簿\t複製並輸入至游標處\t僅輸入至游標處")
     add(.ocr, "保留換行", "螢幕擷取\t辨識多行文字時保留原有換行；仍可在結果通知中單次切換")
@@ -1376,10 +1376,14 @@ struct SettingsForm: View {
       .onChange(of: ocr) { _ in
         DistributedNotificationCenter.default().post(name: NSNotification.Name(PKReloadOcrNotification), object: nil)
       }
-      HotkeyRecorderRow(id: "ocr", title: "螢幕取字快捷鍵", detail: "按下快捷鍵後框選螢幕區域（Esc 或右鍵取消）",
+      HotkeyRecorderRow(id: "ocr", title: "螢幕取字快捷鍵", detail: "點擊後按下想設定的組合鍵或功能鍵（Esc 取消）",
                         keyCode: $ocrKeyCode, modifiers: $ocrModifiers,
-                        allowLoneModifier: false, activeRecorder: $recordingTarget)
-        .disabled(!ocr)
+                        allowLoneModifier: false, activeRecorder: $recordingTarget,
+                        onRecordingChanged: { recording in
+                          DistributedNotificationCenter.default().post(
+                            name: NSNotification.Name(recording ? PKPauseOcrHotkeyNotification : PKReloadOcrNotification),
+                            object: nil)
+                        })
         .onChange(of: ocrKeyCode) { _ in
           DistributedNotificationCenter.default().post(name: NSNotification.Name(PKReloadOcrNotification), object: nil)
         }
@@ -3066,6 +3070,7 @@ private struct HotkeyRecorderRow: View {
   let allowLoneModifier: Bool
   @Binding var activeRecorder: String?
   var labelColor: Color = .primary
+  var onRecordingChanged: ((Bool) -> Void)? = nil
 
   @State private var monitor: Any?
   @State private var promptText = "請按壓組合鍵"
@@ -3098,6 +3103,7 @@ private struct HotkeyRecorderRow: View {
 
   private func startRecording() {
     activeRecorder = id
+    onRecordingChanged?(true)
     heldModifierKeyCodes.removeAll()
     pendingLoneModifier = nil
     promptText = "請按壓組合鍵"
@@ -3114,10 +3120,12 @@ private struct HotkeyRecorderRow: View {
   }
 
   private func removeMonitor() {
+    let hadMonitor = monitor != nil
     if let monitor {
       NSEvent.removeMonitor(monitor)
       self.monitor = nil
     }
+    if hadMonitor { onRecordingChanged?(false) }
     heldModifierKeyCodes.removeAll()
     pendingLoneModifier = nil
   }

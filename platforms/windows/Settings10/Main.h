@@ -88,9 +88,10 @@ class SettingsWindow : public XamlWindow {
   void BindLayout(ComboBox method, ComboBox layout, const wchar_t* name, int fallback, bool sameAsTraditional);
   void BindSwatches(StackPanel panel, TextBlock name, bool badge);
   void BindWidthMarks(StackPanel panel, ComboBox controlPunctuation);
-  // MainKeys.cpp: a button that records a shortcut when pressed.
-  void BindHotkey(Controls::Primitives::ToggleButton button, const wchar_t* keyValue, const wchar_t* modsValue, int defaultVk,
-                  int defaultMods, bool allowLoneModifier, std::function<void()> changed = nullptr);
+  // MainKeys.cpp: a button that records a shortcut when pressed; returns a callback that resets it to default.
+  std::function<void()> BindHotkey(Controls::Primitives::ToggleButton button, const wchar_t* keyValue, const wchar_t* modsValue, int defaultVk,
+                                   int defaultMods, bool allowLoneModifier, std::function<void()> changed = nullptr,
+                                   bool allowGlobalKeys = false);
   void StopKeyRecording();
 
   // MainReports.cpp.

@@ -9,7 +9,9 @@ namespace ProjectKey {
 constexpr uint32_t kModControl = 1u << 0;
 constexpr uint32_t kModAlt = 1u << 1;
 constexpr uint32_t kModShift = 1u << 2;
+constexpr uint32_t kModWin = 1u << 3;
 constexpr uint32_t kModMask = kModControl | kModAlt | kModShift;
+constexpr uint32_t kOcrModMask = kModControl | kModAlt | kModShift | kModWin;
 
 constexpr uint32_t kDefaultDictationVk = 0xA5;  // VK_RMENU
 constexpr uint32_t kDefaultSimplifiedVk = 'F';

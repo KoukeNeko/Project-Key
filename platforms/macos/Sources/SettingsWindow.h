@@ -113,6 +113,7 @@ FOUNDATION_EXPORT NSString *const PKMicrophonesNotification;          // Project
 FOUNDATION_EXPORT NSString *const PKOpenSettingsNotification;          // ProjectKey.app asks Project Key 設定.app to show settings
 FOUNDATION_EXPORT NSString *const PKOpenWelcomeNotification;           // ProjectKey.app asks Project Key 設定.app to show welcome
 FOUNDATION_EXPORT NSString *const PKReloadOcrNotification;             // settings toggled OCR or changed its shortcut/model
+FOUNDATION_EXPORT NSString *const PKPauseOcrHotkeyNotification;        // settings is recording a new OCR hotkey
 FOUNDATION_EXPORT NSString *const PKTriggerOcrNotification;            // input menu or shortcut asks ProjectKey to start OCR capture
 FOUNDATION_EXPORT BOOL PKOcrPermissionGranted(void);
 FOUNDATION_EXPORT BOOL PKRequestOcrPermission(void);

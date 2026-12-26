@@ -334,8 +334,11 @@
           <tk:SettingsCard x:Name="OcrCard" Header="啟用螢幕取字（OCR）" Description="框選螢幕區域辨識文字或 QR Code，放開後自動複製到剪貼簿">
             <ToggleSwitch x:Name="Ocr" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
-          <tk:SettingsCard x:Name="OcrKeyCard" Header="螢幕取字快捷鍵" Description="按下快捷鍵後框選螢幕區域（Esc 或右鍵取消）">
-            <ToggleButton x:Name="OcrKeyButton" MinWidth="160" />
+          <tk:SettingsCard x:Name="OcrKeyCard" Header="螢幕取字快捷鍵" Description="點擊後按下想設定的組合鍵或功能鍵（Esc 取消）">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <ToggleButton x:Name="OcrKeyButton" MinWidth="160" />
+              <Button x:Name="OcrKeyResetButton" Content="重設" />
+            </StackPanel>
           </tk:SettingsCard>
           <tk:SettingsCard x:Name="OcrActionCard" Header="辨識後動作">
             <ComboBox x:Name="OcrAction" MinWidth="180">

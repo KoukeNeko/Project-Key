@@ -142,6 +142,92 @@ ProjectKey::HotkeyBinding OcrHotkey() {
                            NSEventModifierFlagOption | NSEventModifierFlagShift);
 }
 
+void LaunchOcrHelper();
+
+static void InsertOcrTextIfFocused(NSString *text);
+
+void LaunchOcrHelper() {
+  if (IsSecureEventInputEnabled()) return;
+  NSURL *helperURL = [NSBundle.mainBundle.bundleURL URLByAppendingPathComponent:@"Contents/Helpers/ProjectKeyOCR"];
+  if (!helperURL || access(helperURL.fileSystemRepresentation, X_OK) != 0) return;
+
+  NSTask *task = [[NSTask alloc] init];
+  task.executableURL = helperURL;
+  NSPipe *outPipe = [NSPipe pipe];
+  task.standardOutput = outPipe;
+  NSError *error = nil;
+  if (![task launchAndReturnError:&error]) return;
+
+  NSFileHandle *reader = outPipe.fileHandleForReading;
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    NSData *data = [reader readDataToEndOfFile];
+    [task waitUntilExit];
+    if (data.length < 4) return;
+    const auto *bytes = static_cast<const uint8_t *>(data.bytes);
+    uint32_t len = static_cast<uint32_t>(bytes[0]) | (static_cast<uint32_t>(bytes[1]) << 8) |
+                   (static_cast<uint32_t>(bytes[2]) << 16) | (static_cast<uint32_t>(bytes[3]) << 24);
+    if (len == 0 || len > (1u << 20) || data.length < 4u + len) return;
+    NSString *text = [[NSString alloc] initWithBytes:bytes + 4 length:len encoding:NSUTF8StringEncoding];
+    if (text.length == 0) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      InsertOcrTextIfFocused(text);
+    });
+  });
+}
+
+// Global Carbon hotkey for custom OCR shortcut (works even when no text field is focused).
+class OcrGlobalHotkey {
+ public:
+  static OcrGlobalHotkey &Shared() {
+    static OcrGlobalHotkey *instance = new OcrGlobalHotkey();
+    return *instance;
+  }
+
+  void sync(bool enabled) {
+    unregister();
+    if (!enabled || !NSBundle.mainBundle.bundleIdentifier) return;
+    ensureHandler();
+    ProjectKey::HotkeyBinding binding = OcrHotkey();
+    UInt32 carbonMods = 0;
+    if (binding.modifiers & NSEventModifierFlagCommand) carbonMods |= cmdKey;
+    if (binding.modifiers & NSEventModifierFlagOption) carbonMods |= optionKey;
+    if (binding.modifiers & NSEventModifierFlagControl) carbonMods |= controlKey;
+    if (binding.modifiers & NSEventModifierFlagShift) carbonMods |= shiftKey;
+    EventHotKeyID keyId = {'PKOC', 1};
+    RegisterEventHotKey(static_cast<UInt32>(binding.keyCode), carbonMods, keyId, GetApplicationEventTarget(), 0, &hotKeyRef_);
+  }
+
+  void pause() { unregister(); }
+
+ private:
+  void ensureHandler() {
+    if (handlerRef_) return;
+    EventTypeSpec spec = {kEventClassKeyboard, kEventHotKeyPressed};
+    InstallApplicationEventHandler(&HandleHotKey, 1, &spec, nullptr, &handlerRef_);
+  }
+
+  void unregister() {
+    if (hotKeyRef_) {
+      UnregisterEventHotKey(hotKeyRef_);
+      hotKeyRef_ = nullptr;
+    }
+  }
+
+  static OSStatus HandleHotKey(EventHandlerCallRef, EventRef event, void *) {
+    EventHotKeyID keyId{};
+    if (GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, nullptr, sizeof(keyId), nullptr, &keyId) == noErr &&
+        keyId.signature == 'PKOC' && keyId.id == 1) {
+      dispatch_async(dispatch_get_main_queue(), ^{
+        LaunchOcrHelper();
+      });
+    }
+    return noErr;
+  }
+
+  EventHotKeyRef hotKeyRef_ = nullptr;
+  EventHandlerRef handlerRef_ = nullptr;
+};
+
 ProjectKey::HotkeyBinding EmojiHotkey() {
   return ReadHotkeyBinding(PKEmojiKeyCodeKey, PKEmojiModifiersKey, kVK_ANSI_Grave, NSEventModifierFlagShift);
 }
@@ -1740,35 +1826,13 @@ static SEL MenuAction(ProjectKey::MenuCommand command) {
   PrepareLearning(&SharedEnvironment(), YES);
 }
 
+- (void)insertOcrText:(NSString *)text {
+  if (!_client || !_client->client || IsSecureEventInputEnabled()) return;
+  [_client->client insertText:text replacementRange:NSMakeRange(NSNotFound, NSNotFound)];
+}
+
 - (void)triggerOcr:(id)sender {
-  if (IsSecureEventInputEnabled()) return;
-  NSURL *helperURL = [NSBundle.mainBundle.bundleURL URLByAppendingPathComponent:@"Contents/Helpers/ProjectKeyOCR"];
-  if (!helperURL || access(helperURL.fileSystemRepresentation, X_OK) != 0) return;
-
-  NSTask *task = [[NSTask alloc] init];
-  task.executableURL = helperURL;
-  NSPipe *outPipe = [NSPipe pipe];
-  task.standardOutput = outPipe;
-  NSError *error = nil;
-  if (![task launchAndReturnError:&error]) return;
-
-  NSFileHandle *reader = outPipe.fileHandleForReading;
-  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-    NSData *data = [reader readDataToEndOfFile];
-    [task waitUntilExit];
-    if (data.length < 4) return;
-    const auto *bytes = static_cast<const uint8_t *>(data.bytes);
-    uint32_t len = static_cast<uint32_t>(bytes[0]) | (static_cast<uint32_t>(bytes[1]) << 8) |
-                   (static_cast<uint32_t>(bytes[2]) << 16) | (static_cast<uint32_t>(bytes[3]) << 24);
-    if (len == 0 || len > (1u << 20) || data.length < 4u + len) return;
-    NSString *text = [[NSString alloc] initWithBytes:bytes + 4 length:len encoding:NSUTF8StringEncoding];
-    if (text.length == 0) return;
-    dispatch_async(dispatch_get_main_queue(), ^{
-      PKInputController *target = gFocused;
-      if (!target || !target->_client || !target->_client->client || IsSecureEventInputEnabled()) return;
-      [target->_client->client insertText:text replacementRange:NSMakeRange(NSNotFound, NSNotFound)];
-    });
-  });
+  LaunchOcrHelper();
 }
 
 - (void)toggleOnScreenKeyboard:(id)sender {
@@ -2217,6 +2281,11 @@ static SEL MenuAction(ProjectKey::MenuCommand command) {
 
 @end
 
+static void InsertOcrTextIfFocused(NSString *text) {
+  PKInputController *target = gFocused;
+  if (target) [target insertOcrText:text];
+}
+
 void PKStartInputServices(void) {
   if (NSBundle.mainBundle.bundleIdentifier) {
     CheckForUpdate();
@@ -2227,6 +2296,15 @@ void PKStartInputServices(void) {
       object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) {
         PublishMicrophones();
       }];
+  [NSDistributedNotificationCenter.defaultCenter addObserverForName:PKReloadOcrNotification
+      object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) {
+        OcrGlobalHotkey::Shared().sync([PKDefaults() boolForKey:PKOcrKey]);
+      }];
+  [NSDistributedNotificationCenter.defaultCenter addObserverForName:PKPauseOcrHotkeyNotification
+      object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) {
+        OcrGlobalHotkey::Shared().pause();
+      }];
+  OcrGlobalHotkey::Shared().sync([PKDefaults() boolForKey:PKOcrKey]);
   TabEventTap::Shared().startObservers();
 }
 

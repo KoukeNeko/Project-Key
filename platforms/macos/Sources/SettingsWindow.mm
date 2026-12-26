@@ -107,6 +107,7 @@ NSString *const PKMicrophonesNotification = @"org.projectkey.inputmethod.Project
 NSString *const PKOpenSettingsNotification = @"org.projectkey.inputmethod.ProjectKey.OpenSettings";
 NSString *const PKOpenWelcomeNotification = @"org.projectkey.inputmethod.ProjectKey.OpenWelcome";
 NSString *const PKReloadOcrNotification = @"org.projectkey.inputmethod.ProjectKey.ReloadOcr";
+NSString *const PKPauseOcrHotkeyNotification = @"org.projectkey.inputmethod.ProjectKey.PauseOcrHotkey";
 NSString *const PKTriggerOcrNotification = @"org.projectkey.inputmethod.ProjectKey.TriggerOcr";
 
 BOOL PKOcrPermissionGranted(void) {

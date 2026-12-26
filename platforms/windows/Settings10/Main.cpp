@@ -1137,11 +1137,17 @@ void SettingsWindow::BuildOcr() {
   auto ocr = Toggle();
   ToggleButton ocrKey;
   ocrKey.MinWidth(160);
+  Button ocrKeyReset = TextButton("重設");
+  StackPanel ocrKeyRow;
+  ocrKeyRow.Orientation(Orientation::Horizontal);
+  ocrKeyRow.Spacing(8);
+  ocrKeyRow.Children().Append(ocrKey);
+  ocrKeyRow.Children().Append(ocrKeyReset);
   auto action = Combo({"複製到剪貼簿", "複製並輸入至游標處", "僅輸入至游標處"});
   auto keepBreaks = Toggle();
   auto qrCode = Toggle();
   AddCard(page, "啟用螢幕取字（OCR）", "框選螢幕區域辨識文字或 QR Code，放開後自動複製到剪貼簿", ocr);
-  cards_[L"OcrKey"] = AddCard(page, "螢幕取字快捷鍵", "按下快捷鍵後框選螢幕區域（Esc 或右鍵取消）", ocrKey);
+  cards_[L"OcrKey"] = AddCard(page, "螢幕取字快捷鍵", "點擊後按下想設定的組合鍵或功能鍵（Esc 取消）", ocrKeyRow);
   cards_[L"OcrAction"] = AddCard(page, "辨識後動作", nullptr, action);
   cards_[L"OcrKeepLineBreaks"] = AddCard(page, "保留換行", "辨識多行文字時保留原有換行；仍可在結果通知中單次切換", keepBreaks);
   cards_[L"OcrQrCode"] = AddCard(page, "同時辨識 QR Code", "框選區域內含 QR Code 時自動解碼內容，網址可在通知中開啟", qrCode);
@@ -1160,9 +1166,12 @@ void SettingsWindow::BuildOcr() {
   engine.SelectionChanged([this](auto&&, auto&&) {
     if (!quiet_) SendToServer(Request::kReloadOcr);
   });
-  BindHotkey(ocrKey, kOcrKeyValue, kOcrModifiersValue, kDefaultOcrVk, kDefaultOcrMods, false, [this] {
-    if (!quiet_) SendToServer(Request::kReloadOcr);
-  });
+  auto resetOcrKey = BindHotkey(ocrKey, kOcrKeyValue, kOcrModifiersValue, kDefaultOcrVk, kDefaultOcrMods, false,
+                                [this] {
+                                  if (!quiet_) SendToServer(Request::kReloadOcr);
+                                },
+                                /*allowGlobalKeys=*/true);
+  ocrKeyReset.Click([resetOcrKey](auto&&, auto&&) { resetOcrKey(); });
   CheckForReleases(AddOnRow(*this, modelCard.slot, kOcrModel));
 }
 
@@ -1516,7 +1525,7 @@ void SettingsWindow::BindAvailability() {
       for (auto key : {L"SpeechChinese", L"SpeechEnglish", L"SpeechJapanese"}) card(key).Enable(!on(L"AutomaticSpeech"));
     }
     bool ocrOn = on(L"Ocr");
-    for (const wchar_t* name : {L"OcrKey", L"OcrAction", L"OcrKeepLineBreaks", L"OcrQrCode", L"OcrEngine"}) {
+    for (const wchar_t* name : {L"OcrAction", L"OcrKeepLineBreaks", L"OcrQrCode", L"OcrEngine"}) {
       card(name).Enable(ocrOn);
     }
     card(L"FuzzySounds").Enable(chinese);

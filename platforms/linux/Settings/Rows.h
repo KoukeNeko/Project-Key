@@ -1342,7 +1342,7 @@ bool RowEnabled(const Row& row, Value value) {
   if (key == "NextDoubtful") return doubtfulInput;
   if (key == "ProofPreview" || key == "ChoosingProof") return doubtfulInput && !on("InputWindow");
   if (key == "SpeechChinese" || key == "SpeechEnglish" || key == "SpeechJapanese") return !on("AutomaticSpeech");  // kept for when it is off
-  if (key == "OcrKey" || key == "OcrAction" || key == "OcrKeepLineBreaks" || key == "OcrQrCode" || key == "OcrEngine") return on("Ocr");
+  if (key == "OcrAction" || key == "OcrKeepLineBreaks" || key == "OcrQrCode" || key == "OcrEngine") return on("Ocr");
   return true;
 }
 
@@ -1565,7 +1565,7 @@ inline const std::vector<Group>& Groups() {
        {
            {Row::kHeading, "", "螢幕擷取"},
            {Row::kToggle, "Ocr", "啟用螢幕取字（OCR）", "框選螢幕區域辨識文字或 QR Code，放開後自動複製到剪貼簿"},
-           {Row::kShortcut, "OcrKey", "螢幕取字快捷鍵", "按下快捷鍵後框選螢幕區域（Esc 或右鍵取消）", {}, {}, "Ocr"},
+           {Row::kShortcut, "OcrKey", "螢幕取字快捷鍵", "點擊後按下想設定的組合鍵或功能鍵（Esc 取消）"},
            {Row::kChoice, "OcrAction", "辨識後動作", nullptr, {"複製到剪貼簿", "複製並輸入至游標處", "僅輸入至游標處"}, {}, "Ocr"},
            {Row::kToggle, "OcrKeepLineBreaks", "保留換行", "辨識多行文字時保留原有換行；仍可在結果通知中單次切換", {}, {}, "Ocr"},
            {Row::kToggle, "OcrQrCode", "同時辨識 QR Code", "框選區域內含 QR Code 時自動解碼內容，網址可在通知中開啟", {}, {}, "Ocr"},

@@ -253,7 +253,7 @@ public sealed partial class MainWindow : Window {
     ShowWidthFillCard.IsEnabled = fullWidthToggle && ShowModeBadge.IsOn;
     BadgeColorCard.IsEnabled = ShowModeOnFocusCard.IsEnabled = ShowModeBadge.IsOn;
     DictationKeyCard.IsEnabled = MicrophoneCard.IsEnabled = Dictation.IsOn;
-    OcrKeyCard.IsEnabled = OcrActionCard.IsEnabled = OcrKeepLineBreaksCard.IsEnabled =
+    OcrActionCard.IsEnabled = OcrKeepLineBreaksCard.IsEnabled =
         OcrQrCodeCard.IsEnabled = OcrEngineCard.IsEnabled = Ocr.IsOn;
     FuzzySoundsCard.IsEnabled = chinese;
     EnglishPhraseFirstCard.Visibility = (ZhuyinToEnglish.IsOn || mixedInputActive) ? Visibility.Visible : Visibility.Collapsed;
@@ -294,8 +294,10 @@ public sealed partial class MainWindow : Window {
     OcrEngine.SelectionChanged += (_, _) => {
       if (!restoring) SendToServer(32);
     };
-    BindHotkey(OcrKeyButton, "OcrKey", "OcrModifiers", DefaultOcrVk, DefaultOcrMods,
-               allowLoneModifier: false, onChanged: () => { if (!restoring) SendToServer(32); });
+    Action resetOcrKey = BindHotkey(OcrKeyButton, "OcrKey", "OcrModifiers", DefaultOcrVk, DefaultOcrMods,
+                                    allowLoneModifier: false, onChanged: () => { if (!restoring) SendToServer(32); },
+                                    allowGlobalKeys: true);
+    OcrKeyResetButton.Click += (_, _) => resetOcrKey();
     Start(() => CheckForReleases(AddOnReleases(OcrModelCard, OcrModel)));
   }
 

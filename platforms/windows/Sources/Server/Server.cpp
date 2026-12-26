@@ -212,6 +212,7 @@ class OcrHotkey {
     if (mods & kModControl) out |= MOD_CONTROL;
     if (mods & kModAlt) out |= MOD_ALT;
     if (mods & kModShift) out |= MOD_SHIFT;
+    if (mods & kModWin) out |= MOD_WIN;
     return out;
   }
 
@@ -233,11 +234,12 @@ class OcrHotkey {
         ERROR_SUCCESS) {
       mods = kDefaultOcrMods;
     }
-    RegisterHotKey(hwnd, kHotkeyId, WinModifiers(mods & kModMask), vk);
+    RegisterHotKey(hwnd, kHotkeyId, WinModifiers(mods & kOcrModMask), vk);
   }
 
   static LRESULT CALLBACK Proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     if (msg == WM_HOTKEY && wParam == kHotkeyId) {
+      if (HWND fg = GetForegroundWindow(); fg && GetPropW(fg, kRecordingKeyProp)) return 0;
       LaunchOcr();
       return 0;
     }
@@ -258,10 +260,39 @@ class OcrHotkey {
     if (!hwnd) return;
     hwnd_.store(hwnd);
     ApplyBinding(hwnd);
-    MSG msg{};
-    while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
-      TranslateMessage(&msg);
-      DispatchMessageW(&msg);
+
+    // Watch HKCU\Software\ProjectKey so hotkey changes take effect immediately even before pipe messages arrive.
+    HKEY regKey = nullptr;
+    HANDLE regEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    auto watchRegistry = [&] {
+      if (!regEvent) return;
+      if (!regKey) {
+        RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\ProjectKey", 0, nullptr, 0, KEY_NOTIFY, nullptr, &regKey, nullptr);
+      }
+      if (regKey) {
+        RegNotifyChangeKeyValue(regKey, FALSE, REG_NOTIFY_CHANGE_LAST_SET, regEvent, TRUE);
+      }
+    };
+    watchRegistry();
+
+    for (;;) {
+      MSG msg{};
+      while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+        if (msg.message == WM_QUIT) {
+          if (regKey) RegCloseKey(regKey);
+          if (regEvent) CloseHandle(regEvent);
+          return;
+        }
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+      }
+      DWORD waitCount = regEvent && regKey ? 1u : 0u;
+      HANDLE waitHandles[1] = {regEvent};
+      DWORD waited = MsgWaitForMultipleObjects(waitCount, waitHandles, FALSE, INFINITE, QS_ALLINPUT);
+      if (waitCount == 1 && waited == WAIT_OBJECT_0) {
+        ApplyBinding(hwnd);
+        watchRegistry();
+      }
     }
   }
 

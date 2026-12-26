@@ -261,7 +261,8 @@ public sealed partial class MainWindow {
     Ocr.OffContent = tr("關閉");
     Ocr.OnContent = tr("開啟");
     OcrKeyCard.Header = tr("螢幕取字快捷鍵");
-    OcrKeyCard.Description = tr("按下快捷鍵後框選螢幕區域（Esc 或右鍵取消）");
+    OcrKeyCard.Description = tr("點擊後按下想設定的組合鍵或功能鍵（Esc 取消）");
+    OcrKeyResetButton.Content = tr("重設");
     OcrActionCard.Header = tr("辨識後動作");
     OcrActionCopy.Content = tr("複製到剪貼簿");
     OcrActionBoth.Content = tr("複製並輸入至游標處");
