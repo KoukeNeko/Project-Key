@@ -122,6 +122,7 @@ class TextService : public ITfTextInputProcessorEx,
   static bool isTransitory(ITfContext* context);
   bool keyboardDisabled(ITfContext* context);
   FieldKind fieldKindOf(ITfContext* context);
+  void syncFieldKind(ITfContext* context);
   FieldKind fieldKind_ = FieldKind::kNormal;
   KeyEvent keyEvent(WPARAM wParam, LPARAM lParam) const;
   void keyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOOL* eaten, bool testing);

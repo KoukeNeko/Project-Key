@@ -20,6 +20,31 @@ static bool IsTypedCharacter(const std::string& text) {
   return cp >= 0xa0 && (cp < 0xe000 || cp > 0xf8ff);
 }
 
+// Lexicon::IsLiteral accepts '-' only as a standalone atom (grid separator); split around '-' so
+// hyphenated emails (a@b-c.com) stay intact in Pinyin literal mode.
+static bool InsertRomanLiteral(IComposer& composer, const std::string& text) {
+  composer.clear();
+  size_t pos = 0;
+  while (pos < text.size()) {
+    if (text[pos] == '-') {
+      if (!composer.insertLiteral("-")) {
+        composer.clear();
+        return false;
+      }
+      pos++;
+      continue;
+    }
+    size_t dash = text.find('-', pos);
+    size_t end = dash == std::string::npos ? text.size() : dash;
+    if (!composer.insertLiteral(text.substr(pos, end - pos))) {
+      composer.clear();
+      return false;
+    }
+    pos = end;
+  }
+  return true;
+}
+
 bool Controller::handleComposing(const KeyEvent& event) {
   const bool empty = composer_->isEmpty();
   if (acceptRoman(event)) return true;
@@ -240,8 +265,7 @@ bool Controller::composingBackspace() {
       roman_.literal = false;
       for (char c : roman_.keys) {
         if (composer_->typeReadingKey(c) == Composer::KeyResult::kInvalid) {
-          composer_->clear();
-          composer_->insertLiteral(roman_.keys);
+          InsertRomanLiteral(*composer_, roman_.keys);
           roman_.literal = true;
           break;
         }
@@ -318,8 +342,10 @@ void Controller::typeReading(char key, char altKey, float altPenalty) {
 void Controller::typeRoman(char key) {
   roman_.keys += key;
   if (roman_.literal || composer_->typeReadingKey(key) == Composer::KeyResult::kInvalid) {
-    composer_->clear();
-    composer_->insertLiteral(roman_.keys);
+    if (!InsertRomanLiteral(*composer_, roman_.keys)) {
+      roman_.keys.pop_back();
+      InsertRomanLiteral(*composer_, roman_.keys);
+    }
     roman_.literal = true;
   }
   updateRomanOffers();

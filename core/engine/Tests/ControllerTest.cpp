@@ -8755,6 +8755,44 @@ int main(int argc, char** argv) {
       ctrl.setFieldKind(Controller::FieldKind::kNormal);
     }
 
+    // Escape still cancels active hands-free dictation inside a kLatin field.
+    {
+      auto t0 = std::chrono::steady_clock::now();
+      local.dictation = {};
+      host.steps.clear();
+      ctrl.setFieldKind(Controller::FieldKind::kLatin);
+      ctrl.dictationKey(true, t0);
+      ctrl.dictationKey(false, t0 + std::chrono::milliseconds(50));
+      ctrl.dictationKey(true, t0 + std::chrono::milliseconds(150));
+      assert(local.dictation.phase == DictationState::kHandsFree);
+      assert(ctrl.handleKey(Special(ProjectKey::Key::kEscape)));
+      assert(local.dictation.phase == DictationState::kIdle);
+      assert(!host.steps.empty() && host.steps.back() == DictationStep::kCancel);
+      ctrl.setFieldKind(Controller::FieldKind::kNormal);
+    }
+
+    // fieldDirect() tracks actual temporary Latin override (not regular English after manual toggles),
+    // and manually toggling to Chinese inside kLatin when started in English restores English on leave.
+    {
+      local.englishMode = true;
+      ctrl.setFieldKind(Controller::FieldKind::kLatin);
+      assert(ctrl.fieldDirect() && ctrl.englishMode());
+      TapShift(ctrl);  // exits temporary Latin into Chinese for this field
+      assert(!ctrl.fieldDirect() && !ctrl.englishMode());
+      ctrl.setFieldKind(Controller::FieldKind::kNormal);
+      assert(!ctrl.fieldDirect() && ctrl.englishMode() && local.englishMode);  // original English restored
+
+      local.englishMode = false;
+      ctrl.setFieldKind(Controller::FieldKind::kLatin);
+      assert(ctrl.fieldDirect());
+      TapShift(ctrl);  // Chinese
+      assert(!ctrl.fieldDirect() && !ctrl.englishMode());
+      TapShift(ctrl);  // regular English (NOT fieldDirect)
+      assert(!ctrl.fieldDirect() && ctrl.englishMode());
+      ctrl.setFieldKind(Controller::FieldKind::kNormal);
+      local.englishMode = false;
+    }
+
     // Caps Lock with kCapsLockToggle in kLatin lowers plain uppercase typing, but preserves modified shortcuts (Ctrl+C, etc.).
     prefs.set(Setting::kCapsLockToggle, 1);
     ctrl.setFieldKind(Controller::FieldKind::kLatin);
@@ -8812,14 +8850,23 @@ int main(int argc, char** argv) {
     ctrl.setApp("");
     ctrl.showMode();
 
-    // 4. Pinyin (romanized) mixed input also keeps emails, identifiers, and alphanumeric runs intact.
+    // 4. Pinyin (romanized) mixed input also keeps emails (including hyphenated domains), identifiers, and alphanumeric runs intact.
     prefs.set(Setting::kKeyboardLayout, 5);  // 漢語拼音
     for (const char* token : {"snowlinouo@gmail.com", "user123@gmail.com", "john_doe@gmail.com",
-                              "hi+test@example.com", "MyPass123", "P@ssw0rd", "john_doe"}) {
+                              "hi+test@example.com", "a@b-c.com", "MyPass123", "P@ssw0rd", "john_doe"}) {
       std::string got = typeAndCommit(token);
       if (got != token) std::fprintf(stderr, "Pinyin email/password mismatch: keys='%s' got='%s'\n", token, got.c_str());
       assert(got == token);
     }
+    // Pinyin hyphenated email also survives Backspace editing.
+    ctrl.reset();
+    host.committed.clear();
+    typeRaw("a@b-cx");
+    assert(host.marked == "a@b-cx");
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kBackspace)) && host.marked == "a@b-c");
+    typeRaw(".com");
+    assert(host.marked == "a@b-c.com");
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.committed == "a@b-c.com");
     assert(typeAndCommit("ni.") == "你。");
     prefs.remove(Setting::kKeyboardLayout);
   }

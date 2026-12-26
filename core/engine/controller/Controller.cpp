@@ -133,6 +133,9 @@ void Controller::setFieldKind(FieldKind kind) {
     commit();
     clearTransientState();
     recentText_.clear();
+  } else if (fieldRestoreEnglish_) {
+    fieldRestoreEnglish_ = false;
+    if (env_.settings->flag(Setting::kEnglishMode)) env_.englishMode = true;
   }
   fieldKind_ = kind;
   fieldLatin_ = kind == FieldKind::kLatin;
@@ -399,6 +402,10 @@ void Controller::deactivate() {
   dictation_.interrupt();
   commit();  // learns the text, so it is saved after
   if (game_.chatting()) endChat(/*wrongKey=*/false);
+  if (fieldRestoreEnglish_) {
+    fieldRestoreEnglish_ = false;
+    if (env_.settings->flag(Setting::kEnglishMode)) env_.englishMode = true;
+  }
   clearTransientState();
   recentText_.clear();
   if (env_.typingStats) env_.typingStats->flush(true);
@@ -516,6 +523,12 @@ bool Controller::handleKey(const KeyEvent& event) {
     shiftAlone_ = false;
     return false;
   }
+  // Escape takes back a composition or a row first, then dictation (including in Latin fields).
+  if (event.key == Key::kEscape && !event.control && !event.alt && !event.win && composer_->isEmpty() &&
+      dictation_.escape(std::chrono::steady_clock::now())) {
+    shiftAlone_ = false;
+    return true;
+  }
   if (fieldLatin_) {
     shiftAlone_ = false;
     dictation_.interrupt();
@@ -554,11 +567,6 @@ bool Controller::handleKey(const KeyEvent& event) {
   // A key ends a run of Shift taps, and the mode it is typed in is the one the next tap leaves.
   env_.shiftWalk.reset();
   if (InputMode now = CurrentMode(env_); now != env_.typedIn) env_.typedBefore = std::exchange(env_.typedIn, now);
-  // Escape takes back a composition or a row first, then dictation.
-  if (event.key == Key::kEscape && !event.control && !event.alt && !event.win && composer_->isEmpty() &&
-      dictation_.escape(std::chrono::steady_clock::now())) {
-    return true;
-  }
   lastKey_ = std::exchange(thisKey_, NumberKey::kNone);
   keyDeadline_ = std::chrono::steady_clock::now() + kRefineJoinLimit;
   bool handled = handleKeyEvent(event);

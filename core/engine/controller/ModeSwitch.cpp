@@ -46,6 +46,10 @@ void Controller::syncEnglishMode() {
 }
 
 void Controller::showMode(bool managesKeyboard) {
+  if (fieldRestoreEnglish_) {
+    fieldRestoreEnglish_ = false;
+    if (env_.settings->flag(Setting::kEnglishMode)) env_.englishMode = true;
+  }
   game_.refresh(*env_.settings, managesKeyboard);
   if (!game_.chatting()) restoreModeBeforeChat();  // left in a chat of a game that has not said yet it lost the focus
   if (!env_.settings->flag(Setting::kModePerApp)) {
@@ -80,6 +84,7 @@ void Controller::showMode(bool managesKeyboard) {
   if (fieldKind_ == FieldKind::kPassword) return;
   if (fieldKind_ == FieldKind::kLatin) {
     fieldLatin_ = true;
+    fieldRestoreEnglish_ = false;
     if (env_.settings->flag(Setting::kShowModeOnFocus)) showModeBadge();
     return;
   }
@@ -188,6 +193,7 @@ bool Controller::typeFullWidth(char c) {
 
 void Controller::exitFieldLatin() {
   fieldLatin_ = false;
+  if (env_.englishMode) fieldRestoreEnglish_ = true;
   forgetEnglishRun();
   env_.shiftWalk.reset();
   InputMode target = modeBeforeEnglish();

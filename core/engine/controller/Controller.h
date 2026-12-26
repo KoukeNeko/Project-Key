@@ -117,6 +117,8 @@ class Controller {
   using FieldKind = ProjectKey::FieldKind;
   void setFieldKind(FieldKind kind);
   FieldKind fieldKind() const { return fieldKind_; }
+  // True while the focused field itself forces temporary half-width direct ASCII (password, or Latin before manual toggle).
+  bool fieldDirect() const { return fieldKind_ == FieldKind::kPassword || fieldLatin_; }
   // App-aware decoding profile (chat apps vs formal writing).
   void setProfile(Composer::Profile profile);
   Composer::Profile profile() const { return profile_; }
@@ -463,6 +465,7 @@ class Controller {
   bool personal_;
   FieldKind fieldKind_ = FieldKind::kNormal;
   bool fieldLatin_ = false;  // temporary direct-ASCII state for a kLatin field, without mutating env_.englishMode
+  bool fieldRestoreEnglish_ = false;  // env_.englishMode was true before manual toggle inside kLatin; restored on leave
   Composer::Profile profile_ = Composer::Profile::kDefault;
   bool deferRerank_ = false;
   std::string app_;

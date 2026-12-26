@@ -2135,11 +2135,8 @@ static ProjectKey::FieldKind FieldKindOfProxy(id<UITextDocumentProxy> proxy) {
   [self clearEnglishGlide];
   _forceIdleTools = NO;
   _fieldForcedEnglish = NO;
-  if (_fieldSavedJapanese) {
-    _fieldSavedJapanese = NO;
-    _controller->setJapaneseMode(false);
-  }
-  if (_english && _controller && _controller->fieldKind() == ProjectKey::FieldKind::kLatin && _controller->englishMode()) {
+  _fieldSavedJapanese = NO;
+  if (_english && _controller && _controller->fieldKind() == ProjectKey::FieldKind::kLatin && _controller->fieldDirect()) {
     _controller->toggleMode();
   }
   if ([self japaneseSetting]) {
@@ -2156,6 +2153,7 @@ static ProjectKey::FieldKind FieldKindOfProxy(id<UITextDocumentProxy> proxy) {
       _english = YES;
     } else {
       _controller->deactivate();
+      _controller->setJapaneseMode(false);
       _english = NO;
     }
     _symbols = _shift = NO;
@@ -2164,6 +2162,7 @@ static ProjectKey::FieldKind FieldKindOfProxy(id<UITextDocumentProxy> proxy) {
     return;
   }
   _controller->deactivate();
+  _controller->setJapaneseMode(false);
   _english = !_english;
   _symbols = _shift = NO;
   [self updatePage];

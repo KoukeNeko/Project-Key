@@ -1461,9 +1461,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
   }
   std::string subModeLabelImpl(const fcitx::InputMethodEntry&, fcitx::InputContext& ic) override {
     Session* session = ic.propertyFor(&factory_);
-    bool forceLatin = session && (session->controller.fieldKind() == FieldKind::kPassword ||
-                                  (session->controller.fieldKind() == FieldKind::kLatin && session->controller.englishMode()));
-    return ProjectKey::ModeLabel(environment_, forceLatin);
+    return ProjectKey::ModeLabel(environment_, session && session->controller.fieldDirect());
   }
 
   const fcitx::Configuration* getConfig() const override { return &config_; }
@@ -1628,7 +1626,10 @@ class Engine : public fcitx::InputMethodEngineV2 {
 
           Session* session = event.inputContext()->propertyFor(&factory_);
           Active active(session);
-          session->controller.setFieldKind(FieldKindOf(event.inputContext()->capabilityFlags()));
+          auto flags = event.inputContext()->capabilityFlags();
+          session->controller.setPersonalEnabled(!flags.test(fcitx::CapabilityFlag::Password) &&
+                                                 !flags.test(fcitx::CapabilityFlag::Sensitive));
+          session->controller.setFieldKind(FieldKindOf(flags));
           if (handleDictationKey(session->controller, event) || !shift)
             return;
           const auto mods = event.rawKey().states();

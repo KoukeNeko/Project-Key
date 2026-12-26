@@ -712,6 +712,21 @@ FieldKind TextService::fieldKindOf(ITfContext* context) {
   return kind;
 }
 
+// Chromium / Electron / WebView2 share one ITfContext across inputs on a page and update
+// GUID_PROP_INPUTSCOPE without firing OnSetFocus; sync before acting on keys or dictation outside composition.
+void TextService::syncFieldKind(ITfContext* context) {
+  if (!context || composition_) return;
+  FieldKind now = fieldKindOf(context);
+  if (now == fieldKind_) return;
+  fieldKind_ = now;
+  KeyEvent k;
+  k.capsLock = (GetKeyState(VK_CAPITAL) & 1) != 0;
+  Protocol::Message show{Protocol::Request::kShowMode, k, managedWindow_ && managedWindow_ == GetFocus()};
+  show.fieldKind = now;
+  request(context, show);
+  syncOpen(/*leaving=*/false);
+}
+
 static bool ReviewScope(ITfContext* context, TfEditCookie cookie, ITfRange* range) {
   TF_STATUS status{};
   if (context->GetStatus(&status) != S_OK || (status.dwDynamicFlags & (TS_SD_READONLY | TS_SD_LOADING)) ||
@@ -1012,23 +1027,10 @@ void TextService::keyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOO
   if (!repeat) refreshDictationConfig();
   if (reviewWindow_ && (!reviewEnabled_ || wParam == VK_CAPITAL || (wParam == VK_CONTROL && !reviewing_) ||
                         wParam == VK_MENU || wParam == VK_LWIN || wParam == VK_RWIN)) finishReview();
+  if (!repeat) syncFieldKind(context);
   if (takeDictationKey(press, eaten)) return;
   if (!repeat && MatchesShortcut(simplifiedBinding_, vk, CurrentModifierKeys()) &&
       takeReply(press, engine_.send({Protocol::Request::kToggleSimplified, {}, true}), eaten)) return;
-  // Chromium / Electron / WebView2 share one ITfContext across inputs on a page and update
-  // GUID_PROP_INPUTSCOPE without firing OnSetFocus; sync when starting a fresh key outside composition.
-  if (!composition_ && !repeat) {
-    FieldKind now = fieldKindOf(context);
-    if (now != fieldKind_) {
-      fieldKind_ = now;
-      KeyEvent k;
-      k.capsLock = (GetKeyState(VK_CAPITAL) & 1) != 0;
-      Protocol::Message show{Protocol::Request::kShowMode, k, managedWindow_ && managedWindow_ == GetFocus()};
-      show.fieldKind = now;
-      request(context, show);
-      syncOpen(/*leaving=*/false);
-    }
-  }
   if (takeModifier(press)) return;
   Protocol::Message message{Protocol::Request::kKeyDown, keyEvent(wParam, lParam)};
   message.fieldKind = fieldKind_;
@@ -1234,6 +1236,7 @@ bool TextService::handleHookKey(WPARAM wParam, LPARAM lParam) {
       SafeRelease(context);
       return false;
     }
+    syncFieldKind(context);
     std::optional<Protocol::Reply> reply = request(context, {Protocol::Request::kDictationKey, {}, true});
     context->Release();
     if (!reply || !reply->handled) return false;

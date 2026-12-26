@@ -43,9 +43,13 @@ std::string Session::answer(Protocol::Message& message) {
     controller_->setDeferredRerank(message.refines);
     if (message.type != Protocol::Request::kRefine && message.type != Protocol::Request::kPlace &&
         message.type != Protocol::Request::kState) awaitingRefine_ = false;
-    if (message.type == Protocol::Request::kShowMode || message.type == Protocol::Request::kKeyDown ||
-        message.type == Protocol::Request::kShift || message.type == Protocol::Request::kCapsLock ||
-        message.type == Protocol::Request::kDictationKey) {
+    if (message.type == Protocol::Request::kShowMode) {
+      // Focus moved to a new field (the text service already committed any real old composition via kDeactivate);
+      // discard any orphaned composition (e.g. if StartComposition failed) so setFieldKind never commits into the new field.
+      if (controller_->isComposing()) controller_->reset();
+      controller_->setFieldKind(message.fieldKind);
+    } else if (message.type == Protocol::Request::kKeyDown || message.type == Protocol::Request::kShift ||
+               message.type == Protocol::Request::kCapsLock || message.type == Protocol::Request::kDictationKey) {
       controller_->setFieldKind(message.fieldKind);
     }
     handle(message);
@@ -171,8 +175,7 @@ void Session::refine(bool polls) {
 void Session::fillState(Protocol::Request type) {
   if (!settings_.flag(Setting::kEnglishMode)) environment_.englishMode = false;
   const bool passwordField = controller_->fieldKind() == Controller::FieldKind::kPassword;
-  const bool fieldDirect = passwordField ||
-                           (controller_->fieldKind() == Controller::FieldKind::kLatin && controller_->englishMode());
+  const bool fieldDirect = controller_->fieldDirect();
   recorder_.reply.englishMode = controller_->englishMode();
   recorder_.reply.widthOffered = settings_.flag(Setting::kFullWidthToggle);
   recorder_.reply.fullWidth = fieldDirect ? false : environment_.fullWidth;
