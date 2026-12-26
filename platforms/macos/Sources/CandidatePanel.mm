@@ -363,7 +363,8 @@ NSColor *PKThemePresetColor(NSInteger choice) {
 - (PanelHit)hitAt:(NSPoint)location {
   NSPoint point = [self convertPoint:location fromView:nil];
   std::vector<std::vector<CellBox>> cells = self.cells;
-  return HitCandidates(cells, self.content.pageLabel != nil && !self.content.vertical, static_cast<float>([self cellsRight:cells]), point.x, point.y - self.shownRowTop);
+  return HitCandidates(cells, self.content.pageLabel != nil && !self.content.vertical, static_cast<float>([self cellsRight:cells]), point.x, point.y - self.shownRowTop,
+                       static_cast<int>(self.content.tabs.count), static_cast<float>(self.bounds.size.width));
 }
 
 // Whether the proof row fades between two places rather than staying where it is.
@@ -380,7 +381,7 @@ NSColor *PKThemePresetColor(NSInteger choice) {
 }
 
 - (CGFloat)rowHeight {
-  return RowsHeight(self.cells, self.content.vertical && self.content.pageLabel);
+  return RowsHeight(self.cells, self.content.vertical && self.content.pageLabel, self.content.tabs.count > 0);
 }
 
 - (CGFloat)widthOf:(NSString *)string font:(NSFont *)font {
@@ -665,6 +666,7 @@ NSColor *PKThemePresetColor(NSInteger choice) {
       DrawPanelText(row[i], NSMakePoint(textX, textTop), Attributes(_candidateFont, color));
     }
   }
+  if (self.content.tabs.count) [self drawTabsAt:top + RowsHeight(cells) width:width];
   CGFloat cellTop = top + kRowTop;  // the chevron and page label sit on the first row
   if (self.content.pageLabel && self.content.vertical) {  // no grid to unfold: ←→ turn the pages, so the label alone, under the column
     const CellBox &first = cells[0][0];
@@ -687,6 +689,27 @@ NSColor *PKThemePresetColor(NSInteger choice) {
     CGFloat pageTop = TextTop(_pageFont, cellTop + kCellTop, kCellLine);
     [self.content.pageLabel drawAtPoint:NSMakePoint(x - kChevronGap - labelWidth, pageTop)
                          withAttributes:Attributes(_pageFont, self.mutedColor)];
+  }
+}
+
+- (void)drawTabsAt:(CGFloat)top width:(CGFloat)width {
+  auto fill = [self](NSRect rect, CGFloat radius, CGFloat alpha) {
+    [[self.textColor colorWithAlphaComponent:alpha] setFill];
+    [[NSBezierPath bezierPathWithRoundedRect:rect xRadius:radius yRadius:radius] fill];
+  };
+  int count = static_cast<int>(self.content.tabs.count), shown = static_cast<int>(self.content.tab);
+  fill(NSMakeRect(kRowLeft, top, width - 2 * kRowLeft, kTabHeight), kPillRadius, Colors::kHoverAlpha);
+  for (int i = 0; i < count; i++) {
+    CellBox box = TabBox(i, count, static_cast<float>(width));
+    BOOL hovered = _hover.kind == PanelHit::kCandidate && _hover.row == kTabRow && _hover.index == i;
+    if (i == shown || hovered) {
+      fill(NSInsetRect(NSMakeRect(box.left, top, box.width, kTabHeight), kTabInset, kTabInset), kPillRadius - kTabInset,
+           i == shown ? Colors::kGuessAlpha : Colors::kHoverAlpha);
+    }
+    if (i > 0 && i != shown && i - 1 != shown) fill(NSMakeRect(box.left, top + (kTabHeight - kTabLine) / 2, 1, kTabLine), 0, Colors::kGuessAlpha);
+    NSString *tab = self.content.tabs[i];
+    [tab drawAtPoint:NSMakePoint(box.left + (box.width - [self widthOf:tab font:_proofFont]) / 2, TextTop(_proofFont, top, kTabHeight))
+        withAttributes:Attributes(_proofFont, i == shown ? self.textColor : self.mutedColor)];
   }
 }
 

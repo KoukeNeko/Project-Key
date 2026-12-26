@@ -1128,6 +1128,14 @@ std::vector<std::string> PinyinComposer::candidates(const Segment& segment, bool
   return values;
 }
 
+std::vector<std::string> PinyinComposer::syllableWords(const Segment& syllable) {
+  std::vector<std::string> values;
+  for (const CandidateInfo& cand : gatherCandidates(syllable, false)) {
+    if (cand.atomEnd == syllables_[syllable.start].atomEnd) values.push_back(cand.text);
+  }
+  return values;
+}
+
 std::vector<std::string> PinyinComposer::candidateSpelling(const Segment& segment, const std::string& word, bool fromEnd) const {
   for (const CandidateInfo& cand : gatherCandidates(segment, fromEnd)) {
     if (cand.text == word) return cand.syllableLetters;
@@ -1216,6 +1224,25 @@ bool PinyinComposer::forgetLearnedWord(const Segment& segment, const std::string
   return true;
 }
 
+void PinyinComposer::lock(size_t startSyllable, Lock lock) {
+  undoStack_.push_back({startSyllable, locks_, atoms_, atomCursor_});
+  // It takes the place of the locks it overlaps.
+  std::erase_if(locks_, [&](const Lock& l) { return !(l.atomEnd <= lock.atomStart || l.atomStart >= lock.atomEnd); });
+  locks_.push_back(std::move(lock));
+  std::sort(locks_.begin(), locks_.end(), [](const Lock& a, const Lock& b) { return a.atomStart < b.atomStart; });
+  hasOpenSyllable_ = false;
+  symbolsHidden_ = false;
+  walk();
+}
+
+bool PinyinComposer::chooseCharacter(size_t start, size_t length, const std::string& character) {
+  if (!length || start + length > syllables_.size()) return false;
+  const size_t end = syllables_[start + length - 1].atomEnd;
+  lock(start, Lock{syllables_[start].atomStart, end, character, std::string(kLiteralPrefix) + character, {end}});
+  recentSinglePicks_.clear();
+  return true;
+}
+
 bool PinyinComposer::choose(const Segment& segment, const std::string& value, bool fromEnd) {
   if (syllables_.empty() || segment.start >= syllables_.size()) return false;
   std::string displaced = segment.text;
@@ -1226,13 +1253,6 @@ bool PinyinComposer::choose(const Segment& segment, const std::string& value, bo
   auto cands = gatherCandidates(segment, fromEnd);
   for (const CandidateInfo& cand : cands) {
     if (cand.text != value) continue;
-    UndoEntry undo{segment.start, locks_, atoms_, atomCursor_};
-
-    // Replace any locks overlapping [cand.atomStart, cand.atomEnd).
-    std::erase_if(locks_, [&](const Lock& l) {
-      return !(l.atomEnd <= cand.atomStart || l.atomStart >= cand.atomEnd);
-    });
-
     Lock lk;
     lk.atomStart = cand.atomStart;
     lk.atomEnd = cand.atomEnd;
@@ -1240,13 +1260,7 @@ bool PinyinComposer::choose(const Segment& segment, const std::string& value, bo
     lk.reading = !cand.tonedReading.empty() ? cand.tonedReading : cand.canonicalReading;
     lk.sylEnds = cand.syllableEnds.empty() ? std::vector<size_t>{cand.atomEnd} : cand.syllableEnds;
     lk.isMacro = cand.isMacro;
-    locks_.push_back(std::move(lk));
-    std::sort(locks_.begin(), locks_.end(), [](const Lock& a, const Lock& b) { return a.atomStart < b.atomStart; });
-
-    undoStack_.push_back(std::move(undo));
-    hasOpenSyllable_ = false;
-    symbolsHidden_ = false;
-    walk();
+    lock(segment.start, std::move(lk));
 
     if (cand.isSpecial || cand.isMacro || (!cand.canonicalReading.empty() && cand.canonicalReading[0] == '_')) {
       recentSinglePicks_.clear();

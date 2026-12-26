@@ -2057,6 +2057,33 @@ bool ZhuyinComposer::choose(const Segment& segment, const std::string& value, bo
   return false;
 }
 
+bool ZhuyinComposer::chooseCharacter(size_t start, size_t length, const std::string& character) {
+  const std::string reading = kLiteral + character;
+  if (!length || start + length > grid_.length() || !lm_->hasUnigrams(reading)) return false;
+  Choice undo = choiceOf(start, length);
+  undo.length = 1;  // now one slot
+  replaceReadings(start, length, reading);
+  meta_[start] = SlotMeta{"", true, false, /*locked=*/true, false, {}};
+  grid_.overrideCandidate(start, Candidate(reading, character, character));
+  undoableChoices_.push_back(std::move(undo));
+  recentSinglePicks_.clear();
+  fallbackWords_.reset();
+  endReading();
+  runnerUps_.clear();
+  walk();
+  return true;
+}
+
+ZhuyinComposer::Choice ZhuyinComposer::choiceOf(size_t start, size_t length) const {
+  Choice choice{start, length, {}, {}, {}};
+  for (size_t i = start; i < start + length; i++) {
+    choice.readings.push_back(grid_.readings()[i]);
+    choice.letters.push_back(typedLetters(i));
+    choice.metas.push_back(i < meta_.size() ? meta_[i] : SlotMeta{});
+  }
+  return choice;
+}
+
 bool ZhuyinComposer::applyChoice(size_t start, const Candidate& candidate, const Segment& segment,
                                  const std::string& correctedKeys) {
   const auto& value = candidate.value;
@@ -2064,12 +2091,7 @@ bool ZhuyinComposer::applyChoice(size_t start, const Candidate& candidate, const
   size_t length = SyllableCount(candidate.reading);
   std::string typed = grid_.readings()[start];
   for (size_t i = start + 1; i < start + length; i++) typed += grid_.readingSeparator() + grid_.readings()[i];
-  Choice undo{start, length, {}, {}, {}};
-  for (size_t i = start; i < start + length; i++) {
-    undo.readings.push_back(grid_.readings()[i]);
-    undo.letters.push_back(typedLetters(i));
-    undo.metas.push_back(i < meta_.size() ? meta_[i] : SlotMeta{});
-  }
+  Choice undo = choiceOf(start, length);
   if (!correctedKeys.empty()) undo.correctedReading = candidate.reading;
   if (typed != candidate.reading) {
     replaceReadings(start, length, candidate.reading);

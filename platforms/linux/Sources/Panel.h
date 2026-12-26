@@ -139,6 +139,7 @@ class Panel {
   void drawProofRow(cairo_t* cr, const PanelContent& content, bool below, float alpha, float width, float height);
   void drawProof(cairo_t* cr, const PanelContent& content, float top, float width);
   void drawCandidates(cairo_t* cr, float top, float width);
+  void drawTabs(cairo_t* cr, float top, float width);
 
   // Tab hint, and the proof row.
   int hintHeight() const;

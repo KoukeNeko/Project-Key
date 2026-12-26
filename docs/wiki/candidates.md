@@ -65,7 +65,7 @@ flowchart TD
 | `↑` | 上一列；在第一列先收合，再返回組字 |
 | 空白鍵、`PageDown` | 收合時換下一列並循環，展開時往下五列 |
 | `Enter`、選字鍵 | 選定；拼音的空白鍵也是選定 |
-| `Tab`、`Shift+Tab` | 移到下一個或上一個可疑的詞 |
+| `Tab`、`Shift+Tab` | 收合時移到下一個或上一個可疑的詞，展開時切換分頁 |
 | `Esc` | 收合清單，再按一次關閉 |
 | 其他輸入鍵 | 保留目前文字，關閉候選並繼續組字 |
 
@@ -76,6 +76,19 @@ flowchart TD
 符號表（`` ` ``）與表情符號表（`~`）也使用同一個清單。開啟時先把清單當作一個符號插入組字，取消時再刪除，因此離開輸入欄位不會留下未選的符號。
 
 來源：[core/engine/controller/CandidateGrid.cpp:228-376]() [core/engine/controller/CandidateGrid.cpp:165-226]() [core/engine/controller/CandidateGrid.cpp:654-667]() [core/engine/controller/CandidateGrid.cpp:974-978]()
+
+## 展開清單的分頁
+
+中文清單展開後，下方有四個分頁，由 `CandidateTabs.cpp` 產生內容，平台只畫出 `PanelContent.tabs`。
+
+| 分頁 | 內容 |
+|---|---|
+| 詞頻 | 原本的排列 |
+| 部首 | 同音的單字依部首與筆畫排列，預覽上方顯示選取字的部首 |
+| 表情 | 清單中的表情符號 |
+| 拆字 | 以各部件讀音找字，例如輸入「日月」可選「明」；選定後取代這幾個音節 |
+
+沒有內容的分頁不會開啟，改為顯示提示。直排、日文、iOS 與系統自行繪製的候選列沒有分頁。
 
 ## 選定之後
 

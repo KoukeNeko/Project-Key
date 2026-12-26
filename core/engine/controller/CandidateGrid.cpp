@@ -7,6 +7,7 @@
 #include <cstring>
 #include <unordered_set>
 
+#include "common/PanelMetrics.h"
 #include "common/PhraseFile.h"
 #include "engines/japanese/JapaneseComposer.h"
 #include "engines/zhuyin/ZhuyinComposer.h"
@@ -183,6 +184,7 @@ bool Controller::handleCorrection(const KeyEvent& event) {
       options = zh->corrections(at);
     }
     excludeConfirm_ = false;
+    if (tab_) openTab(0);
     if (options.empty()) {
       if (corrections_.empty()) notice_ = "此音節沒有可用的讀音修正";
       else client_.beep();
@@ -267,7 +269,7 @@ bool Controller::handleChoosing(const KeyEvent& event) {
       if (expanded_ && row > 0) {
         selection_ = indexInRow(row - 1, column);
       } else if (expanded_) {
-        expanded_ = false;  // Up from the grid's first row folds it back
+        foldGrid();  // Up from the grid's first row folds it back
       } else if (row > 0) {
         selection_ = rowStarts_[row - 1];
       } else {
@@ -300,6 +302,10 @@ bool Controller::handleChoosing(const KeyEvent& event) {
       pick(selection_);
       return true;
     case Key::kTab: {
+      if (hasTabs()) {
+        turnTab(event.shift);
+        return true;
+      }
       if (romanized() || !symbolReading_.empty()) return true;  // a list has no doubtful words to go on to
       std::optional<size_t> next = doubtfulAfter(activeStart_, event.shift);
       if (next) startChoosingAt(*next);
@@ -312,7 +318,7 @@ bool Controller::handleChoosing(const KeyEvent& event) {
         break;
       }
       if (expanded_ && symbolReading_.empty()) {
-        expanded_ = false;
+        foldGrid();
       } else if (symbolReading_.rfind("_emoji_list_", 0) == 0) {  // back to the groups, on the one it was
         int group = std::atoi(symbolReading_.c_str() + std::strlen("_emoji_list_"));
         composer_->backspace();
@@ -649,6 +655,8 @@ void Controller::startChoosingAt(size_t start, bool render, const std::string& p
 
 void Controller::openListAt(size_t start, bool render, const std::string& promoted, size_t end) {
   symbolReading_.clear();
+  tab_ = 0;
+  composedSpans_.clear();
   excludeConfirm_ = false;
   notice_.clear();
   toast_.clear();
@@ -855,12 +863,13 @@ void Controller::excludeSelected() {
   ReloadAfterEdit(env_);
   composer_->reloadWords();
   // The selection stays where it was, now on the next candidate, and the grid as open as it was.
-  int place = selection_;
+  int place = selection_, tab = tab_;
   bool wasExpanded = expanded_;
   choosing_ = false;
   pinnedRow_.reset();
   startChoosingAt(activeStart_);
   if (choosing_) {
+    if (tab) openTab(tab);
     selection_ = std::min(place, static_cast<int>(candidates_.size()) - 1);
     expanded_ = wasExpanded;
   }
@@ -871,7 +880,7 @@ void Controller::excludeSelected() {
 }
 
 void Controller::promoteSelected() {
-  if (romanCandidate(selection_)) {
+  if (romanCandidate(selection_) || !composedSpans_.empty()) {  // 拆字: the syllables are not the character's own
     client_.beep();
     return;
   }
@@ -952,6 +961,7 @@ void Controller::pickFromTypingRow(int index) {
 void Controller::clickCandidate(int row, int index) {
   // From the window, or on Windows from any app through the server's pipe: anything may come.
   if (row < 0 || index < 0) return;
+  if (row == Metrics::kTabRow) return clickTab(index);
   // The row shown while typing is not candidates_, which holds the last word chosen, if any:
   // pickFromTypingRow checks the index against the row it opens.
   if (!choosing_) {
@@ -970,7 +980,8 @@ void Controller::clickCandidate(int row, int index) {
 void Controller::toggleGrid() {
   if (!choosing_ && rowSegment_) startChoosingAt(*rowSegment_);
   if (!choosing_) return;
-  expanded_ = !expanded_;
+  if (expanded_) foldGrid();
+  else expanded_ = true;
   refresh();
 }
 
@@ -1055,7 +1066,10 @@ void Controller::pick(int index, bool moveOn) {
     return;
   }
   size_t pickedLength = SIZE_MAX;
-  if (segment) {
+  if (!composedSpans_.empty()) {
+    auto [start, length] = composedSpans_[index];
+    if (!composer_->chooseCharacter(start, length, candidates_[index])) client_.beep();
+  } else if (segment) {
     auto activeChoices = romanized() ? env_.pinyinUserChoices : env_.userChoices;
     uint64_t beforeVer = activeChoices ? activeChoices->version() : 0;
     if (std::string reading = japanese_ ? composer_->readingOf(*segment, candidates_[index]) : ""; !reading.empty()) {

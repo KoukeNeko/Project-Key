@@ -40,6 +40,8 @@ FOUNDATION_EXPORT NSColor *PKThemePresetColor(NSInteger choice);
 @property(nonatomic, copy, nullable) NSString *pageLabel;               // "1/3", nil for a single page
 @property(nonatomic) BOOL expanded;  // several rows unfold; otherwise a page label means ↓ unfolds them
 @property(nonatomic) BOOL gridAligned;  // candidates sit on the grid's columns, the window as wide as the grid: expanded, or 固定 row width
+@property(nonatomic, copy, nullable) NSArray<NSString *> *tabs;  // under the unfolded grid; nil for none
+@property(nonatomic) NSInteger tab;  // the one shown
 @property(nonatomic) BOOL excluding;  // the selection is drawn as a warning: Delete again excludes it
 @property(nonatomic) BOOL vertical;   // 直式: the one row shown stands as a column, a candidate per line
 @property(nonatomic) BOOL transient;  // hint auto-fades like the badge
@@ -63,7 +65,7 @@ extern const NSInteger PKMaxGridColumns;
 @property(nonatomic, readonly, getter=isVisible) BOOL visible;
 @property(nonatomic, readonly, nullable) PKPanelContent *content;
 @property(nonatomic, readonly) NSRect anchorRect;
-// A left click on the candidate at rows[row][index], or on the chevron (row -1). While nil, clicks go to the app.
+// A left click on the candidate at rows[row][index], on tabs[index] (row Metrics::kTabRow) or on the chevron (row -1). While nil, clicks go to the app.
 @property(nonatomic, copy, nullable) void (^clicked)(NSInteger row, NSInteger index);
 // The wheel or a two-finger swipe over it, while it takes clicks: that many rows on, back when negative.
 // Returns whether the selection moved, which a trackpad then feels.

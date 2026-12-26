@@ -459,7 +459,7 @@ float Panel::proofHeight() const {
 }
 
 float Panel::rowHeight() const {
-  return content_ ? RowsHeight(cells_, content_->vertical && !content_->pageLabel.empty()) : 0;
+  return content_ ? RowsHeight(cells_, content_->vertical && !content_->pageLabel.empty(), !content_->tabs.empty()) : 0;
 }
 
 float Panel::rowTop() const {
@@ -717,7 +717,8 @@ void Panel::show(fcitx::InputContext& ic, const PanelContent& content, const fci
 
 PanelHit Panel::hitPanel(int x, int y) const {
   if (!clicked || !owner_ || !content_ || panelFade_.hiding() || x < 0) return {};
-  return HitCandidates(cells_, !content_->pageLabel.empty() && !content_->vertical, cellsRight(), x / scale_, y / scale_ - shownRowTop());
+  return HitCandidates(cells_, !content_->pageLabel.empty() && !content_->vertical, cellsRight(), x / scale_, y / scale_ - shownRowTop(),
+                       static_cast<int>(content_->tabs.size()), resize_.target.width / scale_);
 }
 
 void Panel::clickPanel(int x, int y) {
@@ -1184,6 +1185,7 @@ void Panel::drawCandidates(cairo_t* cr, float top, float windowWidth) {
       word.draw(cr, x + kCellSide + labelWidth_ + kLabelGap, wordTop);
     }
   }
+  if (!content_->tabs.empty()) drawTabs(cr, top + RowsHeight(cells_), windowWidth);
   if (!content_->pageLabel.empty()) {  // the chevron and page label sit on the first row
     float x = windowWidth - kChevronInset - kChevronWidth, middle = top + kChevronMiddle;
     if (content_->vertical) {  // no grid to unfold: ←→ turn the pages, so the label alone, under the column
@@ -1206,6 +1208,32 @@ void Panel::drawCandidates(cairo_t* cr, float top, float windowWidth) {
     cairo_restore(cr);
     Line page(layout(content_->pageLabel, pageFont_));
     page.draw(cr, x - kChevronGap - page.width, top + kRowTop + kCellTop, kCellLine);
+  }
+}
+
+void Panel::drawTabs(cairo_t* cr, float top, float windowWidth) {
+  const Palette& colors = PaletteOf(light_);
+  auto fill = [&](float left, float y, float right, float bottom, float radius, float alpha) {
+    SetColor(cr, colors.text, alpha);
+    RoundedRect(cr, left, y, right, bottom, radius);
+    cairo_fill(cr);
+  };
+  fill(kRowLeft, top, windowWidth - kRowLeft, top + kTabHeight, kPillRadius, kHoverAlpha);
+  const int count = static_cast<int>(content_->tabs.size()), shown = content_->tab;
+  for (int i = 0; i < count; i++) {
+    CellBox box = TabBox(i, count, windowWidth);
+    bool hovered = hover_.kind == PanelHit::kCandidate && hover_.row == kTabRow && hover_.index == i;
+    if (i == shown || hovered) {
+      fill(box.left + kTabInset, top + kTabInset, box.left + box.width - kTabInset, top + kTabHeight - kTabInset,
+           kPillRadius - kTabInset, i == shown ? kGuessAlpha : kHoverAlpha);
+    }
+    if (i > 0 && i != shown && i - 1 != shown) {
+      float lineTop = top + (kTabHeight - kTabLine) / 2;
+      fill(box.left, lineTop, box.left + 1, lineTop + kTabLine, 0, kGuessAlpha);
+    }
+    Line line(layout(content_->tabs[i], proofFont_));
+    SetColor(cr, i == shown ? colors.text : colors.muted);
+    line.draw(cr, box.left + (box.width - line.width) / 2, top, kTabHeight);
   }
 }
 

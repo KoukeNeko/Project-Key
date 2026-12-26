@@ -150,6 +150,7 @@ void Controller::fillGrid(PanelContent& content) {
   content.selection = selection_ - rowStarts_[row];
   if (rows > 1) content.pageLabel = std::to_string(row + 1) + "/" + std::to_string(rows);
   content.expanded = expanded_;
+  fillTabs(content);
 }
 
 void Controller::hidePanel() {
@@ -564,6 +565,10 @@ void Controller::describeChoice(PanelContent& content) {
         content.showsProof = true;
       }
     }
+  }
+  if (std::string note = tabNote(); !note.empty() && !excludeConfirm_ && notice_.empty()) {
+    content.spelling = std::move(note);
+    content.showsProof = true;
   }
 }
 

@@ -35,6 +35,8 @@ struct PanelContent {
   bool expanded = false;        // several rows unfold; otherwise a page label means ↓ unfolds them
   bool gridAligned = false;     // candidates sit on the grid's columns, and the window is as wide as the grid: expanded, or Setting::kRowWidth 固定
   bool excluding = false;       // the selection is drawn in Colors::kDanger: Delete again excludes it
+  std::vector<std::string> tabs;  // under the unfolded grid, each a list of its own; empty for none
+  int tab = 0;                  // the one shown
   bool vertical = false;        // Setting::kVertical: the one row shown stands as a column, a candidate per line
   bool transient = false;       // hint auto-fades like the badge (kBadgeFadeInMs / kBadgeHoldMs / kBadgeFadeOutMs)
   bool operator==(const PanelContent&) const = default;

@@ -39,6 +39,18 @@ SPDX-FileCopyrightText = "chinesecj.com, Roy Hiu-yueng Chan, Caius Chance, Yu Yu
 SPDX-License-Identifier = "LicenseRef-Cangjie5"
 
 [[annotations]]
+path = ["core/data/radicals.inc"]
+precedence = "override"
+SPDX-FileCopyrightText = "1991-2025 Unicode, Inc."
+SPDX-License-Identifier = "Unicode-3.0"
+
+[[annotations]]
+path = ["core/data/components.inc"]
+precedence = "override"
+SPDX-FileCopyrightText = "2015 開放詞典 (kaifangcidian.com)"
+SPDX-License-Identifier = "CC-BY-3.0"
+
+[[annotations]]
 path = ["core/data/japanese-postal.txt"]
 precedence = "override"
 SPDX-FileCopyrightText = "NONE"

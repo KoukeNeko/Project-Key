@@ -45,7 +45,7 @@ using ProjectKey::Key;
 @interface PKInputController : IMKInputController
 - (void)refreshPanelAnchor:(NSUInteger)revision;
 - (void)retakeTypedKeys;
-- (void)clickCandidateRow:(NSInteger)row index:(NSInteger)index;  // row -1: the chevron
+- (void)clickCandidateRow:(NSInteger)row index:(NSInteger)index;  // row -1: the chevron; Metrics::kTabRow: a tab
 - (BOOL)scrollCandidates:(NSInteger)rows;
 - (BOOL)dictate:(ProjectKey::DictationStep)step;
 - (BOOL)willInterceptTabWithShift:(BOOL)shift;
@@ -111,6 +111,12 @@ PKPanelContent *Content(const ProjectKey::PanelContent &panel) {
   content.pageLabel = OptionalString(panel.pageLabel);
   content.expanded = panel.expanded;
   content.gridAligned = panel.gridAligned;
+  if (!panel.tabs.empty()) {
+    NSMutableArray<NSString *> *tabs = [NSMutableArray array];
+    for (const std::string &tab : panel.tabs) [tabs addObject:String(tab)];
+    content.tabs = tabs;
+  }
+  content.tab = panel.tab;
   content.excluding = panel.excluding;
   content.vertical = panel.vertical;
   content.transient = panel.transient;

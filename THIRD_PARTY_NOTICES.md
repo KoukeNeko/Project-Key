@@ -582,6 +582,30 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 - **來源**：<https://github.com/mike-fabian/ibus-table-chinese>
 - **授權條文**：[`LicenseRef-Cangjie5.txt`](LICENSES/LicenseRef-Cangjie5.txt)
 
+### Unicode 漢字資料庫（Unihan）
+
+- **用途**：候選字「部首」分頁的部首與筆畫
+- **授權條款**：Unicode-3.0
+- **版本**：17.0.0
+- **著作權**：Copyright © 1991-2025 Unicode, Inc.
+- **來源**：<https://www.unicode.org/Public/17.0.0/ucd/Unihan.zip>
+- **檔案位置**：[`core/data/radicals.inc`](core/data/radicals.inc)
+- **授權條文**：[`Unicode-3.0.txt`](LICENSES/Unicode-3.0.txt)
+
+由 [`tools/compile-hanzi.py`](tools/compile-hanzi.py) 取 `kRSUnicode` 欄位產生。
+
+### 漢語拆字字典
+
+- **用途**：候選字「拆字」分頁
+- **授權條款**：CC-BY-3.0
+- **版本**：`e177ab5`
+- **著作權**：© 2015 開放詞典（kaifangcidian.com）
+- **來源**：<https://github.com/kfcd/chaizi>
+- **檔案位置**：[`core/data/components.inc`](core/data/components.inc)
+- **授權條文**：[`CC-BY-3.0.txt`](LICENSES/CC-BY-3.0.txt)
+
+由 [`tools/compile-hanzi.py`](tools/compile-hanzi.py) 將 `chaizi-ft.txt` 改排為程式內的對照表，拆法未經修改。
+
 ## 詞庫與模型
 
 ### 補充詞庫

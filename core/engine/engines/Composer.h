@@ -146,6 +146,10 @@ class Composer final : public IComposer {
   bool choose(const Segment& segment, const std::string& value, bool fromEnd = false) override {
     return impl_->choose(segment, value, fromEnd);
   }
+  bool chooseCharacter(size_t start, size_t length, const std::string& character) override {
+    return impl_->chooseCharacter(start, length, character);
+  }
+  std::vector<std::string> syllableWords(const Segment& syllable) override { return impl_->syllableWords(syllable); }
 
  private:
   std::unique_ptr<IComposer> impl_;

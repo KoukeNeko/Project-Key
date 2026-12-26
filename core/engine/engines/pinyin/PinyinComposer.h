@@ -89,6 +89,8 @@ class PinyinComposer final : public IComposer {
   std::string readingOf(const Segment& segment, const std::string& value, bool fromEnd = false) override;
   void reloadWords() override;
   bool choose(const Segment& segment, const std::string& value, bool fromEnd = false) override;
+  bool chooseCharacter(size_t start, size_t length, const std::string& character) override;
+  std::vector<std::string> syllableWords(const Segment& syllable) override;
 
   // Returns display syllable letters for `word` at `segment` (used by Controller::spell when
   // highlighting an alternative candidate with a different syllable cut, e.g. 辦公室 vs 幫手).
@@ -146,6 +148,8 @@ class PinyinComposer final : public IComposer {
     std::vector<HarvestedSpan> spans;
   };
 
+  // Takes `lock` as the user's choice, from startSyllable, which undoChoice() takes back.
+  void lock(size_t startSyllable, Lock lock);
   bool isLockedAtom(size_t atomPos) const;
   const Lock* lockContaining(size_t atomPos) const;
   const Lock* lockEndingAt(size_t atomPos) const;

@@ -125,6 +125,7 @@ class ZhuyinComposer final : public GridComposer {
   std::string readingOf(const Segment& segment, const std::string& value, bool fromEnd = false) override;
   void reloadWords() override;
   bool choose(const Segment& segment, const std::string& value, bool fromEnd = false) override;
+  bool chooseCharacter(size_t start, size_t length, const std::string& character) override;
 
  private:
   struct MixedSlot {
@@ -279,6 +280,7 @@ class ZhuyinComposer final : public GridComposer {
     std::string correctedReading = {};
   };
   std::vector<Choice> undoableChoices_;
+  Choice choiceOf(size_t start, size_t length) const;  // what undoes a pick over these slots
 
   struct SinglePick {
     size_t pos = 0;
