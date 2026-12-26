@@ -57,6 +57,7 @@ DESTDIR=%{buildroot} cmake --install build
 rm -f %{buildroot}/usr/share/icons/hicolor/icon-theme.cache
 
 %files
+/usr/bin/projectkey-ocr
 /usr/bin/projectkey-settings*
 %{_libdir}/fcitx5/projectkey.so
 %{_libdir}/fcitx5/projectkey-speech
