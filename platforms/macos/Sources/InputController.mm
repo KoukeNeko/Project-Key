@@ -143,8 +143,7 @@ ProjectKey::HotkeyBinding OcrHotkey() {
 }
 
 void LaunchOcrHelper();
-
-static void InsertOcrTextIfFocused(NSString *text);
+void InsertOcrTextIfFocused(NSString *text);
 
 void LaunchOcrHelper() {
   if (IsSecureEventInputEnabled()) return;
@@ -2281,10 +2280,12 @@ static SEL MenuAction(ProjectKey::MenuCommand command) {
 
 @end
 
-static void InsertOcrTextIfFocused(NSString *text) {
+namespace {
+void InsertOcrTextIfFocused(NSString *text) {
   PKInputController *target = gFocused;
   if (target) [target insertOcrText:text];
 }
+}  // namespace
 
 void PKStartInputServices(void) {
   if (NSBundle.mainBundle.bundleIdentifier) {
