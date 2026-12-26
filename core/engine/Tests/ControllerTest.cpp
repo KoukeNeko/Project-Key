@@ -2439,6 +2439,16 @@ int main(int argc, char** argv) {
         snapClient.capture();
         return snapCtrl.handleKey(ev);
       };
+      // Only the first key sees the document prefix while punctuation is pending.
+      snapClient.committed = "「abc";
+      assert(send(Press("/")) && snapClient.marked == "、");
+      assert(send(Shifted("\"")) && snapClient.committed == "「abc、" && snapClient.marked == "」");
+      assert(send(Special(ProjectKey::Key::kEscape)) && snapClient.marked.empty());
+      snapClient.committed.clear();
+      assert(send(Press("/")) && snapClient.marked == "、");
+      assert(send(Shifted("\"")) && snapClient.committed == "、" && snapClient.marked == "「");
+      assert(send(Special(ProjectKey::Key::kEscape)) && snapClient.marked.empty());
+      snapClient.committed.clear();
       // "" -> 「」
       assert(send(Shifted("\"")) && snapClient.marked == "「");
       assert(send(Shifted("\"")) && snapClient.committed == "「" && snapClient.marked == "」");

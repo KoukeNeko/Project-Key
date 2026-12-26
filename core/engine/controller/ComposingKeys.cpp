@@ -385,6 +385,12 @@ bool Controller::typePunctuation(char& key, bool control, bool empty, bool hadEm
   const bool atEnd = empty || composer_->cursor() == composer_->readingCount();
   const bool keepRomanCandidates = romanized() && atEnd && !env_.candidatesAlwaysOpen && !reading.empty() &&
                                    halfWidth.empty() && env_.lm->getUnigrams(reading).size() > 1;
+  // A leading mark starts a composition without a reading key. Save the app's prefix (even if
+  // empty) while it is visible. A mark following an in-key commit already has that commit's context.
+  if (keepRomanCandidates && hadEmptyComposition && client_.knowsTextBeforeCaret()) {
+    recentText_ = client_.textBeforeCaret();
+    boundaryOnly_ = false;
+  }
   if (!reading.empty() && romanized() && !empty && (keepRomanCandidates || (hasPendingRomanPunctuation() && atEnd))) {
     commit();
     empty = true;
