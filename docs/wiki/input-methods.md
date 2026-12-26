@@ -137,7 +137,7 @@ Project Key 支援注音、拼音、雙拼與日文，macOS、Windows、Linux �
 - 「標點寬度」選「自訂」後，可在「自訂標點寬度」逐個指定 `，。；：？！（）` 與 `＠＃＄％＆＊＋＝｜～＿`。前一組預設全形，後一組預設半形；`（`、`）` 一起切換。
 - 拼音與雙拼依鍵帽直接輸入中文標點，常用標點在非美式鍵盤上不需 `AltGr` 或死鍵即可輸入：`,` `.` `;` `:` `?` `!` 直接送出 `，。；：？！`（微軟雙拼輸入字母後，`;` 是 `ing`，不輸出「；」），`/` 輸出「、」（候選保留 `/`、`／`、`÷`，例如德語鍵盤為 `Shift+7`；數字鍵盤 `/` 維持 `/`），`<` `>` 輸出 `《` `》`（候選含 `〈` `〉`、`「` `」`、`『` `』`、`【` `】`），`"` 依前文自動配對 `「` 與 `」`（候選另含 `『` `』`、`“` `”`），`_` 輸出 `＿`（候選含 `——`、`……`）。句尾輸入多候選標點會先送出前面的拼音句並暫留組字區供 `↓` 選字，繼續輸入字母或空白鍵時自動送出首選；游標移至句中時則直接插在游標處。
 
-來源：[core/engine/model/Punctuation.cpp:1-46]() [core/engine/controller/ComposingKeys.cpp:301-370]() [core/engine/controller/Controller.cpp:765-768]() [core/engine/controller/Typing.h:51-58]() [core/engine/common/Settings.h:79-81]() [tools/bigram-trainer/standard-punctuation.txt:1-24]() [platforms/linux/Settings/Rows.h:1458-1621]()
+來源：[core/engine/controller/ComposingKeys.cpp:302-347]() [core/engine/controller/Controller.cpp:765-768]() [core/engine/controller/Typing.h:51-58]() [core/engine/common/Settings.h:79-81]() [tools/bigram-trainer/standard-punctuation.txt:1-24]() [platforms/linux/Settings/Rows.h:1458-1621]()
 
 ## 中英混打與互轉
 
