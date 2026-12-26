@@ -2362,8 +2362,8 @@ int main(int argc, char** argv) {
   // GlideDecoder: Daqian Zhuyin (single syllable + abbreviated multi-syllable), Pinyin, and English QWERTY.
   {
     auto englishWords = std::make_shared<ProjectKey::EnglishWords>();
-    const bool loadedEnglish = englishWords->load("core/data/english-words.txt") ||
-                               englishWords->load("../../core/data/english-words.txt");
+    const bool loadedEnglish =
+        englishWords->load((std::filesystem::path(__FILE__).parent_path() / "../../data/english-words.txt").string());
     assert(loadedEnglish && "english-words.txt not found");
     ProjectKey::GlideDecoder glide(lm, nullptr, englishWords, nullptr);
 
