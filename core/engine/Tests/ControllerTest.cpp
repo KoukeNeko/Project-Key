@@ -8526,6 +8526,351 @@ int main(int argc, char** argv) {
     assert(host.marked == "ㄋㄧˇ ㄏ" && ctrl.isTypingSyllable() && !ctrl.candidates().empty());
   }
 
+  // #229: Mixed-input emails, identifiers, mid-word capitals, alphanumeric runs, unknown Latin fallback,
+  // and FieldKind (kPassword / kLatin) direct pass-through.
+  {
+    std::filesystem::path dataDir = std::filesystem::path(__FILE__).parent_path() / "../../data";
+    auto ew = std::make_shared<EnglishWords>();
+    assert(ew->load((dataDir / "english-words.txt").string()));
+    auto mw = std::make_shared<MixedWords>();
+    assert(mw->load((dataDir / "mixed-words").string()));
+    MemorySettings prefs;
+    prefs.set(Setting::kControlPunctuation, 1);  // Windows default
+    prefs.set(Setting::kHalfWidthPunctuation, 0);  // 全形 (reporter's setting)
+    prefs.set(Setting::kMixedInput, 1);
+    Environment local;
+    local.settings = &prefs;
+    local.lm = env.lm;
+    local.mixedWords = mw;
+    local.isEnglish = [ew](const std::string& text) { return ew->contains(text); };
+    FakeClient host;
+    Controller ctrl(local, host);
+
+    auto typeRaw = [&](const std::string& keys) {
+      for (char c : keys) {
+        KeyEvent ev = c == ' ' ? Special(ProjectKey::Key::kSpace)
+                      : std::isupper(static_cast<unsigned char>(c)) ? Shifted(std::string(1, c))
+                                                                     : Press(std::string(1, c));
+        if (!ctrl.handleKey(ev)) host.committed += c;
+      }
+    };
+    auto typeAndCommit = [&](const std::string& keys) {
+      ctrl.reset();
+      host.committed.clear();
+      host.marked.clear();
+      typeRaw(keys);
+      if (!host.marked.empty()) assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)));
+      return host.committed;
+    };
+
+    // 1. Emails in mixed input (even with HalfWidthPunctuation = 全形).
+    for (const char* email : {
+             "snowlinouo@gmail.com",
+             "user123@gmail.com",
+             "test.123@gmail.com",
+             "first.last@gmail.com",
+             "a.b.c@company.com.tw",
+             "john_doe@gmail.com",
+             "hi+test@example.com",
+             "user-name@my-site.org",
+             "SnowLin123@Gmail.com",
+             "A@gmail.com",
+             "snowlinouo@example.au",
+             "snowlinouo@example.shop",
+             "snowlinouo@163.com",
+             "snowlinouo@365.com"}) {
+      std::string got = typeAndCommit(email);
+      if (got != email) std::fprintf(stderr, "Email mismatch: keys='%s' got='%s'\n", email, got.c_str());
+      assert(got == email);
+    }
+    const std::string longEmail64 = std::string(64, 'a') + "@example.com";
+    assert(typeAndCommit(longEmail64) == longEmail64);
+
+    // Dot + digits after an English word stays literal live before '@' (test.12 -> test.12, not testㄡ12).
+    ctrl.reset();
+    host.committed.clear();
+    typeRaw("test.12");
+    assert(host.marked == "test.12");
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.committed == "test.12");
+
+    // Live email preedit stays smooth while typing and supports Backspace editing.
+    ctrl.reset();
+    host.committed.clear();
+    typeRaw("snowlinouo@");
+    assert(host.marked == "snowlinouo@");
+    typeRaw("gmail.");
+    assert(host.marked == "snowlinouo@gmail.");
+    typeRaw("comx");
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kBackspace)) && host.marked == "snowlinouo@gmail.com");
+    for (int i = 0; i < 3; ++i) assert(ctrl.handleKey(Special(ProjectKey::Key::kBackspace)));
+    assert(host.marked == "snowlinouo@gmail.");
+    typeRaw("tw");
+    assert(host.marked == "snowlinouo@gmail.tw");
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.committed == "snowlinouo@gmail.tw");
+
+    // Emails mixed with Chinese before and after.
+    assert(typeAndCommit("ji3m/4snowlinouo@gmail.com") == "我用snowlinouo@gmail.com");
+    assert(typeAndCommit("ji3m/4snowlinouo@gmail.comt86") == "我用snowlinouo@gmail.com查");
+
+    // Chinese @, _, + punctuation and GitHub@你 must NOT regress.
+    assert(typeAndCommit("ji3@su3") == "我＠你");
+    assert(typeAndCommit("ji3_su3") == "我—你");
+    assert(typeAndCommit("ji3+su3") == "我＋你");
+    assert(typeAndCommit("github@su3") == "GitHub＠你");
+    assert(typeAndCommit("@") == "＠");
+    prefs.set(Setting::kHalfWidthPunctuation, 1);
+    assert(typeAndCommit("ji3@su3") == "我@你");
+    prefs.set(Setting::kHalfWidthPunctuation, 0);
+
+    // Emails also work in abbreviated and omit-tones modes, and stay off when MixedInput is disabled.
+    for (auto setting : {Setting::kAbbreviated, Setting::kOmitTones}) {
+      prefs.set(setting, 1);
+      assert(typeAndCommit("snowlinouo@gmail.com") == "snowlinouo@gmail.com");
+      assert(typeAndCommit("ji3@su3") == "我＠你");
+      prefs.remove(setting);
+    }
+    prefs.set(Setting::kMixedInput, 0);
+    assert(typeAndCommit("snowlinouo@gmail.com") != "snowlinouo@gmail.com");
+    prefs.set(Setting::kMixedInput, 1);
+
+    // 2. Mid-word capitals, underscore identifiers, alphanumeric tokens, and unknown Latin fallback.
+    for (auto [keys, expected] : std::vector<std::pair<std::string, std::string>>{
+             {"MyPassWord", "MyPassWord"},
+             {"MyPass123", "MyPass123"},
+             {"AbCd123", "AbCd123"},
+             {"aBc", "aBc"},
+             {"a1B2", "a1B2"},
+             {"P@ssw0rd", "P@ssw0rd"},
+             {"john_doe", "john_doe"},
+             {"user_123", "user_123"},
+             {"ji3m/4john_doe", "我用john_doe"},
+             {"MyPasssu3", "MyPass你"},
+             {"MyPassd04", "MyPass看"},
+             {"user123", "user123"},
+             {"iphone16", "iPhone16"},
+             {"pass3", "pass3"},
+             {"line284", "LINE大"},
+             {"iphone1u3", "iPhone比"},
+             {"snowlinouo", "snowlinouo"},
+             {"koukeneko", "koukeneko"},
+             {"rtx5090", "rtx5090"},
+             {"rx7800xt", "rx7800xt"},
+             {"asdf1234", "asdf1234"},
+             {"ji3g4snowlinouo", "我是snowlinouo"},
+             {"snowlinouoji3", "snowlinouo我"},
+             {"sucl3", "你好"},
+             {"rup wu0 ", "今天"},
+             {"22k7", "的"},
+             {"hmji ", "磋"},
+             {"snowhmji ", "snow磋"},
+             {"cl.4", "後"},
+             {"zso3", "餒"}}) {
+      std::string got = typeAndCommit(keys);
+      if (got != expected) {
+        std::fprintf(stderr, "Mixed/password mismatch: keys='%s' got='%s' expected='%s'\n",
+                     keys.c_str(), got.c_str(), expected.c_str());
+      }
+      assert(got == expected);
+    }
+
+    // Tab switches to English for unknown Latin / email tokens, but stays in Chinese for pure numbers.
+    prefs.set(Setting::kTabSwitchesMode, 1);
+    for (const char* token : {"snowlinouo", "snowlinouo@gmail.com"}) {
+      ctrl.reset();
+      local.englishMode = false;
+      host.committed.clear();
+      typeRaw(token);
+      assert(ctrl.handleKey(Special(ProjectKey::Key::kTab)));
+      assert(host.committed == token && host.marked.empty() && ctrl.englishMode());
+    }
+    ctrl.reset();
+    local.englishMode = false;
+    host.committed.clear();
+    typeRaw("2026");
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kTab)));
+    assert(host.committed == "2026" && host.marked.empty() && !ctrl.englishMode());
+
+    // 3. Controller::FieldKind (kPassword & kLatin) direct pass-through without mutating global mode.
+    ctrl.reset();
+    local.englishMode = false;
+    local.fullWidth = true;
+    host.committed.clear();
+    host.indicator.clear();
+    ctrl.setFieldKind(Controller::FieldKind::kPassword);
+    assert(ctrl.fieldKind() == Controller::FieldKind::kPassword && ctrl.englishMode() && !ctrl.willHandleTab(false));
+    ctrl.showMode();
+    assert(host.indicator.empty());  // no mode badge in password fields
+    for (char c : std::string("P@ssw0rd!#123")) {
+      KeyEvent ev = std::isupper(static_cast<unsigned char>(c)) ? Shifted(std::string(1, c)) : Press(std::string(1, c));
+      assert(!ctrl.handleKey(ev));  // passes straight through even with fullWidth=true
+    }
+    assert(host.marked.empty());
+    TapShift(ctrl);
+    ctrl.handleCapsLock(true);
+    ctrl.toggleMode();
+    ctrl.setOpen(true);
+    assert(ctrl.englishMode() && !local.englishMode);  // cannot switch into Chinese in kPassword
+    ctrl.setFieldKind(Controller::FieldKind::kNormal);
+    local.fullWidth = false;
+    assert(!ctrl.englishMode());
+    assert(typeAndCommit("ji3") == "我");
+
+    // kLatin: starts in direct half-width ASCII without touching env_.englishMode; Shift can still switch to 中.
+    ctrl.reset();
+    local.englishMode = false;
+    local.fullWidth = true;
+    host.indicator.clear();
+    ctrl.setFieldKind(Controller::FieldKind::kLatin);
+    assert(ctrl.englishMode() && !ctrl.willHandleTab(false));
+    ctrl.showMode();
+    assert(host.indicator.starts_with("ａ") || host.indicator.starts_with("Ａ"));
+    assert(!ctrl.handleKey(Press("a")) && !ctrl.handleKey(Press("@")) && host.marked.empty());
+    // Explicit Shift tap in kLatin exits temporary Latin mode into Chinese (e.g. searching Chinese contact in To: field).
+    TapShift(ctrl);
+    assert(!ctrl.englishMode());
+    // Redundant setFieldKind(kLatin) on the same field keeps the explicit switch; showMode() re-arms for a new field.
+    ctrl.setFieldKind(Controller::FieldKind::kLatin);
+    assert(!ctrl.englishMode());
+    ctrl.showMode();
+    assert(ctrl.englishMode());
+    ctrl.setFieldKind(Controller::FieldKind::kNormal);
+    local.fullWidth = false;
+    assert(!ctrl.englishMode() && !local.englishMode);
+
+    // Entering a password field cancels active hands-free / transcribing dictation and discards late results.
+    {
+      auto t0 = std::chrono::steady_clock::now();
+      local.dictation = {};
+      host.steps.clear();
+      host.committed.clear();
+      ctrl.dictationKey(true, t0);
+      ctrl.dictationKey(false, t0 + std::chrono::milliseconds(50));
+      ctrl.dictationKey(true, t0 + std::chrono::milliseconds(150));
+      assert(local.dictation.phase == DictationState::kHandsFree);
+      ctrl.setFieldKind(Controller::FieldKind::kPassword);
+      assert(local.dictation.phase == DictationState::kIdle);
+      assert(!host.steps.empty() && host.steps.back() == DictationStep::kCancel);
+      ctrl.insertDictation("secret");
+      assert(host.committed.empty());
+      ctrl.setFieldKind(Controller::FieldKind::kNormal);
+    }
+
+    // Escape still cancels active hands-free dictation inside a kLatin field.
+    {
+      auto t0 = std::chrono::steady_clock::now();
+      local.dictation = {};
+      host.steps.clear();
+      ctrl.setFieldKind(Controller::FieldKind::kLatin);
+      ctrl.dictationKey(true, t0);
+      ctrl.dictationKey(false, t0 + std::chrono::milliseconds(50));
+      ctrl.dictationKey(true, t0 + std::chrono::milliseconds(150));
+      assert(local.dictation.phase == DictationState::kHandsFree);
+      assert(ctrl.handleKey(Special(ProjectKey::Key::kEscape)));
+      assert(local.dictation.phase == DictationState::kIdle);
+      assert(!host.steps.empty() && host.steps.back() == DictationStep::kCancel);
+      ctrl.setFieldKind(Controller::FieldKind::kNormal);
+    }
+
+    // fieldDirect() tracks actual temporary Latin override (not regular English after manual toggles),
+    // and manually toggling to Chinese inside kLatin when started in English restores English on leave.
+    {
+      local.englishMode = true;
+      ctrl.setFieldKind(Controller::FieldKind::kLatin);
+      assert(ctrl.fieldDirect() && ctrl.englishMode());
+      TapShift(ctrl);  // exits temporary Latin into Chinese for this field
+      assert(!ctrl.fieldDirect() && !ctrl.englishMode());
+      ctrl.setFieldKind(Controller::FieldKind::kNormal);
+      assert(!ctrl.fieldDirect() && ctrl.englishMode() && local.englishMode);  // original English restored
+
+      local.englishMode = false;
+      ctrl.setFieldKind(Controller::FieldKind::kLatin);
+      assert(ctrl.fieldDirect());
+      TapShift(ctrl);  // Chinese
+      assert(!ctrl.fieldDirect() && !ctrl.englishMode());
+      TapShift(ctrl);  // regular English (NOT fieldDirect)
+      assert(!ctrl.fieldDirect() && ctrl.englishMode());
+      ctrl.setFieldKind(Controller::FieldKind::kNormal);
+      local.englishMode = false;
+    }
+
+    // Caps Lock with kCapsLockToggle in kLatin lowers plain uppercase typing, but preserves modified shortcuts (Ctrl+C, etc.).
+    prefs.set(Setting::kCapsLockToggle, 1);
+    ctrl.setFieldKind(Controller::FieldKind::kLatin);
+    {
+      host.committed.clear();
+      KeyEvent plainUpper;
+      plainUpper.characters = "A";
+      plainUpper.capsLock = true;
+      assert(ctrl.handleKey(plainUpper));
+      assert(host.committed == "a");
+
+      host.committed.clear();
+      KeyEvent ctrlC;
+      ctrlC.characters = "C";
+      ctrlC.capsLock = true;
+      ctrlC.control = true;
+      assert(!ctrl.handleKey(ctrlC));
+      assert(host.committed.empty());
+
+      KeyEvent altA;
+      altA.characters = "A";
+      altA.capsLock = true;
+      altA.alt = true;
+      assert(!ctrl.handleKey(altA));
+      assert(host.committed.empty());
+
+      KeyEvent winV;
+      winV.characters = "V";
+      winV.capsLock = true;
+      winV.win = true;
+      assert(!ctrl.handleKey(winV));
+      assert(host.committed.empty());
+    }
+    prefs.remove(Setting::kCapsLockToggle);
+    ctrl.setFieldKind(Controller::FieldKind::kNormal);
+
+    // kModePerApp + kLatin: focusing an email field in App B still saves App A's mode and leaves App B's own mode Chinese.
+    prefs.set(Setting::kModePerApp, 1);
+    local.englishMode = true;
+    ctrl.setApp("app.a");
+    ctrl.showMode();
+    assert(ctrl.englishMode() && local.englishMode);
+    ctrl.setApp("app.b");
+    ctrl.setFieldKind(Controller::FieldKind::kLatin);
+    ctrl.showMode();
+    assert(ctrl.englishMode() && !local.englishMode);  // App B starts Chinese, temporarily Latin in email field
+    ctrl.setFieldKind(Controller::FieldKind::kNormal);
+    ctrl.showMode();
+    assert(!ctrl.englishMode() && !local.englishMode);  // App B's normal field is Chinese
+    ctrl.setApp("app.a");
+    ctrl.showMode();
+    assert(ctrl.englishMode() && local.englishMode);  // App A's saved English mode is intact
+    prefs.remove(Setting::kModePerApp);
+    local.englishMode = false;
+    ctrl.setApp("");
+    ctrl.showMode();
+
+    // 4. Pinyin (romanized) mixed input also keeps emails (including hyphenated domains), identifiers, and alphanumeric runs intact.
+    prefs.set(Setting::kKeyboardLayout, 5);  // 漢語拼音
+    for (const char* token : {"snowlinouo@gmail.com", "user123@gmail.com", "john_doe@gmail.com",
+                              "hi+test@example.com", "a@b-c.com", "MyPass123", "P@ssw0rd", "john_doe"}) {
+      std::string got = typeAndCommit(token);
+      if (got != token) std::fprintf(stderr, "Pinyin email/password mismatch: keys='%s' got='%s'\n", token, got.c_str());
+      assert(got == token);
+    }
+    // Pinyin hyphenated email also survives Backspace editing.
+    ctrl.reset();
+    host.committed.clear();
+    typeRaw("a@b-cx");
+    assert(host.marked == "a@b-cx");
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kBackspace)) && host.marked == "a@b-c");
+    typeRaw(".com");
+    assert(host.marked == "a@b-c.com");
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.committed == "a@b-c.com");
+    assert(typeAndCommit("ni.") == "你。");
+    prefs.remove(Setting::kKeyboardLayout);
+  }
+
   std::printf("ControllerTest passed\n");
   return 0;
 }

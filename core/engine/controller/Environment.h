@@ -267,12 +267,12 @@ inline bool CapsLockCapitalizes(const Environment& env) {
 
 // The badge's text: the language, optional width and, with 簡體中文 on, the script: ㄅ半, ａ半, Ａ全簡, ㄅ半繁, or
 // 拼半 with a romanization. Ａ/ａ are full-width so every character is 3 bytes in UTF-8 and equally wide.
-inline std::string ModeLabel(const Environment& env) {
+inline std::string ModeLabel(const Environment& env, bool forceLatin = false) {
   const char* chinese = RomanizationOf(KeyboardLayoutInUse(env)) == Romanization::kNone ? "ㄅ" : "拼";
-  bool japanese = JapaneseModeActive(env);
-  std::string label = EnglishModeActive(env) ? (CapsLockCapitalizes(env) ? "Ａ" : "ａ") : japanese ? "あ" : chinese;
+  bool japanese = !forceLatin && JapaneseModeActive(env);
+  std::string label = (forceLatin || EnglishModeActive(env)) ? (CapsLockCapitalizes(env) ? "Ａ" : "ａ") : japanese ? "あ" : chinese;
   if (env.settings->flag(Setting::kFullWidthToggle) && env.settings->flag(Setting::kShowWidthFill)) {
-    label += env.fullWidth ? "全" : "半";
+    label += (!forceLatin && env.fullWidth) ? "全" : "半";
   }
   if (env.settings->flag(Setting::kSimplified) && !japanese) label += WritesSimplified(env) ? "簡" : "繁";
   return label;

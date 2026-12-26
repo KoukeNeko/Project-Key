@@ -113,6 +113,12 @@ class Controller {
   // Dynamically enables or pauses personal learning/ranking (e.g. Secure Input or password manager).
   void setPersonalEnabled(bool enabled);
   bool personalEnabled() const { return personal_; }
+  // Semantic hint of the focused text field (common/Client.h).
+  using FieldKind = ProjectKey::FieldKind;
+  void setFieldKind(FieldKind kind);
+  FieldKind fieldKind() const { return fieldKind_; }
+  // True while the focused field itself forces temporary half-width direct ASCII (password, or Latin before manual toggle).
+  bool fieldDirect() const { return fieldKind_ == FieldKind::kPassword || fieldLatin_; }
   // App-aware decoding profile (chat apps vs formal writing).
   void setProfile(Composer::Profile profile);
   Composer::Profile profile() const { return profile_; }
@@ -172,7 +178,7 @@ class Controller {
   bool isTypingSyllable() const { return composer_->hasPendingReading(); }
   // The syllable being typed, its Zhuyin without a tone; empty when none is.
   std::string typingReading() const { return composer_->pendingReading() + composer_->shownReading(); }
-  bool englishMode() const { return EnglishModeActive(env_); }
+  bool englishMode() const { return fieldKind_ == FieldKind::kPassword || fieldLatin_ || EnglishModeActive(env_); }
   // The candidate window's last content, if shown; for tests.
   const std::optional<PanelContent>& panel() const { return panel_; }
   // While choosing, every candidate, and picking one by its index there: for a
@@ -262,6 +268,8 @@ class Controller {
   void setMode(InputMode mode);
   // 中 or 日, whichever was typed in last: where a switch between 英 and the other mode goes back to.
   InputMode modeBeforeEnglish() const;
+  // Leaves temporary direct-ASCII mode on a kLatin field and switches to the non-English mode.
+  void exitFieldLatin();
   // F6 to F10 while 日 composes: the composition shows as convertKanaForm's text until Return sends it,
   // Escape goes back to the words, or any other key acts on them again.
   bool handleKanaForm(const KeyEvent& event);
@@ -455,6 +463,9 @@ class Controller {
   void insertText(const std::string& text);
   Environment& env_;
   bool personal_;
+  FieldKind fieldKind_ = FieldKind::kNormal;
+  bool fieldLatin_ = false;  // temporary direct-ASCII state for a kLatin field, without mutating env_.englishMode
+  bool fieldRestoreEnglish_ = false;  // env_.englishMode was true before manual toggle inside kLatin; restored on leave
   Composer::Profile profile_ = Composer::Profile::kDefault;
   bool deferRerank_ = false;
   std::string app_;

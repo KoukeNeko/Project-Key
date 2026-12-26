@@ -20,6 +20,31 @@ static bool IsTypedCharacter(const std::string& text) {
   return cp >= 0xa0 && (cp < 0xe000 || cp > 0xf8ff);
 }
 
+// Lexicon::IsLiteral accepts '-' only as a standalone atom (grid separator); split around '-' so
+// hyphenated emails (a@b-c.com) stay intact in Pinyin literal mode.
+static bool InsertRomanLiteral(IComposer& composer, const std::string& text) {
+  composer.clear();
+  size_t pos = 0;
+  while (pos < text.size()) {
+    if (text[pos] == '-') {
+      if (!composer.insertLiteral("-")) {
+        composer.clear();
+        return false;
+      }
+      pos++;
+      continue;
+    }
+    size_t dash = text.find('-', pos);
+    size_t end = dash == std::string::npos ? text.size() : dash;
+    if (!composer.insertLiteral(text.substr(pos, end - pos))) {
+      composer.clear();
+      return false;
+    }
+    pos = end;
+  }
+  return true;
+}
+
 bool Controller::handleComposing(const KeyEvent& event) {
   const bool empty = composer_->isEmpty();
   if (acceptRoman(event)) return true;
@@ -240,8 +265,7 @@ bool Controller::composingBackspace() {
       roman_.literal = false;
       for (char c : roman_.keys) {
         if (composer_->typeReadingKey(c) == Composer::KeyResult::kInvalid) {
-          composer_->clear();
-          composer_->insertLiteral(roman_.keys);
+          InsertRomanLiteral(*composer_, roman_.keys);
           roman_.literal = true;
           break;
         }
@@ -318,8 +342,10 @@ void Controller::typeReading(char key, char altKey, float altPenalty) {
 void Controller::typeRoman(char key) {
   roman_.keys += key;
   if (roman_.literal || composer_->typeReadingKey(key) == Composer::KeyResult::kInvalid) {
-    composer_->clear();
-    composer_->insertLiteral(roman_.keys);
+    if (!InsertRomanLiteral(*composer_, roman_.keys)) {
+      roman_.keys.pop_back();
+      InsertRomanLiteral(*composer_, roman_.keys);
+    }
     roman_.literal = true;
   }
   updateRomanOffers();
@@ -347,6 +373,18 @@ bool Controller::typePunctuation(char& key, bool control, bool empty) {
     std::string reading = composer_->punctuationReading(key, control);
     if (!reading.empty()) halfWidth = HalfWidthPunctuation(env_.lm->getUnigrams(reading).front().value());
     if (!TypesHalfWidth(*env_.settings, halfWidth)) halfWidth.clear();
+  }
+  // In Zhuyin mixed input, keep email/identifier joiners (@, _, +) unlocked inside the active run
+  // so local@domain.tld and snake_case parse as one unit while Chinese punctuation stays unchanged.
+  if (chinese && !control && !typesItself && !boBan() && !env_.fullWidth && (!empty || capital_ != 0) &&
+      ZhuyinComposer::isMixedPunctuation(key) && zhuyinComposer() && zhuyinComposer()->mixedActive()) {
+    if (!halfWidth.empty() || !composer_->punctuationReading(key, control).empty()) {
+      if (empty) beginComposition();
+      if (zhuyinComposer()->insertMixedPunctuation(key, halfWidth)) {
+        refresh();
+        return true;
+      }
+    }
   }
   if (!typesItself &&
       (halfWidth.empty() ? composer_->insertPunctuation(key, control) : composer_->insertLiteral(halfWidth))) {
@@ -388,13 +426,26 @@ bool Controller::typeIntoComposition(const KeyEvent& event, char& key, bool empt
   }
   flushKana();
   bool letter = (key >= 'a' && key <= 'z') || (key >= 'A' && key <= 'Z');
+  bool romanEmail = romanized() && spec_.mixedInput && !event.control && !env_.fullWidth && !roman_.keys.empty() &&
+                    roman_.keys.find('@') != std::string::npos &&
+                    ((key >= '0' && key <= '9') || key == '.' || key == '-');
+  bool romanMixed = romanized() && spec_.mixedInput && !event.control && !env_.fullWidth && !roman_.keys.empty() &&
+                    (key == '@' ||
+                     ((roman_.literal || roman_.preferred) &&
+                      (ZhuyinComposer::isMixedPunctuation(key) ||
+                       ((key >= '0' && key <= '9') && (roman_.literal || !composer_->isReadingKey(key))))));
   bool run = romanized() && !event.control && (empty || !roman_.keys.empty()) &&
-             (letter || (!roman_.literal && !empty && composer_->isReadingKey(key)));
+             (letter || romanEmail || romanMixed || (!roman_.literal && !empty && composer_->isReadingKey(key)));
   if (run || startsNumber(event, key) || (!japanese_ && !event.shift && !event.control && composer_->isReadingKey(key))) {
     if (empty) beginComposition();
     if (run) typeRoman(key);
     else typeReading(key, event.altKey, event.altPenalty);
     commitOverflow();
+    refresh();
+    return true;
+  }
+  if (!japanese_ && !empty && event.shift && !event.control && !env_.fullWidth && !boBan() &&
+      key >= 'A' && key <= 'Z' && zhuyinComposer() && zhuyinComposer()->typeMixedCapital(key)) {
     refresh();
     return true;
   }

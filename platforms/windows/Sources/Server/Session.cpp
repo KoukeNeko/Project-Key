@@ -43,6 +43,15 @@ std::string Session::answer(Protocol::Message& message) {
     controller_->setDeferredRerank(message.refines);
     if (message.type != Protocol::Request::kRefine && message.type != Protocol::Request::kPlace &&
         message.type != Protocol::Request::kState) awaitingRefine_ = false;
+    if (message.type == Protocol::Request::kShowMode) {
+      // Focus moved to a new field (the text service already committed any real old composition via kDeactivate);
+      // discard any orphaned composition (e.g. if StartComposition failed) so setFieldKind never commits into the new field.
+      if (controller_->isComposing()) controller_->reset();
+      controller_->setFieldKind(message.fieldKind);
+    } else if (message.type == Protocol::Request::kKeyDown || message.type == Protocol::Request::kShift ||
+               message.type == Protocol::Request::kCapsLock || message.type == Protocol::Request::kDictationKey) {
+      controller_->setFieldKind(message.fieldKind);
+    }
     handle(message);
     if (message.version >= Protocol::kFirstFramed) {
       for (const Protocol::Operation& o : recorder_.reply.operations) {
@@ -165,18 +174,20 @@ void Session::refine(bool polls) {
 // What every reply tells of the settings and modes.
 void Session::fillState(Protocol::Request type) {
   if (!settings_.flag(Setting::kEnglishMode)) environment_.englishMode = false;
-  recorder_.reply.englishMode = EnglishModeActive(environment_);
+  const bool passwordField = controller_->fieldKind() == Controller::FieldKind::kPassword;
+  const bool fieldDirect = controller_->fieldDirect();
+  recorder_.reply.englishMode = controller_->englishMode();
   recorder_.reply.widthOffered = settings_.flag(Setting::kFullWidthToggle);
-  recorder_.reply.fullWidth = environment_.fullWidth;
+  recorder_.reply.fullWidth = fieldDirect ? false : environment_.fullWidth;
   recorder_.reply.simplified = WritesSimplified(environment_);
   recorder_.reply.simplifiedOffered = SwitchesScript(settings_);
   recorder_.reply.romanized = RomanizationOf(KeyboardLayoutInUse(environment_)) != Romanization::kNone;
   recorder_.reply.appearance = settings_.get(Setting::kAppearance);
   recorder_.reply.themeColor = settings_.get(Setting::kThemeColor);
   recorder_.reply.customThemeColor = static_cast<uint32_t>(settings_.get(Setting::kCustomThemeColor));
-  recorder_.reply.capsLockSwitch = SwitchesMode(settings_, Setting::kCapsLockToggle);
+  recorder_.reply.capsLockSwitch = passwordField ? false : SwitchesMode(settings_, Setting::kCapsLockToggle);
   recorder_.reply.refine = type == Protocol::Request::kRefine ? awaitingRefine_ : controller_->canRefine();
-  recorder_.reply.japanese = JapaneseModeActive(environment_);
+  recorder_.reply.japanese = fieldDirect ? false : JapaneseModeActive(environment_);
   recorder_.reply.game = controller_->gameState();
   if (recorder_.reply.game == GameState::kSuspended) {  // as an English keyboard, to an older text service too
     recorder_.reply.englishMode = true;

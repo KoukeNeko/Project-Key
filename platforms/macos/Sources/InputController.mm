@@ -1559,9 +1559,11 @@ static bool BrowserClient(NSString *bundle) {
     bundleId = SafeBundleIdentifier(client);
     if (client == _client->client) _client->cacheBundleId(bundleId);
   }
-  bool sensitive = IsSensitiveContext(bundleId);
+  bool secureInput = IsSecureEventInputEnabled();
+  bool sensitive = secureInput || IsSensitiveContext(bundleId);
   bool wasEnabled = _controller->personalEnabled();
   _controller->setPersonalEnabled(!sensitive);
+  _controller->setFieldKind(secureInput ? ProjectKey::FieldKind::kPassword : ProjectKey::FieldKind::kNormal);
   std::string bundle = bundleId.UTF8String ?: "";
   if (wasEnabled && sensitive) {
     ProjectKey::DiagLog::Shared().record(ProjectKey::DiagEvent::kPrivacyPause, bundle);

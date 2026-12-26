@@ -102,6 +102,14 @@ class Client {
   virtual bool dictate(DictationStep) { return false; }
 };
 
+// Semantic hint of the focused text field, reported by the platform (TSF InputScope, Fcitx5
+// CapabilityFlag, macOS Secure Input, iOS textDocumentProxy). All typing and mode rules stay in the engine.
+enum class FieldKind : uint8_t {
+  kNormal = 0,    // regular text field
+  kPassword = 1,  // password / secure field: direct half-width ASCII pass-through; no learning, stats, Tab conversion, or badge
+  kLatin = 2,     // email / login / half-width alphanumeric field: starts in direct half-width ASCII without changing global/app mode
+};
+
 enum class Key {
   kCharacter,  // anything else; see KeyEvent::characters
   kSpace, kReturn, kTab, kBackspace, kEscape, kLeft, kRight, kUp, kDown,
