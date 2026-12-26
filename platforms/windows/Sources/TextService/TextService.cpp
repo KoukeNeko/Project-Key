@@ -955,32 +955,28 @@ void TextService::keyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOO
   if (reviewWindow_ && takeReviewKey(press, message.key, eaten)) return;
   message.reviewable = reviewEnabled_ && composition_ && compositionContext_ == context &&
       (wParam == VK_RETURN || wParam == VK_TAB) && clickWindow_ && reviewableField(context);
-  // In 英, Tab may turn the Zhuyin just typed into a composition; the engine checks it is still there.
-  // Apps reached through the IMM32 compatibility layer expose no text, so there Tab stays a Tab.
+  // In 英, typing and Backspace check the text before the caret for the Tab conversion preview, and
+  // Tab checks it is still there before replacing it. Apps reached through the IMM32 compatibility
+  // layer expose no text, so there no preview is offered and Tab stays a Tab.
   // In 中, the key that may start a composition sends the text before the caret too: the
   // composition is ranked after the Han characters there, as on macOS and Linux.
   bool typing = !message.key.characters.empty() && !message.key.control && !message.key.alt && !message.key.win;
+  bool backspace = wParam == VK_BACK && !message.key.shift && !message.key.control && !message.key.alt && !message.key.win;
   bool reconvert = wParam == VK_BACK && message.key.shift && !message.key.control && !message.key.alt && !message.key.win;
-  const bool sendsText = (englishMode_ && (wParam == VK_TAB || message.key.characters == "@" || message.key.characters == "/")) || (!englishMode_ && !composition_ && (typing || reconvert));
+  const bool sendsText = (englishMode_ && game_ != GameState::kSuspended && (wParam == VK_TAB || typing || backspace)) ||
+                         (!englishMode_ && !composition_ && (typing || reconvert));
   if (sendsText) {
     if (auto before = textBeforeCaret(context)) message.context = std::move(*before);
     else message.contextUnknown = true;
   }
   // On every key, as the engine remembers the ones such an app types itself. One that does give its text is
-  // known all the same: a key in 英, which sends no text, reads it for this alone.
+  // known all the same.
   const bool transitory = isTransitory(context);
   if (transitory && message.context.empty()) {
-    message.contextUnknown = !englishMode_ || !typing || sendsText || textBeforeCaret(context).value_or("").empty();
+    message.contextUnknown = true;
   }
   std::optional<Protocol::Reply> reply = sendKey(message, wParam);
   if (!reply) return;
-  // In 英, the preview offers to turn Zhuyin into a composition, which needs the
-  // text before the caret; documents of apps reached through the IMM32
-  // compatibility layer (transitory) do not show it, so the offer would be empty.
-  // Before the reply is kept for OnKeyDown, which applies it as it is.
-  if (englishMode_ && transitory) {
-    std::erase_if(reply->operations, [](const Protocol::Operation& o) { return o.op == Protocol::Op::kShowPanel && !o.panel.keyHint.empty(); });
-  }
   *eaten = reply->handled;
   if (reply->handled && testing) {
     if (!reply->reviewText.empty()) {
@@ -1831,12 +1827,18 @@ std::optional<std::string> TextService::textBeforeCaret(ITfContext* context) {
     ITfRange* range = selection.range;
     range->Collapse(cookie, TF_ANCHOR_START);
     LONG shifted = 0;
-    wchar_t buffer[64];
-    ULONG length = 0;
-    if (SUCCEEDED(range->ShiftStart(cookie, -64, &shifted, nullptr)) &&
-        SUCCEEDED(range->GetText(cookie, 0, buffer, 64, &length))) {
-      text.assign(buffer, length);
+    if (SUCCEEDED(range->ShiftStart(cookie, -64, &shifted, nullptr))) {
       read = true;
+      wchar_t buffer[64];
+      while (text.size() < 64) {
+        ULONG length = 0;
+        if (FAILED(range->GetText(cookie, TF_TF_MOVESTART, buffer, static_cast<ULONG>(64 - text.size()), &length))) {
+          read = false;
+          break;
+        }
+        if (!length) break;
+        text.append(buffer, length);
+      }
     }
     range->Release();
   }, true);  // the result is needed now

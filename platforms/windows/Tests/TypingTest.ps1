@@ -45,6 +45,15 @@ public static System.IntPtr CandidateWindow(uint process) {
   }
   return at;
 }
+public static bool CandidateShown(uint process) {
+  System.IntPtr at = System.IntPtr.Zero;
+  while ((at = FindWindowExW(System.IntPtr.Zero, at, "IME_Candidate_Window", null)) != System.IntPtr.Zero) {
+    uint pid; GetWindowThreadProcessId(at, out pid);
+    int cloaked = 0;
+    if (pid == process && IsWindowVisible(at) && DwmGetWindowAttribute(at, 14, out cloaked, 4) == 0 && cloaked == 0) return true;
+  }
+  return false;
+}
 '@
 
 [void][PK.Native]::SetProcessDPIAware()  # window and screen coordinates in the same pixels
@@ -182,6 +191,8 @@ try {
     Tap-Shift
     Type-Keys 'rup '
   } else {
+    $serverPid = (Get-Process ProjectKeyServer | Select-Object -First 1).Id
+    if (-not [PK.Native]::CandidateShown($serverPid)) { throw 'no Tab conversion preview window after ji3 in English mode' }
     Press 0x09
   }
   Press 0x0D
