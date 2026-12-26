@@ -2,6 +2,7 @@
 
 #include <ctffunc.h>
 #include <inputscope.h>
+#include "Common/AltGr.h"
 #include "Common/ReviewRange.h"
 #include <algorithm>
 #include <cstdlib>
@@ -541,6 +542,7 @@ KeyEvent TextService::keyEvent(WPARAM vk, LPARAM lParam) const {
       break;
     }
   }
+  NormalizeWindowsAltGr(event);
   return event;
 }
 

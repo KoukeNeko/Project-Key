@@ -2298,6 +2298,228 @@ int main(int argc, char** argv) {
     before = client.committed.size();
     assert(controller.handleKey(control(";")) && client.marked.empty() && client.committed.substr(before) == sentence + "；");
   }
+
+  // #240: Non-US keyboard Chinese punctuation in Pinyin/Shuangpin (tested under both Shift and Ctrl
+  // punctuation settings so Windows/Linux defaults behave identically to macOS).
+  for (int ctrlPunct : {0, 1}) {
+    settings.set(Setting::kControlPunctuation, ctrlPunct);
+    settings.set(Setting::kKeyboardLayout, 5);  // 漢語拼音
+
+    // / (e.g. German Shift+7) commits the preceding clause and leaves 、 pending so Down can pick /, ／, ÷,
+    // while continuing to type commits 、 automatically with zero extra keys.
+    Type(controller, "ni3hao3");
+    std::string sentence = Joined(client.panel.segments);
+    size_t before = client.committed.size();
+    assert(controller.handleKey(Shifted("/")) && client.committed.substr(before) == sentence && client.marked == "、");
+    Type(controller, "ma");
+    assert(client.committed.substr(before) == sentence + "、" && !client.marked.empty());
+    EscapeAll(controller, client);
+
+    // Picking / or ／ from Down commits immediately and clears preedit.
+    Type(controller, "ni3hao3");
+    sentence = Joined(client.panel.segments);
+    before = client.committed.size();
+    assert(controller.handleKey(Press("/")) && client.committed.substr(before) == sentence && client.marked == "、");
+    assert(controller.handleKey(Special(ProjectKey::Key::kDown)));
+    assert((controller.candidates() == std::vector<std::string>{"、", "/", "／", "÷"}));
+    assert(controller.handleKey(Press("2")) && client.marked.empty() && client.committed.substr(before) == sentence + "/");
+
+    before = client.committed.size();
+    assert(controller.handleKey(Press("/")) && client.marked == "、");
+    assert(controller.handleKey(Special(ProjectKey::Key::kDown)));
+    assert(controller.handleKey(Press("3")) && client.marked.empty() && client.committed.substr(before) == "／");
+
+    // Space/Return commits pending 、; Backspace/Esc clears it; non-ASCII (German ü) commits 、 and passes through.
+    before = client.committed.size();
+    assert(controller.handleKey(Press("/")) && client.marked == "、");
+    assert(controller.handleKey(Special(ProjectKey::Key::kSpace)) && client.marked.empty() && client.committed.substr(before) == "、");
+    assert(controller.handleKey(Press("/")) && client.marked == "、");
+    assert(controller.handleKey(Special(ProjectKey::Key::kBackspace)) && client.marked.empty());
+    before = client.committed.size();
+    assert(controller.handleKey(Press("/")) && client.marked == "、");
+    assert(!controller.handleKey(Press("ü")) && client.marked.empty() && client.committed.substr(before) == "、");
+    // Digit after pending 、 commits 、 and types the digit cleanly.
+    before = client.committed.size();
+    assert(controller.handleKey(Press("/")) && client.marked == "、");
+    bool digitHandled = controller.handleKey(Press("1"));
+    assert(client.marked.empty() && client.committed.substr(before) == (digitHandled ? "、1" : "、"));
+
+    // Numpad / stays / (never becomes 、), and BackslashKey=1 does not disable /.
+    before = client.committed.size();
+    Type(controller, "ni3hao3");
+    sentence = Joined(client.panel.segments);
+    KeyEvent numpadSlash = Press("/");
+    numpadSlash.numpad = true;
+    assert(controller.handleKey(numpadSlash) && client.marked.empty() && client.committed.substr(before) == sentence + "/");
+    settings.set(Setting::kBackslashKey, 1);
+    before = client.committed.size();
+    assert(!controller.handleKey(Press("\\")) && client.marked.empty() && client.committed.size() == before);
+    assert(controller.handleKey(Press("/")) && client.marked == "、");
+    assert(controller.handleKey(Special(ProjectKey::Key::kReturn)) && client.committed.substr(before) == "、");
+    settings.remove(Setting::kBackslashKey);
+
+    // Sentence-ending marks (, . ; : ? !) commit immediately in Pinyin even with ControlPunctuation=Ctrl.
+    for (const auto& [ch, expected] : std::vector<std::pair<std::string, std::string>>{
+             {",", "，"}, {".", "。"}, {";", "；"}, {":", "："}, {"?", "？"}, {"!", "！"}}) {
+      before = client.committed.size();
+      assert(controller.handleKey(Shifted(ch)) && client.marked.empty() && client.committed.substr(before) == expected);
+    }
+
+    // German/French ISO < > (no AltGr) and " offer 《》 / 「」 / 『』 / “” directly.
+    before = client.committed.size();
+    assert(controller.handleKey(Press("<")) && client.marked == "《");
+    assert(controller.handleKey(Special(ProjectKey::Key::kDown)));
+    auto leftCands = controller.candidates();
+    auto leftCorner = std::find(leftCands.begin(), leftCands.end(), "「");
+    assert(leftCorner != leftCands.end());
+    controller.choose(static_cast<int>(leftCorner - leftCands.begin()));
+    assert(client.marked.empty() && client.committed.substr(before) == "「");
+
+    before = client.committed.size();
+    assert(controller.handleKey(Shifted(">")) && client.marked == "》");
+    assert(controller.handleKey(Special(ProjectKey::Key::kDown)));
+    auto rightCands = controller.candidates();
+    auto rightCorner = std::find(rightCands.begin(), rightCands.end(), "」");
+    assert(rightCorner != rightCands.end());
+    controller.choose(static_cast<int>(rightCorner - rightCands.begin()));
+    assert(client.marked.empty() && client.committed.substr(before) == "」");
+
+    before = client.committed.size();
+    assert(controller.handleKey(Shifted("\"")) && client.marked == "「");
+    assert(controller.handleKey(Special(ProjectKey::Key::kDown)));
+    assert(controller.handleKey(Press("2")) && client.marked.empty() && client.committed.substr(before) == "」");
+
+    // Stateless quote pairing on ": "ni3hao3" produces 「你好」, and "" produces 「」.
+    before = client.committed.size();
+    assert(controller.handleKey(Shifted("\"")) && client.marked == "「");
+    Type(controller, "ni3hao3");
+    sentence = Joined(client.panel.segments);
+    assert(controller.handleKey(Shifted("\"")) && client.committed.substr(before) == "「" + sentence && client.marked == "」");
+    assert(controller.handleKey(Special(ProjectKey::Key::kSpace)) && client.marked.empty() &&
+           client.committed.substr(before) == "「" + sentence + "」");
+    before = client.committed.size();
+    assert(controller.handleKey(Shifted("\"")) && client.marked == "「");
+    assert(controller.handleKey(Shifted("\"")) && client.committed.substr(before) == "「" && client.marked == "」");
+    assert(controller.handleKey(Special(ProjectKey::Key::kSpace)) && client.marked.empty() &&
+           client.committed.substr(before) == "「」");
+
+    // Mid-sentence punctuation inserts at the cursor instead of jumping to the end;
+    // moving the cursor left before pending punctuation lets letters insert before it.
+    before = client.committed.size();
+    Type(controller, "ni3hao3");
+    assert(controller.handleKey(Special(ProjectKey::Key::kLeft)));
+    assert(controller.handleKey(Press("/")) && client.marked.empty() && client.committed.substr(before) == "你、好");
+    before = client.committed.size();
+    Type(controller, "ni3hao3");
+    assert(controller.handleKey(Special(ProjectKey::Key::kLeft)));
+    assert(controller.handleKey(Press("<")) && client.marked.empty() && client.committed.substr(before) == "你《好");
+    before = client.committed.size();
+    assert(controller.handleKey(Press("/")) && client.marked == "、");
+    assert(controller.handleKey(Special(ProjectKey::Key::kLeft)));
+    Type(controller, "ni3");
+    assert(controller.handleKey(Special(ProjectKey::Key::kSpace)) && client.marked.empty() &&
+           client.committed.substr(before) == "你、");
+    // ` opens the symbols at the cursor too, before a pending mark.
+    before = client.committed.size();
+    assert(controller.handleKey(Press("/")) && client.marked == "、");
+    assert(controller.handleKey(Special(ProjectKey::Key::kLeft)));
+    assert(controller.handleKey(Press("`")) && client.committed.size() == before && client.marked.ends_with("、"));
+    EscapeAll(controller, client);
+
+    // Windows TSF / Fcitx5 per-key textBeforeCaret snapshot (empty while a composition is open):
+    // quote pairing on " still works for "", "ni3hao3", and "hello", and resets if the app cleared text.
+    {
+      struct SnapshotClient : FakeClient {
+        std::string snapshot;
+        void capture() { snapshot = marked.empty() ? committed : std::string(); }
+        std::string textBeforeCaret() override { return snapshot; }
+      } snapClient;
+      MemorySettings snapPrefs;
+      snapPrefs.set(Setting::kKeyboardLayout, 5);
+      snapPrefs.set(Setting::kControlPunctuation, ctrlPunct);
+      Environment snapEnv = env;
+      snapEnv.settings = &snapPrefs;
+      snapEnv.isEnglish = [](const std::string& w) { return w == "hello"; };
+      Controller snapCtrl(snapEnv, snapClient);
+      auto send = [&](const KeyEvent& ev) {
+        snapClient.capture();
+        return snapCtrl.handleKey(ev);
+      };
+      // Only the first key sees the document prefix while punctuation is pending.
+      snapClient.committed = "「abc";
+      assert(send(Press("/")) && snapClient.marked == "、");
+      assert(send(Shifted("\"")) && snapClient.committed == "「abc、" && snapClient.marked == "」");
+      assert(send(Special(ProjectKey::Key::kEscape)) && snapClient.marked.empty());
+      snapClient.committed.clear();
+      assert(send(Press("/")) && snapClient.marked == "、");
+      assert(send(Shifted("\"")) && snapClient.committed == "、" && snapClient.marked == "「");
+      assert(send(Special(ProjectKey::Key::kEscape)) && snapClient.marked.empty());
+      snapClient.committed.clear();
+      // "" -> 「」
+      assert(send(Shifted("\"")) && snapClient.marked == "「");
+      assert(send(Shifted("\"")) && snapClient.committed == "「" && snapClient.marked == "」");
+      assert(send(Special(ProjectKey::Key::kSpace)) && snapClient.marked.empty() && snapClient.committed == "「」");
+      snapClient.committed.clear();
+      // "ni3hao3" -> 「你好」
+      assert(send(Shifted("\"")) && snapClient.marked == "「");
+      for (char c : std::string_view("ni3hao3")) assert(send(Press(std::string(1, c))));
+      std::string word = Joined(snapClient.panel.segments);
+      assert(send(Shifted("\"")) && snapClient.committed == "「" + word && snapClient.marked == "」");
+      assert(send(Special(ProjectKey::Key::kSpace)) && snapClient.committed == "「" + word + "」");
+      snapClient.committed.clear();
+      // "hello" (English via sendRoman) -> 「hello」
+      assert(send(Shifted("\"")) && snapClient.marked == "「");
+      for (char c : std::string_view("hello")) assert(send(Press(std::string(1, c))));
+      assert(send(Shifted("\"")) && snapClient.committed == "「hello" && snapClient.marked == "」");
+      assert(send(Special(ProjectKey::Key::kSpace)) && snapClient.committed == "「hello」");
+      // Editor cleared an unclosed 「 while empty: next " opens 「 again instead of closing 」.
+      snapClient.committed.clear();
+      assert(send(Shifted("\"")) && snapClient.marked == "「");
+      assert(send(Special(ProjectKey::Key::kSpace)) && snapClient.committed == "「");
+      snapClient.committed.clear();  // user deleted 「 in the app
+      assert(send(Shifted("\"")) && snapClient.marked == "「");
+      assert(send(Special(ProjectKey::Key::kSpace)) && snapClient.committed == "「");
+      // The same with Pinyin typed before the ", which finds the composition open.
+      snapClient.committed.clear();
+      for (char c : std::string_view("ni3hao3")) assert(send(Press(std::string(1, c))));
+      assert(send(Shifted("\"")) && snapClient.committed == word && snapClient.marked == "「");
+      assert(send(Special(ProjectKey::Key::kSpace)) && snapClient.committed == word + "「");
+      // A symbol list left for Pinyin hides the app's text as a composition does: 「 is still open.
+      assert(send(Press("`")) && !snapClient.marked.empty());
+      for (char c : std::string_view("ni3hao3")) assert(send(Press(std::string(1, c))));
+      assert(send(Shifted("\"")) && snapClient.marked == "」");
+      assert(send(Special(ProjectKey::Key::kEscape)) && snapClient.marked.empty());
+    }
+
+    // AltGr-normalized characters (\ [ ] { }) work cleanly in Pinyin.
+    before = client.committed.size();
+    assert(controller.handleKey(Press("[")) && client.marked.empty() && client.committed.substr(before) == "「");
+    before = client.committed.size();
+    assert(controller.handleKey(Press("]")) && client.marked.empty() && client.committed.substr(before) == "」");
+    before = client.committed.size();
+    assert(controller.handleKey(Press("{")) && client.marked == "『");
+    assert(controller.handleKey(Special(ProjectKey::Key::kReturn)) && client.committed.substr(before) == "『");
+
+    // Half-width punctuation in Pinyin still respects HalfWidthPunctuation for marks with half-width forms.
+    settings.set(Setting::kHalfWidthPunctuation, 1);
+    before = client.committed.size();
+    assert(controller.handleKey(Shifted("?")) && client.marked.empty() && client.committed.substr(before) == "?");
+    before = client.committed.size();
+    assert(controller.handleKey(Shifted(":")) && client.marked.empty() && client.committed.substr(before) == ":");
+    before = client.committed.size();
+    assert(controller.handleKey(Press("/")) && client.marked == "、");
+    assert(controller.handleKey(Special(ProjectKey::Key::kReturn)) && client.committed.substr(before) == "、");
+    settings.remove(Setting::kHalfWidthPunctuation);
+
+    // Lessing (German Pinyin) and Shuangpin also get / -> 、.
+    settings.set(Setting::kKeyboardLayout, 4 + static_cast<int>(ProjectKey::Romanization::kLessing));
+    assert(controller.handleKey(Shifted("/")) && client.marked == "、");
+    EscapeAll(controller, client);
+    settings.set(Setting::kKeyboardLayout, 4 + static_cast<int>(ProjectKey::Romanization::kXiaohe));
+    assert(controller.handleKey(Shifted("/")) && client.marked == "、");
+    EscapeAll(controller, client);
+  }
+  settings.set(Setting::kControlPunctuation, 1);
   settings.remove(Setting::kKeyboardLayout);
 
   // 倚天 (1): , . ' ; / are all Zhuyin keys (and plain ' is ’), and all Ctrl mappings work.

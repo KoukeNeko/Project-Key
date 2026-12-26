@@ -262,6 +262,13 @@ class Controller {
   // The composer spells syllables in a romanization: Space commits, Return sends the letters.
   bool boBan() const { return !japanese_ && !romanized() && env_.settings->flag(Setting::kBoBan); }
   bool romanized() const { return !japanese_ && RomanizationOf(spec_.keyboardLayout) != Romanization::kNone; }
+  // In romanized mode, a lone pending multi-candidate punctuation mark awaiting optional Down selection.
+  bool hasPendingRomanPunctuation() const {
+    if (!romanized() || composer_->isEmpty() || composer_->segments().size() != 1) return false;
+    const std::string& r = composer_->segments().front().reading;
+    return (r.starts_with("_punctuation_") && !r.starts_with("_punctuation_list")) ||
+           r.starts_with("_ctrl_punctuation_");
+  }
   // Reads 日's lexicon the first time, and with `pairs` its word pairs; false without the lexicon.
   bool loadJapanese(bool pairs);
   // Switches to `mode`; 日 reads its lexicon the first time, and is 中 without it.
@@ -347,7 +354,7 @@ class Controller {
   void beginComposition();     // tells the composer what is before it
   void typeReading(char key, char altKey = 0, float altPenalty = 0.0f);  // a key of a syllable
   void typeRoman(char key);    // a letter of a romanization's run (roman_)
-  bool typePunctuation(char& key, bool control, bool empty);
+  bool typePunctuation(char& key, bool control, bool empty, bool hadEmptyComposition);
   bool startsNumber(const KeyEvent& event, char key) const;
   // The key as the character it is, after the composition is sent; with 中英間加空格, a letter or digit after
   // the Han sent just before it is spaced from it.

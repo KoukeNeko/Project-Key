@@ -1586,6 +1586,16 @@ ProjectKey::KeyEvent KeyEventFrom(NSEvent *event) {
   key.characters = characters.UTF8String ?: "";
   // A dead key brings no characters; the layout types them with the next key.
   key.dead = key.key == Key::kCharacter && key.characters.empty();
+  if (flags & NSEventModifierFlagNumericPad) key.numpad = true;  // arrows carry it too; handleComposing handles them before characters
+  // On non-US macOS layouts (e.g. German ⌥5/6/8/9/⇧7, French ⌥(), Option is the third-level
+  // character layer for ASCII punctuation (\ [ ] { } | ~ @ # ^). Main-block US Option chords never
+  // produce printable ASCII (0x21..0x7E), so clearing alt treats those characters as typed text
+  // while keeping Option shortcuts, numpad chords, and non-ASCII symbols untouched.
+  if (key.key == Key::kCharacter && key.alt && !key.control && !key.win && !key.dead && !key.numpad &&
+      key.characters.size() == 1 && static_cast<unsigned char>(key.characters[0]) >= 0x21 &&
+      static_cast<unsigned char>(key.characters[0]) <= 0x7e) {
+    key.alt = false;
+  }
   static constexpr unsigned short kDigitKeys[] = {kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5,
                                                   kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9};
   for (int i = 0; i < 9; i++) {
@@ -1599,7 +1609,6 @@ ProjectKey::KeyEvent KeyEventFrom(NSEvent *event) {
       key.emojiList = true;
     }
   }
-  if (flags & NSEventModifierFlagNumericPad) key.numpad = true;  // arrows carry it too; handleComposing handles them before characters
   return key;
 }
 

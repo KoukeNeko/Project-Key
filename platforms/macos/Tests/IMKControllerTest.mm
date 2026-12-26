@@ -1321,6 +1321,24 @@ int main() {
       assert(client.marked.length == 0);
     }
 
+    // #240: Option-layer ASCII punctuation on non-US macOS layouts (e.g. German ⌥5/6/8/9/⇧7 -> [ ] { } \)
+    // types Chinese punctuation instead of passing through as an Option shortcut; US non-ASCII Option
+    // symbols (e.g. ⌥8 -> •) still pass through untouched.
+    {
+      [client.committed setString:@""];
+      assert([controller handleEvent:Key(@"[", kVK_ANSI_5, NSEventModifierFlagOption) client:client]);
+      assert([client.committed isEqualToString:@"「"]);
+      assert([controller handleEvent:Key(@"]", kVK_ANSI_6, NSEventModifierFlagOption) client:client]);
+      assert([client.committed isEqualToString:@"「」"]);
+      assert([controller handleEvent:Key(@"\\", kVK_ANSI_7, NSEventModifierFlagOption | NSEventModifierFlagShift) client:client]);
+      assert([client.committed isEqualToString:@"「」、"]);
+      assert([controller handleEvent:Key(@"{", kVK_ANSI_8, NSEventModifierFlagOption) client:client]);
+      assert([client.marked isEqualToString:@"『"]);
+      assert([controller handleEvent:Key(@"\x1b", kVK_Escape) client:client] && client.marked.length == 0);
+      assert(![controller handleEvent:Key(@"•", kVK_ANSI_8, NSEventModifierFlagOption) client:client]);
+      assert(![controller handleEvent:Key(@"5", kVK_ANSI_Keypad5, NSEventModifierFlagOption | NSEventModifierFlagNumericPad) client:client]);
+    }
+
     // Custom EmojiKey: ~ commits standalone ～ immediately, while custom Ctrl+E sets KeyEvent::emojiList.
     [NSUserDefaults.standardUserDefaults setBool:YES forKey:PKEmojiListKey];
     [NSUserDefaults.standardUserDefaults setInteger:kVK_ANSI_E forKey:PKEmojiKeyCodeKey];

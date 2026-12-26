@@ -10,6 +10,7 @@
 #include "controller/Typing.h"
 #include "engines/japanese/JapaneseComposer.h"
 #include "engines/zhuyin/ZhuyinComposer.h"
+#include "model/Punctuation.h"
 
 namespace ProjectKey {
 
@@ -351,15 +352,22 @@ void Controller::typeRoman(char key) {
   updateRomanOffers();
 }
 
-bool Controller::typePunctuation(char& key, bool control, bool empty) {
-  if (!composer_->hasPendingReading() && ((key == '`' && openSymbolList("_punctuation_list")) || (key == '~' && env_.settings->flag(Setting::kEmojiList) && openSymbolList("_emoji_groups")))) {
-    return true;
+bool Controller::typePunctuation(char& key, bool control, bool empty, bool hadEmptyComposition) {
+  if (!composer_->hasPendingReading() &&
+      (key == '`' || (key == '~' && env_.settings->flag(Setting::kEmojiList)))) {
+    if (hasPendingRomanPunctuation() && composer_->cursor() == composer_->readingCount()) {
+      commit();
+      empty = true;
+    }
+    if (openSymbolList(key == '`' ? "_punctuation_list" : "_emoji_groups")) return true;
   }
   const bool chinese = CurrentMode(env_) == InputMode::kChinese;
-  // With Ctrl's punctuation, Shift's marks type themselves, as Microsoft 注音's do; with \ 鍵輸入反斜線, \ does.
+  // With Ctrl's punctuation in Zhuyin (where , . ; / are phonetic keys), Shift's marks type themselves, as
+  // Microsoft 注音's do; romanizations/Shuangpin type these marks directly by keycap. With \ 鍵輸入反斜線, \ does.
   bool typesItself = chinese && !control &&
                      (key == '\\' ? env_.settings->flag(Setting::kBackslashKey)
-                                  : env_.settings->flag(Setting::kControlPunctuation) && std::string_view("<>\"?:!").find(key) != std::string_view::npos);
+                                  : !romanized() && env_.settings->flag(Setting::kControlPunctuation) &&
+                                    std::string_view("<>\"?:!").find(key) != std::string_view::npos);
   // Apple's Zhuyin keyboard prints 、 on the \ key; McBopomofo's table has it on Ctrl+' whatever the layout, and
   // on ' in some.
   if (key == '\\' && !typesItself && (chinese || !composer_->isReadingKey('\''))) {
@@ -368,17 +376,17 @@ bool Controller::typePunctuation(char& key, bool control, bool empty) {
   }
   if (japaneseComposer()) key = japaneseComposer()->mapPunctuationKey(key);
   // 標點寬度: the mark goes into the composition half-width, where it has such a form.
+  std::string reading = !typesItself ? composer_->punctuationReading(key, control) : std::string();
   std::string halfWidth;
-  if (chinese && env_.settings->flag(Setting::kHalfWidthPunctuation)) {
-    std::string reading = composer_->punctuationReading(key, control);
-    if (!reading.empty()) halfWidth = HalfWidthPunctuation(env_.lm->getUnigrams(reading).front().value());
+  if (!reading.empty() && chinese && env_.settings->flag(Setting::kHalfWidthPunctuation)) {
+    halfWidth = HalfWidthPunctuation(env_.lm->getUnigrams(reading).front().value());
     if (!TypesHalfWidth(*env_.settings, halfWidth)) halfWidth.clear();
   }
   // In Zhuyin mixed input, keep email/identifier joiners (@, _, +) unlocked inside the active run
   // so local@domain.tld and snake_case parse as one unit while Chinese punctuation stays unchanged.
   if (chinese && !control && !typesItself && !boBan() && !env_.fullWidth && (!empty || capital_ != 0) &&
       ZhuyinComposer::isMixedPunctuation(key) && zhuyinComposer() && zhuyinComposer()->mixedActive()) {
-    if (!halfWidth.empty() || !composer_->punctuationReading(key, control).empty()) {
+    if (!reading.empty()) {
       if (empty) beginComposition();
       if (zhuyinComposer()->insertMixedPunctuation(key, halfWidth)) {
         refresh();
@@ -386,21 +394,47 @@ bool Controller::typePunctuation(char& key, bool control, bool empty) {
       }
     }
   }
-  if (!typesItself &&
-      (halfWidth.empty() ? composer_->insertPunctuation(key, control) : composer_->insertLiteral(halfWidth))) {
+  // Stateless quote pairing on " in romanized mode, by recentText_, which handleKey keeps to the app's quotes.
+  if (reading == "_punctuation_HanyuPinyin_\"" && halfWidth.empty()) {
+    std::string before = recentText_;
+    if (!empty) {
+      for (const Segment& seg : composer_->segments()) {
+        if (seg.start + seg.length <= composer_->cursor()) before += seg.text;
+      }
+    }
+    if (Punctuation::LeavesQuoteOpen(before)) reading = "_punctuation_HanyuPinyin_\"_close";
+  }
+  // In romanized mode, multi-candidate punctuation (e.g. / -> 、 / ／ ÷, < -> 《 〈 「 『) typed at the end
+  // commits any preceding clause first and waits alone so Down can pick an alternative, while continuing to
+  // type commits it automatically. Mid-sentence edits keep the mark at the cursor, and single-candidate marks
+  // commit immediately.
+  const bool atEnd = empty || composer_->cursor() == composer_->readingCount();
+  const bool keepRomanCandidates = romanized() && atEnd && !env_.candidatesAlwaysOpen && !reading.empty() &&
+                                   halfWidth.empty() && env_.lm->getUnigrams(reading).size() > 1;
+  // A leading mark starts a composition without a reading key. Save the app's prefix (even if
+  // empty) while it is visible. A mark following an in-key commit already has that commit's context.
+  if (keepRomanCandidates && hadEmptyComposition && client_.knowsTextBeforeCaret()) {
+    recentText_ = client_.textBeforeCaret();
+    boundaryOnly_ = false;
+  }
+  if (!reading.empty() && romanized() && !empty && (keepRomanCandidates || (hasPendingRomanPunctuation() && atEnd))) {
+    commit();
+    empty = true;
+  }
+  if (!typesItself && !reading.empty() &&
+      (halfWidth.empty() ? composer_->insertSymbols(reading) : composer_->insertLiteral(halfWidth))) {
     if (key == '.' && !control && spec_.mixedInput && zhuyinComposer() && composer_->text() == "。") {
       std::string before = client_.knowsTextBeforeCaret() ? client_.textBeforeCaret() : std::string();
       if (lastKey_ == NumberKey::kDigit || (!before.empty() && std::isdigit(static_cast<unsigned char>(before.back())))) {
         thisKey_ = NumberKey::kPoint;
       }
     }
-    // A romanization's punctuation sends the sentence with it, as pinyin input methods do: the
-    // composition shows letters, so punctuation kept in it would open the window for itself.
+    // A romanization's single-candidate punctuation sends the sentence with it, as pinyin input methods do.
     // A standalone Chinese mark needs no selection if there is no alternative.
     bool standalone = empty && !japanese_ && !romanized() && !boBan() &&
                       composer_->segments().size() == 1 &&
                       composer_->candidates(composer_->segments().front()).size() <= 1;
-    if (romanized() || boBan() || standalone || (env_.candidatesAlwaysOpen && !japanese_)) {
+    if ((romanized() && !keepRomanCandidates) || boBan() || standalone || (env_.candidatesAlwaysOpen && !japanese_)) {
       commit();
     } else {
       refresh();
@@ -425,7 +459,15 @@ bool Controller::typeIntoComposition(const KeyEvent& event, char& key, bool empt
     return true;
   }
   flushKana();
+  const bool hadEmptyComposition = empty;
+  bool committedPendingPunct = false;
   bool letter = (key >= 'a' && key <= 'z') || (key >= 'A' && key <= 'Z');
+  if (hasPendingRomanPunctuation() && composer_->cursor() == composer_->readingCount() && !event.control &&
+      (letter || composer_->isReadingKey(key))) {
+    commit();
+    empty = true;
+    committedPendingPunct = true;
+  }
   bool romanEmail = romanized() && spec_.mixedInput && !event.control && !env_.fullWidth && !roman_.keys.empty() &&
                     roman_.keys.find('@') != std::string::npos &&
                     ((key >= '0' && key <= '9') || key == '.' || key == '-');
@@ -437,7 +479,10 @@ bool Controller::typeIntoComposition(const KeyEvent& event, char& key, bool empt
   bool run = romanized() && !event.control && (empty || !roman_.keys.empty()) &&
              (letter || romanEmail || romanMixed || (!roman_.literal && !empty && composer_->isReadingKey(key)));
   if (run || startsNumber(event, key) || (!japanese_ && !event.shift && !event.control && composer_->isReadingKey(key))) {
-    if (empty) beginComposition();
+    if (empty) {
+      beginComposition();
+      if (committedPendingPunct && !recentText_.empty()) composer_->setTextBefore(recentText_);
+    }
     if (run) typeRoman(key);
     else typeReading(key, event.altKey, event.altPenalty);
     commitOverflow();
@@ -453,9 +498,12 @@ bool Controller::typeIntoComposition(const KeyEvent& event, char& key, bool empt
     refresh();
     return true;
   }
-  if (roman_.preferred) sendRoman(roman_.offers.front());
+  if (roman_.preferred) {
+    sendRoman(roman_.offers.front());
+    empty = true;
+  }
   roman_ = {};
-  return typePunctuation(key, event.control, empty);
+  return typePunctuation(key, event.control, empty, hadEmptyComposition);
 }
 
 bool Controller::startsNumber(const KeyEvent& event, char key) const {
@@ -492,6 +540,11 @@ bool Controller::typeItself(const KeyEvent& event, char key, bool empty) {
 bool Controller::typeCharacter(const KeyEvent& event, bool empty) {
   char key = SingleCharacter(event);
   if (key < 0x20 || key > 0x7e) {
+    if (hasPendingRomanPunctuation() && composer_->cursor() == composer_->readingCount() &&
+        IsTypedCharacter(event.characters)) {
+      commit();
+      return false;
+    }
     if (empty || !IsTypedCharacter(event.characters)) return !empty;
     // A character outside ASCII, as German's ü, goes into the composition as itself, for Backspace to take back.
     cursorMoved_ = false;

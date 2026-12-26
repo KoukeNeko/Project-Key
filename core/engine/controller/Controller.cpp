@@ -14,6 +14,7 @@
 #include "engines/japanese/JapaneseComposer.h"
 #include "engines/pinyin/PinyinComposer.h"
 #include "engines/zhuyin/ZhuyinComposer.h"
+#include "model/Punctuation.h"
 
 namespace ProjectKey {
 
@@ -857,6 +858,12 @@ bool Controller::handleKeyEvent(const KeyEvent& original) {
   }
   if (!romanized()) trackZhuyin(event);
   if (handleKanaForm(event)) return true;
+  // The app's text wins where its quotes are not those last sent, as after it was cleared. Only here: Windows TSF
+  // and Fcitx5 show the text as it was before the key, and none while a composition is open.
+  if (romanized() && composer_->isEmpty() && event.key == Key::kCharacter && !event.control && client_.knowsTextBeforeCaret()) {
+    std::string before = client_.textBeforeCaret();
+    if (Punctuation::LeavesQuoteOpen(before) != Punctuation::LeavesQuoteOpen(recentText_)) recentText_ = std::move(before);
+  }
   bool handled = choosing_ ? handleChoosing(event) : handleComposing(event);
   if (!handled) {
     recentText_.clear();

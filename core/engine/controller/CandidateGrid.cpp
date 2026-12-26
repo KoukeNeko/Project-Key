@@ -1072,7 +1072,7 @@ void Controller::pick(int index, bool moveOn) {
       SaveUserChoices(env_, /*force=*/false);
     }
   }
-  if (boBan() && symbolReading_.empty()) {
+  if ((boBan() || hasPendingRomanPunctuation()) && symbolReading_.empty()) {
     commit();
     return;
   }
