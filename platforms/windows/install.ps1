@@ -124,7 +124,7 @@ $pwsh = (Get-Process -Id $PID).Path
 $arguments = '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Quote-Arg $PSCommandPath), '-Elevated'
 $arguments += if ($Zip) { '-Zip', (Quote-Arg $Zip), '-Digest', (Quote-Arg $Digest) } else { '-Source', (Quote-Arg $Source) }
 # Start-Process fails here only when the administrator prompt is declined or not allowed.
-try { $admin = Start-Process $pwsh -Verb RunAs -Wait -PassThru -ArgumentList $arguments } catch { if ($Setup) { exit 1223 }; throw }
+try { $admin = Start-Process $pwsh -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList $arguments } catch { if ($Setup) { exit 1223 }; throw }
 if ($admin.ExitCode) {
   $log = Join-Path $env:ProgramData 'Project Key\install.log'
   throw "installing into $Dest failed: $(Get-Content -LiteralPath $log -ErrorAction SilentlyContinue)"
