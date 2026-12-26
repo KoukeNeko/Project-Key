@@ -328,17 +328,22 @@ void Controller::forgetEnglishRun() {
   if (panel_ && !panel_->keyHint.empty()) hidePanel();
 }
 
-void Controller::trackEnglish(const KeyEvent& event) {
+char Controller::trackEnglish(const KeyEvent& event) {
   char c = SingleCharacter(event);
   if (event.key == Key::kBackspace) {
-    if (!englishRun_.empty()) englishRun_.pop_back();
-  } else if (!event.shift && !event.numpad &&
-             (c == ' ' || (c >= 'a' && c <= 'z') || (c && (composer_->isReadingKey(c) || composer_->isToneKey(c))))) {
+    if (englishRun_.empty()) return 0;
+    char deleted = englishRun_.back();
+    englishRun_.pop_back();
+    return deleted;
+  }
+  if (!event.shift && !event.numpad &&
+      (c == ' ' || (c >= 'a' && c <= 'z') || (c && (composer_->isReadingKey(c) || composer_->isToneKey(c))))) {
     // Any letter: with nothing open, a romanization's i or tone digit is no reading key, yet is in ni3.
     englishRun_ += c;
   } else {
     englishRun_.clear();
   }
+  return 0;
 }
 
 // What Tab turns the end of the English run into: Zhuyin with a tone key into 中 (plain words like "so "
@@ -390,10 +395,10 @@ bool Controller::typeEnglish(const KeyEvent& event, bool capsLetter) {
   if (typeFullWidth(SingleCharacter(event))) return true;
   if (event.key == Key::kTab && !event.shift && convertEnglishRun()) return true;
   rememberTypedKey(event);
-  trackEnglish(event);
+  char deleted = trackEnglish(event);
   // Passed through, the app would capitalize it; insert the lowercase letter instead.
   if (capsLetter) insertText(event.characters);
-  showEnglishHint();
+  showEnglishHint(deleted);
   return capsLetter;
 }
 
@@ -401,7 +406,7 @@ std::optional<Controller::RunOffer> Controller::englishRunOffer() {
   if (!env_.settings->flag(Setting::kEnglishToZhuyin)) return std::nullopt;
   size_t spaces = 0;
   std::string keys = ZhuyinAtEnd(*composer_, englishRun_, &spaces);
-  if (HasToneKey(*composer_, keys)) {
+  if (ChineseOn(*env_.settings) && HasToneKey(*composer_, keys)) {
     composer_->typeKeys(keys);
     std::string text = composer_->text();
     composer_->clear();
@@ -417,7 +422,7 @@ std::optional<Controller::RunOffer> Controller::englishRunOffer() {
 
 // While English mode passes through Zhuyin or romaji, shows what Tab would turn it into.
 
-void Controller::showEnglishHint() {
+void Controller::showEnglishHint(char deleted) {
   englishHintReplaceable_ = false;
   // Avoid synchronous client IPC on ordinary English keys and Backspace when there is nothing to offer.
   std::optional<RunOffer> offer = englishRunOffer();
@@ -426,12 +431,17 @@ void Controller::showEnglishHint() {
     return;
   }
   // Tab replaces the keys only where the app shows them before the caret (convertEnglishRun); the
-  // key just passed through may not have reached the app yet.
+  // key just passed through (or deleted by Backspace) may not have reached the app yet.
   std::string typed = offer->keys + std::string(offer->spaces, ' ');
   std::string before = client_.textBeforeCaret();
-  size_t shown = before.ends_with(typed)                                                           ? typed.size()
-                 : typed.size() > 1 && before.ends_with(typed.substr(0, typed.size() - 1)) ? typed.size() - 1
-                                                                                             : 0;
+  size_t shown = 0;
+  if (before.ends_with(typed)) {
+    shown = typed.size();
+  } else if (deleted && before.ends_with(typed + deleted)) {
+    shown = typed.size() + 1;
+  } else if (!deleted && typed.size() > 1 && before.ends_with(typed.substr(0, typed.size() - 1))) {
+    shown = typed.size() - 1;
+  }
   bool replaceable = shown && (offer->mode != InputMode::kJapanese || WordStarts(before, shown));
   if (!replaceable) {
     if (panel_ && !panel_->keyHint.empty()) hidePanel();
@@ -667,7 +677,7 @@ bool Controller::willHandleTab(bool shift) const {
                           SwitchesMode(*env_.settings, Setting::kCapsLockToggle));
   if (inEnglish) {
     return !shift && englishHintReplaceable_ && env_.settings->flag(Setting::kEnglishToZhuyin) &&
-           (englishHintJapanese_ || HasToneKey(*composer_, ZhuyinAtEnd(*composer_, englishRun_, nullptr)));
+           (englishHintJapanese_ || (ChineseOn(*env_.settings) && HasToneKey(*composer_, ZhuyinAtEnd(*composer_, englishRun_, nullptr))));
   }
   return choosing_ || !composer_->isEmpty();
 }

@@ -207,7 +207,7 @@ class Controller {
   bool typeEnglish(const KeyEvent& event, bool capsLetter);
   // Follows the English after an automatic space, and takes the space out once the key makes it an address (true).
   bool takeBackSpace(const KeyEvent& event);
-  void trackEnglish(const KeyEvent& event);
+  char trackEnglish(const KeyEvent& event);
   // What Tab makes of the end of the English run (englishRunOffer): its keys and the spaces after them,
   // as a composition in `mode` that shows `text`.
   struct RunOffer {
@@ -217,7 +217,7 @@ class Controller {
     std::string text;
   };
   std::optional<RunOffer> englishRunOffer();
-  void showEnglishHint();
+  void showEnglishHint(char deleted);
   void trackZhuyin(const KeyEvent& event);
   // The words typed before the English, and the English, for each reading of the keys.
   std::vector<std::pair<std::string, std::string>> englishTyped();

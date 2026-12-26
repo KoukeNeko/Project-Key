@@ -3753,6 +3753,21 @@ int main(int argc, char** argv) {
     assert(client.indicator == "あ半" && typed("kitte") == "切手");
     controller.setOpen(false);
     assert(client.indicator == "ａ半");
+    // With Chinese disabled, Zhuyin keys in 英 are not offered for conversion, while Japanese romaji still is.
+    client.committed.clear();
+    passThrough("ji3");
+    assert(!controller.willHandleTab(false) && (!client.panelVisible || client.panel.keyHint.empty()));
+    assert(!controller.handleKey(Special(ProjectKey::Key::kTab)));
+    client.committed.clear();
+    passThrough("kittex");
+    assert(!controller.handleKey(Special(ProjectKey::Key::kBackspace)));
+    assert(controller.willHandleTab(false) && client.panelVisible && client.panel.keyHint == "Tab 轉換" &&
+           Joined(client.panel.segments) == "切手");
+    client.committed.pop_back();
+    assert(controller.handleKey(Special(ProjectKey::Key::kTab)) && client.marked == "切手");
+    EscapeAll(controller, client);
+    controller.setOpen(false);
+    assert(client.indicator == "ａ半");
     controller.setOpen(true);  // back to 日, typed in last
     assert(client.indicator == "あ半");
     TapShift(controller);
@@ -3879,11 +3894,16 @@ int main(int argc, char** argv) {
   // With matching text before the caret, willHandleTab is true; Tab converts to composing and Escape clears it.
   assert(!controller.handleKey(Special(Key::kReturn)));
   client.committed = savedCommitted + " ";
-  for (char c : std::string("ji3")) {
+  for (char c : std::string("ji3x")) {
     assert(!controller.handleKey(Press(std::string(1, c))));
     client.committed.push_back(c);
   }
-  assert(controller.willHandleTab(false));
+  assert(!controller.willHandleTab(false));
+  // Backspace restores the hint and willHandleTab even before the host deletes the trailing character.
+  assert(!controller.handleKey(Special(Key::kBackspace)));
+  assert(controller.willHandleTab(false) && client.panelVisible && client.panel.keyHint == "Tab 轉換" &&
+         client.panel.replacedText == "ji3");
+  client.committed.pop_back();
   assert(controller.handleKey(Special(Key::kTab)));
   assert(!controller.englishMode() && client.marked == "我");
   assert(controller.willHandleTab(false));
