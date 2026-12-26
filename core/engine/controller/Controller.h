@@ -190,7 +190,7 @@ class Controller {
   // Context-based next-word predictions following `textBefore` (for touch prediction bar).
   std::vector<std::string> nextWordPredictions(const std::string& textBefore, size_t maxCount = 16) const;
   // A click on the candidate window: the candidate at PanelContent::rows[row][index], picked
-  // as the keypad's digits pick from the row shown while typing, or the chevron.
+  // as the keypad's digits pick from the row shown while typing, a tab (Metrics::kTabRow), or the chevron.
   void clickCandidate(int row, int index);
   void toggleGrid();
   // The wheel over the candidate window: that many rows on, or back when negative, stopping at the ends.
@@ -514,6 +514,17 @@ class Controller {
   std::vector<int> columns_;
   bool expanded_ = false;  // several rows shown; collapsed shows only the selection's row
   int firstRow_ = 0;       // first grid row on screen
+  // CandidateTabs.cpp: the lists the unfolded grid switches between.
+  bool hasTabs() const;
+  void fillTabs(PanelContent& content) const;
+  bool openTab(int tab);  // false when it is empty, which leaves the first, the list as ranked
+  void turnTab(bool backwards);  // to the next that is not empty
+  void clickTab(int tab);
+  void foldGrid();  // back to the first tab: a folded list is the one typing shows
+  std::string tabNote() const;  // what the tab lists the selected character by
+  std::vector<std::string> composedCharacters();  // 拆字, with composedSpans_
+  int tab_ = 0;
+  std::vector<std::pair<size_t, size_t>> composedSpans_;  // 拆字: per candidate, the start and count of the syllables it takes
   bool shiftAlone_ = false;
   GameMode::Clock::time_point shiftDown_;
   bool cursorMoved_ = false;  // arrows moved the cursor since the last typed key

@@ -97,6 +97,7 @@ flowchart TD
 | `english-words.txt` | `tools/english-words/build-english-words.py` | 判斷英文單字 |
 | `mixed-words/*.txt` | 倉庫內維護 | 縮寫、品牌與中英混合詞 |
 | `cangjie5.inc` | `tools/compile-cangjie.py` | 倉頡與速成查詢 |
+| `radicals.inc`、`components.inc` | `tools/compile-hanzi.py` | 候選清單的「部首」與「拆字」分頁 |
 
 英文詞表如何影響按鍵判斷，見[中英混打與模式切換](mixed-input.md)。詞庫的製作流程見[模型與詞庫訓練](training.md)。
 

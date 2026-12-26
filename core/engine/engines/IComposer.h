@@ -107,6 +107,10 @@ class IComposer {
   virtual std::string readingOf(const Segment& segment, const std::string& value, bool fromEnd = false) = 0;
   virtual void reloadWords() = 0;
   virtual bool choose(const Segment& segment, const std::string& value, bool fromEnd = false) = 0;
+  // Puts a character they do not read in the place of `length` syllables, and learns nothing: 明 for ㄖˋ ㄩㄝˋ. Not in 日.
+  virtual bool chooseCharacter(size_t, size_t, const std::string&) { return false; }
+  // The words of one syllable alone, without those of a part of it: 月 of yue, not 于 of yu.
+  virtual std::vector<std::string> syllableWords(const Segment& syllable) { return candidates(syllable); }
 };
 
 }  // namespace ProjectKey

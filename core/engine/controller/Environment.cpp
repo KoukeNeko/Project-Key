@@ -288,6 +288,7 @@ PanelContent SimplifiedClient::convert(const PanelContent& content) const {
   for (auto& row : converted.rows) {
     for (std::string& cell : row) cell = convert(cell);
   }
+  for (std::string& tab : converted.tabs) tab = convert(tab);
   converted.replacedText = convert(content.replacedText);
   return converted;
 }

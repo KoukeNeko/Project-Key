@@ -1811,6 +1811,55 @@ int main(int argc, char** argv) {
   assert(controller.handleKey(Special(ProjectKey::Key::kEscape)));
   assert(client.marked.empty() && client.committed.size() == before);
 
+  // The unfolded grid's tabs: 詞頻, 部首, 表情 and 拆字, which Tab turns and a click opens.
+  auto openGrid = [&](const std::string& keys) {
+    Type(controller, keys);
+    assert(controller.handleKey(Special(ProjectKey::Key::kSpace)));
+    assert(client.panel.tabs.empty());  // folded
+    controller.toggleGrid();
+    assert(client.panel.tabs.size() == 4 && client.panel.tab == 0 && client.panel.spelling.empty());
+  };
+  {
+    openGrid("b4m,4");  // ㄖˋ ㄩㄝˋ
+    const std::vector<std::string> ranked = controller.candidates();
+    assert(controller.handleKey(Special(ProjectKey::Key::kTab)));
+    assert(client.panel.tab == 1 && client.panel.expanded && !client.panel.pageLabel.empty());
+    const std::vector<std::string> byRadical = controller.candidates();
+    auto at = [&](const char* word) { return std::find(byRadical.begin(), byRadical.end(), word) - byRadical.begin(); };
+    assert(at("月") < at("越") && at("越") < at("躍") && at("躍") < at("閱") && at("閱") < std::ssize(byRadical));  // 月, 走, 足, 門
+    assert(Contains(client.panel.spelling, "部") && client.panel.showsProof);
+    controller.clickCandidate(Metrics::kTabRow, 3);
+    assert(client.panel.tab == 3 && client.panel.rows[0][0] == "明" && client.panel.spelling.empty());
+    assert(controller.handleKey(Press("+")) && client.panel.tab == 3);  // no word of these syllables to add
+    controller.clickCandidate(Metrics::kTabRow, 4);
+    controller.clickCandidate(Metrics::kTabRow, INT_MAX);
+    assert(client.panel.tab == 3);
+    assert(controller.handleKey(Special(ProjectKey::Key::kTab)));
+    assert(client.panel.tab == 0 && controller.candidates() == ranked);
+    KeyEvent back = Special(ProjectKey::Key::kTab);
+    back.shift = true;
+    assert(controller.handleKey(back) && client.panel.tab == 3);
+    assert(controller.handleKey(Special(ProjectKey::Key::kEscape)));  // folds to the list typing shows
+    assert(!client.panel.expanded && client.panel.tabs.empty() && controller.candidates() == ranked);
+    controller.toggleGrid();
+    assert(controller.handleKey(back) && controller.handleKey(Special(ProjectKey::Key::kReturn)));
+    assert(client.marked == "明");
+    Type(controller, "rup ");  // goes on after it
+    assert(client.marked.starts_with("明") && client.marked.size() == 6);
+    EscapeAll(controller, client);
+
+    // Out of a longer sentence only its last syllables; an empty tab says so.
+    openGrid("ji3b4m,4");
+    assert(controller.handleKey(back) && client.panel.tab == 3 && client.panel.rows[0][0] == "明");
+    controller.clickCandidate(0, 0);
+    assert(client.marked == "我明");
+    EscapeAll(controller, client);
+    openGrid("ji3");
+    controller.clickCandidate(Metrics::kTabRow, 3);
+    assert(client.panel.tab == 0 && Contains(Joined(client.panel.segments), "拆字"));
+    EscapeAll(controller, client);
+  }
+
   {
     Type(controller, "cl4");
     assert(controller.handleKey(Special(ProjectKey::Key::kSpace)));
@@ -2260,6 +2309,16 @@ int main(int argc, char** argv) {
   // even in 雙拼 when ; after an initial is a reading key (ing).
   settings.set(Setting::kKeyboardLayout, 5);
   {
+    // 拆字 in Pinyin: the character stands for both syllables, and Backspace takes the last off again.
+    Type(controller, "ri4yue4");
+    assert(controller.handleKey(Special(ProjectKey::Key::kDown)));
+    if (!client.panel.expanded) controller.toggleGrid();
+    controller.clickCandidate(Metrics::kTabRow, 3);
+    assert(client.panel.tab == 3 && client.panel.rows[0][0] == "明");
+    controller.clickCandidate(0, 0);
+    assert(Joined(client.panel.segments) == "明");
+    EscapeAll(controller, client);
+
     Type(controller, "ni3hao3");
     std::string sentence = Joined(client.panel.segments);
     size_t before = client.committed.size();
@@ -7108,9 +7167,9 @@ int main(int argc, char** argv) {
 
   // The Wayland popup stays above the caret with 150 px below it, even
   // when the expanded grid collapses to one row or just the proof.
-  for (int actual : {48, 102, 254}) {
+  for (int actual : {48, 102, 288}) {
     int needed = Metrics::PlacementHeight(false, 6, 1, proofHeight, actual, Controller::kExpandedRows);
-    assert(needed == 254 && Metrics::PlaceAbove(500, 150, needed));
+    assert(needed == 288 && Metrics::PlaceAbove(500, 150, needed));
   }
   assert(Metrics::PlacementHeight(true, 6, 1, proofHeight, 48, Controller::kExpandedRows) == 310);
 
@@ -7153,6 +7212,12 @@ int main(int argc, char** argv) {
     assert(lastCell.kind == Metrics::PanelHit::kCandidate && lastCell.row == 0 && lastCell.index == 4);
     Metrics::PanelHit chevron = Metrics::HitCandidates(grid, true, rightEdge, rightEdge, rowMidY);
     assert(chevron.kind == Metrics::PanelHit::kChevron);
+    // The tabs split the strip under the rows.
+    float tabTop = Metrics::RowsHeight(grid), width = rightEdge + 100;
+    Metrics::PanelHit tab = Metrics::HitCandidates(grid, true, rightEdge, width - Metrics::kRowLeft - 1, tabTop + 1, 4, width);
+    assert(tab.kind == Metrics::PanelHit::kCandidate && tab.row == Metrics::kTabRow && tab.index == 3);
+    assert(Metrics::HitCandidates(grid, true, rightEdge, 20, tabTop + 1).kind == Metrics::PanelHit::kNone);
+    assert(Metrics::HitCandidates(grid, true, rightEdge, 20, tabTop + Metrics::kTabHeight, 4, width).kind == Metrics::PanelHit::kNone);
 
     // Folded, cells pack at their own widths, so the row ends where its last cell does.
     std::vector<std::vector<Metrics::CellBox>> packed = {Metrics::RowCells({2, 1}, {100.0f, 60.0f}, kColumnWidth, false)};

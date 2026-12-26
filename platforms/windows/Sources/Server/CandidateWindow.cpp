@@ -72,7 +72,7 @@ bool SamePanelContent(const PanelContent& a, const PanelContent& b) {
          a.rows == b.rows && a.columns == b.columns && a.selectedRow == b.selectedRow &&
          a.labels == b.labels && a.selection == b.selection && a.pageLabel == b.pageLabel &&
          a.expanded == b.expanded && a.gridAligned == b.gridAligned && a.excluding == b.excluding &&
-         a.vertical == b.vertical && a.transient == b.transient;
+         a.vertical == b.vertical && a.transient == b.transient && a.tabs == b.tabs && a.tab == b.tab;
 }
 
 // Ease-out cubic.
@@ -381,7 +381,8 @@ void CandidateWindow::hoverAt(POINT client) {
 
 PanelHit CandidateWindow::hitAt(POINT client) const {
   if (!clicked || !content_ || hiding_) return {};
-  return HitCandidates(cells_, !content_->pageLabel.empty() && !content_->vertical, cellsRight(), client.x / scale_, client.y / scale_ - shownRowTop());
+  return HitCandidates(cells_, !content_->pageLabel.empty() && !content_->vertical, cellsRight(), client.x / scale_, client.y / scale_ - shownRowTop(),
+                       static_cast<int>(content_->tabs.size()), (placed_.right - placed_.left) / scale_);
 }
 
 bool CandidateWindow::ensureWindow() {
@@ -452,7 +453,7 @@ float CandidateWindow::proofHeight() const {
 }
 
 float CandidateWindow::rowHeight() const {
-  return content_ ? RowsHeight(cells_, content_->vertical && !content_->pageLabel.empty()) : 0;
+  return content_ ? RowsHeight(cells_, content_->vertical && !content_->pageLabel.empty(), !content_->tabs.empty()) : 0;
 }
 
 float CandidateWindow::keyWidth(const PanelContent& c) const {
@@ -1149,6 +1150,7 @@ void CandidateWindow::drawCandidates(ID2D1RenderTarget* target, float top, float
       }
     }
   }
+  if (!content_->tabs.empty()) drawTabs(target, top + RowsHeight(cells_), width);
   if (!content_->pageLabel.empty()) {  // the chevron and page label sit on the first row
     float x = width - kChevronInset - kChevronWidth, middle = top + kChevronMiddle;
     ID2D1SolidColorBrush* muted = solidBrush(mutedColor);
@@ -1170,6 +1172,31 @@ void CandidateWindow::drawCandidates(ID2D1RenderTarget* target, float top, float
       target->DrawTextLayout(
           D2D1::Point2F(x - kChevronGap - pageLine_.width, top + kRowTop + kCellTop + (kCellLine - pageLine_.height) / 2),
           pageLine_.layout.Get(), muted, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+    }
+  }
+}
+
+void CandidateWindow::drawTabs(ID2D1RenderTarget* target, float top, float width) {
+  const Palette& colors = PaletteOf(light_);
+  auto fill = [&](D2D1_RECT_F rect, float radius, float alpha) {
+    if (ID2D1SolidColorBrush* brush = solidBrush(Color(colors.text, alpha))) target->FillRoundedRectangle(D2D1::RoundedRect(rect, radius, radius), brush);
+  };
+  fill(D2D1::RectF(kRowLeft, top, width - kRowLeft, top + kTabHeight), PillRadius(), kHoverAlpha);
+  const int count = static_cast<int>(content_->tabs.size()), shown = content_->tab;
+  for (int i = 0; i < count; i++) {
+    CellBox box = TabBox(i, count, width);
+    bool hovered = hover_.kind == PanelHit::kCandidate && hover_.row == kTabRow && hover_.index == i;
+    if (i == shown || hovered) {
+      fill(D2D1::RectF(box.left + kTabInset, top + kTabInset, box.left + box.width - kTabInset, top + kTabHeight - kTabInset),
+           std::max(0.f, PillRadius() - kTabInset), i == shown ? kGuessAlpha : kHoverAlpha);
+    }
+    if (i > 0 && i != shown && i - 1 != shown) {
+      float lineTop = top + (kTabHeight - kTabLine) / 2;
+      fill(D2D1::RectF(box.left, lineTop, box.left + 1, lineTop + kTabLine), 0, kGuessAlpha);
+    }
+    Line line = Measure(fonts_, Widen(content_->tabs[i]), fonts_.proof());
+    if (ID2D1SolidColorBrush* brush = solidBrush(Color(i == shown ? colors.text : Legible(colors.muted, material_, light_)))) {
+      DrawLine(target, line, box.left + (box.width - line.width) / 2, top, kTabHeight, brush);
     }
   }
 }

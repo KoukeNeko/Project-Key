@@ -171,8 +171,10 @@ int main(int argc, const char *argv[]) {
       content.pageLabel = @"2/9";
       content.expanded = YES;
       content.gridAligned = YES;
+      content.tabs = @[ @"詞頻", @"部首", @"表情", @"拆字" ];
       [[PKCandidatePanel pngForContent:content proofBelow:NO] writeToFile:[dir stringByAppendingPathComponent:@"expanded.png"] atomically:YES];
       content.rows = nil;
+      content.tabs = nil;
       content.expanded = NO;
       content.gridAligned = NO;
       content.activeSegment = -1;

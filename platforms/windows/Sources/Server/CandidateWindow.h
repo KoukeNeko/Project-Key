@@ -93,6 +93,7 @@ class CandidateWindow {
   void drawProofRow(ID2D1RenderTarget* target, const PanelContent& content, bool below, float alpha, float width, float height);
   void drawProof(ID2D1RenderTarget* target, const PanelContent& content, float top);
   void drawCandidates(ID2D1RenderTarget* target, float top, float width);
+  void drawTabs(ID2D1RenderTarget* target, float top, float width);
   float keyWidth(const PanelContent& content) const;
 
   ModeBadge& badge_;

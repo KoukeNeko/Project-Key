@@ -73,6 +73,10 @@ inline float BreathAlpha(float elapsedMs) {
 constexpr int kSlideMs = 120, kResizeMs = 160, kBadgeFadeInMs = 120, kBadgeHoldMs = 800, kBadgeFadeOutMs = 250;
 constexpr int kWindowFadeMs = 120;
 
+// PanelContent::tabs: a strip under the rows, kRowLeft in from the window's sides and split evenly. The tab shown
+// is filled, kTabInset within the strip; a line kTabLine tall stands between two that are not.
+constexpr float kTabHeight = 28, kTabsHeight = kTabHeight + kRowBottom, kTabInset = 2, kTabLine = 14;
+
 // Right edge of the grid's last column, without a trailing inter-cell gap.
 constexpr float GridRight(float columnWidth, int gridColumns) {
   return gridColumns > 0 ? kRowLeft + gridColumns * columnWidth + (gridColumns - 1) * kCellGap : kRowLeft;
@@ -190,10 +194,12 @@ inline PopupSpan AlignedPopups(int anchor, int screenWidth, int candidates, int 
   return {std::clamp(anchor, 0, std::max(0, screenWidth - width)), width};
 }
 
+// Several gridRows are an unfolded grid, which has tabs.
 inline int FullPageHeight(bool vertical, int columns, double scale, int gridRows = 1) {
   int count = std::max(1, vertical ? columns : gridRows);
   float rows = kSingleRowHeight + (count - 1) * (kCellHeight + kCellGap);
   if (vertical) rows += kPageLine;
+  else if (gridRows > 1) rows += kTabsHeight;
   return static_cast<int>(std::ceil(rows * scale));
 }
 
@@ -248,11 +254,11 @@ struct PanelResize {
 };
 
 // Height of the rows shown: each row's line, or a column's lines, apart by kCellGap, and the padding;
-// with pageLine, 直式's page line after them (its top is RowsHeight(rows) - kRowBottom).
-inline float RowsHeight(const std::vector<std::vector<CellBox>>& rows, bool pageLine = false) {
+// with pageLine, 直式's page line after them (its top is RowsHeight(rows) - kRowBottom); with tabs, theirs (from RowsHeight(rows)).
+inline float RowsHeight(const std::vector<std::vector<CellBox>>& rows, bool pageLine = false, bool tabs = false) {
   if (rows.empty()) return 0;
   float last = rows.back().empty() ? 0 : rows.back().back().top;
-  return kSingleRowHeight + (rows.size() - 1) * (kCellHeight + kCellGap) + last + (pageLine ? kPageLine : 0);
+  return kSingleRowHeight + (rows.size() - 1) * (kCellHeight + kCellGap) + last + (pageLine ? kPageLine : 0) + (tabs ? kTabsHeight : 0);
 }
 
 // Right edge of the cells: unfolded with a page label, the whole grid, as wide as its rows below
@@ -276,6 +282,16 @@ inline std::string ReservedPageLabel(std::string_view pageLabel) {
   return widest + "/" + widest;
 }
 
+// Where one of `count` tabs sits in a window `width` wide.
+inline CellBox TabBox(int tab, int count, float width) {
+  float each = (width - 2 * kRowLeft) / count;
+  return {kRowLeft + tab * each, each};
+}
+
+// PanelHit::row of a tab, whose index is then in PanelContent::tabs. A candidate's click carries it, so the
+// Windows text services of before the tabs pass it on too.
+constexpr int kTabRow = 0x7fff;
+
 // What a click on the candidate rows lands on.
 struct PanelHit {
   enum Kind { kNone, kCandidate, kChevron } kind = kNone;
@@ -284,7 +300,9 @@ struct PanelHit {
 
 // rows: where each shown candidate sits. x is from the window's left, y from the top of the rows.
 // The chevron's target is all of the first row from chevronLeft (CellsRight), page label included.
-inline PanelHit HitCandidates(const std::vector<std::vector<CellBox>>& rows, bool hasChevron, float chevronLeft, float x, float y) {
+// width: the window's, which the tabs fill.
+inline PanelHit HitCandidates(const std::vector<std::vector<CellBox>>& rows, bool hasChevron, float chevronLeft, float x, float y,
+                              int tabs = 0, float width = 0) {
   for (int r = 0; r < static_cast<int>(rows.size()); r++) {
     float top = kRowTop + r * (kCellHeight + kCellGap);
     if (r == 0 && hasChevron && x >= chevronLeft && y >= top && y < top + kCellHeight) return {PanelHit::kChevron, 0, 0};
@@ -292,6 +310,11 @@ inline PanelHit HitCandidates(const std::vector<std::vector<CellBox>>& rows, boo
       const CellBox& box = rows[r][i];
       if (y >= top + box.top && y < top + box.top + kCellHeight && x >= box.left && x < box.left + box.width) return {PanelHit::kCandidate, r, i};
     }
+  }
+  float tabTop = RowsHeight(rows);
+  for (int i = 0; i < tabs && y >= tabTop && y < tabTop + kTabHeight; i++) {
+    CellBox box = TabBox(i, tabs, width);
+    if (x >= box.left && x < box.left + box.width) return {PanelHit::kCandidate, kTabRow, i};
   }
   return {};
 }
