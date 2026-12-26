@@ -67,7 +67,7 @@ public sealed partial class MainWindow {
       HalfWidthMarks.Children.Add(boxes);
     }
     AddNote("引號、書名號、頓號和刪節號沒有半形，一律是全形。");
-    TextBlock control = AddNote("標點組合鍵是 Ctrl，所以 Shift+標點鍵仍直接打出半形的 < > ? : ! \"。");
+    TextBlock control = AddNote("標點組合鍵是 Ctrl，注音模式下 Shift+標點鍵仍直接打出半形的 < > ? : ! \"。");
     show.Add(() => control.Visibility = ControlPunctuation.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed);
     ControlPunctuation.SelectionChanged += (_, _) => Show();
     Show();

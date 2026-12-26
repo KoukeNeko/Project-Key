@@ -1,4 +1,5 @@
 #include "engines/japanese/JapaneseComposer.h"
+#include "model/Punctuation.h"
 
 #include "engines/japanese/JapanesePath.h"
 #include "engines/japanese/JapaneseRerank.h"
@@ -438,15 +439,7 @@ char JapaneseComposer::mapPunctuationKey(char key) const {
 
 std::string JapaneseComposer::punctuationReading(char key, bool control) const {
   if (!lm_) return "";
-  if (control && key != '?' && key != ':') {
-    std::string reading = "_ctrl_punctuation_" + std::string(1, key);
-    return lm_->hasUnigrams(reading) ? reading : "";
-  }
-  for (const std::string& prefix :
-       {"_punctuation_" + zhuyinLayout_->name() + "_", std::string("_punctuation_")}) {
-    if (lm_->hasUnigrams(prefix + std::string(1, key))) return prefix + std::string(1, key);
-  }
-  return "";
+  return Punctuation::Reading(*lm_, zhuyinLayout_->name(), key, control);
 }
 
 bool JapaneseComposer::insertPunctuation(char key, bool control) {

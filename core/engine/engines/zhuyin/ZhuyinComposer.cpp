@@ -8,6 +8,7 @@
 
 #include "engines/zhuyin/Domains.h"
 #include "engines/zhuyin/ZhuyinModel.h"
+#include "model/Punctuation.h"
 #include "common/FileReads.h"
 #include "common/Utf8.h"
 
@@ -1015,14 +1016,7 @@ void ZhuyinComposer::endOpenSyllable() {
 }
 
 std::string ZhuyinComposer::punctuationReading(char key, bool control) const {
-  if (control && key != '?' && key != ':') {
-    std::string reading = "_ctrl_punctuation_" + std::string(1, key);
-    return lm_->hasUnigrams(reading) ? reading : "";
-  }
-  for (const std::string& prefix : {"_punctuation_" + reading_.keyboardLayout()->name() + "_", std::string("_punctuation_")}) {
-    if (lm_->hasUnigrams(prefix + std::string(1, key))) return prefix + std::string(1, key);
-  }
-  return "";
+  return Punctuation::Reading(*lm_, reading_.keyboardLayout()->name(), key, control);
 }
 
 bool ZhuyinComposer::insertPunctuation(char key, bool control) {

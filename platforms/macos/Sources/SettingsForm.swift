@@ -591,7 +591,7 @@ struct SettingsForm: View {
     add(.mode, "快捷鍵切換繁簡", "繁簡切換\t繁體中文與簡體中文都啟用時可用")
     add(.mode, "繁簡切換鍵", "繁簡切換")
     add(.mode, "⇧ Space 切換全形", "全半形\t全形時英數與符號打成全形")
-    add(.mode, "標點組合鍵", "標點符號\t⇧\t⌃\t中文模式下搭配標點鍵輸入全形標點；選 ⌃ 時，⇧ 加標點鍵輸入半形")
+    add(.mode, "標點組合鍵", "標點符號\t⇧\t⌃\t注音模式下搭配標點鍵輸入全形標點；選 ⌃ 時，注音的 ⇧ 加標點鍵輸入半形")
     add(.mode, "標點寬度", "標點符號\t全形\t半形\t自訂\t中文模式的標點打成全形或半形；選「自訂」可逐個指定")
     add(.mode, "自訂標點寬度", "標點符號\t點標點切換：底色填滿是全形，只填左半是半形", halfWidthPunctuation == 2)
     add(.mode, "\\ 鍵輸入反斜線", "標點符號")
@@ -1196,7 +1196,7 @@ struct SettingsForm: View {
         Text("⌃").tag(1)
       } label: {
         SettingTitle("標點組合鍵")
-        Text(ui("中文模式下搭配標點鍵輸入全形標點；選 ⌃ 時，⇧ 加標點鍵輸入半形"))
+        Text(ui("注音模式下搭配標點鍵輸入全形標點；選 ⌃ 時，注音的 ⇧ 加標點鍵輸入半形"))
       }
       Picker(selection: $halfWidthPunctuation) {
         Text(ui("全形")).tag(0)
@@ -2181,7 +2181,7 @@ private struct WidthMarks: View {
       group("符號", Self.groups[1], first: Self.groups[0].count)
       Text(ui("引號、書名號、頓號和刪節號沒有半形，一律是全形。")).font(.caption).foregroundStyle(.secondary)
       if controlPunctuation {
-        Text(ui("標點組合鍵是 ⌃，所以 ⇧ 加標點鍵仍直接打出半形的 < > ? : ! \"。")).font(.caption).foregroundStyle(.secondary)
+        Text(ui("標點組合鍵是 ⌃，注音模式下 ⇧ 加標點鍵仍直接打出半形的 < > ? : ! \"。")).font(.caption).foregroundStyle(.secondary)
       }
     }
   }
@@ -3354,7 +3354,7 @@ private let interfaceMessages: [String: [String]] = [
   "單按回到上次使用的語言，連按可輪流切換已啟用的語言": ["轻按回到上次使用的语言，连按可轮流切换已启用的语言", "Tap to return to the previous language. Tap repeatedly to cycle through enabled languages.", "一度押すと前の言語に戻り、連打すると有効な言語を順に切り替えます"],
   "繁體中文與簡體中文都啟用時可用": ["繁体中文与简体中文都启用时可用", "Requires both Traditional and Simplified Chinese.", "繁体字と簡体字の両方を有効にしてください"],
   "全形時英數與符號打成全形": ["全角时英数与符号打成全角", "Use full-width letters, numbers and symbols.", "英数字と記号を全角で入力します"],
-  "中文模式下搭配標點鍵輸入全形標點；選 Ctrl 時，Shift+標點鍵輸入半形": ["中文模式下搭配标点键输入全角标点；选 Ctrl 时，Shift+标点键输入半角", "Hold this key for full-width punctuation. With Ctrl selected, Shift produces half-width punctuation.", "このキーで全角の句読点を入力します。Ctrl 選択時は Shift で半角になります"],
+  "注音模式下搭配標點鍵輸入全形標點；選 Ctrl 時，注音的 Shift+標點鍵輸入半形": ["注音模式下搭配标点键输入全角标点；选 Ctrl 时，注音的 Shift+标点键输入半角", "Hold this key for full-width punctuation in Zhuyin. With Ctrl selected, Shift produces half-width punctuation in Zhuyin.", "注音モードでこのキーと句読点キーで全角句読点を入力します。Ctrl 選択時は注音の Shift で半角になります"],
   "標點寬度": ["标点宽度", "Punctuation width", "句読点の幅"],
   "中文模式的標點打成全形或半形；選「自訂」可逐個指定": ["中文模式的标点打成全角或半角；选“自定义”可逐个指定", "Full-width or half-width marks in Chinese mode. Choose Custom to set each mark.", "中国語モードの句読点を全角か半角で入力します。「カスタム」では記号ごとに選べます"],
   "自訂標點寬度": ["自定义标点宽度", "Custom punctuation width", "句読点の幅のカスタマイズ"],
@@ -3366,8 +3366,8 @@ private let interfaceMessages: [String: [String]] = [
   "%s：全形": ["%s：全角", "%s: full width", "%s：全角"],
   "%s：半形": ["%s：半角", "%s: half width", "%s：半角"],
   "引號、書名號、頓號和刪節號沒有半形，一律是全形。": ["引号、书名号、顿号和省略号没有半角，一律是全角。", "Quotation marks, title marks, enumeration commas and ellipses have no half-width form and stay full width.", "かぎ括弧、二重山括弧、読点（、）、三点リーダーは半角がないため、常に全角です。"],
-  "標點組合鍵是 Ctrl，所以 Shift+標點鍵仍直接打出半形的 < > ? : ! \"。": ["标点组合键是 Ctrl，所以 Shift+标点键仍直接打出半角的 < > ? : ! \"。", "The punctuation modifier is Ctrl, so Shift still types < > ? : ! \" in half width.", "句読点の修飾キーが Ctrl のため、Shift では < > ? : ! \" を半角のまま入力します。"],
-  "標點組合鍵是 ⌃，所以 ⇧ 加標點鍵仍直接打出半形的 < > ? : ! \"。": ["标点组合键是 ⌃，所以 ⇧ 加标点键仍直接打出半角的 < > ? : ! \"。", "The punctuation modifier is ⌃, so ⇧ still types < > ? : ! \" in half width.", "句読点の修飾キーが ⌃ のため、⇧ では < > ? : ! \" を半角のまま入力します。"],
+  "標點組合鍵是 Ctrl，注音模式下 Shift+標點鍵仍直接打出半形的 < > ? : ! \"。": ["标点组合键是 Ctrl，注音模式下 Shift+标点键仍直接打出半角的 < > ? : ! \"。", "The punctuation modifier is Ctrl, so in Zhuyin mode Shift still types < > ? : ! \" in half width.", "句読点の修飾キーが Ctrl のため、注音モードでは Shift で < > ? : ! \" を半角のまま入力します。"],
+  "標點組合鍵是 ⌃，注音模式下 ⇧ 加標點鍵仍直接打出半形的 < > ? : ! \"。": ["标点组合键是 ⌃，注音模式下 ⇧ 加标点键仍直接打出半角的 < > ? : ! \"。", "The punctuation modifier is ⌃, so in Zhuyin mode ⇧ still types < > ? : ! \" in half width.", "句読点の修飾キーが ⌃ のため、注音モードでは ⇧ で < > ? : ! \" を半角のまま入力します。"],
   "逗號": ["逗号", "Comma", "コンマ"],
   "句號": ["句号", "Period", "句点"],
   "分號": ["分号", "Semicolon", "セミコロン"],
@@ -3662,7 +3662,7 @@ private let interfaceMessages: [String: [String]] = [
   "無法儲存：Fcitx5 沒有回應，設定沒有改變。": ["无法保存：Fcitx5 无响应，设置没有改变。", "Couldn’t save. Fcitx5 didn’t respond. Settings are unchanged.", "Fcitx5 が応答しないため、設定を保存できませんでした。"],
   "清除所有打字統計？此操作無法復原。": ["清除所有打字统计？此操作无法撤销。", "Clear all typing statistics? This can’t be undone.", "入力統計をすべて消去しますか？この操作は取り消せません。"],
   "⇧ Space 切換全形": ["⇧ Space 切换全角", "Toggle character width with ⇧ Space", "⇧ Space で全角・半角を切り替え"],
-  "中文模式下搭配標點鍵輸入全形標點；選 ⌃ 時，⇧ 加標點鍵輸入半形": ["中文模式下搭配标点键输入全角标点；选 ⌃ 时，⇧ 加标点键输入半角", "Hold this key for full-width punctuation. With ⌃ selected, ⇧ produces half-width punctuation.", "このキーで全角の句読点を入力します。⌃ 選択時は ⇧ で半角になります。"],
+  "注音模式下搭配標點鍵輸入全形標點；選 ⌃ 時，注音的 ⇧ 加標點鍵輸入半形": ["注音模式下搭配标点键输入全角标点；选 ⌃ 时，注音的 ⇧ 加标点键输入半角", "Hold this key for full-width punctuation in Zhuyin. With ⌃ selected, ⇧ produces half-width punctuation in Zhuyin.", "注音モードでこのキーと句読点キーで全角句読点を入力します。⌃ 選択時は注音の ⇧ で半角になります"],
   "macOS 27.3 不支援直接拖進清單；請先在系統設定按「+」，再把右側圖示拖進選檔視窗，或按 ⌘⇧G 貼上路徑": ["macOS 27.3 不支持直接拖进清单；请先在系统设置按“+”，再把右侧图示拖进选档窗口，或按 ⌘⇧G 贴上路径", "On macOS 27.3, click + in System Settings, then drag the icon into the file dialog or press ⌘⇧G and paste the path.", "macOS 27.3 ではシステム設定で「+」をクリックし、右のアイコンをファイル選択画面にドラッグするか、⌘⇧G でパスを貼り付けてください。"],
   "若清單中找不到 Project Key，可直接將右側圖示拖進系統設定清單，或在 Finder 顯示": ["若清单中找不到 Project Key，可直接将右侧图示拖进系统设置清单，或在 Finder 显示", "If Project Key is missing, drag the icon into the list in System Settings or reveal it in Finder.", "Project Key が見つからない場合は、右のアイコンをシステム設定のリストにドラッグするか、Finder に表示してください。"],
   "繁體中文輸入方式": ["繁体中文输入方式", "Traditional Chinese input method", "繁体字中国語の入力方式"],

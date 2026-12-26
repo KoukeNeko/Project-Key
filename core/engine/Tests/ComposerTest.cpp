@@ -1900,6 +1900,58 @@ int main(int argc, char** argv) {
     type(lessing, "dschungguo");
     assert(latinxua.text() == "中國" && efeo.text() == "中國" && lessing.text() == "中國");
 
+    // #240: romanizations & Shuangpin map / -> 、 (/ ／ ÷), < > -> 《》/「」, " -> 「」/“”, _ -> ＿/——/……,
+    // while . stays single-candidate 。 and Standard Zhuyin keeps / as ㄥ.
+    {
+      hanyu.clear();
+      assert(hanyu.insertPunctuation('/') && hanyu.text() == "、");
+      assert((hanyu.candidates(hanyu.segments().front()) == std::vector<std::string>{"、", "/", "／", "÷"}));
+      hanyu.clear();
+      assert(hanyu.insertPunctuation('.') && hanyu.text() == "。");
+      assert((hanyu.candidates(hanyu.segments().front()) == std::vector<std::string>{"。"}));
+      hanyu.clear();
+      assert(hanyu.insertPunctuation('<') && hanyu.text() == "《");
+      auto leftCands = hanyu.candidates(hanyu.segments().front());
+      assert(std::find(leftCands.begin(), leftCands.end(), "「") != leftCands.end());
+      assert(std::find(leftCands.begin(), leftCands.end(), "『") != leftCands.end());
+      hanyu.clear();
+      assert(hanyu.insertPunctuation('>') && hanyu.text() == "》");
+      auto rightCands = hanyu.candidates(hanyu.segments().front());
+      assert(std::find(rightCands.begin(), rightCands.end(), "」") != rightCands.end());
+      hanyu.clear();
+      assert(hanyu.insertPunctuation('"') && hanyu.text() == "「");
+      auto quoteCands = hanyu.candidates(hanyu.segments().front());
+      assert(std::find(quoteCands.begin(), quoteCands.end(), "」") != quoteCands.end());
+      assert(std::find(quoteCands.begin(), quoteCands.end(), "”") != quoteCands.end());
+      hanyu.clear();
+      assert(hanyu.insertPunctuation('_') && hanyu.text() == "＿");
+      auto dashCands = hanyu.candidates(hanyu.segments().front());
+      assert(std::find(dashCands.begin(), dashCands.end(), "——") != dashCands.end());
+      assert(std::find(dashCands.begin(), dashCands.end(), "……") != dashCands.end());
+      microsoft.clear();
+      assert(microsoft.insertPunctuation('/') && microsoft.text() == "、");
+      lessing.clear();
+      assert(lessing.insertPunctuation('/') && lessing.text() == "、");
+      // Standard Zhuyin keeps / as ㄥ (not punctuation).
+      Composer stdZhuyin(lm);
+      assert(stdZhuyin.isReadingKey('/') && !stdZhuyin.hasPunctuation('/'));
+
+      // User phrases (including macros) and exclusions still take precedence over Punctuation::Marks.
+      auto customLm = std::make_shared<ProjectKey::Lexicon>();
+      customLm->loadLanguageModel(argv[1]);
+      std::filesystem::path pDir = TestRoot() / "ComposerTest-punctuation-override";
+      std::filesystem::create_directories(pDir);
+      std::ofstream(pDir / "phrases.txt", std::ios::binary)
+          << "☆ _punctuation_HanyuPinyin_/\nMACRO@DATE_TODAY_SHORT _punctuation_HanyuPinyin_/\n";
+      std::ofstream(pDir / "excluded.txt", std::ios::binary) << "÷ _punctuation_HanyuPinyin_/\n";
+      customLm->loadUserPhrases((pDir / "phrases.txt").string(), (pDir / "excluded.txt").string());
+      auto overridden = customLm->getUnigrams("_punctuation_HanyuPinyin_/");
+      assert(overridden.size() == 5 && overridden[0].value() == "☆" &&
+             !overridden[1].value().starts_with("MACRO@") && overridden[2].value() == "、" &&
+             overridden[3].value() == "/" && overridden[4].value() == "／");
+      std::filesystem::remove_all(pDir);
+    }
+
     // #54: confirming the default word in pinyin must not pollute learning, and a single-syllable
     // toneless choice must never overpower a multi-syllable word (shishi -> 逝世/事實, never 是|是).
     {

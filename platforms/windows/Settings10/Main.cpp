@@ -986,7 +986,7 @@ void SettingsWindow::BindWidthMarks(StackPanel panel, ComboBox controlPunctuatio
     panel.Children().Append(boxes);
   }
   addText(panel, "引號、書名號、頓號和刪節號沒有半形，一律是全形。", L"Secondary");
-  TextBlock control = addText(panel, "標點組合鍵是 Ctrl，所以 Shift+標點鍵仍直接打出半形的 < > ? : ! \"。", L"Secondary");
+  TextBlock control = addText(panel, "標點組合鍵是 Ctrl，注音模式下 Shift+標點鍵仍直接打出半形的 < > ? : ! \"。", L"Secondary");
   parts->push_back([control, controlPunctuation] {
     control.Visibility(controlPunctuation.SelectedIndex() == 1 ? Visibility::Visible : Visibility::Collapsed);
   });
@@ -1016,7 +1016,7 @@ void SettingsWindow::BuildMode() {
   AddCard(page, "Shift+Space 切換全形", "全形時英數與符號打成全形", fullWidthToggle);
   Group(page, "標點符號");
   auto controlPunctuation = Combo({"Shift", "Ctrl"});
-  AddCard(page, "標點組合鍵", "中文模式下搭配標點鍵輸入全形標點；選 Ctrl 時，Shift+標點鍵輸入半形", controlPunctuation);
+  AddCard(page, "標點組合鍵", "注音模式下搭配標點鍵輸入全形標點；選 Ctrl 時，注音的 Shift+標點鍵輸入半形", controlPunctuation);
   auto halfWidthPunctuation = Combo({"全形", "半形", "自訂"});
   StackPanel widthMarks;
   cards_[L"HalfWidthPunctuation"] = AddCard(page, "標點寬度", "中文模式的標點打成全形或半形；選「自訂」可逐個指定", halfWidthPunctuation);

@@ -27,6 +27,7 @@
 #include "common/Utf8.h"
 #include "gramambular2/reading_grid.h"
 #include "model/PinyinIndex.h"
+#include "model/Punctuation.h"
 
 namespace ProjectKey {
 
@@ -875,6 +876,20 @@ std::vector<Formosa::Gramambular2::LanguageModel::Unigram> Lexicon::getUnigrams(
     return group < emojiGroups_.size() ? list(emojiGroups_[group].second) : unigrams;
   }
   if (IsLiteral(key)) return {Unigram(key.substr(sizeof(kLiteral) - 1), 0)};
+  if (!japanese_) {
+    if (auto marks = Punctuation::Marks(key); !marks.empty()) {
+      std::unordered_set<std::string> excludedValues;
+      for (const Unigram& u : excludedPhrases_.getUnigrams(key)) excludedValues.insert(u.value());
+      std::unordered_set<std::string> inserted;
+      unigrams = filterAndTransformUnigrams(userPhrases_.getUnigrams(key), excludedValues, inserted);
+      std::vector<Unigram> built;
+      built.reserve(marks.size());
+      for (std::string_view mark : marks) built.emplace_back(std::string(mark), 0.0);
+      auto rest = filterAndTransformUnigrams(built, excludedValues, inserted);
+      unigrams.insert(unigrams.end(), std::make_move_iterator(rest.begin()), std::make_move_iterator(rest.end()));
+      return unigrams;
+    }
+  }
   // Keep the upstream precedence and score adjustment for user overlays.
   if (!flat_.loaded() || key == " " || userPhrases_.hasUnigrams(key) || excludedPhrases_.hasUnigrams(key)) {
     unigrams = McBopomofoLM::getUnigrams(key);
@@ -962,6 +977,9 @@ bool Lexicon::hasUnigrams(const std::string& key) {
   if (key == kEmojiGroups || key == kEmojiGroupsAlone) return !emojiGroups_.empty();
   if (key.rfind(kEmojiList, 0) == 0) return std::strtoul(key.c_str() + sizeof(kEmojiList) - 1, nullptr, 10) < emojiGroups_.size();
   if (key.rfind(kLiteral, 0) == 0) return IsLiteral(key);
+  if (!japanese_ && !Punctuation::Marks(key).empty()) {
+    return !excludedPhrases_.hasUnigrams(key) || !getUnigrams(key).empty();
+  }
   if (flat_.loaded() && key != " " && !excludedPhrases_.hasUnigrams(key)) {
     const auto range = flat_.find(key);
     return range.first != range.end || userPhrases_.hasUnigrams(key) || findEmoji(key) != nullptr;

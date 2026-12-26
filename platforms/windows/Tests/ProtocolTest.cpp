@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 
+#include "Common/AltGr.h"
 #include "Common/DictationKey.h"
 #include "Common/Games.h"
 #include "Common/Protocol.h"
@@ -383,6 +384,49 @@ int main() {
   Protocol::Message emojiDecoded;
   assert(Protocol::ReadMessage(Protocol::WriteMessage(emojiMsg), emojiDecoded));
   assert(emojiDecoded.key.emojiList);
+
+  // #240: Windows AltGr (Ctrl+Alt) yielding printable layout text clears control & alt so the engine
+  // treats \ [ ] { } ~ | @ € as typed characters (matching Linux ISO_Level3_Shift), while real
+  // Ctrl+Alt shortcuts, control bytes, non-character keys, dead keys, and Win chords stay untouched.
+  for (const char* text : {"\\", "[", "]", "{", "}", "~", "|", "@", "€", "²"}) {
+    KeyEvent altGrKey;
+    altGrKey.key = Key::kCharacter;
+    altGrKey.characters = text;
+    altGrKey.control = true;
+    altGrKey.alt = true;
+    NormalizeWindowsAltGr(altGrKey);
+    assert(!altGrKey.control && !altGrKey.alt && altGrKey.characters == text);
+  }
+  {
+    KeyEvent altGrShift;
+    altGrShift.key = Key::kCharacter;
+    altGrShift.characters = "\\";
+    altGrShift.control = altGrShift.alt = altGrShift.shift = true;
+    NormalizeWindowsAltGr(altGrShift);
+    assert(!altGrShift.control && !altGrShift.alt && altGrShift.shift);
+  }
+  {
+    KeyEvent deadAltGr;
+    deadAltGr.key = Key::kCharacter;
+    deadAltGr.characters = "~";
+    deadAltGr.control = deadAltGr.alt = deadAltGr.dead = true;
+    NormalizeWindowsAltGr(deadAltGr);
+    assert(deadAltGr.control && deadAltGr.alt && deadAltGr.dead);
+  }
+  for (KeyEvent untouched : {
+           KeyEvent{Key::kCharacter, "", false, true, true, false},            // Ctrl+Alt+S (no layout char)
+           KeyEvent{Key::kCharacter, "\x1b", false, true, true, false},        // US Ctrl+Alt+[ (ESC control byte)
+           KeyEvent{Key::kCharacter, "\x7f", false, true, true, false},        // DEL control byte
+           KeyEvent{Key::kCharacter, "\xc2\x85", false, true, true, false},    // C1 control U+0085
+           KeyEvent{Key::kCharacter, "[", false, true, true, true},            // Win+Ctrl+Alt
+           KeyEvent{Key::kForwardDelete, "", false, true, true, false},        // Ctrl+Alt+Delete
+           KeyEvent{Key::kCharacter, ",", false, true, false, false},          // Ctrl+, (not AltGr)
+           KeyEvent{Key::kBackspace, "", false, false, true, false},           // Alt+Backspace
+       }) {
+    const bool hadCtrl = untouched.control, hadAlt = untouched.alt;
+    NormalizeWindowsAltGr(untouched);
+    assert(untouched.control == hadCtrl && untouched.alt == hadAlt);
+  }
 
   // Installed games: Steam's, the Xbox app's, and Epic's by its manifests, which list Unreal Engine as well.
   const std::filesystem::path manifests = std::filesystem::temp_directory_path() / "ProjectKeyProtocolTest";

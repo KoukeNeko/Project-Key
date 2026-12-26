@@ -179,7 +179,7 @@ Space 選字　　Enter 送出　　單按 Shift 切換語言|Space: choose    E
 單按回到上次使用的語言，連按可輪流切換已啟用的語言|Tap to return to the previous language. Tap repeatedly to cycle through enabled languages.|一度押すと前の言語に戻り、連打すると有効な言語を順に切り替えます
 繁體中文與簡體中文都啟用時可用|Requires both Traditional and Simplified Chinese.|繁体字と簡体字の両方を有効にしてください
 全形時英數與符號打成全形|Use full-width letters, numbers and symbols.|英数字と記号を全角で入力します
-中文模式下搭配標點鍵輸入全形標點；選 Ctrl 時，Shift+標點鍵輸入半形|Hold this key for full-width punctuation. With Ctrl selected, Shift produces half-width punctuation.|このキーで全角の句読点を入力します。Ctrl 選択時は Shift で半角になります
+注音模式下搭配標點鍵輸入全形標點；選 Ctrl 時，注音的 Shift+標點鍵輸入半形|Hold this key for full-width punctuation in Zhuyin. With Ctrl selected, Shift produces half-width punctuation in Zhuyin.|注音モードでこのキーと句読点キーで全角句読点を入力します。Ctrl 選択時は注音の Shift で半角になります
 標點寬度|Punctuation width|句読点の幅
 中文模式的標點打成全形或半形；選「自訂」可逐個指定|Full-width or half-width marks in Chinese mode. Choose Custom to set each mark.|中国語モードの句読点を全角か半角で入力します。「カスタム」では記号ごとに選べます
 自訂標點寬度|Custom punctuation width|句読点の幅のカスタマイズ
@@ -191,8 +191,8 @@ Space 選字　　Enter 送出　　單按 Shift 切換語言|Space: choose    E
 %s：全形|%s: full width|%s：全角
 %s：半形|%s: half width|%s：半角
 引號、書名號、頓號和刪節號沒有半形，一律是全形。|Quotation marks, title marks, enumeration commas and ellipses have no half-width form and stay full width.|かぎ括弧、二重山括弧、読点（、）、三点リーダーは半角がないため、常に全角です。
-標點組合鍵是 Ctrl，所以 Shift+標點鍵仍直接打出半形的 < > ? : ! "。|The punctuation modifier is Ctrl, so Shift still types < > ? : ! " in half width.|句読点の修飾キーが Ctrl のため、Shift では < > ? : ! " を半角のまま入力します。
-標點組合鍵是 ⌃，所以 ⇧ 加標點鍵仍直接打出半形的 < > ? : ! "。|The punctuation modifier is ⌃, so ⇧ still types < > ? : ! " in half width.|句読点の修飾キーが ⌃ のため、⇧ では < > ? : ! " を半角のまま入力します。
+標點組合鍵是 Ctrl，注音模式下 Shift+標點鍵仍直接打出半形的 < > ? : ! "。|The punctuation modifier is Ctrl, so in Zhuyin mode Shift still types < > ? : ! " in half width.|句読点の修飾キーが Ctrl のため、注音モードでは Shift で < > ? : ! " を半角のまま入力します。
+標點組合鍵是 ⌃，注音模式下 ⇧ 加標點鍵仍直接打出半形的 < > ? : ! "。|The punctuation modifier is ⌃, so in Zhuyin mode ⇧ still types < > ? : ! " in half width.|句読点の修飾キーが ⌃ のため、注音モードでは ⇧ で < > ? : ! " を半角のまま入力します。
 逗號|Comma|コンマ
 句號|Period|句点
 分號|Semicolon|セミコロン
@@ -487,7 +487,7 @@ Homebrew 從原始碼建置，約需幾分鐘…|Homebrew is building from sourc
 無法儲存：Fcitx5 沒有回應，設定沒有改變。|Couldn’t save. Fcitx5 didn’t respond. Settings are unchanged.|Fcitx5 が応答しないため、設定を保存できませんでした。
 清除所有打字統計？此操作無法復原。|Clear all typing statistics? This can’t be undone.|入力統計をすべて消去しますか？この操作は取り消せません。
 ⇧ Space 切換全形|Toggle character width with ⇧ Space|⇧ Space で全角・半角を切り替え
-中文模式下搭配標點鍵輸入全形標點；選 ⌃ 時，⇧ 加標點鍵輸入半形|Hold this key for full-width punctuation. With ⌃ selected, ⇧ produces half-width punctuation.|このキーで全角の句読点を入力します。⌃ 選択時は ⇧ で半角になります。
+注音模式下搭配標點鍵輸入全形標點；選 ⌃ 時，注音的 ⇧ 加標點鍵輸入半形|Hold this key for full-width punctuation in Zhuyin. With ⌃ selected, ⇧ produces half-width punctuation in Zhuyin.|注音モードでこのキーと句読点キーで全角句読点を入力します。⌃ 選択時は注音の ⇧ で半角になります
 macOS 27.3 不支援直接拖進清單；請先在系統設定按「+」，再把右側圖示拖進選檔視窗，或按 ⌘⇧G 貼上路徑|On macOS 27.3, click + in System Settings, then drag the icon into the file dialog or press ⌘⇧G and paste the path.|macOS 27.3 ではシステム設定で「+」をクリックし、右のアイコンをファイル選択画面にドラッグするか、⌘⇧G でパスを貼り付けてください。
 若清單中找不到 Project Key，可直接將右側圖示拖進系統設定清單，或在 Finder 顯示|If Project Key is missing, drag the icon into the list in System Settings or reveal it in Finder.|Project Key が見つからない場合は、右のアイコンをシステム設定のリストにドラッグするか、Finder に表示してください。
 繁體中文輸入方式|Traditional Chinese input method|繁体字中国語の入力方式
