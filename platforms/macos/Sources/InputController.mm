@@ -208,6 +208,7 @@ class OcrGlobalHotkey {
   }
 
   void sync(bool enabled) {
+    paused_ = false;
     unregister();
     if (!enabled || !NSBundle.mainBundle.bundleIdentifier) return;
     ensureHandler();
@@ -221,7 +222,12 @@ class OcrGlobalHotkey {
     RegisterEventHotKey(static_cast<UInt32>(binding.keyCode), carbonMods, keyId, GetApplicationEventTarget(), 0, &hotKeyRef_);
   }
 
-  void pause() { unregister(); }
+  void pause() {
+    paused_ = true;
+    unregister();
+  }
+
+  bool isPaused() const { return paused_; }
 
  private:
   void ensureHandler() {
@@ -248,6 +254,7 @@ class OcrGlobalHotkey {
     return noErr;
   }
 
+  bool paused_ = false;
   EventHotKeyRef hotKeyRef_ = nullptr;
   EventHandlerRef handlerRef_ = nullptr;
 };
@@ -2334,6 +2341,13 @@ void PKStartInputServices(void) {
   [NSDistributedNotificationCenter.defaultCenter addObserverForName:PKPauseOcrHotkeyNotification
       object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) {
         OcrGlobalHotkey::Shared().pause();
+      }];
+  [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceDidTerminateApplicationNotification
+      object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+        NSRunningApplication *app = note.userInfo[NSWorkspaceApplicationKey];
+        if ([app.bundleIdentifier isEqualToString:PKSettingsAppBundleID] && OcrGlobalHotkey::Shared().isPaused()) {
+          OcrGlobalHotkey::Shared().sync([PKDefaults() boolForKey:PKOcrKey]);
+        }
       }];
   OcrGlobalHotkey::Shared().sync([PKDefaults() boolForKey:PKOcrKey]);
   TabEventTap::Shared().startObservers();

@@ -637,7 +637,7 @@ Project Key 與所用軟體、詞庫、模型的授權條文|Licenses for Projec
 開啟連結|Open link|リンクを開く
 插入|Insert|挿入
 未偵測到文字|No text detected|文字が検出されませんでした
-尚無可用的 OCR 引擎，請在設定下載本機模型|No OCR engine available. Download the local model in Settings.|利用可能な OCR エンジンがありません。設定からローカルモデルをダウンロードしてください
+尚無可用的 OCR 引擎，請在設定下載並切換至本機離線模型|No OCR engine available. Download and switch to the local offline model in Settings.|利用可能な OCR エンジンがありません。設定からローカルオフラインモデルをダウンロードして切り替えてください
 拖曳框選文字或 QR Code · 按住空白鍵移動 · Esc 取消|Drag to select text or QR code · Hold Space to move · Esc cancels|ドラッグで文字や QR コードを選択・Space で移動・Esc でキャンセル
 螢幕擷取|Screen capture|画面キャプチャ
 尚未發布|Not yet released|未公開

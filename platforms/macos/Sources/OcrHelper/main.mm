@@ -732,7 +732,7 @@ CGImageRef CaptureDisplayImage(NSScreen *screen) {
     if (_missingPermission) {
       addBtn(Tr("要求權限…"), @selector(onOpenPermission:));
     } else {
-      if (res.canToggleLineBreaks()) {
+      if (res.canToggleLineBreaks() && _action != OcrAction::kInsert) {
         _toggleButton = addBtn(Tr(_session.keepLineBreaks() ? "移除換行" : "保留換行"), @selector(onToggleLineBreaks:));
       }
       if (!res.openableUrl.empty()) {

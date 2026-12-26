@@ -856,6 +856,8 @@ struct ToastState {
   HWND targetForeground = nullptr;
   bool engineMissing = false;
   bool copyFailed = false;
+  bool insertFailed = false;
+  bool insertFellBackToCopy = false;
   bool light = false;
   uint32_t accentRgb = 0x14806f;
   float dpiScale = 1.0f;
@@ -870,18 +872,25 @@ struct ToastState {
   ComPtr<IDWriteTextFormat> buttonFont;
 
   std::wstring statusHeader() const {
-    if (engineMissing) return Tr("尚無可用的 OCR 引擎，請在設定下載本機模型");
+    if (engineMissing) return Tr("尚無可用的 OCR 引擎，請在設定下載並切換至本機離線模型");
     const OcrResult& res = session.lastResult();
     if (res.empty()) return Tr("未偵測到文字");
     uint32_t chars = CountChars(session.activeText());
-    if (copyFailed) {
-      if (action == OcrAction::kCopyAndInsert) return FormatCount("已輸入 %s 字", chars);
-      return Tr("無法複製");
+    auto copiedText = [&] {
+      return res.kind == OcrKind::kBarcode ? Tr("已複製 QR Code") : FormatCount("已複製 %s 字", chars);
+    };
+    if (action == OcrAction::kCopyAndInsert) {
+      if (copyFailed && insertFailed) return Tr("無法複製");
+      if (copyFailed) return FormatCount("已輸入 %s 字", chars);
+      if (insertFailed) return copiedText();
+      return FormatCount("已複製並輸入 %s 字", chars);
     }
-    if (action == OcrAction::kCopyAndInsert) return FormatCount("已複製並輸入 %s 字", chars);
-    if (action == OcrAction::kInsert) return FormatCount("已輸入 %s 字", chars);
-    if (res.kind == OcrKind::kBarcode) return Tr("已複製 QR Code");
-    return FormatCount("已複製 %s 字", chars);
+    if (action == OcrAction::kInsert) {
+      if (!insertFailed) return FormatCount("已輸入 %s 字", chars);
+      return insertFellBackToCopy ? copiedText() : Tr("無法複製");
+    }
+    if (copyFailed) return Tr("無法複製");
+    return copiedText();
   }
 
   std::wstring previewBody() const {
@@ -903,7 +912,7 @@ struct ToastState {
       buttons.push_back({kind, std::move(label), D2D1::RectF(x, y, x + estW, y + btnH)});
       x += estW + 8.0f;
     };
-    if (res.canToggleLineBreaks()) {
+    if (res.canToggleLineBreaks() && (action != OcrAction::kInsert || insertFellBackToCopy)) {
       push(ToastButton::Kind::kToggleBreaks, Tr(session.keepLineBreaks() ? "移除換行" : "保留換行"));
     }
     if (!res.openableUrl.empty()) {
@@ -1037,8 +1046,10 @@ LRESULT CALLBACK ToastProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
           if (x >= b.rect.left && x <= b.rect.right && y >= b.rect.top && y <= b.rect.bottom) {
             if (b.kind == ToastButton::Kind::kToggleBreaks) {
               if (auto updated = st->session.toggleLineBreaks()) {
-                if (st->action != OcrAction::kInsert) {
-                  st->copyFailed = !CopyToClipboard(*updated, hwnd);
+                if (st->action != OcrAction::kInsert || st->insertFellBackToCopy) {
+                  bool copied = CopyToClipboard(*updated, hwnd);
+                  st->copyFailed = !copied;
+                  if (st->action == OcrAction::kInsert) st->insertFellBackToCopy = copied;
                 }
                 SetTimer(hwnd, kToastDismissTimer, kToastHoldMs, nullptr);
                 InvalidateRect(hwnd, nullptr, FALSE);
@@ -1053,7 +1064,9 @@ LRESULT CALLBACK ToastProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
               std::string text = st->session.activeText();
               HWND targetFg = st->targetForeground;
               DestroyWindow(hwnd);
-              InsertTextAtFocus(text, targetFg);
+              if (!InsertTextAtFocus(text, targetFg)) {
+                CopyToClipboard(text);
+              }
             }
             return 0;
           }
@@ -1207,8 +1220,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     if (action == OcrAction::kCopy || action == OcrAction::kCopyAndInsert) {
       toast.copyFailed = !CopyToClipboard(text);
     }
-    if (action == OcrAction::kCopyAndInsert || action == OcrAction::kInsert) {
-      InsertTextAtFocus(text, initialForeground);
+    if (action == OcrAction::kCopyAndInsert) {
+      toast.insertFailed = !InsertTextAtFocus(text, initialForeground);
+    } else if (action == OcrAction::kInsert) {
+      if (!InsertTextAtFocus(text, initialForeground)) {
+        toast.insertFailed = true;
+        toast.insertFellBackToCopy = CopyToClipboard(text);
+        toast.copyFailed = !toast.insertFellBackToCopy;
+      }
     }
   }
 

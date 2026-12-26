@@ -547,7 +547,7 @@ class OcrToastWidget : public QWidget {
 
       auto* buttons = new QHBoxLayout();
       buttons->setSpacing(8);
-      if (res.canToggleLineBreaks()) {
+      if (res.canToggleLineBreaks() && action_ != OcrAction::kInsert) {
         toggleBtn_ = new QPushButton(Tr(session_.keepLineBreaks() ? "移除換行" : "保留換行"), this);
         QObject::connect(toggleBtn_, &QPushButton::clicked, [this] {
           if (auto updated = session_.toggleLineBreaks()) {
@@ -614,7 +614,7 @@ class OcrToastWidget : public QWidget {
 
  private:
   QString headerText() const {
-    if (engineMissing_) return Tr("尚無可用的 OCR 引擎，請在設定下載本機模型");
+    if (engineMissing_) return Tr("尚無可用的 OCR 引擎，請在設定下載並切換至本機離線模型");
     const OcrResult& res = session_.lastResult();
     if (res.empty()) return Tr("未偵測到文字");
     uint32_t chars = CountChars(session_.activeText());
