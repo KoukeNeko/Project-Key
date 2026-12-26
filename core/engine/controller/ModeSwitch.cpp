@@ -46,18 +46,6 @@ void Controller::syncEnglishMode() {
 }
 
 void Controller::showMode(bool managesKeyboard) {
-  if (fieldKind_ == FieldKind::kPassword) {
-    env_.shiftWalk.reset();
-    recentText_.clear();
-    return;
-  }
-  if (fieldKind_ == FieldKind::kLatin) {
-    fieldLatin_ = true;
-    env_.shiftWalk.reset();
-    recentText_.clear();
-    if (env_.settings->flag(Setting::kShowModeOnFocus)) showModeBadge();
-    return;
-  }
   game_.refresh(*env_.settings, managesKeyboard);
   if (!game_.chatting()) restoreModeBeforeChat();  // left in a chat of a game that has not said yet it lost the focus
   if (!env_.settings->flag(Setting::kModePerApp)) {
@@ -89,6 +77,12 @@ void Controller::showMode(bool managesKeyboard) {
   env_.shiftWalk.reset();  // a new field: the next tap goes back to the mode last typed in
   recentText_.clear();     // and what was typed in the last one is not before its caret
   if (!ChineseOn(*env_.settings)) loadJapanese(/*pairs=*/true);  // 日 alone: what is typed from the start
+  if (fieldKind_ == FieldKind::kPassword) return;
+  if (fieldKind_ == FieldKind::kLatin) {
+    fieldLatin_ = true;
+    if (env_.settings->flag(Setting::kShowModeOnFocus)) showModeBadge();
+    return;
+  }
   if (game_.suspended()) {
     if (game_.firstTime(*env_.settings)) client_.showIndicator("遊戲模式（Alpha）：聊天時請按右 Shift");
     return;

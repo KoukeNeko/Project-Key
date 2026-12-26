@@ -365,6 +365,7 @@ STDMETHODIMP TextService::Deactivate() {
   SafeRelease(compositionContext_);
   panelCaret_ = 0;
   caretTracker_ = {};
+  fieldKind_ = FieldKind::kNormal;
   watchLayout(nullptr);
   SafeRelease(threadMgr_);
   engine_.disconnect();
@@ -388,12 +389,14 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
   ITfContext* context = nullptr;
   if (focus) focus->GetTop(&context);
   if (!context || keyboardDisabled(context)) {
+    fieldKind_ = FieldKind::kNormal;
     noticeManagedKeyboard(context != nullptr);
   } else {
     KeyEvent k;
     k.capsLock = (GetKeyState(VK_CAPITAL) & 1) != 0;
     Protocol::Message show{Protocol::Request::kShowMode, k, managedWindow_ && managedWindow_ == GetFocus()};
-    show.fieldKind = fieldKindOf(context);
+    fieldKind_ = fieldKindOf(context);
+    show.fieldKind = fieldKind_;
     request(context, show);
     syncOpen(/*leaving=*/false);  // the mode may have changed in another app, or the state in a field without input
   }
@@ -891,7 +894,9 @@ bool TextService::takeDictationKey(const KeyPress& press, BOOL* eaten) {
     return true;
   }
   if (press.repeat || !matchesDictationDown(press.vk)) return false;
-  std::optional<Protocol::Reply> reply = engine_.send({Protocol::Request::kDictationKey, {}, true});
+  Protocol::Message dictation{Protocol::Request::kDictationKey, {}, true};
+  dictation.fieldKind = fieldKind_;
+  std::optional<Protocol::Reply> reply = engine_.send(dictation);
   if (reply && reply->handled) {
     dictationHeld_ = true;
     dictationHeldVk_ = press.vk;
@@ -1010,8 +1015,23 @@ void TextService::keyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOO
   if (takeDictationKey(press, eaten)) return;
   if (!repeat && MatchesShortcut(simplifiedBinding_, vk, CurrentModifierKeys()) &&
       takeReply(press, engine_.send({Protocol::Request::kToggleSimplified, {}, true}), eaten)) return;
+  // Chromium / Electron / WebView2 share one ITfContext across inputs on a page and update
+  // GUID_PROP_INPUTSCOPE without firing OnSetFocus; sync when starting a fresh key outside composition.
+  if (!composition_ && !repeat) {
+    FieldKind now = fieldKindOf(context);
+    if (now != fieldKind_) {
+      fieldKind_ = now;
+      KeyEvent k;
+      k.capsLock = (GetKeyState(VK_CAPITAL) & 1) != 0;
+      Protocol::Message show{Protocol::Request::kShowMode, k, managedWindow_ && managedWindow_ == GetFocus()};
+      show.fieldKind = now;
+      request(context, show);
+      syncOpen(/*leaving=*/false);
+    }
+  }
   if (takeModifier(press)) return;
   Protocol::Message message{Protocol::Request::kKeyDown, keyEvent(wParam, lParam)};
+  message.fieldKind = fieldKind_;
   if (reviewWindow_ && takeReviewKey(press, message.key, eaten)) return;
   message.reviewable = reviewEnabled_ && composition_ && compositionContext_ == context &&
       (wParam == VK_RETURN || wParam == VK_TAB) && clickWindow_ && reviewableField(context);
@@ -1023,8 +1043,9 @@ void TextService::keyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOO
   bool typing = !message.key.characters.empty() && !message.key.control && !message.key.alt && !message.key.win;
   bool backspace = wParam == VK_BACK && !message.key.shift && !message.key.control && !message.key.alt && !message.key.win;
   bool reconvert = wParam == VK_BACK && message.key.shift && !message.key.control && !message.key.alt && !message.key.win;
-  const bool sendsText = (englishMode_ && game_ != GameState::kSuspended && (wParam == VK_TAB || typing || backspace)) ||
-                         (!englishMode_ && !composition_ && (typing || reconvert));
+  const bool sendsText = fieldKind_ != FieldKind::kPassword &&
+                         ((englishMode_ && game_ != GameState::kSuspended && (wParam == VK_TAB || typing || backspace)) ||
+                          (!englishMode_ && !composition_ && (typing || reconvert)));
   if (sendsText) {
     if (auto before = textBeforeCaret(context)) message.context = std::move(*before);
     else message.contextUnknown = true;
@@ -1401,7 +1422,9 @@ void TextService::requestForFocus(const Protocol::Message& message) {
 // MARK: Applying replies
 
 std::optional<Protocol::Reply> TextService::request(ITfContext* context, const Protocol::Message& message) {
-  std::optional<Protocol::Reply> reply = engine_.send(message);
+  Protocol::Message out = message;
+  out.fieldKind = fieldKind_;
+  std::optional<Protocol::Reply> reply = engine_.send(out);
   if (reply && context) {
     // Retry pending work after input, never in a loop of posted messages.
     if (message.pollsRefine && reply->refine && clickWindow_) {
@@ -1460,6 +1483,8 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply, bool 
     syncOpen(/*leaving=*/false);
   }
   UseTheme(reply);
+  // Entering a password field turns off a Caps Lock lit by the mode switch, then leaves Caps Lock alone.
+  if (capsLockSwitch_ && !reply.capsLockSwitch && fieldKind_ == FieldKind::kPassword) syncCapsLock(/*leaving=*/true);
   capsLockSwitch_ = reply.capsLockSwitch;
   // A press already set the lock unlike the mode it left, which the server has just switched to.
   if (!capsLockPressed_) syncCapsLock(/*leaving=*/false);

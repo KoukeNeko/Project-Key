@@ -1108,6 +1108,7 @@ static UIFont *SymbolFont(NSString *symbol) {
   PKKeyButton *_pageKey, *_modeKey, *_commaKey, *_globeKey, *_spaceKey, *_erKey, *_deleteKey, *_returnKey, *_shiftKey;
   BOOL _english;  // the letters page in place of Zhuyin's
   BOOL _fieldForcedEnglish;  // _english set automatically for a password/email/ASCII field
+  BOOL _fieldSavedJapanese;  // _japanese before _fieldForcedEnglish switched to the letters page
   BOOL _japanese;  // 日: kana typed through the Controller, on the letters page (romaji) or Zhuyin's
   BOOL _romanized;  // the pinyin page in place of Zhuyin's, for a romanization
   BOOL _shift;    // the next letter is a capital
@@ -1462,7 +1463,10 @@ static ProjectKey::FieldKind FieldKindOfProxy(id<UITextDocumentProxy> proxy) {
   _controller->setPersonalEnabled(kind != ProjectKey::FieldKind::kPassword);
   _controller->setFieldKind(kind);
   if (kind != ProjectKey::FieldKind::kNormal) {
-    if (!_english) _fieldForcedEnglish = YES;
+    if (!_english) {
+      _fieldForcedEnglish = YES;
+      _fieldSavedJapanese = _japanese;
+    }
     _english = YES;
     _japanese = NO;
     _symbols = NO;
@@ -1470,6 +1474,13 @@ static ProjectKey::FieldKind FieldKindOfProxy(id<UITextDocumentProxy> proxy) {
   } else if (_fieldForcedEnglish) {
     _fieldForcedEnglish = NO;
     _english = NO;
+    if (_fieldSavedJapanese && [self japaneseSetting]) {
+      _japanese = YES;
+    } else {
+      _japanese = NO;
+      if (_fieldSavedJapanese) _controller->setJapaneseMode(false);
+    }
+    _fieldSavedJapanese = NO;
     [self updatePage];
   }
 }
@@ -2124,6 +2135,10 @@ static ProjectKey::FieldKind FieldKindOfProxy(id<UITextDocumentProxy> proxy) {
   [self clearEnglishGlide];
   _forceIdleTools = NO;
   _fieldForcedEnglish = NO;
+  if (_fieldSavedJapanese) {
+    _fieldSavedJapanese = NO;
+    _controller->setJapaneseMode(false);
+  }
   if (_english && _controller && _controller->fieldKind() == ProjectKey::FieldKind::kLatin && _controller->englishMode()) {
     _controller->toggleMode();
   }

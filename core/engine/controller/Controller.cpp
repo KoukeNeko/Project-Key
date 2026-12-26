@@ -126,7 +126,10 @@ void Controller::setFieldKind(FieldKind kind) {
     finishReview(false);
     endLookup();
     forgetEnglishRun();
-    if (kind == FieldKind::kPassword) dictation_.interrupt();
+    if (kind == FieldKind::kPassword) {
+      dictation_.stop();
+      dictated_.clear();
+    }
     commit();
     clearTransientState();
     recentText_.clear();
@@ -451,6 +454,11 @@ bool Controller::dictationPreviewEnded() {
 }
 
 void Controller::insertDictation(const std::string& text) {
+  if (fieldKind_ == FieldKind::kPassword) {
+    dictation_.stop();
+    dictated_.clear();
+    return;
+  }
   std::string said = dictation_.finish(text);
   if (said.empty()) return;
   dictated_ += said;
@@ -460,6 +468,10 @@ void Controller::insertDictation(const std::string& text) {
 void Controller::dictationFailed() { dictation_.failed(); }
 
 void Controller::flushDictation() {
+  if (fieldKind_ == FieldKind::kPassword) {
+    dictated_.clear();
+    return;
+  }
   if (dictated_.empty() || !composer_->isEmpty() || choosing_) return;
   std::string text = std::exchange(dictated_, {});
   client_.insertText(text);
@@ -510,11 +522,13 @@ bool Controller::handleKey(const KeyEvent& event) {
     forgetEnglishRun();
     recentText_.clear();
     env_.capsLock = event.capsLock;
-    std::string lowered = Lowercase(event.characters);
-    if (event.capsLock && !event.shift && lowered != event.characters &&
-        SwitchesMode(*env_.settings, Setting::kCapsLockToggle)) {
-      insertText(lowered);
-      return true;
+    if (!event.control && !event.alt && !event.win && !event.dead) {
+      std::string lowered = Lowercase(event.characters);
+      if (event.capsLock && !event.shift && lowered != event.characters &&
+          SwitchesMode(*env_.settings, Setting::kCapsLockToggle)) {
+        insertText(lowered);
+        return true;
+      }
     }
     return false;
   }

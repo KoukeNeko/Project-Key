@@ -37,6 +37,8 @@ class DictationController {
   void breakHold();
   // A key or a reset: as breakHold, and the preview leaves the document.
   void interrupt();
+  // Stops any active dictation phase (including hands-free and transcribing) and drops its preview.
+  void stop();
   // No model could load to transcribe what was recorded, which is lost.
   void failed();
   // The transcription cleaned of fillers; empty when it was cancelled meanwhile or nothing was recognized.

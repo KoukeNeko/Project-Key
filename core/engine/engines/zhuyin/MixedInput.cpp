@@ -713,6 +713,7 @@ void ZhuyinComposer::addTrailingNumberEdges(KeyRun& run, const std::vector<bool>
   const BopomofoKeyboardLayout* layout = reading_.keyboardLayout();
   for (size_t k = 1; k < N; k++) {
     if (!englishEnds[k]) continue;
+    size_t start = k;
     size_t i = k;
     if (rawKeys[k] == '.' && k + 1 < N && IsNumberKey(rawKeys[k + 1]) && rawKeys[k + 1] != '.') {
       i = k + 1;
@@ -739,11 +740,11 @@ void ZhuyinComposer::addTrailingNumberEdges(KeyRun& run, const std::vector<bool>
                      (j == N && j - i > 2 && layout->syllableFromKeySequence(rawKeys.substr(j - 1)).hasConsonant() &&
                       spellsSyllables(rawKeys.substr(i, j - i - 1), j - i - 1)));
       Edge number;
-      number.from = i;
+      number.from = start;
       number.to = j;
       number.kind = EdgeKind::kNumber;
       number.score = zhuyin ? -13.0 : lastPoint ? -2.1 : -2.0;
-      number.mixed.rawKeys = rawKeys.substr(i, j - i);
+      number.mixed.rawKeys = rawKeys.substr(start, j - start);
       number.mixed.pureEnglish = true;
       applyMixedAlternatives(number.mixed, 0);
       run.edges.push_back(std::move(number));
@@ -1234,8 +1235,8 @@ void ZhuyinComposer::addEnglishEdges(KeyRun& run) const {
         if (hasUpper || hasUnderscore) {
           if (j - i > 64) break;
         } else if (!dotted) {
-          // Only look ahead for the first dot or '@'. Never extend the English dictionary search.
-          auto tail = std::string_view(rawKeys).substr(i + 32, std::min<size_t>(kMaxDomainLabel - 31, N - (i + 32)));
+          // Only look ahead for the first dot (up to 63-char domain label) or '@' (up to 64-char email local-part).
+          auto tail = std::string_view(rawKeys).substr(i + 32, std::min<size_t>(kMaxDomainLabel - 30, N - (i + 32)));
           if (j - i == 33 && tail.find('.') == std::string_view::npos && tail.find('@') == std::string_view::npos) break;
           continue;
         }
@@ -1575,39 +1576,6 @@ void ZhuyinComposer::reparseActiveRun(bool forceWalk, bool ending) {
   offerRunnerUps(run, bestEdges, hasMixedEdge);
 
   if (forceWalk || gridChanged || readingShown_ != wasShown) walk();
-}
-
-// Whether `local` is a valid email local-part (RFC 5321/5322 dot-atom subset used in everyday addresses).
-bool IsValidEmailLocal(std::string_view local) {
-  if (local.empty() || local.size() > 64 || local.front() == '.' || local.back() == '.' ||
-      local.find("..") != std::string_view::npos) {
-    return false;
-  }
-  bool hasAlnum = false;
-  for (char c : local) {
-    bool alnum = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
-    hasAlnum = hasAlnum || alnum;
-    if (!alnum && c != '.' && c != '_' && c != '+' && c != '-') return false;
-  }
-  return hasAlnum;
-}
-
-// Whether `domain` is a valid partial or complete domain while typing after '@'.
-bool IsValidDomainPrefix(std::string_view domain) {
-  if (domain.size() > kMaxDomainLength) return false;
-  if (domain.empty()) return true;
-  if (domain.front() == '.' || domain.front() == '-' || domain.find("..") != std::string_view::npos) return false;
-  size_t labelLen = 0;
-  for (char c : domain) {
-    if (c == '.') {
-      if (labelLen == 0 || labelLen > kMaxDomainLabel) return false;
-      labelLen = 0;
-      continue;
-    }
-    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-')) return false;
-    if (++labelLen > kMaxDomainLabel) return false;
-  }
-  return true;
 }
 
 }  // namespace ProjectKey

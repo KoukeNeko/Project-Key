@@ -43,6 +43,11 @@ std::string Session::answer(Protocol::Message& message) {
     controller_->setDeferredRerank(message.refines);
     if (message.type != Protocol::Request::kRefine && message.type != Protocol::Request::kPlace &&
         message.type != Protocol::Request::kState) awaitingRefine_ = false;
+    if (message.type == Protocol::Request::kShowMode || message.type == Protocol::Request::kKeyDown ||
+        message.type == Protocol::Request::kShift || message.type == Protocol::Request::kCapsLock ||
+        message.type == Protocol::Request::kDictationKey) {
+      controller_->setFieldKind(message.fieldKind);
+    }
     handle(message);
     if (message.version >= Protocol::kFirstFramed) {
       for (const Protocol::Operation& o : recorder_.reply.operations) {
@@ -111,7 +116,6 @@ void Session::handle(Protocol::Message& message) {
     case Protocol::Request::kToggleGrid: controller_->toggleGrid(); break;
     case Protocol::Request::kScrollCandidates: controller_->scrollCandidates(message.row); break;
     case Protocol::Request::kShowMode:
-      controller_->setFieldKind(message.fieldKind);
       controller_->setCapsLock(message.key.capsLock);
       controller_->showMode(message.down);
       break;
@@ -166,7 +170,8 @@ void Session::refine(bool polls) {
 // What every reply tells of the settings and modes.
 void Session::fillState(Protocol::Request type) {
   if (!settings_.flag(Setting::kEnglishMode)) environment_.englishMode = false;
-  const bool fieldDirect = controller_->fieldKind() == Controller::FieldKind::kPassword ||
+  const bool passwordField = controller_->fieldKind() == Controller::FieldKind::kPassword;
+  const bool fieldDirect = passwordField ||
                            (controller_->fieldKind() == Controller::FieldKind::kLatin && controller_->englishMode());
   recorder_.reply.englishMode = controller_->englishMode();
   recorder_.reply.widthOffered = settings_.flag(Setting::kFullWidthToggle);
@@ -177,7 +182,7 @@ void Session::fillState(Protocol::Request type) {
   recorder_.reply.appearance = settings_.get(Setting::kAppearance);
   recorder_.reply.themeColor = settings_.get(Setting::kThemeColor);
   recorder_.reply.customThemeColor = static_cast<uint32_t>(settings_.get(Setting::kCustomThemeColor));
-  recorder_.reply.capsLockSwitch = SwitchesMode(settings_, Setting::kCapsLockToggle);
+  recorder_.reply.capsLockSwitch = passwordField ? false : SwitchesMode(settings_, Setting::kCapsLockToggle);
   recorder_.reply.refine = type == Protocol::Request::kRefine ? awaitingRefine_ : controller_->canRefine();
   recorder_.reply.japanese = fieldDirect ? false : JapaneseModeActive(environment_);
   recorder_.reply.game = controller_->gameState();

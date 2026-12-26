@@ -1433,7 +1433,9 @@ class Engine : public fcitx::InputMethodEngineV2 {
     auto flags = event.inputContext()->capabilityFlags();
     session->controller.setPersonalEnabled(!flags.test(fcitx::CapabilityFlag::Password) &&
                                            !flags.test(fcitx::CapabilityFlag::Sensitive));
-    session->controller.setFieldKind(FieldKindOf(flags));
+    FieldKind kind = FieldKindOf(flags);
+    session->controller.setFieldKind(kind);
+    if (kind == FieldKind::kPassword) SyncCapsLock(environment_, /*leaving=*/true);
     session->controller.setApp(event.inputContext()->program());  // empty when the frontend cannot tell, as for some Wayland apps
     if (event.type() == fcitx::EventType::InputContextFocusIn) session->focused();
     else session->controller.showMode();
@@ -1626,6 +1628,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
 
           Session* session = event.inputContext()->propertyFor(&factory_);
           Active active(session);
+          session->controller.setFieldKind(FieldKindOf(event.inputContext()->capabilityFlags()));
           if (handleDictationKey(session->controller, event) || !shift)
             return;
           const auto mods = event.rawKey().states();

@@ -544,9 +544,10 @@ class Connection : public Session {
 
   void dictationKey(bool down) {
     // A sandboxed app has no microphone permission of its own, so it cannot have the server record for it.
-    // A game's keys are its own; one held as the chat ends is still let go here.
-    const bool playing = down && controller_->gameState() == GameState::kSuspended;
-    if (!kDictates || !plainApp_ || playing || !gSettings.flag(Setting::kDictation)) {
+    // A game's keys and password fields are their own; one held as the chat ends is still let go here.
+    const bool blocked = down && (controller_->gameState() == GameState::kSuspended ||
+                                  controller_->fieldKind() == Controller::FieldKind::kPassword);
+    if (!kDictates || !plainApp_ || blocked || !gSettings.flag(Setting::kDictation)) {
       if (down) controller_->handleOtherModifier();  // an ordinary Alt
       return;
     }

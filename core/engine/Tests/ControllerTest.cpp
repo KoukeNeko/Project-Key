@@ -8583,6 +8583,15 @@ int main(int argc, char** argv) {
       if (got != email) std::fprintf(stderr, "Email mismatch: keys='%s' got='%s'\n", email, got.c_str());
       assert(got == email);
     }
+    const std::string longEmail64 = std::string(64, 'a') + "@example.com";
+    assert(typeAndCommit(longEmail64) == longEmail64);
+
+    // Dot + digits after an English word stays literal live before '@' (test.12 -> test.12, not testㄡ12).
+    ctrl.reset();
+    host.committed.clear();
+    typeRaw("test.12");
+    assert(host.marked == "test.12");
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.committed == "test.12");
 
     // Live email preedit stays smooth while typing and supports Backspace editing.
     ctrl.reset();
@@ -8727,6 +8736,81 @@ int main(int argc, char** argv) {
     ctrl.setFieldKind(Controller::FieldKind::kNormal);
     local.fullWidth = false;
     assert(!ctrl.englishMode() && !local.englishMode);
+
+    // Entering a password field cancels active hands-free / transcribing dictation and discards late results.
+    {
+      auto t0 = std::chrono::steady_clock::now();
+      local.dictation = {};
+      host.steps.clear();
+      host.committed.clear();
+      ctrl.dictationKey(true, t0);
+      ctrl.dictationKey(false, t0 + std::chrono::milliseconds(50));
+      ctrl.dictationKey(true, t0 + std::chrono::milliseconds(150));
+      assert(local.dictation.phase == DictationState::kHandsFree);
+      ctrl.setFieldKind(Controller::FieldKind::kPassword);
+      assert(local.dictation.phase == DictationState::kIdle);
+      assert(!host.steps.empty() && host.steps.back() == DictationStep::kCancel);
+      ctrl.insertDictation("secret");
+      assert(host.committed.empty());
+      ctrl.setFieldKind(Controller::FieldKind::kNormal);
+    }
+
+    // Caps Lock with kCapsLockToggle in kLatin lowers plain uppercase typing, but preserves modified shortcuts (Ctrl+C, etc.).
+    prefs.set(Setting::kCapsLockToggle, 1);
+    ctrl.setFieldKind(Controller::FieldKind::kLatin);
+    {
+      host.committed.clear();
+      KeyEvent plainUpper;
+      plainUpper.characters = "A";
+      plainUpper.capsLock = true;
+      assert(ctrl.handleKey(plainUpper));
+      assert(host.committed == "a");
+
+      host.committed.clear();
+      KeyEvent ctrlC;
+      ctrlC.characters = "C";
+      ctrlC.capsLock = true;
+      ctrlC.control = true;
+      assert(!ctrl.handleKey(ctrlC));
+      assert(host.committed.empty());
+
+      KeyEvent altA;
+      altA.characters = "A";
+      altA.capsLock = true;
+      altA.alt = true;
+      assert(!ctrl.handleKey(altA));
+      assert(host.committed.empty());
+
+      KeyEvent winV;
+      winV.characters = "V";
+      winV.capsLock = true;
+      winV.win = true;
+      assert(!ctrl.handleKey(winV));
+      assert(host.committed.empty());
+    }
+    prefs.remove(Setting::kCapsLockToggle);
+    ctrl.setFieldKind(Controller::FieldKind::kNormal);
+
+    // kModePerApp + kLatin: focusing an email field in App B still saves App A's mode and leaves App B's own mode Chinese.
+    prefs.set(Setting::kModePerApp, 1);
+    local.englishMode = true;
+    ctrl.setApp("app.a");
+    ctrl.showMode();
+    assert(ctrl.englishMode() && local.englishMode);
+    ctrl.setApp("app.b");
+    ctrl.setFieldKind(Controller::FieldKind::kLatin);
+    ctrl.showMode();
+    assert(ctrl.englishMode() && !local.englishMode);  // App B starts Chinese, temporarily Latin in email field
+    ctrl.setFieldKind(Controller::FieldKind::kNormal);
+    ctrl.showMode();
+    assert(!ctrl.englishMode() && !local.englishMode);  // App B's normal field is Chinese
+    ctrl.setApp("app.a");
+    ctrl.showMode();
+    assert(ctrl.englishMode() && local.englishMode);  // App A's saved English mode is intact
+    prefs.remove(Setting::kModePerApp);
+    local.englishMode = false;
+    ctrl.setApp("");
+    ctrl.showMode();
 
     // 4. Pinyin (romanized) mixed input also keeps emails, identifiers, and alphanumeric runs intact.
     prefs.set(Setting::kKeyboardLayout, 5);  // 漢語拼音
