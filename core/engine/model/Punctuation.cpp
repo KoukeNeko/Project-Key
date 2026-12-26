@@ -2,6 +2,7 @@
 
 #include <array>
 
+#include "common/Utf8.h"
 #include "model/Lexicon.h"
 
 namespace ProjectKey::Punctuation {
@@ -52,6 +53,17 @@ std::string Reading(Lexicon& lm, std::string_view layoutName, char key, bool con
   std::string generic = "_punctuation_";
   generic.push_back(key);
   return lm.hasUnigrams(generic) ? generic : "";
+}
+
+bool LeavesQuoteOpen(std::string_view text) {
+  bool open = false;
+  for (size_t i = 0; i < text.size();) {
+    char32_t cp = NextCodePoint(text, i);
+    if (cp == U'\n' || cp == U'\r') open = false;
+    else if (cp == U'「') open = true;
+    else if (cp == U'」') open = false;
+  }
+  return open;
 }
 
 }  // namespace ProjectKey::Punctuation

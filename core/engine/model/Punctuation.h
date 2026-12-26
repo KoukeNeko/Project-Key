@@ -32,6 +32,9 @@ const std::string& UserReading(const std::string& reading);
 // composers so all composers follow one lookup rule.
 std::string Reading(Lexicon& lm, std::string_view layoutName, char key, bool control);
 
+// Whether `text` has an unclosed 「 since the last line break, which the next " closes.
+bool LeavesQuoteOpen(std::string_view text);
+
 }  // namespace Punctuation
 
 }  // namespace ProjectKey

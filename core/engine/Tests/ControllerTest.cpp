@@ -2478,6 +2478,16 @@ int main(int argc, char** argv) {
       assert(send(Special(ProjectKey::Key::kSpace)) && snapClient.committed == "「");
       snapClient.committed.clear();  // user deleted 「 in the app
       assert(send(Shifted("\"")) && snapClient.marked == "「");
+      assert(send(Special(ProjectKey::Key::kSpace)) && snapClient.committed == "「");
+      // The same with Pinyin typed before the ", which finds the composition open.
+      snapClient.committed.clear();
+      for (char c : std::string_view("ni3hao3")) assert(send(Press(std::string(1, c))));
+      assert(send(Shifted("\"")) && snapClient.committed == word && snapClient.marked == "「");
+      assert(send(Special(ProjectKey::Key::kSpace)) && snapClient.committed == word + "「");
+      // A symbol list left for Pinyin hides the app's text as a composition does: 「 is still open.
+      assert(send(Press("`")) && !snapClient.marked.empty());
+      for (char c : std::string_view("ni3hao3")) assert(send(Press(std::string(1, c))));
+      assert(send(Shifted("\"")) && snapClient.marked == "」");
       assert(send(Special(ProjectKey::Key::kEscape)) && snapClient.marked.empty());
     }
 

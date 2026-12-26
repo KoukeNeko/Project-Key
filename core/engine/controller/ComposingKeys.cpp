@@ -10,6 +10,7 @@
 #include "controller/Typing.h"
 #include "engines/japanese/JapaneseComposer.h"
 #include "engines/zhuyin/ZhuyinComposer.h"
+#include "model/Punctuation.h"
 
 namespace ProjectKey {
 
@@ -18,18 +19,6 @@ static bool IsTypedCharacter(const std::string& text) {
   size_t i = 0;
   char32_t cp = text.empty() ? 0 : NextCodePoint(text, i);
   return cp >= 0xa0 && (cp < 0xe000 || cp > 0xf8ff);
-}
-
-// Whether `text` has an unclosed 「 since the last line break, for stateless quote pairing on ".
-static bool HasUnclosedLeftCornerQuote(std::string_view text) {
-  bool open = false;
-  for (size_t i = 0; i < text.size();) {
-    char32_t cp = NextCodePoint(text, i);
-    if (cp == U'\n' || cp == U'\r') open = false;
-    else if (cp == U'「') open = true;
-    else if (cp == U'」') open = false;
-  }
-  return open;
 }
 
 // Lexicon::IsLiteral accepts '-' only as a standalone atom (grid separator); split around '-' so
@@ -405,16 +394,15 @@ bool Controller::typePunctuation(char& key, bool control, bool empty, bool hadEm
       }
     }
   }
-  // Stateless quote pairing on " in romanized mode: derive open/close before any in-key commit, because
-  // Windows TSF and Fcitx5 report pre-key textBeforeCaret() (empty while a composition is open).
+  // Stateless quote pairing on " in romanized mode, by recentText_, which handleKey keeps to the app's quotes.
   if (reading == "_punctuation_HanyuPinyin_\"" && halfWidth.empty()) {
-    std::string before = hadEmptyComposition && client_.knowsTextBeforeCaret() ? client_.textBeforeCaret() : recentText_;
+    std::string before = recentText_;
     if (!empty) {
       for (const Segment& seg : composer_->segments()) {
         if (seg.start + seg.length <= composer_->cursor()) before += seg.text;
       }
     }
-    if (HasUnclosedLeftCornerQuote(before)) reading = "_punctuation_HanyuPinyin_\"_close";
+    if (Punctuation::LeavesQuoteOpen(before)) reading = "_punctuation_HanyuPinyin_\"_close";
   }
   // In romanized mode, multi-candidate punctuation (e.g. / -> 、 / ／ ÷, < -> 《 〈 「 『) typed at the end
   // commits any preceding clause first and waits alone so Down can pick an alternative, while continuing to
