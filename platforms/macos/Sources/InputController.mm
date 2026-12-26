@@ -44,6 +44,7 @@ using ProjectKey::Key;
 
 @interface PKInputController : IMKInputController
 - (void)refreshPanelAnchor:(NSUInteger)revision;
+- (void)retakeTypedKeys;
 - (void)clickCandidateRow:(NSInteger)row index:(NSInteger)index;  // row -1: the chevron
 - (BOOL)scrollCandidates:(NSInteger)rows;
 - (BOOL)dictate:(ProjectKey::DictationStep)step;
@@ -1051,6 +1052,7 @@ class ClientAdapter : public ProjectKey::Client {
     tracker_ = {};
     markedText_ = nil;
     markedLength_ = 0;
+    retake_.reset();
     lastLine_ = sampledLine_ = NSZeroRect;
     previousCharacter_ = 0;
     panelCaret_ = 0;
@@ -1083,6 +1085,7 @@ class ClientAdapter : public ProjectKey::Client {
 
   void setComposition(const ProjectKey::Composition &composition) override {
     if (!client) return;
+    retake_.reset();
     NSString *text = String(composition.text);
     // The marked text replaces a converted word or an interrupted reading. Apps
     // honor a replacement range there more widely than an empty insertText.
@@ -1103,6 +1106,8 @@ class ClientAdapter : public ProjectKey::Client {
             replacementRange:kNoReplacementRange];
         replacing = kNoReplacementRange;
       }
+      const bool retakes = composition.replaceBefore && text.length && replacing.location != NSNotFound && inDiscord();
+      if (retakes) retake_ = Retake{std::exchange(replacing, kNoReplacementRange)};
       if (!text.length) {
         clearMarked();
         [client setMarkedText:@"" selectionRange:NSMakeRange(0, 0) replacementRange:replacing];
@@ -1123,6 +1128,12 @@ class ClientAdapter : public ProjectKey::Client {
       NSUInteger caret = std::min<NSUInteger>(composition.caret, text.length);
       if (caretBeforeLoneSymbol && composition.pendingZhuyin == 1 && text.length == 1 && !markedLength_) caret = 0;
       [client setMarkedText:marked selectionRange:NSMakeRange(caret, 0) replacementRange:replacing];
+      if (retakes) {
+        retake_->marked = marked;
+        retake_->caret = caret;
+        __weak PKInputController *owner = controller_;
+        dispatch_async(dispatch_get_main_queue(), ^{ [owner retakeTypedKeys]; });
+      }
       ++revision_;
       tracker_.edit(composition);
       markedText_ = text;
@@ -1132,6 +1143,27 @@ class ClientAdapter : public ProjectKey::Client {
       previousCharacter_ = panelCaret_ ? [text rangeOfComposedCharacterSequenceAtIndex:panelCaret_ - 1].location : 0;
     } @catch (NSException *exception) {
       NSLog(@"Project Key: setMarkedText failed: %@", exception);
+    }
+  }
+
+  // Discord's editor (Slate) deletes from its own caret, not the replacement range, and draws the typed keys
+  // again beside the marked text. An empty marked text over one character is a Backspace to it. Chromium
+  // keeps only the last marked text set during a key, and lets Tab move the focus without one: the
+  // composition is marked during the key, and taken off, the keys deleted and it marked again after it.
+  // shortcut: a Backspace for each UTF-16 unit, right for typed keys; go by character to replace other text.
+  // Slate editors in browsers and other apps still keep the keys; widen inDiscord() as they turn up.
+  void retakeTypedKeys() {
+    if (!retake_ || !client) return;
+    const Retake retake = *std::exchange(retake_, std::nullopt);
+    @try {
+      const NSRange none = NSMakeRange(0, 0);
+      [client setMarkedText:@"" selectionRange:none replacementRange:kNoReplacementRange];
+      for (NSUInteger end = NSMaxRange(retake.typed); end > retake.typed.location; --end) {
+        [client setMarkedText:@"" selectionRange:none replacementRange:NSMakeRange(end - 1, 1)];
+      }
+      [client setMarkedText:retake.marked selectionRange:NSMakeRange(retake.caret, 0) replacementRange:kNoReplacementRange];
+    } @catch (NSException *exception) {
+      NSLog(@"Project Key: replacing the typed keys failed: %@", exception);
     }
   }
 
@@ -1316,6 +1348,8 @@ class ClientAdapter : public ProjectKey::Client {
  private:
   NSString *clientBundleId() const { return hasBundleId ? bundleId : SafeBundleIdentifier(client); }
 
+  bool inDiscord() const { return [clientBundleId() hasPrefix:@"com.hnc.Discord"]; }  // PTB and Canary too
+
   // iTerm2's text fields and composer are AppKit's or WebKit's, which mark clauses; its terminal view does not.
   bool inITerm2Terminal() const {
     if (![clientBundleId() isEqualToString:kITerm2BundleIdentifier]) return false;
@@ -1465,6 +1499,13 @@ class ClientAdapter : public ProjectKey::Client {
 
   __weak PKInputController *controller_;
   ProjectKey::CaretTracker tracker_;
+  // The typed keys a composition takes the place of, until retakeTypedKeys.
+  struct Retake {
+    NSRange typed;
+    NSAttributedString *marked = nil;
+    NSUInteger caret = 0;
+  };
+  std::optional<Retake> retake_;
   NSUInteger revision_ = 0;
   NSString *markedText_ = nil;
   NSUInteger markedLength_ = 0;
@@ -2089,6 +2130,10 @@ static SEL MenuAction(ProjectKey::MenuCommand command) {
 
 - (void)refreshPanelAnchor:(NSUInteger)revision {
   _client->refreshPanelAnchor(revision);
+}
+
+- (void)retakeTypedKeys {
+  _client->retakeTypedKeys();
 }
 
 // The key's text is on its way to the app: the sentence model reads it after, in the background (Controller::refine).
