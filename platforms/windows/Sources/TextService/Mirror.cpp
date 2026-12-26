@@ -37,12 +37,24 @@ bool Shown(HWND hwnd) {
   return IsWindowVisible(hwnd) && !cloaked;
 }
 
+// GetWindowBand (undocumented; Windows 8 and later). When it cannot tell, the mirror stays.
+bool InDesktopBand(HWND hwnd) {
+  using GetBand = BOOL(WINAPI*)(HWND, DWORD*);
+  static const auto get = reinterpret_cast<GetBand>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetWindowBand"));
+  constexpr DWORD kDesktopBand = 1;  // ZBID_DESKTOP
+  DWORD band = 0;
+  return get && get(hwnd, &band) && band == kDesktopBand;
+}
+
 }  // namespace
 
 void Mirror::follow(HWND owner, DWORD server) {
   if (!owner || !server) return;
   if (owner == owner_ && server == server_ && hook_) return;
   stop();
+  // WinUI 3 apps are immersive too, but on the desktop: the copy and the server's window would keep raising
+  // themselves over each other there, which flickers.
+  if (InDesktopBand(owner)) return;
   owner_ = owner;
   server_ = server;
   hook_ = SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_UNCLOAKED, nullptr, OnEvent, server_, 0, WINEVENT_OUTOFCONTEXT);
