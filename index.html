@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Project Key 免費中文輸入法｜注音、拼音、日文，支援 Mac、Windows、Linux</title>
-<meta name="description" content="Project Key 是免費的中文輸入法，支援注音、拼音、雙拼與日文輸入（Beta），依整句上下文選字，選字運算全部在本機完成。適用於 macOS、Windows 與 Linux。">
+<meta name="description" content="Project Key 是免費開源的中文輸入法，支援注音、拼音、雙拼與日文輸入（Beta），打完整句再依上下文選字，全程離線執行。適用於 macOS、Windows 與 Linux。">
 <!-- Carried over from the previous gh-pages landing page: Search Console verification, canonical URL, share card. -->
 <meta name="google-site-verification" content="wUlDky6BYiaTRt3bYhsLmSqYRRPMu_xpuxBMCK92nz4">
 <link rel="canonical" href="https://koukeneko.github.io/Project-Key/">
@@ -15,7 +15,7 @@
 <meta property="og:locale" content="zh_TW">
 <meta property="og:url" content="https://koukeneko.github.io/Project-Key/">
 <meta property="og:title" content="Project Key 免費中文輸入法｜注音、拼音、日文，支援 Mac、Windows、Linux">
-<meta property="og:description" content="Project Key 是免費的中文輸入法，支援注音、拼音、雙拼與日文輸入（Beta），依整句上下文選字，選字運算全部在本機完成。適用於 macOS、Windows 與 Linux。">
+<meta property="og:description" content="免費開源的中文輸入法，支援注音、拼音、雙拼與日文輸入（Beta），打完整句再依上下文選字，全程離線執行。適用於 macOS、Windows 與 Linux。">
 <meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
@@ -27,7 +27,7 @@
   "@type": "SoftwareApplication",
   "name": "Project Key",
   "alternateName": "Project Key 輸入法",
-  "description": "免費、公開原始碼的中文輸入法，提供注音、拼音、雙拼與日文輸入（Beta），支援 macOS、Windows 與 Linux（Fcitx5）。整句打完再一起選字，依上下文排序並標出可能選錯的詞；支援大千、倚天、許氏、漢語拼音、雙拼共 24 種排列，並可選配本機離線語音輸入。",
+  "description": "免費開源的中文輸入法，提供注音、拼音、雙拼與日文輸入（Beta），支援 macOS、Windows 與 Linux（Fcitx5）。打完整句再依上下文選字並標出沒把握的詞；支援大千、倚天、許氏、漢語拼音、雙拼共 24 種排列，另可選配離線語音輸入。",
   "url": "https://koukeneko.github.io/Project-Key/",
   "image": "https://koukeneko.github.io/Project-Key/og.png",
   "applicationCategory": "UtilitiesApplication",
@@ -51,7 +51,7 @@
 <style>
 :root{
   --end:#15171C;
-  --g:48px; --rail:64px; --side:400px; --gap:72px;
+  --g:48px; --side:390px; --gap:64px;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{background:var(--paper);color:var(--ink)}
@@ -61,12 +61,12 @@ a{color:inherit}
 button{font:inherit;color:inherit}
 code,kbd{font-family:var(--mono)}
 :focus-visible{outline:2px solid var(--co);outline-offset:3px}
-.wrap{max-width:1440px;margin-left:auto;margin-right:auto;padding-left:var(--g);padding-right:var(--g)}
+.wrap{max-width:1360px;margin-left:auto;margin-right:auto;padding-left:var(--g);padding-right:var(--g)}
 .nb{white-space:nowrap}
-h1,h2,.slogan{font-feature-settings:"palt"}
+h1,h2{font-feature-settings:"palt"}
 
 /* top bar */
-.top{height:72px;display:flex;align-items:center;gap:40px}
+.top{height:68px;display:flex;align-items:center;gap:36px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.02em;text-decoration:none}
 .brand img{display:block;width:24px;height:24px;border-radius:6px}
 .top nav{display:flex;gap:28px;font-size:14px;color:var(--dim);margin-left:auto}
@@ -78,20 +78,21 @@ h1,h2,.slogan{font-feature-settings:"palt"}
 .btn.line:hover{background:var(--card)}
 
 /* hero */
-.hero{display:flex;flex-direction:column}
-.modes{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px;margin:4px 0 6px}
-.modes button{font:500 14px var(--sans);color:var(--dim);background:none;border:0;border-radius:999px;height:32px;padding:0 16px;cursor:pointer}
-.modes button small{font:500 11px var(--mono);margin-left:4px;letter-spacing:.04em}
+.hero{display:flex;flex-direction:column;padding-top:4px;padding-bottom:64px}
+.modes{display:inline-flex;border:1px solid var(--line);border-radius:8px;padding:3px;margin:0 0 6px;background:var(--card)}
+.modes button{font:500 14px var(--sans);color:var(--dim);background:none;border:0;border-radius:5px;height:30px;padding:0 14px;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.modes button small{font:500 11px/18px var(--mono);padding:0 5px;border-radius:3px;border:1px solid var(--line);letter-spacing:.04em;color:var(--dim)}
 .modes button[aria-pressed=true]{background:var(--co);color:var(--on-co)}
+.modes button[aria-pressed=true] small{border-color:color-mix(in srgb,var(--on-co) 35%,transparent);color:var(--on-co)}
 .lat{display:block;width:100%;height:auto;overflow:visible}
-.zy{font:500 14px var(--sans);fill:var(--mute);letter-spacing:.06em}
-.zy.py{font:500 15px var(--mono);letter-spacing:0}
+.zy{font:500 13px var(--sans);fill:var(--mute);letter-spacing:.06em}
+.zy.py{font:500 14px var(--mono);letter-spacing:0}
 .mesh{stroke:var(--line);stroke-width:1}
-.route{fill:none;stroke:var(--co);stroke-width:7;stroke-linejoin:round;stroke-linecap:round}
+.route{fill:none;stroke:var(--co);stroke-width:6.5;stroke-linejoin:round;stroke-linecap:round}
 .st{fill:var(--paper);stroke:var(--node);stroke-width:1.25}
 .st.on{fill:var(--card);stroke:var(--co);stroke-width:3}
-.ch{font:400 18px var(--sans);fill:var(--mute)}
-.ch.on{font:700 26px var(--sans);fill:var(--ink)}
+.ch{font:400 17px var(--sans);fill:var(--mute)}
+.ch.on{font:700 24px var(--sans);fill:var(--ink)}
 .st.on,.ch.on{transition:fill .25s,stroke .25s,stroke-width .25s}
 /* while the route is drawn, a station lights up when the line reaches it */
 .lat.pending .st.on{fill:var(--paper);stroke:var(--node);stroke-width:1.25}
@@ -101,77 +102,68 @@ h1,h2,.slogan{font-feature-settings:"palt"}
 .lat.v .ch.on{font-size:19px}
 .lat.v .route{stroke-width:5}
 :lang(ja) .zy,:lang(ja) .ch{font-family:"Noto Sans JP",var(--sans)}
-.cap{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px 24px;margin-top:12px;font:400 13px var(--mono);color:var(--mute)}
+.cap{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px 24px;margin-top:8px;font:400 13px var(--mono);color:var(--mute)}
 .cap b{font-weight:600;color:var(--ink)}
-.cap .res{display:flex;align-items:baseline;gap:12px}
-.cap .res strong{font:700 20px var(--sans);color:var(--ink);letter-spacing:.04em}
-.k{display:inline-block;width:22px;height:5px;background:var(--co);border-radius:3px;vertical-align:middle}
-h1{font-size:22px;font-weight:700;line-height:1.4;margin-top:30px}
-.slogan{font-size:104px;font-weight:900;line-height:1.04;letter-spacing:-.01em;margin-top:6px}
-.slogan br{display:none}
-.row{display:grid;grid-template-columns:calc(var(--rail) + var(--side)) minmax(0,1fr);gap:var(--gap);align-items:end;margin-top:26px}
-.row p{font-size:17px;color:var(--dim)}
-.row .go{display:flex;align-items:flex-end;justify-content:space-between;gap:40px;flex-wrap:wrap}
+.cap .res{display:flex;align-items:baseline;gap:10px}
+.cap .res strong{font:700 18px var(--sans);color:var(--ink);letter-spacing:.04em}
+.k{display:inline-block;width:20px;height:5px;background:var(--co);border-radius:3px;vertical-align:middle}
+.head{margin-top:26px}
+h1{font-size:clamp(38px,4.5vw,64px);font-weight:900;line-height:1.12;letter-spacing:-.015em}
+h1 br{display:none}
+.row{display:grid;grid-template-columns:minmax(0,460px) minmax(0,1fr);gap:var(--gap);align-items:start;margin-top:24px}
+.row p{font-size:16px;line-height:1.75;color:var(--dim)}
+.row .go{display:flex;align-items:start;justify-content:space-between;gap:32px;flex-wrap:wrap}
 .stat{font:500 13px var(--mono);color:var(--mute)}
-.stat b{display:block;font:600 44px/1.1 var(--mono);color:var(--ink);letter-spacing:-.02em}
+.stat b{display:block;font:600 40px/1.12 var(--mono);color:var(--ink);letter-spacing:-.02em;margin-top:6px}
 .stat b span{color:var(--mute);font-weight:400}
-.inst{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
-.inst .os{font:500 12px var(--mono);color:var(--mute);letter-spacing:.04em}
-.cmd{display:flex;align-items:center;gap:12px;font:400 13px var(--mono);color:var(--ink);padding:6px 6px 6px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card);max-width:100%}
+.inst{display:flex;flex-direction:column;align-items:flex-start;gap:8px;max-width:100%}
+.inst .os{font:500 13px var(--mono);color:var(--mute);letter-spacing:.04em}
+.cmd{display:flex;align-items:center;justify-content:space-between;gap:12px;font:400 13px/1.65 var(--mono);color:var(--ink);padding:6px 6px 6px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card);max-width:100%}
+.cmd code,.cmd pre{font:inherit;color:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;padding:0;border:0;background:none}
 .cmd code{white-space:nowrap;overflow-x:auto}
-.cmd code::before{content:"$ ";color:var(--mute)}
 .copy{flex:none;height:32px;padding:0 12px;border:1px solid var(--line);border-radius:4px;background:var(--paper);font:500 13px var(--sans);cursor:pointer}
 .copy:hover{border-color:var(--ink)}
 .more{font-size:14px;color:var(--dim);text-decoration:none}
 .more:hover{color:var(--ink);text-decoration:underline}
 
-/* the sections hang on one line; its stations are the section numbers */
-.line{position:relative}
-.rail{position:absolute;width:6px;border-radius:3px;background:var(--line);z-index:0}
-.rail i{display:block;width:100%;height:0;border-radius:3px;background:var(--co)}
-.sec{padding-top:140px;padding-left:calc(var(--g) + var(--rail))}
-.sh{display:flex;align-items:center;gap:28px;margin:0 0 40px calc(-1 * var(--rail));font:500 13px var(--mono);color:var(--dim);letter-spacing:.06em}
-.sh b{position:relative;z-index:1;display:inline-grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;border:3px solid var(--node);background:var(--paper);font-weight:600;color:var(--mute);letter-spacing:0;transition:border-color .3s,background .3s,color .3s}
-.sh b.on{border-color:var(--co);background:var(--card);color:var(--ink)}
+/* sections */
+.sec{padding-top:120px}
+.eyebrow{font:500 13px var(--mono);color:var(--co-ink);letter-spacing:.06em;margin-bottom:14px}
 .grid{display:grid;grid-template-columns:var(--side) minmax(0,1fr);gap:var(--gap);align-items:start}
-h2{font-size:44px;font-weight:900;line-height:1.22;letter-spacing:-.01em}
-.lede{margin-top:20px;font-size:17px;color:var(--dim)}
+h2{font-size:40px;font-weight:900;line-height:1.22;letter-spacing:-.015em}
+.lede{margin-top:18px;font-size:17px;line-height:1.75;color:var(--dim)}
 .lede b{color:var(--ink);font-weight:700}
 .acts{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-top:28px}
 .fine{margin-top:24px;font-size:13px;line-height:1.8;color:var(--mute)}
-h3{font-size:18px;font-weight:700;line-height:1.5}
-.tag{display:inline-block;margin-left:8px;padding:0 7px;border:1px solid var(--line);border-radius:4px;font:500 11px/20px var(--mono);color:var(--dim);letter-spacing:.04em;vertical-align:2px}
-.tag.co{border-color:var(--co);background:var(--co);color:var(--on-co)}
-p code,li code{font-size:14px;padding:1px 6px;border:1px solid var(--line);border-radius:4px;background:var(--card)}
+h3{font-size:18px;font-weight:700;line-height:1.45}
+.tag{display:inline-block;margin-left:8px;padding:0 6px;border-radius:4px;background:var(--card);border:1px solid var(--line);font:500 11px/19px var(--mono);color:var(--dim);letter-spacing:.04em;vertical-align:2px}
+p code,li code{font-size:14px;padding:1px 6px;border-radius:4px;background:var(--card);border:1px solid var(--line)}
 
-/* 01: three signals laid over the same sentence, each at its own reach */
-.top2{display:grid;grid-template-columns:var(--side) minmax(0,1fr);gap:var(--gap);align-items:end}
-.top2 .lede{margin-top:0;max-width:640px}
-.layers{display:grid;grid-template-columns:var(--side) minmax(0,1fr);column-gap:var(--gap);row-gap:10px;margin-top:56px;align-items:center}
-.layers .cells{display:contents}
+/* how: three signals laid over the same sentence, each at its own reach */
+.top2{display:grid;grid-template-columns:var(--side) minmax(0,1fr);gap:var(--gap);align-items:start}
+.top2 .lede{margin-top:6px;max-width:640px}
+.layers{display:grid;grid-template-columns:var(--side) minmax(0,1fr);column-gap:var(--gap);row-gap:14px;margin-top:34px;align-items:center}
 .layers .lab{grid-column:1;font-size:15px;color:var(--dim);line-height:1.6}
-.layers .lab b{display:block;font-size:18px;color:var(--ink)}
-.layers .ch2{text-align:center;font-size:30px;font-weight:700;line-height:1.2}
-.layers .ch2 small{display:block;font:500 12px var(--sans);color:var(--mute);letter-spacing:.04em;margin-bottom:6px}
+.layers .lab b{display:block;font-size:17px;color:var(--ink);margin-bottom:2px}
+.layers .ch2{text-align:center;font-size:28px;font-weight:700;line-height:1.2}
+.layers .ch2 small{display:block;font:500 12px var(--sans);color:var(--mute);letter-spacing:.04em;margin-bottom:6px;white-space:nowrap}
 .lg{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));column-gap:8px;row-gap:8px;grid-column:2;align-items:center}
 .layers .row-c{grid-column:2;display:grid;grid-template-columns:repeat(11,minmax(0,1fr));column-gap:8px}
-.layers .ch2 small{white-space:nowrap}
 .w{height:40px;border:3px solid var(--co);border-radius:20px;background:var(--card);display:grid;place-items:center;font-weight:700;font-size:16px}
 .t{height:7px;border-radius:4px;background:var(--co)}
 .t:nth-child(3n+2){opacity:.7}
 .t:nth-child(3n){opacity:.45}
 .wh{height:10px;border-radius:5px;background:var(--co);position:relative}
-.wh::before,.wh::after{content:"";position:absolute;top:50%;width:22px;height:22px;margin-top:-14px;border-radius:50%;border:3px solid var(--co);background:var(--card)}
+.wh::before,.wh::after{content:"";position:absolute;top:50%;width:22px;height:22px;margin-top:-11px;border-radius:50%;border:3px solid var(--co);background:var(--card)}
 .wh::before{left:-4px}
 .wh::after{right:-4px}
-.layers .gapr{height:22px}
 
-/* 02 score */
+/* score */
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
 .stats dt{font-size:13px;color:var(--mute)}
-.stats dd{font:600 36px/1.2 var(--mono);letter-spacing:-.02em}
+.stats dd{font:600 36px/1.2 var(--mono);letter-spacing:-.02em;margin-top:2px}
 .stats dd small{font-size:16px;font-weight:400;color:var(--mute);margin-left:4px}
-.blocks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px;margin-top:36px}
+.blocks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px 40px;margin-top:36px}
 .blocks h3{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;margin-bottom:10px}
 .blocks h3 span{font:500 14px var(--mono);color:var(--ink)}
 .blocks h3 span small{color:var(--mute);font-size:13px}
@@ -184,18 +176,18 @@ p code,li code{font-size:14px;padding:1px 6px;border:1px solid var(--line);borde
 .key i{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--co);margin-right:8px;vertical-align:-1px}
 .key i.x{background:none;box-shadow:inset 0 0 0 1.6px var(--ink)}
 
-/* 03 correction demo */
-.demo{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:28px 28px 24px}
+/* correction demo: tonal surface without outer border so inner keycaps never read as nested boxes */
+.demo{border-radius:12px;background:var(--card);padding:28px 28px 24px}
 .demo:focus-visible{outline-offset:4px}
 .pre{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.pre .txt{font-size:34px;font-weight:500;letter-spacing:.04em;line-height:1.5}
-.pre .txt span{display:inline-block;border-radius:4px;padding:0 1px}
+.pre .txt{font-size:32px;font-weight:500;letter-spacing:.04em;line-height:1.5}
+.pre .txt span{display:inline-block;border-radius:4px;padding:0 2px}
 .pre .txt .doubt{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:8px}
 .pre .txt .cur{box-shadow:0 0 0 2px var(--co)}
 .pre .st-t{font:500 12px var(--mono);color:var(--mute);letter-spacing:.04em}
-.pre.sent .st-t{color:var(--co)}
-.cand{display:flex;gap:4px;margin-top:10px;font-size:20px;width:max-content;padding:4px;border:1px solid var(--line);border-radius:6px;background:var(--paper)}
-.cand span{padding:0 12px;border-radius:4px}
+.pre.sent .st-t{color:var(--co-ink)}
+.cand{display:flex;gap:4px;margin-top:10px;font-size:19px;width:max-content;padding:4px;border-radius:8px;background:var(--paper)}
+.cand span{padding:2px 12px;border-radius:5px}
 .cand b{font:500 12px var(--mono);color:var(--mute);margin-right:6px}
 .cand .hi{background:var(--co);color:var(--on-co)}
 .cand .hi b{color:var(--on-co)}
@@ -208,40 +200,34 @@ p code,li code{font-size:14px;padding:1px 6px;border:1px solid var(--line);borde
 .steps{list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
 .steps button{width:100%;height:100%;display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:0;border:0;background:none;text-align:left;cursor:pointer;font-size:14px;line-height:1.5;color:var(--mute)}
 .steps button:hover{color:var(--ink)}
-.steps .keys{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.steps .keys{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
 .steps .keys i{font-style:normal;font-size:12px;color:var(--mute);margin:0 2px}
-.steps kbd{display:inline-block;min-width:28px;padding:0 8px;border:1px solid var(--node);border-bottom-width:2px;border-radius:4px;background:var(--paper);font:600 12px/22px var(--mono);color:var(--ink);text-align:center}
+.steps kbd{display:inline-block;min-width:28px;padding:0 8px;border-radius:5px;background:var(--paper);box-shadow:inset 0 -2px 0 var(--line);font:600 12px/24px var(--mono);color:var(--ink);text-align:center}
 .steps button[aria-current=step]{color:var(--ink);font-weight:500}
-.steps button[aria-current=step] kbd{border-color:var(--co);box-shadow:0 0 0 2px var(--co)}
-.steps button.past kbd{background:var(--co);border-color:var(--co);color:var(--on-co)}
+.steps button[aria-current=step] kbd{box-shadow:0 0 0 2px var(--co)}
+.steps button.past kbd{background:var(--co);color:var(--on-co);box-shadow:none}
 .ctl{display:flex;align-items:center;flex-wrap:wrap;gap:10px 20px;margin-top:18px}
 .ctl .btn{height:40px;font-size:14px}
 .ctl p{font-size:13px;color:var(--mute)}
 
-/* 04 features as two lines of stops */
-.lines{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap);margin-top:48px}
-.lines .lab{font:500 12px var(--mono);color:var(--mute);letter-spacing:.06em;margin-bottom:18px}
-.stops{list-style:none;position:relative;padding-left:44px}
-.stops::before{content:"";position:absolute;left:12px;top:10px;bottom:10px;width:6px;border-radius:3px;background:var(--co)}
-.stops li{position:relative;padding-bottom:34px}
-.stops li:last-child{padding-bottom:0}
-.stops li::before{content:"";position:absolute;left:-41px;top:4px;width:18px;height:18px;border-radius:50%;border:3px solid var(--co);background:var(--card)}
-.stops p{margin-top:4px;font-size:15px;color:var(--dim)}
+/* features: spacious two-column typographic list, no decorative dots/rails */
+.feat-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap);margin-top:44px}
+.feat-col .lab{font:500 12px var(--mono);color:var(--mute);letter-spacing:.08em;padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:28px}
+.feat-list{list-style:none;display:flex;flex-direction:column;gap:28px}
+.feat-list p{margin-top:6px;font-size:15px;line-height:1.7;color:var(--dim)}
 
-/* 05 the end of the line: install, on ink */
-.end{color-scheme:dark;margin-top:140px;background:var(--end);color:var(--ink)}
-.end .sec{padding-top:96px}
-.end .sh{color:var(--dim)}
-.end .sh b{background:var(--end);color:var(--mute)}
-.end .sh b.on{background:var(--end);color:var(--ink)}
+/* install band */
+.end{color-scheme:dark;margin-top:128px;background:var(--end);color:var(--ink);border-top:1px solid var(--line)}
+.end .sec{padding-top:88px}
+.end .eyebrow{color:var(--co)}
 .end .lede{color:var(--dim)}
-.plat{border-top:1px solid var(--ink);margin-top:48px}
-.plat>div{display:grid;grid-template-columns:180px 200px minmax(0,1fr) 72px;gap:20px;align-items:center;padding:20px 0;border-bottom:1px solid var(--line)}
+.plat{border-top:1px solid var(--ink);margin-top:44px}
+.plat>div{display:grid;grid-template-columns:160px 190px minmax(0,1fr);gap:14px 20px;align-items:center;padding:22px 0;border-bottom:1px solid var(--line)}
 .plat h3{font-size:20px}
 .plat .req{font-size:13px;line-height:1.6;color:var(--dim)}
-.plat pre{font:400 13px/1.7 var(--mono);padding:10px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+.plat .cmd{width:100%;align-items:center}
 .plat .note{font-size:15px;color:var(--dim)}
-.plat .dl{grid-column:3/-1;margin-top:-6px;font-size:14px;line-height:1.7;color:var(--dim);overflow-wrap:anywhere}
+.plat .dl{grid-column:3/-1;margin-top:-2px;font-size:14px;line-height:1.7;color:var(--dim);overflow-wrap:anywhere}
 .plat .dl b{font-weight:500;color:var(--ink);margin-right:12px}
 .plat .dl a{color:var(--ink);text-underline-offset:3px}
 .plat .dl code{font:400 13px var(--mono);color:var(--ink);background:var(--card);border-color:var(--line)}
@@ -251,19 +237,19 @@ p code,li code{font-size:14px;padding:1px 6px;border:1px solid var(--line);borde
 .end .more:hover{color:var(--ink)}
 .after{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:center;margin-top:24px;font-size:14px;color:var(--dim)}
 .after p{flex:1 1 360px}
-footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px 40px;margin-top:120px;padding:28px 0 64px;border-top:1px solid var(--line);font-size:13px;color:var(--mute)}
+footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px 40px;margin-top:96px;padding:28px 0 56px;border-top:1px solid var(--line);font-size:13px;color:var(--mute)}
 footer nav{display:flex;flex-wrap:wrap;gap:24px}
 footer a{text-decoration:none}
 footer a:hover{color:var(--ink);text-decoration:underline}
 
-@media (max-width:1320px){
+@media (max-width:1280px){
   .row .go{justify-content:flex-start}
   .layers .ch2 small{font-size:11px;letter-spacing:0}
 }
 @media (max-width:1100px){
   :root{--side:minmax(0,1fr)}
   .grid,.top2{grid-template-columns:minmax(0,1fr);gap:32px}
-  .row{grid-template-columns:minmax(0,1fr)}
+  .row{grid-template-columns:minmax(0,1fr);gap:24px}
   .layers{grid-template-columns:minmax(0,1fr)}
   .layers .lab{grid-column:1;margin-top:14px}
   .lg,.layers .row-c{grid-column:1}
@@ -271,27 +257,25 @@ footer a:hover{color:var(--ink);text-decoration:underline}
   .top .theme{margin-left:auto}
 }
 @media (max-width:760px){
-  :root{--g:20px;--rail:0px}
-  .rail{display:none}
-  .sh b{border-color:var(--co);background:var(--card);color:var(--ink)}
-  .end .sh b{background:var(--end);color:var(--ink)}
-  .sh{gap:14px}
+  :root{--g:20px}
   .top{height:60px;gap:12px}
   .brand,.top .btn{white-space:nowrap}
-  .top .btn{padding:0 14px}
-  .head{order:-1}
-  h1{margin-top:8px;font-size:18px}
-  .slogan{font-size:52px;line-height:1.14}
-  .slogan br{display:inline}
-  .board{margin-top:16px}
-  .cap .res strong{font-size:17px}
-  .row p{font-size:16px}
-  .stat b{font-size:38px}
+  .top .btn{padding:0 14px;height:40px;font-size:14px}
+  .hero{padding-bottom:32px}
+  .head{order:-1;margin-top:6px}
+  h1{font-size:34px;line-height:1.18}
+  h1 br{display:inline}
+  .board{margin-top:12px}
+  .cap{margin-top:6px}
+  .cap .res strong{font-size:16px}
+  .row{margin-top:16px;gap:18px}
+  .row p{font-size:15px;line-height:1.68}
+  .stat b{font-size:34px}
   .cmd{font-size:12px}
   .cmd code{white-space:normal;overflow-wrap:anywhere}
-  .sec{padding-top:88px}
-  .sh{margin-bottom:24px}
-  h2{font-size:32px}
+  .sec{padding-top:80px}
+  .eyebrow{margin-bottom:10px}
+  h2{font-size:30px}
   .lede{font-size:16px}
   .layers{margin-top:32px;row-gap:8px}
   .layers .ch2{font-size:19px}
@@ -307,15 +291,14 @@ footer a:hover{color:var(--ink);text-decoration:underline}
   .cand{font-size:17px}
   .steps{grid-template-columns:minmax(0,1fr)}
   .steps button{flex-direction:row;align-items:center;gap:12px}
-  .lines{grid-template-columns:minmax(0,1fr);gap:40px;margin-top:32px}
-  .end{margin-top:88px}
+  .feat-cols{grid-template-columns:minmax(0,1fr);gap:40px;margin-top:32px}
+  .end{margin-top:84px}
   .end .sec{padding-top:64px}
-  .plat>div{grid-template-columns:minmax(0,1fr) auto;gap:10px 16px}
-  .plat .req{grid-column:1;grid-row:2}
-  .plat .copy{grid-column:2;grid-row:1}
-  .plat pre,.plat .note,.plat .dl{grid-column:1/-1}
-  .plat .dl{margin-top:0}
-  footer{margin-top:72px}
+  .plat>div{grid-template-columns:minmax(0,1fr);gap:8px 16px}
+  .plat .req{grid-column:1}
+  .plat .cmd,.plat .note,.plat .dl{grid-column:1/-1}
+  .plat .dl{margin-top:2px}
+  footer{margin-top:64px}
 }
 @media (max-width:360px){.top .btn small{display:none}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
@@ -324,7 +307,7 @@ footer a:hover{color:var(--ink);text-decoration:underline}
 <body>
 <header class="top wrap">
   <a class="brand" href="./"><img src="icon.svg" alt="" width="24" height="24">Project Key</a>
-  <nav aria-label="頁面章節"><a href="#how">選字方式</a><a href="#score">盲測成績</a><a href="#fix">修正選字</a><a href="#features">功能</a><a href="wiki/">Wiki</a></nav>
+  <nav aria-label="頁面章節"><a href="#how">選字機制</a><a href="#score">盲測結果</a><a href="#fix">快速修正</a><a href="#features">功能</a><a href="wiki/">Wiki</a></nav>
   <button class="theme" type="button" aria-label="暗色模式"></button>
   <a class="btn" href="#install">安裝 <small data-version>v0.21.5</small></a>
 </header>
@@ -337,57 +320,53 @@ footer a:hover{color:var(--ink);text-decoration:underline}
     <div class="cap"><span class="res"><i class="k"></i><span>引擎選出</span><strong id="cap-s"></strong></span><span id="cap-n"></span></div>
   </div>
   <div class="head">
-    <h1 id="h1">注音、拼音與日文輸入法</h1>
-    <p class="slogan">整句打完，<br>字就對了。</p>
+    <h1 id="h1">打完整句再轉換，<br>少停下來挑字。</h1>
   </div>
   <div class="row">
-    <p>Project Key 是免費的中文輸入法，支援注音、拼音與雙拼，另提供日文輸入（Beta），適用於 macOS、Windows 與 Linux。輸入整句後一次轉換，引擎依上下文在同音字組合中選出最可能的寫法，選字運算全部在本機完成。</p>
+    <p>Project Key 是免費開源的中文輸入法，適用 macOS、Windows 與 Linux，從選字到語音辨識全部離線執行。整句打完再看前後文排同音字，不用每兩個字就停下來選。</p>
     <div class="go">
-      <div class="stat">注音盲測整句正確<b>5,053<span>/5,700</span></b></div>
+      <div class="stat">注音盲測一次打對<b>5,053<span>/5,700</span></b></div>
       <div class="inst">
         <span class="os">macOS · Homebrew</span>
         <div class="cmd"><code id="c-hero">brew install --cask koukeneko/tap/project-key</code><button class="copy" type="button" data-copy="c-hero">複製</button></div>
-        <a class="more" href="#install">Windows、Linux 與 iOS 的安裝方式 →</a>
+        <a class="more" href="#install">Windows、Linux 與 iOS 安裝方式 →</a>
       </div>
     </div>
   </div>
 </section>
 
-<div class="line" id="line">
-<div class="rail" aria-hidden="true"><i></i></div>
-
 <section class="sec wrap" id="how" aria-labelledby="how-h">
-  <p class="sh"><b>01</b>選字方式</p>
+  <p class="eyebrow">選字機制</p>
   <div class="top2">
-    <h2 id="how-h">以整句為單位選字</h2>
-    <p class="lede">上方例句共 11 個音節，只計單字，詞庫中的同音組合約有 195 兆種。Project Key 在整句輸入完成後才轉換，以三種範圍的資料為候選評分，選出<b>整句分數最高的寫法</b>。</p>
+    <h2 id="how-h">不只看單詞，<span class="nb">連整句一起算</span></h2>
+    <p class="lede">上面這句 11 個音節，光算單字同音組合就有 195 兆種。多數注音輸入法只看到相鄰兩個詞，Project Key 會同時比對三層資訊，挑出<b>整句讀起來最順</b>的那個寫法。</p>
   </div>
-  <div class="layers" role="img" aria-label="同一句「明天早上七點要去搭高鐵」上的三層評分：詞語看各個詞，字元三元組看連續三個字，整句模型看整句">
+  <div class="layers" role="img" aria-label="同一句「明天早上七點要去搭高鐵」上的三層評分：詞庫看常用詞與詞頻，相鄰三字看連續三個字的搭配，整句語言模型看整句通順度">
     <span></span>
     <div class="row-c" aria-hidden="true">
       <span class="ch2"><small>ㄇㄧㄥˊ</small>明</span><span class="ch2"><small>ㄊㄧㄢ</small>天</span><span class="ch2"><small>ㄗㄠˇ</small>早</span><span class="ch2"><small>ㄕㄤˋ</small>上</span><span class="ch2"><small>ㄑㄧ</small>七</span><span class="ch2"><small>ㄉㄧㄢˇ</small>點</span><span class="ch2"><small>ㄧㄠˋ</small>要</span><span class="ch2"><small>ㄑㄩˋ</small>去</span><span class="ch2"><small>ㄉㄚ</small>搭</span><span class="ch2"><small>ㄍㄠ</small>高</span><span class="ch2"><small>ㄊㄧㄝˇ</small>鐵</span>
     </div>
-    <p class="lab"><b>詞語</b>依詞庫中的詞與詞頻組出候選</p>
+    <p class="lab"><b>詞庫</b>先用常用詞與詞頻組出候選斷詞</p>
     <div class="lg" aria-hidden="true">
       <span class="w" style="grid-column:1/span 2">明天</span><span class="w" style="grid-column:3/span 2">早上</span><span class="w" style="grid-column:5/span 2">七點</span><span class="w" style="grid-column:7/span 1">要</span><span class="w" style="grid-column:8/span 1">去</span><span class="w" style="grid-column:9/span 1">搭</span><span class="w" style="grid-column:10/span 2">高鐵</span>
     </div>
-    <p class="lab"><b>字元三元組</b>評估連續三個字的搭配</p>
+    <p class="lab"><b>相鄰三字</b>看每三個連續字平常常不常這樣接</p>
     <div class="lg" aria-hidden="true" id="tri"></div>
-    <p class="lab"><b>整句模型</b>字元級 GPT-2 評估整句是否通順</p>
+    <p class="lab"><b>整句語言模型</b>用小型字元級 GPT-2 判斷整句通不通順</p>
     <div class="lg" aria-hidden="true"><span class="wh" style="grid-column:1/-1"></span></div>
   </div>
-  <p class="fine">組合數為各讀音在詞庫中的單字數相乘：30 × 18 × 11 × 14 × 71 × 14 × 37 × 21 × 13 × 39 × 6 = 195,380,444,619,360。引擎實際以詞為單位比對；上圖的斷詞為示意。路線圖每欄只畫出詞頻最高的幾個字，上下位置不代表排序。詞庫源自 McBopomofo。</p>
+  <p class="fine">組合數為各讀音在詞庫中的單字數相乘：30 × 18 × 11 × 14 × 71 × 14 × 37 × 21 × 13 × 39 × 6 = 195,380,444,619,360。引擎實際以詞為單位比對，上圖斷詞為示意；首屏路徑圖每欄僅畫出最常用的幾個字，上下順序不代表排名。詞庫源自 McBopomofo。</p>
 </section>
 
 <section class="sec wrap" id="score" aria-labelledby="score-h">
-  <p class="sh"><b>02</b>盲測成績</p>
+  <p class="eyebrow">公開盲測</p>
   <div class="grid">
     <div>
-      <h2 id="score-h"><span class="nb">5,700 句盲測，</span><span class="nb">5,053 句整句正確</span></h2>
-      <p class="lede">第三批測試集涵蓋 19 個分類共 5,700 句（真實語料 4 類 1,200 句、生成語料 15 類 4,500 句），未用於任何輸入法的訓練或調整。每句以大千鍵位連續輸入，中途不手動選字，輸入完成後與原句比對。</p>
+      <h2 id="score-h"><span class="nb">5,700 句盲測，</span><span class="nb">5,053 句一次打對</span></h2>
+      <p class="lede">第三批測試集收錄 19 種領域共 5,700 句（真實語料 4 類 1,200 句、生成語料 15 類 4,500 句），完全不進訓練或調參。每句用大千鍵位一口氣打完、不手動選字，直接拿輸出與原句比對。</p>
       <div class="acts">
-        <a class="btn line" href="benchmark.html">與其他 11 套輸入法比較 →</a>
-        <a class="more" href="https://github.com/KoukeNeko/Project-Key/blob/fair-eval-2026-12/reports/fair-2026-12/mac-c/README.md">完整報告與重現 ↗</a>
+        <a class="btn line" href="benchmark.html">看其他 11 套輸入法對比 →</a>
+        <a class="more" href="https://github.com/KoukeNeko/Project-Key/blob/fair-eval-2026-12/reports/fair-2026-12/mac-c/README.md">完整報告與重現方式 ↗</a>
       </div>
     </div>
     <div>
@@ -402,55 +381,54 @@ footer a:hover{color:var(--ink);text-decoration:underline}
         <div><h3>新聞 news<span>269<small> / 300</small></span></h3><div class="dots" id="d-news"></div></div>
         <div><h3>維基 wiki<span>217<small> / 300</small></span></h3><div class="dots" id="d-wiki"></div></div>
       </div>
-      <p class="key"><span><i></i>整句正確</span><span><i class="x"></i>含錯字（真實 4 類 155 句）</span></p>
-      <p class="fine">上圖展示真實語料 4 類共 1,200 句（整句正確 1,045 句、87.1%）；其餘 15 個生成分類共 4,500 句為 89.1%。結果為 Project Key 0.21.5（models-2026-12-25）由跨平台共用 C++20 核心引擎（Windows x64）同集加測；帶前文全體正確率 90.3%、打字習慣 89.1%。Windows 峰值工作集 31.5 MB／提交 21.9 MB，macOS 峰值 footprint † 沿用同架構實測值 28.2 MB（0.19.3 macOS 實裝版實測為 88.4%、28.1 MB）。</p>
+      <p class="key"><span><i></i>整句正確</span><span><i class="x"></i>含錯字（真實 4 類共 155 句）</span></p>
+      <p class="fine">上圖為真實語料 4 類共 1,200 句（整句正確 1,045 句、87.1%）；其餘 15 個生成分類共 4,500 句為 89.1%。數據為 Project Key 0.21.5（models-2026-12-25）由共用 C++20 核心引擎（Windows x64）同集測得；帶前文全體正確率 90.3%、打字習慣 89.1%。Windows 峰值工作集 31.5 MB／提交 21.9 MB，macOS 峰值 footprint † 沿用同架構實測值 28.2 MB（0.19.3 macOS 實裝版為 88.4%、28.1 MB）。</p>
     </div>
   </div>
 </section>
 
 <section class="sec wrap" id="fix" aria-labelledby="fix-h">
-  <p class="sh"><b>03</b>修正選字</p>
+  <p class="eyebrow">快速修正</p>
   <div class="grid">
     <div>
-      <h2 id="fix-h">標出不確定的字，<span class="nb">只需修正一處</span></h2>
-      <p class="lede">盲測第 448 句的原句為「我明天再買一把新的還你」，0.16.0 輸出「我明天在買一把新的還你」。引擎將「在」標為不確定並加上底線；開啟候選後按 <code>Tab</code>，即可移到該字修正。</p>
+      <h2 id="fix-h">沒把握的字先畫底線，<span class="nb">按 Tab 跳過去改</span></h2>
+      <p class="lede">以盲測第 448 句「我明天再買一把新的還你」為例，舊版 0.16.0 曾把「再」選成「在」。只要引擎對某個字沒那麼有把握，就會先加上底線；按 <code>Space</code> 開候選再按 <code>Tab</code>，游標直接跳過去改那一個字。</p>
     </div>
     <div class="demo" id="demo" tabindex="0" aria-label="修正示範，可用鍵盤操作">
       <div class="pre" id="pre"><span class="txt" id="pre-t" aria-live="polite"></span><span class="st-t" id="pre-s"></span></div>
       <div class="cand" id="cand" data-on="false" aria-hidden="true"><span><b>1</b>在</span><span><b>2</b>再</span><span><b>3</b>載</span></div>
       <svg class="lat" id="fixsvg" role="img" aria-label="「在、再、載」三個同音字中，路線先經過「在」，修正後改經「再」"></svg>
       <ol class="steps" id="steps">
-        <li><button type="button" data-s="0"><span class="keys"><kbd>輸入</kbd></span><span>整句輸入完成，「在」加上底線</span></button></li>
-        <li><button type="button" data-s="1"><span class="keys"><kbd>Space</kbd><kbd>Tab</kbd></span><span>開啟候選，移到不確定的「在」</span></button></li>
-        <li><button type="button" data-s="2"><span class="keys"><kbd>2</kbd><i>或</i><kbd>→</kbd><kbd>Enter</kbd></span><span>改為「再」</span></button></li>
+        <li><button type="button" data-s="0"><span class="keys"><kbd>輸入</kbd></span><span>整句打完，「在」出現底線</span></button></li>
+        <li><button type="button" data-s="1"><span class="keys"><kbd>Space</kbd><kbd>Tab</kbd></span><span>開候選，跳到沒把握的「在」</span></button></li>
+        <li><button type="button" data-s="2"><span class="keys"><kbd>2</kbd><i>或</i><kbd>→</kbd><kbd>Enter</kbd></span><span>改成「再」</span></button></li>
         <li><button type="button" data-s="3"><span class="keys"><kbd>Enter</kbd></span><span>送出整句</span></button></li>
       </ol>
-      <div class="ctl"><button class="btn" type="button" id="next">下一步</button><p>點一下示範區，也可以直接用鍵盤照著按。</p></div>
+      <div class="ctl"><button class="btn" type="button" id="next">下一步</button><p>點一下示範區，也能直接用鍵盤照著按。</p></div>
     </div>
   </div>
 </section>
 
 <section class="sec wrap" id="features" aria-labelledby="feat-h">
-  <p class="sh"><b>04</b>功能</p>
-  <h2 id="feat-h">輸入方式與常用功能</h2>
-  <div class="lines">
-    <div>
-      <p class="lab">輸入</p>
-      <ul class="stops">
-        <li><h3>注音</h3><p>支援大千、倚天、許氏、倚天 26 鍵與 IBM 共 5 種鍵盤排列。按鍵依系統鍵盤配置判讀，QWERTZ、AZERTY 等鍵盤也能使用。</p></li>
-        <li><h3>拼音<span class="tag co">BETA</span></h3><p>拼音與雙拼共 19 種方案，選字方式與注音相同。</p></li>
-        <li><h3>日文假名輸入<span class="tag co">BETA</span></h3><p>開啟「日文輸入」後，可用 <code>Shift</code> 切換到日文，以羅馬字或注音輸入假名，再轉換為漢字。</p></li>
-        <li><h3>省略聲調<span class="tag">設定中開啟</span></h3><p>音節結束後可直接輸入下一個，<code>ㄕㄉㄜ</code> 也能得到「是的」。</p></li>
-        <li><h3>簡拼<span class="tag">設定中開啟</span></h3><p>每個注音代表以它開頭的音節，<code>ㄎㄧ</code> 可得到「可以」。</p></li>
+  <p class="eyebrow">功能與設定</p>
+  <h2 id="feat-h">平常打字會用到的細節</h2>
+  <div class="feat-cols">
+    <div class="feat-col">
+      <p class="lab">輸入方式</p>
+      <ul class="feat-list">
+        <li><h3>注音</h3><p>支援大千、倚天、許氏、倚天 26 鍵與 IBM 五種鍵盤排列；依系統鍵位判讀，QWERTZ、AZERTY 鍵盤也正常。</p></li>
+        <li><h3>拼音<span class="tag">BETA</span></h3><p>包含漢語拼音、注音二式與 8 種雙拼共 19 種方案，同樣支援整句上下文選字。</p></li>
+        <li><h3>日文假名<span class="tag">BETA</span></h3><p>開啟「日文輸入」後可用 <code>Shift</code> 切到日文，以羅馬字或注音打假名再轉漢字。</p></li>
+        <li><h3>省略聲調與簡拼<span class="tag">設定中開啟</span></h3><p>可省略一聲空白連打（如 <code>ㄕㄉㄜ</code> →「是的」），或只打聲母簡拼（如 <code>ㄎㄧ</code> →「可以」）。</p></li>
       </ul>
     </div>
-    <div>
-      <p class="lab">修正與個人化</p>
-      <ul class="stops">
-        <li><h3>中英互轉</h3><p>忘記切換而打出 <code>su3cl3</code> 時，按 <code>Tab</code> 轉回「你好」。</p></li>
-        <li><h3>自訂詞</h3><p>在設定中編輯 <code>phrases.txt</code>，儲存後下一句即可使用。</p></li>
-        <li><h3>選字記憶</h3><p>修正過的選字會在相同上下文優先使用，紀錄只存在本機；在密碼管理器與安全輸入狀態下自動暫停學習。</p></li>
-        <li><h3>本機語音輸入<span class="tag">選用</span></h3><p>在設定中下載語音模型後，按住右 <code>Alt</code>（macOS 為右 <code>⌥</code>）錄音、放開即辨識。辨識在本機 CPU 進行，錄音不離開電腦。</p></li>
+    <div class="feat-col">
+      <p class="lab">日常習慣與進階</p>
+      <ul class="feat-list">
+        <li><h3>中英混打與互轉</h3><p>中文模式可直接打英文或 <code>USB線</code>、<code>GitHub</code> 等混詞；習慣自己切中英的話可在設定裡關掉「中英混打」，忘記切換時仍能按 <code>Tab</code> 把 <code>su3cl3</code> 轉回「你好」。</p></li>
+        <li><h3>自訂詞</h3><p>在設定中編輯 <code>phrases.txt</code>，存檔後下一句馬上就能打出。</p></li>
+        <li><h3>選字記憶</h3><p>手動改過的詞會在相同上下文優先出現；進到密碼管理器或安全輸入欄位會自動暫停學習。</p></li>
+        <li><h3>離線語音輸入<span class="tag">選用</span></h3><p>下載語音模型後，按住右 <code>Alt</code>（macOS 為右 <code>⌥</code>）說話、放開即轉文字，純 CPU 辨識。</p></li>
       </ul>
     </div>
   </div>
@@ -458,33 +436,30 @@ footer a:hover{color:var(--ink);text-decoration:underline}
 
 <div class="end">
 <section class="sec wrap" id="install" aria-labelledby="inst-h">
-  <p class="sh"><b>05</b>安裝</p>
+  <p class="eyebrow">下載與安裝</p>
   <div class="top2">
-    <h2 id="inst-h">四個平台，<span class="nb">同一套引擎</span></h2>
-    <p class="lede">macOS、Windows 與 Linux 以一行指令安裝；iOS 目前需從原始碼建置。</p>
+    <h2 id="inst-h">跨平台共用<span class="nb">同一套核心引擎</span></h2>
+    <p class="lede">macOS、Windows 與 Linux 都能一行指令裝好，也可以下載單檔安裝程式。</p>
   </div>
-  <div>
-      <div class="plat">
-        <div><h3>macOS</h3><span class="req">13 以上<br>Apple 晶片</span><pre id="c-mac">brew install --cask koukeneko/tap/project-key</pre><button class="copy" type="button" data-copy="c-mac">複製</button>
-          <p class="dl"><b>單檔安裝</b><a data-asset="-macos\.pkg$" data-name href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.21.5/ProjectKey-0.21.5-macos.pkg">ProjectKey-0.21.5-macos.pkg</a>（<span class="sz">187 MB</span>），按兩下開啟安裝程式。</p></div>
-        <div><h3>Windows</h3><span class="req">Windows 10 1809 以上<br>x64 或 ARM64</span><pre id="c-win">scoop bucket add koukeneko https://github.com/KoukeNeko/scoop-bucket
-scoop install koukeneko/project-key</pre><button class="copy" type="button" data-copy="c-win">複製</button>
-          <p class="dl"><b>單檔安裝</b><a data-asset="-windows-x64-setup\.exe$" href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.21.5/ProjectKey-0.21.5-windows-x64-setup.exe">x64</a>（<span class="sz">243 MB</span>）或 <a data-asset="-windows-arm64-setup\.exe$" href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.21.5/ProjectKey-0.21.5-windows-arm64-setup.exe">ARM64</a>（<span class="sz">238 MB</span>）安裝程式，按兩下執行。安裝檔尚無數位簽章，出現警告時請見<a href="windows-chinese-input.html#warning">說明</a>。</p></div>
-        <div><h3>Linux</h3><span class="req">Fcitx5<br>以一般使用者執行</span><pre id="c-linux">curl -fsSL https://github.com/KoukeNeko/Project-Key/releases/latest/download/install.sh | sh</pre><button class="copy" type="button" data-copy="c-linux">複製</button>
-          <p class="dl"><b>單檔安裝</b>Arch 可下載 <a data-asset="\.pkg\.tar\.zst$" data-name href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.21.5/fcitx5-projectkey-0.21.5-1-x86_64.pkg.tar.zst">fcitx5-projectkey-0.21.5-1-x86_64.pkg.tar.zst</a>（<span class="sz">194 MB</span>），以 <code>sudo pacman -U</code> 安裝；Debian、Ubuntu 與 Fedora 的套件需另裝資料套件，請用上方指令。</p></div>
-        <div><h3>iOS</h3><span class="req">17 以上<br>大千與拼音</span><p class="note">從原始碼建置，步驟見 <a href="https://github.com/KoukeNeko/Project-Key/tree/main/platforms/ios">platforms/ios</a>。</p><span></span></div>
-      </div>
-      <div class="after">
-        <p>Linux 指令不需 sudo；GNOME 需重新登入後生效。更新或移除後，自訂詞與選字紀錄會保留。</p>
-        <a class="more" href="https://github.com/KoukeNeko/Project-Key/releases">所有版本 ↗</a>
-      </div>
+  <div class="plat">
+    <div><h3>macOS</h3><span class="req">13 以上<br>Apple 晶片</span><div class="cmd"><pre id="c-mac">brew install --cask koukeneko/tap/project-key</pre><button class="copy" type="button" data-copy="c-mac">複製</button></div>
+      <p class="dl"><b>單檔安裝</b><a data-asset="-macos\.pkg$" data-name href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.21.5/ProjectKey-0.21.5-macos.pkg">ProjectKey-0.21.5-macos.pkg</a>（<span class="sz">187 MB</span>），按兩下開啟安裝程式。</p></div>
+    <div><h3>Windows</h3><span class="req">Windows 10 1809 以上<br>x64 或 ARM64</span><div class="cmd"><pre id="c-win">scoop bucket add koukeneko https://github.com/KoukeNeko/scoop-bucket
+scoop install koukeneko/project-key</pre><button class="copy" type="button" data-copy="c-win">複製</button></div>
+      <p class="dl"><b>單檔安裝</b><a data-asset="-windows-x64-setup\.exe$" href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.21.5/ProjectKey-0.21.5-windows-x64-setup.exe">x64</a>（<span class="sz">243 MB</span>）或 <a data-asset="-windows-arm64-setup\.exe$" href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.21.5/ProjectKey-0.21.5-windows-arm64-setup.exe">ARM64</a>（<span class="sz">238 MB</span>）安裝程式，按兩下執行。安裝檔尚無數位簽章，遇到系統警告請見<a href="windows-chinese-input.html#warning">說明</a>。</p></div>
+    <div><h3>Linux</h3><span class="req">Fcitx5<br>以一般使用者執行</span><div class="cmd"><pre id="c-linux">curl -fsSL https://github.com/KoukeNeko/Project-Key/releases/latest/download/install.sh | sh</pre><button class="copy" type="button" data-copy="c-linux">複製</button></div>
+      <p class="dl"><b>單檔安裝</b>Arch 可下載 <a data-asset="\.pkg\.tar\.zst$" data-name href="https://github.com/KoukeNeko/Project-Key/releases/download/v0.21.5/fcitx5-projectkey-0.21.5-1-x86_64.pkg.tar.zst">fcitx5-projectkey-0.21.5-1-x86_64.pkg.tar.zst</a>（<span class="sz">194 MB</span>），以 <code>sudo pacman -U</code> 安裝；Debian、Ubuntu 與 Fedora 需另裝資料套件，請直接用上方指令。</p></div>
+    <div><h3>iOS</h3><span class="req">17 以上<br>大千與拼音</span><p class="note">需自行從原始碼建置，步驟見 <a href="https://github.com/KoukeNeko/Project-Key/tree/main/platforms/ios">platforms/ios</a>。</p></div>
+  </div>
+  <div class="after">
+    <p>Linux 安裝腳本不需 sudo；GNOME 桌面需重新登入才會生效。更新或移除時，自訂詞與選字紀錄都會保留。</p>
+    <a class="more" href="https://github.com/KoukeNeko/Project-Key/releases">所有版本 ↗</a>
   </div>
   <footer>
-    <span>Project Key · MITNC-1.0 授權　詞庫源自 McBopomofo；模型另有授權　選字與學習紀錄皆在本機處理</span>
+    <span>Project Key · MITNC-1.0 · 詞庫源自 McBopomofo（模型另有授權）</span>
     <nav aria-label="其他連結"><a href="mac-chinese-input.html">Mac 安裝教學</a><a href="windows-chinese-input.html">Windows 安裝教學</a><a href="linux-chinese-input.html">Linux 安裝教學</a><a href="benchmark.html">盲測結果</a><a href="wiki/">Wiki</a><a href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a></nav>
   </footer>
 </section>
-</div>
 </div>
 </main>
 
@@ -500,15 +475,15 @@ function lattice(svg, cols, o) {
   const v = narrow.matches, n = cols.length, k = v ? .75 : 1, used = o.slots;
   let W, H, P;
   if (v) {
-    const lab = 60, sw = (360 - lab) / used, top = 40;
+    const lab = 60, sw = (360 - lab) / used, top = 26;
     W = 360; H = top * 2 + (n - 1) * o.row;
     P = (i, s) => [lab + sw / 2 + s * sw, top + i * o.row];
   } else {
     const step = o.W / n, off = ((o.geo || used) - used) / 2;
-    W = o.W; H = o.top + ((o.geo || used) - 1) * o.gap + 34;
+    W = o.W; H = o.top + ((o.geo || used) - 1) * o.gap + 32;
     P = (i, s) => [step / 2 + i * step, o.top + (s + off) * o.gap];
   }
-  const size = (t, on) => { const h = (on ? 50 : 34) * k; return [Math.max(h, ([...t].length * (on ? 26 : 18) + (on ? 24 : 20)) * k), h]; };
+  const size = (t, on) => { const h = (on ? 46 : 32) * k; return [Math.max(h, ([...t].length * (on ? 24 : 17) + (on ? 22 : 18)) * k), h]; };
   const pick = o.pick || (i => cols[i][2]), at = o.at || pick;
   svg.replaceChildren();
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
@@ -517,7 +492,7 @@ function lattice(svg, cols, o) {
   const lit = [];
   cols.forEach(([rd, cs], i) => {
     const [x, y] = P(i, 0);
-    mk(svg, 'text', v ? { x: 0, y: y + 5, class: 'zy' + (o.py ? ' py' : '') } : { x, y: y - 64, 'text-anchor': 'middle', class: 'zy' + (o.py ? ' py' : '') }).textContent = rd;
+    mk(svg, 'text', v ? { x: 0, y: y + 5, class: 'zy' + (o.py ? ' py' : '') } : { x, y: y - 50, 'text-anchor': 'middle', class: 'zy' + (o.py ? ' py' : '') }).textContent = rd;
     const next = cols[i + 1];
     if (next) cs.forEach((a, s) => a && next[1].forEach((b, t) => {
       if (!b) return;
@@ -528,14 +503,12 @@ function lattice(svg, cols, o) {
       if (!a) return;
       const on = s === pick(i), [w, h] = size(a, on), [cx, cy] = P(i, s), extra = o.old && o.old(i, s) ? ' old' : '';
       const r = mk(nodes, 'rect', { x: cx - w / 2, y: cy - h / 2, width: w, height: h, rx: h / 2, class: (on ? 'st on' : 'st') + extra });
-      const t = mk(nodes, 'text', { x: cx, y: cy + (on ? 9 : 6) * k, 'text-anchor': 'middle', class: (on ? 'ch on' : 'ch') + extra });
+      const t = mk(nodes, 'text', { x: cx, y: cy + (on ? 8.5 : 6) * k, 'text-anchor': 'middle', class: (on ? 'ch on' : 'ch') + extra });
       t.textContent = a;
       if (on) lit.push([i, r, t]);
     });
   });
-  // The line leaves and enters every station level (or plumb on phones) and bends between stations,
-  // so it always meets a station head-on.
-  const ext = i => size(cols[i][1][pick(i)], 1)[v ? 1 : 0] / 2 + 22 * k;
+  const ext = i => size(cols[i][1][pick(i)], 1)[v ? 1 : 0] / 2 + 20 * k;
   let d = '';
   cols.forEach((c, i) => {
     const [x, y] = P(i, at(i));
@@ -548,7 +521,6 @@ function lattice(svg, cols, o) {
   return { P, size, v, k, n, path, over, lit };
 }
 
-// Draws the route in and lights each picked station as the line reaches it.
 function drawIn(svg, L) {
   if (still.matches) return;
   const len = L.path.getTotalLength(), dur = 1100;
@@ -562,8 +534,6 @@ function drawIn(svg, L) {
   svg.classList.remove('pending');
 }
 
-// Hero. Candidates are the readings' most frequent single characters (Japanese: words) in the shipped lexicons,
-// placed in arbitrary slots; the picked ones are the engine's output.
 const ZH = [
   ['ㄇㄧㄥˊ', ['名', '鳴', '明', '銘', '冥'], 2],
   ['ㄊㄧㄢ', [null, '天', '添', null, null], 1],
@@ -587,8 +557,8 @@ const JA = [
 ];
 const MODES = {
   zy: { cols: ZH, slots: 5, s: '明天早上七點要去搭高鐵', n: '<b>11</b> 個音節，單字組合 <b>195,380,444,619,360</b> 種' },
-  py: { cols: ZH.map((c, i) => [PY[i], c[1], c[2]]), slots: 5, py: 1, s: '明天早上七點要去搭高鐵', n: '拼音與雙拼共 <b>19</b> 種方案，選字方式與注音相同' },
-  ja: { cols: JA, slots: 4, ja: 1, s: '明日は記者に会う', n: '以羅馬字或注音輸入假名，再轉換為漢字' },
+  py: { cols: ZH.map((c, i) => [PY[i], c[1], c[2]]), slots: 5, py: 1, s: '明天早上七點要去搭高鐵', n: '拼音與雙拼共 <b>19</b> 種方案，一樣支援整句選字' },
+  ja: { cols: JA, slots: 4, ja: 1, s: '明日は記者に会う', n: '用羅馬字或注音輸入假名，再轉成漢字' },
 };
 const lat = document.getElementById('lat');
 let mode = 'zy';
@@ -596,7 +566,7 @@ function hero(animate) {
   const m = MODES[mode];
   document.getElementById('board').lang = m.ja ? 'ja' : 'zh-Hant';
   lat.setAttribute('aria-label', `${m.s}：每一欄的同音字，以及引擎選出的路線`);
-  const L = lattice(lat, m.cols, { W: 1344, top: 92, gap: 74, geo: 5, slots: m.slots, row: 46, py: m.py });
+  const L = lattice(lat, m.cols, { W: 1264, top: 68, gap: 60, geo: 5, slots: m.slots, row: 39, py: m.py });
   document.getElementById('cap-s').textContent = m.s;
   document.getElementById('cap-n').innerHTML = m.n;
   if (animate) drawIn(lat, L);
@@ -607,12 +577,8 @@ document.querySelectorAll('.modes button').forEach(b => b.addEventListener('clic
   hero(true);
 }));
 
-// 01: the nine three-character windows of the sentence, staggered over three rows.
 document.getElementById('tri').innerHTML = Array.from({ length: 9 }, (_, i) => `<span class="t" style="grid-column:${i + 1}/span 3;grid-row:${i % 3 + 1}"></span>`).join('');
 
-// 03: blind-test sentence c0448 and 0.16.0's actual output; the candidates are listed in the order the panel shows them.
-// Steps as the engine takes them (Controller.cpp): in composing, Space opens the candidates and Tab would send the
-// sentence; while choosing, Tab moves on to the next doubtful word, ←→ move the highlight, 1–9 or Enter pick.
 const FIX = [['ㄨㄛˇ', ['我'], 0], ['ㄇㄧㄥˊ', ['明'], 0], ['ㄊㄧㄢ', ['天'], 0], ['ㄗㄞˋ', ['在', '再', '載'], 0], ['ㄇㄞˇ', ['買'], 0],
   ['ㄧ', ['一'], 0], ['ㄅㄚˇ', ['把'], 0], ['ㄒㄧㄣ', ['新'], 0], ['ㄉㄜ˙', ['的'], 0], ['ㄏㄨㄢˊ', ['還'], 0], ['ㄋㄧˇ', ['你'], 0]];
 const STEP_TEXT = ['組字中', '選字中', '組字中', '已送出'], LAST = 3;
@@ -620,11 +586,11 @@ const fixsvg = document.getElementById('fixsvg');
 let step = 0, hi = 0, moving = 0, played = false, timer = 0;
 function fix(t = step >= 2 ? 1 : 0) {
   const sel = t >= .5 ? 1 : 0;
-  const L = lattice(fixsvg, FIX, { W: 880, top: 92, gap: 64, slots: 3, row: 42, pick: i => i === 3 ? sel : 0, at: i => i === 3 ? t : 0, old: (i, s) => i === 3 && s === 0 && sel === 1 });
+  const L = lattice(fixsvg, FIX, { W: 880, top: 78, gap: 60, slots: 3, row: 42, pick: i => i === 3 ? sel : 0, at: i => i === 3 ? t : 0, old: (i, s) => i === 3 && s === 0 && sel === 1 });
   fixsvg.classList.toggle('moved', step >= 2);
   fixsvg.classList.toggle('done', step === LAST);
   const [x, y] = L.P(3, sel), [w, h] = L.size(FIX[3][1][sel], 1);
-  if (step <= 1) mk(L.over, 'line', { x1: x - 11 * L.k, y1: y + 15 * L.k, x2: x + 11 * L.k, y2: y + 15 * L.k, class: 'ul' });
+  if (step <= 1) mk(L.over, 'line', { x1: x - 11 * L.k, y1: y + 14 * L.k, x2: x + 11 * L.k, y2: y + 14 * L.k, class: 'ul' });
   if (step === 1) mk(L.over, 'rect', { x: x - w / 2 - 6, y: y - h / 2 - 6, width: w + 12, height: h + 12, rx: h / 2 + 6, class: 'ring' });
 }
 function panel() {
@@ -661,12 +627,11 @@ function setStep(s, user) {
 }
 document.querySelectorAll('#steps button').forEach(b => b.addEventListener('click', () => setStep(+b.dataset.s, true)));
 document.getElementById('next').addEventListener('click', () => setStep(step === LAST ? 0 : step + 1, true));
-// The real keys drive the demo while it has focus; other keys pass through.
 document.getElementById('demo').addEventListener('keydown', e => {
   const k = e.key;
   let handled = true;
   if (step === 0 && (k === ' ' || k === 'ArrowDown')) setStep(1, true);
-  else if (step === 1 && k === 'Tab' && !e.shiftKey) played = true;          // already on the only doubtful word
+  else if (step === 1 && k === 'Tab' && !e.shiftKey) played = true;
   else if (step === 1 && (k === 'ArrowRight' || k === 'ArrowLeft')) { played = true; hi = Math.max(0, Math.min(2, hi + (k === 'ArrowRight' ? 1 : -1))); panel(); }
   else if (step === 1 && (k === '2' || (k === 'Enter' && hi === 1))) setStep(2, true);
   else if (step === 2 && k === 'Enter') setStep(3, true);
@@ -675,7 +640,6 @@ document.getElementById('demo').addEventListener('keydown', e => {
   if (handled) e.preventDefault();
 });
 
-// 02: one dot per sentence in test-set order; indices of the sentences 0.21.5 got wrong (batch C real-world corpora, primary condition).
 const WRONG = {
   health: [11,26,73,87,119,123,127,137,149,156,189,225,232,236,273,276,284,288,296,297],
   speech: [0,38,42,46,57,81,91,118,122,132,141,142,143,165,166,175,198,206,230,234,245],
@@ -687,7 +651,6 @@ const blocks = [['health', 300], ['speech', 300], ['news', 300], ['wiki', 300]].
   el.innerHTML = Array.from({ length: n }, (_, i) => bad.has(i) ? '<i class="x"></i>' : '<i></i>').join('');
   return [...el.children];
 });
-// The dots fill in test-set order, all four sets side by side, when the grid comes into view.
 function fillDots() {
   if (still.matches) { blocks.flat().forEach(d => d.classList.add('on')); return; }
   const t0 = performance.now(), done = blocks.map(() => 0);
@@ -699,35 +662,13 @@ function fillDots() {
   requestAnimationFrame(tick);
 }
 
-// The sections' line fills as the page scrolls; a section's station lights up when the line reaches it.
-const lineEl = document.getElementById('line'), rail = lineEl.querySelector('.rail'), fill = rail.firstElementChild;
-const marks = [...lineEl.querySelectorAll('.sh b')];
-let centres = [];
-function measure() {
-  const lr = lineEl.getBoundingClientRect();
-  centres = marks.map(m => { const r = m.getBoundingClientRect(); return [r.left + r.width / 2 - lr.left, r.top + r.height / 2 - lr.top]; });
-  rail.style.left = `${centres[0][0] - 3}px`;
-  rail.style.top = `${centres[0][1]}px`;
-  rail.style.height = `${centres.at(-1)[1] - centres[0][1]}px`;
-  onScroll();
-}
-function onScroll() {
-  const lr = lineEl.getBoundingClientRect(), len = centres.at(-1)[1] - centres[0][1];
-  const h = still.matches ? len : Math.max(0, Math.min(len, innerHeight * .6 - lr.top - centres[0][1]));
-  fill.style.height = `${h}px`;
-  marks.forEach((m, i) => m.classList.toggle('on', narrow.matches || centres[i][1] - centres[0][1] <= h + 1));
-}
-addEventListener('scroll', () => requestAnimationFrame(onScroll), { passive: true });
-addEventListener('resize', measure);
-
 if ('IntersectionObserver' in window) {
   const once = (el, f, threshold) => { const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); f(); } }, { threshold }); io.observe(el); };
   once(document.querySelector('.blocks'), fillDots, .35);
-  // Plays the steps once when the demo first comes into view; any click or key takes over.
   if (!still.matches) once(document.getElementById('demo'), () => {
     const go = () => { if (played || step === LAST) return; setStep(step + 1); timer = setTimeout(go, 1600); };
     timer = setTimeout(go, 900);
-  }, .35);  // the demo is taller than a phone screen, so it never gets near fully into view
+  }, .35);
 } else fillDots();
 
 document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', async () => {
@@ -736,8 +677,6 @@ document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click'
   setTimeout(() => { b.textContent = '複製'; }, 1600);
 }));
 
-// The version label and the single-file links follow the latest release, as the old landing page did;
-// the values written in the HTML stay when the GitHub API can't be reached.
 fetch('https://api.github.com/repos/KoukeNeko/Project-Key/releases/latest')
   .then(r => (r.ok ? r.json() : Promise.reject(r.status)))
   .then(rel => {
@@ -755,11 +694,9 @@ fetch('https://api.github.com/repos/KoukeNeko/Project-Key/releases/latest')
   })
   .catch(() => {});
 
-narrow.addEventListener('change', () => { hero(false); fix(); measure(); });
+narrow.addEventListener('change', () => { hero(false); fix(); });
 hero(true);
 setStep(0);
-measure();
-document.fonts?.addEventListener('loadingdone', measure);
 </script>
 </body>
 </html>
