@@ -857,7 +857,6 @@ struct ToastState {
   bool engineMissing = false;
   bool copyFailed = false;
   bool insertFailed = false;
-  bool insertFellBackToCopy = false;
   bool light = false;
   uint32_t accentRgb = 0x14806f;
   float dpiScale = 1.0f;
@@ -887,7 +886,7 @@ struct ToastState {
     }
     if (action == OcrAction::kInsert) {
       if (!insertFailed) return FormatCount("已輸入 %s 字", chars);
-      return insertFellBackToCopy ? copiedText() : Tr("無法複製");
+      return copyFailed ? Tr("無法複製") : copiedText();
     }
     if (copyFailed) return Tr("無法複製");
     return copiedText();
@@ -912,7 +911,7 @@ struct ToastState {
       buttons.push_back({kind, std::move(label), D2D1::RectF(x, y, x + estW, y + btnH)});
       x += estW + 8.0f;
     };
-    if (res.canToggleLineBreaks() && (action != OcrAction::kInsert || insertFellBackToCopy)) {
+    if (res.canToggleLineBreaks() && (action != OcrAction::kInsert || insertFailed)) {
       push(ToastButton::Kind::kToggleBreaks, Tr(session.keepLineBreaks() ? "移除換行" : "保留換行"));
     }
     if (!res.openableUrl.empty()) {
@@ -1046,10 +1045,8 @@ LRESULT CALLBACK ToastProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
           if (x >= b.rect.left && x <= b.rect.right && y >= b.rect.top && y <= b.rect.bottom) {
             if (b.kind == ToastButton::Kind::kToggleBreaks) {
               if (auto updated = st->session.toggleLineBreaks()) {
-                if (st->action != OcrAction::kInsert || st->insertFellBackToCopy) {
-                  bool copied = CopyToClipboard(*updated, hwnd);
-                  st->copyFailed = !copied;
-                  if (st->action == OcrAction::kInsert) st->insertFellBackToCopy = copied;
+                if (st->action != OcrAction::kInsert || st->insertFailed) {
+                  st->copyFailed = !CopyToClipboard(*updated, hwnd);
                 }
                 SetTimer(hwnd, kToastDismissTimer, kToastHoldMs, nullptr);
                 InvalidateRect(hwnd, nullptr, FALSE);
@@ -1225,8 +1222,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     } else if (action == OcrAction::kInsert) {
       if (!InsertTextAtFocus(text, initialForeground)) {
         toast.insertFailed = true;
-        toast.insertFellBackToCopy = CopyToClipboard(text);
-        toast.copyFailed = !toast.insertFellBackToCopy;
+        toast.copyFailed = !CopyToClipboard(text);
       }
     }
   }

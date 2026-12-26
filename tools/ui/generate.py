@@ -1,5 +1,6 @@
 """Generate platform-native tables. Run with Python 3 (uses OpenCC TSCharacters.txt)."""
 import json
+import re
 from pathlib import Path
 
 repo = Path(__file__).resolve().parents[2]
@@ -14,7 +15,7 @@ def to_simplified(texts):
             continue
         trad, simp = line.split('\t', 1)
         table[trad] = simp.split(' ', 1)[0]
-    return [''.join(table.get(ch, ch) for ch in text) for text in texts]
+    return [re.sub(r'接著(?!作)', '接着', ''.join(table.get(ch, ch) for ch in text)) for text in texts]
 
 
 simplified = to_simplified([r[0] for r in rows])
@@ -45,7 +46,6 @@ terms = {
     "使用者": "用户", "档名": "文件名", "桌布": "壁纸", "列出": "显示",
     "切回 App ": "切回应用", "各 App ": "各应用",
     "惊叹号": "感叹号", "删节号": "省略号", "直线": "竖线", "底线": "下划线",
-    "接著": "接着",
     "复原": "撤销", "字串": "字符串", "符合项目": "匹配项", "笔项目": "项",
 }
 def mainland(text):

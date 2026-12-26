@@ -186,7 +186,6 @@ int main(int argc, const char *argv[]) {
     if (argc > 2 && strcmp(argv[1], "--preview") == 0) {
       [NSApplication sharedApplication];
       [PKSettingsWindow registerDefaults];
-    Post(PKReloadOcrNotification);  // recover from any prior crash while recording an OCR hotkey
       NSString *dir = @(argv[2]);
       PKPreviewModels *previewModels = [[PKPreviewModels alloc] init];
       NSView *form = [PKSettingsForm makeViewWithClearChoices:^{
