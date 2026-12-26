@@ -130,7 +130,7 @@ constexpr wchar_t kMarkup[] = LR"(
       <NavigationViewItem.Icon><FontIcon Glyph="&#xE720;" /></NavigationViewItem.Icon>
     </NavigationViewItem>
     <NavigationViewItem x:Name="OcrItem" Tag="OcrPage">
-      <NavigationViewItem.Icon><FontIcon Glyph="&#xE8B7;" /></NavigationViewItem.Icon>
+      <NavigationViewItem.Icon><FontIcon Glyph="&#xE8FE;" /></NavigationViewItem.Icon>
     </NavigationViewItem>
     <NavigationViewItem x:Name="ChooseItem" Tag="ChoosePage">
       <NavigationViewItem.Icon><FontIcon Glyph="&#xE8FD;" /></NavigationViewItem.Icon>

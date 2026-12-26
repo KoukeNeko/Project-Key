@@ -689,6 +689,7 @@ internal static class InterfaceLanguage {
     ["尚無可用的 OCR 引擎，請在設定下載本機模型"] = new[] { "尚无可用的 OCR 引擎，请在设置下载本机模型", "No OCR engine available. Download the local model in Settings.", "利用可能な OCR エンジンがありません。設定からローカルモデルをダウンロードしてください" },
     ["拖曳框選文字或 QR Code · 按住空白鍵移動 · Esc 取消"] = new[] { "拖曳框选文字或 QR Code · 按住空格键移动 · Esc 取消", "Drag to select text or QR code · Hold Space to move · Esc cancels", "ドラッグで文字や QR コードを選択・Space で移動・Esc でキャンセル" },
     ["螢幕擷取"] = new[] { "屏幕撷取", "Screen capture", "画面キャプチャ" },
+    ["尚未發布"] = new[] { "尚未发布", "Not yet released", "未公開" },
 // End generated messages
   };
 }

@@ -12,7 +12,9 @@
 #include <QApplication>
 #include <QBuffer>
 #include <QClipboard>
+#include <QCloseEvent>
 #include <QColor>
+#include <QCoreApplication>
 #include <QCursor>
 #include <QDesktopServices>
 #include <QFont>
@@ -74,12 +76,18 @@ int ReadInterfaceLanguage() {
     in >> choice;
   }
   if (choice > 0 && choice <= 4) return choice - 1;
-  const char* lang = std::getenv("LC_MESSAGES");
-  if (!lang || !*lang) lang = std::getenv("LANG");
-  std::string locale = lang ? lang : "";
-  if (locale.rfind("ja", 0) == 0) return 3;
-  if (locale.rfind("zh", 0) != 0) return 2;
-  return (locale.find("CN") != std::string::npos || locale.find("SG") != std::string::npos) ? 1 : 0;
+  for (const char* key : {"LC_ALL", "LC_MESSAGES", "LANG"}) {
+    const char* env = std::getenv(key);
+    if (!env || !*env) continue;
+    std::string_view locale(env);
+    if (locale.substr(0, 2) == "ja") return 3;
+    if (locale.substr(0, 2) != "zh") return 2;
+    return (locale.find("CN") != std::string_view::npos || locale.find("SG") != std::string_view::npos ||
+            locale.find("Hans") != std::string_view::npos)
+               ? 1
+               : 0;
+  }
+  return 2;
 }
 
 QString Tr(const char* source) {
@@ -121,11 +129,18 @@ void CopyToClipboard(const std::string& utf8) {
   if (QClipboard* cb = QGuiApplication::clipboard()) {
     cb->setText(qs, QClipboard::Clipboard);
   }
-  // Persist clipboard past helper exit when wl-copy (Wayland) is available.
+  // Persist clipboard past helper exit when wl-copy (Wayland) is available, feeding stdin so text
+  // never appears in process command-line arguments.
   if (std::getenv("WAYLAND_DISPLAY")) {
     QString wlCopy = QStandardPaths::findExecutable(QStringLiteral("wl-copy"));
     if (!wlCopy.isEmpty()) {
-      QProcess::startDetached(wlCopy, {QStringLiteral("--"), qs});
+      QProcess proc;
+      proc.start(wlCopy, {});
+      if (proc.waitForStarted(1000)) {
+        proc.write(utf8.data(), static_cast<qint64>(utf8.size()));
+        proc.closeWriteChannel();
+        proc.waitForFinished(1500);
+      }
     }
   }
 }
@@ -285,12 +300,9 @@ bool RecognizeWithSystemTools(const QImage& cropped, bool detectQr, std::vector<
   }
   if (pngBytes.isEmpty()) return false;
 
-  bool anyTool = false;
-
   if (detectQr) {
     QString zbar = QStandardPaths::findExecutable(QStringLiteral("zbarimg"));
     if (!zbar.isEmpty()) {
-      anyTool = true;
       QProcess proc;
       proc.start(zbar, {QStringLiteral("--quiet"), QStringLiteral("--raw"), QStringLiteral("-")});
       if (proc.waitForStarted(3000)) {
@@ -308,8 +320,7 @@ bool RecognizeWithSystemTools(const QImage& cropped, bool detectQr, std::vector<
   }
 
   QString tesseract = QStandardPaths::findExecutable(QStringLiteral("tesseract"));
-  if (tesseract.isEmpty()) return anyTool;
-  anyTool = true;
+  if (tesseract.isEmpty()) return false;
 
   // Query installed tesseract languages so missing packs never fail the invocation.
   QString langArg = QStringLiteral("eng");
@@ -348,6 +359,7 @@ class OcrOverlayWidget : public QWidget {
   OcrOverlayWidget(const QImage& snapshot, const QRect& geom, QColor accent)
       : snapshot_(snapshot), accent_(accent), hint_(Tr("拖曳框選文字或 QR Code · 按住空白鍵移動 · Esc 取消")) {
     setWindowFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool);
+    setAttribute(Qt::WA_QuitOnClose, true);
     setCursor(Qt::CrossCursor);
     setMouseTracking(true);
     setGeometry(geom);
@@ -474,6 +486,11 @@ class OcrOverlayWidget : public QWidget {
     if (event->key() == Qt::Key_Space) panning_ = false;
   }
 
+  void closeEvent(QCloseEvent* event) override {
+    QWidget::closeEvent(event);
+    QCoreApplication::quit();
+  }
+
  private:
   QImage snapshot_;
   QColor accent_;
@@ -497,6 +514,7 @@ class OcrToastWidget : public QWidget {
       : action_(action), engineMissing_(engineMissing), accent_(accent) {
     setWindowFlags(Qt::ToolTip | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::WindowDoesNotAcceptFocus);
     setAttribute(Qt::WA_ShowWithoutActivating);
+    setAttribute(Qt::WA_QuitOnClose, true);
     setFixedWidth(360);
 
     uint64_t gen = session_.beginCapture(keepBreaks);
@@ -533,7 +551,9 @@ class OcrToastWidget : public QWidget {
         toggleBtn_ = new QPushButton(Tr(session_.keepLineBreaks() ? "移除換行" : "保留換行"), this);
         QObject::connect(toggleBtn_, &QPushButton::clicked, [this] {
           if (auto updated = session_.toggleLineBreaks()) {
-            CopyToClipboard(*updated);
+            if (action_ != OcrAction::kInsert) {
+              CopyToClipboard(*updated);
+            }
             title_->setText(headerText());
             preview_->setText(QString::fromStdString(FormatPreview(*updated, 3, 140)));
             toggleBtn_->setText(Tr(session_.keepLineBreaks() ? "移除換行" : "保留換行"));
@@ -587,16 +607,20 @@ class OcrToastWidget : public QWidget {
   void mousePressEvent(QMouseEvent* event) override {
     if (event->button() == Qt::RightButton) close();
   }
+  void closeEvent(QCloseEvent* event) override {
+    QWidget::closeEvent(event);
+    QCoreApplication::quit();
+  }
 
  private:
   QString headerText() const {
     if (engineMissing_) return Tr("尚無可用的 OCR 引擎，請在設定下載本機模型");
     const OcrResult& res = session_.lastResult();
     if (res.empty()) return Tr("未偵測到文字");
-    if (res.kind == OcrKind::kBarcode) return Tr("已複製 QR Code");
     uint32_t chars = CountChars(session_.activeText());
     if (action_ == OcrAction::kCopyAndInsert) return FormatCount("已複製並輸入 %s 字", chars);
     if (action_ == OcrAction::kInsert) return FormatCount("已輸入 %s 字", chars);
+    if (res.kind == OcrKind::kBarcode) return Tr("已複製 QR Code");
     return FormatCount("已複製 %s 字", chars);
   }
 
@@ -679,13 +703,6 @@ int main(int argc, char* argv[]) {
   }
   if (!engineFound) {
     engineFound = RecognizeWithSystemTools(cropped, detectQr, lines, barcodes);
-  }
-  if (!engineFound) {
-    std::filesystem::path modelDir = OcrModel::FindInstalled(UserDataDir());
-    if (!modelDir.empty() && TryModelHelper(modelDir, cropped, detectQr, blocks, barcodes)) {
-      usedBlocks = true;
-      engineFound = true;
-    }
   }
 
   OcrOptions opts;

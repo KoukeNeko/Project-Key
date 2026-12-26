@@ -74,7 +74,7 @@
           <NavigationViewItem.Icon><FontIcon Glyph="&#xE720;" /></NavigationViewItem.Icon>
         </NavigationViewItem>
         <NavigationViewItem Content="螢幕取字" Tag="OcrPage" x:Name="OcrItem">
-          <NavigationViewItem.Icon><FontIcon Glyph="&#xE8B7;" /></NavigationViewItem.Icon>
+          <NavigationViewItem.Icon><FontIcon Glyph="&#xE8FE;" /></NavigationViewItem.Icon>
         </NavigationViewItem>
         <NavigationViewItem x:Name="Localized9" Content="組字與選字" Tag="ChoosePage">
           <NavigationViewItem.Icon><FontIcon Glyph="&#xE8FD;" /></NavigationViewItem.Icon>

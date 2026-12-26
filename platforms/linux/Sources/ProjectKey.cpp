@@ -1318,7 +1318,9 @@ class Engine : public fcitx::InputMethodEngineV2 {
         !event.inputContext()->capabilityFlags().test(fcitx::CapabilityFlag::Password) &&
         !event.inputContext()->capabilityFlags().test(fcitx::CapabilityFlag::Sensitive) &&
         event.key().check(config_.ocrKey->normalize())) {
-      launchOcr(event.inputContext());
+      if (!event.key().states().test(fcitx::KeyState::Repeat)) {
+        launchOcr(event.inputContext());
+      }
       event.filterAndAccept();
       return;
     }
@@ -1780,8 +1782,14 @@ class Engine : public fcitx::InputMethodEngineV2 {
   }
   void launchOcr(fcitx::InputContext* ic) {
 #ifdef PROJECTKEY_OCR_HELPER
+    if (!settings_.flag(Setting::kOcr)) return;
+    if (ic && (ic->capabilityFlags().test(fcitx::CapabilityFlag::Password) ||
+               ic->capabilityFlags().test(fcitx::CapabilityFlag::Sensitive))) {
+      return;
+    }
     if (access(PROJECTKEY_OCR_HELPER, X_OK) != 0) return;
     auto target = ic ? ic->watch() : fcitx::TrackableObjectReference<fcitx::InputContext>();
+    uint64_t generation = ++ocrGeneration_;
     std::string action = std::to_string(settings_.get(Setting::kOcrAction));
     std::string keepBreaks = std::to_string(settings_.get(Setting::kOcrKeepLineBreaks));
     std::string qr = std::to_string(settings_.get(Setting::kOcrQrCode));
@@ -1792,7 +1800,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
     char hex[16];
     std::snprintf(hex, sizeof(hex), "%06x", accent & 0xFFFFFFu);
     std::string accentStr(hex);
-    std::thread([this, target, action, keepBreaks, qr, engine, accentStr]() mutable {
+    std::thread([this, target, generation, action, keepBreaks, qr, engine, accentStr]() mutable {
       int outPipe[2]{-1, -1};
       if (pipe2(outPipe, O_CLOEXEC) != 0) return;
       posix_spawn_file_actions_t actions;
@@ -1828,10 +1836,10 @@ class Engine : public fcitx::InputMethodEngineV2 {
         if (len == 0 || len > (1u << 20)) break;
         std::string text(len, '\0');
         if (std::fread(text.data(), 1, len, stream) != len) break;
-        refineDispatcher_.schedule([this, target, text = std::move(text)]() {
+        refineDispatcher_.schedule([this, target, generation, text = std::move(text)]() {
+          if (generation != ocrGeneration_ || !settings_.flag(Setting::kOcr)) return;
           fcitx::InputContext* ctx = target.get();
-          if (!ctx) ctx = instance_->lastFocusedInputContext();
-          if (ctx && !ctx->capabilityFlags().test(fcitx::CapabilityFlag::Password) &&
+          if (ctx && ctx->hasFocus() && !ctx->capabilityFlags().test(fcitx::CapabilityFlag::Password) &&
               !ctx->capabilityFlags().test(fcitx::CapabilityFlag::Sensitive)) {
             ctx->commitString(text);
           }
@@ -1976,6 +1984,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
   fcitx::TrackableObjectReference<fcitx::InputContext> dictating_;  // where the recording started
   std::optional<std::string> unfocusedDictation_;  // said while no field of Project Key's had the focus
   std::unique_ptr<fcitx::EventSourceTime> dictationTimer_;  // while recording
+  uint64_t ocrGeneration_ = 0;
   UpdateCheck updates_{instance_->eventLoop()};
   SettingsObject settingsObject_{environment_, config_, [this] { reloadAdvanced(); }, [this] {
     Interface::selection = Interface::Read();

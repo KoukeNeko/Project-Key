@@ -15,6 +15,7 @@
  */
 
 #include <limits.h>
+#include <stdint.h>
 #include <string.h>
 #include <stdbool.h>
 #include <stdlib.h>
@@ -36,16 +37,16 @@ static int line_intersect(const struct quirc_point *p0,
 			  struct quirc_point *r)
 {
 	/* (a, b) is perpendicular to line p */
-	int a = -(p1->y - p0->y);
-	int b = p1->x - p0->x;
+	int64_t a = -(int64_t)(p1->y - p0->y);
+	int64_t b = (int64_t)(p1->x - p0->x);
 
 	/* (c, d) is perpendicular to line q */
-	int c = -(q1->y - q0->y);
-	int d = q1->x - q0->x;
+	int64_t c = -(int64_t)(q1->y - q0->y);
+	int64_t d = (int64_t)(q1->x - q0->x);
 
 	/* e and f are dot products of the respective vectors with p and q */
-	int e = a * p1->x + b * p1->y;
-	int f = c * q1->x + d * q1->y;
+	int64_t e = a * p1->x + b * p1->y;
+	int64_t f = c * q1->x + d * q1->y;
 
 	/* Now we need to solve:
 	 *     [a b] [rx]   [e]
@@ -55,13 +56,13 @@ static int line_intersect(const struct quirc_point *p0,
 	 *       [ d -b] [e]   [rx]
 	 * 1/det [-c  a] [f] = [ry]
 	 */
-	int det = (a * d) - (b * c);
+	int64_t det = (a * d) - (b * c);
 
 	if (!det)
 		return 0;
 
-	r->x = (d * e - b * f) / det;
-	r->y = (-c * e + a * f) / det;
+	r->x = (int)((d * e - b * f) / det);
+	r->y = (int)((-c * e + a * f) / det);
 
 	return 1;
 }

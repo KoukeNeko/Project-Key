@@ -550,6 +550,10 @@ void PKRestoreSettings(void) {
   for (NSString *key in [defaults persistentDomainForName:PKSettingsDomain]) {
     if (![key isEqualToString:@"MigratedInputMethodDefaults"]) [defaults removeObjectForKey:key];
   }
+  [NSDistributedNotificationCenter.defaultCenter postNotificationName:PKReloadOcrNotification
+                                                               object:nil
+                                                             userInfo:nil
+                                                   deliverImmediately:YES];
 }
 
 NSString *PKSelectionKeysError(NSString *keys) {

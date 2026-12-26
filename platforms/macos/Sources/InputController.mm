@@ -143,7 +143,9 @@ ProjectKey::HotkeyBinding OcrHotkey() {
 }
 
 void LaunchOcrHelper();
-void InsertOcrTextIfFocused(NSString *text);
+void InsertOcrTextIfFocused(NSString *text, PKInputController *origin, uint64_t generation);
+
+std::atomic<uint64_t> gOcrGeneration{0};
 
 bool ReadAllOcrFd(int fd, void *data, size_t bytes) {
   auto *p = static_cast<uint8_t *>(data);
@@ -161,9 +163,12 @@ bool ReadAllOcrFd(int fd, void *data, size_t bytes) {
 }
 
 void LaunchOcrHelper() {
-  if (IsSecureEventInputEnabled()) return;
+  if (![PKDefaults() boolForKey:PKOcrKey] || IsSecureEventInputEnabled()) return;
   NSURL *helperURL = [NSBundle.mainBundle.bundleURL URLByAppendingPathComponent:@"Contents/Helpers/ProjectKeyOCR"];
   if (!helperURL || access(helperURL.fileSystemRepresentation, X_OK) != 0) return;
+
+  PKInputController *__weak origin = gFocused;
+  uint64_t generation = ++gOcrGeneration;
 
   NSTask *task = [[NSTask alloc] init];
   task.executableURL = helperURL;
@@ -185,7 +190,7 @@ void LaunchOcrHelper() {
       NSString *text = [[NSString alloc] initWithBytes:payload.data() length:len encoding:NSUTF8StringEncoding];
       if (text.length > 0) {
         dispatch_async(dispatch_get_main_queue(), ^{
-          InsertOcrTextIfFocused(text);
+          InsertOcrTextIfFocused(text, origin, generation);
         });
       }
     }
@@ -1847,7 +1852,11 @@ static SEL MenuAction(ProjectKey::MenuCommand command) {
 
 - (void)insertOcrText:(NSString *)text {
   if (!_client || !_client->client || IsSecureEventInputEnabled()) return;
-  [_client->client insertText:text replacementRange:NSMakeRange(NSNotFound, NSNotFound)];
+  @try {
+    [_client->client insertText:text replacementRange:NSMakeRange(NSNotFound, NSNotFound)];
+  } @catch (NSException *exception) {
+    NSLog(@"Project Key: OCR insertText failed: %@", exception);
+  }
 }
 
 - (void)triggerOcr:(id)sender {
@@ -2301,9 +2310,10 @@ static SEL MenuAction(ProjectKey::MenuCommand command) {
 @end
 
 namespace {
-void InsertOcrTextIfFocused(NSString *text) {
+void InsertOcrTextIfFocused(NSString *text, PKInputController *origin, uint64_t generation) {
+  if (generation != gOcrGeneration.load() || ![PKDefaults() boolForKey:PKOcrKey]) return;
   PKInputController *target = gFocused;
-  if (target) [target insertOcrText:text];
+  if (target && origin && target == origin) [target insertOcrText:text];
 }
 }  // namespace
 

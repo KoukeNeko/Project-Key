@@ -290,18 +290,17 @@ OcrResult BuildResultFromLines(const std::vector<std::string>& rawLines, const s
   OcrResult result;
   if (options.detectQrCode) {
     for (const auto& code : barcodes) {
-      std::string payload = TrimWhitespace(NormalizeLineEndings(code.payload));
-      if (payload.empty()) continue;
+      if (code.payload.empty()) continue;
       result.kind = OcrKind::kBarcode;
       result.barcodeFormat = code.format.empty() ? "QR" : code.format;
-      result.textWithBreaks = payload;
-      result.textWithoutBreaks = payload;
+      result.textWithBreaks = code.payload;
+      result.textWithoutBreaks = code.payload;
       result.lineCount = 1;
-      for (char c : payload) {
+      for (char c : code.payload) {
         if (c == '\n') result.lineCount++;
       }
-      result.charCount = CountChars(payload);
-      ParseSafeUrl(payload, result.openableUrl, result.openableHost);
+      result.charCount = CountChars(code.payload);
+      ParseSafeUrl(code.payload, result.openableUrl, result.openableHost);
       return result;
     }
   }
@@ -340,7 +339,7 @@ OcrResult BuildResult(const std::vector<OcrBlock>& blocks, const std::vector<Ocr
                       const OcrOptions& options) {
   if (options.detectQrCode) {
     for (const auto& code : barcodes) {
-      if (!TrimWhitespace(code.payload).empty()) {
+      if (!code.payload.empty()) {
         return BuildResultFromLines({}, barcodes, options);
       }
     }

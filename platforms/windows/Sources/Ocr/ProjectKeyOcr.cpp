@@ -29,6 +29,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -156,12 +157,13 @@ bool CopyToClipboard(const std::string& utf8, HWND owner = nullptr) {
   return copied;
 }
 
-// Inserts UTF-8 text into the currently focused window via Unicode SendInput so OCR output
-// works across all desktop apps without touching IME learning records or typing statistics.
-void InsertTextAtFocus(const std::string& utf8) {
+// Inserts UTF-8 text into the originally focused window via Unicode SendInput so OCR output
+// works across desktop apps without touching IME learning records or typing statistics.
+bool InsertTextAtFocus(const std::string& utf8, HWND expectedForeground) {
   std::u16string u16 = ToUtf16(utf8);
-  if (u16.empty()) return;
+  if (u16.empty()) return false;
   Sleep(45);  // allow foreground focus to settle after closing overlay
+  if (expectedForeground && GetForegroundWindow() != expectedForeground) return false;
   std::vector<INPUT> inputs;
   inputs.reserve(u16.size() * 2);
   for (char16_t ch : u16) {
@@ -185,9 +187,9 @@ void InsertTextAtFocus(const std::string& utf8) {
     inputs.push_back(down);
     inputs.push_back(up);
   }
-  if (!inputs.empty()) {
-    SendInput(static_cast<UINT>(inputs.size()), inputs.data(), sizeof(INPUT));
-  }
+  if (inputs.empty()) return false;
+  UINT sent = SendInput(static_cast<UINT>(inputs.size()), inputs.data(), sizeof(INPUT));
+  return sent == static_cast<UINT>(inputs.size());
 }
 
 struct CapturedScreen {
@@ -611,6 +613,17 @@ bool TryModelHelper(const std::filesystem::path& modelDir, uint32_t w, uint32_t 
     return false;
   }
 
+  // Single 15s deadline spanning write, read, and child exit so a stalled runner never blocks
+  // the helper or holds the singleton mutex indefinitely.
+  HANDLE doneEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  bool timedOut = false;
+  std::thread watchdog([&, hProc = pi.hProcess]() {
+    if (doneEvent && WaitForSingleObject(doneEvent, 15000) == WAIT_TIMEOUT) {
+      timedOut = true;
+      TerminateProcess(hProc, 1);
+    }
+  });
+
   uint32_t reqLen = static_cast<uint32_t>(wire.size());
   bool ok = WriteAllHandle(inWrite, &reqLen, sizeof(reqLen)) && WriteAllHandle(inWrite, wire.data(), wire.size());
   CloseHandle(inWrite);
@@ -624,9 +637,19 @@ bool TryModelHelper(const std::filesystem::path& modelDir, uint32_t w, uint32_t 
     ok = false;
   }
   CloseHandle(outRead);
-  WaitForSingleObject(pi.hProcess, 15000);
+  if (!ok) {
+    TerminateProcess(pi.hProcess, 1);
+    WaitForSingleObject(pi.hProcess, 2000);
+  } else if (WaitForSingleObject(pi.hProcess, 2000) == WAIT_TIMEOUT) {
+    TerminateProcess(pi.hProcess, 1);
+    WaitForSingleObject(pi.hProcess, 2000);
+  }
+  if (doneEvent) SetEvent(doneEvent);
+  watchdog.join();
+  if (doneEvent) CloseHandle(doneEvent);
   CloseHandle(pi.hThread);
   CloseHandle(pi.hProcess);
+  if (timedOut) ok = false;
 
   OcrIPC::Response resp;
   if (!ok || !OcrIPC::DecodeResponse(respWire.data(), respWire.size(), resp) || resp.status != OcrIPC::Status::kOk) {
@@ -637,23 +660,117 @@ bool TryModelHelper(const std::filesystem::path& modelDir, uint32_t w, uint32_t 
   return true;
 }
 
-winrt::Windows::Media::Ocr::OcrEngine CreateWindowsOcrEngine() {
-  using winrt::Windows::Globalization::Language;
+std::vector<winrt::Windows::Media::Ocr::OcrEngine> BuildWindowsOcrEngines() {
   using winrt::Windows::Media::Ocr::OcrEngine;
-  if (auto engine = OcrEngine::TryCreateFromUserProfileLanguages()) return engine;
-  const std::wstring_view preferred[] = {L"zh-Hant", L"zh-TW", L"zh-Hans", L"zh-CN", L"ja", L"en-US", L"en"};
+  std::vector<winrt::Windows::Media::Ocr::OcrEngine> engines;
+  std::vector<std::wstring> addedTags;
+
   auto available = OcrEngine::AvailableRecognizerLanguages();
-  for (std::wstring_view tag : preferred) {
+  auto tryAddTag = [&](std::wstring_view prefix) {
     for (auto const& lang : available) {
-      if (_wcsnicmp(lang.LanguageTag().c_str(), tag.data(), tag.size()) == 0) {
-        if (auto engine = OcrEngine::TryCreateFromLanguage(lang)) return engine;
+      std::wstring tag = lang.LanguageTag().c_str();
+      if (_wcsnicmp(tag.c_str(), prefix.data(), prefix.size()) != 0) continue;
+      if (std::find(addedTags.begin(), addedTags.end(), tag) != addedTags.end()) continue;
+      if (auto engine = OcrEngine::TryCreateFromLanguage(lang)) {
+        addedTags.push_back(std::move(tag));
+        engines.push_back(std::move(engine));
       }
     }
+  };
+
+  // Prioritize CJK recognizers matching active input scripts because Windows CJK OCR packs
+  // recognize both CJK and Latin/ASCII, whereas en-US drops all CJK characters.
+  bool trad = ReadDword(L"TraditionalChinese", Settings::DefaultValue(Setting::kTraditionalChinese)) != 0;
+  bool simp = ReadDword(L"Simplified", Settings::DefaultValue(Setting::kSimplified)) != 0;
+  bool jp = ReadDword(L"Japanese", Settings::DefaultValue(Setting::kJapanese)) != 0;
+  if (trad) {
+    tryAddTag(L"zh-Hant");
+    tryAddTag(L"zh-TW");
+    tryAddTag(L"zh-HK");
   }
-  if (available.Size() > 0) {
-    return OcrEngine::TryCreateFromLanguage(available.GetAt(0));
+  if (simp) {
+    tryAddTag(L"zh-Hans");
+    tryAddTag(L"zh-CN");
+    tryAddTag(L"zh-SG");
   }
-  return nullptr;
+  if (jp) tryAddTag(L"ja");
+
+  for (std::wstring_view tag :
+       {std::wstring_view(L"zh-Hant"), std::wstring_view(L"zh-TW"), std::wstring_view(L"zh-Hans"),
+        std::wstring_view(L"zh-CN"), std::wstring_view(L"ja")}) {
+    tryAddTag(tag);
+  }
+
+  if (auto profileEngine = OcrEngine::TryCreateFromUserProfileLanguages()) {
+    std::wstring tag = profileEngine.RecognizerLanguage().LanguageTag().c_str();
+    if (std::find(addedTags.begin(), addedTags.end(), tag) == addedTags.end()) {
+      addedTags.push_back(std::move(tag));
+      engines.push_back(std::move(profileEngine));
+    }
+  }
+  for (auto const& lang : available) {
+    std::wstring tag = lang.LanguageTag().c_str();
+    if (std::find(addedTags.begin(), addedTags.end(), tag) != addedTags.end()) continue;
+    if (auto engine = OcrEngine::TryCreateFromLanguage(lang)) {
+      addedTags.push_back(std::move(tag));
+      engines.push_back(std::move(engine));
+    }
+  }
+  return engines;
+}
+
+// Bilinear upscale + solid edge padding + opaque alpha for reliable Windows.Media.Ocr recognition
+// on small/tight UI selections (Windows.Media.Ocr often returns empty below ~40px height or
+// without breathing room around text).
+std::vector<uint8_t> PrepareOcrBgra(uint32_t w, uint32_t h, const std::vector<uint8_t>& bgra, uint32_t scaledW,
+                                    uint32_t scaledH, uint32_t pad, uint32_t& outW, uint32_t& outH) {
+  outW = scaledW + pad * 2u;
+  outH = scaledH + pad * 2u;
+  std::vector<uint8_t> out(static_cast<size_t>(outW) * static_cast<size_t>(outH) * 4u);
+
+  // Fill border with the top-left corner color (opaque) so dark/light themes keep natural contrast.
+  uint8_t bgB = bgra.size() >= 4 ? bgra[0] : 255;
+  uint8_t bgG = bgra.size() >= 4 ? bgra[1] : 255;
+  uint8_t bgR = bgra.size() >= 4 ? bgra[2] : 255;
+  for (size_t i = 0; i < out.size(); i += 4) {
+    out[i + 0] = bgB;
+    out[i + 1] = bgG;
+    out[i + 2] = bgR;
+    out[i + 3] = 255;
+  }
+
+  float scaleX = static_cast<float>(w) / static_cast<float>(std::max(1u, scaledW));
+  float scaleY = static_cast<float>(h) / static_cast<float>(std::max(1u, scaledH));
+  for (uint32_t y = 0; y < scaledH; y++) {
+    float sy = (static_cast<float>(y) + 0.5f) * scaleY - 0.5f;
+    sy = std::clamp(sy, 0.0f, static_cast<float>(h - 1));
+    uint32_t y0 = static_cast<uint32_t>(sy);
+    uint32_t y1 = std::min(y0 + 1, h - 1);
+    float fy = sy - static_cast<float>(y0);
+
+    uint8_t* dstRow = out.data() + (static_cast<size_t>(y + pad) * outW + pad) * 4u;
+    for (uint32_t x = 0; x < scaledW; x++) {
+      float sx = (static_cast<float>(x) + 0.5f) * scaleX - 0.5f;
+      sx = std::clamp(sx, 0.0f, static_cast<float>(w - 1));
+      uint32_t x0 = static_cast<uint32_t>(sx);
+      uint32_t x1 = std::min(x0 + 1, w - 1);
+      float fx = sx - static_cast<float>(x0);
+
+      const uint8_t* p00 = bgra.data() + (static_cast<size_t>(y0) * w + x0) * 4u;
+      const uint8_t* p10 = bgra.data() + (static_cast<size_t>(y0) * w + x1) * 4u;
+      const uint8_t* p01 = bgra.data() + (static_cast<size_t>(y1) * w + x0) * 4u;
+      const uint8_t* p11 = bgra.data() + (static_cast<size_t>(y1) * w + x1) * 4u;
+
+      uint8_t* dst = dstRow + static_cast<size_t>(x) * 4u;
+      for (int c = 0; c < 3; c++) {
+        float top = p00[c] * (1.0f - fx) + p10[c] * fx;
+        float bot = p01[c] * (1.0f - fx) + p11[c] * fx;
+        dst[c] = static_cast<uint8_t>(std::clamp(std::lround(top * (1.0f - fy) + bot * fy), 0l, 255l));
+      }
+      dst[3] = 255;
+    }
+  }
+  return out;
 }
 
 bool RecognizeWithWindowsOcr(uint32_t w, uint32_t h, const std::vector<uint8_t>& bgra, std::vector<OcrBlock>& blocks) {
@@ -664,23 +781,58 @@ bool RecognizeWithWindowsOcr(uint32_t w, uint32_t h, const std::vector<uint8_t>&
   using winrt::Windows::Security::Cryptography::CryptographicBuffer;
 
   try {
-    auto engine = CreateWindowsOcrEngine();
-    if (!engine) return false;
-    auto buffer = CryptographicBuffer::CreateFromByteArray(
-        winrt::array_view<uint8_t const>(bgra.data(), bgra.data() + bgra.size()));
-    auto bitmap = SoftwareBitmap::CreateCopyFromBuffer(buffer, BitmapPixelFormat::Bgra8,
-                                                       static_cast<int32_t>(w), static_cast<int32_t>(h),
-                                                       BitmapAlphaMode::Ignore);
-    auto result = engine.RecognizeAsync(bitmap).get();
-    float invW = 1.0f / static_cast<float>(std::max(1u, w));
-    float invH = 1.0f / static_cast<float>(std::max(1u, h));
-    for (auto const& line : result.Lines()) {
-      for (auto const& word : line.Words()) {
-        auto rc = word.BoundingRect();
-        OcrBlock block;
-        block.text = Narrow(word.Text().c_str());
-        block.box = {rc.X * invW, rc.Y * invH, rc.Width * invW, rc.Height * invH, 1.0f};
-        blocks.push_back(std::move(block));
+    auto engines = BuildWindowsOcrEngines();
+    if (engines.empty()) return false;
+
+    uint32_t maxDim = OcrEngine::MaxImageDimension();
+    if (maxDim == 0) maxDim = 2600;
+
+    // Fit oversized captures (e.g. 4K full-width drag) within OcrEngine::MaxImageDimension().
+    uint32_t baseW = w, baseH = h;
+    if (baseW > maxDim || baseH > maxDim) {
+      float ratio = std::min(static_cast<float>(maxDim) / static_cast<float>(baseW),
+                             static_cast<float>(maxDim) / static_cast<float>(baseH));
+      baseW = std::max(1u, static_cast<uint32_t>(std::lround(baseW * ratio)));
+      baseH = std::max(1u, static_cast<uint32_t>(std::lround(baseH * ratio)));
+    }
+
+    bool preferUpscale = (baseW < 320u || baseH < 80u) && (baseW * 2u + 48u <= maxDim) && (baseH * 2u + 48u <= maxDim);
+    bool canUpscale = (baseW * 2u + 48u <= maxDim) && (baseH * 2u + 48u <= maxDim);
+    std::vector<std::pair<uint32_t, uint32_t>> passes;
+    if (preferUpscale) {
+      passes.push_back({2u, 24u});
+      passes.push_back({1u, 20u});
+    } else {
+      passes.push_back({1u, 16u});
+      if (canUpscale) passes.push_back({2u, 24u});
+    }
+
+    for (auto [scale, pad] : passes) {
+      uint32_t sw = baseW * scale;
+      uint32_t sh = baseH * scale;
+      uint32_t prepW = 0, prepH = 0;
+      uint32_t effPad = (sw + pad * 2u <= maxDim && sh + pad * 2u <= maxDim) ? pad : 0u;
+      std::vector<uint8_t> prep = PrepareOcrBgra(w, h, bgra, sw, sh, effPad, prepW, prepH);
+      auto buffer = CryptographicBuffer::CreateFromByteArray(
+          winrt::array_view<uint8_t const>(prep.data(), prep.data() + prep.size()));
+      auto bitmap = SoftwareBitmap::CreateCopyFromBuffer(buffer, BitmapPixelFormat::Bgra8,
+                                                         static_cast<int32_t>(prepW), static_cast<int32_t>(prepH),
+                                                         BitmapAlphaMode::Premultiplied);
+      float invW = 1.0f / static_cast<float>(std::max(1u, prepW));
+      float invH = 1.0f / static_cast<float>(std::max(1u, prepH));
+
+      for (auto const& engine : engines) {
+        auto result = engine.RecognizeAsync(bitmap).get();
+        for (auto const& line : result.Lines()) {
+          for (auto const& word : line.Words()) {
+            auto rc = word.BoundingRect();
+            OcrBlock block;
+            block.text = Narrow(word.Text().c_str());
+            block.box = {rc.X * invW, rc.Y * invH, rc.Width * invW, rc.Height * invH, 1.0f};
+            blocks.push_back(std::move(block));
+          }
+        }
+        if (!blocks.empty()) return true;
       }
     }
     return true;
@@ -701,6 +853,7 @@ struct ToastButton {
 struct ToastState {
   OcrSessionState session;
   OcrAction action = OcrAction::kCopy;
+  HWND targetForeground = nullptr;
   bool engineMissing = false;
   bool copyFailed = false;
   bool light = false;
@@ -725,9 +878,9 @@ struct ToastState {
       if (action == OcrAction::kCopyAndInsert) return FormatCount("已輸入 %s 字", chars);
       return Tr("無法複製");
     }
-    if (res.kind == OcrKind::kBarcode) return Tr("已複製 QR Code");
     if (action == OcrAction::kCopyAndInsert) return FormatCount("已複製並輸入 %s 字", chars);
     if (action == OcrAction::kInsert) return FormatCount("已輸入 %s 字", chars);
+    if (res.kind == OcrKind::kBarcode) return Tr("已複製 QR Code");
     return FormatCount("已複製 %s 字", chars);
   }
 
@@ -884,7 +1037,9 @@ LRESULT CALLBACK ToastProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
           if (x >= b.rect.left && x <= b.rect.right && y >= b.rect.top && y <= b.rect.bottom) {
             if (b.kind == ToastButton::Kind::kToggleBreaks) {
               if (auto updated = st->session.toggleLineBreaks()) {
-                st->copyFailed = !CopyToClipboard(*updated, hwnd);
+                if (st->action != OcrAction::kInsert) {
+                  st->copyFailed = !CopyToClipboard(*updated, hwnd);
+                }
                 SetTimer(hwnd, kToastDismissTimer, kToastHoldMs, nullptr);
                 InvalidateRect(hwnd, nullptr, FALSE);
               }
@@ -896,8 +1051,9 @@ LRESULT CALLBACK ToastProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
               DestroyWindow(hwnd);
             } else if (b.kind == ToastButton::Kind::kInsert) {
               std::string text = st->session.activeText();
+              HWND targetFg = st->targetForeground;
               DestroyWindow(hwnd);
-              InsertTextAtFocus(text);
+              InsertTextAtFocus(text, targetFg);
             }
             return 0;
           }
@@ -983,6 +1139,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
 
   winrt::init_apartment(winrt::apartment_type::single_threaded);
 
+  HWND initialForeground = GetForegroundWindow();
   auto screen = CaptureVirtualScreen();
   if (!screen) {
     if (single) CloseHandle(single);
@@ -1004,6 +1161,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
 
   ToastState toast;
   toast.action = action;
+  toast.targetForeground = initialForeground;
   toast.light = UseLightToast(ReadDword(L"Appearance", Settings::DefaultValue(Setting::kAppearance)));
   toast.accentRgb = AccentRgb();
 
@@ -1050,7 +1208,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
       toast.copyFailed = !CopyToClipboard(text);
     }
     if (action == OcrAction::kCopyAndInsert || action == OcrAction::kInsert) {
-      InsertTextAtFocus(text);
+      InsertTextAtFocus(text, initialForeground);
     }
   }
 

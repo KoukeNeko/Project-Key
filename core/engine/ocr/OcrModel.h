@@ -15,10 +15,16 @@ inline constexpr char kFolder[] = "ocr";
 inline constexpr char kReleasePrefix[] = "ocr-";
 inline constexpr char kRunnerName[] = "ocr-model";
 inline constexpr char kWinRunnerName[] = "ocr-model.exe";
-inline constexpr std::array<const char*, 3> kRequiredFiles = {
+#ifdef _WIN32
+inline constexpr const char* kPlatformRunnerName = kWinRunnerName;
+#else
+inline constexpr const char* kPlatformRunnerName = kRunnerName;
+#endif
+inline constexpr std::array<const char*, 4> kRequiredFiles = {
     "det.onnx",
     "rec.onnx",
     "keys.txt",
+    kPlatformRunnerName,
 };
 
 inline std::string VersionIn(const std::filesystem::path& dir) {

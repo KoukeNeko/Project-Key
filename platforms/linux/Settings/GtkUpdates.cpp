@@ -666,12 +666,14 @@ void CheckForModels(GtkLabel* label) {
         GBytes* body = soup_session_send_and_read_finish(session, result, nullptr);
         SoupMessage* message = soup_session_get_async_result_message(session, result);
         std::vector<ModelsRelease> releases;
+        bool fetched = false;
         if (body && message && soup_message_get_status(message) == SOUP_STATUS_OK) {
           JsonParser* parser = json_parser_new();
           gsize size = 0;
           const char* text = static_cast<const char*>(g_bytes_get_data(body, &size));
           JsonNode* root = json_parser_load_from_data(parser, text, static_cast<gssize>(size), nullptr) ? json_parser_get_root(parser) : nullptr;
           JsonArray* array = root && JSON_NODE_HOLDS_ARRAY(root) ? json_node_get_array(root) : nullptr;
+          if (array) fetched = true;
           for (guint i = 0; array && i < json_array_get_length(array); i++) {
             JsonObject* release = json_array_get_object_element(array, i);
             if (!release || !json_object_has_member(release, "tag_name") || !json_object_has_member(release, "assets")) continue;
@@ -704,8 +706,12 @@ void CheckForModels(GtkLabel* label) {
             // The welcome window's 選字模型 row downloads it without asking.
             if (g_object_get_data(G_OBJECT(label), "automatic")) StartModelsDownload(label);
           } else if (const auto* addOn = AddOnOf(label)) {
-            if (AddOnVersion(*addOn).empty()) ModelsFailure(label, true);
-            else gtk_label_set_text(label, Interface::Label(InstalledAddOnText(*addOn)).c_str());
+            if (AddOnVersion(*addOn).empty()) {
+              if (fetched) gtk_label_set_text(label, Interface::Tr("尚未發布"));
+              else ModelsFailure(label, true);
+            } else {
+              gtk_label_set_text(label, Interface::Label(InstalledAddOnText(*addOn)).c_str());
+            }
           }
           g_object_unref(label);
         }

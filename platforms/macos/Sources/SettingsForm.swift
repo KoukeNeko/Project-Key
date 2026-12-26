@@ -992,6 +992,7 @@ struct SettingsForm: View {
         await blackBear.check()
         await qwen.check()
       }
+      await ocrModel.check()
     }
   }
 
@@ -2694,7 +2695,7 @@ final class ModelsUpdater: ObservableObject {
     let browser_download_url: URL
   }
   enum State {
-    case current, available(Release), downloading(Double), checkFailed, failed
+    case current, unavailable, available(Release), downloading(Double), checkFailed, failed
   }
 
   // speech: in its folder, SpeechFolder's (core/engine/controller/Controller.h), from <folder>-YYYY-MM-DD releases.
@@ -2748,7 +2749,7 @@ final class ModelsUpdater: ObservableObject {
 
   func check() async {
     switch state {
-    case .current, .failed, .checkFailed: break
+    case .current, .unavailable, .failed, .checkFailed: break
     case .available, .downloading: return
     }
     struct GitHubRelease: Decodable {
@@ -2774,7 +2775,7 @@ final class ModelsUpdater: ObservableObject {
           && required.allSatisfy { name in release.assets.contains { $0.name == name && $0.digest != nil && isSafe($0) } }
     }
     guard let newest = complete.max(by: { $0.tag_name < $1.tag_name }) else {
-      if version.isEmpty { state = .checkFailed }
+      if version.isEmpty { state = .unavailable }
       return
     }
     let date = String(newest.tag_name.dropFirst(prefix.count))
@@ -2871,6 +2872,7 @@ struct ModelsState: View {
   var body: some View {
     switch updater.state {
     case .current: Text(ui(current ?? updater.installed))
+    case .unavailable: Text(ui(current ?? "尚未發布"))
     case .available(let release):
       Button(ui(updater.incomplete ? "重新下載" : "下載") + " \(release.date)（\(release.megabytes) MB）") { updater.download(release) }
     case .downloading(let fraction): Text(ui("下載中 ") + "\(Int(fraction * 100))%")
@@ -3927,5 +3929,6 @@ private let interfaceMessages: [String: [String]] = [
   "尚無可用的 OCR 引擎，請在設定下載本機模型": ["尚无可用的 OCR 引擎，请在设置下载本机模型", "No OCR engine available. Download the local model in Settings.", "利用可能な OCR エンジンがありません。設定からローカルモデルをダウンロードしてください"],
   "拖曳框選文字或 QR Code · 按住空白鍵移動 · Esc 取消": ["拖曳框选文字或 QR Code · 按住空格键移动 · Esc 取消", "Drag to select text or QR code · Hold Space to move · Esc cancels", "ドラッグで文字や QR コードを選択・Space で移動・Esc でキャンセル"],
   "螢幕擷取": ["屏幕撷取", "Screen capture", "画面キャプチャ"],
+  "尚未發布": ["尚未发布", "Not yet released", "未公開"],
 // End generated messages
 ]

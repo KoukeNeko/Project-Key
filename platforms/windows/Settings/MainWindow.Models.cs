@@ -113,9 +113,15 @@ public sealed partial class MainWindow {
   // Told each time an add-on's card shows its state, which a download or removal may have changed.
   private static Action? AddOnShown;
 
+  private static bool HasResidualFiles(string folder) {
+    try {
+      return Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any();
+    } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+  }
+
   private static UIElement WithRemove(CommunityToolkit.WinUI.Controls.SettingsCard card, AddOn addOn, UIElement shown) {
     AddOnShown?.Invoke();
-    if (AddOnVersion(addOn) == "" && !HasPartialDownload(addOn.Folder)) return shown;
+    if (AddOnVersion(addOn) == "" && !HasPartialDownload(addOn.Folder) && !HasResidualFiles(addOn.Folder)) return shown;
     var remove = new Button { Content = InterfaceLanguage.Text("移除") };
     remove.Click += async (_, _) => await RemoveAddOn(card, addOn);
     var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
@@ -205,7 +211,12 @@ public sealed partial class MainWindow {
         }
       }
       string date = newestTag.Length > 0 ? newestTag[releasesOf.Prefix.Length..] : "";
-      if (date == "") { ShowRetry(releasesOf, true); return; }
+      if (date == "") {
+        if (releasesOf.Prefix != "models-" && releasesOf.InUse() == "") {
+          releasesOf.Card.Content = releasesOf.Around(new TextBlock { Text = InterfaceLanguage.Text("尚未發布") });
+        }
+        return;
+      }
       if (string.CompareOrdinal(date, releasesOf.InUse()) <= 0) return;
       if (download) {
         await DownloadRelease(releasesOf, date, newestFiles);

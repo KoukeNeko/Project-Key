@@ -216,11 +216,26 @@ class OcrHotkey {
     return out;
   }
 
+  struct BindingState {
+    bool active = false;
+    UINT mods = 0;
+    UINT vk = 0;
+  };
+
+  static BindingState& CurrentBinding() {
+    static BindingState state;
+    return state;
+  }
+
   static void ApplyBinding(HWND hwnd) {
-    UnregisterHotKey(hwnd, kHotkeyId);
+    BindingState& cur = CurrentBinding();
     DWORD enabled = 0, size = sizeof(enabled);
     if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\ProjectKey", L"Ocr", RRF_RT_REG_DWORD, nullptr, &enabled, &size) != ERROR_SUCCESS ||
         enabled == 0) {
+      if (cur.active) {
+        UnregisterHotKey(hwnd, kHotkeyId);
+        cur = {};
+      }
       return;
     }
     DWORD vk = kDefaultOcrVk, mods = kDefaultOcrMods;
@@ -234,7 +249,20 @@ class OcrHotkey {
         ERROR_SUCCESS) {
       mods = kDefaultOcrMods;
     }
-    RegisterHotKey(hwnd, kHotkeyId, WinModifiers(mods & kOcrModMask), vk);
+    UINT winMods = WinModifiers(mods & kOcrModMask);
+    if (cur.active && cur.mods == winMods && cur.vk == vk) return;
+
+    BindingState prev = cur;
+    if (cur.active) {
+      UnregisterHotKey(hwnd, kHotkeyId);
+      cur.active = false;
+    }
+    if (RegisterHotKey(hwnd, kHotkeyId, winMods, vk)) {
+      cur = {true, winMods, vk};
+    } else if (prev.active && RegisterHotKey(hwnd, kHotkeyId, prev.mods, prev.vk)) {
+      // Keep the last working hotkey active when the requested combination is taken by another app.
+      cur = prev;
+    }
   }
 
   static LRESULT CALLBACK Proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {

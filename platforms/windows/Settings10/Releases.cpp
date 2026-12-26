@@ -85,10 +85,16 @@ UIElement Installed(const ReleasesRow& row) {
 
 fire_and_forget RemoveAddOn(std::shared_ptr<ReleasesRow> row);
 
+bool HasResidualFiles(const fs::path& folder) {
+  std::error_code error;
+  auto it = fs::directory_iterator(folder, error);
+  return !error && it != fs::end(it);
+}
+
 // What the row shows, with 移除 beside it once there is something of the add-on to remove.
 void Show(const std::shared_ptr<ReleasesRow>& row, const UIElement& shown) {
   if (row->shown) row->shown();
-  if (!row->addOn || (AddOnVersion(*row->addOn).empty() && !HasPartial(row->folder))) {
+  if (!row->addOn || (AddOnVersion(*row->addOn).empty() && !HasPartial(row->folder) && !HasResidualFiles(row->folder))) {
     row->slot.Content(shown);
     return;
   }
@@ -268,8 +274,16 @@ fire_and_forget CheckForReleases(std::shared_ptr<ReleasesRow> row, bool download
     failed = true;
   }
   std::string date = newestTag.empty() ? "" : newestTag.substr(row->prefix.size());
-  if (failed || date.empty()) {
+  if (failed) {
     ShowRetry(row, true);
+    co_return;
+  }
+  if (date.empty()) {
+    if (row->addOn && InUse(*row).empty()) {
+      TextBlock note = Text(Tr("尚未發布"), row->window->StyleNamed(L"Secondary"));
+      note.VerticalAlignment(VerticalAlignment::Center);
+      Show(row, note);
+    }
     co_return;
   }
   if (date <= InUse(*row)) co_return;

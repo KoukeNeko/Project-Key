@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include <cassert>
 #include <cstdio>
 #include <filesystem>
@@ -201,6 +202,15 @@ void TestModelDiscovery() {
 
   assert(!OcrModel::IsInstalled(temp));
 
+  // Incomplete newer release (missing platform runner) must be ignored.
+  fs::path missingRunner = temp / OcrModel::kFolder / "2026-12-26";
+  fs::create_directories(missingRunner, ec);
+  std::ofstream(missingRunner / "models-version.txt") << "2026-12-26\n";
+  std::ofstream(missingRunner / "det.onnx") << "x";
+  std::ofstream(missingRunner / "rec.onnx") << "x";
+  std::ofstream(missingRunner / "keys.txt") << "x";
+  assert(!OcrModel::IsInstalled(temp));
+
   // Incomplete newer release (missing keys.txt) must be ignored.
   fs::path incomplete = temp / OcrModel::kFolder / "2026-12-25";
   fs::create_directories(incomplete, ec);
@@ -209,7 +219,7 @@ void TestModelDiscovery() {
   std::ofstream(incomplete / "rec.onnx") << "x";
   assert(!OcrModel::IsInstalled(temp));
 
-  // Complete older release must be selected.
+  // Complete older release must be selected over incomplete newer ones.
   fs::path complete = temp / OcrModel::kFolder / "2026-12-01";
   fs::create_directories(complete, ec);
   std::ofstream(complete / "models-version.txt") << "2026-12-01\n";
@@ -218,6 +228,13 @@ void TestModelDiscovery() {
   }
   assert(OcrModel::IsInstalled(temp));
   assert(OcrModel::FindInstalled(temp) == complete);
+
+  // QR raw payload preservation (leading/trailing spaces and CRLF stay intact).
+  OcrResult rawQr = BuildResult({}, {{"QR", " secret \r\nline2 "}});
+  assert(rawQr.kind == OcrKind::kBarcode);
+  assert(rawQr.textWithBreaks == " secret \r\nline2 ");
+  assert(rawQr.textWithoutBreaks == " secret \r\nline2 ");
+  assert(rawQr.openableUrl.empty());
 
   fs::remove_all(temp, ec);
 }

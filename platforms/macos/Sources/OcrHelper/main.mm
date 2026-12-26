@@ -13,11 +13,13 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -130,12 +132,30 @@ void EmitInsert(const std::string &utf8) {
   }
 }
 
-bool WriteAllFd(int fd, const void *data, size_t bytes) {
+using SteadyClock = std::chrono::steady_clock;
+
+int RemainingMs(SteadyClock::time_point deadline) {
+  auto now = SteadyClock::now();
+  if (now >= deadline) return 0;
+  auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+  return static_cast<int>(std::clamp<long long>(ms, 1, 60000));
+}
+
+bool WriteAllFdUntil(int fd, const void *data, size_t bytes, SteadyClock::time_point deadline) {
   const auto *p = static_cast<const uint8_t *>(data);
   while (bytes > 0) {
+    int timeout = RemainingMs(deadline);
+    if (timeout == 0) return false;
+    struct pollfd pfd{fd, POLLOUT, 0};
+    int pr = poll(&pfd, 1, timeout);
+    if (pr < 0) {
+      if (errno == EINTR) continue;
+      return false;
+    }
+    if (pr == 0) return false;
     ssize_t n = write(fd, p, bytes);
     if (n < 0) {
-      if (errno == EINTR) continue;
+      if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) continue;
       return false;
     }
     if (n == 0) return false;
@@ -145,12 +165,21 @@ bool WriteAllFd(int fd, const void *data, size_t bytes) {
   return true;
 }
 
-bool ReadAllFd(int fd, void *data, size_t bytes) {
+bool ReadAllFdUntil(int fd, void *data, size_t bytes, SteadyClock::time_point deadline) {
   auto *p = static_cast<uint8_t *>(data);
   while (bytes > 0) {
+    int timeout = RemainingMs(deadline);
+    if (timeout == 0) return false;
+    struct pollfd pfd{fd, POLLIN, 0};
+    int pr = poll(&pfd, 1, timeout);
+    if (pr < 0) {
+      if (errno == EINTR) continue;
+      return false;
+    }
+    if (pr == 0) return false;
     ssize_t n = read(fd, p, bytes);
     if (n < 0) {
-      if (errno == EINTR) continue;
+      if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) continue;
       return false;
     }
     if (n == 0) return false;
@@ -158,6 +187,21 @@ bool ReadAllFd(int fd, void *data, size_t bytes) {
     bytes -= static_cast<size_t>(n);
   }
   return true;
+}
+
+bool WaitChildUntil(pid_t pid, SteadyClock::time_point deadline) {
+  int status = 0;
+  for (;;) {
+    pid_t r = waitpid(pid, &status, WNOHANG);
+    if (r == pid) return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+    if (r < 0) return errno == ECHILD;
+    if (SteadyClock::now() >= deadline) {
+      kill(pid, SIGKILL);
+      (void)waitpid(pid, &status, 0);
+      return false;
+    }
+    usleep(10000);
+  }
 }
 
 // Optional downloaded local OCR model helper (<userData>/ocr/<version>/ocr-model) over OcrProtocol.h.
@@ -172,8 +216,9 @@ bool TryModelHelper(const std::filesystem::path &modelDir, CGImageRef image, boo
 
   std::vector<uint8_t> rgba(static_cast<size_t>(w) * h * 4u);
   CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
-  CGContextRef ctx = CGBitmapContextCreate(rgba.data(), w, h, 8, w * 4u, cs,
-                                           kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+  uint32_t bitmapInfo =
+      static_cast<uint32_t>(kCGImageAlphaPremultipliedLast) | static_cast<uint32_t>(kCGBitmapByteOrder32Big);
+  CGContextRef ctx = CGBitmapContextCreate(rgba.data(), w, h, 8, w * 4u, cs, bitmapInfo);
   CGColorSpaceRelease(cs);
   if (!ctx) return false;
   CGContextDrawImage(ctx, CGRectMake(0, 0, w, h), image);
@@ -219,22 +264,32 @@ bool TryModelHelper(const std::filesystem::path &modelDir, CGImageRef image, boo
   }
   close(toChild[0]);
   close(fromChild[1]);
+  fcntl(toChild[1], F_SETFL, fcntl(toChild[1], F_GETFL, 0) | O_NONBLOCK);
+  fcntl(fromChild[0], F_SETFL, fcntl(fromChild[0], F_GETFL, 0) | O_NONBLOCK);
 
+  auto deadline = SteadyClock::now() + std::chrono::seconds(15);
   uint32_t reqLen = static_cast<uint32_t>(wire.size());
-  bool ok = WriteAllFd(toChild[1], &reqLen, sizeof(reqLen)) && WriteAllFd(toChild[1], wire.data(), wire.size());
+  bool ok = WriteAllFdUntil(toChild[1], &reqLen, sizeof(reqLen), deadline) &&
+            WriteAllFdUntil(toChild[1], wire.data(), wire.size(), deadline);
   close(toChild[1]);
 
   uint32_t respLen = 0;
   std::vector<uint8_t> respWire;
-  if (ok && ReadAllFd(fromChild[0], &respLen, sizeof(respLen)) && respLen > 0 && respLen <= OcrIPC::kMaxFrameBytes) {
+  if (ok && ReadAllFdUntil(fromChild[0], &respLen, sizeof(respLen), deadline) && respLen > 0 &&
+      respLen <= OcrIPC::kMaxFrameBytes) {
     respWire.resize(respLen);
-    ok = ReadAllFd(fromChild[0], respWire.data(), respLen);
+    ok = ReadAllFdUntil(fromChild[0], respWire.data(), respLen, deadline);
   } else {
     ok = false;
   }
   close(fromChild[0]);
-  int status = 0;
-  waitpid(pid, &status, 0);
+  if (!ok) {
+    kill(pid, SIGKILL);
+    int status = 0;
+    (void)waitpid(pid, &status, 0);
+    return false;
+  }
+  (void)WaitChildUntil(pid, deadline);
 
   OcrIPC::Response resp;
   if (!ok || !OcrIPC::DecodeResponse(respWire.data(), respWire.size(), resp) || resp.status != OcrIPC::Status::kOk) {
@@ -556,10 +611,10 @@ CGImageRef CaptureDisplayImage(NSScreen *screen) {
   if (_missingPermission) return Tr("螢幕錄製權限");
   const OcrResult &res = _session.lastResult();
   if (res.empty()) return Tr("未偵測到文字");
-  if (res.kind == OcrKind::kBarcode) return Tr("已複製 QR Code");
   uint32_t chars = CountChars(_session.activeText());
   if (_action == OcrAction::kCopyAndInsert) return FormatCount("已複製並輸入 %s 字", chars);
   if (_action == OcrAction::kInsert) return FormatCount("已輸入 %s 字", chars);
+  if (res.kind == OcrKind::kBarcode) return Tr("已複製 QR Code");
   return FormatCount("已複製 %s 字", chars);
 }
 
@@ -574,7 +629,9 @@ CGImageRef CaptureDisplayImage(NSScreen *screen) {
 
 - (void)onToggleLineBreaks:(id)sender {
   if (auto updated = _session.toggleLineBreaks()) {
-    CopyToClipboard(*updated);
+    if (_action != OcrAction::kInsert) {
+      CopyToClipboard(*updated);
+    }
     _titleLabel.stringValue = [self headerString];
     _previewLabel.stringValue = @(FormatPreview(*updated, 3, 140).c_str());
     _toggleButton.title = Tr(_session.keepLineBreaks() ? "移除換行" : "保留換行");
@@ -660,8 +717,8 @@ CGImageRef CaptureDisplayImage(NSScreen *screen) {
     _previewLabel.frame = NSMakeRect(16, 44, width - 28, height - 78);
     [bg addSubview:_previewLabel];
 
-    CGFloat bx = 16;
-    auto addBtn = ^(NSString *title, SEL sel) -> NSButton * {
+    __block CGFloat bx = 16;
+    NSButton * (^addBtn)(NSString *, SEL) = ^NSButton *(NSString *title, SEL sel) {
       NSButton *btn = [NSButton buttonWithTitle:title target:self action:sel];
       btn.bezelStyle = NSBezelStyleRounded;
       btn.controlSize = NSControlSizeSmall;
@@ -763,7 +820,7 @@ CGImageRef CaptureDisplayImage(NSScreen *screen) {
     view.snapshot = shot;
     view.accentColor = accent;
     view.hintText = hint;
-    __weak typeof(self) weakSelf = self;
+    PKOcrAppDelegate *__weak weakSelf = self;
     view.onFinish = ^(BOOL accepted, NSRect selInView, BOOL invertBreaks) {
       [weakSelf handleSelection:accepted rect:selInView onScreen:screen snapshot:shot invertBreaks:invertBreaks];
     };
