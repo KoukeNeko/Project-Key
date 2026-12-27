@@ -365,7 +365,8 @@ bool Controller::handleChoosing(const KeyEvent& event) {
         symbolReading_.clear();
         choosing_ = false;
         finishMark(/*alone=*/false);
-        return choosing_ ? handleKeyEvent(event) : handleComposing(event);  // choosing: from what the app typed meanwhile
+        // Choosing or looking up a phrase: from what the app typed meanwhile.
+        return choosing_ || lookup_ ? handleKeyEvent(event) : handleComposing(event);
       }
       if (!symbolReading_.empty()) {  // the list of the key, or none: it is taken out and the key goes on
         bool symbols = symbolReading_ == "_punctuation_list";

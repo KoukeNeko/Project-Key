@@ -6867,20 +6867,30 @@ int main(int argc, char** argv) {
     EscapeAll(controller, client);
     settings.remove(setting);
   }
-  // What the app types while the mark is sent is not sent with it, and the key goes on from there: 單字 sends 我 for it.
+  // What the app types while the mark is sent is not sent with it, and the key goes on from there: 單字 sends 我 for
+  // it, and a phrase lookup opened then (typed: "") takes it.
+  const std::string phrases249 = TestRoot().string() + "/ControllerTest-249-phrases.txt";
+  std::ofstream(phrases249) << "東京 dong1-jing1 @key=tokyo\n";
   struct Reentry249 {
     Setting setting;
     int value;
     std::string typed, key, committed, marked;
   };
   for (const auto& test : {Reentry249{Setting::kBoBan, 1, "ji3", "j", "！我", "ㄨ"},
-                           Reentry249{Setting::kKeyboardLayout, 5, "wo3", "s", "！", "wo3 s"}}) {
+                           Reentry249{Setting::kKeyboardLayout, 5, "wo3", "s", "！", "wo3 s"},
+                           Reentry249{Setting::kKeyboardLayout, 5, "", "t", "！", "詞庫 t"}}) {
     struct ReentrantClient : FakeClient {
       Controller* controller = nullptr;
       std::string typed;
       void insertText(const std::string& text) override {
         FakeClient::insertText(text);
-        if (Controller* once = std::exchange(controller, nullptr)) Type(*once, typed);
+        Controller* once = std::exchange(controller, nullptr);
+        if (!once) return;
+        Type(*once, typed);
+        if (!typed.empty()) return;
+        KeyEvent lookup = Shifted(":");
+        lookup.control = true;
+        assert(once->handleKey(lookup));
       }
     } host;
     host.typed = test.typed;
@@ -6888,12 +6898,14 @@ int main(int argc, char** argv) {
     prefs.set(test.setting, test.value);
     Environment local = env;
     local.settings = &prefs;
+    local.userPhrasesPath = phrases249;
     Controller input(local, host);
     Type(input, "`!");
     host.controller = &input;
     assert(input.handleKey(Press(test.key)));
     assert(host.committed == test.committed && host.marked == test.marked);
   }
+  std::filesystem::remove(phrases249);
 
   // Emoji: a word's reading offers its emoji after the words, and ~ opens the groups after ～, a group its emoji,
   // once 表情符號表 is on (off by default).
