@@ -22,6 +22,7 @@
 #include <sstream>
 #include <thread>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #ifdef _WIN32
@@ -6814,6 +6815,85 @@ int main(int argc, char** argv) {
   assert(controller.handleKey(Shifted("A")));
   assert(std::find(controller.candidates().begin(), controller.candidates().end(), "Ａ") != controller.candidates().end());
   assert(controller.handleKey(Special(ProjectKey::Key::kEscape)) && client.marked.empty());
+  // A key with one mark types it with nothing to choose (#249): alone it is sent, as the mark's own key sends it, ...
+  for (const auto& [key, mark] : std::map<std::string, std::string>{
+           {",", "，"}, {".", "。"}, {";", "；"}, {":", "："}, {"?", "？"}, {"/", "／"}, {"'", "、"}, {"=", "＝"}, {"\\", "＼"}}) {
+    const size_t start = client.committed.size();
+    Type(controller, "`" + key);
+    assert(client.committed.substr(start) == mark && client.marked.empty() && !client.panelVisible);
+    // ... and in a sentence it stays for the typing after it, for one Return to send.
+    Type(controller, "ji3`" + key);
+    assert(client.marked == "我" + mark);
+    Type(controller, "ji3");
+    assert(client.marked == "我" + mark + "我");
+    assert(controller.handleKey(Special(ProjectKey::Key::kReturn)) && client.committed.substr(start) == mark + "我" + mark + "我");
+    Type(controller, "ji3`" + key);
+    assert(controller.handleKey(Special(ProjectKey::Key::kBackspace)) && client.marked == "我");
+    EscapeAll(controller, client);
+  }
+  // Typing on from a key's list keeps the highlighted mark; Escape still takes the list out.
+  Type(controller, "ji3`!");
+  assert(controller.candidates().size() > 1);
+  Type(controller, "ji3");
+  assert(client.marked == "我！我");
+  EscapeAll(controller, client);
+  Type(controller, "ji3`!");
+  assert(controller.handleKey(Special(ProjectKey::Key::kRight)));
+  Type(controller, "`,");
+  assert(client.marked == "我１，");
+  EscapeAll(controller, client);
+  // Escape and keys that type nothing (F6, a control character, macOS' F1) take the list out, on screen too.
+  for (const KeyEvent& key : {Special(ProjectKey::Key::kEscape), Special(ProjectKey::Key::kF6), Press("\x05"), Press("\xef\x9c\x84")}) {
+    for (const std::string list : {"`", "`!"}) {
+      Type(controller, "ji3" + list);
+      assert(controller.handleKey(key) && client.marked == "我");
+      EscapeAll(controller, client);
+      Type(controller, list);
+      controller.handleKey(key);
+      assert(client.marked.empty() && !client.panelVisible && !controller.isComposing());
+    }
+  }
+  // So does a character with no marks that the app types itself.
+  Type(controller, "`");
+  assert(!controller.handleKey(Press("é")) && client.marked.empty() && !client.panelVisible);
+  // 單字 and 拼音 send the mark as they send their own, so the word typed on starts anew.
+  for (auto [setting, value] : {std::pair{Setting::kBoBan, 1}, std::pair{Setting::kKeyboardLayout, 5}}) {
+    settings.set(setting, value);
+    const size_t start = client.committed.size();
+    Type(controller, "`,`!");
+    assert(client.committed.substr(start) == "，" && client.marked == "！");
+    Type(controller, "s");
+    assert(client.committed.substr(start) == "，！" && !client.marked.empty() && !Contains(client.marked, "！"));
+    EscapeAll(controller, client);
+    settings.remove(setting);
+  }
+  // What the app types while the mark is sent is not sent with it, and the key goes on from there: 單字 sends 我 for it.
+  struct Reentry249 {
+    Setting setting;
+    int value;
+    std::string typed, key, committed, marked;
+  };
+  for (const auto& test : {Reentry249{Setting::kBoBan, 1, "ji3", "j", "！我", "ㄨ"},
+                           Reentry249{Setting::kKeyboardLayout, 5, "wo3", "s", "！", "wo3 s"}}) {
+    struct ReentrantClient : FakeClient {
+      Controller* controller = nullptr;
+      std::string typed;
+      void insertText(const std::string& text) override {
+        FakeClient::insertText(text);
+        if (Controller* once = std::exchange(controller, nullptr)) Type(*once, typed);
+      }
+    } host;
+    host.typed = test.typed;
+    MemorySettings prefs;
+    prefs.set(test.setting, test.value);
+    Environment local = env;
+    local.settings = &prefs;
+    Controller input(local, host);
+    Type(input, "`!");
+    host.controller = &input;
+    assert(input.handleKey(Press(test.key)));
+    assert(host.committed == test.committed && host.marked == test.marked);
+  }
 
   // Emoji: a word's reading offers its emoji after the words, and ~ opens the groups after ～, a group its emoji,
   // once 表情符號表 is on (off by default).

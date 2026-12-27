@@ -23,6 +23,13 @@ inline char SingleCharacter(const KeyEvent& event) {
   return event.characters.size() == 1 && static_cast<unsigned char>(event.characters[0]) < 128 ? event.characters[0] : 0;
 }
 
+// Whether text outside ASCII is a character, unlike a function key's, which macOS names in Unicode's private use area.
+inline bool IsTypedCharacter(const std::string& text) {
+  size_t i = 0;
+  char32_t cp = text.empty() ? 0 : NextCodePoint(text, i);
+  return cp >= 0xa0 && (cp < 0xe000 || cp > 0xf8ff);
+}
+
 // The keys at the end of `run` that are whole Zhuyin syllables, and how many spaces follow them; empty when none are.
 inline std::string ZhuyinAtEnd(const IComposer& composer, const std::string& run, size_t* trailingSpaces) {
   size_t spaces = 0;

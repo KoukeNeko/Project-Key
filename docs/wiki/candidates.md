@@ -73,7 +73,7 @@ flowchart TD
 
 注音在選字中按 `Shift+Enter` 可修正讀音：引擎列出聲調、相鄰鍵、多打或漏打符號造成的其他讀音與例字，確認後取代該音節。
 
-符號表（`` ` ``）與表情符號表（`~`）也使用同一個清單。開啟時先把清單當作一個符號插入組字，取消時再刪除，因此離開輸入欄位不會留下未選的符號。
+符號表（`` ` ``）與表情符號表（`~`）也使用同一個清單。開啟時先把清單當作一個符號插入組字，取消時再刪除，因此離開輸入欄位不會留下未選的符號。在符號表中再按標點鍵或大寫字母，會換成該鍵的符號：只有一個時（如 `,` 的「，」）直接輸入；有多個時列出清單，繼續打字會保留反白的符號。
 
 來源：[core/engine/controller/CandidateGrid.cpp:228-376]() [core/engine/controller/CandidateGrid.cpp:165-226]() [core/engine/controller/CandidateGrid.cpp:654-667]() [core/engine/controller/CandidateGrid.cpp:974-978]()
 

@@ -14,13 +14,6 @@
 
 namespace ProjectKey {
 
-// Whether text outside ASCII is a character, unlike a function key's, which macOS names in Unicode's private use area.
-static bool IsTypedCharacter(const std::string& text) {
-  size_t i = 0;
-  char32_t cp = text.empty() ? 0 : NextCodePoint(text, i);
-  return cp >= 0xa0 && (cp < 0xe000 || cp > 0xf8ff);
-}
-
 // Lexicon::IsLiteral accepts '-' only as a standalone atom (grid separator); split around '-' so
 // hyphenated emails (a@b-c.com) stay intact in Pinyin literal mode.
 static bool InsertRomanLiteral(IComposer& composer, const std::string& text) {
@@ -435,19 +428,22 @@ bool Controller::typePunctuation(char& key, bool control, bool empty, bool hadEm
         thisKey_ = NumberKey::kPoint;
       }
     }
-    // A romanization's single-candidate punctuation sends the sentence with it, as pinyin input methods do.
-    // A standalone Chinese mark needs no selection if there is no alternative.
-    bool standalone = empty && !japanese_ && !romanized() && !boBan() &&
-                      composer_->segments().size() == 1 &&
-                      composer_->candidates(composer_->segments().front()).size() <= 1;
-    if ((romanized() && !keepRomanCandidates) || boBan() || standalone || (env_.candidatesAlwaysOpen && !japanese_)) {
-      commit();
-    } else {
+    if (keepRomanCandidates) {
       refresh();
+    } else {
+      finishMark(empty && composer_->segments().size() == 1 &&
+                 composer_->candidates(composer_->segments().front()).size() <= 1);
     }
     return true;
   }
   return false;
+}
+
+void Controller::finishMark(bool alone) {
+  // A romanization's punctuation sends the sentence with it, as pinyin input methods do.
+  // A standalone Chinese mark needs no selection if there is no alternative.
+  if (romanized() || boBan() || (!japanese_ && (alone || env_.candidatesAlwaysOpen))) commit();
+  else refresh();
 }
 
 bool Controller::typeIntoComposition(const KeyEvent& event, char& key, bool empty) {

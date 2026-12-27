@@ -315,6 +315,7 @@ class Controller {
   void forgetSelectedLearned();
   // ` puts the list of symbols in the composition and chooses from it; a capital letter or a
   // symbol key then swaps it for that key's list (Ａ ａ Ⓐ for A), Escape and Backspace take it out again.
+  // A key with one mark (，for ,) types it instead, and typing on from a key's list keeps its highlighted mark.
   // ~ opens the emoji groups the same way, and picking a group swaps them for its emoji.
   bool openSymbolList(const std::string& reading);
   // Takes an open symbol or emoji list, never picked from, back out of the composition.
@@ -355,6 +356,9 @@ class Controller {
   void typeReading(char key, char altKey = 0, float altPenalty = 0.0f);  // a key of a syllable
   void typeRoman(char key);    // a letter of a romanization's run (roman_)
   bool typePunctuation(char& key, bool control, bool empty, bool hadEmptyComposition);
+  // After a mark with nothing left to choose went in: sends it, or leaves it in the sentence. `alone` is
+  // whether it is all there is.
+  void finishMark(bool alone);
   bool startsNumber(const KeyEvent& event, char key) const;
   // The key as the character it is, after the composition is sent; with 中英間加空格, a letter or digit after
   // the Han sent just before it is spaced from it.
@@ -394,6 +398,7 @@ class Controller {
   void startChoosingAt(size_t start, bool render = true, const std::string& promoted = {});
   // moveOn: then to the next doubtful segment, as Setting::kNextDoubtful says.
   void pick(int index, bool moveOn = true);
+  void chooseFor(const Segment& segment, int index);  // puts candidates_[index] there and saves what is learned
   void pickFromTypingRow(int index);  // typing goes on
 
   void commit(std::string_view suffix = {});

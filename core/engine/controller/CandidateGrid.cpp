@@ -16,6 +16,8 @@
 namespace ProjectKey {
 
 namespace {
+constexpr char kKeySymbols[] = "_punctuation_list_";  // and the key: the reading of the marks ` offers for it
+
 // After a write of ours the files are read again even if their times did not move, as a clock
 // that ticks coarsely (Windows') leaves them the same for a write that follows at once.
 void ReloadAfterEdit(Environment& env) {
@@ -353,11 +355,25 @@ bool Controller::handleChoosing(const KeyEvent& event) {
         if (index < rowEnd(row)) pick(index);
         return true;
       }
+      const bool types = event.key == Key::kCharacter && ((c >= 0x20 && c <= 0x7e) || IsTypedCharacter(event.characters));
+      // A key's own marks: typing on keeps the highlighted one, sent first where the mode sends its marks. Not
+      // through pick(), which may send it too: what the app types while it is sent is not to go with it.
+      if (types && symbolReading_.starts_with(kKeySymbols)) {
+        env_.refines->cancelAndWait();
+        if (std::optional<Segment> mark = activeSegment()) chooseFor(*mark, selection_);
+        roman_ = {};
+        symbolReading_.clear();
+        choosing_ = false;
+        finishMark(/*alone=*/false);
+        return choosing_ ? handleKeyEvent(event) : handleComposing(event);  // choosing: from what the app typed meanwhile
+      }
       if (!symbolReading_.empty()) {  // the list of the key, or none: it is taken out and the key goes on
-        bool symbols = symbolReading_.rfind("_punctuation_list", 0) == 0;
+        bool symbols = symbolReading_ == "_punctuation_list";
         composer_->backspace();
         symbolReading_.clear();
-        if (!event.numpad && symbols && c && openSymbolList("_punctuation_list_" + std::string(1, c))) return true;
+        if (!event.numpad && symbols && c && openSymbolList(kKeySymbols + std::string(1, c))) return true;
+        choosing_ = false;
+        refresh();  // the key may draw nothing itself
       } else if (boBan()) {
         if (event.numpad && c) {
           pick(selection_);
@@ -775,6 +791,14 @@ void Controller::chooseAndCommit(int index) {
 
 bool Controller::openSymbolList(const std::string& reading) {
   if (!composer_->insertSymbols(reading)) return false;
+  if (reading.starts_with(kKeySymbols)) {
+    std::optional<Segment> mark = composer_->segmentFrom(composer_->cursor() - 1);
+    if (mark && composer_->candidates(*mark).size() == 1) {  // the key's only one: typed, with nothing to choose (#249)
+      choosing_ = false;
+      finishMark(composer_->segments().size() == 1);
+      return true;
+    }
+  }
   startChoosingAt(composer_->cursor() - 1);
   if (!choosing_) {  // no candidates to choose from
     composer_->backspace();
@@ -1056,21 +1080,10 @@ void Controller::pick(int index, bool moveOn) {
   }
   size_t pickedLength = SIZE_MAX;
   if (segment) {
-    auto activeChoices = romanized() ? env_.pinyinUserChoices : env_.userChoices;
-    uint64_t beforeVer = activeChoices ? activeChoices->version() : 0;
     if (std::string reading = japanese_ ? composer_->readingOf(*segment, candidates_[index]) : ""; !reading.empty()) {
       pickedLength = IComposer::SyllableCount(reading);
     }
-    // Asked at the pick: the settings can change while the composition is open.
-    if (auto* kana = japaneseComposer()) {
-      kana->setLearning(personal_ && !privateJapanese() && env_.settings->flag(Setting::kRememberChoices));
-    }
-    composer_->choose(*segment, candidates_[index], choosesFromEnd(segment->start));
-    if (activeChoices && activeChoices->version() != beforeVer) {
-      if (romanized()) env_.pinyinUserChoicesDirty = true;
-      else env_.userChoicesDirty = true;
-      SaveUserChoices(env_, /*force=*/false);
-    }
+    chooseFor(*segment, index);
   }
   if ((boBan() || hasPendingRomanPunctuation()) && symbolReading_.empty()) {
     commit();
@@ -1088,6 +1101,21 @@ void Controller::pick(int index, bool moveOn) {
     // With numbered words, choosing the last one is the end of the sentence, as in other 拼音 IMEs.
     if (digitsPick() && choosingPrefix() && !openSegment()) commitText(composer_->text(), learningText(composer_->segments()));
     else refresh();
+  }
+}
+
+void Controller::chooseFor(const Segment& segment, int index) {
+  auto activeChoices = romanized() ? env_.pinyinUserChoices : env_.userChoices;
+  uint64_t beforeVer = activeChoices ? activeChoices->version() : 0;
+  // Asked at the pick: the settings can change while the composition is open.
+  if (auto* kana = japaneseComposer()) {
+    kana->setLearning(personal_ && !privateJapanese() && env_.settings->flag(Setting::kRememberChoices));
+  }
+  composer_->choose(segment, candidates_[index], choosesFromEnd(segment.start));
+  if (activeChoices && activeChoices->version() != beforeVer) {
+    if (romanized()) env_.pinyinUserChoicesDirty = true;
+    else env_.userChoicesDirty = true;
+    SaveUserChoices(env_, /*force=*/false);
   }
 }
 
