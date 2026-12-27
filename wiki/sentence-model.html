@@ -73,7 +73,7 @@
 <p>最後檢查改動處的局部證據。總分領先太少，或流暢的後文掩蓋了不自然的替換時，解碼器保留原來的句子。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/model/LatticeDecoder.h#L101-L127" class="cite">core/<wbr>engine/<wbr>model/<wbr>LatticeDecoder.h<wbr><span>:101-127</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/model/SentenceRerank.cpp#L75-L89" class="cite">core/<wbr>engine/<wbr>model/<wbr>SentenceRerank.cpp<wbr><span>:75-89</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/model/SentenceRerank.cpp#L162-L193" class="cite">core/<wbr>engine/<wbr>model/<wbr>SentenceRerank.cpp<wbr><span>:162-193</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/model/SentenceRerank.cpp#L291-L394" class="cite">core/<wbr>engine/<wbr>model/<wbr>SentenceRerank.cpp<wbr><span>:291-394</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/model/SentenceRerank.cpp#L469-L523" class="cite">core/<wbr>engine/<wbr>model/<wbr>SentenceRerank.cpp<wbr><span>:469-523</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/model/SentenceRerank.cpp#L525-L581" class="cite">core/<wbr>engine/<wbr>model/<wbr>SentenceRerank.cpp<wbr><span>:525-581</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/model/SentenceRerank.cpp#L623-L666" class="cite">core/<wbr>engine/<wbr>model/<wbr>SentenceRerank.cpp<wbr><span>:623-666</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/model/SentenceRerank.cpp#L668-L732" class="cite">core/<wbr>engine/<wbr>model/<wbr>SentenceRerank.cpp<wbr><span>:668-732</span></a></p>
 <h2 id="模型檔與運算">模型檔與運算</h2>
-<p><code>sentence.bin</code> 有兩種格式：</p>
+<p><code>sentence.bin</code> 有三種格式：</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -85,18 +85,28 @@
 <tbody>
 <tr>
 <td><code>PKSM0001</code></td>
-<td>FP16</td>
+<td>FP16（單向 GPT-2）</td>
 <td><code>loadFp16()</code></td>
 </tr>
 <tr>
 <td><code>PKSM0002</code></td>
-<td>每列對稱量化的 INT8</td>
-<td><code>loadInt8()</code></td>
+<td>每列對稱量化 INT8（單向 GPT-2）</td>
+<td><code>loadQuantized()</code></td>
+</tr>
+<tr>
+<td><code>PKSM0003</code></td>
+<td>Group-32 對稱量化 INT4 搭配逐列 INT8 詞嵌入（單向 GPT-2）</td>
+<td><code>loadQuantized()</code></td>
+</tr>
+<tr>
+<td><code>PKBM0001</code> / <code>PKBM0002</code></td>
+<td>INT8 / Group-32 INT4（可選雙向遮罩語言模型 <code>bidir.bin</code>）</td>
+<td><code>loadPkbm()</code></td>
 </tr>
 </tbody>
 </table></div>
-<p>權重留在唯讀映射中，標頭、偏差值與縮放係數則複製到記憶體。Apple 平台使用 Accelerate，其他平台使用 <code>ThreadPool.h</code> 的執行緒池，以及 <code>SentenceKernels.h</code> 中依 CPU 指令集選擇的矩陣核心（AVX2、AVX-512、NEON 或一般 C++）。</p>
-<p>Linux 執行模型時逐層讀入頁面，跑完一層就釋放，常駐記憶體不必容納整個檔案。Windows 也有逐層處理的路徑。Apple 晶片的 macOS 在組字期間保留頁面，停止打字或記憶體不足時才釋放。</p>
+<p>權重留在唯讀映射中，標頭、偏差值與縮放係數則複製到記憶體。若模型目錄同時存在 <code>bidir.bin</code>，重排器在單向模型找出相近候選（分數差在門檻內且輸入含左文達 3 字以上）後，會再對差異字位以雙向語境評分並加權融合；最後一層僅針對遮罩列執行投影與前饋層，僅單一差異字位時更直接省略全詞表 Softmax。Apple 平台使用 Accelerate，其他平台使用 <code>ThreadPool.h</code> 的執行緒池，以及 <code>SentenceKernels.h</code> 中依 CPU 指令集選擇的矩陣核心（AVX2、AVX-512、NEON 或一般 C++）。</p>
+<p>Linux 執行模型時逐層讀入頁面，跑完一層就釋放，常駐記憶體不必容納整個檔案。Apple 晶片的 macOS 桌面版在組字期間保留可回收的唯讀權重頁，停止打字（60 秒閒置）或記憶體不足時才呼叫 <code>ReleaseModelPages()</code> 釋放；Windows 桌面版於精簡雙 Q4 模型（合計 <code>78.04 MiB</code>）下亦預設將兩顆模型的唯讀權重頁保留至閒置 60 秒才歸還（以第三批 300 句在 Ryzen 9 9900X 回放，總工作集峰值約 109–114 MiB、私有提交量約 27–31 MiB），另保留 <code>PROJECTKEY_LAYER_STREAM=1</code> 開關可將雙模型切換為逐層串流（總工作集降至 35–37 MiB）。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/model/SentenceModel.cpp#L32-L48" class="cite">core/<wbr>engine/<wbr>model/<wbr>SentenceModel.cpp<wbr><span>:32-48</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/model/SentenceModel.cpp#L131-L212" class="cite">core/<wbr>engine/<wbr>model/<wbr>SentenceModel.cpp<wbr><span>:131-212</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/model/SentenceModel.cpp#L214-L336" class="cite">core/<wbr>engine/<wbr>model/<wbr>SentenceModel.cpp<wbr><span>:214-336</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/model/SentenceKernels.h#L1-L49" class="cite">core/<wbr>engine/<wbr>model/<wbr>SentenceKernels.h<wbr><span>:1-49</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/model/ThreadPool.h#L1-L38" class="cite">core/<wbr>engine/<wbr>model/<wbr>ThreadPool.h<wbr><span>:1-38</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/model/SentenceModel.cpp#L664-L701" class="cite">core/<wbr>engine/<wbr>model/<wbr>SentenceModel.cpp<wbr><span>:664-701</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/model/SentenceModel.cpp#L836-L864" class="cite">core/<wbr>engine/<wbr>model/<wbr>SentenceModel.cpp<wbr><span>:836-864</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/macos/Sources/InputController.mm#L778-L784" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>InputController.mm<wbr><span>:778-784</span></a></p>
 <h2 id="前綴快取">前綴快取</h2>
 <p>候選句多半有相同開頭，連續兩次按鍵的句子也相近。<code>SentenceModel::Cache</code> 以前綴為鍵，保存每個位置的鍵值、輸出與正規化總和，只計算沒有出現過的前綴。</p>
