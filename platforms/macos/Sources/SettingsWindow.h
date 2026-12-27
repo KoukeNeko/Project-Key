@@ -124,6 +124,8 @@ FOUNDATION_EXPORT NSArray<NSString *> *PKOcrModelRequiredFiles(void);
 FOUNDATION_EXPORT NSString *PKOcrModelRunnerName(void);
 // Shared preferences for both sandboxed apps. Tests use standard defaults.
 FOUNDATION_EXPORT NSUserDefaults *PKDefaults(void);
+// The interface language chosen in the settings, or the system's: a column of Interface::messages.
+FOUNDATION_EXPORT int PKInterfaceLanguage(void);
 // The input method's bundle: this one, or the installed one in the settings app (nil when not installed).
 FOUNDATION_EXPORT NSBundle *_Nullable PKInputMethodBundle(void);
 // What is wrong with 自訂選字鍵 (ProjectKey::SelectionKeysError); nil when they can pick.

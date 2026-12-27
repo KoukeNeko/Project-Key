@@ -300,6 +300,12 @@ BOOL PKConsumeClearAllToken(id object) {
 
 extern "C" intptr_t PKTransformStorage(int32_t, const uint8_t*, intptr_t, uint8_t*);
 
+int PKInterfaceLanguage(void) {
+  NSInteger choice = [PKDefaults() integerForKey:@"InterfaceLanguage"];
+  NSString *locale = NSLocale.preferredLanguages.firstObject;
+  return choice ? (int)choice - 1 : [locale hasPrefix:@"ja"] ? 3 : ![locale hasPrefix:@"zh"] ? 2 : [locale containsString:@"Hans"] ? 1 : 0;
+}
+
 static NSString *StorageText(const char *key) {
   NSInteger index = [NSUserDefaults.standardUserDefaults integerForKey:@"InterfaceLanguage"];
   if (index < 1 || index > 4) {

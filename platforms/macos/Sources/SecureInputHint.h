@@ -8,6 +8,7 @@
 
 #import "CandidatePanel.h"
 #import "SettingsWindow.h"
+#include "common/InterfaceMessages.h"
 
 namespace ProjectKey {
 
@@ -88,7 +89,8 @@ class SecureInputHint {
     constexpr NSTimeInterval kHold = 4;  // a sentence, longer to read than a mode
     // Its own badge: hiding it must not take away the mode shown as Project Key comes back.
     if (!badge_) badge_ = [[PKModeIndicator alloc] init];
-    NSString *hint = [NSString stringWithFormat:@"目前是 %@，請切到其他 App 再切回來", source];
+    NSString *hint = [@(Interface::Translate("目前是 %s，請切到其他 App 再切回來", PKInterfaceLanguage()))
+        stringByReplacingOccurrencesOfString:@"%s" withString:source];
     // Without an input session there is no caret to ask for.
     [badge_ show:hint below:NSZeroRect hold:kHold];
     NSAccessibilityPostNotificationWithUserInfo(NSApp, NSAccessibilityAnnouncementRequestedNotification,

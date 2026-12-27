@@ -691,6 +691,7 @@ internal static class InterfaceLanguage {
     ["拖曳框選文字或 QR Code · 按住空白鍵移動 · Esc 取消"] = new[] { "拖曳框选文字或 QR Code · 按住空格键移动 · Esc 取消", "Drag to select text or QR code · Hold Space to move · Esc cancels", "ドラッグで文字や QR コードを選択・Space で移動・Esc でキャンセル" },
     ["螢幕擷取"] = new[] { "屏幕撷取", "Screen capture", "画面キャプチャ" },
     ["尚未發布"] = new[] { "尚未发布", "Not yet released", "未公開" },
+    ["目前是 %s，請切到其他 App 再切回來"] = new[] { "当前是 %s，请切到其他 App 再切回来", "Now using %s. Switch to another app and back.", "%s を使用中です。別のアプリに切り替えてから戻ってください" },
 // End generated messages
   };
 }

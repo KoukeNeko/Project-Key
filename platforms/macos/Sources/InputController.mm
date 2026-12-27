@@ -1879,9 +1879,7 @@ static SEL MenuAction(ProjectKey::MenuCommand command) {
   NSMenu *menu = [[NSMenu alloc] init];
   const ProjectKey::Settings &settings = *SharedEnvironment().settings;
   std::string release = gNewerRelease && settings.flag(ProjectKey::Setting::kCheckForUpdates) ? gNewerRelease.UTF8String : "";
-  NSInteger choice = [PKDefaults() integerForKey:@"InterfaceLanguage"];
-  NSString *locale = NSLocale.preferredLanguages.firstObject;
-  int language = choice ? (int)choice - 1 : [locale hasPrefix:@"ja"] ? 3 : ![locale hasPrefix:@"zh"] ? 2 : [locale containsString:@"Hans"] ? 1 : 0;
+  int language = PKInterfaceLanguage();
   NSMenuItem *status = [menu addItemWithTitle:MenuModeStatusTitle(SharedEnvironment(), language) action:nil keyEquivalent:@""];
   status.enabled = NO;
   [menu addItem:NSMenuItem.separatorItem];
