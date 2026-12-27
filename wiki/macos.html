@@ -126,7 +126,7 @@
 <p>終端機無法收回已送給 shell 的文字，所以清單中的終端機不提供這類操作。iTerm2 是例外：它忽略取代範圍，但會把插入的文字原樣送到終端機，所以改送對應數量的 <code>DEL</code> 字元。送出後重選需要可靠的游標前文字，而且不能有選取範圍，因此這些終端機與 iTerm2 都不提供。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/macos/Sources/InputController.mm#L946-L1014" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>InputController.mm<wbr><span>:946-1014</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/macos/Sources/InputController.mm#L1164-L1206" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>InputController.mm<wbr><span>:1164-1206</span></a></p>
 <h2 id="候選字視窗與定位">候選字視窗與定位</h2>
-<p>候選字、組字預覽與 Tab 提示各有一個 <code>PKCandidatePanel</code>，由所有工作階段共用。視窗使用不搶焦點的 <code>NSPanel</code>，層級高於彈出式選單。外觀可以是深色、淺色、跟隨系統，在 macOS 26 以上還可選擇 Liquid Glass。尺寸設為自動時依輸入欄位的文字大小縮放，限制在 0.8 至 1.25 倍。</p>
+<p>候選字、組字預覽與 Tab 提示各有一個 <code>PKCandidatePanel</code>，由所有工作階段共用。視窗使用不搶焦點的 <code>NSPanel</code>，層級高於彈出式選單。外觀可以是深色、淺色、跟隨系統，在 macOS 26 以上還可選擇 Liquid Glass。尺寸設為自動時依輸入欄位的文字大小縮放，限制在 0.8 至 1.25 倍；開啟「獨立輸入視窗」時，預覽視窗改依「獨立輸入視窗縮放比例」獨立縮放，不受候選視窗大小影響。</p>
 <p>定位依序嘗試以下來源：</p>
 <ol>
 <li><code>firstRectForCharacterRange:</code> 回報的游標位置，或前一個字的右緣。</li>
