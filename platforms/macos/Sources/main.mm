@@ -10,6 +10,7 @@
 #include "engines/Composer.h"
 #include "DiagLog.h"
 #include "InputSourceRegistration.h"
+#include "SecureInputHint.h"
 #include "UIOrderPasteboardGuard.h"
 #include "model/MixedWords.h"
 #include "model/UserChoices.h"
@@ -239,6 +240,7 @@ int main(int argc, const char *argv[]) {
     delegate.uiOrderGuard = [[PKUIOrderPasteboardGuard alloc]
         initWithConfig:[PKUIOrderPasteboardGuardConfig defaultConfigForBundleID:bundle.bundleIdentifier]];
     [delegate.uiOrderGuard start];
+    ProjectKey::SecureInputHint::Shared().start();
     if (!ProjectKey::IsBundleInputSourceEnabled(bundle.bundleIdentifier)) PKLaunchSettingsApp(YES);
     [NSApp run];
   }

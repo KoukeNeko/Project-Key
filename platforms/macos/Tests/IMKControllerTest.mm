@@ -13,6 +13,7 @@
 #include "../Sources/DiagLog.h"
 #include "../Sources/InputSourceRegistration.h"
 #include "../Sources/IntlDataCache.h"
+#include "../Sources/SecureInputHint.h"
 #include "../Sources/UIOrderPasteboardGuard.h"
 #include "common/InputMenu.h"
 #include <cassert>
@@ -358,6 +359,45 @@ static void CheckModeIndicatorAnchor() {
   [badge hide];
 }
 
+// Issue #252: the hint is due once, 3 s after Secure Input ends with the layout it forced still in use.
+static void CheckSecureInputWatch() {
+  const std::string ours = std::string(PKInputMethodBundleID.UTF8String) + ".ProjectKey.Bopomofo";
+  const std::string abc = "com.apple.keylayout.ABC", other = "com.apple.inputmethod.TCIM.Zhuyin";
+  {  // another app holds Secure Input across a switch of apps, then lets go
+    ProjectKey::SecureInputWatch watch;
+    assert(!watch.update(ours, false, 0) && watch.nextCheck() == 0);
+    assert(!watch.update(abc, true, 1) && watch.nextCheck() > 0);
+    assert(!watch.update(abc, true, 60) && !watch.update(abc, false, 61) && !watch.update(abc, false, 63.9));
+    assert(watch.update(abc, false, 64));
+    assert(!watch.update(abc, false, 65) && watch.nextCheck() == 0);
+    assert(!watch.update(abc, true, 66) && !watch.update(abc, false, 67) && !watch.update(abc, false, 71));  // on ABC already
+  }
+  {  // a password field: Secure Input follows the source, and Project Key is back at once
+    ProjectKey::SecureInputWatch watch;
+    watch.update(ours, false, 0);
+    assert(!watch.update(abc, false, 1) && watch.nextCheck() > 0 && watch.nextCheck() <= 0.1);
+    assert(!watch.update(abc, true, 1.1) && !watch.update(abc, false, 5));
+    assert(!watch.update(ours, false, 5.01) && watch.nextCheck() == 0);
+  }
+  {  // held again before the 3 s are over: they start anew
+    ProjectKey::SecureInputWatch watch;
+    watch.update(ours, false, 0);
+    watch.update(abc, true, 1);
+    assert(!watch.update(abc, false, 2) && !watch.update(abc, true, 4) && !watch.update(abc, false, 6) && !watch.update(abc, false, 8));
+    assert(watch.update(abc, false, 9));
+  }
+  {  // the user chose ABC, was on it from the start, or chose another source meanwhile
+    ProjectKey::SecureInputWatch chosen, always, moved;
+    chosen.update(ours, false, 0);
+    assert(!chosen.update(abc, false, 1) && !chosen.update(abc, false, 1.1) && chosen.nextCheck() == 0);
+    assert(!chosen.update(abc, true, 2) && !chosen.update(abc, false, 3) && !chosen.update(abc, false, 7));
+    assert(!always.update(abc, true, 0) && !always.update(abc, false, 1) && !always.update(abc, false, 5));
+    moved.update(ours, false, 0);
+    moved.update(abc, true, 1);
+    assert(!moved.update(other, false, 2) && !moved.update(other, false, 6) && !moved.update(abc, false, 10) && moved.nextCheck() == 0);
+  }
+}
+
 int main() {
   @autoreleasepool {
     // A failed assert ends a run before it takes its settings back, and they stay for the next run on this Mac.
@@ -367,6 +407,7 @@ int main() {
     [NSApplication sharedApplication];
     CheckCandidateAnchor();
     CheckModeIndicatorAnchor();
+    CheckSecureInputWatch();
     // These steps choose after the cursor; macOS defaults to before it.
     [NSUserDefaults.standardUserDefaults setInteger:0 forKey:@"CandidatePosition"];
     // These steps type toneless syllables in a row.

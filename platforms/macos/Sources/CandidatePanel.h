@@ -76,6 +76,7 @@ extern const NSInteger PKMaxGridColumns;
 @interface PKModeIndicator : NSObject
 + (instancetype)shared;
 - (void)show:(NSString *)label below:(NSRect)lineRect;
+- (void)show:(NSString *)label below:(NSRect)lineRect hold:(NSTimeInterval)hold;
 - (void)hide;
 @property(nonatomic, readonly, getter=isVisible) BOOL visible;
 @property(nonatomic, readonly) NSRect frame;

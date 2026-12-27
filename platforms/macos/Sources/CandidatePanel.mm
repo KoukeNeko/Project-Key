@@ -1300,9 +1300,9 @@ static NSRect Beside(NSRect badge, NSRect rect) {
   [_panel setFrame:frame display:YES];
 }
 
-// Fades the badge in, and out after the hold unless it holds: a newer showing restarts it.
-- (void)fadeInHolding:(BOOL)holds {
-  constexpr CGFloat kHold = kBadgeHoldMs / 1000.0, kFadeIn = kBadgeFadeInMs / 1000.0;
+// Fades the badge in, and out after the hold unless it is INFINITY: a newer showing restarts it.
+- (void)fadeInHolding:(NSTimeInterval)hold {
+  constexpr CGFloat kFadeIn = kBadgeFadeInMs / 1000.0;
   BOOL still = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
   NSUInteger generation = ++_generation;
   _panel.alphaValue = still ? 1 : 0;
@@ -1313,8 +1313,8 @@ static NSRect Beside(NSRect badge, NSRect rect) {
       self->_panel.animator.alphaValue = 1;
     }];
   }
-  if (holds) return;
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((kFadeIn + kHold) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+  if (hold == INFINITY) return;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((kFadeIn + hold) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
     if (generation == self->_generation) [self fadeOut];
   });
 }
@@ -1370,13 +1370,17 @@ static NSRect Beside(NSRect badge, NSRect rect) {
 }
 
 - (void)show:(NSString *)label below:(NSRect)lineRect {
+  [self show:label below:lineRect hold:kBadgeHoldMs / 1000.0];
+}
+
+- (void)show:(NSString *)label below:(NSRect)lineRect hold:(NSTimeInterval)hold {
   // Skip the mode badge when the app has no valid caret rect (matching Windows) so switching
   // to a window without a focused text field never flashes it at the bottom-left corner.
   if (!HasValidLineRect(lineRect) && ProjectKey::ModeGlyphOf(label.UTF8String ?: "").has_value()) return;
   _dictating = NO;
   [self breathe:NO];
   [self setLabel:label levels:@[] below:lineRect];
-  [self fadeInHolding:NO];
+  [self fadeInHolding:hold];
 }
 
 - (void)showDictationLevels:(NSArray<NSNumber *> *)levels label:(NSString *)label below:(NSRect)lineRect {
@@ -1391,7 +1395,7 @@ static NSRect Beside(NSRect badge, NSRect rect) {
   }
   if (_dictating && _panel.visible) return;
   _dictating = YES;
-  [self fadeInHolding:YES];
+  [self fadeInHolding:INFINITY];
 }
 
 - (void)hideDictation {
