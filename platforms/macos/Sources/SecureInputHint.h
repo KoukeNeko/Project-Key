@@ -16,10 +16,9 @@ class SecureInputWatch {
  public:
   // The input source and Secure Input as they are at `now`, in seconds. True once, when the hint is due.
   bool update(const std::string &source, bool secure, double now) {
-    if (source != layout_) {
-      bool left = ours_ && source.starts_with("com.apple.keylayout.");
-      ours_ = source.starts_with(PKInputMethodBundleID.UTF8String);
-      layout_ = source;
+    if (source != source_) {
+      bool left = source_.starts_with(PKInputMethodBundleID.UTF8String) && source.starts_with("com.apple.keylayout.");
+      source_ = source;
       state_ = left ? State::kLeft : State::kIdle;
       since_ = now;
     }
@@ -48,8 +47,7 @@ class SecureInputWatch {
   static constexpr double kGrace = 3;
   enum class State { kIdle, kLeft, kHeld, kReleased };
   State state_ = State::kIdle;
-  std::string layout_;
-  bool ours_ = false;
+  std::string source_;
   double since_ = 0;
 };
 
