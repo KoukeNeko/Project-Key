@@ -251,7 +251,6 @@ class TextService : public ITfTextInputProcessorEx,
   GameState game_ = GameState::kNotOffered;  // Reply::game
   HWND managedWindow_ = nullptr;  // the window the app has itself taken the input method away from, as games do between chats
   bool capsLockSwitch_ = false;    // Reply::capsLockSwitch
-  bool capsLockPressed_ = false;   // the reply is to a Caps Lock press, which set the lock itself
   int capsLockEchoes_ = 0;         // Caps Lock presses syncCapsLock sent that have yet to come back
   std::string update_;  // Reply::update
   // OnTestKeyDown already sent this key; OnKeyDown applies the reply.

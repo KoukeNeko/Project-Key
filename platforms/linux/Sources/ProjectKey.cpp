@@ -454,12 +454,13 @@ std::string TakeAnnouncement(InputPanel& panel) {
   }
 }
 
-// With Caps Lock the 中/英 switch, its light shows 英, as on the other platforms, and goes out when
-// Project Key is left, or the next input method would type capitals. A press sets the lock unlike the
-// mode it leaves, which the engine then switches to, so only the other switches change it here.
+// Never turn Caps Lock on synthetically: Shift/Tab/focus switches must not mutate XKB Lock state.
+// Only clear a lock left on by a physical Caps Lock press when leaving English mode or Project Key,
+// so the next input method or password field does not type capitals.
 // shortcut: X11 only; under Wayland the compositor owns the lock and offers an input method no way to set it.
 void SyncCapsLock(const Environment& env, bool leaving) {
   if (!SwitchesMode(*env.settings, Setting::kCapsLockToggle) || std::getenv("WAYLAND_DISPLAY") || !std::getenv("DISPLAY")) return;
+  if (!leaving && EnglishModeActive(env)) return;
   static struct X11CapsLock {
     xcb_connection_t* conn = nullptr;
     bool unsupported = false;
@@ -487,8 +488,12 @@ void SyncCapsLock(const Environment& env, bool leaving) {
       return;
     }
   }
-  uint8_t lock = !leaving && EnglishModeActive(env) ? XCB_MOD_MASK_LOCK : 0;
-  xcb_xkb_latch_lock_state(state.conn, XCB_XKB_ID_USE_CORE_KBD, XCB_MOD_MASK_LOCK, lock, 0, 0, 0, 0, 0);
+  xcb_xkb_get_state_reply_t* cur =
+      xcb_xkb_get_state_reply(state.conn, xcb_xkb_get_state(state.conn, XCB_XKB_ID_USE_CORE_KBD), nullptr);
+  bool locked = cur && (cur->lockedMods & XCB_MOD_MASK_LOCK) != 0;
+  free(cur);
+  if (!locked) return;
+  xcb_xkb_latch_lock_state(state.conn, XCB_XKB_ID_USE_CORE_KBD, XCB_MOD_MASK_LOCK, 0, 0, 0, 0, 0, 0);
   xcb_flush(state.conn);
 }
 
@@ -802,7 +807,9 @@ class Session : public fcitx::InputContextProperty, public Client {
   // Without Project Key's window, Fcitx5's own input method popup stands in
   // for the badge; it shows the engine's subMode, which reads the same mode.
   void showIndicator(const std::string& label) override {
-    SyncCapsLock(environment_, /*leaving=*/false);
+    if (FieldKindOf(ic_.capabilityFlags()) != FieldKind::kPassword) {
+      SyncCapsLock(environment_, /*leaving=*/false);
+    }
     // The tray's icon shows the mode too (Fcitx5's, drawn from the subMode label).
     ic_.updateUserInterface(fcitx::UserInterfaceComponent::StatusArea);
     waitingBadge_.clear();
@@ -1391,7 +1398,8 @@ class Engine : public fcitx::InputMethodEngineV2 {
     auto capabilities = event.inputContext()->capabilityFlags();
     controller.setPersonalEnabled(!capabilities.test(fcitx::CapabilityFlag::Password) &&
                                   !capabilities.test(fcitx::CapabilityFlag::Sensitive));
-    controller.setFieldKind(FieldKindOf(capabilities));
+    FieldKind kind = FieldKindOf(capabilities);
+    controller.setFieldKind(kind);
     fcitx::Key key = event.rawKey();
     fcitx::KeySym sym = key.sym();
     if (!event.isRelease() && SwitchesScript(settings_) && settings_.flag(Setting::kSimplifiedToggle) &&
@@ -1423,8 +1431,26 @@ class Engine : public fcitx::InputMethodEngineV2 {
         if (!event.isRelease()) {
           // On X11/Wayland, KeyPress carries the CapsLock modifier state before the toggle takes effect.
           controller.handleCapsLock(!key.states().test(fcitx::KeyState::CapsLock));
+          if (kind != FieldKind::kPassword && !EnglishModeActive(environment_) &&
+              SwitchesMode(settings_, Setting::kCapsLockToggle)) {
+            // Defer past XKB's Lock toggle on KeyPress so xcb_xkb_get_state sees the updated state.
+            capsLockClear_ = instance_->eventLoop().addDeferEvent(
+                [this, ic = event.inputContext()->watch()](fcitx::EventSource*) {
+                  if (fcitx::InputContext* context = ic.get();
+                      context && instance_->inputMethodEngine(context) == this &&
+                      FieldKindOf(context->capabilityFlags()) != FieldKind::kPassword &&
+                      !EnglishModeActive(environment_)) {
+                    SyncCapsLock(environment_, /*leaving=*/false);
+                  }
+                  capsLockClear_.reset();
+                  return true;
+                });
+          }
         } else {
           controller.setCapsLock(key.states().test(fcitx::KeyState::CapsLock));
+          if (kind != FieldKind::kPassword && !EnglishModeActive(environment_)) {
+            SyncCapsLock(environment_, /*leaving=*/false);
+          }
         }
         return;
       case FcitxKey_Control_L:
@@ -1502,7 +1528,12 @@ class Engine : public fcitx::InputMethodEngineV2 {
         if (key.code() >= 10 && key.code() <= 18) k.digitKey = static_cast<char>('1' + key.code() - 10);
         break;
     }
+    bool wasEnglish = EnglishModeActive(environment_);
     if (session->review.handleKey(k)) event.filterAndAccept();
+    if (wasEnglish && !EnglishModeActive(environment_) && kind != FieldKind::kPassword &&
+        !settings_.flag(Setting::kShowModeBadge)) {
+      SyncCapsLock(environment_, /*leaving=*/false);
+    }
     // The key's preedit has gone to the app: now the sentence model reads the composition (Controller::refine).
     if (controller.refinePending()) {
       refined_ = instance_->eventLoop().addDeferEvent([this, ic = event.inputContext()->watch()](fcitx::EventSource*) {
@@ -1538,6 +1569,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
       if (event.type() == fcitx::EventType::InputContextFocusOut) session->focusLeft();
     } else {
       dictationShortcut_.reset();
+      capsLockClear_.reset();
       session->controller.deactivate();
       SyncCapsLock(environment_, /*leaving=*/true);
     }
@@ -1767,14 +1799,20 @@ class Engine : public fcitx::InputMethodEngineV2 {
           auto flags = event.inputContext()->capabilityFlags();
           session->controller.setPersonalEnabled(!flags.test(fcitx::CapabilityFlag::Password) &&
                                                  !flags.test(fcitx::CapabilityFlag::Sensitive));
-          session->controller.setFieldKind(FieldKindOf(flags));
+          FieldKind kind = FieldKindOf(flags);
+          session->controller.setFieldKind(kind);
           if (handleDictationKey(session->controller, event) || !shift)
             return;
           const auto mods = event.rawKey().states();
+          bool wasEnglish = EnglishModeActive(environment_);
           if (mods.test(fcitx::KeyState::Ctrl) || mods.test(fcitx::KeyState::Alt) || mods.test(fcitx::KeyState::Super))
             session->controller.handleOtherModifier();
           else
             session->controller.handleShift(!event.isRelease(), sym == FcitxKey_Shift_R ? ShiftKey::kRight : ShiftKey::kLeft);
+          if (wasEnglish && !EnglishModeActive(environment_) && kind != FieldKind::kPassword &&
+              !settings_.flag(Setting::kShowModeBadge)) {
+            SyncCapsLock(environment_, /*leaving=*/false);
+          }
           event.filter();  // the app still gets the key
         });
     caretWatcher_ = instance_->watchEvent(
@@ -2106,6 +2144,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
   bool leaving_ = false;                        // from it
   std::unique_ptr<fcitx::EventSource> announced_;
   std::unique_ptr<fcitx::EventSource> refined_;  // until the last key's composition is reranked
+  std::unique_ptr<fcitx::EventSource> capsLockClear_;  // clears XKB Lock after KeyPress finishes toggling it
   std::map<MenuCommand, fcitx::SimpleAction> menuActions_;
   fcitx::SimpleAction checkAction_;
   bool shownFullWidth_ = false;  // what the menu's 全形 shows

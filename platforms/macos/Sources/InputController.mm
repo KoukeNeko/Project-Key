@@ -53,6 +53,12 @@ using ProjectKey::Key;
 - (BOOL)willInterceptTabWithShift:(BOOL)shift;
 - (BOOL)handleInterceptedTabWithShift:(BOOL)shift;
 - (BOOL)syncCapsLockUnlessComposing;
+#ifdef PROJECTKEY_TEST
++ (void)setCapsLockClearHook:(BOOL (^)(void))hook;
++ (void)setCapsLockQueryHook:(BOOL (^)(void))hook;
++ (void)setSecureInputOverrideForTest:(int)overrideState;
++ (void)setEventCapsLockOverrideForTest:(int)overrideState;
+#endif
 - (void)toggleOnScreenKeyboard:(id)sender;
 - (void)handleOnScreenKeyboardTap:(const ProjectKey::OskTapResult &)tap;
 @end
@@ -571,8 +577,7 @@ void CheckForUpdate() {
   });
 }
 
-// Turns the Caps Lock lock, and its light, on or off; false when the system does not let it.
-bool SetCapsLock(bool on) {
+bool SystemCapsLockOn() {
   io_service_t service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching(kIOHIDSystemClass));
   if (!service) return false;
   io_connect_t connect;
@@ -581,13 +586,67 @@ bool SetCapsLock(bool on) {
   if (result != KERN_SUCCESS) return false;
   bool current = false;
   result = IOHIDGetModifierLockState(connect, kIOHIDCapsLockState, &current);
-  if (result == KERN_SUCCESS && current != on) result = IOHIDSetModifierLockState(connect, kIOHIDCapsLockState, on);
   IOServiceClose(connect);
-  return result == KERN_SUCCESS;
+  return result == KERN_SUCCESS && current;
 }
 
-bool gCapsLockShowsMode = false;  // the lock was last set to the mode, on for 英: a change that leaves it so is that echo
-bool gCapsLockStale = false;      // the mode was shown and the lock not yet set to it
+// Turns Caps Lock off if it is currently on; returns true only when it actually changed the lock from on to off.
+bool ClearSystemCapsLock() {
+  io_service_t service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching(kIOHIDSystemClass));
+  if (!service) return false;
+  io_connect_t connect;
+  kern_return_t result = IOServiceOpen(service, mach_task_self(), kIOHIDParamConnectType, &connect);
+  IOObjectRelease(service);
+  if (result != KERN_SUCCESS) return false;
+  bool current = false;
+  result = IOHIDGetModifierLockState(connect, kIOHIDCapsLockState, &current);
+  bool changed = false;
+  if (result == KERN_SUCCESS && current) {
+    result = IOHIDSetModifierLockState(connect, kIOHIDCapsLockState, false);
+    changed = (result == KERN_SUCCESS);
+  }
+  IOServiceClose(connect);
+  return changed;
+}
+
+#ifdef PROJECTKEY_TEST
+BOOL (^gClearCapsLockHook)(void) = nil;  // IMKControllerTest installs a fake hardware lock
+BOOL (^gQueryCapsLockHook)(void) = nil;  // IMKControllerTest queries the fake hardware lock
+int gSecureInputOverrideForTest = -1;    // -1: real IsSecureEventInputEnabled(), 0: NO, 1: YES
+int gEventCapsLockOverrideForTest = -1;  // -1: real [NSEvent modifierFlags], 0: NO, 1: YES
+#endif
+bool gCapsLockClearedToOff = false;      // we turned Caps Lock off: the incoming lock=0 flagsChanged is that echo
+bool gCapsLockStale = false;             // left English mode and have not yet cleared a lock left on by Caps Lock
+
+bool IsSecureInputActive() {
+#ifdef PROJECTKEY_TEST
+  if (gSecureInputOverrideForTest >= 0) return gSecureInputOverrideForTest != 0;
+#endif
+  return IsSecureEventInputEnabled();
+}
+
+bool IsCapsLockOn() {
+#ifdef PROJECTKEY_TEST
+  if (gQueryCapsLockHook) return gQueryCapsLockHook();
+#endif
+  if (!NSBundle.mainBundle.bundleIdentifier) return false;
+  return SystemCapsLockOn();
+}
+
+bool EventCapsLockOn() {
+#ifdef PROJECTKEY_TEST
+  if (gEventCapsLockOverrideForTest >= 0) return gEventCapsLockOverrideForTest != 0;
+#endif
+  return ([NSEvent modifierFlags] & NSEventModifierFlagCapsLock) != 0;
+}
+
+bool ClearCapsLockIfOn() {
+#ifdef PROJECTKEY_TEST
+  if (gClearCapsLockHook) return gClearCapsLockHook();
+#endif
+  if (!NSBundle.mainBundle.bundleIdentifier) return false;
+  return ClearSystemCapsLock();
+}
 
 os_log_t TabLog() {
   static os_log_t log = os_log_create("org.projectkey.inputmethod.ProjectKey", "tab");
@@ -933,14 +992,21 @@ ProjectKey::Environment &SharedEnvironment() {
   return *environment;
 }
 
-// With Caps Lock the 中/英 switch, its light shows 英, as the system's own switch lights it for ABC,
-// and goes out when the input method is left, or the next one would type capitals. The tests,
-// run without a bundle, leave the keyboard alone.
+// Never turn Caps Lock on synthetically: doing so emits system-wide Caps Lock events on Shift/Tab/app
+// switches (breaking Caps Lock hotkeys and Electron compositions). Only clear a lock left on by a
+// physical Caps Lock press when leaving English mode or leaving Project Key, so the next input method
+// or password field does not type capitals. Tests without a bundle leave the keyboard alone unless hooked.
 void SyncCapsLock(bool leaving) {
   const ProjectKey::Environment &env = SharedEnvironment();
-  gCapsLockShowsMode = gCapsLockStale = false;
-  if (!NSBundle.mainBundle.bundleIdentifier || !ProjectKey::SwitchesMode(*env.settings, ProjectKey::Setting::kCapsLockToggle)) return;
-  gCapsLockShowsMode = SetCapsLock(!leaving && ProjectKey::EnglishModeActive(env)) && !leaving;
+  gCapsLockStale = false;
+  if (!ProjectKey::SwitchesMode(*env.settings, ProjectKey::Setting::kCapsLockToggle)) {
+    gCapsLockClearedToOff = false;
+    return;
+  }
+  if (!leaving && (IsSecureInputActive() || ProjectKey::EnglishModeActive(env))) return;
+  if (ClearCapsLockIfOn()) {
+    gCapsLockClearedToOff = true;
+  }
 }
 
 constexpr NSUInteger kContextLookbackLength = 64;
@@ -1320,10 +1386,13 @@ class ClientAdapter : public ProjectKey::Client {
 
   void showIndicator(const std::string &label) override {
     [PKModeIndicator.shared show:String(label) below:lineRect()];
-    // After the current action: Tab may be about to make a composition in this mode.
-    gCapsLockStale = true;
-    __weak PKInputController *owner = controller_;
-    dispatch_async(dispatch_get_main_queue(), ^{ [owner syncCapsLockUnlessComposing]; });
+    // Only leaving English mode may need to clear a Caps Lock left on by a physical press;
+    // wait until after the current action in case Tab is starting a composition in this mode.
+    if (!ProjectKey::EnglishModeActive(SharedEnvironment())) {
+      gCapsLockStale = true;
+      __weak PKInputController *owner = controller_;
+      dispatch_async(dispatch_get_main_queue(), ^{ [owner syncCapsLockUnlessComposing]; });
+    }
   }
 
   void showDictation(const ProjectKey::DictationView &view) override {
@@ -1766,6 +1835,7 @@ static bool BrowserClient(NSString *bundle) {
   std::unique_ptr<ProjectKey::Controller> _controller;
   std::unique_ptr<ProjectKey::InPlaceReview> _review;  // the keys and clicks go through it
   BOOL _hasServer;  // super's lifecycle methods dereference _private, which only initWithServer: initializes
+  BOOL _wasSecureInput;
   std::optional<ProjectKey::HotkeyBinding> _heldDictationBinding;
 }
 
@@ -1799,12 +1869,16 @@ static bool BrowserClient(NSString *bundle) {
 }
 
 - (NSString *)syncContextPolicy:(id)client {
-  return [self syncContextPolicy:client refreshBundle:NO];
+  return [self syncContextPolicy:client refreshBundle:NO clearCapsLock:YES];
+}
+
+- (NSString *)syncContextPolicy:(id)client refreshBundle:(BOOL)refreshBundle {
+  return [self syncContextPolicy:client refreshBundle:refreshBundle clearCapsLock:YES];
 }
 
 // An IMK client keeps its app for its lifetime, so its bundle identifier (a synchronous XPC call) is read
 // once per client and on activation. Secure input is still checked on every call.
-- (NSString *)syncContextPolicy:(id)client refreshBundle:(BOOL)refreshBundle {
+- (NSString *)syncContextPolicy:(id)client refreshBundle:(BOOL)refreshBundle clearCapsLock:(BOOL)clearCapsLock {
   NSString *bundleId;
   if (!refreshBundle && client == _client->client && _client->hasBundleId) {
     bundleId = _client->bundleId;
@@ -1812,11 +1886,13 @@ static bool BrowserClient(NSString *bundle) {
     bundleId = SafeBundleIdentifier(client);
     if (client == _client->client) _client->cacheBundleId(bundleId);
   }
-  bool secureInput = IsSecureEventInputEnabled();
+  bool secureInput = IsSecureInputActive();
   bool sensitive = secureInput || IsSensitiveContext(bundleId);
   bool wasEnabled = _controller->personalEnabled();
   _controller->setPersonalEnabled(!sensitive);
   _controller->setFieldKind(secureInput ? ProjectKey::FieldKind::kPassword : ProjectKey::FieldKind::kNormal);
+  if (secureInput && !_wasSecureInput && clearCapsLock) SyncCapsLock(/*leaving=*/true);
+  _wasSecureInput = secureInput;
   std::string bundle = bundleId.UTF8String ?: "";
   if (wasEnabled && sensitive) {
     ProjectKey::DiagLog::Shared().record(ProjectKey::DiagEvent::kPrivacyPause, bundle);
@@ -1860,8 +1936,16 @@ static bool BrowserClient(NSString *bundle) {
   if (!_controller->personalEnabled()) _reading.reset();
   ProjectKey::DiagLog::Shared().record(ProjectKey::DiagEvent::kActivate, bundleId.UTF8String ?: "");
   _controller->setApp(bundleId.UTF8String ?: "");
-  _controller->setCapsLock(([NSEvent modifierFlags] & NSEventModifierFlagCapsLock) != 0);
+  BOOL capsOn = EventCapsLockOn();
+  // [NSEvent modifierFlags] lags behind IOHIDSetModifierLockState(..., false) until WindowServer delivers
+  // the synthetic lock=0 event; check live HID state so we do not discard echo suppression in flight.
+  if (capsOn && gCapsLockClearedToOff && !IsCapsLockOn()) capsOn = NO;
+  if (capsOn) gCapsLockClearedToOff = false;
+  _controller->setCapsLock(capsOn);
   _controller->showMode();
+  if (capsOn && !IsSecureInputActive() && !ProjectKey::EnglishModeActive(SharedEnvironment())) {
+    SyncCapsLock(/*leaving=*/false);
+  }
   // Dictation turned on or off in the settings since. The tests run without a bundle and must not load the user's model.
   if (NSBundle.mainBundle.bundleIdentifier) {
     Dictation::Shared().turn(SharedEnvironment().settings->flag(ProjectKey::Setting::kDictation));
@@ -1905,6 +1989,7 @@ static bool BrowserClient(NSString *bundle) {
       _reading.reset();
     }
     _controller->deactivate();
+    [self syncCapsLockUnlessComposing];
   } @catch (NSException *exception) {
     NSLog(@"Project Key: commitComposition failed: %@", exception);
     _client->clearMarked();
@@ -2135,24 +2220,46 @@ static int InterfaceLanguage() {
   return _controller->scrollCandidates(static_cast<int>(rows));
 }
 
-// Setting the lock sends the app a Caps Lock key, on which Electron apps end the composition: it waits
+// Clearing the lock sends the app a Caps Lock key, on which Electron apps end the composition: it waits
 // for the composition's end. NO while it waits.
 - (BOOL)syncCapsLockUnlessComposing {
   if (!gCapsLockStale) return YES;
-  if (_controller->isComposing()) {
-    gCapsLockShowsMode = false;  // a press now is the user's
-    return NO;
-  }
+  if (_controller->isComposing()) return NO;
   SyncCapsLock(/*leaving=*/false);
   return YES;
 }
+
+#ifdef PROJECTKEY_TEST
++ (void)setCapsLockClearHook:(BOOL (^)(void))hook {
+  gClearCapsLockHook = [hook copy];
+  gCapsLockClearedToOff = false;
+  gCapsLockStale = false;
+}
+
++ (void)setCapsLockQueryHook:(BOOL (^)(void))hook {
+  gQueryCapsLockHook = [hook copy];
+}
+
++ (void)setSecureInputOverrideForTest:(int)overrideState {
+  gSecureInputOverrideForTest = overrideState;
+}
+
++ (void)setEventCapsLockOverrideForTest:(int)overrideState {
+  gEventCapsLockOverrideForTest = overrideState;
+}
+#endif
 
 // Runs a controller action guarded against both Objective-C and C++ exceptions. On failure, resets
 // transient controller state and returns NO so keystrokes still fall through to the client app.
 - (BOOL)runProtected:(const char *)action block:(BOOL (^)(void))block {
   @try {
     try {
+      BOOL wasEnglish = ProjectKey::EnglishModeActive(SharedEnvironment());
       BOOL handled = block();
+      if (wasEnglish && !ProjectKey::EnglishModeActive(SharedEnvironment()) && !IsSecureInputActive() &&
+          ProjectKey::SwitchesMode(*SharedEnvironment().settings, ProjectKey::Setting::kCapsLockToggle)) {
+        gCapsLockStale = true;
+      }
       [self syncCapsLockUnlessComposing];
       return handled;
     } catch (const std::exception &error) {
@@ -2197,9 +2304,21 @@ static int InterfaceLanguage() {
       BOOL repeat = lastAt >= 0 && lock == lastLock && event.timestamp - lastAt < 0.1;
       lastLock = lock;
       lastAt = event.timestamp;
-      // A press leaves the lock unlike the mode its light shows; the lock set to the mode does not.
-      BOOL echo = gCapsLockShowsMode && (lock != 0) == ProjectKey::EnglishModeActive(SharedEnvironment());
-      if (!repeat && !echo) _controller->handleCapsLock(lock != 0);
+      BOOL switches = ProjectKey::SwitchesMode(*SharedEnvironment().settings, ProjectKey::Setting::kCapsLockToggle);
+      // Only a lock=0 transition right after ClearCapsLockIfOn() can be our synthetic echo.
+      BOOL echo = gCapsLockClearedToOff && lock == 0 && switches;
+      if (!repeat) {
+        if (echo) {
+          gCapsLockClearedToOff = false;
+        } else {
+          if (lock != 0) gCapsLockClearedToOff = false;
+          _controller->handleCapsLock(lock != 0);
+          if (lock != 0 && switches && !IsSecureInputActive() &&
+              !ProjectKey::EnglishModeActive(SharedEnvironment())) {
+            gCapsLockStale = true;
+          }
+        }
+      }
       break;
     }
     case kVK_Shift:
@@ -2351,7 +2470,12 @@ static int InterfaceLanguage() {
                         // Ordinary key releases do no input work. Avoid a synchronous IMK
                         // lookup, but refresh privacy policy before any dictation release.
                         if (event.type == NSEventTypeKeyUp && !self->_heldDictationBinding) return NO;
-                        [self syncContextPolicy:client];
+                        // If secure input became active without a new activation and this very event is a
+                        // physical Caps Lock ON press, preserve the lock the user just enabled for their password.
+                        BOOL isPhysicalCapsLockOn = event.type == NSEventTypeFlagsChanged &&
+                                                    event.keyCode == kVK_CapsLock &&
+                                                    (event.modifierFlags & NSEventModifierFlagCapsLock) != 0;
+                        [self syncContextPolicy:client refreshBundle:NO clearCapsLock:!isPhysicalCapsLockOn];
                         if (event.type != NSEventTypeKeyDown || event.keyCode == kVK_Tab || (self->_reading && self->_reading->client != client)) {
                           self->_reading.reset();
                         }

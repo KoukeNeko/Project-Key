@@ -965,11 +965,9 @@ bool TextService::takeModifier(const KeyPress& press) {
         return true;
       }
       if (!repeat) {
-        capsLockPressed_ = true;
         KeyEvent k;
         k.capsLock = (GetKeyState(VK_CAPITAL) & 1) != 0;
         request(press.context, {Protocol::Request::kCapsLock, k});
-        capsLockPressed_ = false;
       }
       return true;
     case VK_MENU:
@@ -1548,8 +1546,7 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply, bool 
   // Entering a password field turns off a Caps Lock lit by the mode switch, then leaves Caps Lock alone.
   if (capsLockSwitch_ && !reply.capsLockSwitch && fieldKind_ == FieldKind::kPassword) syncCapsLock(/*leaving=*/true);
   capsLockSwitch_ = reply.capsLockSwitch;
-  // A press already set the lock unlike the mode it left, which the server has just switched to.
-  if (!capsLockPressed_) syncCapsLock(/*leaving=*/false);
+  syncCapsLock(/*leaving=*/false);
   if (reply.refine && clickWindow_) PostMessageW(clickWindow_, RefineMessage(), 0, 0);
   // The reply came from a new server session (the server restarted, or a request
   // timed out): it knows nothing of the composition in the document, so that
@@ -2033,14 +2030,14 @@ void TextService::updateLangBar() {
   if (langBar_) langBar_->update(englishMode_, japanese_, fullWidth_, simplified_, simplifiedOffered_, widthOffered_, update_, game_);
 }
 
-// With Caps Lock the 中/英 switch, its light shows 英, as the lock it sets on each press would only
-// by chance; and goes out when the text service is left, or the next one would type capitals. The
-// press it sends to set it comes back to keyDown, which leaves it alone; until it has, the key state
-// still shows the lock as it was, so nothing more is sent.
+// Never turn Caps Lock on synthetically: Shift/Tab/focus switches must not emit VK_CAPITAL.
+// Only clear a lock left on by a physical Caps Lock press when leaving English mode or leaving
+// Project Key, so the next text service, password field or game does not type capitals. The press
+// it sends comes back to keyDown, which leaves it alone; until it has, nothing more is sent.
 void TextService::syncCapsLock(bool leaving) {
   if (!capsLockSwitch_ || capsLockEchoes_ > 0 || (!leaving && game_ == GameState::kSuspended)) return;
-  bool on = !leaving && englishMode_;
-  if (((GetKeyState(VK_CAPITAL) & 1) != 0) == on) return;
+  if (!leaving && englishMode_) return;
+  if ((GetKeyState(VK_CAPITAL) & 1) == 0) return;
   INPUT keys[2] = {};
   keys[0].type = keys[1].type = INPUT_KEYBOARD;
   keys[0].ki.wVk = keys[1].ki.wVk = VK_CAPITAL;

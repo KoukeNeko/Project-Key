@@ -24,6 +24,10 @@
 @interface PKInputController : IMKInputController
 - (BOOL)willInterceptTabWithShift:(BOOL)shift;
 - (BOOL)syncCapsLockUnlessComposing;
++ (void)setCapsLockClearHook:(BOOL (^)(void))hook;
++ (void)setCapsLockQueryHook:(BOOL (^)(void))hook;
++ (void)setSecureInputOverrideForTest:(int)overrideState;
++ (void)setEventCapsLockOverrideForTest:(int)overrideState;
 - (BOOL)handleInterceptedTabWithShift:(BOOL)shift;
 - (void)toggleOnScreenKeyboard:(id)sender;
 @end
@@ -229,12 +233,13 @@ NSEvent *Shift(BOOL down) {
                            keyCode:kVK_Shift];
 }
 
+NSTimeInterval gCapsLockTimestamp = 100;
+
 // Caps Lock pressed, leaving the lock `on`; the system reports the change twice.
 void PressCapsLock(PKInputController *controller, FakeClient *client, BOOL on) {
-  static NSTimeInterval now = 100;
-  now += 10;
-  [controller handleEvent:CapsLock(on, now) client:client];
-  [controller handleEvent:CapsLock(on, now + 0.002) client:client];
+  gCapsLockTimestamp += 10;
+  [controller handleEvent:CapsLock(on, gCapsLockTimestamp) client:client];
+  [controller handleEvent:CapsLock(on, gCapsLockTimestamp + 0.002) client:client];
 }
 
 void Type(PKInputController *controller, FakeClient *client, NSString *keys) {
@@ -731,6 +736,234 @@ int main() {
     PressCapsLock(controller, client, NO);
     [controller handleEvent:Shift(YES) client:client];
     [controller handleEvent:Shift(NO) client:client];  // leave it in 中
+
+    // Issue #261 root-cause tests: never synthetically turn Caps Lock ON on Shift/Tab/focus;
+    // only clear a hardware lock left ON by a physical Caps Lock press when leaving English or Project Key.
+    {
+      __block BOOL hardwareCapsLock = NO;
+      __block int clearCalls = 0;
+      [PKInputController setCapsLockClearHook:^BOOL {
+        if (!hardwareCapsLock) return NO;
+        hardwareCapsLock = NO;
+        clearCalls++;
+        return YES;
+      }];
+      [PKInputController setCapsLockQueryHook:^BOOL {
+        return hardwareCapsLock;
+      }];
+
+      auto isEnglish = [&]() -> BOOL {
+        BOOL handled = [controller handleEvent:Key(@"r") client:client];
+        if (handled) {
+          while (client.marked.length) [controller handleEvent:Key(@"\x1b", kVK_Escape) client:client];
+          return NO;
+        }
+        [client.committed appendString:@"r"];
+        [controller handleEvent:Key(@" ", kVK_Space) client:client];
+        [client.committed appendString:@" "];
+        return YES;
+      };
+
+      // 1. Shift-only switching with CapsLockToggle=ON must NEVER mutate system Caps Lock.
+      assert(!isEnglish());
+      [controller handleEvent:Shift(YES) client:client];
+      [controller handleEvent:Shift(NO) client:client];  // 中 -> 英
+      assert(isEnglish() && !hardwareCapsLock && clearCalls == 0);
+      [controller deactivateServer:client];
+      [controller activateServer:client];
+      assert(isEnglish() && !hardwareCapsLock && clearCalls == 0);
+      [controller handleEvent:Shift(YES) client:client];
+      [controller handleEvent:Shift(NO) client:client];  // 英 -> 中
+      assert(!isEnglish() && !hardwareCapsLock && clearCalls == 0);
+
+      // 2. Pure physical Caps Lock 中 <-> 英 keeps LED ON in 英 and OFF in 中 with 0 synthetic clears.
+      hardwareCapsLock = YES;
+      PressCapsLock(controller, client, YES);  // 中 -> 英
+      assert(isEnglish() && hardwareCapsLock && clearCalls == 0);
+      hardwareCapsLock = NO;
+      PressCapsLock(controller, client, NO);  // 英 -> 中
+      assert(!isEnglish() && !hardwareCapsLock && clearCalls == 0);
+
+      // 3. Caps Lock (中 -> 英, lock ON) then Shift (英 -> 中): clears lock once and suppresses OFF echo.
+      hardwareCapsLock = YES;
+      PressCapsLock(controller, client, YES);  // 中 -> 英
+      assert(isEnglish() && hardwareCapsLock && clearCalls == 0);
+      [controller handleEvent:Shift(YES) client:client];
+      [controller handleEvent:Shift(NO) client:client];  // 英 -> 中
+      assert(!isEnglish() && !hardwareCapsLock && clearCalls == 1);
+      PressCapsLock(controller, client, NO);  // synthetic OFF echo must be ignored
+      assert(!isEnglish() && clearCalls == 1);
+      hardwareCapsLock = YES;
+      PressCapsLock(controller, client, YES);  // next physical press works: 中 -> 英
+      assert(isEnglish() && hardwareCapsLock && clearCalls == 1);
+      hardwareCapsLock = NO;
+      PressCapsLock(controller, client, NO);  // back to 中
+      assert(!isEnglish() && clearCalls == 1);
+
+      // 4. Shift (中 -> 英, lock OFF) then physical Caps Lock (英 -> 中, hardware turns ON):
+      //    clears lock once; 2ms duplicate lock=ON must NOT break suppression of the following lock=0 echo.
+      [controller handleEvent:Shift(YES) client:client];
+      [controller handleEvent:Shift(NO) client:client];  // 中 -> 英 (lock stays OFF)
+      assert(isEnglish() && !hardwareCapsLock && clearCalls == 1);
+      hardwareCapsLock = YES;
+      gCapsLockTimestamp += 10;
+      [controller handleEvent:CapsLock(YES, gCapsLockTimestamp) client:client];  // clears hardwareCapsLock -> NO
+      assert(!isEnglish() && !hardwareCapsLock && clearCalls == 2);
+      [controller handleEvent:CapsLock(YES, gCapsLockTimestamp + 0.002) client:client];  // 2ms duplicate of physical press
+      [controller handleEvent:CapsLock(NO, gCapsLockTimestamp + 0.005) client:client];   // synthetic OFF echo
+      [controller handleEvent:CapsLock(NO, gCapsLockTimestamp + 0.007) client:client];   // duplicate of synthetic OFF echo
+      assert(!isEnglish() && clearCalls == 2);  // stayed in 中
+      hardwareCapsLock = YES;
+      PressCapsLock(controller, client, YES);  // next physical press still switches 中 -> 英
+      assert(isEnglish() && hardwareCapsLock && clearCalls == 2);
+
+      // 5. Deactivate while lock ON (in 英) clears lock; delayed OFF echo after reactivate stays suppressed.
+      [controller deactivateServer:client];
+      assert(!hardwareCapsLock && clearCalls == 3);
+      [controller activateServer:client];
+      assert(isEnglish() && !hardwareCapsLock && clearCalls == 3);
+      PressCapsLock(controller, client, NO);  // delayed echo from deactivateServer:
+      assert(isEnglish() && clearCalls == 3);
+      [controller handleEvent:Shift(YES) client:client];
+      [controller handleEvent:Shift(NO) client:client];  // back to 中
+      assert(!isEnglish() && clearCalls == 3);
+
+      // 6. Electron Tab conversion (英 -> 中 with lock ON) defers clear until composition ends.
+      hardwareCapsLock = YES;
+      PressCapsLock(controller, client, YES);  // 中 -> 英
+      assert(isEnglish() && hardwareCapsLock && clearCalls == 3);
+      assert(![controller handleEvent:Key(@"\r", kVK_Return) client:client]);
+      [client.committed setString:@""];
+      for (NSString *key in @[ @"j", @"i", @"3" ]) {
+        assert(![controller handleEvent:Key(key) client:client]);
+        [client.committed appendString:key];
+      }
+      assert([controller handleInterceptedTabWithShift:NO]);
+      assert([client.marked isEqualToString:@"我"]);
+      assert(![controller syncCapsLockUnlessComposing]);
+      assert(hardwareCapsLock && clearCalls == 3);  // still waiting while composing
+      while (client.marked.length) [controller handleEvent:Key(@"\x1b", kVK_Escape) client:client];
+      assert([controller syncCapsLockUnlessComposing]);
+      assert(!hardwareCapsLock && clearCalls == 4);
+      PressCapsLock(controller, client, NO);  // synthetic OFF echo
+      assert(!isEnglish() && clearCalls == 4);
+
+      // 7. ShowModeBadge=NO still clears lock when leaving English mode.
+      [NSUserDefaults.standardUserDefaults setBool:NO forKey:@"ShowModeBadge"];
+      hardwareCapsLock = YES;
+      PressCapsLock(controller, client, YES);  // 中 -> 英
+      assert(isEnglish() && hardwareCapsLock && clearCalls == 4);
+      [controller handleEvent:Shift(YES) client:client];
+      [controller handleEvent:Shift(NO) client:client];  // 英 -> 中
+      assert(!isEnglish() && !hardwareCapsLock && clearCalls == 5);
+      PressCapsLock(controller, client, NO);  // synthetic OFF echo (also clears gCapsLockClearedToOff)
+      assert(!isEnglish() && clearCalls == 5);
+      [NSUserDefaults.standardUserDefaults removeObjectForKey:@"ShowModeBadge"];
+
+      // 8. After a synthetic OFF echo is consumed, a subsequent real lock=0 (e.g. external tool
+      //    toggled Caps Lock ON without sending flagsChanged(ON)) is NOT swallowed as a stale echo.
+      PressCapsLock(controller, client, NO);  // switches 中 -> 英 because gCapsLockClearedToOff was reset
+      assert(isEnglish() && clearCalls == 5);
+      [controller handleEvent:Shift(YES) client:client];
+      [controller handleEvent:Shift(NO) client:client];  // back to 中
+      assert(!isEnglish() && clearCalls == 5);
+
+      // 9. Password / Secure Input field: entering clears an inherited lock once, then pressing
+      //    Caps Lock inside the password field leaves Caps Lock ON so users can type uppercase passwords.
+      hardwareCapsLock = YES;
+      PressCapsLock(controller, client, YES);  // 中 -> 英 (lock ON)
+      assert(isEnglish() && hardwareCapsLock && clearCalls == 5);
+      [PKInputController setSecureInputOverrideForTest:1];
+      [controller handleEvent:Key(@"a") client:client];  // triggers syncContextPolicy -> enters password field
+      assert(!hardwareCapsLock && clearCalls == 6);
+      PressCapsLock(controller, client, NO);  // synthetic OFF echo from entering password field
+      // User presses Caps Lock inside the password field (in 英, then also verify in 中): must stay ON!
+      hardwareCapsLock = YES;
+      PressCapsLock(controller, client, YES);
+      assert(hardwareCapsLock && clearCalls == 6);
+      hardwareCapsLock = NO;
+      PressCapsLock(controller, client, NO);
+      [PKInputController setSecureInputOverrideForTest:0];
+      [controller handleEvent:Shift(YES) client:client];
+      [controller handleEvent:Shift(NO) client:client];  // leave password & return to 中
+      assert(!isEnglish() && clearCalls == 6);
+      // Enter password field directly from 中 and press Caps Lock: must NOT clear it back OFF!
+      [PKInputController setSecureInputOverrideForTest:1];
+      [controller handleEvent:Key(@"a") client:client];
+      hardwareCapsLock = YES;
+      PressCapsLock(controller, client, YES);
+      assert(hardwareCapsLock && clearCalls == 6);
+      hardwareCapsLock = NO;
+      PressCapsLock(controller, client, NO);
+      [PKInputController setSecureInputOverrideForTest:-1];
+      [controller handleEvent:Key(@"a") client:client];  // sync back to normal field
+      while (client.marked.length) [controller handleEvent:Key(@"\x1b", kVK_Escape) client:client];
+
+      // 10. Stale [NSEvent modifierFlags] reporting CapsLock=ON during activateServer: right after
+      //     deactivateServer: or syncContextPolicy:(secureInput=YES) cleared HID Caps Lock must NOT
+      //     erase echo suppression for the in-flight lock=0 flagsChanged.
+      hardwareCapsLock = YES;
+      PressCapsLock(controller, client, YES);  // 中 -> 英 (lock ON)
+      assert(isEnglish() && hardwareCapsLock && clearCalls == 6);
+      [PKInputController setEventCapsLockOverrideForTest:1];  // simulate stale WindowServer modifierFlags
+      [controller deactivateServer:client];                   // clears hardwareCapsLock -> NO, sets echo
+      assert(!hardwareCapsLock && clearCalls == 7);
+      [controller activateServer:client];                     // must consult live HID state and keep echo
+      [PKInputController setEventCapsLockOverrideForTest:0];
+      PressCapsLock(controller, client, NO);                  // in-flight synthetic lock=0 echo: suppressed!
+      assert(isEnglish() && clearCalls == 7);
+      // Direct activation into a password field with stale modifierFlags=ON also preserves echo suppression.
+      hardwareCapsLock = YES;
+      [PKInputController setEventCapsLockOverrideForTest:1];
+      [PKInputController setSecureInputOverrideForTest:1];
+      [controller activateServer:client];                     // syncContextPolicy clears lock -> NO
+      assert(!hardwareCapsLock && clearCalls == 8);
+      [PKInputController setEventCapsLockOverrideForTest:0];
+      [PKInputController setSecureInputOverrideForTest:0];
+      [controller handleEvent:Key(@"a") client:client];       // leave password field (in 英)
+      PressCapsLock(controller, client, NO);                  // in-flight synthetic lock=0 echo: suppressed!
+      assert(isEnglish() && clearCalls == 8);
+      [controller handleEvent:Shift(YES) client:client];
+      [controller handleEvent:Shift(NO) client:client];       // back to 中
+      assert(!isEnglish() && clearCalls == 8);
+
+      // 11. Secure input becomes active without activateServer:, and the VERY FIRST event is a
+      //     physical Caps Lock ON press: must preserve the lock the user just turned on for their password.
+      [PKInputController setSecureInputOverrideForTest:1];
+      hardwareCapsLock = YES;
+      PressCapsLock(controller, client, YES);
+      assert(hardwareCapsLock && clearCalls == 8);
+      [controller handleEvent:Key(@"a") client:client];
+      assert(hardwareCapsLock && clearCalls == 8);
+      hardwareCapsLock = NO;
+      PressCapsLock(controller, client, NO);
+      [PKInputController setSecureInputOverrideForTest:0];
+      [controller handleEvent:Key(@"a") client:client];       // sync back to normal field (in 中)
+      while (client.marked.length) [controller handleEvent:Key(@"\x1b", kVK_Escape) client:client];
+
+      // 12. IMK commitComposition: ending a Tab-converted composition clears the deferred Caps Lock.
+      hardwareCapsLock = YES;
+      PressCapsLock(controller, client, YES);  // 中 -> 英
+      assert(isEnglish() && hardwareCapsLock && clearCalls == 8);
+      assert(![controller handleEvent:Key(@"\r", kVK_Return) client:client]);
+      [client.committed setString:@""];
+      for (NSString *key in @[ @"j", @"i", @"3" ]) {
+        assert(![controller handleEvent:Key(key) client:client]);
+        [client.committed appendString:key];
+      }
+      assert([controller handleInterceptedTabWithShift:NO]);
+      assert([client.marked isEqualToString:@"我"]);
+      assert(hardwareCapsLock && clearCalls == 8);  // deferred while composing
+      [controller commitComposition:client];
+      assert(!hardwareCapsLock && clearCalls == 9);
+      PressCapsLock(controller, client, NO);  // synthetic OFF echo
+      assert(!isEnglish() && clearCalls == 9);
+
+      [PKInputController setEventCapsLockOverrideForTest:-1];
+      [PKInputController setSecureInputOverrideForTest:-1];
+      [PKInputController setCapsLockQueryHook:nil];
+      [PKInputController setCapsLockClearHook:nil];
+    }
     [NSUserDefaults.standardUserDefaults removeObjectForKey:@"CapsLockToggle"];
 
     // Faulty IMK clients (throwing attributedSubstringFromRange:, selectedRange, or lineHeightRectangle:,
