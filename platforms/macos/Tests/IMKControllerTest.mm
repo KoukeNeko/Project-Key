@@ -941,6 +941,24 @@ int main() {
       [controller handleEvent:Key(@"a") client:client];       // sync back to normal field (in 中)
       while (client.marked.length) [controller handleEvent:Key(@"\x1b", kVK_Escape) client:client];
 
+      // 12. IMK commitComposition: ending a Tab-converted composition clears the deferred Caps Lock.
+      hardwareCapsLock = YES;
+      PressCapsLock(controller, client, YES);  // 中 -> 英
+      assert(isEnglish() && hardwareCapsLock && clearCalls == 8);
+      assert(![controller handleEvent:Key(@"\r", kVK_Return) client:client]);
+      [client.committed setString:@""];
+      for (NSString *key in @[ @"j", @"i", @"3" ]) {
+        assert(![controller handleEvent:Key(key) client:client]);
+        [client.committed appendString:key];
+      }
+      assert([controller handleInterceptedTabWithShift:NO]);
+      assert([client.marked isEqualToString:@"我"]);
+      assert(hardwareCapsLock && clearCalls == 8);  // deferred while composing
+      [controller commitComposition:client];
+      assert(!hardwareCapsLock && clearCalls == 9);
+      PressCapsLock(controller, client, NO);  // synthetic OFF echo
+      assert(!isEnglish() && clearCalls == 9);
+
       [PKInputController setEventCapsLockOverrideForTest:-1];
       [PKInputController setSecureInputOverrideForTest:-1];
       [PKInputController setCapsLockQueryHook:nil];

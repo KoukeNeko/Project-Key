@@ -1989,6 +1989,7 @@ static bool BrowserClient(NSString *bundle) {
       _reading.reset();
     }
     _controller->deactivate();
+    [self syncCapsLockUnlessComposing];
   } @catch (NSException *exception) {
     NSLog(@"Project Key: commitComposition failed: %@", exception);
     _client->clearMarked();
