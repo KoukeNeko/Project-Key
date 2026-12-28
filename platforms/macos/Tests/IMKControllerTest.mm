@@ -927,6 +927,20 @@ int main() {
       [controller handleEvent:Shift(NO) client:client];       // back to 中
       assert(!isEnglish() && clearCalls == 8);
 
+      // 11. Secure input becomes active without activateServer:, and the VERY FIRST event is a
+      //     physical Caps Lock ON press: must preserve the lock the user just turned on for their password.
+      [PKInputController setSecureInputOverrideForTest:1];
+      hardwareCapsLock = YES;
+      PressCapsLock(controller, client, YES);
+      assert(hardwareCapsLock && clearCalls == 8);
+      [controller handleEvent:Key(@"a") client:client];
+      assert(hardwareCapsLock && clearCalls == 8);
+      hardwareCapsLock = NO;
+      PressCapsLock(controller, client, NO);
+      [PKInputController setSecureInputOverrideForTest:0];
+      [controller handleEvent:Key(@"a") client:client];       // sync back to normal field (in 中)
+      while (client.marked.length) [controller handleEvent:Key(@"\x1b", kVK_Escape) client:client];
+
       [PKInputController setEventCapsLockOverrideForTest:-1];
       [PKInputController setSecureInputOverrideForTest:-1];
       [PKInputController setCapsLockQueryHook:nil];

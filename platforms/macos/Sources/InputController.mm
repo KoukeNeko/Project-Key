@@ -1869,12 +1869,16 @@ static bool BrowserClient(NSString *bundle) {
 }
 
 - (NSString *)syncContextPolicy:(id)client {
-  return [self syncContextPolicy:client refreshBundle:NO];
+  return [self syncContextPolicy:client refreshBundle:NO clearCapsLock:YES];
+}
+
+- (NSString *)syncContextPolicy:(id)client refreshBundle:(BOOL)refreshBundle {
+  return [self syncContextPolicy:client refreshBundle:refreshBundle clearCapsLock:YES];
 }
 
 // An IMK client keeps its app for its lifetime, so its bundle identifier (a synchronous XPC call) is read
 // once per client and on activation. Secure input is still checked on every call.
-- (NSString *)syncContextPolicy:(id)client refreshBundle:(BOOL)refreshBundle {
+- (NSString *)syncContextPolicy:(id)client refreshBundle:(BOOL)refreshBundle clearCapsLock:(BOOL)clearCapsLock {
   NSString *bundleId;
   if (!refreshBundle && client == _client->client && _client->hasBundleId) {
     bundleId = _client->bundleId;
@@ -1887,7 +1891,7 @@ static bool BrowserClient(NSString *bundle) {
   bool wasEnabled = _controller->personalEnabled();
   _controller->setPersonalEnabled(!sensitive);
   _controller->setFieldKind(secureInput ? ProjectKey::FieldKind::kPassword : ProjectKey::FieldKind::kNormal);
-  if (secureInput && !_wasSecureInput) SyncCapsLock(/*leaving=*/true);
+  if (secureInput && !_wasSecureInput && clearCapsLock) SyncCapsLock(/*leaving=*/true);
   _wasSecureInput = secureInput;
   std::string bundle = bundleId.UTF8String ?: "";
   if (wasEnabled && sensitive) {
@@ -2465,7 +2469,12 @@ static int InterfaceLanguage() {
                         // Ordinary key releases do no input work. Avoid a synchronous IMK
                         // lookup, but refresh privacy policy before any dictation release.
                         if (event.type == NSEventTypeKeyUp && !self->_heldDictationBinding) return NO;
-                        [self syncContextPolicy:client];
+                        // If secure input became active without a new activation and this very event is a
+                        // physical Caps Lock ON press, preserve the lock the user just enabled for their password.
+                        BOOL isPhysicalCapsLockOn = event.type == NSEventTypeFlagsChanged &&
+                                                    event.keyCode == kVK_CapsLock &&
+                                                    (event.modifierFlags & NSEventModifierFlagCapsLock) != 0;
+                        [self syncContextPolicy:client refreshBundle:NO clearCapsLock:!isPhysicalCapsLockOn];
                         if (event.type != NSEventTypeKeyDown || event.keyCode == kVK_Tab || (self->_reading && self->_reading->client != client)) {
                           self->_reading.reset();
                         }

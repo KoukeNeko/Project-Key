@@ -78,7 +78,7 @@ Fcitx5 預設以左 Shift 切換輸入法。使用 Project Key 時，左右 Shif
 
 開啟「Caps Lock 切換英文」時，用 Shift 切換到英文不會主動開啟系統的 Caps Lock；若先前因按下 Caps Lock 而亮燈，離開英文模式或離開 Project Key 時只在 X11 工作階段會自動熄滅（Wayland 不允許輸入法修改鎖定狀態）。
 
-來源：[platforms/linux/Sources/ProjectKey.cpp:1781-1817]() [platforms/linux/Sources/ProjectKey.cpp:461-498]() [platforms/linux/Sources/ProjectKey.cpp:1430-1455]()
+來源：[platforms/linux/Sources/ProjectKey.cpp:1590-1616]() [platforms/linux/Sources/ProjectKey.cpp:430-435]()
 
 ## 設定視窗與診斷
 
