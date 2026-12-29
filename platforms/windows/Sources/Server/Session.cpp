@@ -207,7 +207,9 @@ void Session::fillState(Protocol::Request type) {
   recorder_.reply.fullWidth = fieldDirect ? false : environment_.fullWidth;
   recorder_.reply.simplified = WritesSimplified(environment_);
   recorder_.reply.simplifiedOffered = SwitchesScript(settings_);
-  recorder_.reply.romanized = RomanizationOf(KeyboardLayoutInUse(environment_)) != Romanization::kNone;
+  const int keyboardLayout = KeyboardLayoutInUse(environment_);
+  Panels::UseKeyboardLayout(keyboardLayout);
+  recorder_.reply.romanized = RomanizationOf(keyboardLayout) != Romanization::kNone;
   recorder_.reply.appearance = placedAppearance_.value_or(settings_.get(Setting::kAppearance));
   recorder_.reply.themeColor = settings_.get(Setting::kThemeColor);
   recorder_.reply.customThemeColor = static_cast<uint32_t>(settings_.get(Setting::kCustomThemeColor));

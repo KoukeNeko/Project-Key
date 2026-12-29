@@ -76,6 +76,7 @@ class KeyboardWindow {
   int appearance_ = 0;
   bool light_ = false;
   float scale_ = 1;
+  std::wstring announced_;  // as CandidateWindow's
   std::optional<POINT> dragOffset_;  // the pointer from the window's corner, while the bar is dragged
 };
 

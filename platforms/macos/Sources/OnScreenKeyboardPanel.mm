@@ -280,9 +280,13 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
   return kExpandedPad * 2 + rows * kExpandedRowHeight + (rows > 1 ? (rows - 1) * kExpandedGridGap : 0);
 }
 
+- (CGFloat)proofHeight {
+  if (![self isComposing]) return 0;
+  return kProofHeight + (_panelContent.spelling.length ? kSpellingHeight : 0);
+}
+
 - (CGFloat)preferredHeight {
-  CGFloat height = kChromeHeight;
-  if ([self isComposing]) height += kProofHeight;
+  CGFloat height = kChromeHeight + [self proofHeight];
   height += kCandRowHeight;
   height += [self drawerHeight];
   height += kBodyPadTop + (kMainRowCount + 1) * kKeyHeight + kMainRowCount * kRowGap + kBodyPadBottom;
@@ -306,8 +310,7 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
   pushChromeBtn(HitKind::kChromePin, 38.0);
   _items.push_back({HitKind::kChromeDrag, NSMakeRect(0, 0, rightX, kChromeHeight)});
 
-  CGFloat y = kChromeHeight;
-  if (composing) y += kProofHeight;
+  CGFloat y = kChromeHeight + [self proofHeight];
 
   // 2. Candidate row or idle punctuation strip
   if (composing) {
@@ -435,7 +438,7 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
   NSRectFill(bounds);
 
   // Body surface background behind keyboard rows
-  CGFloat y = kChromeHeight + (composing ? kProofHeight : 0) + kCandRowHeight;
+  CGFloat y = kChromeHeight + [self proofHeight] + kCandRowHeight;
   CGFloat drawerH = [self drawerHeight];
   [p.surface setFill];
   NSRectFill(NSMakeRect(0, y, NSWidth(bounds), NSHeight(bounds) - y));
@@ -449,11 +452,11 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
   if (composing) {
     [self drawProofRowAtY:kChromeHeight palette:p];
     [p.rule setFill];
-    NSRectFill(NSMakeRect(0, kChromeHeight + kProofHeight - 1, NSWidth(bounds), 1));
+    NSRectFill(NSMakeRect(0, kChromeHeight + [self proofHeight] - 1, NSWidth(bounds), 1));
   }
 
   // 3. Candidate row / Idle punctuation strip
-  CGFloat candY = kChromeHeight + (composing ? kProofHeight : 0);
+  CGFloat candY = kChromeHeight + [self proofHeight];
   if (!composing) {
     NSDictionary *hintAttrs = @{NSFontAttributeName : UiFont(11.5), NSForegroundColorAttributeName : p.muted};
     NSString *hint = @"滑鼠點擊開始輸入";
@@ -551,30 +554,50 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
   CGFloat x = kProofPadX;
   NSDictionary *normalAttrs = @{NSFontAttributeName : UiFont(13.5), NSForegroundColorAttributeName : p.fg};
   NSDictionary *activeAttrs = @{NSFontAttributeName : UiFont(13.5), NSForegroundColorAttributeName : p.soft};
+  NSDictionary *readingAttrs = @{NSFontAttributeName : UiFont(12.0, NSFontWeightMedium), NSForegroundColorAttributeName : p.soft};
 
-  for (NSInteger i = 0; i < static_cast<NSInteger>(_panelContent.segments.count); i++) {
-    NSString *seg = _panelContent.segments[i];
-    const BOOL isActive = (i == _panelContent.activeSegment);
-    const BOOL isDoubtful = [_panelContent.doubtful containsIndex:i];
-    NSDictionary *attrs = isActive ? activeAttrs : normalAttrs;
-    NSSize size = [seg sizeWithAttributes:attrs];
+  if (_panelContent.spelling.length) {
+    NSDictionary *spellingAttrs = @{NSFontAttributeName : UiFont(12.0), NSForegroundColorAttributeName : p.muted};
+    NSSize size = [_panelContent.spelling sizeWithAttributes:spellingAttrs];
+    [_panelContent.spelling drawAtPoint:NSMakePoint(x, y + (kSpellingHeight - size.height) / 2.0 + 2.0) withAttributes:spellingAttrs];
+    y += kSpellingHeight;
+  }
+
+  ProjectKey::PanelContent content;
+  for (NSUInteger i = 0; i < _panelContent.segments.count; i++) {
+    content.segments.push_back(_panelContent.segments[i].UTF8String);
+    content.doubtful.push_back([_panelContent.doubtful containsIndex:i]);
+  }
+  content.activeSegment = static_cast<int>(_panelContent.activeSegment);
+  if (_panelContent.pendingReading.length) content.pendingReading = _panelContent.pendingReading.UTF8String;
+  content.caret = static_cast<uint32_t>(_panelContent.caret);
+
+  for (const ProjectKey::OskProofPart &part : ProjectKey::OskProof(content)) {
+    if (part.kind == ProjectKey::OskProofPart::Kind::kCursor) {
+      [p.soft setFill];
+      NSRectFill(NSMakeRect(x - 0.75, y + (kProofHeight - 16.0) / 2.0, 1.5, 16.0));
+      continue;
+    }
+    NSString *text = @(part.text.c_str());
+    if (part.kind == ProjectKey::OskProofPart::Kind::kReading) {
+      NSSize rSize = [text sizeWithAttributes:readingAttrs];
+      if (x > kProofPadX) x += 8.0;
+      NSRect pill = NSMakeRect(x, y + (kProofHeight - (rSize.height + 4.0)) / 2.0, rSize.width + 12.0, rSize.height + 4.0);
+      [p.surface setFill];
+      [[NSBezierPath bezierPathWithRoundedRect:pill xRadius:4.0 yRadius:4.0] fill];
+      DrawCenteredText(text, pill, readingAttrs);
+      x += NSWidth(pill) + 8.0;
+      continue;
+    }
+    NSDictionary *attrs = part.active ? activeAttrs : normalAttrs;
+    NSSize size = [text sizeWithAttributes:attrs];
     CGFloat textY = y + (kProofHeight - size.height) / 2.0;
-    [seg drawAtPoint:NSMakePoint(x, textY) withAttributes:attrs];
-    if (isActive || isDoubtful) {
-      [(isActive ? p.soft : [p.soft colorWithAlphaComponent:0.7]) setFill];
+    [text drawAtPoint:NSMakePoint(x, textY) withAttributes:attrs];
+    if (part.active || part.doubtful) {
+      [(part.active ? p.soft : [p.soft colorWithAlphaComponent:0.7]) setFill];
       NSRectFill(NSMakeRect(x + 1.0, textY + size.height + 2.0, std::max<CGFloat>(size.width - 2.0, 2.0), 2.0));
     }
     x += size.width;
-  }
-
-  if (_panelContent.pendingReading.length > 0) {
-    NSDictionary *readingAttrs = @{NSFontAttributeName : UiFont(12.0, NSFontWeightMedium), NSForegroundColorAttributeName : p.soft};
-    NSSize rSize = [_panelContent.pendingReading sizeWithAttributes:readingAttrs];
-    if (x > kProofPadX) x += 8.0;
-    NSRect pill = NSMakeRect(x, y + (kProofHeight - (rSize.height + 4.0)) / 2.0, rSize.width + 12.0, rSize.height + 4.0);
-    [p.surface setFill];
-    [[NSBezierPath bezierPathWithRoundedRect:pill xRadius:4.0 yRadius:4.0] fill];
-    DrawCenteredText(_panelContent.pendingReading, pill, readingAttrs);
   }
 
   NSString *hint = @"點字選詞 · ⏎ 送出";
@@ -611,7 +634,7 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
 - (void)drawCandidate:(const HitItem &)item hovered:(BOOL)hovered palette:(const Palette &)p {
   const BOOL isSelected = (item.row == _panelContent.selectedRow && item.index == _panelContent.selection) ||
                           (_panelContent.selectedRow < 0 && item.row == 0 && item.index == _panelContent.selection);
-  const BOOL inDrawer = NSMinY(item.rect) >= kChromeHeight + kProofHeight + kCandRowHeight - 1.0;
+  const BOOL inDrawer = NSMinY(item.rect) >= kChromeHeight + [self proofHeight] + kCandRowHeight - 1.0;
 
   NSColor *bg = nil;
   if (isSelected) {

@@ -88,7 +88,11 @@ struct DesktopKeyboard {
     return kDrawerPad * 2 + rows * kDrawerRowHeight + (rows - 1) * kDrawerGap;
   }
 
-  float candidateTop() const { return OskMetrics::kChromeHeight + (composing() ? OskMetrics::kProofHeight : 0); }
+  float proofHeight() const {
+    if (!composing()) return 0;
+    return OskMetrics::kProofHeight + (content->spelling.empty() ? 0 : OskMetrics::kSpellingHeight);
+  }
+  float candidateTop() const { return OskMetrics::kChromeHeight + proofHeight(); }
   float keysTop() const { return candidateTop() + OskMetrics::kCandRowHeight + drawerHeight(); }
 
   float height() const {

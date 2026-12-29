@@ -697,34 +697,34 @@ void CandidateWindow::show(const PanelContent& content, const RECT& anchor, HWND
   if (!wasVisible) appear();
   if (sliding_ || resizing_ || fading_) SetTimer(hwnd_, kAnimationTimer, kFrameMs, nullptr);
   else KillTimer(hwnd_, kAnimationTimer);
-  announceSelection();
+  AnnounceSelection(hwnd_, *content_, announced_);
 }
 
 // Screen readers follow the focus, which stays in the app, as this window never takes it. A UI
 // Automation notification reads the selected candidate and its place in the row without moving
 // it; a list of candidates as UIA fragments, for a window nobody focuses, would add much more for
 // the same speech. The host provider of the window is enough to raise it on.
-void CandidateWindow::announceSelection() {
+void AnnounceSelection(HWND hwnd, const PanelContent& content, std::wstring& announced) {
   std::wstring text;
-  if (content_->symbolKeyboard) {
-    const auto& sk = *content_->symbolKeyboard;
+  if (content.symbolKeyboard) {
+    const auto& sk = *content.symbolKeyboard;
     if (sk.selectedSlot >= 0 && sk.selectedSlot < kSymbolSlotCount && !sk.symbols[sk.selectedSlot].empty()) {
       text = Widen(sk.symbols[sk.selectedSlot]);
       if (sk.activeTab >= 0 && sk.activeTab < static_cast<int>(sk.tabs.size())) {
         text += L"，" + Widen(sk.tabs[sk.activeTab]);
       }
     }
-  } else if (content_->selectedRow >= 0 && content_->selectedRow < static_cast<int>(content_->rows.size())) {
-    const auto& row = content_->rows[content_->selectedRow];
-    if (content_->selection >= 0 && content_->selection < static_cast<int>(row.size())) {
-      text = Widen(row[content_->selection]) + L"，" + std::to_wstring(content_->selection + 1) + L"/" + std::to_wstring(row.size());
+  } else if (content.selectedRow >= 0 && content.selectedRow < static_cast<int>(content.rows.size())) {
+    const auto& row = content.rows[content.selectedRow];
+    if (content.selection >= 0 && content.selection < static_cast<int>(row.size())) {
+      text = Widen(row[content.selection]) + L"，" + std::to_wstring(content.selection + 1) + L"/" + std::to_wstring(row.size());
     }
   }
-  bool changed = !text.empty() && text != announced_;
-  announced_ = text;
+  bool changed = !text.empty() && text != announced;
+  announced = text;
   if (!changed || !UiaClientsAreListening()) return;
   IRawElementProviderSimple* provider = nullptr;
-  if (FAILED(UiaHostProviderFromHwnd(hwnd_, &provider))) return;
+  if (FAILED(UiaHostProviderFromHwnd(hwnd, &provider))) return;
   BSTR displayString = SysAllocString(text.c_str());
   BSTR activityId = SysAllocString(L"ProjectKey.Candidate");
   // MostRecent: arrowing quickly through the candidates reads only where the selection stops.

@@ -269,7 +269,7 @@ void ThreadMain(HANDLE ready, HDESK desktop) {
     return;
   }
   PrioritizeTypingThread();
-  HRESULT coInit = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);  // UI Automation, for screen readers (CandidateWindow::announceSelection)
+  HRESULT coInit = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);  // UI Automation, for screen readers (AnnounceSelection)
   SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);  // windows at the apps' physical pixels
   WNDCLASSEXW wc{sizeof(wc)};
   wc.lpfnWndProc = WorkProc;
@@ -364,6 +364,12 @@ void Hide(uint64_t connection) {
     w.shownFor = 0;
     w.clicks = nullptr;
   });
+}
+
+void UseKeyboardLayout(int layout) {
+  static std::atomic<int> used{-1};
+  if (used.exchange(layout) == layout) return;
+  Run([layout] { gWindows->keyboard.update(layout, gWindows->appearance); });
 }
 
 void ToggleKeyboard(const Look& look) {

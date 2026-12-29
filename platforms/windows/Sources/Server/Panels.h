@@ -24,6 +24,8 @@ struct Look {
 };
 // Opens 螢幕鍵盤, or closes it.
 void ToggleKeyboard(const Look& look);
+// The layout in use, as of every reply: 繁簡 may each have their own, and switching shows no window without the badge.
+void UseKeyboardLayout(int layout);
 // What a reply showed or hid (its kShowPanel to kDictation operations), placed where `place` says,
 // for `connection`. Without operations, the windows `connection` shows move to the place, as the
 // document laid out again.

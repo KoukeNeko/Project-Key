@@ -8105,6 +8105,38 @@ int main(int argc, char** argv) {
     keyboard.layout(measure);
     assert(!press(41) && keyboard.page == OskPage::kZhuyin);
 
+    // The proof row puts the reading, or else the cursor, where the typing goes; 獨立輸入視窗's letters take a line.
+    {
+      using Kind = OskProofPart::Kind;
+      PanelContent proof;
+      proof.segments = {"你", "好嗎"};
+      proof.doubtful = {false, true};
+      auto drawn = [&] {
+        std::string row;
+        for (const auto& part : OskProof(proof)) row += part.kind == Kind::kText ? part.text : part.kind == Kind::kReading ? "[" + part.text + "]" : "|";
+        return row;
+      };
+      proof.caret = 3;
+      assert(drawn() == "你好嗎");
+      proof.pendingReading = "ㄇ";
+      assert(drawn() == "你好嗎[ㄇ]");
+      proof.caret = 1;
+      assert(drawn() == "你[ㄇ]好嗎");
+      proof.caret = 2;
+      assert(drawn() == "你好[ㄇ]嗎" && OskProof(proof)[1].doubtful && OskProof(proof)[3].doubtful && !OskProof(proof)[0].doubtful);
+      proof.pendingReading.clear();
+      assert(drawn() == "你好|嗎");
+      proof.caret = 0;
+      assert(drawn() == "|你好嗎");
+      proof.activeSegment = 0;  // choosing: its mark is enough
+      assert(drawn() == "你好嗎");
+      keyboard.content = proof;
+      const float height = keyboard.height();
+      keyboard.content->spelling = "ni hao ma";
+      assert(keyboard.height() == height + OskMetrics::kSpellingHeight);
+      keyboard.content.reset();
+    }
+
     auto zhuyinRows = OskMainRows(OskPage::kZhuyin, false, 0);
     assert(zhuyinRows.size() == OskMetrics::kMainRowCount);
     for (const auto& row : zhuyinRows) assert(row.size() == OskMetrics::kMainColumnCount);

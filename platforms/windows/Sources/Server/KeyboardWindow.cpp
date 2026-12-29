@@ -198,6 +198,8 @@ void KeyboardWindow::setContent(std::optional<PanelContent> content) {
   if (!hwnd_) return;
   keyboard_.content = std::move(content);
   relayout();
+  if (keyboard_.content) AnnounceSelection(hwnd_, *keyboard_.content, announced_);
+  else announced_.clear();
 }
 
 void KeyboardWindow::useAppearance(int appearance) {
@@ -331,7 +333,7 @@ void KeyboardWindow::paint() {
   rule(Osk::kChromeHeight);
   if (keyboard_.composing()) {
     drawProof();
-    rule(Osk::kChromeHeight + Osk::kProofHeight);
+    rule(keyboard_.candidateTop());
   } else {
     const Text hint = text("滑鼠點擊開始輸入", 11.5f, DWRITE_FONT_WEIGHT_NORMAL);
     draw(hint, width - 12 - hint.width, keyboard_.candidateTop() + (Osk::kCandRowHeight - hint.height) / 2, PaletteOf(light_).muted);
@@ -364,26 +366,35 @@ void KeyboardWindow::drawProof() {
   const PanelContent& content = *keyboard_.content;
   const Palette& palette = PaletteOf(light_);
   const uint32_t soft = SoftAccent(light_);
-  const float top = Osk::kChromeHeight;
-  float x = DesktopKeyboard::kProofPadX;
-  for (size_t i = 0; i < content.segments.size(); i++) {
-    const bool active = static_cast<int>(i) == content.activeSegment;
-    const bool doubtful = i < content.doubtful.size() && content.doubtful[i];
-    const Text segment = text(content.segments[i], 13.5f, DWRITE_FONT_WEIGHT_NORMAL);
+  float top = Osk::kChromeHeight, x = DesktopKeyboard::kProofPadX;
+  if (!content.spelling.empty()) {
+    const Text spelling = text(content.spelling, 12, DWRITE_FONT_WEIGHT_NORMAL);
+    draw(spelling, x, top + (Osk::kSpellingHeight - spelling.height) / 2 + 2, palette.muted);
+    top += Osk::kSpellingHeight;
+  }
+  for (const OskProofPart& part : OskProof(content)) {
+    if (part.kind == OskProofPart::Kind::kCursor) {
+      const float y = top + (Osk::kProofHeight - 16) / 2;
+      target_->FillRectangle(D2D1::RectF(x - 0.75f, y, x + 0.75f, y + 16), brush(soft));
+      continue;
+    }
+    if (part.kind == OskProofPart::Kind::kReading) {
+      const Text reading = text(part.text, 12, DWRITE_FONT_WEIGHT_MEDIUM);
+      if (x > DesktopKeyboard::kProofPadX) x += 8;
+      const DesktopKeyboard::Item pill{Hit::kNone, x, top + (Osk::kProofHeight - (reading.height + 4)) / 2, reading.width + 12, reading.height + 4};
+      fill(pill.x, pill.y, pill.w, pill.h, 4, KeysOf(light_).surface);
+      drawCentered(reading, pill, soft);
+      x += pill.w + 8;
+      continue;
+    }
+    const Text segment = text(part.text, 13.5f, DWRITE_FONT_WEIGHT_NORMAL);
     const float y = top + (Osk::kProofHeight - segment.height) / 2;
-    draw(segment, x, y, active ? soft : palette.text);
-    if (active || doubtful) {
+    draw(segment, x, y, part.active ? soft : palette.text);
+    if (part.active || part.doubtful) {
       const float line = y + segment.height + 2;
-      target_->FillRectangle(D2D1::RectF(x + 1, line, x + 1 + std::max(segment.width - 2, 2.f), line + 2), brush(soft, active ? 1 : 0.7f));
+      target_->FillRectangle(D2D1::RectF(x + 1, line, x + 1 + std::max(segment.width - 2, 2.f), line + 2), brush(soft, part.active ? 1 : 0.7f));
     }
     x += segment.width;
-  }
-  if (!content.pendingReading.empty()) {
-    const Text reading = text(content.pendingReading, 12, DWRITE_FONT_WEIGHT_MEDIUM);
-    if (x > DesktopKeyboard::kProofPadX) x += 8;
-    const DesktopKeyboard::Item pill{Hit::kNone, x, top + (Osk::kProofHeight - (reading.height + 4)) / 2, reading.width + 12, reading.height + 4};
-    fill(pill.x, pill.y, pill.w, pill.h, 4, KeysOf(light_).surface);
-    drawCentered(reading, pill, soft);
   }
   const Text hint = text("點字選詞 · ⏎ 送出", 11, DWRITE_FONT_WEIGHT_NORMAL);
   draw(hint, Osk::kPanelWidth - DesktopKeyboard::kProofPadX - hint.width, top + (Osk::kProofHeight - hint.height) / 2, palette.muted);

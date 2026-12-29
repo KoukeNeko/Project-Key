@@ -70,6 +70,7 @@ static NSTimer *gDictationTimer;
 // selected for it, and the controller that activates next types it.
 static std::optional<ProjectKey::OskTapResult> gPendingTap;
 static NSTimeInterval gPendingTapAt;
+static int gPendingTapLayout;  // the keyboard layout its key is in
 
 namespace {
 
@@ -1418,7 +1419,6 @@ class ClientAdapter : public ProjectKey::Client {
   }
 
   void showIndicator(const std::string &label) override {
-    SyncOnScreenKeyboardLayout();  // 繁簡 may each have their own
     [PKModeIndicator.shared show:String(label) below:lineRect()];
     // Only leaving English mode may need to clear a Caps Lock left on by a physical press;
     // wait until after the current action in case Tab is starting a composition in this mode.
@@ -1987,8 +1987,10 @@ static bool BrowserClient(NSString *bundle) {
     TabEventTap::Shared().sync();
   }
   if (gPendingTap) {
-    // shortcut: a tap older than a second is dropped, as no field took Project Key for it.
-    if (NSProcessInfo.processInfo.systemUptime - gPendingTapAt < 1) {
+    // shortcut: a tap older than a second is dropped, as no field took Project Key for it. So is one in another
+    // layout than this app's 繁簡 has (ModePerApp), whose key would type another symbol; the keyboard shows the new one.
+    if (NSProcessInfo.processInfo.systemUptime - gPendingTapAt < 1 &&
+        gPendingTapLayout == ProjectKey::KeyboardLayoutInUse(SharedEnvironment())) {
       ProjectKey::OskTapResult tap = *gPendingTap;
       __weak PKInputController *weakSelf = self;
       dispatch_async(dispatch_get_main_queue(), ^{
@@ -2148,6 +2150,7 @@ static int InterfaceLanguage() {
     if (NSBundle.mainBundle.bundleIdentifier && CurrentInputSource() != Recovery::Source::ProjectKey) {
       gPendingTap = tap;
       gPendingTapAt = NSProcessInfo.processInfo.systemUptime;
+      gPendingTapLayout = ProjectKey::KeyboardLayoutInUse(SharedEnvironment());
       SelectInputMethod();
       return;
     }
@@ -2225,6 +2228,7 @@ static int InterfaceLanguage() {
   _client->setClient([self client]);
   [self syncContextPolicy:_client->client];
   _controller->toggleSimplified();
+  SyncOnScreenKeyboardLayout();  // 繁簡 may each have their own
 }
 
 - (void)toggleFullWidth:(id)sender {
@@ -2568,6 +2572,7 @@ static int InterfaceLanguage() {
                             SharedEnvironment().settings->flag(ProjectKey::Setting::kSimplifiedToggle) &&
                             ProjectKey::MatchesShortcut(SimplifiedHotkey(), event.keyCode, event.modifierFlags)) {
                           self->_controller->toggleSimplified();
+                          SyncOnScreenKeyboardLayout();
                           return YES;
                         }
                         if (SharedEnvironment().settings->flag(ProjectKey::Setting::kOcr) &&

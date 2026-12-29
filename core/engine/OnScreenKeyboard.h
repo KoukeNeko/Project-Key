@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "common/Utf8.h"
 #include "controller/Controller.h"
 
 namespace ProjectKey {
@@ -47,6 +48,7 @@ constexpr float kPanelWidth = 656.0f;
 constexpr float kCornerRadius = 14.0f;
 constexpr float kChromeHeight = 30.0f;
 constexpr float kProofHeight = 34.0f;
+constexpr float kSpellingHeight = 20.0f;  // PanelContent::spelling, over the proof row
 constexpr float kCandRowHeight = 44.0f;
 constexpr float kKeyHeight = 44.0f;
 constexpr float kKeyGap = 5.0f;
@@ -232,6 +234,40 @@ inline OskTapResult OskTapForKey(const OskKey& key, OskPage page, bool shifted) 
       return result;
   }
   return result;
+}
+
+// The proof row from left to right, the reading still being typed or else a cursor inside the text at its place.
+struct OskProofPart {
+  enum class Kind { kText, kReading, kCursor } kind = Kind::kText;
+  std::string text;
+  bool active = false, doubtful = false;
+};
+
+inline std::vector<OskProofPart> OskProof(const PanelContent& content) {
+  std::vector<OskProofPart> parts;
+  size_t length = 0, start = 0;
+  for (const std::string& segment : content.segments) length += Utf16Length(segment);
+  const bool reading = !content.pendingReading.empty();
+  bool placed = !reading && (content.activeSegment >= 0 || content.caret >= length);
+  auto place = [&] {
+    parts.push_back({reading ? OskProofPart::Kind::kReading : OskProofPart::Kind::kCursor, content.pendingReading});
+    placed = true;
+  };
+  for (size_t i = 0; i < content.segments.size(); i++) {
+    const std::u16string text = ToUtf16(content.segments[i]);
+    const bool active = static_cast<int>(i) == content.activeSegment;
+    const bool doubtful = i < content.doubtful.size() && content.doubtful[i];
+    size_t from = 0;
+    if (!placed && content.caret < start + text.size()) {
+      from = content.caret - start;
+      if (from) parts.push_back({OskProofPart::Kind::kText, ToUtf8(text.substr(0, from)), active, doubtful});
+      place();
+    }
+    parts.push_back({OskProofPart::Kind::kText, ToUtf8(text.substr(from)), active, doubtful});
+    start += text.size();
+  }
+  if (!placed) place();
+  return parts;
 }
 
 }  // namespace ProjectKey
