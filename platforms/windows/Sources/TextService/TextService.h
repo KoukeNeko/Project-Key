@@ -56,7 +56,7 @@ class TextService : public ITfTextInputProcessorEx,
   STDMETHODIMP OnPopContext(ITfContext*) override { finishReview(); return S_OK; }
 
   // ITfThreadFocusSink
-  STDMETHODIMP OnSetThreadFocus() override { return S_OK; }
+  STDMETHODIMP OnSetThreadFocus() override;
   STDMETHODIMP OnKillThreadFocus() override;
 
   // ITfKeyEventSink
@@ -108,6 +108,7 @@ class TextService : public ITfTextInputProcessorEx,
   // Sends a request and applies the reply to `context`; nullopt without a server.
   std::optional<Protocol::Reply> request(ITfContext* context, const Protocol::Message& message);
   void apply(ITfContext* context, const Protocol::Reply& reply, bool reviewReply = false);
+  bool applyState(const Protocol::Reply& reply, bool deferClose = false);
   // Runs `body` in an edit session on `context`, synchronously when the app allows it, else later unless syncOnly.
   HRESULT editSession(ITfContext* context, DWORD flags, std::function<void(TfEditCookie)> body, bool syncOnly = false);
   struct ReviewAnchor;
@@ -162,6 +163,7 @@ class TextService : public ITfTextInputProcessorEx,
   void updateLangBar();
   void syncCapsLock(bool leaving);
   void leaveField();
+  void showFocusedField(ITfContext* context);
   void noticeManagedKeyboard(bool documentDisabled);
   // GUID_COMPARTMENT_KEYBOARD_OPENCLOSE of this thread, which the system's Ctrl+Space and apps
   // (ImmSetOpenStatus) change: open is 中 or 日, closed is 英. syncOpen sets it to the mode, openChanged takes its mode.
@@ -250,6 +252,9 @@ class TextService : public ITfTextInputProcessorEx,
   bool simplifiedOffered_ = true;  // Reply::simplifiedOffered
   GameState game_ = GameState::kNotOffered;  // Reply::game
   HWND managedWindow_ = nullptr;  // the window the app has itself taken the input method away from, as games do between chats
+  // Top-level window whose IMM32 context was detached (ImmAssociateContext(hwnd, 0), e.g. SDL3 / Minecraft 26.3);
+  // thread-local so switching layouts inside a text field keeps knowing the app manages its own IME.
+  static thread_local HWND immManagedWindow_;
   bool capsLockSwitch_ = false;    // Reply::capsLockSwitch
   int capsLockEchoes_ = 0;         // Caps Lock presses syncCapsLock sent that have yet to come back
   std::string update_;  // Reply::update

@@ -275,7 +275,6 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* threadMgr, TfClientId clientI
     game_ = reply->game;
     UseTheme(*reply);
   }
-  noticeManagedKeyboard(/*documentDisabled=*/false);
   updateLangBar();
   syncCapsLock(/*leaving=*/false);
   ITfCompartmentMgr* compartments = nullptr;
@@ -289,6 +288,13 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* threadMgr, TfClientId clientI
     }
     compartments->Release();
   }
+  ITfContext* active = focusedContext();
+  if (!active || keyboardDisabled(active)) {
+    noticeManagedKeyboard(active != nullptr);
+  } else if (immManagedWindow_ && immManagedWindow_ == GetFocus()) {
+    showFocusedField(active);
+  }
+  SafeRelease(active);
   refreshDictationConfig(true);
   previousActive_ = activeService_;
   activeService_ = this;
@@ -373,6 +379,7 @@ STDMETHODIMP TextService::Deactivate() {
   fieldKind_ = FieldKind::kNormal;
   watchLayout(nullptr);
   SafeRelease(threadMgr_);
+  if (immManagedWindow_ && !IsWindow(immManagedWindow_)) immManagedWindow_ = nullptr;
   engine_.disconnect();
   clientId_ = TF_CLIENTID_NULL;
   return S_OK;
@@ -404,17 +411,32 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
     fieldKind_ = FieldKind::kNormal;
     mirror_.stop();
     noticeManagedKeyboard(context != nullptr);
+    if (game_ == GameState::kChatting) {
+      if (std::optional<Protocol::Reply> reply = engine_.send({Protocol::Request::kDeactivate})) applyState(*reply);
+    }
   } else {
-    KeyEvent k;
-    k.capsLock = (GetKeyState(VK_CAPITAL) & 1) != 0;
-    Protocol::Message show{Protocol::Request::kShowMode, k, managedWindow_ && managedWindow_ == GetFocus()};
-    fieldKind_ = fieldKindOf(context);
-    show.fieldKind = fieldKind_;
-    request(context, show);
-    syncOpen(/*leaving=*/false);  // the mode may have changed in another app, or the state in a field without input
+    showFocusedField(context);
   }
   if (context) context->Release();
   return S_OK;
+}
+
+void TextService::showFocusedField(ITfContext* context) {
+  HWND focusWindow = GetFocus();
+  const bool immManaged = immManagedWindow_ && immManagedWindow_ == focusWindow;
+  const bool managed = immManaged || (managedWindow_ && managedWindow_ == focusWindow);
+  KeyEvent k;
+  k.capsLock = (GetKeyState(VK_CAPITAL) & 1) != 0;
+  Protocol::Message show{Protocol::Request::kShowMode, k, managed};
+  fieldKind_ = fieldKindOf(context);
+  show.fieldKind = fieldKind_;
+  request(context, show);
+  // A game that explicitly detached IMM32 outside text fields (SDL3 / Minecraft 26.3) just re-attached it for a
+  // focused field (chat or custom UI): enter chatting even when the user explicitly forced Game Mode on for the app.
+  if (immManaged && game_ == GameState::kSuspended && fieldKind_ == FieldKind::kNormal) {
+    request(context, {Protocol::Request::kOpen, {}, true});
+  }
+  syncOpen(/*leaving=*/false);  // the mode may have changed in another app, or the state in a field without input
 }
 
 // Whether the app has taken the input method away from the window with the focus, as games do between chats: by a
@@ -423,15 +445,19 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
 // asked. Buttons and the like never have an input method: only a top-level window counts.
 void TextService::noticeManagedKeyboard(bool documentDisabled) {
   HWND window = GetFocus();
+  if (!window) window = GetActiveWindow();
   if (!window) return;
-  if (!documentDisabled) {
-    if (window != GetForegroundWindow()) return;
+  bool immDisabled = false;
+  if (GetAncestor(window, GA_ROOT) == window) {
     if (HIMC input = ImmGetContext(window)) {
       ImmReleaseContext(window, input);
-      return;
+    } else {
+      immDisabled = true;
     }
   }
+  if (!documentDisabled && !immDisabled) return;
   managedWindow_ = window;
+  if (immDisabled) immManagedWindow_ = window;
 }
 
 // Commits what is composed, and ends a game's chat, whose mode the next app must not get.
@@ -439,13 +465,20 @@ void TextService::leaveField() {
   if (composition_) {
     request(compositionContext_, {Protocol::Request::kDeactivate});
   } else if (game_ == GameState::kChatting) {
-    engine_.send({Protocol::Request::kDeactivate});
+    if (std::optional<Protocol::Reply> reply = engine_.send({Protocol::Request::kDeactivate})) applyState(*reply);
   } else if (symbolKeyboardShown_) {
     Protocol::Message close{Protocol::Request::kClickSymbol};
     close.row = static_cast<int>(Metrics::PanelHit::kSymbolClose);
     engine_.send(close);
   }
   symbolKeyboardShown_ = false;
+}
+
+STDMETHODIMP TextService::OnSetThreadFocus() {
+  ITfContext* active = focusedContext();
+  if (!active || keyboardDisabled(active)) noticeManagedKeyboard(active != nullptr);
+  SafeRelease(active);
+  return S_OK;
 }
 
 // The app lost focus to another app.
@@ -744,7 +777,10 @@ void TextService::syncFieldKind(ITfContext* context) {
   fieldKind_ = now;
   KeyEvent k;
   k.capsLock = (GetKeyState(VK_CAPITAL) & 1) != 0;
-  Protocol::Message show{Protocol::Request::kShowMode, k, managedWindow_ && managedWindow_ == GetFocus()};
+  HWND focusWindow = GetFocus();
+  const bool managed = (immManagedWindow_ && immManagedWindow_ == focusWindow) ||
+                       (managedWindow_ && managedWindow_ == focusWindow);
+  Protocol::Message show{Protocol::Request::kShowMode, k, managed};
   show.fieldKind = now;
   request(context, show);
   syncOpen(/*leaving=*/false);
@@ -1039,6 +1075,7 @@ std::optional<Protocol::Reply> TextService::sendKey(const Protocol::Message& mes
 void TextService::keyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOOL* eaten, bool testing) {
   if (wParam == kDummyMenuCancelVk) return;
   if (!context || keyboardDisabled(context)) {
+    noticeManagedKeyboard(context != nullptr);
     finishReview();
     return;
   }
@@ -1113,12 +1150,16 @@ void TextService::keyUp(ITfContext* context, WPARAM wParam, LPARAM lParam, BOOL*
     }
     return;
   }
-  if (wParam != VK_SHIFT || !context || keyboardDisabled(context)) return;
+  if (wParam != VK_SHIFT || !context || keyboardDisabled(context)) {
+    if (!context || keyboardDisabled(context)) noticeManagedKeyboard(context != nullptr);
+    return;
+  }
   request(context, {Protocol::Request::kShift, ShiftEvent(wParam, lParam), false});
 }
 
 thread_local TextService* TextService::dictatingService_ = nullptr;
 thread_local TextService* TextService::activeService_ = nullptr;
+thread_local HWND TextService::immManagedWindow_ = nullptr;
 
 static bool ReadRegistryBool(HKEY key, const wchar_t* name, bool fallback = false) {
   DWORD value = 0, size = sizeof(value), type = 0;
@@ -1233,6 +1274,12 @@ bool TextService::handleHookKey(WPARAM wParam, LPARAM lParam) {
   if (wParam == kDummyMenuCancelVk || IsSettingsRecording()) return false;
   bool up = (lParam & (1u << 31)) != 0;
   bool repeat = !up && (lParam & (1u << 30)) != 0;
+  if (!up && !repeat && !composition_) {
+    // SDL3 games (Minecraft 26.3) detach IMM32 before ShowWindow, so TSF never fires OnSetFocus(NULL) until after
+    // the first text field closes; noticing ImmGetContext == NULL on gameplay keys catches it before the first field.
+    HWND focusWindow = GetFocus();
+    if (focusWindow && immManagedWindow_ != focusWindow) noticeManagedKeyboard(/*documentDisabled=*/false);
+  }
   UINT vk = ResolveEventVk(wParam, lParam);
   if (up) {
     if (!dictationHeld_ || !MatchesDictationUp(dictationHeldVk_, vk)) return false;
@@ -1459,20 +1506,7 @@ void TextService::requestForFocus(const Protocol::Message& message) {
     document->Release();
   }
   std::optional<Protocol::Reply> reply = context ? request(context, message) : engine_.send(message);
-  if (!context && reply) {
-    englishMode_ = reply->englishMode;
-    japanese_ = reply->japanese;
-    capsLockSwitch_ = reply->capsLockSwitch;
-    fullWidth_ = reply->fullWidth;
-    simplified_ = reply->simplified;
-    widthOffered_ = reply->widthOffered;
-    simplifiedOffered_ = reply->simplifiedOffered;
-    update_ = reply->update;
-    game_ = reply->game;
-    updateLangBar();
-    syncCapsLock(/*leaving=*/false);
-    syncOpen(/*leaving=*/false);
-  }
+  if (!context && reply) applyState(*reply);
   SafeRelease(context);
 }
 
@@ -1508,21 +1542,7 @@ HRESULT TextService::editSession(ITfContext* context, DWORD flags, std::function
   return FAILED(hr) ? hr : result;
 }
 
-void TextService::apply(ITfContext* context, const Protocol::Reply& reply, bool reviewReply) {
-  if (!reply.replacement.empty()) {
-    finishReview(reviewing_ && checkReview(context, &reply.replacement));
-    return;
-  }
-  if (reviewReply && (!reviewing_ || !checkReview(context))) {
-    finishReview();
-    return;
-  }
-  // Mode and dictation replies still have to reach the language bar and app.
-  if (reviewing_ && !reviewReply &&
-      (reply.englishMode || reply.japanese || reply.simplified || reply.fullWidth != fullWidth_ ||
-       !checkReview(context))) finishReview();
-  if (reviewing_ && std::any_of(reply.operations.begin(), reply.operations.end(),
-      [](const auto& op) { return op.op == Protocol::Op::kHidePanel; })) finishReview();
+bool TextService::applyState(const Protocol::Reply& reply, bool deferClose) {
   bool closes = false;
   if (reply.englishMode != englishMode_ || reply.japanese != japanese_ || reply.fullWidth != fullWidth_ || reply.simplified != simplified_ ||
       reply.widthOffered != widthOffered_ || reply.simplifiedOffered != simplifiedOffered_ || reply.update != update_ ||
@@ -1540,7 +1560,7 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply, bool 
     updateLangBar();
     // Open before a composition starts, but closed only once the document is written: closing ends a composition
     // reached through IMM32, whose app would then take the text twice (Minecraft: GG from Tab as GGGG).
-    closes = englishMode_;
+    closes = deferClose && englishMode_;
     if (!closes) syncOpen(/*leaving=*/false);
   }
   UseTheme(reply);
@@ -1548,6 +1568,25 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply, bool 
   if (capsLockSwitch_ && !reply.capsLockSwitch && fieldKind_ == FieldKind::kPassword) syncCapsLock(/*leaving=*/true);
   capsLockSwitch_ = reply.capsLockSwitch;
   syncCapsLock(/*leaving=*/false);
+  return closes;
+}
+
+void TextService::apply(ITfContext* context, const Protocol::Reply& reply, bool reviewReply) {
+  if (!reply.replacement.empty()) {
+    finishReview(reviewing_ && checkReview(context, &reply.replacement));
+    return;
+  }
+  if (reviewReply && (!reviewing_ || !checkReview(context))) {
+    finishReview();
+    return;
+  }
+  // Mode and dictation replies still have to reach the language bar and app.
+  if (reviewing_ && !reviewReply &&
+      (reply.englishMode || reply.japanese || reply.simplified || reply.fullWidth != fullWidth_ ||
+       !checkReview(context))) finishReview();
+  if (reviewing_ && std::any_of(reply.operations.begin(), reply.operations.end(),
+      [](const auto& op) { return op.op == Protocol::Op::kHidePanel; })) finishReview();
+  const bool closes = applyState(reply, /*deferClose=*/true);
   if (reply.refine && clickWindow_) PostMessageW(clickWindow_, RefineMessage(), 0, 0);
   // The reply came from a new server session (the server restarted, or a request
   // timed out): it knows nothing of the composition in the document, so that
