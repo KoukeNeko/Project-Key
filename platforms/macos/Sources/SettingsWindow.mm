@@ -632,6 +632,10 @@ BOOL PKSaveSnippets(NSString *rawOriginal, NSArray<NSString *> *codes, NSArray<N
   if (savedRawOut) *savedRawOut = rawOriginal;
   if (errorOut) *errorOut = nil;
   if (!NSBundle.mainBundle.bundleIdentifier) return YES;
+  if (PKStorageUnavailable()) {
+    if (errorOut) *errorOut = @"請先授權存取鑰匙圈，才能讀寫加密的文字範本。";
+    return NO;
+  }
   std::string saved;
   auto list = SnippetsFromArrays(codes, texts);
   if (!ProjectKey::SaveSnippetsFile(SnippetsFilePath(), rawOriginal.UTF8String ?: "", list, &saved)) {

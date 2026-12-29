@@ -64,6 +64,8 @@ struct SnippetsManagerView: View {
   @State private var query = ""
   @State private var loadError: String?
   @State private var actionError: String?
+  @State private var storageUnavailable = false
+  @State private var authorizingStorage = false
   @State private var editTarget: SnippetEditTarget?
   @State private var importSession: CsvImportSession?
   @State private var confirmingClear = false
@@ -102,6 +104,7 @@ struct SnippetsManagerView: View {
       return nil
     }
     let key = (err as String).isEmpty ? "無法儲存文字範本" : (err as String)
+    storageUnavailable = PKStorageUnavailable()
     actionError = key
     reload()
     return key
@@ -141,7 +144,26 @@ struct SnippetsManagerView: View {
 
   var body: some View {
     Section {
-      if let actionError {
+      if storageUnavailable {
+        HStack(spacing: 8) {
+          Image(systemName: "key.fill").foregroundStyle(.orange)
+          Text(ui("請先授權存取鑰匙圈，才能讀寫加密的文字範本。")).font(.callout)
+          Spacer()
+          Button(ui("授權存取鑰匙圈…")) {
+            authorizingStorage = true
+            PKRequestStorage(true) { ready in
+              storageUnavailable = !ready
+              authorizingStorage = false
+              if ready {
+                actionError = nil
+                reload()
+              }
+            }
+          }
+          .buttonStyle(.borderedProminent)
+          .disabled(authorizingStorage)
+        }
+      } else if let actionError {
         HStack(spacing: 8) {
           Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
           Text(ui(actionError)).font(.callout)
@@ -151,7 +173,8 @@ struct SnippetsManagerView: View {
       }
 
       HStack(spacing: 8) {
-        TextField(ui("搜尋代碼或內容…"), text: $query)
+        TextField("", text: $query, prompt: Text(ui("搜尋代碼或內容…")))
+          .labelsHidden()
           .textFieldStyle(.roundedBorder)
         Button {
           editTarget = SnippetEditTarget(originalCode: nil, initialCode: "", initialText: "")
@@ -159,9 +182,9 @@ struct SnippetsManagerView: View {
           Label(ui("新增"), systemImage: "plus")
         }
         .buttonStyle(.borderedProminent)
-        .disabled(loadError != nil)
+        .disabled(storageUnavailable || loadError != nil)
         Button(ui("匯入 CSV…"), action: startImportCsv)
-          .disabled(loadError != nil)
+          .disabled(storageUnavailable || loadError != nil)
         Menu {
           Button(ui("匯出 CSV…"), action: exportCsv).disabled(snippets.isEmpty)
           Divider()
@@ -171,17 +194,20 @@ struct SnippetsManagerView: View {
             .accessibilityLabel(ui("更多選項"))
         }
         .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
         .fixedSize()
-        .disabled(loadError != nil)
+        .disabled(storageUnavailable || loadError != nil)
       }
 
       if let loadError {
-        VStack(spacing: 8) {
-          Text(ui(loadError)).foregroundStyle(.secondary)
-          Button(ui("重試"), action: reload)
+        if !storageUnavailable {
+          VStack(spacing: 8) {
+            Text(ui(loadError)).foregroundStyle(.secondary)
+            Button(ui("重試"), action: reload)
+          }
+          .frame(maxWidth: .infinity)
+          .padding(.vertical, 20)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 20)
       } else if snippets.isEmpty {
         VStack(spacing: 8) {
           Text(ui("尚未建立文字範本")).font(.headline)
@@ -194,7 +220,9 @@ struct SnippetsManagerView: View {
               editTarget = SnippetEditTarget(originalCode: nil, initialCode: "", initialText: "")
             }
             .buttonStyle(.borderedProminent)
+            .disabled(storageUnavailable)
             Button(ui("匯入 CSV…"), action: startImportCsv)
+              .disabled(storageUnavailable)
           }
           .padding(.top, 4)
         }
@@ -269,7 +297,17 @@ struct SnippetsManagerView: View {
       Text(ui("範本清單"))
     }
     .opacity(enabled ? 1 : 0.65)
-    .onAppear(perform: reload)
+    .onAppear {
+      storageUnavailable = PKStorageUnavailable()
+      reload()
+    }
+    .onReceive(NotificationCenter.default.publisher(for: Notification.Name("PKStorageFinished"))) { _ in
+      storageUnavailable = PKStorageUnavailable()
+      if !storageUnavailable {
+        actionError = nil
+        reload()
+      }
+    }
     .sheet(item: $editTarget) { target in
       SnippetEditorSheet(target: target, existingCodes: Set(snippets.map(\.code)), existingCount: snippets.count) { code, text in
         var updated = snippets
@@ -348,7 +386,8 @@ private struct SnippetEditorSheet: View {
 
       VStack(alignment: .leading, spacing: 4) {
         Text(ui("代碼")).font(.subheadline.weight(.medium))
-        TextField(ui("例如 ad、mail、;addr"), text: $code)
+        TextField("", text: $code, prompt: Text(ui("例如 ad、mail、;addr")))
+          .labelsHidden()
           .font(.system(.body, design: .monospaced))
           .textFieldStyle(.roundedBorder)
         if (atLimit || !code.isEmpty), let err = codeError {

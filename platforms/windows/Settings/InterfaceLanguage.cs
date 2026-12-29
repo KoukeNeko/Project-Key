@@ -772,6 +772,7 @@ internal static class InterfaceLanguage {
     ["匯出失敗，請確認寫入權限後重試。"] = new[] { "汇出失败，请确认写入权限后重试。", "Export failed. Check write permissions and try again.", "エクスポートに失敗しました。書き込み権限を確認して再試行してください。" },
     ["無法讀取文字範本"] = new[] { "无法读取文字范本", "Unable to read text snippets", "テキストスニペットを読み込めません" },
     ["無法儲存文字範本"] = new[] { "无法保存文字范本", "Unable to save text snippets", "テキストスニペットを保存できません" },
+    ["請先授權存取鑰匙圈，才能讀寫加密的文字範本。"] = new[] { "请先许可存取钥匙圈，才能读写加密的文字范本。", "Authorize Keychain access to read and save encrypted text snippets.", "暗号化されたテキストスニペットを読み書きするには、先にキーチェーンへのアクセスを許可してください。" },
     ["支援兩欄 CSV（代碼,內容）批次匯入"] = new[] { "支持两栏 CSV（代码,内容）批次汇入", "Supports two-column CSV (code, text) batch import", "2 列 CSV（コード,内容）の一括インポートに対応" },
     ["CSV 檔案"] = new[] { "CSV 文件", "CSV files", "CSV ファイル" },
     ["一般"] = new[] { "一般", "General", "一般" },
