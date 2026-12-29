@@ -402,6 +402,7 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
   if (focus) focus->GetTop(&context);
   if (!context || keyboardDisabled(context)) {
     fieldKind_ = FieldKind::kNormal;
+    mirror_.stop();
     noticeManagedKeyboard(context != nullptr);
   } else {
     KeyEvent k;
@@ -1704,7 +1705,7 @@ STDMETHODIMP TextService::OnLayoutChange(ITfContext* context, TfLayoutCode code,
   context->AddRef();
   std::shared_ptr<ITfContext> held(context, [](ITfContext* c) { c->Release(); });  // the session may run after this returns
   editSession(context, TF_ES_READ, [this, held](TfEditCookie cookie) {
-    if (!threadMgr_) return;
+    if (!threadMgr_ || (!windowsShown_ && !dictationShown_)) return;
     HWND window = nullptr;
     RECT anchor = anchorRect(cookie, held.get(), &window);
     if (anchor.bottom > anchor.top) place(&anchor, window, false);  // no operations: the windows shown move
