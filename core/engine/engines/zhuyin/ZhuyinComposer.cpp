@@ -2164,7 +2164,9 @@ bool ZhuyinComposer::choose(const Segment& segment, const std::string& value, bo
 bool ZhuyinComposer::applyChoice(size_t start, const Candidate& candidate, const Segment& segment,
                                  const std::string& correctedKeys) {
   const auto& value = candidate.value;
-  auto displaced = segment.text;
+  const auto displaced = segment.text;
+  const size_t segmentStart = segment.start;
+  const size_t segmentLength = segment.length;
   size_t length = SyllableCount(candidate.reading);
   std::string typed = grid_.readings()[start];
   for (size_t i = start + 1; i < start + length; i++) typed += grid_.readingSeparator() + grid_.readings()[i];
@@ -2193,7 +2195,7 @@ bool ZhuyinComposer::applyChoice(size_t start, const Candidate& candidate, const
       recentSinglePicks_.clear();
       return true;
     }
-    bool isDefaultPick = (start == segment.start && length == segment.length && value == displaced);
+    bool isDefaultPick = (start == segmentStart && length == segmentLength && value == displaced);
     if (correctedKeys.empty() && isDefaultPick) return true;
     learnChoice(start, length, candidate.reading, value, displaced);
     if (userChoices_) {

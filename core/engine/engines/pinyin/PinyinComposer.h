@@ -150,6 +150,8 @@ class PinyinComposer final : public IComposer {
   bool isLockedAtom(size_t atomPos) const;
   const Lock* lockContaining(size_t atomPos) const;
   const Lock* lockEndingAt(size_t atomPos) const;
+  void insertAtomAt(size_t pos, Atom atom);
+  void eraseAtoms(size_t delStart, size_t delEnd);
   std::pair<size_t, size_t> freeRunBounds(size_t atomPos) const;
   bool canParseRun(std::string_view runKeys, size_t localCursor, size_t* pendingStartOut = nullptr) const;
   std::string openKeySlice() const;
