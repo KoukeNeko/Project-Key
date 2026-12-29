@@ -374,16 +374,24 @@ void Controller::toggleMode() {
 void Controller::forgetEnglishRun() {
   spacedPrefix_.clear();
   englishRun_.clear();
+  englishSnippetRun_.clear();
   englishHintReplaceable_ = false;
+  englishHintSnippet_ = false;
   if (panel_ && !panel_->keyHint.empty()) hidePanel();
 }
 
 char Controller::trackEnglish(const KeyEvent& event) {
   char c = SingleCharacter(event);
   if (event.key == Key::kBackspace) {
-    if (englishRun_.empty()) return 0;
-    char deleted = englishRun_.back();
-    englishRun_.pop_back();
+    char deleted = 0;
+    if (!englishRun_.empty()) {
+      deleted = englishRun_.back();
+      englishRun_.pop_back();
+    }
+    if (!englishSnippetRun_.empty()) {
+      if (!deleted) deleted = englishSnippetRun_.back();
+      englishSnippetRun_.pop_back();
+    }
     return deleted;
   }
   if (!event.shift && !event.numpad &&
@@ -392,6 +400,11 @@ char Controller::trackEnglish(const KeyEvent& event) {
     englishRun_ += c;
   } else {
     englishRun_.clear();
+  }
+  if (event.key == Key::kCharacter && !event.numpad && c >= 0x21 && c <= 0x7E) {
+    if (englishSnippetRun_.size() <= kMaxSnippetCodeBytes) englishSnippetRun_ += c;
+  } else {
+    englishSnippetRun_.clear();
   }
   return 0;
 }
@@ -452,7 +465,42 @@ bool Controller::typeEnglish(const KeyEvent& event, bool capsLetter) {
   return capsLetter;
 }
 
+const std::string* Controller::findTextSnippet(std::string_view code) const {
+  if (!personal_ || !env_.textSnippets || !env_.settings || !env_.settings->flag(Setting::kTextSnippets)) {
+    return nullptr;
+  }
+  return env_.textSnippets->find(code);
+}
+
+const std::string* Controller::activeCompositionSnippet() const {
+  if (choosing_ || selectAnchor_ || composer_->isEmpty() || japanese_) return nullptr;
+  if (romanized()) return roman_.snippet.empty() ? nullptr : &roman_.snippet;
+  if (zhuyinEdited_ || capital_ != 0 || zhuyinKeys_.empty()) return nullptr;
+  return findTextSnippet(zhuyinKeys_);
+}
+
+bool Controller::expandCompositionSnippet() {
+  const std::string* snippet = activeCompositionSnippet();
+  if (!snippet) return false;
+  std::string expanded = *snippet;
+  zhuyinKeys_.clear();
+  zhuyinEdited_ = false;
+  capital_ = 0;
+  roman_ = {};
+  composer_->clear();
+  choosing_ = false;
+  hidePanel();
+  insertText(expanded);
+  rememberCommitted(expanded);
+  return true;
+}
+
 std::optional<Controller::RunOffer> Controller::englishRunOffer() {
+  if (env_.settings->flag(Setting::kTextSnippetsInEnglish) && !englishSnippetRun_.empty()) {
+    if (const std::string* snippet = findTextSnippet(englishSnippetRun_)) {
+      return RunOffer{InputMode::kEnglish, englishSnippetRun_, 0, *snippet, /*snippet=*/true};
+    }
+  }
   if (!env_.settings->flag(Setting::kEnglishToZhuyin)) return std::nullopt;
   size_t spaces = 0;
   std::string keys = ZhuyinAtEnd(*composer_, englishRun_, &spaces);
@@ -474,6 +522,7 @@ std::optional<Controller::RunOffer> Controller::englishRunOffer() {
 
 void Controller::showEnglishHint(char deleted) {
   englishHintReplaceable_ = false;
+  englishHintSnippet_ = false;
   // Avoid synchronous client IPC on ordinary English keys and Backspace when there is nothing to offer.
   std::optional<RunOffer> offer = englishRunOffer();
   if (!offer) {
@@ -491,21 +540,39 @@ void Controller::showEnglishHint(char deleted) {
     shown = typed.size() + 1;
   } else if (!deleted && typed.size() > 1 && before.ends_with(typed.substr(0, typed.size() - 1))) {
     shown = typed.size() - 1;
+  } else if (!deleted && offer->snippet && typed.size() == 1 && client_.knowsTextBeforeCaret() &&
+             (before.empty() || !std::isalnum(static_cast<unsigned char>(before.back())))) {
+    shown = 0;
+    // The single passed-through character has not reached `before` yet, and what precedes it is a word boundary.
+    englishHintReplaceable_ = true;
+    englishHintJapanese_ = false;
+    englishHintSnippet_ = true;
+    PanelContent content;
+    content.columns = columns();
+    content.segments = {FormatSnippetPreview(offer->text)};
+    content.doubtful = {false};
+    content.caret = Utf16Length(content.segments[0]);
+    content.showsProof = true;
+    content.keyHint = env_.tabKeycap + " 展開";
+    content.replacedText = typed;
+    showPanel(content);
+    return;
   }
-  bool replaceable = shown && (offer->mode != InputMode::kJapanese || WordStarts(before, shown));
+  bool replaceable = shown && ((offer->mode != InputMode::kJapanese && !offer->snippet) || WordStarts(before, shown));
   if (!replaceable) {
     if (panel_ && !panel_->keyHint.empty()) hidePanel();
     return;
   }
   englishHintReplaceable_ = true;
-  englishHintJapanese_ = offer->mode == InputMode::kJapanese;
+  englishHintJapanese_ = !offer->snippet && offer->mode == InputMode::kJapanese;
+  englishHintSnippet_ = offer->snippet;
   PanelContent content;
   content.columns = columns();
-  content.segments = {offer->text};
+  content.segments = {offer->snippet ? FormatSnippetPreview(offer->text) : offer->text};
   content.doubtful = {false};
   content.caret = Utf16Length(content.segments[0]);
   content.showsProof = true;
-  content.keyHint = env_.tabKeycap + " 轉換";
+  content.keyHint = env_.tabKeycap + (offer->snippet ? " 展開" : " 轉換");
   content.replacedText = typed;  // the English that goes
   showPanel(content);
 }
@@ -700,13 +767,28 @@ bool Controller::convertComposition() {
 bool Controller::convertEnglishRun() {
   std::optional<RunOffer> offer = englishRunOffer();
   englishRun_.clear();
+  englishSnippetRun_.clear();
   englishHintReplaceable_ = false;
+  englishHintSnippet_ = false;
   // Only what the preview shows: after plain words like "so ", Tab is a Tab.
   if (!offer) return false;
   std::string typed = offer->keys + std::string(offer->spaces, ' ');
   // The keys must still be right before the caret: the app may have moved it.
   std::string before = client_.textBeforeCaret();
-  if (!before.ends_with(typed) || (offer->mode == InputMode::kJapanese && !WordStarts(before, typed.size()))) return false;
+  if (!before.ends_with(typed) || ((offer->mode == InputMode::kJapanese || offer->snippet) && !WordStarts(before, typed.size()))) {
+    return false;
+  }
+  if (offer->snippet) {
+    Composition replacement;
+    replacement.text = offer->text;
+    replacement.caret = Utf16Length(offer->text);
+    replacement.replaceBefore = Utf16Length(typed);
+    client_.setComposition(replacement);
+    insertText(offer->text);
+    rememberCommitted(offer->text);
+    hidePanel();
+    return true;
+  }
   // The composition takes the English's place.
   replacing_ = static_cast<uint32_t>(typed.size());
   if (offer->mode == InputMode::kJapanese) {
@@ -739,6 +821,7 @@ bool Controller::willHandleTab(bool shift) const {
                          (!composer_->isEmpty() || env_.systemSwitch || SwitchesMode(*env_.settings, Setting::kShiftToggle) ||
                           SwitchesMode(*env_.settings, Setting::kCapsLockToggle));
   if (inEnglish) {
+    if (!shift && englishHintReplaceable_ && englishHintSnippet_) return true;
     return !shift && englishHintReplaceable_ && env_.settings->flag(Setting::kEnglishToZhuyin) &&
            (englishHintJapanese_ || (ChineseOn(*env_.settings) && HasToneKey(*composer_, ZhuyinAtEnd(*composer_, englishRun_, nullptr))));
   }

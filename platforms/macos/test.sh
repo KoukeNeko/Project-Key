@@ -15,6 +15,9 @@ for test in ComposerTest ControllerTest GermanKeyboardTest; do
   "$BUILD/$test" "$MCB/Source/Data/data.txt"
 done
 # shellcheck disable=SC2086
+c++ $CXXFLAGS "$CORE/common/TextSnippets.cpp" "$CORE/Tests/TextSnippetsTest.cpp" -o "$BUILD/TextSnippetsTest"
+"$BUILD/TextSnippetsTest"
+# shellcheck disable=SC2086
 c++ $CXXFLAGS "$CORE/ocr/OcrPostProcess.cpp" "$CORE/ocr/QrDecoder.cpp" "$CORE/Tests/OcrTest.cpp" $QUIRC_OBJS -o "$BUILD/OcrTest"
 "$BUILD/OcrTest"
 # IMKControllerTest loads the dictionaries beside its executable, as the app does in Resources.
@@ -23,7 +26,7 @@ ln -sf "$PWD/../../core/data/english-words.txt" "$BUILD/english-words.txt"
 ln -sfn "$PWD/../../core/data/mixed-words" "$BUILD/mixed-words"
 # shellcheck disable=SC2086
 c++ $CXXFLAGS $IME_CXXFLAGS -DPROJECTKEY_TEST -fobjc-arc $ENGINE $IME_SPEECH Sources/CandidatePanel.mm Sources/OnScreenKeyboardPanel.mm Sources/SettingsWindow.mm Sources/InputController.mm Tests/IMKControllerTest.mm $LIBS \
-  $STORAGE_LINK -framework Cocoa -framework QuartzCore -framework InputMethodKit -framework Carbon -framework ApplicationServices -framework Accelerate -framework IOKit -framework UserNotifications -o $BUILD/IMKControllerTest
+  $STORAGE_LINK -framework Cocoa -framework QuartzCore -framework InputMethodKit -framework Carbon -framework ApplicationServices -framework Accelerate -framework IOKit -framework UserNotifications -framework UniformTypeIdentifiers -o $BUILD/IMKControllerTest
 if ! out=$($BUILD/IMKControllerTest 2>&1); then echo "$out" >&2; exit 1; fi
 echo "$out" | grep -v 'Keyboard Layouts\|TISFileInterrogator' || true  # system noise from loading input sources
 python3 Tests/RegisterHelperTest.py

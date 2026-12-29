@@ -59,6 +59,9 @@ QWidget* AddOnRow(QNetworkAccessManager& network, const AddOn& addOn, std::funct
 // QtLearning.cpp
 void ShowLearningRecords(QWidget* parent);
 
+// QtSnippets.cpp
+QWidget* BuildSnippetsWidget(QWidget* parent);
+
 // QtLicenses.cpp
 // 授權's page, over the one the stack shows.
 void OpenLicenses(QStackedWidget* stack);

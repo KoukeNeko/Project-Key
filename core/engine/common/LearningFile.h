@@ -169,14 +169,15 @@ inline bool Read(const std::string& path, std::string& text, bool migrate, Forma
 
 #ifndef _WIN32
 inline constexpr const char* kLearningFiles[] = {"choices.txt", "personal.txt", "pinyin-choices.txt", "phrases.txt", "exclude-phrases.txt",
-                    "japanese-phrases.txt", "japanese-exclude-phrases.txt", "typing-stats.txt"};
+                    "japanese-phrases.txt", "japanese-exclude-phrases.txt", "snippets.txt", "typing-stats.txt"};
 
 inline void Migrate(const std::filesystem::path& folder) {
   if (folder.empty()) return;
   for (auto name : kLearningFiles) {
     std::string text;
     const std::string_view file(name);
-    Read(Utf8(folder / name), text, true, file.ends_with("phrases.txt") ? Format::Phrases :
+    Read(Utf8(folder / name), text, true,
+         (file.ends_with("phrases.txt") || file == "snippets.txt") ? Format::Phrases :
          file == "typing-stats.txt" ? Format::Statistics : Format::History);
   }
 }

@@ -234,6 +234,8 @@ FCITX_CONFIGURATION(
     fcitx::OptionWithAnnotation<AddWordCursor, AddWordCursorI18NAnnotation> addWordCursor{
         this, "AddWordCursor", "加詞後游標", static_cast<AddWordCursor>(Settings::DefaultValue(Setting::kAddWordCursor))};
     fcitx::Option<bool> rememberChoices{this, "RememberChoices", "記住選過的字", DefaultFlag(Setting::kRememberChoices)};
+    fcitx::Option<bool> textSnippets{this, "TextSnippets", "啟用文字範本", DefaultFlag(Setting::kTextSnippets)};
+    fcitx::Option<bool> textSnippetsInEnglish{this, "TextSnippetsInEnglish", "英文模式也啟用", DefaultFlag(Setting::kTextSnippetsInEnglish)};
     fcitx::OptionWithAnnotation<ProofMode, ProofModeI18NAnnotation> proofPreview{
         this, "ProofPreview", "輸入時的整句預覽", static_cast<ProofMode>(Settings::DefaultValue(Setting::kProofPreview))};
     fcitx::OptionWithAnnotation<ProofMode, ProofModeI18NAnnotation> choosingProof{
@@ -344,6 +346,8 @@ class ConfigSettings : public Settings {
       case Setting::kReturnAction: return static_cast<int>(*config_.returnAction);
       case Setting::kAddWordCursor: return static_cast<int>(*config_.addWordCursor);
       case Setting::kRememberChoices: return *config_.rememberChoices;
+      case Setting::kTextSnippets: return *config_.textSnippets;
+      case Setting::kTextSnippetsInEnglish: return *config_.textSnippetsInEnglish;
       case Setting::kEnglishMode: return *config_.englishMode;
       case Setting::kShiftToggle: return *config_.shiftToggle;
       case Setting::kShiftSide: return static_cast<int>(*config_.shiftSide);

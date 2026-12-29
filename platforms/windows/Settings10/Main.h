@@ -3,6 +3,7 @@
 #pragma once
 
 #include "Releases.h"
+#include "common/TextSnippets.h"
 
 #include <winrt/Windows.Data.Json.h>
 
@@ -57,6 +58,7 @@ class SettingsWindow : public XamlWindow {
   void BuildWindow();
   void BuildChoose();
   void BuildWords(const wchar_t* editFile);
+  void BuildSnippets();
   void BuildStats();
   void BuildUpdates();
   void BuildAbout();
@@ -106,6 +108,15 @@ class SettingsWindow : public XamlWindow {
   // MainLearning.cpp.
   fire_and_forget ManageLearning();
 
+  // MainSnippets.cpp.
+  void ReloadSnippets();
+  bool SaveSnippets(std::vector<TextSnippet> updated);
+  void RenderSnippets();
+  fire_and_forget OpenSnippetEditor(std::optional<TextSnippet> existing);
+  fire_and_forget ImportSnippetsCsv();
+  void ExportSnippetsCsv();
+  fire_and_forget ClearSnippets();
+
   // MainUpdates.cpp.
   void LoadContributors();
   void LoadBundledChangelog();
@@ -152,6 +163,13 @@ class SettingsWindow : public XamlWindow {
   ToggleSwitch traditional_{nullptr}, simplified_{nullptr};
   ComboBox japanese_{nullptr}, statsShape_{nullptr}, statsLegends_{nullptr};
   StackPanel statsReport_{nullptr}, updateWhatsNew_{nullptr}, releaseHistory_{nullptr};
+  StackPanel snippetsList_{nullptr}, snippetsEmpty_{nullptr};
+  TextBox snippetsSearch_{nullptr};
+  TextBlock snippetsStatus_{nullptr}, snippetsCount_{nullptr};
+  Button addSnippet_{nullptr}, importSnippets_{nullptr}, exportSnippets_{nullptr}, clearSnippets_{nullptr};
+  std::vector<TextSnippet> snippets_;
+  std::string snippetsRaw_;
+  bool snippetsLoaded_ = false;
   Button clearStats_{nullptr}, restore_{nullptr};
   Windows::Data::Json::JsonObject licenses_{nullptr};
   std::function<void()> showSubpage_;  // draws the open one again; empty on the pane's own pages

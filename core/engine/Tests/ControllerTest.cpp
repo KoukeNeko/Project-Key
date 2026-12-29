@@ -10376,6 +10376,130 @@ int main(int argc, char** argv) {
     }
   }
 
+  // #275: Text snippets (Zhuyin, Pinyin, English mode Tab expansion, settings, privacy, hot reload).
+  {
+    std::filesystem::path dir = TestRoot() / "text-snippets-275";
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    std::filesystem::create_directories(dir);
+    const std::string snippetsPath = Utf8(dir / kTextSnippetsFile);
+    std::string raw;
+    assert(SaveSnippetsFile(snippetsPath, raw,
+                            {{"ad", "台北市信義區市府路 1 號"},
+                             {"sig", "王小明\n產品經理"}},
+                            &raw));
+
+    Environment local = env;
+    local.englishMode = false;
+    local.japaneseMode = false;
+    local.fullWidth = false;
+    local.textSnippets.reset();
+    local.textSnippetsLoaded = false;
+    local.textSnippetsStamp.reset();
+    local.textSnippetsPath = snippetsPath;
+    local.userModel = NewUserModel();
+    local.userPhrasesPath = Utf8(dir / "phrases.txt");
+    MemorySettings prefs;
+    local.settings = &prefs;
+    FakeClient host;
+    Controller ctrl(local, host);
+
+    // Default ON for both Chinese and English modes.
+    assert(prefs.flag(Setting::kTextSnippets));
+    assert(prefs.flag(Setting::kTextSnippetsInEnglish));
+
+    // Zhuyin mode: typing "ad" shows preview hint and Tab expands full text without switching to English.
+    assert(ctrl.handleKey(Press("a")));
+    assert(ctrl.handleKey(Press("d")));
+    assert(host.panelVisible && host.panel.keyHint == "Tab 展開");
+    assert(host.panel.segments == (std::vector<std::string>{"台北市信義區市府路 1 號"}));
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kTab)));
+    assert(host.committed == "台北市信義區市府路 1 號");
+    assert(!local.englishMode && !ctrl.isComposing());
+
+    // Zhuyin mode: multi-line snippet shows single-line preview and inserts full multi-line text.
+    host.committed.clear();
+    assert(ctrl.handleKey(Press("s")) && ctrl.handleKey(Press("i")) && ctrl.handleKey(Press("g")));
+    assert(host.panelVisible && host.panel.keyHint == "Tab 展開");
+    assert(host.panel.segments == (std::vector<std::string>{"王小明 ↵ 產品經理"}));
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kTab)));
+    assert(host.committed == "王小明\n產品經理");
+
+    // Pinyin mode: typing "ad" shows preview hint and Tab expands full text staying in Chinese.
+    prefs.set(Setting::kKeyboardLayout, 5);  // Hanyu Pinyin
+    host.committed.clear();
+    assert(ctrl.handleKey(Press("a")) && ctrl.handleKey(Press("d")));
+    assert(host.panelVisible && host.panel.keyHint == "Tab 展開");
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kTab)));
+    assert(host.committed == "台北市信義區市府路 1 號");
+    assert(!local.englishMode && !ctrl.isComposing());
+    prefs.set(Setting::kKeyboardLayout, 0);
+
+    // English mode: typing "ad" shows preview hint, willHandleTab(false) is true, Tab replaces in place.
+    local.englishMode = true;
+    host.committed.clear();
+    assert(!ctrl.handleKey(Press("a")));  // passed through to app
+    host.committed += "a";
+    assert(!ctrl.handleKey(Press("d")));  // passed through to app
+    host.committed += "d";
+    assert(host.panelVisible && host.panel.keyHint == "Tab 展開");
+    assert(ctrl.willHandleTab(false) && !ctrl.willHandleTab(true));
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kTab)));
+    assert(host.committed == "台北市信義區市府路 1 號");
+    assert(local.englishMode);
+
+    // English mode: word boundary respected ("road" must not trigger "ad").
+    host.committed.clear();
+    assert(!ctrl.handleKey(Press("r")));
+    host.committed += "r";
+    assert(!ctrl.handleKey(Press("o")));
+    host.committed += "o";
+    assert(!ctrl.handleKey(Press("a")));
+    host.committed += "a";
+    assert(!ctrl.handleKey(Press("d")));
+    host.committed += "d";
+    assert(!ctrl.willHandleTab(false));
+    assert(!ctrl.handleKey(Special(ProjectKey::Key::kTab)));
+
+    // Turning off kTextSnippetsInEnglish disables only English mode, keeping Chinese working.
+    prefs.set(Setting::kTextSnippetsInEnglish, 0);
+    host.committed.clear();
+    assert(!ctrl.handleKey(Press("a")));
+    host.committed += "a";
+    assert(!ctrl.handleKey(Press("d")));
+    host.committed += "d";
+    assert(!ctrl.willHandleTab(false));
+    local.englishMode = false;
+    host.committed.clear();
+    assert(ctrl.handleKey(Press("a")) && ctrl.handleKey(Press("d")));
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kTab)));
+    assert(host.committed == "台北市信義區市府路 1 號");
+
+    // Non-personal / secure input disables snippets completely.
+    ctrl.setPersonalEnabled(false);
+    host.committed.clear();
+    assert(ctrl.handleKey(Press("a")) && ctrl.handleKey(Press("d")));
+    assert(!(host.panelVisible && host.panel.keyHint == "Tab 展開"));
+    ctrl.reset();
+    ctrl.setPersonalEnabled(true);
+
+    // Hot reload picks up newly saved snippets on next composition.
+    assert(SaveSnippetsFile(snippetsPath, raw, {{"mail", "test@example.com"}}, &raw));
+    host.committed.clear();
+    assert(ctrl.handleKey(Press("m")) && ctrl.handleKey(Press("a")) && ctrl.handleKey(Press("i")) && ctrl.handleKey(Press("l")));
+    assert(host.panelVisible && host.panel.keyHint == "Tab 展開");
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kTab)));
+    assert(host.committed == "test@example.com");
+
+    // Turning off kTextSnippets disables snippet expansion everywhere.
+    prefs.set(Setting::kTextSnippets, 0);
+    host.committed.clear();
+    assert(ctrl.handleKey(Press("m")) && ctrl.handleKey(Press("a")) && ctrl.handleKey(Press("i")) && ctrl.handleKey(Press("l")));
+    assert(!(host.panelVisible && host.panel.keyHint == "Tab 展開"));
+    ctrl.reset();
+    std::filesystem::remove_all(dir, ec);
+  }
+
   std::printf("ControllerTest passed\n");
   return 0;
 }

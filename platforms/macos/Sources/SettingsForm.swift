@@ -492,6 +492,8 @@ struct SettingsForm: View {
   @AppStorage(PKOcrKeepLineBreaksKey) private var ocrKeepLineBreaks = true
   @AppStorage(PKOcrQrCodeKey) private var ocrQrCode = true
   @AppStorage(PKOcrEngineKey) private var ocrEngine = 0
+  @AppStorage(PKTextSnippetsKey) private var textSnippets = true
+  @AppStorage(PKTextSnippetsInEnglishKey) private var textSnippetsInEnglish = true
   @State private var screenCaptureAllowed = PKOcrPermissionGranted()
   @AppStorage(PKAutomaticSpeechKey) private var automaticSpeech = true
   @AppStorage(PKSpeechChineseKey) private var speechChinese = 0
@@ -539,9 +541,9 @@ struct SettingsForm: View {
   // The pages, listed in a sidebar as on the other platforms; 語音輸入 only where it is supported.
   private enum Page: String, CaseIterable {
     case general = "一般設定", mode = "快捷鍵", inputs = "中文", english = "英文", japanese = "日文", voice = "語音輸入", ocr = "螢幕取字"
-    case choose = "組字與選字", window = "外觀與顯示", words = "詞庫與學習", stats = "打字統計"
+    case choose = "組字與選字", window = "外觀與顯示", words = "詞庫與學習", snippets = "文字範本", stats = "打字統計"
     case updates = "更新", about = "關於"
-    static let runs: [[Page]] = [[.inputs, .english, .japanese], [.general, .mode, .voice, .ocr, .choose, .window], [.words, .stats], [.updates, .about]]
+    static let runs: [[Page]] = [[.inputs, .english, .japanese], [.general, .mode, .voice, .ocr, .choose, .window], [.words, .snippets, .stats], [.updates, .about]]
 
     @ViewBuilder var icon: some View {
       switch self {
@@ -554,6 +556,7 @@ struct SettingsForm: View {
       case .window: Image(systemName: "rectangle.split.3x1.fill")
       case .choose: Image(systemName: "checklist")
       case .words: Image(systemName: "books.vertical.fill")
+      case .snippets: Image(systemName: "text.badge.plus")
       case .stats: Image(systemName: "chart.bar.fill")
       case .general: Image(systemName: "gearshape.2.fill")
       case .updates: Image(systemName: "arrow.down.circle.fill")
@@ -667,6 +670,8 @@ struct SettingsForm: View {
     add(.words, "日文自訂詞", "日文詞庫\t每行一個詞和讀音，如 漢字 か-ん-じ", japanese != 0)
     add(.words, "日文排除詞", "日文詞庫\t選字時按 ⌦ 也會加入", japanese != 0)
     add(.words, "資料夾", "資料位置\t自訂詞、排除詞與選字紀錄存放處")
+    add(.snippets, "啟用文字範本", "一般\t輸入自訂代碼後，按 Tab 展開為完整文字（如住址、信箱或常用句）")
+    add(.snippets, "英文模式也啟用", "一般\t在英文模式下輸入代碼時也能按 Tab 展開文字範本")
     add(.stats, "本機打字統計", "\t只計算小鍵收到的按鍵和送出字數。不儲存文字、按鍵順序或上傳資料")
     add(.stats, "單鍵敲擊提醒", "\t關閉\t1,000 萬次\t2,000 萬次\t5,000 萬次\t8,000 萬次\t1 億次\t各鍵累計達到指定次數時提醒，僅供估算")
     add(.stats, "鍵盤外形", "\tANSI\tISO\tJIS")
@@ -785,6 +790,8 @@ struct SettingsForm: View {
       ("ShowWidthFill", showWidthFill),
       ("InputWindow", inputWindow),
       ("RememberChoices", rememberChoices),
+      ("TextSnippets", textSnippets),
+      ("TextSnippetsInEnglish", textSnippetsInEnglish),
       ("WheelScroll", wheelScroll),
       ("TabIntercept", tabIntercept),
     ]
@@ -1103,6 +1110,7 @@ struct SettingsForm: View {
     case .window: windowPage
     case .choose: choosePage
     case .words: wordsPage
+    case .snippets: snippetsPage
     case .stats: statsPage
     case .general: generalPage
     case .updates: updatesPage
@@ -1714,6 +1722,21 @@ struct SettingsForm: View {
     }
   }
 
+  @ViewBuilder private var snippetsPage: some View {
+    Section(ui("一般")) {
+      Toggle(isOn: $textSnippets) {
+        SettingTitle("啟用文字範本")
+        Text(ui("輸入自訂代碼後，按 Tab 展開為完整文字（如住址、信箱或常用句）"))
+      }
+      Toggle(isOn: $textSnippetsInEnglish) {
+        SettingTitle("英文模式也啟用")
+        Text(ui("在英文模式下輸入代碼時也能按 Tab 展開文字範本"))
+      }
+      .disabled(!textSnippets)
+    }
+    SnippetsManagerView(enabled: textSnippets)
+  }
+
   @ViewBuilder private var statsPage: some View {
     TypingStatsView()
   }
@@ -1940,7 +1963,7 @@ struct SettingsForm: View {
         }
         Button(ui("取消"), role: .cancel) {}
       } message: {
-        Text(ui("設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞、選字紀錄與打字統計，無法復原；下載的語音模型保留。"))
+        Text(ui("設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞、文字範本、選字紀錄與打字統計，無法復原；下載的語音模型保留。"))
       }
     }
   }
@@ -3703,7 +3726,7 @@ private let interfaceMessages: [String: [String]] = [
   "恢復設定": ["恢复设置", "Reset settings", "設定をリセット"],
   "一併刪除資料": ["一并删除数据", "Also delete data", "データも削除"],
   "恢復原廠設定？": ["恢复默认设置？", "Restore default settings?", "設定を初期状態に戻しますか？"],
-  "設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞、選字紀錄與打字統計，無法復原；下載的選字模型保留。": ["设置将改回默认值。“一并删除数据”另删除自定义词、排除词、选字记录与打字统计，无法撤销；下载的选字模型保留。", "Settings will return to their defaults. “Also delete data” permanently deletes custom and excluded words, selection history and typing statistics. Downloaded models are kept.", "設定を初期状態に戻します。「データも削除」を選ぶと登録単語、除外単語、選択履歴、入力統計も削除され、復元できません。ダウンロード済みのモデルは残ります。"],
+  "設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞、文字範本、選字紀錄與打字統計，無法復原；下載的選字模型保留。": ["设置将改回默认值。“一并删除数据”另删除自定义词、排除词、文字范本、选字记录与打字统计，无法撤销；下载的选字模型保留。", "Settings will return to their defaults. “Also delete data” permanently deletes custom and excluded words, text snippets, selection history and typing statistics. Downloaded models are kept.", "設定を初期状態に戻します。「データも削除」を選ぶと登録単語、除外単語、テキストスニペット、選択履歴、入力統計も削除され、復元できません。ダウンロード済みのモデルは残ります。"],
   "重設": ["重置", "Reset", "リセット"],
   "取消": ["取消", "Cancel", "キャンセル"],
   "好": ["确定", "OK", "OK"],
@@ -3915,7 +3938,7 @@ private let interfaceMessages: [String: [String]] = [
   "詞庫已在其他視窗或輸入法中更新。請先複製變更，再重新開啟詞庫。": ["词库已在其他窗口或输入法中更新。请先复制变更，再重新开启词库。", "The dictionary changed elsewhere. Copy your edits before reopening it.", "辞書が別の場所で更新されました。変更内容をコピーしてから辞書を開き直してください。"],
   "無法解密，原檔已保留。請解鎖原帳戶的鑰匙圈，或從備份還原。": ["无法解密，原档已保留。请解锁原帐户的钥匙圈，或从备份还原。", "Couldn’t decrypt the file. The original is intact. Unlock the original account’s keyring or restore a backup.", "復号できません。元のファイルは保持されています。元のアカウントのキーリングを解除するか、バックアップから復元してください。"],
   "已開啟中英混打，中文模式會直接輸入英文；關閉後可調整此項目": ["已开启中英混打，中文模式会直接输入英语；关闭后可调整此项目", "Mixed Chinese and English is on, so English is typed inline in Chinese mode; turn it off to change this", "中英混在入力がオンのため、中国語モードで直接英語が入力されます。変更するにはオフにしてください"],
-  "設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞、選字紀錄與打字統計，無法復原；下載的語音模型保留。": ["设置将改回默认值。“一并删除数据”另删除自定义词、排除词、选字记录与打字统计，无法撤销；下载的语音模型保留。", "Settings will return to their defaults. “Also delete data” permanently deletes custom and excluded words, selection history and typing statistics. Downloaded speech models are kept.", "設定を初期状態に戻します。「データも削除」を選ぶと登録単語、除外単語、選択履歴、入力統計も削除され、復元できません。ダウンロード済みの音声モデルは残ります。"],
+  "設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞、文字範本、選字紀錄與打字統計，無法復原；下載的語音模型保留。": ["设置将改回默认值。“一并删除数据”另删除自定义词、排除词、文字范本、选字记录与打字统计，无法撤销；下载的语音模型保留。", "Settings will return to their defaults. “Also delete data” permanently deletes custom and excluded words, text snippets, selection history and typing statistics. Downloaded speech models are kept.", "設定を初期状態に戻します。「データも削除」を選ぶと登録単語、除外単語、テキストスニペット、選択履歴、入力統計も削除され、復元できません。ダウンロード済みの音声モデルは残ります。"],
   "正在開啟安裝程式…": ["正在开启安装程序…", "Opening Installer…", "インストーラを開いています…"],
   "請在安裝程式中完成更新": ["请在安装程序中完成更新", "Complete the update in Installer", "インストーラで更新を完了してください"],
   "驗證 SHA-256": ["验证 SHA-256", "Verifying SHA-256", "SHA-256 を検証中"],
@@ -4032,5 +4055,72 @@ private let interfaceMessages: [String: [String]] = [
   "鍵盤符號表已在其他視窗變更。請先複製內容，再重新開啟。": ["键盘符号表已在其他窗口变更。请先复制内容，再重新开启。", "The symbol table changed in another window. Copy your edits and reopen it.", "記号表が別のウィンドウで変更されました。内容をコピーしてから開き直してください。"],
   "釘選": ["钉选", "Pin", "固定"],
   "取消釘選": ["取消钉选", "Unpin", "固定解除"],
+  "文字範本": ["文字范本", "Text snippets", "テキストスニペット"],
+  "啟用文字範本": ["启用文字范本", "Enable text snippets", "テキストスニペットを有効にする"],
+  "輸入自訂代碼後，按 Tab 展開為完整文字（如住址、信箱或常用句）": ["输入自定义代码后，按 Tab 展开为完整文字（如住址、信箱或常用句）", "Type a custom code and press Tab to expand it into full text, such as an address or email.", "カスタムコードを入力して Tab を押すと、住所やメールなどの定型文を展開します。"],
+  "英文模式也啟用": ["英语模式也启用", "Also enable in English mode", "英語モードでも有効にする"],
+  "在英文模式下輸入代碼時也能按 Tab 展開文字範本": ["在英语模式下输入代码时也能按 Tab 展开文字范本", "Expand text snippets with Tab while typing in English mode.", "英語モードでの入力中も Tab でスニペットを展開します。"],
+  "範本清單": ["范本清单", "Snippets", "スニペット一覧"],
+  "搜尋代碼或內容…": ["搜索代码或内容…", "Search codes or text…", "コードや内容を検索…"],
+  "新增": ["新增", "Add", "追加"],
+  "新增文字範本": ["新增文字范本", "Add text snippet", "テキストスニペットを追加"],
+  "編輯文字範本": ["编辑文字范本", "Edit text snippet", "テキストスニペットを編集"],
+  "匯入 CSV…": ["汇入 CSV…", "Import CSV…", "CSV をインポート…"],
+  "匯出 CSV…": ["汇出 CSV…", "Export CSV…", "CSV をエクスポート…"],
+  "更多選項": ["更多选项", "More options", "その他のオプション"],
+  "本機加密儲存": ["本机加密保存", "Encrypted locally", "ローカル暗号化保存"],
+  "尚未建立文字範本": ["尚未建立文字范本", "No text snippets yet", "テキストスニペットはまだありません"],
+  "建立代碼與常用文字的對應，例如輸入 ad 按 Tab 即展開為完整住址。": ["建立代码与常用文字的对应，例如输入 ad 按 Tab 即展开为完整住址。", "Map short codes to frequent text. For example, type ad and press Tab to insert your full address.", "短いコードと定型文を対応付けます。例：ad と入力して Tab を押すと住所を展開します。"],
+  "沒有符合的文字範本": ["没有符合的文字范本", "No matching text snippets", "一致するスニペットはありません"],
+  "共 %s 筆範本": ["共 %s 笔范本", "%s snippets", "%s 件のスニペット"],
+  "顯示 %s / %s 筆": ["显示 %s / %s 笔", "Showing %s of %s", "%s / %s 件を表示"],
+  "%s 行": ["%s 行", "%s lines", "%s 行"],
+  "代碼": ["代码", "Code", "コード"],
+  "範本內容": ["范本内容", "Text", "内容"],
+  "例如 ad、mail、;addr": ["例如 ad、mail、;addr", "e.g. ad, mail, ;addr", "例：ad、mail、;addr"],
+  "限 1–64 字元英數與半形符號，不可含空白；不分大小寫": ["限 1–64 字元英数与半角符号，不可含空格；不分大小写", "1–64 ASCII letters, digits, or symbols without spaces; case-insensitive.", "1〜64 文字の半角英数字・記号（空白不可、大文字小文字区別なし）"],
+  "支援多行文字、中英文與表情符號": ["支持多行文字、中英语与表情符号", "Supports multi-line text, Chinese, English, and emoji.", "複数行テキスト・日本語・英語・絵文字に対応"],
+  "請輸入代碼": ["请输入代码", "Enter a code", "コードを入力してください"],
+  "代碼不可超過 64 個字元": ["代码不可超过 64 个字元", "Code cannot exceed 64 characters", "コードは 64 文字以内にしてください"],
+  "代碼不可包含空白": ["代码不可包含空格", "Code cannot contain spaces", "コードに空白は含められません"],
+  "代碼只能包含英文字母、數字與半形符號": ["代码只能包含英语字母、数字与半角符号", "Code may only use ASCII letters, digits, and symbols", "コードには半角英数字と記号のみ使用できます"],
+  "請輸入範本內容": ["请输入范本内容", "Enter snippet text", "内容を入力してください"],
+  "範本內容不可超過 4096 位元組": ["范本内容不可超过 4096 位元组", "Snippet text cannot exceed 4096 bytes", "内容は 4096 バイト以内にしてください"],
+  "範本內容格式無效": ["范本内容格式无效", "Invalid snippet text encoding", "内容のエンコーディングが無効です"],
+  "代碼「%s」已存在": ["代码“%s”已存在", "Code \"%s\" already exists", "コード「%s」はすでに存在します"],
+  "已達範本數量上限（5,000 筆）": ["已达范本数量上限（5,000 笔）", "Snippet limit reached (5,000)", "スニペットの上限（5,000 件）に達しました"],
+  "清除所有文字範本？": ["清除所有文字范本？", "Clear all text snippets?", "すべてのテキストスニペットを削除しますか？"],
+  "匯入 CSV 預覽": ["汇入 CSV 预览", "CSV import preview", "CSV インポートプレビュー"],
+  "略過首列標題": ["略过首列标题", "Skip header row", "ヘッダー行をスキップ"],
+  "遇到重複代碼時的處理方式": ["遇到重复代码时的处理方式", "When a code already exists", "コードが重複する場合の動作"],
+  "略過重複（保留現有）": ["略过重复（保留现有）", "Skip duplicates (keep existing)", "重複をスキップ（既存を保持）"],
+  "覆蓋現有項目": ["覆盖现有项目", "Overwrite existing", "既存を上書き"],
+  "取代全部現有範本": ["取代全部现有范本", "Replace all existing snippets", "既存をすべて置き換え"],
+  "將清除目前既有的 %s 筆範本，僅保留此次匯入的有效項目。": ["将清除当前既有的 %s 笔范本，仅保留此次汇入的有效项目。", "This removes all %s existing snippets and keeps only valid imported entries.", "既存の %s 件をすべて削除し、今回インポートする有効な項目のみを保持します。"],
+  "可新增 %s 筆": ["可新增 %s 笔", "%s to add", "新規 %s 件"],
+  "代碼重複 %s 筆": ["代码重复 %s 笔", "%s duplicates", "重複 %s 件"],
+  "格式略過 %s 筆": ["格式略过 %s 笔", "%s invalid", "エラー %s 件"],
+  "覆蓋": ["覆盖", "Overwrite", "上書き"],
+  "略過": ["略过", "Skip", "スキップ"],
+  "取代": ["取代", "Replace", "置換"],
+  "錯誤": ["错误", "Error", "エラー"],
+  "原：%s": ["原：%s", "Current: %s", "現在：%s"],
+  "保留：%s": ["保留：%s", "Keep: %s", "保持：%s"],
+  "匯入 %s 筆範本": ["汇入 %s 笔范本", "Import %s snippets", "%s 件をインポート"],
+  "取代並匯入 %s 筆範本": ["取代并汇入 %s 笔范本", "Replace and import %s snippets", "置き換えて %s 件をインポート"],
+  "第 %s 行：%s": ["第 %s 行：%s", "Line %s: %s", "%s 行目：%s"],
+  "CSV 檔案超過 2 MB 上限": ["CSV 文件超过 2 MB 上限", "CSV file exceeds the 2 MB limit.", "CSV ファイルが 2 MB の上限を超えています。"],
+  "檔案非 UTF-8 編碼，請另存為「CSV UTF-8」後再試": ["文件非 UTF-8 编码，请另存为“CSV UTF-8”后再试", "File is not valid UTF-8. Save it as CSV UTF-8 and try again.", "UTF-8 形式ではありません。「CSV UTF-8」で保存し直してください。"],
+  "CSV 檔案中沒有可匯入的資料": ["CSV 文件中没有可汇入的数据", "No importable rows found in the CSV file.", "CSV ファイルにインポート可能なデータがありません。"],
+  "引號未正確閉合": ["引号未正确闭合", "Unclosed quote", "引用符が閉じられていません"],
+  "引號格式錯誤": ["引号格式错误", "Malformed quotes", "引用符の形式が正しくありません"],
+  "欄位不足，需要「代碼,內容」兩欄": ["栏位不足，需要“代码,内容”两栏", "Need two columns: code and text", "「コード,内容」の 2 列が必要です"],
+  "欄位過多，僅支援「代碼,內容」兩欄": ["栏位过多，仅支持“代码,内容”两栏", "Too many columns; only code and text are supported", "列が多すぎます。「コード,内容」の 2 列のみ対応しています"],
+  "匯出失敗，請確認寫入權限後重試。": ["汇出失败，请确认写入权限后重试。", "Export failed. Check write permissions and try again.", "エクスポートに失敗しました。書き込み権限を確認して再試行してください。"],
+  "無法讀取文字範本": ["无法读取文字范本", "Unable to read text snippets", "テキストスニペットを読み込めません"],
+  "無法儲存文字範本": ["无法保存文字范本", "Unable to save text snippets", "テキストスニペットを保存できません"],
+  "支援兩欄 CSV（代碼,內容）批次匯入": ["支持两栏 CSV（代码,内容）批次汇入", "Supports two-column CSV (code, text) batch import", "2 列 CSV（コード,内容）の一括インポートに対応"],
+  "CSV 檔案": ["CSV 文件", "CSV files", "CSV ファイル"],
+  "一般": ["一般", "General", "一般"],
 // End generated messages
 ]

@@ -914,6 +914,7 @@ void PrepareLearning(ProjectKey::Environment *env, BOOL interactive) {
     ProjectKey::AttachLearning(*env, support.fileSystemRepresentation);
     env->userPhrasesPath = [support URLByAppendingPathComponent:@"phrases.txt"].fileSystemRepresentation;
     ProjectKey::ReloadUserPhrases(*env);
+    ProjectKey::ReloadTextSnippets(*env);
   });
 }
 

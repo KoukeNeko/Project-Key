@@ -253,6 +253,11 @@ int main() {
   assert(pages.at("ModePerApp") == "一般設定" && pages.at("Juche") == "一般設定");
   assert(pages.at("CapsLockToggle") == "英文" && pages.at("EnglishPhraseFirst") == "英文");
   assert(pages.at("RememberChoices") == kLearning);
+  assert(pages.at("TextSnippets") == "文字範本" && pages.at("TextSnippetsInEnglish") == "文字範本");
+  assert(!enabled("TextSnippetsInEnglish"));
+  config["TextSnippets"] = "True";
+  assert(enabled("TextSnippetsInEnglish"));
+  config.erase("TextSnippets");
   assert(sections.at("BoBan") == "注音" && sections.at("OmitTones") == "注音");
   assert(sections.at("DigitPicks") == "拼音與雙拼" && sections.at("ShuangpinKeys") == "拼音與雙拼");
   assert(pages.at("Japanese") == "日文" && pages.at("JapaneseTraditional") == "日文");

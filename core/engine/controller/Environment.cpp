@@ -267,6 +267,47 @@ void ReloadSymbolTable(Environment& env) {
   env.symbolTable = std::make_shared<SymbolTable>(existed ? ParseSymbolTable(text) : DefaultSymbolTable());
 }
 
+std::string TextSnippetsPath(const Environment& env) {
+  if (!env.textSnippetsPath.empty()) return env.textSnippetsPath;
+  if (env.userPhrasesPath.empty()) return {};
+  return Utf8(Path(env.userPhrasesPath).parent_path() / kTextSnippetsFile);
+}
+
+void ReloadTextSnippets(Environment& env) {
+  const std::string path = TextSnippetsPath(env);
+  if (path.empty()) {
+    if (!env.textSnippets) env.textSnippets = std::make_shared<TextSnippetIndex>();
+    return;
+  }
+  const auto stamp = FileStamp(path);
+  if (env.textSnippetsLoaded && env.textSnippets && stamp == env.textSnippetsStamp) {
+    if (stamp) return;
+    std::error_code ec;
+    const auto sym = std::filesystem::symlink_status(Path(path), ec);
+    if (!ec && !std::filesystem::exists(sym)) return;
+  }
+  if (!env.textSnippetsLoaded && stamp && stamp == env.textSnippetsFailedStamp) {
+    if (!env.textSnippets) env.textSnippets = std::make_shared<TextSnippetIndex>();
+    return;
+  }
+  std::vector<TextSnippet> snippets;
+  std::string raw;
+  if (!ReadSnippetsFile(path, snippets, raw)) {
+    // Keep the previous valid index (or an empty one on first load) and remember the failed stamp
+    // so a corrupt file is not re-read on every composition start; never overwrite the file.
+    env.textSnippetsLoaded = false;
+    env.textSnippetsStamp.reset();
+    env.textSnippetsFailedStamp = stamp;
+    if (!env.textSnippets) env.textSnippets = std::make_shared<TextSnippetIndex>();
+    return;
+  }
+  env.textSnippetsLoaded = true;
+  env.textSnippetsStamp = stamp;
+  env.textSnippetsFailedStamp.reset();
+  env.textSnippetsVersion++;
+  env.textSnippets = std::make_shared<TextSnippetIndex>(BuildTextSnippetIndex(snippets));
+}
+
 std::vector<std::string> DictationWords(const Environment& env) {
   std::vector<std::string> words;
   std::unordered_set<std::string> seen, blocked;

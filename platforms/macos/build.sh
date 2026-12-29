@@ -77,14 +77,14 @@ fi
 xcrun swiftc -c -O -parse-as-library -module-name ProjectKeyStorage -target "$(uname -m)-apple-macos13.0" Sources/Storage.swift -o "$BUILD/Storage.o"
 xcrun swiftc -c -O -wmo -parse-as-library -module-name ProjectKey -target "$(uname -m)-apple-macos13.0" \
   -import-objc-header Sources/SettingsWindow.h -emit-objc-header-path $BUILD/ProjectKey-Swift.h \
-  Sources/SettingsForm.swift Sources/LicensesForm.swift Sources/WelcomeForm.swift -o $BUILD/SettingsForm.o
+  Sources/SettingsForm.swift Sources/SnippetsForm.swift Sources/LicensesForm.swift Sources/WelcomeForm.swift -o $BUILD/SettingsForm.o
 STORAGE_LINK="$BUILD/Storage.o -framework Security -framework CryptoKit -L$(xcrun --show-sdk-path)/usr/lib/swift -L$(dirname "$(xcrun -f swiftc)")/../lib/swift/macosx -Wl,-rpath,/usr/lib/swift"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 # shellcheck disable=SC2086
 c++ $CXXFLAGS $IME_CXXFLAGS -fobjc-arc $ENGINE $IME_SPEECH Sources/*.mm $LIBS \
-  $STORAGE_LINK -framework Cocoa -framework QuartzCore -framework InputMethodKit -framework Carbon -framework ApplicationServices -framework Accelerate -framework IOKit -framework UserNotifications \
+  $STORAGE_LINK -framework Cocoa -framework QuartzCore -framework InputMethodKit -framework Carbon -framework ApplicationServices -framework Accelerate -framework IOKit -framework UserNotifications -framework UniformTypeIdentifiers \
   -o "$APP/Contents/MacOS/ProjectKey"
 cp Resources/Info.plist "$APP/Contents/"
 cp Resources/icon.tiff Resources/AppIcon.icns "$MCB/Source/Data/data.txt" "$APP/Contents/Resources/"
@@ -124,8 +124,8 @@ rm -rf "$SETTINGS"
 mkdir -p "$SETTINGS/Contents/MacOS" "$SETTINGS/Contents/Resources"
 # shellcheck disable=SC2086
 c++ $CXXFLAGS -fobjc-arc -ISources Sources/SettingsApp/main.mm Sources/SettingsWindow.mm Sources/CandidatePanel.mm $CORE/common/Settings.cpp \
-  $CORE/common/SymbolKeyboard.cpp $CORE/model/LearningRecords.cpp $CORE/model/UserChoices.cpp $CORE/model/PersonalModel.cpp $BUILD/SettingsForm.o $STORAGE_LINK \
-  -framework Cocoa -framework QuartzCore -framework Carbon -framework ApplicationServices -framework UserNotifications -o "$SETTINGS/Contents/MacOS/ProjectKeySettings"
+  $CORE/common/SymbolKeyboard.cpp $CORE/common/TextSnippets.cpp $CORE/model/LearningRecords.cpp $CORE/model/UserChoices.cpp $CORE/model/PersonalModel.cpp $BUILD/SettingsForm.o $STORAGE_LINK \
+  -framework Cocoa -framework QuartzCore -framework Carbon -framework ApplicationServices -framework UserNotifications -framework UniformTypeIdentifiers -o "$SETTINGS/Contents/MacOS/ProjectKeySettings"
 cp Resources/SettingsApp/Info.plist "$SETTINGS/Contents/"
 . ./build-updater.sh
 for key in CFBundleShortVersionString CFBundleVersion; do  # the input method's, which it updates with

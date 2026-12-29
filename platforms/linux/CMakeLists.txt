@@ -89,6 +89,8 @@ foreach(test ComposerTest ControllerTest GermanKeyboardTest JapaneseEval RefineR
 endforeach()
 add_executable(OcrTest "${CORE}/Tests/OcrTest.cpp" "${CORE}/ocr/OcrPostProcess.cpp" "${CORE}/ocr/QrDecoder.cpp" ${QUIRC_SOURCES})
 target_include_directories(OcrTest PRIVATE "${CORE}")
+add_executable(TextSnippetsTest "${CORE}/Tests/TextSnippetsTest.cpp" "${CORE}/common/TextSnippets.cpp")
+target_include_directories(TextSnippetsTest PRIVATE "${CORE}")
 add_executable(PoolStressTest "${CORE}/Tests/PoolStressTest.cpp")
 target_include_directories(PoolStressTest PRIVATE "${CORE}")
 target_link_libraries(PoolStressTest engine Threads::Threads)
@@ -140,7 +142,7 @@ install(TARGETS projectkey-ocr DESTINATION "${CMAKE_INSTALL_BINDIR}")
 # The settings window, opened from the Fcitx5 menu or the app launcher through the
 # projectkey-settings script: Qt on KDE, GTK (libadwaita) on GNOME when it is built.
 file(GLOB SETTINGS_QT CONFIGURE_DEPENDS Settings/Qt*.cpp)
-add_executable(projectkey-settings-qt ${SETTINGS_QT} "${CORE}/common/SymbolKeyboard.cpp")
+add_executable(projectkey-settings-qt ${SETTINGS_QT} "${CORE}/common/SymbolKeyboard.cpp" "${CORE}/common/TextSnippets.cpp")
 # Fcitx5's key names, for the key the 語音輸入鍵 row records.
 target_link_libraries(projectkey-settings-qt PRIVATE learning Qt${PROJECTKEY_QT}::Widgets Qt${PROJECTKEY_QT}::DBus Qt${PROJECTKEY_QT}::Network Fcitx5::Utils)
 target_include_directories(projectkey-settings-qt PRIVATE "${CORE}")  # Models.h
@@ -149,7 +151,7 @@ target_compile_definitions(projectkey-settings-qt PRIVATE PROJECTKEY_VERSION="${
 pkg_check_modules(ADWAITA IMPORTED_TARGET libadwaita-1>=1.5 libsoup-3.0 json-glib-1.0)
 if(ADWAITA_FOUND)
   file(GLOB SETTINGS_GTK CONFIGURE_DEPENDS Settings/Gtk*.cpp)
-  add_executable(projectkey-settings-gtk ${SETTINGS_GTK} "${CORE}/common/SymbolKeyboard.cpp")
+  add_executable(projectkey-settings-gtk ${SETTINGS_GTK} "${CORE}/common/SymbolKeyboard.cpp" "${CORE}/common/TextSnippets.cpp")
   target_link_libraries(projectkey-settings-gtk PRIVATE learning PkgConfig::ADWAITA)
   target_include_directories(projectkey-settings-gtk PRIVATE "${CORE}")  # Models.h
   target_compile_definitions(projectkey-settings-gtk PRIVATE PROJECTKEY_VERSION="${PROJECT_VERSION}" PROJECTKEY_DATA_DIR="${DATA_DIR}")

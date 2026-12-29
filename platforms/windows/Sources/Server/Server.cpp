@@ -1002,7 +1002,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
                            name == "phrases.txt" ? "自訂詞" :
                            name == "exclude-phrases.txt" ? "排除詞" :
                            name == "japanese-phrases.txt" ? "日文自訂詞" :
-                           name == "japanese-exclude-phrases.txt" ? "日文排除詞" : "學習紀錄";
+                           name == "japanese-exclude-phrases.txt" ? "日文排除詞" :
+                           name == "snippets.txt" ? "文字範本" : "學習紀錄";
     Panels::NotifyStorageFailure(category, reason);
   };
   gEnvironment.userModel = NewUserModel();
@@ -1021,7 +1022,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
   if (!gEnvironment.userPhrasesPath.empty()) {
     std::string data;
     for (const auto& path : {gEnvironment.userPhrasesPath, ExcludedPhrasesPath(gEnvironment),
-                             JapanesePhrasesPath(gEnvironment), JapaneseExcludedPath(gEnvironment)}) {
+                             JapanesePhrasesPath(gEnvironment), JapaneseExcludedPath(gEnvironment),
+                             TextSnippetsPath(gEnvironment)}) {
       if (!LearningFile::Read(path, data, true, LearningFile::Format::Phrases)) Log(L"Cannot load protected phrase file");
     }
     if (!LearningFile::Read(Narrow(UserData() + L"typing-stats.txt"), data, true, LearningFile::Format::Statistics))

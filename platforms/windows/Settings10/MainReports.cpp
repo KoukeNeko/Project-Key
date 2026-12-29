@@ -241,7 +241,7 @@ std::wstring SettingsWindow::DiagnosticsReport() {
       {L"EmojiList", 0},          {L"EnglishToZhuyin", 1},  {L"ZhuyinToEnglish", 1},    {L"TabSwitchesMode", 1},
       {L"Dictation", 0},          {L"NextDoubtful", 1},     {L"KeypadPicks", 0},
       {L"TypingCandidates", 1},   {L"ShowModeBadge", 1},    {L"ShowWidthFill", 0},      {L"InputWindow", 0},
-      {L"RememberChoices", 1},    {L"CjkSpacing", 0},
+      {L"RememberChoices", 1},    {L"TextSnippets", 1},      {L"TextSnippetsInEnglish", 1}, {L"CjkSpacing", 0},
       {L"BackslashKey", 0},       {L"SymbolKeyboard", 0},
   };
   for (auto [key, fallback] : flags) lines.push_back(key + std::wstring(L": ") + (Read(key, fallback) ? L"true" : L"false"));

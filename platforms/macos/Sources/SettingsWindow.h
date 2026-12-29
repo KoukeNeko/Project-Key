@@ -82,6 +82,8 @@ FOUNDATION_EXPORT NSString *const PKOcrActionKey;          // 辨識後動作 (O
 FOUNDATION_EXPORT NSString *const PKOcrKeepLineBreaksKey;  // 保留換行 (Setting::kOcrKeepLineBreaks)
 FOUNDATION_EXPORT NSString *const PKOcrQrCodeKey;          // 同時辨識 QR Code (Setting::kOcrQrCode)
 FOUNDATION_EXPORT NSString *const PKOcrEngineKey;          // 辨識引擎 (OcrEngineMode): 0 系統內建, 1 本機離線模型
+FOUNDATION_EXPORT NSString *const PKTextSnippetsKey;       // 文字範本 (Setting::kTextSnippets)
+FOUNDATION_EXPORT NSString *const PKTextSnippetsInEnglishKey;  // 英文模式也啟用 (Setting::kTextSnippetsInEnglish)
 FOUNDATION_EXPORT NSString *const PKCheckForUpdatesKey;    // the update service checks for a newer release daily, offered in its menu
 
 FOUNDATION_EXPORT void PKCheckRelease(void (^completion)(NSString *_Nullable, NSString *_Nullable, NSNumber *_Nullable));
@@ -171,6 +173,23 @@ FOUNDATION_EXPORT void PKEditJapaneseExcludedPhrases(void);
 // Plain UTF-8 keyboard symbol table (symbol-keyboard.txt).
 FOUNDATION_EXPORT void PKEditSymbolKeyboard(void);
 FOUNDATION_EXPORT BOOL PKResetSymbolKeyboard(void);
+// Text snippets (#275): encrypted storage + RFC 4180 CSV import/export (core/engine/common/TextSnippets.h).
+FOUNDATION_EXPORT NSData *_Nullable PKLoadSnippets(NSString *_Nonnull *_Nullable rawOut, NSString *_Nonnull *_Nullable errorOut);
+FOUNDATION_EXPORT BOOL PKSaveSnippets(NSString *rawOriginal, NSArray<NSString *> *codes, NSArray<NSString *> *texts,
+                                      NSString *_Nonnull *_Nullable savedRawOut, NSString *_Nonnull *_Nullable errorOut);
+FOUNDATION_EXPORT NSString *_Nullable PKValidateSnippetCode(NSString *code);
+FOUNDATION_EXPORT NSString *_Nullable PKValidateSnippetText(NSString *text);
+FOUNDATION_EXPORT NSString *PKNormalizeSnippetCode(NSString *code);
+FOUNDATION_EXPORT BOOL PKDetectSnippetCsvHeader(NSData *csvData);
+FOUNDATION_EXPORT NSData *_Nullable PKPreviewSnippetsCsv(NSData *csvData, NSArray<NSString *> *existingCodes,
+                                                         NSArray<NSString *> *existingTexts, BOOL skipHeader);
+FOUNDATION_EXPORT NSData *_Nullable PKApplySnippetsCsvImport(NSData *csvData, NSArray<NSString *> *existingCodes,
+                                                             NSArray<NSString *> *existingTexts, BOOL skipHeader,
+                                                             NSInteger policy);
+FOUNDATION_EXPORT NSData *PKFormatSnippetsCsv(NSArray<NSString *> *codes, NSArray<NSString *> *texts);
+FOUNDATION_EXPORT NSData *_Nullable PKPickAndReadCsvFile(NSString *_Nonnull *_Nullable fileNameOut,
+                                                         NSString *_Nonnull *_Nullable errorOut);
+FOUNDATION_EXPORT BOOL PKSaveCsvFile(NSData *csvData, NSString *defaultName, NSString *_Nonnull *_Nullable errorOut);
 // Shows the folder of the user's files (phrases.txt, exclude-phrases.txt, personal.txt) in Finder.
 FOUNDATION_EXPORT void PKShowDataFolder(void);
 // 恢復原廠設定: every setting back to its default, the obsolete ones gone too; the input method

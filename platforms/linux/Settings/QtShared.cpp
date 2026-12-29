@@ -71,10 +71,10 @@ void TranslateWindow(QWidget& window) {
       if (result != item->text()) item->setText(result);
     }
   };
-  for (auto* label : window.findChildren<QLabel*>()) if (!label->text().isEmpty()) update(label);
-  for (auto* button : window.findChildren<QAbstractButton*>()) update(button);
+  for (auto* label : window.findChildren<QLabel*>()) if (!label->text().isEmpty() && !label->property("noTranslate").toBool()) update(label);
+  for (auto* button : window.findChildren<QAbstractButton*>()) if (!button->property("noTranslate").toBool()) update(button);
   for (auto* box : window.findChildren<QComboBox*>()) {
-    if (box->property("languagePicker").toBool()) continue;
+    if (box->property("languagePicker").toBool() || box->property("noTranslate").toBool()) continue;
     QSignalBlocker block(box);
     for (int i = 0; i < box->count(); ++i) {
       constexpr int sourceRole = Qt::UserRole + 24;
@@ -83,6 +83,7 @@ void TranslateWindow(QWidget& window) {
     }
   }
   for (auto* list : window.findChildren<QListWidget*>()) {
+    if (list->property("noTranslate").toBool()) continue;
     for (int i = 0; i < list->count(); ++i) {
       auto* item = list->item(i);
       if (!item->data(Qt::UserRole+1).isValid()) item->setData(Qt::UserRole+1,item->text());

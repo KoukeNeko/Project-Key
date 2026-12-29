@@ -164,6 +164,7 @@ void Controller::makeComposer() {
   int japanese = JapaneseModeActive(env_) ? env_.settings->get(Setting::kJapanese) : 0;
   if (!env_.settings->flag(Setting::kFullWidthToggle)) env_.fullWidth = false;  // turned off while it was on
   ReloadUserPhrases(env_);
+  ReloadTextSnippets(env_);
   ReloadLearning(env_);
   if (env_.lm) env_.lm->setJuche(env_.settings->flag(Setting::kJuche));  // a new composition looks dates up again
   // The composer keeps the words it looked up, so new user phrases need a new one.
@@ -992,7 +993,7 @@ bool Controller::handleKeyEvent(const KeyEvent& original) {
   }
   if (env_.englishMode) return typeEnglish(event, capsLetter);
   const bool plainTab = event.key == Key::kTab && !event.shift;
-  if (plainTab && convertComposition()) return true;
+  if (plainTab && (expandCompositionSnippet() || convertComposition())) return true;
   // Accept the highlighted word before tracking the next Zhuyin syllable. Numbered
   // choices take priority over the same keys on the phonetic layout.
   if (choosing_ && boBan() && symbolReading_.empty() && event.key == Key::kCharacter && !event.shift && !event.control &&
@@ -1033,10 +1034,14 @@ bool Controller::offersAt(const Segment& segment) const {
 
 void Controller::updateRomanOffers() {
   roman_.offers.clear();
+  roman_.snippet.clear();
   roman_.preferred = roman_.known = roman_.tabOnly = false;
   const auto& keys = roman_.keys;
-  std::string lower = Lowercase(keys);
   if (keys.empty()) return;
+  if (const std::string* snippet = findTextSnippet(keys)) {
+    roman_.snippet = *snippet;
+  }
+  std::string lower = Lowercase(keys);
   if (lower.find_first_not_of("abcdefghijklmnopqrstuvwxyz") != std::string::npos) {
     if (roman_.literal) {
       roman_.offers.push_back(keys);

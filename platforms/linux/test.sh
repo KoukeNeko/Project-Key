@@ -13,6 +13,7 @@ for test in ComposerTest ControllerTest GermanKeyboardTest; do
   "$BUILD/$test" "$MCB/Source/Data/data.txt"
 done
 "$BUILD/OcrTest"
+"$BUILD/TextSnippetsTest"
 "$BUILD/RowsTest"
 "$BUILD/DictationShortcutTest"
 "$BUILD/CommitBatchTest"

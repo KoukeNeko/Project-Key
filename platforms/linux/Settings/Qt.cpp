@@ -675,6 +675,7 @@ class SettingsWindow {
         section.form->addRow(Label(row.title), AddOnRow(network, SpeechAddOn(row.key), [this] { refreshSaved(); }));
         break;
       case Row::kStats: addStats(section, row); break;
+      case Row::kSnippets: addSnippets(section, row); break;
       case Row::kShowFolder: addShowFolder(section.form, row); break;
       case Row::kRestore: addRestore(section.form, row); break;
       default: addLearningRecords(section.form, row);
@@ -995,6 +996,11 @@ class SettingsWindow {
     box->addWidget(reset);
     form->addRow(Label(row.title), field);
     enableWith(form, row, field);
+  }
+
+  void addSnippets(const Section& section, const Row& row) {
+    section.form->addRow(Bold(row.title));
+    section.form->addRow(BuildSnippetsWidget(&window));
   }
 
   void addStats(const Section& section, const Row& row) {
