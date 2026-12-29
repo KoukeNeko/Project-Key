@@ -192,6 +192,7 @@ void OpenSnippetEditor(SnippetsUI* ui, std::optional<TextSnippet> existing) {
     GtkTextBuffer* textBuffer;
     GtkLabel* codeErr;
     GtkLabel* textErr;
+    GtkWidget* retryBtn;
     GtkWidget* saveBtn;
     bool (*validate)(EditorState*) = nullptr;
   };
@@ -238,7 +239,11 @@ void OpenSnippetEditor(SnippetsUI* ui, std::optional<TextSnippet> existing) {
   gtk_widget_add_css_class(textErr, "error");
   gtk_widget_set_visible(textErr, false);
 
-  for (GtkWidget* w : {codeLbl, codeEntry, codeErr, textLbl, scroll, textErr}) gtk_box_append(GTK_BOX(box), w);
+  GtkWidget* retryBtn = gtk_button_new_with_label(Interface::Tr("重試"));
+  gtk_widget_set_halign(retryBtn, GTK_ALIGN_START);
+  gtk_widget_set_visible(retryBtn, false);
+
+  for (GtkWidget* w : {codeLbl, codeEntry, codeErr, textLbl, scroll, textErr, retryBtn}) gtk_box_append(GTK_BOX(box), w);
 
   GtkWidget* toolbar = adw_toolbar_view_new();
   adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(toolbar), header);
@@ -246,7 +251,7 @@ void OpenSnippetEditor(SnippetsUI* ui, std::optional<TextSnippet> existing) {
   adw_dialog_set_child(dialog, toolbar);
 
   auto* state = new EditorState{ui, std::move(existing), dialog, GTK_EDITABLE(codeEntry), buffer,
-                                GTK_LABEL(codeErr), GTK_LABEL(textErr), save};
+                                GTK_LABEL(codeErr), GTK_LABEL(textErr), retryBtn, save};
   g_object_set_data_full(G_OBJECT(dialog), "state", state, +[](gpointer p) { delete static_cast<EditorState*>(p); });
 
   auto validate = +[](EditorState* s) -> bool {
@@ -274,11 +279,23 @@ void OpenSnippetEditor(SnippetsUI* ui, std::optional<TextSnippet> existing) {
     gtk_widget_set_visible(GTK_WIDGET(s->codeErr), (atLimit || !rawCode.empty()) && !cMsg.empty());
     gtk_label_set_text(s->textErr, tErr ? Interface::Tr(tErr) : "");
     gtk_widget_set_visible(GTK_WIDGET(s->textErr), !body.empty() && tErr != nullptr);
+    gtk_widget_set_visible(s->retryBtn, !s->ui->loaded);
     bool ok = s->ui->loaded && cMsg.empty() && tErr == nullptr;
     gtk_widget_set_sensitive(s->saveBtn, ok);
     return ok;
   };
   state->validate = validate;
+  auto onRetry = +[](GtkButton*, gpointer data) {
+    auto* s = static_cast<EditorState*>(data);
+    ReloadSnippets(s->ui);
+    s->validate(s);
+    if (!s->ui->loaded) {
+      const char* err = gtk_label_get_text(GTK_LABEL(s->ui->errorLabel));
+      gtk_label_set_text(s->textErr, err && *err ? err : Interface::Tr("無法讀取文字範本"));
+      gtk_widget_set_visible(GTK_WIDGET(s->textErr), true);
+    }
+  };
+  g_signal_connect(retryBtn, "clicked", G_CALLBACK(onRetry), state);
   g_signal_connect_swapped(codeEntry, "changed", G_CALLBACK(validate), state);
   g_signal_connect_swapped(buffer, "changed", G_CALLBACK(validate), state);
   g_signal_connect_swapped(cancel, "clicked", G_CALLBACK(adw_dialog_close), dialog);
@@ -330,6 +347,7 @@ void OpenCsvImportPreview(SnippetsUI* ui, const std::string& fileName, std::stri
     GtkCheckButton* headerCheck;
     GtkDropDown* policyDrop;
     GtkLabel* replaceWarn;
+    GtkWidget* retryBtn;
     GtkListBox* rowsList;
     GtkWidget* importBtn;
     void (*refresh)(PreviewState*) = nullptr;
@@ -371,6 +389,10 @@ void OpenCsvImportPreview(SnippetsUI* ui, const std::string& fileName, std::stri
   gtk_widget_add_css_class(replaceWarn, "warning");
   gtk_widget_set_visible(replaceWarn, false);
 
+  GtkWidget* retryImportBtn = gtk_button_new_with_label(Interface::Tr("重試"));
+  gtk_widget_set_halign(retryImportBtn, GTK_ALIGN_START);
+  gtk_widget_set_visible(retryImportBtn, false);
+
   GtkWidget* rowsList = gtk_list_box_new();
   gtk_list_box_set_selection_mode(GTK_LIST_BOX(rowsList), GTK_SELECTION_NONE);
   gtk_widget_add_css_class(rowsList, "boxed-list");
@@ -378,7 +400,7 @@ void OpenCsvImportPreview(SnippetsUI* ui, const std::string& fileName, std::stri
   gtk_widget_set_vexpand(scroll, true);
   gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), rowsList);
 
-  for (GtkWidget* w : {summary, headerCheck, policyDrop, replaceWarn, scroll}) gtk_box_append(GTK_BOX(box), w);
+  for (GtkWidget* w : {summary, headerCheck, policyDrop, replaceWarn, retryImportBtn, scroll}) gtk_box_append(GTK_BOX(box), w);
 
   GtkWidget* toolbar = adw_toolbar_view_new();
   adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(toolbar), header);
@@ -386,7 +408,7 @@ void OpenCsvImportPreview(SnippetsUI* ui, const std::string& fileName, std::stri
   adw_dialog_set_child(dialog, toolbar);
 
   auto* state = new PreviewState{ui, std::move(csvBytes), dialog, GTK_LABEL(summary), GTK_CHECK_BUTTON(headerCheck),
-                                 GTK_DROP_DOWN(policyDrop), GTK_LABEL(replaceWarn), GTK_LIST_BOX(rowsList), importBtn};
+                                 GTK_DROP_DOWN(policyDrop), GTK_LABEL(replaceWarn), retryImportBtn, GTK_LIST_BOX(rowsList), importBtn};
   g_object_set_data_full(G_OBJECT(dialog), "preview", state, +[](gpointer p) { delete static_cast<PreviewState*>(p); });
 
   auto refresh = +[](PreviewState* s) {
@@ -395,9 +417,11 @@ void OpenCsvImportPreview(SnippetsUI* ui, const std::string& fileName, std::stri
       const char* err = gtk_label_get_text(GTK_LABEL(s->ui->errorLabel));
       gtk_label_set_text(s->replaceWarn, err && *err ? err : Interface::Tr("無法讀取文字範本"));
       gtk_widget_set_visible(GTK_WIDGET(s->replaceWarn), true);
+      gtk_widget_set_visible(s->retryBtn, true);
       gtk_widget_set_sensitive(s->importBtn, false);
       return;
     }
+    gtk_widget_set_visible(s->retryBtn, false);
     bool skip = gtk_check_button_get_active(s->headerCheck);
     guint policy = gtk_drop_down_get_selected(s->policyDrop);
     if (policy > 2) policy = 0;
@@ -457,6 +481,12 @@ void OpenCsvImportPreview(SnippetsUI* ui, const std::string& fileName, std::stri
     }
   };
   state->refresh = refresh;
+  auto onRetryImport = +[](GtkButton*, gpointer data) {
+    auto* s = static_cast<PreviewState*>(data);
+    ReloadSnippets(s->ui);
+    s->refresh(s);
+  };
+  g_signal_connect(retryImportBtn, "clicked", G_CALLBACK(onRetryImport), state);
   g_signal_connect_swapped(headerCheck, "toggled", G_CALLBACK(refresh), state);
   g_signal_connect_swapped(policyDrop, "notify::selected", G_CALLBACK(refresh), state);
   g_signal_connect_swapped(cancel, "clicked", G_CALLBACK(adw_dialog_close), dialog);
@@ -500,14 +530,26 @@ void PickCsvForImport(SnippetsUI* ui) {
   gtk_file_dialog_set_filters(picker, G_LIST_MODEL(filters));
   g_object_unref(filter);
   g_object_unref(filters);
-  gtk_file_dialog_open(picker, parent, nullptr, +[](GObject* src, GAsyncResult* res, gpointer data) {
-    auto* ui = static_cast<SnippetsUI*>(data);
+  GtkWidget* rootRef = GTK_WIDGET(g_object_ref(ui->root));
+  auto onPicked = +[](GObject* src, GAsyncResult* res, gpointer data) {
+    struct Guard {
+      GtkWidget* w;
+      ~Guard() { if (w) g_object_unref(w); }
+    } guard{static_cast<GtkWidget*>(data)};
     GFile* file = gtk_file_dialog_open_finish(GTK_FILE_DIALOG(src), res, nullptr);
     g_object_unref(src);
     if (!file) return;
+    if (!gtk_widget_get_root(guard.w)) {
+      g_object_unref(file);
+      return;
+    }
+    auto* ui = static_cast<SnippetsUI*>(g_object_get_data(G_OBJECT(guard.w), "snippets-ui"));
     char* path = g_file_get_path(file);
     g_object_unref(file);
-    if (!path) return;
+    if (!ui || !path) {
+      g_free(path);
+      return;
+    }
     std::string fsPath(path);
     g_free(path);
     std::string bytes;
@@ -517,25 +559,39 @@ void PickCsvForImport(SnippetsUI* ui) {
       return;
     }
     OpenCsvImportPreview(ui, std::filesystem::path(fsPath).filename().string(), std::move(bytes));
-  }, ui);
+  };
+  gtk_file_dialog_open(picker, parent, nullptr, onPicked, rootRef);
 }
 
 void PickCsvForExport(SnippetsUI* ui) {
   GtkWindow* parent = GTK_WINDOW(gtk_widget_get_root(ui->root));
   GtkFileDialog* picker = gtk_file_dialog_new();
   gtk_file_dialog_set_initial_name(picker, "snippets.csv");
-  gtk_file_dialog_save(picker, parent, nullptr, +[](GObject* src, GAsyncResult* res, gpointer data) {
-    auto* ui = static_cast<SnippetsUI*>(data);
+  GtkWidget* rootRef = GTK_WIDGET(g_object_ref(ui->root));
+  auto onSaved = +[](GObject* src, GAsyncResult* res, gpointer data) {
+    struct Guard {
+      GtkWidget* w;
+      ~Guard() { if (w) g_object_unref(w); }
+    } guard{static_cast<GtkWidget*>(data)};
     GFile* file = gtk_file_dialog_save_finish(GTK_FILE_DIALOG(src), res, nullptr);
     g_object_unref(src);
     if (!file) return;
+    if (!gtk_widget_get_root(guard.w)) {
+      g_object_unref(file);
+      return;
+    }
+    auto* ui = static_cast<SnippetsUI*>(g_object_get_data(G_OBJECT(guard.w), "snippets-ui"));
     char* path = g_file_get_path(file);
     g_object_unref(file);
-    if (!path) return;
+    if (!ui || !path) {
+      g_free(path);
+      return;
+    }
     bool ok = WriteCsvExportFile(path, FormatSnippetsCsv(ui->snippets));
     g_free(path);
     SetError(ui, ok ? nullptr : "匯出失敗，請確認寫入權限後重試。");
-  }, ui);
+  };
+  gtk_file_dialog_save(picker, parent, nullptr, onSaved, rootRef);
 }
 
 void AskClearSnippets(SnippetsUI* ui, GtkWidget* parent) {

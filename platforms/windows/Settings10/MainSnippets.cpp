@@ -240,17 +240,25 @@ void SettingsWindow::RenderSnippets() {
       size_t nl = item.text.find('\n');
       size_t lines = static_cast<size_t>(std::count(item.text.begin(), item.text.end(), '\n')) + 1;
       std::string firstLine = nl == std::string::npos ? item.text : item.text.substr(0, nl);
-      StackPanel preview;
-      preview.Orientation(Orientation::Horizontal);
-      preview.Spacing(6);
+      Grid preview;
+      preview.ColumnSpacing(6);
       preview.VerticalAlignment(VerticalAlignment::Center);
+      ColumnDefinition bodyCol;
+      bodyCol.Width(GridLength{1, GridUnitType::Star});
+      ColumnDefinition tagCol;
+      tagCol.Width(GridLengthHelper::Auto());
+      preview.ColumnDefinitions().Append(bodyCol);
+      preview.ColumnDefinitions().Append(tagCol);
       TextBlock body = Text(to_hstring(firstLine));
       body.TextTrimming(TextTrimming::CharacterEllipsis);
       body.MaxLines(1);
+      body.VerticalAlignment(VerticalAlignment::Center);
+      Grid::SetColumn(body, 0);
       preview.Children().Append(body);
       if (lines > 1) {
         TextBlock lineTag = Text(Tr("%s 行", std::to_wstring(lines)), caption);
         lineTag.VerticalAlignment(VerticalAlignment::Center);
+        Grid::SetColumn(lineTag, 1);
         preview.Children().Append(lineTag);
       }
       Grid::SetColumn(preview, 1);
@@ -315,6 +323,9 @@ fire_and_forget SettingsWindow::OpenSnippetEditor(std::optional<TextSnippet> exi
   TextBlock textErr = Text(L"", StyleNamed(L"Error"));
   textErr.Visibility(Visibility::Collapsed);
 
+  Button retryBtn = TextButton("重試");
+  retryBtn.Visibility(Visibility::Collapsed);
+
   StackPanel panel;
   panel.Spacing(8);
   panel.Width(440);
@@ -322,6 +333,7 @@ fire_and_forget SettingsWindow::OpenSnippetEditor(std::optional<TextSnippet> exi
   panel.Children().Append(codeErr);
   panel.Children().Append(textBox);
   panel.Children().Append(textErr);
+  panel.Children().Append(retryBtn);
 
   ContentDialog dialog;
   dialog.Title(box_value(Tr(existing ? "編輯文字範本" : "新增文字範本")));
@@ -330,7 +342,7 @@ fire_and_forget SettingsWindow::OpenSnippetEditor(std::optional<TextSnippet> exi
   dialog.CloseButtonText(Tr("取消"));
   dialog.DefaultButton(ContentDialogButton::Primary);
 
-  auto validate = [this, existing, codeBox, textBox, codeErr, textErr, dialog]() -> bool {
+  auto validate = [this, existing, codeBox, textBox, codeErr, textErr, retryBtn, dialog]() -> bool {
     std::string rawCode = to_string(codeBox.Text());
     std::string normCode = NormalizeSnippetCode(rawCode);
     const bool atLimit = !existing && snippets_.size() >= kMaxSnippetCount;
@@ -350,10 +362,19 @@ fire_and_forget SettingsWindow::OpenSnippetEditor(std::optional<TextSnippet> exi
     codeErr.Visibility((atLimit || !rawCode.empty()) && !cMsg.empty() ? Visibility::Visible : Visibility::Collapsed);
     textErr.Text(tErr ? Tr(tErr) : hstring());
     textErr.Visibility(!body.empty() && tErr ? Visibility::Visible : Visibility::Collapsed);
+    retryBtn.Visibility(snippetsLoaded_ ? Visibility::Collapsed : Visibility::Visible);
     bool ok = snippetsLoaded_ && cMsg.empty() && !tErr;
     dialog.IsPrimaryButtonEnabled(ok);
     return ok;
   };
+  auto retryClick = retryBtn.Click(winrt::auto_revoke, [this, textErr, validate](auto&&, auto&&) {
+    ReloadSnippets();
+    validate();
+    if (!snippetsLoaded_) {
+      textErr.Text(snippetsStatus_.Text());
+      textErr.Visibility(Visibility::Visible);
+    }
+  });
   auto codeChanged = codeBox.TextChanged(winrt::auto_revoke, [validate](auto&&, auto&&) { validate(); });
   auto textChanged = textBox.TextChanged(winrt::auto_revoke, [validate](auto&&, auto&&) { validate(); });
   validate();
@@ -421,6 +442,8 @@ fire_and_forget SettingsWindow::ImportSnippetsCsv() {
   TextBlock replaceWarn = Text(Tr("將清除目前既有的 %s 筆範本，僅保留此次匯入的有效項目。", std::to_wstring(snippets_.size())),
                                StyleNamed(L"Error"));
   replaceWarn.Visibility(Visibility::Collapsed);
+  Button retryImportBtn = TextButton("重試");
+  retryImportBtn.Visibility(Visibility::Collapsed);
   StackPanel rowsPanel;
   rowsPanel.Spacing(4);
   ScrollViewer scroll;
@@ -430,7 +453,7 @@ fire_and_forget SettingsWindow::ImportSnippetsCsv() {
   StackPanel panel;
   panel.Spacing(10);
   panel.Width(500);
-  for (const UIElement& child : {UIElement(summary), UIElement(headerCheck), UIElement(policyBox), UIElement(replaceWarn), UIElement(scroll)}) {
+  for (const UIElement& child : {UIElement(summary), UIElement(headerCheck), UIElement(policyBox), UIElement(replaceWarn), UIElement(retryImportBtn), UIElement(scroll)}) {
     panel.Children().Append(child);
   }
 
@@ -442,14 +465,16 @@ fire_and_forget SettingsWindow::ImportSnippetsCsv() {
   dialog.CloseButtonText(Tr("取消"));
   dialog.DefaultButton(ContentDialogButton::Primary);
 
-  auto refresh = [this, bytes, summary, headerCheck, policyBox, replaceWarn, rowsPanel, dialog] {
+  auto refresh = [this, bytes, summary, headerCheck, policyBox, replaceWarn, retryImportBtn, rowsPanel, dialog] {
     if (!snippetsLoaded_) {
       rowsPanel.Children().Clear();
       replaceWarn.Text(snippetsStatus_.Text());
       replaceWarn.Visibility(Visibility::Visible);
+      retryImportBtn.Visibility(Visibility::Visible);
       dialog.IsPrimaryButtonEnabled(false);
       return;
     }
+    retryImportBtn.Visibility(Visibility::Collapsed);
     bool skip = headerCheck.IsChecked() && headerCheck.IsChecked().Value();
     int policy = std::max(0, policyBox.SelectedIndex());
     replaceWarn.Visibility(policy == 2 && !snippets_.empty() ? Visibility::Visible : Visibility::Collapsed);
@@ -517,6 +542,10 @@ fire_and_forget SettingsWindow::ImportSnippetsCsv() {
       rowsPanel.Children().Append(more);
     }
   };
+  auto retryImportClick = retryImportBtn.Click(winrt::auto_revoke, [this, refresh](auto&&, auto&&) {
+    ReloadSnippets();
+    refresh();
+  });
   auto headerChecked = headerCheck.Checked(winrt::auto_revoke, [refresh](auto&&, auto&&) { refresh(); });
   auto headerUnchecked = headerCheck.Unchecked(winrt::auto_revoke, [refresh](auto&&, auto&&) { refresh(); });
   auto policyChanged = policyBox.SelectionChanged(winrt::auto_revoke, [refresh](auto&&, auto&&) { refresh(); });

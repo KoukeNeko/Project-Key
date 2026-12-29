@@ -778,7 +778,10 @@ NSArray<NSNumber *> *PKFindSettings(NSString *query, NSString *settings) {
 BOOL PKRemoveUserWords(void) {
   if (!NSBundle.mainBundle.bundleIdentifier) return YES;  // the tests must not touch the user's files
   NSURL *support = PKSupportDirectory();
-  if (![NSFileManager.defaultManager fileExistsAtPath:support.path]) return YES;
+  std::error_code dirError;
+  if (!std::filesystem::exists(ProjectKey::Path(support.fileSystemRepresentation), dirError)) {
+    return dirError ? NO : YES;
+  }
   ProjectKey::LearningFile::Lock lock(SnippetsFilePath());
   if (!lock) return NO;
   BOOL removed = YES;

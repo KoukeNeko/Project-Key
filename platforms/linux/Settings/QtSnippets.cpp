@@ -235,6 +235,9 @@ void OpenSnippetEditor(const std::shared_ptr<QtSnippetsState>& s, std::optional<
   layout->addWidget(textErr);
 
   auto* buttons = new QHBoxLayout;
+  auto* retryBtn = new QPushButton(QString::fromUtf8(Interface::Tr("重試")));
+  retryBtn->setVisible(false);
+  buttons->addWidget(retryBtn);
   buttons->addStretch();
   auto* cancel = new QPushButton(QString::fromUtf8(Interface::Tr("取消")));
   auto* save = new QPushButton(QString::fromUtf8(Interface::Tr("儲存")));
@@ -264,10 +267,20 @@ void OpenSnippetEditor(const std::shared_ptr<QtSnippetsState>& s, std::optional<
     codeErr->setVisible((atLimit || !rawCode.empty()) && !cMsg.isEmpty());
     textErr->setText(tErr ? QString::fromUtf8(Interface::Tr(tErr)) : QString());
     textErr->setVisible(!body.empty() && tErr != nullptr);
+    retryBtn->setVisible(!s->loaded);
     bool ok = s->loaded && cMsg.isEmpty() && tErr == nullptr;
     save->setEnabled(ok);
     return ok;
   };
+  QObject::connect(retryBtn, &QPushButton::clicked, &dialog, [&] {
+    ReloadSnippets(s);
+    validate();
+    if (!s->loaded) {
+      QString err = s->errorLabel->text();
+      textErr->setText(err.isEmpty() ? QString::fromUtf8(Interface::Tr("無法讀取文字範本")) : err);
+      textErr->setVisible(true);
+    }
+  });
   QObject::connect(codeEdit, &QLineEdit::textChanged, &dialog, validate);
   QObject::connect(textEdit, &QPlainTextEdit::textChanged, &dialog, validate);
   QObject::connect(cancel, &QPushButton::clicked, &dialog, &QDialog::reject);
@@ -340,6 +353,9 @@ void OpenCsvImportPreview(const std::shared_ptr<QtSnippetsState>& s, const QStri
   layout->addWidget(list, 1);
 
   auto* buttons = new QHBoxLayout;
+  auto* retryImportBtn = new QPushButton(QString::fromUtf8(Interface::Tr("重試")));
+  retryImportBtn->setVisible(false);
+  buttons->addWidget(retryImportBtn);
   buttons->addStretch();
   auto* cancel = new QPushButton(QString::fromUtf8(Interface::Tr("取消")));
   auto* importBtn = new QPushButton(QString::fromUtf8(Interface::Tr("儲存")));
@@ -355,9 +371,11 @@ void OpenCsvImportPreview(const std::shared_ptr<QtSnippetsState>& s, const QStri
       replaceWarn->setStyleSheet("color: #d93025;");
       replaceWarn->setText(err.isEmpty() ? QString::fromUtf8(Interface::Tr("無法讀取文字範本")) : err);
       replaceWarn->setVisible(true);
+      retryImportBtn->setVisible(true);
       importBtn->setEnabled(false);
       return;
     }
+    retryImportBtn->setVisible(false);
     bool skip = headerCheck->isChecked();
     int policy = std::max(0, policyBox->currentIndex());
     replaceWarn->setVisible(policy == 2 && !s->snippets.empty());
@@ -410,6 +428,10 @@ void OpenCsvImportPreview(const std::shared_ptr<QtSnippetsState>& s, const QStri
       list->addItem(TrArgs("尚有 %s 筆未顯示", {QString::number(totalRows - shown)}));
     }
   };
+  QObject::connect(retryImportBtn, &QPushButton::clicked, &dialog, [&] {
+    ReloadSnippets(s);
+    refresh();
+  });
   QObject::connect(headerCheck, &QCheckBox::toggled, &dialog, refresh);
   QObject::connect(policyBox, qOverload<int>(&QComboBox::currentIndexChanged), &dialog, refresh);
   QObject::connect(cancel, &QPushButton::clicked, &dialog, &QDialog::reject);

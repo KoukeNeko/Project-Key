@@ -294,15 +294,19 @@ public sealed partial class MainWindow {
     grid.Children.Add(pill);
 
     string[] lines = item.Text.Split('\n');
-    var previewPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-    previewPanel.Children.Add(new TextBlock {
+    var previewPanel = new Grid { ColumnSpacing = 6, VerticalAlignment = VerticalAlignment.Center };
+    previewPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+    previewPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+    var bodyText = new TextBlock {
       Text = lines[0],
       TextTrimming = TextTrimming.CharacterEllipsis,
       MaxLines = 1,
       VerticalAlignment = VerticalAlignment.Center,
-    });
+    };
+    Grid.SetColumn(bodyText, 0);
+    previewPanel.Children.Add(bodyText);
     if (lines.Length > 1) {
-      previewPanel.Children.Add(new Border {
+      var badge = new Border {
         CornerRadius = new CornerRadius(4),
         Padding = new Thickness(6, 1, 6, 1),
         Background = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"],
@@ -312,7 +316,9 @@ public sealed partial class MainWindow {
           Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
           Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
         }
-      });
+      };
+      Grid.SetColumn(badge, 1);
+      previewPanel.Children.Add(badge);
     }
     Grid.SetColumn(previewPanel, 1);
     grid.Children.Add(previewPanel);
@@ -372,11 +378,16 @@ public sealed partial class MainWindow {
       TextWrapping = TextWrapping.Wrap,
       Visibility = Visibility.Collapsed,
     };
+    var retryBtn = new Button {
+      Content = InterfaceLanguage.Text("重試"),
+      Visibility = Visibility.Collapsed,
+    };
     var content = new StackPanel { Spacing = 8, Width = 440 };
     content.Children.Add(codeBox);
     content.Children.Add(codeErr);
     content.Children.Add(textBox);
     content.Children.Add(textErr);
+    content.Children.Add(retryBtn);
 
     var dialog = new ContentDialog {
       XamlRoot = Root.XamlRoot,
@@ -410,9 +421,18 @@ public sealed partial class MainWindow {
       codeErr.Visibility = (atLimit || !string.IsNullOrEmpty(codeBox.Text)) && cErr != null ? Visibility.Visible : Visibility.Collapsed;
       textErr.Text = tErr ?? "";
       textErr.Visibility = !string.IsNullOrEmpty(textBox.Text) && tErr != null ? Visibility.Visible : Visibility.Collapsed;
+      retryBtn.Visibility = snippetsLoaded ? Visibility.Collapsed : Visibility.Visible;
       dialog.IsPrimaryButtonEnabled = snippetsLoaded && cErr == null && tErr == null;
     }
 
+    retryBtn.Click += (_, _) => {
+      ReloadSnippets();
+      UpdateValidation();
+      if (!snippetsLoaded) {
+        textErr.Text = SnippetsWarning.Message;
+        textErr.Visibility = Visibility.Visible;
+      }
+    };
     codeBox.TextChanged += (_, _) => UpdateValidation();
     textBox.TextChanged += (_, _) => UpdateValidation();
     UpdateValidation();
@@ -495,6 +515,10 @@ public sealed partial class MainWindow {
       Message = InterfaceLanguage.Text("將清除目前既有的 %s 筆範本，僅保留此次匯入的有效項目。").Replace("%s", snippets.Count.ToString()),
       IsOpen = false,
     };
+    var retryImportBtn = new Button {
+      Content = InterfaceLanguage.Text("重試"),
+      Visibility = Visibility.Collapsed,
+    };
     var rowsPanel = new StackPanel { Spacing = 4 };
     var scroll = new ScrollViewer { Content = rowsPanel, Height = 240 };
 
@@ -503,6 +527,7 @@ public sealed partial class MainWindow {
     content.Children.Add(headerCheck);
     content.Children.Add(policyBox);
     content.Children.Add(replaceWarn);
+    content.Children.Add(retryImportBtn);
     content.Children.Add(scroll);
 
     var dialog = new ContentDialog {
@@ -522,9 +547,11 @@ public sealed partial class MainWindow {
         replaceWarn.Severity = InfoBarSeverity.Error;
         replaceWarn.Message = SnippetsWarning.Message;
         replaceWarn.IsOpen = true;
+        retryImportBtn.Visibility = Visibility.Visible;
         dialog.IsPrimaryButtonEnabled = false;
         return;
       }
+      retryImportBtn.Visibility = Visibility.Collapsed;
       replaceWarn.IsOpen = policy == 2 && snippets.Count > 0;
       var preview = ParseCsvPreviewJson(TakeComUtf8(WithSnippetArrays(
           snippets, (codes, texts, count) => PreviewSnippetsCsvJson(csvText, codes, texts, count, skip ? 1 : 0))));
@@ -593,6 +620,10 @@ public sealed partial class MainWindow {
       }
     }
 
+    retryImportBtn.Click += (_, _) => {
+      ReloadSnippets();
+      RefreshPreview();
+    };
     headerCheck.Checked += (_, _) => RefreshPreview();
     headerCheck.Unchecked += (_, _) => RefreshPreview();
     policyBox.SelectionChanged += (_, _) => RefreshPreview();

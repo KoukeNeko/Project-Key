@@ -319,7 +319,7 @@ struct SnippetsManagerView: View {
       }
     }
     .sheet(item: $editTarget) { target in
-      SnippetEditorSheet(target: target, existingCodes: Set(snippets.map(\.code)), existingCount: snippets.count, loaded: loaded) { code, text in
+      SnippetEditorSheet(target: target, existingCodes: Set(snippets.map(\.code)), existingCount: snippets.count, loaded: loaded, onReload: reload) { code, text in
         var updated = snippets
         if let original = target.originalCode, let idx = updated.firstIndex(where: { $0.code == original }) {
           updated[idx] = TextSnippetItem(code: code, text: text)
@@ -330,7 +330,7 @@ struct SnippetsManagerView: View {
       }
     }
     .sheet(item: $importSession) { session in
-      CsvImportPreviewSheet(session: session, existing: snippets, loaded: loaded) { merged in
+      CsvImportPreviewSheet(session: session, existing: snippets, loaded: loaded, onReload: reload) { merged in
         persist(merged)
       }
     }
@@ -355,6 +355,7 @@ private struct SnippetEditorSheet: View {
   let existingCodes: Set<String>
   let existingCount: Int
   let loaded: Bool
+  let onReload: () -> Void
   let onSave: (String, String) -> String?
 
   @State private var code: String
@@ -362,11 +363,12 @@ private struct SnippetEditorSheet: View {
   @State private var saveErrorKey: String?
 
   init(target: SnippetEditTarget, existingCodes: Set<String>, existingCount: Int, loaded: Bool,
-       onSave: @escaping (String, String) -> String?) {
+       onReload: @escaping () -> Void, onSave: @escaping (String, String) -> String?) {
     self.target = target
     self.existingCodes = existingCodes
     self.existingCount = existingCount
     self.loaded = loaded
+    self.onReload = onReload
     self.onSave = onSave
     _code = State(initialValue: target.initialCode)
     _text = State(initialValue: target.initialText)
@@ -434,6 +436,12 @@ private struct SnippetEditorSheet: View {
       }
 
       HStack {
+        if !loaded {
+          Button(ui("重試")) {
+            onReload()
+            saveErrorKey = nil
+          }
+        }
         Spacer()
         Button(ui("取消")) { dismiss() }.keyboardShortcut(.cancelAction)
         Button(ui("儲存")) {
@@ -471,6 +479,7 @@ private struct CsvImportPreviewSheet: View {
   let session: CsvImportSession
   let existing: [TextSnippetItem]
   let loaded: Bool
+  let onReload: () -> Void
   let onImport: ([TextSnippetItem]) -> String?
 
   @State private var skipHeader: Bool
@@ -479,10 +488,11 @@ private struct CsvImportPreviewSheet: View {
   @State private var importErrorKey: String?
 
   init(session: CsvImportSession, existing: [TextSnippetItem], loaded: Bool,
-       onImport: @escaping ([TextSnippetItem]) -> String?) {
+       onReload: @escaping () -> Void, onImport: @escaping ([TextSnippetItem]) -> String?) {
     self.session = session
     self.existing = existing
     self.loaded = loaded
+    self.onReload = onReload
     self.onImport = onImport
     _skipHeader = State(initialValue: session.detectedHeader)
   }
@@ -630,6 +640,12 @@ private struct CsvImportPreviewSheet: View {
       }
 
       HStack {
+        if !loaded {
+          Button(ui("重試")) {
+            onReload()
+            importErrorKey = nil
+          }
+        }
         Spacer()
         Button(ui("取消")) { dismiss() }.keyboardShortcut(.cancelAction)
         Button(ui(policy == 2 ? "取代並匯入 %s 筆範本" : "匯入 %s 筆範本", String(writeCount))) {
@@ -655,5 +671,6 @@ private struct CsvImportPreviewSheet: View {
     .onAppear(perform: recompute)
     .onChange(of: skipHeader) { _ in recompute() }
     .onChange(of: existing) { _ in recompute() }
+    .onChange(of: loaded) { _ in recompute() }
   }
 }
