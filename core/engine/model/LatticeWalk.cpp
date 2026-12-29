@@ -114,11 +114,10 @@ void LatticeDecoder::Walk::readContext() {
     decoder_.personalVersion_ = decoder_.personal_->version();
   }
   if (decoder_.userChoices_) {
-    const int64_t today = UserChoices::Today();
-    if (decoder_.userChoices_->version() != decoder_.userChoicesVersion_ || today != decoder_.userChoicesDay_) {
+    if (decoder_.userChoices_->version() != decoder_.userChoicesVersion_ || today_ != decoder_.userChoicesDay_) {
       decoder_.memo_.clear();
       decoder_.userChoicesVersion_ = decoder_.userChoices_->version();
-      decoder_.userChoicesDay_ = today;
+      decoder_.userChoicesDay_ = today_;
     }
   }
 }
