@@ -114,6 +114,7 @@ class Session {
   // Text services of version 5 on leave the windows to the host (Panels): what a reply shows waits
   // here for the kPlace that says where.
   std::vector<Protocol::Operation> unplaced_;
+  std::optional<int> placedAppearance_;
   uint64_t prefixTicket_ = 0;
 };
 

@@ -38,6 +38,7 @@ std::string Session::answer(Protocol::Message& message) {
   {
     std::lock_guard guard(lock_);
     recorder_.reply = {};
+    placedAppearance_.reset();
     recorder_.context = message.context;
     if (message.type == Protocol::Request::kKeyDown) recorder_.contextUnknown = message.contextUnknown;
     controller_->setDeferredRerank(message.refines);
@@ -169,10 +170,12 @@ void Session::place(Protocol::Place& place) {
     Panels::Hide(connection_);
     return;
   }
+  const int appearance = settings_.get(Setting::kAppearance);
+  placedAppearance_ = appearance;
   const float proofScale = settings_.flag(Setting::kInputWindow)
                                ? Metrics::InputWindowScale(settings_.get(Setting::kInputWindowScale))
                                : 1.f;
-  Panels::Place(connection_, std::exchange(unplaced_, {}), place, settings_.get(Setting::kAppearance),
+  Panels::Place(connection_, std::exchange(unplaced_, {}), place, appearance,
                 settings_.get(Setting::kThemeColor), static_cast<uint32_t>(settings_.get(Setting::kCustomThemeColor)),
                 proofScale);
 }
@@ -199,7 +202,7 @@ void Session::fillState(Protocol::Request type) {
   recorder_.reply.simplified = WritesSimplified(environment_);
   recorder_.reply.simplifiedOffered = SwitchesScript(settings_);
   recorder_.reply.romanized = RomanizationOf(KeyboardLayoutInUse(environment_)) != Romanization::kNone;
-  recorder_.reply.appearance = settings_.get(Setting::kAppearance);
+  recorder_.reply.appearance = placedAppearance_.value_or(settings_.get(Setting::kAppearance));
   recorder_.reply.themeColor = settings_.get(Setting::kThemeColor);
   recorder_.reply.customThemeColor = static_cast<uint32_t>(settings_.get(Setting::kCustomThemeColor));
   recorder_.reply.capsLockSwitch = passwordField ? false : SwitchesMode(settings_, Setting::kCapsLockToggle);

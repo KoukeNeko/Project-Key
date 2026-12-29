@@ -79,6 +79,41 @@ inline DWORD WindowsBuild() {
 
 // Windows 11's first build, whose look Settings\ (WinUI 3) and the candidate window's corners take.
 constexpr DWORD kWindows11Build = 22000;
+// Windows 11 22H2, whose DWM brings system backdrops (Acrylic, Mica, Mica Alt).
+constexpr DWORD kSystemBackdropsBuild = 22621;
+
+inline bool HasSystemBackdrops() {
+  return WindowsBuild() >= kSystemBackdropsBuild;
+}
+
+// Setting::kAppearance: 0 深色, 1 Acrylic, 2 Mica, 3 Mica Alt, 4 淺色, 5 自動. The system
+// material it shows through: 1 Acrylic, 2 Mica, 3 Mica Alt, or 0 none; Acrylic for the Micas before 22H2.
+inline int MaterialOf(int appearance) {
+  if (appearance < 1 || appearance > 3) return 0;
+  return HasSystemBackdrops() ? appearance : 1;
+}
+
+// Windows 10's accent policy of SetWindowCompositionAttribute (undocumented; 1803 and later).
+// state: 0 ACCENT_DISABLED, 3 ACCENT_ENABLE_BLURBEHIND, 4 ACCENT_ENABLE_ACRYLICBLURBEHIND.
+// gradient: an AABBGGRR tint.
+inline void SetWindowAccent(HWND hwnd, int state, DWORD gradient = 0) {
+  struct AccentPolicy {
+    int state;
+    DWORD flags, gradient, animation;
+  };
+  struct CompositionData {
+    DWORD attribute;  // 19 WCA_ACCENT_POLICY
+    void* data;
+    SIZE_T size;
+  };
+  using SetComposition = BOOL(WINAPI*)(HWND, CompositionData*);
+  static const auto set =
+      reinterpret_cast<SetComposition>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetWindowCompositionAttribute"));
+  if (!set) return;
+  AccentPolicy accent{state, 0, gradient, 0};
+  CompositionData data{19, &accent, sizeof(accent)};
+  set(hwnd, &data);
+}
 
 constexpr const wchar_t* kServerExe = L"ProjectKeyServer.exe";
 // The settings app under the install folder: WinUI 3 on Windows 11, Windows 10's own XAML before it.

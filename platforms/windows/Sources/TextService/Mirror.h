@@ -21,8 +21,10 @@ class Mirror {
   ~Mirror() { stop(); }
 
   // Shows `server`'s windows above `owner`, a top-level window of this thread, unless it is in the
-  // desktop's band, where they show themselves. Cheap when unchanged.
-  void follow(HWND owner, DWORD server);
+  // desktop's band, where they show themselves. Cheap when unchanged. `blur` asks Windows 10 to blur
+  // behind the mirror itself, since DWM thumbnails drop the server window's Acrylic backdrop and
+  // ACCENT_ENABLE_ACRYLICBLURBEHIND stalls/darkens while resizing.
+  void follow(HWND owner, DWORD server, bool blur);
   // On this thread, before it lets the app go (Deactivate) or loses focus.
   void stop();
 
@@ -40,6 +42,7 @@ class Mirror {
 
   HWND owner_ = nullptr;
   DWORD server_ = 0;
+  bool blur_ = false;
   HWINEVENTHOOK hook_ = nullptr;
   std::vector<Copy> copies_;
 };
