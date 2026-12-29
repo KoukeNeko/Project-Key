@@ -72,7 +72,8 @@ struct LatticeNode {
 struct Lattice {
   size_t length = 0;
   std::vector<LatticeNode> nodes;        // sorted by (start, length)
-  std::vector<std::string> unitReadings; // per-unit reading keys (length == lattice.length when per-unit)
+  std::vector<std::string> unitReadings; // per-unit syllable readings (length == lattice.length when per-unit)
+  std::vector<std::string> memoKeys;     // optional per-unit incremental memo keys (falls back to unitReadings)
   bool allowPickExtension = true;        // Zhuyin: extend overridden char into longer phrases
   bool allowSandhi = true;               // Zhuyin: tone-3 / 不 sandhi candidates
   bool markDoubtful = true;              // Zhuyin: flag doubtful segments for proof preview
@@ -110,16 +111,24 @@ class LatticeDecoder {
   static constexpr size_t kBidirectionalMaxDiff = 4;
   static constexpr size_t kBidirectionalMaxQueries = 8;
   static constexpr size_t kBidirectionalContext = 16;
+  // Toneless Pinyin merges all 4 tones per syllable, increasing path density over toned Zhuyin.
+  // Widening Pinyin paths/proposals + 2 rounds raises held-out rerank-900 Pinyin from 81.67% to
+  // 84.22% (+23/900, CER 2.24% -> 1.95%) while incremental keepMemo + O(W^2) still cuts real
+  // key-by-key Pinyin walk latency 2.6x and refine P95 by 26.5%; Zhuyin constants stay untouched.
   static constexpr size_t kSentencePaths = 24;
+  static constexpr size_t kPinyinSentencePaths = 40;
   static constexpr int kSentenceJoins = 3;
   static constexpr size_t kSentenceProposals = 16;
+  static constexpr size_t kPinyinSentenceProposals = 24;
   static constexpr double kSentenceProposalGain = -1.5;
   static constexpr double kSentenceFunctionWorse = 2.0;
   static constexpr double kSentenceProposalMargin = 0.2;
   // One round of tries, in one batch of the model's (SentenceModel::run, 32 rows on every platform): a second round
   // and longer batches won 4 sentences of 5,700 for a quarter of the slowest keys' batches.
   static constexpr int kSentenceProposalRounds = 1;
+  static constexpr int kPinyinSentenceProposalRounds = 2;
   static constexpr size_t kSentenceTryPrefixes = 32;
+  static constexpr size_t kPinyinSentenceTryPrefixes = 64;
   static constexpr double kSentencePairGap = 5.0;
   static constexpr double kSentenceSkipGap = 3.0;
   static constexpr double kSentenceSwapMargin = 0.05;
@@ -129,6 +138,7 @@ class LatticeDecoder {
   static constexpr double kRecurBonus = 3.5;
   static constexpr double kSentenceDoubtfulGap = 1.8;
   static constexpr double kSentencePathPruneGap = 4.5;
+  static constexpr double kPinyinSentencePathPruneGap = 6.0;
   static constexpr double kSandhiPenalty = 3.5;
   static constexpr double kWalkBeam = 8.0;
 

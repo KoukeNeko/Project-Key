@@ -342,6 +342,8 @@ SyllableDAG BuildSyllableDAG(std::string_view keys, Romanization scheme, bool ab
           if (uint8_t id = table.initialIdOf(in)) initIds.push_back(id);
         }
         if (!initIds.empty()) {
+          // Shuangpin only reaches this branch when !matchedTwo (no 2-key syllable matched),
+          // so a 1-key lone initial cannot hijack a complete syllable and keeps -1.5.
           emitEdge(from, end, {}, std::move(initIds), tone, true, false, hasTone, -1.5);
           reachable[dag.edgesFrom[from].back().to] = true;
           continue;
@@ -415,11 +417,14 @@ SyllableDAG BuildSyllableDAG(std::string_view keys, Romanization scheme, bool ab
           if (uint8_t id = table.initialIdOf(in)) initIds.push_back(id);
         }
         if (!initIds.empty()) {
+          // Strong enough to keep spurious lone-initial edges (e.g. ke+n~ over ken, dan+g~+li over dangli)
+          // from hijacking full syllables while still allowing genuine initial abbreviations (zg, nh, jt).
+          constexpr double kVariableInitialPenalty = -3.5;
           if (nextIsTone) {
             uint8_t tone = DigitToTone(keys[end]);
-            emitEdge(from, end + 1, {}, std::move(initIds), tone, true, false, true, -1.5);
+            emitEdge(from, end + 1, {}, std::move(initIds), tone, true, false, true, kVariableInitialPenalty);
           } else {
-            emitEdge(from, end, {}, std::move(initIds), 0, true, false, false, -1.5);
+            emitEdge(from, end, {}, std::move(initIds), 0, true, false, false, kVariableInitialPenalty);
           }
           continue;
         }

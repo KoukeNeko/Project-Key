@@ -32,6 +32,12 @@ constexpr size_t kMaxCandidateWordsPerSpan = 200;
 constexpr char kLiteralPrefix[] = "_literal_";
 constexpr char kSeparator = '-';
 
+struct KeepMemo {
+  bool& flag;
+  explicit KeepMemo(bool& f) : flag(f) { flag = true; }
+  ~KeepMemo() { flag = false; }
+};
+
 bool IsToneDigit(char c) { return c >= '1' && c <= '5'; }
 
 // Splits a '-' joined reading string into individual syllables.
@@ -294,9 +300,8 @@ PinyinComposer::KeyResult PinyinComposer::typeReadingKey(char key, bool singleSy
       hasOpenSyllable_ = false;
       symbolsHidden_ = false;
       undoStack_.clear();
-      keepMemo_ = true;
+      KeepMemo keep(keepMemo_);
       walk();
-      keepMemo_ = false;
       return KeyResult::kHandled;
     }
   }
@@ -321,9 +326,8 @@ PinyinComposer::KeyResult PinyinComposer::typeReadingKey(char key, bool singleSy
       hasOpenSyllable_ = false;
       symbolsHidden_ = false;
       undoStack_.clear();
-      keepMemo_ = true;
+      KeepMemo keep(keepMemo_);
       walk();
-      keepMemo_ = false;
       return KeyResult::kHandled;
     } else {
       return KeyResult::kInvalid;
@@ -334,9 +338,8 @@ PinyinComposer::KeyResult PinyinComposer::typeReadingKey(char key, bool singleSy
     hasOpenSyllable_ = false;
     symbolsHidden_ = false;
     undoStack_.clear();
-    keepMemo_ = true;
+    KeepMemo keep(keepMemo_);
     walk();
-    keepMemo_ = false;
     return KeyResult::kHandled;
   }
 
@@ -359,9 +362,8 @@ PinyinComposer::KeyResult PinyinComposer::typeReadingKey(char key, bool singleSy
   hasOpenSyllable_ = true;
   symbolsHidden_ = false;
   undoStack_.clear();
-  keepMemo_ = true;
+  KeepMemo keep(keepMemo_);
   walk();
-  keepMemo_ = false;
   return KeyResult::kHandled;
 }
 
@@ -390,9 +392,8 @@ PinyinComposer::KeyResult PinyinComposer::completeWithFirstTone() {
   hasOpenSyllable_ = false;
   symbolsHidden_ = false;
   undoStack_.clear();
-  keepMemo_ = true;
+  KeepMemo keep(keepMemo_);
   walk();
-  keepMemo_ = false;
   return KeyResult::kHandled;
 }
 
@@ -617,9 +618,10 @@ void PinyinComposer::setBidirectionalModel(std::shared_ptr<const SentenceModel> 
 bool PinyinComposer::refine() {
   if (!decoder_.refinePending()) return false;
   std::string before = text();
-  refining_ = keepMemo_ = true;
+  KeepMemo keep(keepMemo_);
+  refining_ = true;
   walk();
-  refining_ = keepMemo_ = false;
+  refining_ = false;
   return text() != before;
 }
 
@@ -717,13 +719,27 @@ void PinyinComposer::walk() {
 
   Lattice lattice;
   lattice.length = latticeLen;
+  lattice.memoKeys.resize(latticeLen);
+  for (size_t li = 0; li < latticeLen; ++li) {
+    const size_t ai = toAtom(li);
+    std::string& key = lattice.memoKeys[li];
+    if (const Lock* lk = lockContaining(ai)) {
+      key = "\x01" + std::to_string(ai - lk->atomStart) + ":" + lk->reading + "\x02" + lk->text;
+      if (lk->isMacro) key.push_back('\x03');
+    } else if (atoms_[ai].isSpecial) {
+      key = "\x04" + atoms_[ai].reading;
+    } else {
+      key.assign(1, atoms_[ai].key);
+    }
+    if (ai == atomCursor_) key.push_back('\x05');
+  }
   lattice.allowPickExtension = false;
   lattice.allowSandhi = false;
   lattice.markDoubtful = false;
   lattice.softSingleToneless = true;
   lattice.isRomanized = true;
   lattice.readingShown = false;
-  lattice.keepMemo = false;  // atom-indexed spans change dynamically; keep clean
+  lattice.keepMemo = keepMemo_;
   lattice.refining = refining_;
 
   // Metadata lookup to reconstruct syllable spans from winning LatticeDecoder segments.

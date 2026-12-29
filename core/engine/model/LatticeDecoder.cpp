@@ -100,6 +100,8 @@ void LatticeDecoder::setTextBefore(const std::string& text) {
   if (han == 0) sentenceBefore_.clear();
   std::reverse(sentenceBefore_.begin(), sentenceBefore_.end());
   recurBigrams_ = ExtractRecurrenceBigrams(text);
+  memo_.clear();
+  memoReadings_.clear();
 }
 
 void LatticeDecoder::setSentenceModel(std::shared_ptr<const SentenceModel> sentences) {
@@ -121,6 +123,8 @@ void LatticeDecoder::setBidirectionalModel(std::shared_ptr<const SentenceModel> 
 void LatticeDecoder::setUserChoices(std::shared_ptr<UserChoices> userChoices) {
   std::lock_guard<std::mutex> lock(refineMutex_);
   userChoices_ = std::move(userChoices);
+  memo_.clear();
+  memoReadings_.clear();
   forgetRefined();
 }
 
