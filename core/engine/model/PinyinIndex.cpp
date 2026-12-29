@@ -959,6 +959,7 @@ std::vector<HarvestedSpan> TonelessIndex::harvestFrom(const SyllableDAG& dag, si
         for (const SyllableEdge* e : edgeStack) {
           span.syllableLetters.push_back(e->displaySpelling);
           span.syllableEnds.push_back(e->to);
+          if (e->isInitial) span.hasInitial = true;
         }
         span.words = std::move(words);
         results.push_back(std::move(span));

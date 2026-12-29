@@ -2694,7 +2694,12 @@ int main(int argc, char** argv) {
     // and retyping the same reading must drop stale memo scores for both Zhuyin and Pinyin.
     {
       const std::string bgPath = tempPath("ComposerTest-memo-context-switch-bigram.bin");
-      assert(ProjectKey::Bigram::save(bgPath, {"行", "紀", "吃", "計"}, {{(0ull << 32) | 1ull, -0.5f}, {(2ull << 32) | 3ull, -0.5f}}));
+      const auto pairKey = [](uint32_t prevId, uint32_t nextId) -> uint64_t {
+        return (static_cast<uint64_t>(prevId) << 32) | static_cast<uint64_t>(nextId);
+      };
+      assert(ProjectKey::Bigram::save(
+          bgPath, {"行", "紀", "吃", "計", "就", "家"},
+          {{pairKey(0, 1), -0.5f}, {pairKey(2, 3), -0.5f}, {pairKey(0, 4), -0.5f}, {pairKey(2, 5), -0.5f}}));
       auto bg = std::make_shared<ProjectKey::Bigram>();
       assert(bg->load(bgPath));
       // Zhuyin: type ㄐㄧˋ after 銀行 -> 紀, backspace to empty, change context to 吃, retype -> 計
@@ -2714,7 +2719,7 @@ int main(int argc, char** argv) {
         assert(zh.text() == "計" && zh.text() == fresh.text());
       }
       // Pinyin: single-key "j" matches the exact 1-atom memo left after deleting to empty;
-      // without memo_.clear() in setTextBefore(), retyping "j" after 吃 returns the stale context's word.
+      // without memo_.clear() in setTextBefore(), retyping "j" after 吃 returns the stale context's word ("就").
       {
         ProjectKey::Composer py(lm, bg, nullptr, Composer::kContextWeight, Composer::kTrigramWeight, nullptr,
                                 Composer::kCharWeight, nullptr, /*abbreviated=*/true, false, false,
@@ -2722,6 +2727,7 @@ int main(int argc, char** argv) {
                                 ProjectKey::Romanization::kHanyu);
         py.setTextBefore("他正在銀行");
         type(py, "j");
+        assert(py.text() == "就");
         while (!py.isEmpty()) assert(py.backspace());
         py.setTextBefore("我們要去吃");
         type(py, "j");
@@ -2731,7 +2737,7 @@ int main(int argc, char** argv) {
                                    ProjectKey::Romanization::kHanyu);
         fresh.setTextBefore("我們要去吃");
         type(fresh, "j");
-        assert(py.text() == "計" && py.text() == fresh.text());
+        assert(py.text() == "家" && py.text() == fresh.text());
       }
       std::remove(bgPath.c_str());
     }

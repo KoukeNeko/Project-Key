@@ -53,6 +53,7 @@ struct LatticeNode {
   bool overridden = false;
   bool overrideMacro = false;
   bool punctuation = false;
+  bool abbreviated = false;   // true when any syllable in this span is a 簡拼 initial edge
   double overrideScore = 0.0;
   double overrideLift = 0.0;
   std::string overrideValue;
@@ -238,6 +239,7 @@ class LatticeDecoder {
   std::shared_ptr<McBopomofo::UserOverrideModel> userModel_;
   std::shared_ptr<UserChoices> userChoices_;
   uint64_t userChoicesVersion_ = 0;
+  int64_t userChoicesDay_ = -1;
   std::shared_ptr<const SentenceModel> sentences_;
   std::shared_ptr<const SentenceModel> bidirectional_;
   bool deferRerank_ = false;

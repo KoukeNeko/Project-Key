@@ -229,35 +229,32 @@ void LatticeDecoder::Rerank::scoreRemainders() {
     for (size_t k : activeKs) {
       double bestR = constBest;
       int bestN = constBestNext;
+      auto consider = [&](double v, int n) {
+        if (v > bestR || (v == bestR && (bestN < 0 || n < bestN))) {
+          bestR = v;
+          bestN = n;
+        }
+      };
       int p = word.states[k].previous;
       uint32_t first = p >= 0 ? choices[p].id : walk_.opening();
       if (fixedChar) {
         for (const PairNext& pn : pairNexts) {
           const Walk::Choice& nc = choices[pn.next];
           double v = (walk_.scoreWithPair(first, word.id, nc.id, pn.pair, nc.unigramTerm) + pn.fixedAdd) + pn.restVal;
-          if (v > bestR) {
-            bestR = v;
-            bestN = pn.next;
-          }
+          consider(v, pn.next);
         }
       } else if (simpleSingle) {
         uint32_t lcp = p >= 0 ? (choices[p].chars.empty() ? CharModel::kBoundary : choices[p].chars.back()) : openLastCp;
         for (const FirstCharBest& g : charGroups) {
           double v = (g.pairPlusFixed + cWeight * (walk_.charLogP(lcp, b0, g.c0) + g.tailLp)) + g.restVal;
-          if (v > bestR) {
-            bestR = v;
-            bestN = g.next;
-          }
+          consider(v, g.next);
         }
         for (const PairNext& pn : pairNexts) {
           const Walk::Choice& nc = choices[pn.next];
           double v = (walk_.scoreWithPair(first, word.id, nc.id, pn.pair, nc.unigramTerm) + pn.fixedAdd +
                       cWeight * (walk_.charLogP(lcp, b0, nc.chars[0]) + pn.tailLp)) +
                      pn.restVal;
-          if (v > bestR) {
-            bestR = v;
-            bestN = pn.next;
-          }
+          consider(v, pn.next);
         }
       }
       if (!fallbackNexts.empty()) {
@@ -267,11 +264,7 @@ void LatticeDecoder::Rerank::scoreRemainders() {
           const Walk::Choice& nc = choices[next];
           double step = walk_.scoreWithPair(first, word.id, nc.id, fallbackPair[fi], nc.unigramTerm) +
                         fallbackFixed[fi] + walk_.charScore(beforeLast, word.chars, nc.chars);
-          double v = step + rest_[next][sc];
-          if (v > bestR) {
-            bestR = v;
-            bestN = next;
-          }
+          consider(step + rest_[next][sc], next);
         }
       }
       rest[k] = bestR;

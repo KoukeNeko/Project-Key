@@ -845,6 +845,7 @@ void PinyinComposer::walk() {
         ln.unitCount = span.syllableCount;
         ln.reading = span.canonicalReading;
         ln.punctuation = false;
+        ln.abbreviated = span.hasInitial;
         ln.extraPenalty = span.splitPenalty;
         ln.unigramsOwned.reserve(span.words.size());
         for (const MatchedWord& mw : span.words) {

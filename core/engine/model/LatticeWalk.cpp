@@ -113,9 +113,13 @@ void LatticeDecoder::Walk::readContext() {
     decoder_.memo_.clear();
     decoder_.personalVersion_ = decoder_.personal_->version();
   }
-  if (decoder_.userChoices_ && decoder_.userChoices_->version() != decoder_.userChoicesVersion_) {
-    decoder_.memo_.clear();
-    decoder_.userChoicesVersion_ = decoder_.userChoices_->version();
+  if (decoder_.userChoices_) {
+    const int64_t today = UserChoices::Today();
+    if (decoder_.userChoices_->version() != decoder_.userChoicesVersion_ || today != decoder_.userChoicesDay_) {
+      decoder_.memo_.clear();
+      decoder_.userChoicesVersion_ = decoder_.userChoices_->version();
+      decoder_.userChoicesDay_ = today;
+    }
   }
 }
 
@@ -418,12 +422,12 @@ void LatticeDecoder::Walk::addWords() {
     }
     const size_t choicesBefore = choices_.size();
     const bool hasAnyTone = node.reading.find(kAnyTone) != std::string::npos;
-    const bool hasInit = node.reading.find('~') != std::string::npos;
+    const bool hasInit = node.abbreviated || node.reading.find(Reading::kInitialSuffix) != std::string::npos;
     const bool wildcardPhrase = node.unitCount >= 2 && !node.punctuation && hasAnyTone;
     size_t wordLimit = kWordsPerNode;
     if (wildcardPhrase) {
       // Full toneless Pinyin multi-syllable spans carry dense homophone lists; 16 words matches
-      // 48 in accuracy while keeping lattice fan-out tight. Initial-only abbreviations (~) keep 48.
+      // 48 in accuracy while keeping lattice fan-out tight. Initial-only abbreviations keep 48.
       wordLimit = (lattice_.isRomanized && !hasInit) ? kPinyinMultiWordsPerNode : kAbbrevWordsPerNode;
     } else if (lattice_.isRomanized && node.unitCount == 1 && !node.punctuation && hasAnyTone && !hasInit) {
       // Toneless Pinyin merges all 4 tones on single syllables; widen beyond 10 so common homophones
