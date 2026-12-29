@@ -2,7 +2,7 @@
 import AppKit
 import SwiftUI
 
-private let kMaxSnippetCount = 5000
+private var maxSnippetCount: Int { Int(PKMaxSnippetCount()) }
 
 struct TextSnippetItem: Decodable, Identifiable, Hashable {
   let code: String
@@ -359,7 +359,7 @@ private struct SnippetEditorSheet: View {
     _text = State(initialValue: target.initialText)
   }
 
-  private var atLimit: Bool { target.originalCode == nil && existingCount >= kMaxSnippetCount }
+  private var atLimit: Bool { target.originalCode == nil && existingCount >= maxSnippetCount }
 
   private var normalizedCode: String { PKNormalizeSnippetCode(code) }
 
@@ -424,6 +424,7 @@ private struct SnippetEditorSheet: View {
         Spacer()
         Button(ui("取消")) { dismiss() }.keyboardShortcut(.cancelAction)
         Button(ui("儲存")) {
+          guard canSave else { return }
           if let err = onSave(normalizedCode, text) {
             saveErrorKey = err
           } else {
@@ -488,7 +489,13 @@ private struct CsvImportPreviewSheet: View {
     guard let preview, preview.status == 0 else { return false }
     let resultingCount = policy == 2 ? (preview.addCount + preview.duplicateCount)
                                      : (existing.count + preview.addCount)
-    return resultingCount > kMaxSnippetCount
+    return resultingCount > maxSnippetCount
+  }
+
+  private var omittedRowCount: Int {
+    guard let preview, preview.status == 0 else { return 0 }
+    let total = preview.addCount + preview.duplicateCount + preview.errorCount
+    return max(0, total - preview.rows.count)
   }
 
   private func badgeText(for row: CsvPreviewRow) -> (String, Color) {
@@ -510,6 +517,9 @@ private struct CsvImportPreviewSheet: View {
       }
 
       if let preview {
+        if preview.status == 0 || preview.status == 3 {
+          Toggle(ui("略過首列標題"), isOn: $skipHeader)
+        }
         if preview.status != 0 {
           Text(ui(preview.error)).foregroundStyle(.red)
         } else {
@@ -536,7 +546,6 @@ private struct CsvImportPreviewSheet: View {
           }
 
           VStack(alignment: .leading, spacing: 8) {
-            Toggle(ui("略過首列標題"), isOn: $skipHeader)
             if preview.duplicateCount > 0 || !existing.isEmpty {
               Picker(ui("遇到重複代碼時的處理方式"), selection: $policy) {
                 Text(ui("略過重複（保留現有）")).tag(0)
@@ -555,37 +564,45 @@ private struct CsvImportPreviewSheet: View {
             }
           }
 
-          List(preview.rows) { row in
-            let (label, color) = badgeText(for: row)
-            HStack(spacing: 8) {
-              Text(label)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(color)
-                .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(color.opacity(0.14), in: Capsule())
-                .frame(width: 52)
-              Text(verbatim: row.code.isEmpty ? "—" : row.code)
-                .font(.system(.callout, design: .monospaced).weight(.semibold))
-                .lineLimit(1)
-                .frame(width: 84, alignment: .leading)
-              VStack(alignment: .leading, spacing: 2) {
-                if row.kind == 2 {
-                  Text(ui("第 %s 行：%s", String(row.line), ui(row.error)))
-                    .font(.callout)
-                    .foregroundStyle(.red)
-                } else {
-                  Text(verbatim: row.text.replacingOccurrences(of: "\n", with: " ↵ "))
-                    .font(.callout)
-                    .lineLimit(1)
-                  if row.kind == 1 && !row.existingText.isEmpty {
-                    let prefix = policy == 0 ? "保留：%s" : "原：%s"
-                    Text(ui(prefix, row.existingText.replacingOccurrences(of: "\n", with: " ↵ ")))
-                      .font(.caption)
-                      .foregroundStyle(.secondary)
+          List {
+            ForEach(preview.rows) { row in
+              let (label, color) = badgeText(for: row)
+              HStack(spacing: 8) {
+                Text(label)
+                  .font(.caption2.weight(.semibold))
+                  .foregroundStyle(color)
+                  .padding(.horizontal, 6).padding(.vertical, 2)
+                  .background(color.opacity(0.14), in: Capsule())
+                  .frame(width: 52)
+                Text(verbatim: row.code.isEmpty ? "—" : row.code)
+                  .font(.system(.callout, design: .monospaced).weight(.semibold))
+                  .lineLimit(1)
+                  .frame(width: 84, alignment: .leading)
+                VStack(alignment: .leading, spacing: 2) {
+                  if row.kind == 2 {
+                    Text(ui("第 %s 行：%s", String(row.line), ui(row.error)))
+                      .font(.callout)
+                      .foregroundStyle(.red)
+                  } else {
+                    Text(verbatim: row.text.replacingOccurrences(of: "\n", with: " ↵ "))
+                      .font(.callout)
                       .lineLimit(1)
+                    if row.kind == 1 && !row.existingText.isEmpty {
+                      let prefix = policy == 0 ? "保留：%s" : "原：%s"
+                      Text(ui(prefix, row.existingText.replacingOccurrences(of: "\n", with: " ↵ ")))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    }
                   }
                 }
               }
+            }
+            if omittedRowCount > 0 {
+              Text(ui("尚有 %s 筆未顯示", String(omittedRowCount)))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .center)
             }
           }
           .frame(minHeight: 220)
@@ -620,5 +637,6 @@ private struct CsvImportPreviewSheet: View {
     .frame(width: 560, height: 520)
     .onAppear(perform: recompute)
     .onChange(of: skipHeader) { _ in recompute() }
+    .onChange(of: existing) { _ in recompute() }
   }
 }

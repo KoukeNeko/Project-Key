@@ -1618,6 +1618,7 @@ fire_and_forget SettingsWindow::Restore() {
   }
   if (failed) restore_.Content(box_value(Tr("無法刪除資料")));
   co_await SendToServer(Request::kClearChoices);
+  ReloadSnippets();
 }
 
 void OpenSettings(const wchar_t* editFile) {

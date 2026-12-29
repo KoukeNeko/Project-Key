@@ -147,7 +147,7 @@ std::vector<RawCsvRecord> ParseRfc4180Records(std::string_view input) {
     const bool allEmpty = std::all_of(record.fields.begin(), record.fields.end(), [](const std::string& f) {
       return TrimAsciiSpaces(f).empty();
     });
-    if (recordHasContent && !allEmpty) {
+    if (record.unclosedQuote || record.malformedQuote || (recordHasContent && !allEmpty)) {
       records.push_back(std::move(record));
     }
   }
@@ -436,7 +436,7 @@ SnippetCsvPreview PreviewSnippetsCsv(std::string_view csvBytes,
   SnippetCsvPreview preview;
   if (csvBytes.size() > kMaxSnippetCsvBytes) {
     preview.status = SnippetCsvStatus::kTooLarge;
-    preview.error = "CSV 檔案超過 2 MB 上限";
+    preview.error = "CSV 檔案超過 20 MB 上限";
     return preview;
   }
   if (!IsValidSnippetUtf8(csvBytes)) {
@@ -468,6 +468,14 @@ SnippetCsvPreview PreviewSnippetsCsv(std::string_view csvBytes,
 
   // Deduplicate codes inside the same CSV file: keep the last occurrence so counts match ApplySnippetsImport.
   std::unordered_map<std::string, size_t> seenInCsv;
+  size_t storedErrorRows = 0;
+  auto pushErrorRow = [&](SnippetImportRow row) {
+    ++preview.errorCount;
+    if (storedErrorRows < kMaxSnippetPreviewDisplayRows) {
+      preview.rows.push_back(std::move(row));
+      ++storedErrorRows;
+    }
+  };
   for (size_t i = startIndex; i < records.size(); ++i) {
     const auto& record = records[i];
     SnippetImportRow row;
@@ -477,32 +485,28 @@ SnippetCsvPreview PreviewSnippetsCsv(std::string_view csvBytes,
       row.kind = SnippetImportRowKind::kError;
       row.code = record.fields.empty() ? "" : std::string(TrimAsciiSpaces(record.fields[0]));
       row.error = "引號未正確閉合";
-      preview.rows.push_back(std::move(row));
-      ++preview.errorCount;
+      pushErrorRow(std::move(row));
       continue;
     }
     if (record.malformedQuote) {
       row.kind = SnippetImportRowKind::kError;
       row.code = record.fields.empty() ? "" : std::string(TrimAsciiSpaces(record.fields[0]));
       row.error = "引號格式錯誤";
-      preview.rows.push_back(std::move(row));
-      ++preview.errorCount;
+      pushErrorRow(std::move(row));
       continue;
     }
     if (record.fields.size() < 2) {
       row.kind = SnippetImportRowKind::kError;
       row.code = record.fields.empty() ? "" : std::string(TrimAsciiSpaces(record.fields[0]));
       row.error = "欄位不足，需要「代碼,內容」兩欄";
-      preview.rows.push_back(std::move(row));
-      ++preview.errorCount;
+      pushErrorRow(std::move(row));
       continue;
     }
     if (record.fields.size() > 2) {
       row.kind = SnippetImportRowKind::kError;
       row.code = std::string(TrimAsciiSpaces(record.fields[0]));
       row.error = "欄位過多，僅支援「代碼,內容」兩欄";
-      preview.rows.push_back(std::move(row));
-      ++preview.errorCount;
+      pushErrorRow(std::move(row));
       continue;
     }
 
@@ -513,16 +517,14 @@ SnippetCsvPreview PreviewSnippetsCsv(std::string_view csvBytes,
       row.code = std::string(TrimAsciiSpaces(rawCode));
       row.text = normalizedText;
       row.error = codeErr;
-      preview.rows.push_back(std::move(row));
-      ++preview.errorCount;
+      pushErrorRow(std::move(row));
       continue;
     }
     if (const char* textErr = ValidateSnippetText(normalizedText)) {
       row.kind = SnippetImportRowKind::kError;
       row.code = NormalizeSnippetCode(rawCode);
       row.error = textErr;
-      preview.rows.push_back(std::move(row));
-      ++preview.errorCount;
+      pushErrorRow(std::move(row));
       continue;
     }
 
@@ -632,7 +634,8 @@ std::string SnippetCsvPreviewToJson(const SnippetCsvPreview& preview) {
   out += ",\"errorCount\":";
   out += std::to_string(preview.errorCount);
   out += ",\"rows\":[";
-  for (size_t i = 0; i < preview.rows.size(); ++i) {
+  const size_t shown = std::min(preview.rows.size(), kMaxSnippetPreviewDisplayRows);
+  for (size_t i = 0; i < shown; ++i) {
     const auto& row = preview.rows[i];
     if (i > 0) out.push_back(',');
     out += "{\"line\":";
@@ -717,7 +720,7 @@ bool ReadCsvImportFile(const std::string& path, std::string& bytes, const char*&
     return false;
   }
   if (fileSize > kMaxSnippetCsvBytes) {
-    errorKey = "CSV 檔案超過 2 MB 上限";
+    errorKey = "CSV 檔案超過 20 MB 上限";
     return false;
   }
   std::ifstream in(Path(path), std::ios::binary);

@@ -16,6 +16,10 @@ namespace ProjectKey.Settings;
 
 // 文字範本 (#275): encrypted storage + RFC 4180 CSV import/export (core/engine/common/TextSnippets.h).
 public sealed partial class MainWindow {
+  [DllImport("ProjectKeyStats.dll", ExactSpelling = true)]
+  [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
+  private static extern int MaxSnippetCount();
+
   [DllImport("ProjectKeyStats.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
   [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
   private static extern int LoadSnippetsData(string file, out IntPtr jsonOut, out IntPtr rawOut);
@@ -24,7 +28,7 @@ public sealed partial class MainWindow {
   [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
   private static extern int SaveSnippetsData(string file,
                                              [MarshalAs(UnmanagedType.LPUTF8Str)] string rawOriginal,
-                                             [MarshalAs(UnmanagedType.LPUTF8Str)] string serialized,
+                                             IntPtr[] codes, IntPtr[] texts, int count,
                                              out IntPtr savedRawOut);
 
   [DllImport("ProjectKeyStats.dll", ExactSpelling = true)]
@@ -50,18 +54,18 @@ public sealed partial class MainWindow {
   [DllImport("ProjectKeyStats.dll", ExactSpelling = true)]
   [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
   private static extern IntPtr PreviewSnippetsCsvJson([MarshalAs(UnmanagedType.LPUTF8Str)] string csvUtf8,
-                                                      [MarshalAs(UnmanagedType.LPUTF8Str)] string existingSerialized,
-                                                      int skipHeader);
+                                                      IntPtr[] existingCodes, IntPtr[] existingTexts,
+                                                      int existingCount, int skipHeader);
 
   [DllImport("ProjectKeyStats.dll", ExactSpelling = true)]
   [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
   private static extern IntPtr ApplySnippetsCsvJson([MarshalAs(UnmanagedType.LPUTF8Str)] string csvUtf8,
-                                                    [MarshalAs(UnmanagedType.LPUTF8Str)] string existingSerialized,
-                                                    int skipHeader, int policy);
+                                                    IntPtr[] existingCodes, IntPtr[] existingTexts,
+                                                    int existingCount, int skipHeader, int policy);
 
   [DllImport("ProjectKeyStats.dll", ExactSpelling = true)]
   [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
-  private static extern IntPtr FormatSnippetsCsvText([MarshalAs(UnmanagedType.LPUTF8Str)] string serialized);
+  private static extern IntPtr FormatSnippetsCsvText(IntPtr[] codes, IntPtr[] texts, int count);
 
   [DllImport("ProjectKeyStats.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
   [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
@@ -72,10 +76,31 @@ public sealed partial class MainWindow {
   private sealed record CsvPreviewResult(int Status, string Error, bool DetectedHeader, int AddCount, int DuplicateCount,
                                          int ErrorCount, List<CsvPreviewRowEntry> Rows);
 
-  private const int MaxSnippetCount = 5000;
   private List<SnippetEntry> snippets = [];
   private string snippetsRaw = "";
   private bool snippetsLoaded;
+
+  private static int SnippetCountLimit() {
+    return MaxSnippetCount();
+  }
+
+  private static T WithSnippetArrays<T>(IReadOnlyList<SnippetEntry> list, Func<IntPtr[], IntPtr[], int, T> call) {
+    int count = list.Count;
+    var codes = new IntPtr[count];
+    var texts = new IntPtr[count];
+    try {
+      for (int i = 0; i < count; i++) {
+        codes[i] = Marshal.StringToCoTaskMemUTF8(list[i].Code);
+        texts[i] = Marshal.StringToCoTaskMemUTF8(list[i].Text);
+      }
+      return call(codes, texts, count);
+    } finally {
+      for (int i = 0; i < count; i++) {
+        if (codes[i] != IntPtr.Zero) Marshal.FreeCoTaskMem(codes[i]);
+        if (texts[i] != IntPtr.Zero) Marshal.FreeCoTaskMem(texts[i]);
+      }
+    }
+  }
 
   private void BindSnippets() {
     Bind(TextSnippets, "TextSnippets", true);
@@ -94,28 +119,6 @@ public sealed partial class MainWindow {
     } finally {
       Marshal.FreeCoTaskMem(ptr);
     }
-  }
-
-  private static string EscapeSnippetField(string s) {
-    var sb = new StringBuilder(s.Length);
-    foreach (char ch in s) {
-      switch (ch) {
-        case '\\': sb.Append(@"\\"); break;
-        case '\t': sb.Append(@"\t"); break;
-        case '\r': sb.Append(@"\r"); break;
-        case '\n': sb.Append(@"\n"); break;
-        default: sb.Append(ch); break;
-      }
-    }
-    return sb.ToString();
-  }
-
-  private static string SerializeSnippetsTsv(IEnumerable<SnippetEntry> list) {
-    var sb = new StringBuilder();
-    foreach (var item in list) {
-      sb.Append(EscapeSnippetField(item.Code)).Append('\t').Append(EscapeSnippetField(item.Text)).Append('\n');
-    }
-    return sb.ToString();
   }
 
   private static List<SnippetEntry> ParseSnippetsJson(string json) {
@@ -184,8 +187,9 @@ public sealed partial class MainWindow {
     IntPtr savedPtr = IntPtr.Zero;
     string errorMessage;
     try {
-      string tsv = SerializeSnippetsTsv(updated);
-      if (SaveSnippetsData(SnippetsFilePath(), snippetsRaw, tsv, out savedPtr) != 0) {
+      int ok = WithSnippetArrays(updated, (codes, texts, count) =>
+          SaveSnippetsData(SnippetsFilePath(), snippetsRaw, codes, texts, count, out savedPtr));
+      if (ok != 0) {
         snippetsRaw = TakeComUtf8(savedPtr) ?? snippetsRaw;
         savedPtr = IntPtr.Zero;
         snippets = updated;
@@ -369,7 +373,7 @@ public sealed partial class MainWindow {
     };
 
     string ValidateAndGetNormalized(out string? cErr, out string? tErr) {
-      bool atLimit = existing == null && snippets.Count >= MaxSnippetCount;
+      bool atLimit = existing == null && snippets.Count >= SnippetCountLimit();
       IntPtr errPtr = ValidateSnippetCodeText(codeBox.Text);
       cErr = atLimit
           ? InterfaceLanguage.Text("已達範本數量上限（5,000 筆）")
@@ -385,7 +389,7 @@ public sealed partial class MainWindow {
     }
 
     void UpdateValidation() {
-      bool atLimit = existing == null && snippets.Count >= MaxSnippetCount;
+      bool atLimit = existing == null && snippets.Count >= SnippetCountLimit();
       ValidateAndGetNormalized(out string? cErr, out string? tErr);
       codeErr.Text = cErr ?? "";
       codeErr.Visibility = (atLimit || !string.IsNullOrEmpty(codeBox.Text)) && cErr != null ? Visibility.Visible : Visibility.Collapsed;
@@ -414,7 +418,9 @@ public sealed partial class MainWindow {
         updated.Add(new SnippetEntry(normalized, body));
       }
       if (!SaveSnippets(updated)) {
-        textErr.Text = SnippetsWarning.Message;
+        string err = SnippetsWarning.Message;
+        UpdateValidation();
+        textErr.Text = err;
         textErr.Visibility = Visibility.Visible;
         args.Cancel = true;
       }
@@ -445,9 +451,9 @@ public sealed partial class MainWindow {
       return;
     }
 
-    string existingTsv = SerializeSnippetsTsv(snippets);
     bool skipHeader = DetectSnippetCsvHeaderText(csvText) != 0;
-    CsvPreviewResult? initial = ParseCsvPreviewJson(TakeComUtf8(PreviewSnippetsCsvJson(csvText, existingTsv, skipHeader ? 1 : 0)));
+    CsvPreviewResult? initial = ParseCsvPreviewJson(TakeComUtf8(WithSnippetArrays(
+        snippets, (codes, texts, count) => PreviewSnippetsCsvJson(csvText, codes, texts, count, skipHeader ? 1 : 0))));
     if (initial == null || initial.Status != 0) {
       SnippetsWarning.Message = InterfaceLanguage.Text(string.IsNullOrEmpty(initial?.Error) ? "無法讀取文字範本" : initial.Error);
       SnippetsWarning.IsOpen = true;
@@ -493,7 +499,8 @@ public sealed partial class MainWindow {
       bool skip = headerCheck.IsChecked == true;
       int policy = Math.Max(0, policyBox.SelectedIndex);
       replaceWarn.IsOpen = policy == 2 && snippets.Count > 0;
-      var preview = ParseCsvPreviewJson(TakeComUtf8(PreviewSnippetsCsvJson(csvText, existingTsv, skip ? 1 : 0)));
+      var preview = ParseCsvPreviewJson(TakeComUtf8(WithSnippetArrays(
+          snippets, (codes, texts, count) => PreviewSnippetsCsvJson(csvText, codes, texts, count, skip ? 1 : 0))));
       rowsPanel.Children.Clear();
       if (preview == null || preview.Status != 0) {
         summaryText.Text = InterfaceLanguage.Text(string.IsNullOrEmpty(preview?.Error) ? "無法讀取文字範本" : preview.Error);
@@ -508,7 +515,7 @@ public sealed partial class MainWindow {
       int writeCount = policy == 0 ? preview.AddCount : preview.AddCount + preview.DuplicateCount;
       int resultingCount = policy == 2 ? (preview.AddCount + preview.DuplicateCount)
                                        : (snippets.Count + preview.AddCount);
-      bool exceedsLimit = resultingCount > MaxSnippetCount;
+      bool exceedsLimit = resultingCount > SnippetCountLimit();
       if (exceedsLimit) {
         replaceWarn.Severity = InfoBarSeverity.Error;
         replaceWarn.Message = InterfaceLanguage.Text("已達範本數量上限（5,000 筆）");
@@ -547,6 +554,16 @@ public sealed partial class MainWindow {
         rowGrid.Children.Add(dt);
         rowsPanel.Children.Add(rowGrid);
       }
+      int totalRows = preview.AddCount + preview.DuplicateCount + preview.ErrorCount;
+      if (totalRows > preview.Rows.Count) {
+        rowsPanel.Children.Add(new TextBlock {
+          Text = InterfaceLanguage.Text("尚有 %s 筆未顯示").Replace("%s", (totalRows - preview.Rows.Count).ToString()),
+          Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+          Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+          HorizontalAlignment = HorizontalAlignment.Center,
+          Margin = new Thickness(0, 6, 0, 2),
+        });
+      }
     }
 
     headerCheck.Checked += (_, _) => RefreshPreview();
@@ -557,7 +574,8 @@ public sealed partial class MainWindow {
     dialog.PrimaryButtonClick += (_, args) => {
       bool skip = headerCheck.IsChecked == true;
       int policy = Math.Max(0, policyBox.SelectedIndex);
-      string? mergedJson = TakeComUtf8(ApplySnippetsCsvJson(csvText, existingTsv, skip ? 1 : 0, policy));
+      string? mergedJson = TakeComUtf8(WithSnippetArrays(
+          snippets, (codes, texts, count) => ApplySnippetsCsvJson(csvText, codes, texts, count, skip ? 1 : 0, policy)));
       if (mergedJson == null) {
         replaceWarn.Severity = InfoBarSeverity.Error;
         replaceWarn.Message = StorageMessage("無法儲存文字範本");
@@ -566,8 +584,10 @@ public sealed partial class MainWindow {
         return;
       }
       if (!SaveSnippets(ParseSnippetsJson(mergedJson))) {
+        string err = SnippetsWarning.Message;
+        RefreshPreview();
         replaceWarn.Severity = InfoBarSeverity.Error;
-        replaceWarn.Message = SnippetsWarning.Message;
+        replaceWarn.Message = err;
         replaceWarn.IsOpen = true;
         args.Cancel = true;
       }
@@ -582,7 +602,7 @@ public sealed partial class MainWindow {
     var picked = await picker.PickSaveFileAsync();
     if (picked == null) return;
     try {
-      string? csv = TakeComUtf8(FormatSnippetsCsvText(SerializeSnippetsTsv(snippets)));
+      string? csv = TakeComUtf8(WithSnippetArrays(snippets, (codes, texts, count) => FormatSnippetsCsvText(codes, texts, count)));
       if (csv == null || WriteCsvExportBytes(picked.Path, csv) == 0) {
         SnippetsWarning.Message = InterfaceLanguage.Text("匯出失敗，請確認寫入權限後重試。");
         SnippetsWarning.IsOpen = true;

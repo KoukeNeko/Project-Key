@@ -293,11 +293,13 @@ void ReloadTextSnippets(Environment& env) {
   std::vector<TextSnippet> snippets;
   std::string raw;
   if (!ReadSnippetsFile(path, snippets, raw)) {
-    // Keep the previous valid index (or an empty one on first load) and remember the failed stamp
-    // so a corrupt file is not re-read on every composition start; never overwrite the file.
+    // Keep the previous valid index (or an empty one on first load) and never overwrite the file.
+    // Cache only definite invalid-format errors by stamp so transient I/O, lock, or Keychain errors
+    // recover on the next reload without the file's metadata changing.
     env.textSnippetsLoaded = false;
     env.textSnippetsStamp.reset();
-    env.textSnippetsFailedStamp = stamp;
+    if (LearningFile::lastFailure == LearningFile::kInvalidError) env.textSnippetsFailedStamp = stamp;
+    else env.textSnippetsFailedStamp.reset();
     if (!env.textSnippets) env.textSnippets = std::make_shared<TextSnippetIndex>();
     return;
   }

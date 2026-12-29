@@ -517,6 +517,7 @@ public sealed partial class MainWindow : Window {
       Restore.Content = InterfaceLanguage.Text("無法刪除資料");
     }
     await SendToServer(7);  // Protocol.h: Request::kClearChoices
+    ReloadSnippets();
   }
 
   // PROJECTKEY_DATA_DIR overrides it, as for the engine server (Server.cpp UserData).

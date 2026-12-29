@@ -1000,7 +1000,8 @@ class SettingsWindow {
 
   void addSnippets(const Section& section, const Row& row) {
     section.form->addRow(Bold(row.title));
-    section.form->addRow(BuildSnippetsWidget(&window));
+    snippetsWidget = BuildSnippetsWidget(&window);
+    section.form->addRow(snippetsWidget);
   }
 
   void addStats(const Section& section, const Row& row) {
@@ -1058,6 +1059,7 @@ class SettingsWindow {
       for (const auto& show : showConfig) show(config);
       if (question.clickedButton() != data) return;
       if (!RemoveUserData()) restore->setText(Interface::Tr("無法刪除資料"));
+      if (snippetsWidget) ReloadSnippetsWidget(snippetsWidget);
       std::string token = WriteClearAllToken();
       if (token.empty() || engine.call("ClearAll", QString::fromStdString(token)).type() == QDBusMessage::ErrorMessage) {
         DiscardClearAllToken();
@@ -1244,6 +1246,7 @@ class SettingsWindow {
   std::vector<std::function<void(const QVariantMap&)>> showConfig;
   QNetworkAccessManager network;
   QVBoxLayout* updatesColumn = nullptr;
+  QWidget* snippetsWidget = nullptr;
   QFormLayout* about = nullptr;
   std::vector<GatedRow> gated;
   std::unique_ptr<QtUpdateUI> updateUI = std::make_unique<QtUpdateUI>();

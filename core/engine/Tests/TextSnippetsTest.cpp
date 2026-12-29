@@ -1,5 +1,6 @@
 // Unit tests for core/engine/common/TextSnippets.h (#275): validation, storage escaping,
 // RFC 4180 CSV import/export, conflict policies, encryption, and concurrent conflict detection.
+#undef NDEBUG
 #include <cassert>
 #include <cstring>
 #include <filesystem>
@@ -173,6 +174,42 @@ void TestCsvImportAndExport() {
   assert(malformedPreview.rows[3].kind == SnippetImportRowKind::kError && malformedPreview.rows[3].error == "欄位過多，僅支援「代碼,內容」兩欄");
   assert(malformedPreview.rows[4].kind == SnippetImportRowKind::kAdd && malformedPreview.rows[4].code == "ok");
 
+  // Unclosed quote on an otherwise empty trailing row must NOT be skipped as a blank line.
+  {
+    auto p = PreviewSnippetsCsv("ok,value\n\"", {}, false);
+    assert(p.status == SnippetCsvStatus::kOk);
+    assert(p.addCount == 1 && p.errorCount == 1);
+    assert(p.rows.size() == 2 && p.rows[1].kind == SnippetImportRowKind::kError);
+  }
+
+  // Huge error CSV keeps accurate errorCount while capping stored preview rows.
+  {
+    std::string manyErrors;
+    manyErrors.reserve(4000);
+    for (size_t i = 0; i < 1000; ++i) manyErrors += "x\n";
+    auto p = PreviewSnippetsCsv(manyErrors, {}, false);
+    assert(p.status == SnippetCsvStatus::kOk);
+    assert(p.errorCount == 1000);
+    assert(p.rows.size() == kMaxSnippetPreviewDisplayRows);
+  }
+
+  // Exported CSV of a valid >2 MiB collection must re-import cleanly via the same pipeline.
+  {
+    std::vector<TextSnippet> large;
+    const std::string body(kMaxSnippetTextBytes, 'a');
+    for (size_t i = 0; i < 520; ++i) {
+      large.push_back({"k" + std::to_string(i), body});
+    }
+    const std::string exported = FormatSnippetsCsv(large);
+    assert(exported.size() > 2 * 1024 * 1024);
+    assert(DetectSnippetCsvHeader(exported));
+    auto p = PreviewSnippetsCsv(exported, {}, true);
+    assert(p.status == SnippetCsvStatus::kOk);
+    assert(p.addCount == 520 && p.errorCount == 0);
+    auto applied = ApplySnippetsImport({}, p, SnippetConflictPolicy::kSkip);
+    assert(applied.snippets == large);
+  }
+
   // Invalid UTF-8 (e.g. Big5 bytes) rejected clearly.
   std::string big5 = "ad,\xA5\x78\xA5\x5F\xA5\xAB\n";
   auto badUtf8 = PreviewSnippetsCsv(big5, {}, false);
@@ -232,7 +269,8 @@ void TestFileIoAndEncryption() {
     const std::string corruptFile = Utf8(dir / "corrupt-snippets.txt");
     const std::string garbage("not-a-tsv-line\n\x00\xFF\xFE\n", 19);
     {
-      std::ofstream out(corruptFile, std::ios::binary | std::ios::trunc);
+      std::ofstream out(Path(corruptFile), std::ios::binary | std::ios::trunc);
+      assert(out);
       out.write(garbage.data(), static_cast<std::streamsize>(garbage.size()));
     }
     std::vector<TextSnippet> corruptLoaded;
@@ -242,7 +280,8 @@ void TestFileIoAndEncryption() {
     assert(corruptLoaded.empty() && corruptRaw.empty());
     // Saving with empty rawOriginal must NOT overwrite the corrupt file.
     assert(!SaveSnippetsFile(corruptFile, corruptRaw, {{"a", "b"}}));
-    std::ifstream in(corruptFile, std::ios::binary);
+    std::ifstream in(Path(corruptFile), std::ios::binary);
+    assert(in);
     std::string onDisk((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     assert(onDisk == garbage);
   }
@@ -279,6 +318,22 @@ void TestFileIoAndEncryption() {
   LearningFile::codec = xorCodec;
   assert(ReadSnippetsFile(file, loaded, raw));
   assert(loaded == initial);
+
+  // Re-entrant same-thread Lock allows callers holding the folder lock to trigger migration reads.
+  {
+    const std::string plainFile = Utf8(dir / "plain-migrate.txt");
+    {
+      std::ofstream out(Path(plainFile), std::ios::binary | std::ios::trunc);
+      assert(out);
+      out << "ad\t台北市\n";
+    }
+    LearningFile::Lock outer(plainFile);
+    assert(outer);
+    std::vector<TextSnippet> migrated;
+    std::string migratedRaw;
+    assert(ReadSnippetsFile(plainFile, migrated, migratedRaw));
+    assert(migrated.size() == 1 && migrated[0].code == "ad");
+  }
   LearningFile::codec = nullptr;
 #endif
 

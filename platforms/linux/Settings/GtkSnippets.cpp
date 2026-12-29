@@ -187,6 +187,7 @@ void OpenSnippetEditor(SnippetsUI* ui, std::optional<TextSnippet> existing) {
     GtkLabel* codeErr;
     GtkLabel* textErr;
     GtkWidget* saveBtn;
+    bool (*validate)(EditorState*) = nullptr;
   };
   AdwDialog* dialog = adw_dialog_new();
   adw_dialog_set_title(dialog, Interface::Tr(existing ? "編輯文字範本" : "新增文字範本"));
@@ -271,11 +272,13 @@ void OpenSnippetEditor(SnippetsUI* ui, std::optional<TextSnippet> existing) {
     gtk_widget_set_sensitive(s->saveBtn, ok);
     return ok;
   };
+  state->validate = validate;
   g_signal_connect_swapped(codeEntry, "changed", G_CALLBACK(validate), state);
   g_signal_connect_swapped(buffer, "changed", G_CALLBACK(validate), state);
   g_signal_connect_swapped(cancel, "clicked", G_CALLBACK(adw_dialog_close), dialog);
-  g_signal_connect(save, "clicked", G_CALLBACK(+[](GtkButton*, gpointer data) {
+  auto onSave = +[](GtkButton*, gpointer data) {
     auto* s = static_cast<EditorState*>(data);
+    if (!s->validate(s)) return;
     std::string norm = NormalizeSnippetCode(gtk_editable_get_text(s->codeEntry));
     GtkTextIter start, end;
     gtk_text_buffer_get_bounds(s->textBuffer, &start, &end);
@@ -293,11 +296,14 @@ void OpenSnippetEditor(SnippetsUI* ui, std::optional<TextSnippet> existing) {
     if (SaveSnippets(s->ui, std::move(updated))) {
       adw_dialog_close(s->dialog);
     } else {
-      const char* err = gtk_label_get_text(GTK_LABEL(s->ui->errorLabel));
-      gtk_label_set_text(s->textErr, err && *err ? err : Interface::Tr("無法儲存文字範本"));
+      const char* rawErr = gtk_label_get_text(GTK_LABEL(s->ui->errorLabel));
+      std::string err = rawErr && *rawErr ? rawErr : Interface::Tr("無法儲存文字範本");
+      s->validate(s);
+      gtk_label_set_text(s->textErr, err.c_str());
       gtk_widget_set_visible(GTK_WIDGET(s->textErr), true);
     }
-  }), state);
+  };
+  g_signal_connect(save, "clicked", G_CALLBACK(onSave), state);
 
   validate(state);
   adw_dialog_present(dialog, ui->root);
@@ -320,6 +326,7 @@ void OpenCsvImportPreview(SnippetsUI* ui, const std::string& fileName, std::stri
     GtkLabel* replaceWarn;
     GtkListBox* rowsList;
     GtkWidget* importBtn;
+    void (*refresh)(PreviewState*) = nullptr;
   };
   AdwDialog* dialog = adw_dialog_new();
   std::string title = std::string(Interface::Tr("匯入 CSV 預覽")) + " — " + fileName;
@@ -409,7 +416,9 @@ void OpenCsvImportPreview(SnippetsUI* ui, const std::string& fileName, std::stri
     gtk_button_set_label(GTK_BUTTON(s->importBtn), btnLabel.c_str());
     gtk_widget_set_sensitive(s->importBtn, writeCount > 0 && !exceedsLimit);
 
-    for (const auto& r : preview.rows) {
+    const size_t shown = std::min(preview.rows.size(), kMaxSnippetPreviewDisplayRows);
+    for (size_t i = 0; i < shown; ++i) {
+      const auto& r = preview.rows[i];
       GtkWidget* row = adw_action_row_new();
       adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), false);
       adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), r.code.empty() ? "—" : r.code.c_str());
@@ -425,11 +434,19 @@ void OpenCsvImportPreview(SnippetsUI* ui, const std::string& fileName, std::stri
       adw_action_row_add_suffix(ADW_ACTION_ROW(row), tag);
       gtk_list_box_append(s->rowsList, row);
     }
+    const size_t totalRows = preview.addCount + preview.duplicateCount + preview.errorCount;
+    if (totalRows > shown) {
+      GtkWidget* more = adw_action_row_new();
+      adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(more), false);
+      adw_preferences_row_set_title(ADW_PREFERENCES_ROW(more), TrArgs("尚有 %s 筆未顯示", {std::to_string(totalRows - shown)}).c_str());
+      gtk_list_box_append(s->rowsList, more);
+    }
   };
+  state->refresh = refresh;
   g_signal_connect_swapped(headerCheck, "toggled", G_CALLBACK(refresh), state);
   g_signal_connect_swapped(policyDrop, "notify::selected", G_CALLBACK(refresh), state);
   g_signal_connect_swapped(cancel, "clicked", G_CALLBACK(adw_dialog_close), dialog);
-  g_signal_connect(importBtn, "clicked", G_CALLBACK(+[](GtkButton*, gpointer data) {
+  auto onImport = +[](GtkButton*, gpointer data) {
     auto* s = static_cast<PreviewState*>(data);
     bool skip = gtk_check_button_get_active(s->headerCheck);
     guint policy = gtk_drop_down_get_selected(s->policyDrop);
@@ -444,11 +461,14 @@ void OpenCsvImportPreview(SnippetsUI* ui, const std::string& fileName, std::stri
     if (SaveSnippets(s->ui, std::move(applied.snippets))) {
       adw_dialog_close(s->dialog);
     } else {
-      const char* err = gtk_label_get_text(GTK_LABEL(s->ui->errorLabel));
-      gtk_label_set_text(s->replaceWarn, err && *err ? err : Interface::Tr("無法儲存文字範本"));
+      const char* rawErr = gtk_label_get_text(GTK_LABEL(s->ui->errorLabel));
+      std::string err = rawErr && *rawErr ? rawErr : Interface::Tr("無法儲存文字範本");
+      s->refresh(s);
+      gtk_label_set_text(s->replaceWarn, err.c_str());
       gtk_widget_set_visible(GTK_WIDGET(s->replaceWarn), true);
     }
-  }), state);
+  };
+  g_signal_connect(importBtn, "clicked", G_CALLBACK(onImport), state);
 
   refresh(state);
   adw_dialog_present(dialog, ui->root);

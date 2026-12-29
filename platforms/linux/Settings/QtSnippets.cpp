@@ -375,7 +375,9 @@ void OpenCsvImportPreview(const std::shared_ptr<QtSnippetsState>& s, const QStri
     importBtn->setText(TrArgs(policy == 2 ? "取代並匯入 %s 筆範本" : "匯入 %s 筆範本", {QString::number(writeCount)}));
     importBtn->setEnabled(writeCount > 0 && !exceedsLimit);
 
-    for (const auto& r : preview.rows) {
+    const size_t shown = std::min(preview.rows.size(), kMaxSnippetPreviewDisplayRows);
+    for (size_t i = 0; i < shown; ++i) {
+      const auto& r = preview.rows[i];
       const char* tagKey = r.kind == SnippetImportRowKind::kAdd ? "新增"
                          : r.kind == SnippetImportRowKind::kDuplicate ? (policy == 0 ? "略過" : policy == 1 ? "覆蓋" : "取代")
                          : "錯誤";
@@ -387,6 +389,10 @@ void OpenCsvImportPreview(const std::shared_ptr<QtSnippetsState>& s, const QStri
                               r.code.empty() ? QString("—") : QString::fromStdString(r.code),
                               detail);
       list->addItem(line);
+    }
+    const size_t totalRows = preview.addCount + preview.duplicateCount + preview.errorCount;
+    if (totalRows > shown) {
+      list->addItem(TrArgs("尚有 %s 筆未顯示", {QString::number(totalRows - shown)}));
     }
   };
   QObject::connect(headerCheck, &QCheckBox::toggled, &dialog, refresh);
@@ -408,6 +414,7 @@ void OpenCsvImportPreview(const std::shared_ptr<QtSnippetsState>& s, const QStri
       dialog.accept();
     } else {
       QString err = s->errorLabel->text();
+      refresh();
       replaceWarn->setStyleSheet("color: #d93025;");
       replaceWarn->setText(err.isEmpty() ? QString::fromUtf8(Interface::Tr("無法儲存文字範本")) : err);
       replaceWarn->setVisible(true);
@@ -472,6 +479,7 @@ QWidget* BuildSnippetsWidget(QWidget* parent) {
   layout->addLayout(footer);
 
   container->setProperty("languageRefresh", QVariant::fromValue(std::function<void()>([state] { RenderSnippets(state); })));
+  container->setProperty("reloadSnippets", QVariant::fromValue(std::function<void()>([state] { ReloadSnippets(state); })));
 
   QObject::connect(state->search, &QLineEdit::textChanged, container, [state] { RenderSnippets(state); });
   QObject::connect(state->addBtn, &QPushButton::clicked, container, [state] { OpenSnippetEditor(state, std::nullopt); });
@@ -506,4 +514,12 @@ QWidget* BuildSnippetsWidget(QWidget* parent) {
 
   ReloadSnippets(state);
   return container;
+}
+
+void ReloadSnippetsWidget(QWidget* widget) {
+  if (!widget) return;
+  QVariant fn = widget->property("reloadSnippets");
+  if (fn.canConvert<std::function<void()>>()) {
+    fn.value<std::function<void()>>()();
+  }
 }

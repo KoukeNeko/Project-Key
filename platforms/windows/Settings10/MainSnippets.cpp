@@ -39,24 +39,31 @@ bool ContainsInsensitive(std::string_view haystack, std::string_view needle) {
   return LowerAscii(haystack).find(LowerAscii(needle)) != std::string::npos;
 }
 
-std::optional<std::wstring> PickCsvFile(HWND owner, bool save) {
+struct CsvPickResult {
+  std::optional<std::wstring> path;
+  bool failed = false;
+};
+
+CsvPickResult PickCsvFile(HWND owner, bool save) {
   com_ptr<IFileDialog> dialog;
   HRESULT hr = CoCreateInstance(save ? CLSID_FileSaveDialog : CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
                                 save ? IID_IFileSaveDialog : IID_IFileOpenDialog, dialog.put_void());
-  if (FAILED(hr) || !dialog) return std::nullopt;
+  if (FAILED(hr) || !dialog) return {std::nullopt, true};
   std::wstring csvLabel(Tr("CSV 檔案"));
   COMDLG_FILTERSPEC filter{csvLabel.c_str(), L"*.csv"};
   dialog->SetFileTypes(1, &filter);
   dialog->SetDefaultExtension(L"csv");
   if (save) dialog->SetFileName(L"snippets.csv");
-  if (FAILED(dialog->Show(owner))) return std::nullopt;
+  hr = dialog->Show(owner);
+  if (hr == HRESULT_FROM_WIN32(ERROR_CANCELLED)) return {std::nullopt, false};
+  if (FAILED(hr)) return {std::nullopt, true};
   com_ptr<IShellItem> item;
-  if (FAILED(dialog->GetResult(item.put())) || !item) return std::nullopt;
+  if (FAILED(dialog->GetResult(item.put())) || !item) return {std::nullopt, true};
   PWSTR path = nullptr;
-  if (FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) || !path) return std::nullopt;
+  if (FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) || !path) return {std::nullopt, true};
   std::wstring result(path);
   CoTaskMemFree(path);
-  return result;
+  return {std::move(result), false};
 }
 
 }  // namespace
@@ -338,41 +345,50 @@ fire_and_forget SettingsWindow::OpenSnippetEditor(std::optional<TextSnippet> exi
     dialog.IsPrimaryButtonEnabled(ok);
     return ok;
   };
-  codeBox.TextChanged([validate](auto&&, auto&&) { validate(); });
-  textBox.TextChanged([validate](auto&&, auto&&) { validate(); });
+  auto codeChanged = codeBox.TextChanged(winrt::auto_revoke, [validate](auto&&, auto&&) { validate(); });
+  auto textChanged = textBox.TextChanged(winrt::auto_revoke, [validate](auto&&, auto&&) { validate(); });
   validate();
 
-  dialog.PrimaryButtonClick([this, existing, codeBox, textBox, textErr, validate](auto&&, ContentDialogButtonClickEventArgs const& args) {
-    if (!validate()) {
-      args.Cancel(true);
-      return;
-    }
-    std::string normCode = NormalizeSnippetCode(to_string(codeBox.Text()));
-    std::string body = NormalizeSnippetText(to_string(textBox.Text()));
-    auto updated = snippets_;
-    if (existing) {
-      auto it = std::find_if(updated.begin(), updated.end(), [&](const TextSnippet& s) { return s.code == existing->code; });
-      if (it != updated.end()) *it = {normCode, body};
-      else updated.push_back({normCode, body});
-    } else {
-      updated.push_back({normCode, body});
-    }
-    if (!SaveSnippets(std::move(updated))) {
-      textErr.Text(snippetsStatus_.Text());
-      textErr.Visibility(Visibility::Visible);
-      args.Cancel(true);
-    }
-  });
+  auto primaryClick = dialog.PrimaryButtonClick(
+      winrt::auto_revoke,
+      [this, existing, codeBox, textBox, textErr, validate](auto&&, ContentDialogButtonClickEventArgs const& args) {
+        if (!validate()) {
+          args.Cancel(true);
+          return;
+        }
+        std::string normCode = NormalizeSnippetCode(to_string(codeBox.Text()));
+        std::string body = NormalizeSnippetText(to_string(textBox.Text()));
+        auto updated = snippets_;
+        if (existing) {
+          auto it = std::find_if(updated.begin(), updated.end(), [&](const TextSnippet& s) { return s.code == existing->code; });
+          if (it != updated.end()) *it = {normCode, body};
+          else updated.push_back({normCode, body});
+        } else {
+          updated.push_back({normCode, body});
+        }
+        if (!SaveSnippets(std::move(updated))) {
+          hstring err = snippetsStatus_.Text();
+          validate();
+          textErr.Text(err);
+          textErr.Visibility(Visibility::Visible);
+          args.Cancel(true);
+        }
+      });
 
   co_await ShowDialog(dialog, root);
 }
 
 fire_and_forget SettingsWindow::ImportSnippetsCsv() {
   auto picked = PickCsvFile(hwnd, /*save=*/false);
-  if (!picked) co_return;
+  if (picked.failed) {
+    snippetsStatus_.Text(Tr("無法讀取文字範本"));
+    snippetsStatus_.Visibility(Visibility::Visible);
+    co_return;
+  }
+  if (!picked.path) co_return;
   std::string bytes;
   const char* errKey = nullptr;
-  if (!ReadCsvImportFile(Utf8(*picked), bytes, errKey)) {
+  if (!ReadCsvImportFile(Utf8(*picked.path), bytes, errKey)) {
     snippetsStatus_.Text(Tr(errKey ? errKey : "無法讀取文字範本"));
     snippetsStatus_.Visibility(Visibility::Visible);
     co_return;
@@ -410,7 +426,7 @@ fire_and_forget SettingsWindow::ImportSnippetsCsv() {
   }
 
   ContentDialog dialog;
-  std::wstring title = std::wstring(Tr("匯入 CSV 預覽")) + L" — " + fs::path(*picked).filename().wstring();
+  std::wstring title = std::wstring(Tr("匯入 CSV 預覽")) + L" — " + fs::path(*picked.path).filename().wstring();
   dialog.Title(box_value(hstring(title)));
   dialog.Content(panel);
   dialog.PrimaryButtonText(Tr("儲存"));
@@ -445,7 +461,9 @@ fire_and_forget SettingsWindow::ImportSnippetsCsv() {
     }
     dialog.PrimaryButtonText(Tr(policy == 2 ? "取代並匯入 %s 筆範本" : "匯入 %s 筆範本", std::to_wstring(writeCount)));
     dialog.IsPrimaryButtonEnabled(writeCount > 0 && !exceedsLimit);
-    for (const auto& r : preview.rows) {
+    const size_t shown = std::min(preview.rows.size(), kMaxSnippetPreviewDisplayRows);
+    for (size_t i = 0; i < shown; ++i) {
+      const auto& r = preview.rows[i];
       Grid row;
       row.ColumnSpacing(8);
       for (GridLength w : {GridLength{56, GridUnitType::Pixel}, GridLength{88, GridUnitType::Pixel}, GridLength{1, GridUnitType::Star}}) {
@@ -475,41 +493,57 @@ fire_and_forget SettingsWindow::ImportSnippetsCsv() {
       row.Children().Append(dt);
       rowsPanel.Children().Append(row);
     }
+    const size_t totalRows = preview.addCount + preview.duplicateCount + preview.errorCount;
+    if (totalRows > shown) {
+      TextBlock more = Text(Tr("尚有 %s 筆未顯示", std::to_wstring(totalRows - shown)), StyleNamed(L"Caption"));
+      more.HorizontalAlignment(HorizontalAlignment::Center);
+      more.Margin({0, 6, 0, 2});
+      rowsPanel.Children().Append(more);
+    }
   };
-  headerCheck.Checked([refresh](auto&&, auto&&) { refresh(); });
-  headerCheck.Unchecked([refresh](auto&&, auto&&) { refresh(); });
-  policyBox.SelectionChanged([refresh](auto&&, auto&&) { refresh(); });
+  auto headerChecked = headerCheck.Checked(winrt::auto_revoke, [refresh](auto&&, auto&&) { refresh(); });
+  auto headerUnchecked = headerCheck.Unchecked(winrt::auto_revoke, [refresh](auto&&, auto&&) { refresh(); });
+  auto policyChanged = policyBox.SelectionChanged(winrt::auto_revoke, [refresh](auto&&, auto&&) { refresh(); });
   refresh();
 
-  dialog.PrimaryButtonClick([this, bytes, headerCheck, policyBox, replaceWarn](auto&&, ContentDialogButtonClickEventArgs const& args) {
-    bool skip = headerCheck.IsChecked() && headerCheck.IsChecked().Value();
-    int policy = std::max(0, policyBox.SelectedIndex());
-    auto preview = PreviewSnippetsCsv(bytes, snippets_, skip);
-    if (preview.status != SnippetCsvStatus::kOk) {
-      args.Cancel(true);
-      return;
-    }
-    auto applied = ApplySnippetsImport(snippets_, preview, static_cast<SnippetConflictPolicy>(policy));
-    if (applied.limitReached) {
-      replaceWarn.Text(Tr("已達範本數量上限（5,000 筆）"));
-      replaceWarn.Visibility(Visibility::Visible);
-      args.Cancel(true);
-      return;
-    }
-    if (!SaveSnippets(std::move(applied.snippets))) {
-      replaceWarn.Text(snippetsStatus_.Text());
-      replaceWarn.Visibility(Visibility::Visible);
-      args.Cancel(true);
-    }
-  });
+  auto primaryClick = dialog.PrimaryButtonClick(
+      winrt::auto_revoke,
+      [this, bytes, headerCheck, policyBox, replaceWarn, refresh](auto&&, ContentDialogButtonClickEventArgs const& args) {
+        bool skip = headerCheck.IsChecked() && headerCheck.IsChecked().Value();
+        int policy = std::max(0, policyBox.SelectedIndex());
+        auto preview = PreviewSnippetsCsv(bytes, snippets_, skip);
+        if (preview.status != SnippetCsvStatus::kOk) {
+          args.Cancel(true);
+          return;
+        }
+        auto applied = ApplySnippetsImport(snippets_, preview, static_cast<SnippetConflictPolicy>(policy));
+        if (applied.limitReached) {
+          replaceWarn.Text(Tr("已達範本數量上限（5,000 筆）"));
+          replaceWarn.Visibility(Visibility::Visible);
+          args.Cancel(true);
+          return;
+        }
+        if (!SaveSnippets(std::move(applied.snippets))) {
+          hstring err = snippetsStatus_.Text();
+          refresh();
+          replaceWarn.Text(err);
+          replaceWarn.Visibility(Visibility::Visible);
+          args.Cancel(true);
+        }
+      });
 
   co_await ShowDialog(dialog, root);
 }
 
 void SettingsWindow::ExportSnippetsCsv() {
   auto picked = PickCsvFile(hwnd, /*save=*/true);
-  if (!picked) return;
-  if (!WriteCsvExportFile(Utf8(*picked), FormatSnippetsCsv(snippets_))) {
+  if (picked.failed) {
+    snippetsStatus_.Text(Tr("匯出失敗，請確認寫入權限後重試。"));
+    snippetsStatus_.Visibility(Visibility::Visible);
+    return;
+  }
+  if (!picked.path) return;
+  if (!WriteCsvExportFile(Utf8(*picked.path), FormatSnippetsCsv(snippets_))) {
     snippetsStatus_.Text(Tr("匯出失敗，請確認寫入權限後重試。"));
     snippetsStatus_.Visibility(Visibility::Visible);
   }

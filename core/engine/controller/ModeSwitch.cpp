@@ -474,6 +474,9 @@ const std::string* Controller::findTextSnippet(std::string_view code) const {
 
 const std::string* Controller::activeCompositionSnippet() const {
   if (choosing_ || selectAnchor_ || composer_->isEmpty() || japanese_) return nullptr;
+  if (!personal_ || !env_.textSnippets || !env_.settings || !env_.settings->flag(Setting::kTextSnippets)) {
+    return nullptr;
+  }
   if (romanized()) return roman_.snippet.empty() ? nullptr : &roman_.snippet;
   if (zhuyinEdited_ || capital_ != 0 || zhuyinKeys_.empty()) return nullptr;
   return findTextSnippet(zhuyinKeys_);

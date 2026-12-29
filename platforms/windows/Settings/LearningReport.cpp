@@ -111,9 +111,23 @@ char* CopyUtf8ToCom(const std::string& text) noexcept {
   return result;
 }
 
+std::vector<ProjectKey::TextSnippet> SnippetsFromArrays(const char* const* codes, const char* const* texts, int count) {
+  std::vector<ProjectKey::TextSnippet> list;
+  if (!codes || !texts || count <= 0) return list;
+  list.reserve(static_cast<size_t>(count));
+  for (int i = 0; i < count; ++i) {
+    list.push_back({codes[i] ? codes[i] : "", texts[i] ? texts[i] : ""});
+  }
+  return list;
+}
+
 }  // namespace
 
 // Text snippets (#275) bridge for WinUI 3 settings window.
+extern "C" __declspec(dllexport) int MaxSnippetCount() noexcept {
+  return static_cast<int>(ProjectKey::kMaxSnippetCount);
+}
+
 extern "C" __declspec(dllexport) int LoadSnippetsData(const wchar_t* file, char** jsonOut, char** rawOut) noexcept {
   ProjectKey::LearningFile::lastFailure = nullptr;
   if (jsonOut) *jsonOut = nullptr;
@@ -122,24 +136,35 @@ extern "C" __declspec(dllexport) int LoadSnippetsData(const wchar_t* file, char*
     std::vector<ProjectKey::TextSnippet> snippets;
     std::string raw;
     if (!ProjectKey::ReadSnippetsFile(ProjectKey::Utf8(file), snippets, raw)) return 0;
-    if (jsonOut) *jsonOut = CopyUtf8ToCom(ProjectKey::SnippetsToJson(snippets));
-    if (rawOut) *rawOut = CopyUtf8ToCom(raw);
+    char* json = jsonOut ? CopyUtf8ToCom(ProjectKey::SnippetsToJson(snippets)) : nullptr;
+    char* rawCopy = rawOut ? CopyUtf8ToCom(raw) : nullptr;
+    if ((jsonOut && !json) || (rawOut && !rawCopy)) {
+      if (json) CoTaskMemFree(json);
+      if (rawCopy) CoTaskMemFree(rawCopy);
+      return 0;
+    }
+    if (jsonOut) *jsonOut = json;
+    if (rawOut) *rawOut = rawCopy;
     return 1;
   } catch (...) {
     return 0;
   }
 }
 
-// `serialized` is the internal escaped TSV format (ParseSnippetsStorage).
 extern "C" __declspec(dllexport) int SaveSnippetsData(const wchar_t* file, const char* rawOriginal,
-                                                      const char* serialized, char** savedRawOut) noexcept {
+                                                      const char* const* codes, const char* const* texts, int count,
+                                                      char** savedRawOut) noexcept {
   ProjectKey::LearningFile::lastFailure = nullptr;
   if (savedRawOut) *savedRawOut = nullptr;
   try {
-    auto snippets = ProjectKey::ParseSnippetsStorage(serialized ? serialized : "");
+    auto snippets = SnippetsFromArrays(codes, texts, count);
     std::string saved;
     if (!ProjectKey::SaveSnippetsFile(ProjectKey::Utf8(file), rawOriginal ? rawOriginal : "", snippets, &saved)) return 0;
-    if (savedRawOut) *savedRawOut = CopyUtf8ToCom(saved);
+    if (savedRawOut) {
+      char* savedCopy = CopyUtf8ToCom(saved);
+      if (!savedCopy) return 0;
+      *savedRawOut = savedCopy;
+    }
     return 1;
   } catch (...) {
     return 0;
@@ -190,10 +215,12 @@ extern "C" __declspec(dllexport) int DetectSnippetCsvHeaderText(const char* csvU
   }
 }
 
-extern "C" __declspec(dllexport) char* PreviewSnippetsCsvJson(const char* csvUtf8, const char* existingSerialized,
-                                                              int skipHeader) noexcept {
+extern "C" __declspec(dllexport) char* PreviewSnippetsCsvJson(const char* csvUtf8,
+                                                              const char* const* existingCodes,
+                                                              const char* const* existingTexts,
+                                                              int existingCount, int skipHeader) noexcept {
   try {
-    auto existing = ProjectKey::ParseSnippetsStorage(existingSerialized ? existingSerialized : "");
+    auto existing = SnippetsFromArrays(existingCodes, existingTexts, existingCount);
     auto preview = ProjectKey::PreviewSnippetsCsv(csvUtf8 ? csvUtf8 : "", existing, skipHeader != 0);
     return CopyUtf8ToCom(ProjectKey::SnippetCsvPreviewToJson(preview));
   } catch (...) {
@@ -201,11 +228,13 @@ extern "C" __declspec(dllexport) char* PreviewSnippetsCsvJson(const char* csvUtf
   }
 }
 
-extern "C" __declspec(dllexport) char* ApplySnippetsCsvJson(const char* csvUtf8, const char* existingSerialized,
-                                                            int skipHeader, int policy) noexcept {
+extern "C" __declspec(dllexport) char* ApplySnippetsCsvJson(const char* csvUtf8,
+                                                            const char* const* existingCodes,
+                                                            const char* const* existingTexts,
+                                                            int existingCount, int skipHeader, int policy) noexcept {
   ProjectKey::LearningFile::lastFailure = nullptr;
   try {
-    auto existing = ProjectKey::ParseSnippetsStorage(existingSerialized ? existingSerialized : "");
+    auto existing = SnippetsFromArrays(existingCodes, existingTexts, existingCount);
     auto preview = ProjectKey::PreviewSnippetsCsv(csvUtf8 ? csvUtf8 : "", existing, skipHeader != 0);
     if (preview.status != ProjectKey::SnippetCsvStatus::kOk) return nullptr;
     auto applied = ProjectKey::ApplySnippetsImport(existing, preview, static_cast<ProjectKey::SnippetConflictPolicy>(policy));
@@ -219,9 +248,10 @@ extern "C" __declspec(dllexport) char* ApplySnippetsCsvJson(const char* csvUtf8,
   }
 }
 
-extern "C" __declspec(dllexport) char* FormatSnippetsCsvText(const char* serialized) noexcept {
+extern "C" __declspec(dllexport) char* FormatSnippetsCsvText(const char* const* codes, const char* const* texts,
+                                                             int count) noexcept {
   try {
-    auto snippets = ProjectKey::ParseSnippetsStorage(serialized ? serialized : "");
+    auto snippets = SnippetsFromArrays(codes, texts, count);
     return CopyUtf8ToCom(ProjectKey::FormatSnippetsCsv(snippets));
   } catch (...) {
     return nullptr;

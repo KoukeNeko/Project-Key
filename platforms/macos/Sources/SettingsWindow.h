@@ -174,6 +174,7 @@ FOUNDATION_EXPORT void PKEditJapaneseExcludedPhrases(void);
 FOUNDATION_EXPORT void PKEditSymbolKeyboard(void);
 FOUNDATION_EXPORT BOOL PKResetSymbolKeyboard(void);
 // Text snippets (#275): encrypted storage + RFC 4180 CSV import/export (core/engine/common/TextSnippets.h).
+FOUNDATION_EXPORT NSInteger PKMaxSnippetCount(void);
 FOUNDATION_EXPORT NSData *_Nullable PKLoadSnippets(NSString *_Nonnull *_Nullable rawOut, NSString *_Nonnull *_Nullable errorOut);
 FOUNDATION_EXPORT BOOL PKSaveSnippets(NSString *rawOriginal, NSArray<NSString *> *codes, NSArray<NSString *> *texts,
                                       NSString *_Nonnull *_Nullable savedRawOut, NSString *_Nonnull *_Nullable errorOut);

@@ -15,8 +15,11 @@ inline constexpr char kTextSnippetsFile[] = "snippets.txt";
 inline constexpr size_t kMaxSnippetCodeBytes = 64;
 inline constexpr size_t kMaxSnippetTextBytes = 4096;
 inline constexpr size_t kMaxSnippetCount = 5000;
-inline constexpr size_t kMaxSnippetCsvBytes = 2 * 1024 * 1024;
+// Must exceed worst-case FormatSnippetsCsv output of any kMaxSnippetStorageBytes set
+// (all-quote escaping doubles bytes + header/delimiters <= ~16.02 MiB).
+inline constexpr size_t kMaxSnippetCsvBytes = 20 * 1024 * 1024;
 inline constexpr size_t kMaxSnippetStorageBytes = 8 * 1024 * 1024;
+inline constexpr size_t kMaxSnippetPreviewDisplayRows = 200;
 
 struct TextSnippet {
   std::string code;  // normalized lowercase ASCII printable non-whitespace (1..64 bytes)

@@ -857,7 +857,9 @@ class Session : public fcitx::InputContextProperty, public Client {
     if (maxChars == fcitx::utf8::INVALID_LENGTH) return {};
     size_t cursor = std::min<size_t>(ic_.surroundingText().cursor(), maxChars);  // in characters
     size_t end = fcitx::utf8::ncharByteLength(text.begin(), cursor);
-    size_t start = cursor > 64 ? fcitx::utf8::ncharByteLength(text.begin(), cursor - 64) : 0;
+    // Keep strictly more than kMaxSnippetCodeBytes (64) characters so WordStarts can inspect the
+    // preceding boundary character even for a maximum-length snippet code.
+    size_t start = cursor > 80 ? fcitx::utf8::ncharByteLength(text.begin(), cursor - 80) : 0;
     return text.substr(start, end - start);
   }
 

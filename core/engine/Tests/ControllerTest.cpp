@@ -10491,6 +10491,21 @@ int main(int argc, char** argv) {
     assert(ctrl.handleKey(Special(ProjectKey::Key::kTab)));
     assert(host.committed == "test@example.com");
 
+    // Disabling personal mode mid-composition in Pinyin must block cached roman_.snippet expansion.
+    {
+      prefs.set(Setting::kKeyboardLayout, 5);
+      Controller pinyinCtrl(local, host);
+      host.committed.clear();
+      assert(pinyinCtrl.handleKey(Press("m")) && pinyinCtrl.handleKey(Press("a")) &&
+             pinyinCtrl.handleKey(Press("i")) && pinyinCtrl.handleKey(Press("l")));
+      assert(host.panelVisible && host.panel.keyHint == "Tab 展開");
+      pinyinCtrl.setPersonalEnabled(false);
+      assert(pinyinCtrl.handleKey(Special(ProjectKey::Key::kTab)));
+      assert(host.committed != "test@example.com");
+      pinyinCtrl.reset();
+      prefs.remove(Setting::kKeyboardLayout);
+    }
+
     // Turning off kTextSnippets disables snippet expansion everywhere.
     prefs.set(Setting::kTextSnippets, 0);
     host.committed.clear();

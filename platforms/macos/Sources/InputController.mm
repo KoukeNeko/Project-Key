@@ -1010,7 +1010,7 @@ void SyncCapsLock(bool leaving) {
   }
 }
 
-constexpr NSUInteger kContextLookbackLength = 64;
+constexpr NSUInteger kContextLookbackLength = 80;
 constexpr CGFloat kDefaultLineHeightRatio = 1.2;
 constexpr NSRange kNoReplacementRange = {NSNotFound, 0};
 NSString *const kITerm2BundleIdentifier = @"com.googlecode.iterm2";

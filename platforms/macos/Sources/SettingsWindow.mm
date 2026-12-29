@@ -610,6 +610,10 @@ static std::string SnippetsFilePath(void) {
   return [PKSupportDirectory() URLByAppendingPathComponent:@(ProjectKey::kTextSnippetsFile)].fileSystemRepresentation;
 }
 
+NSInteger PKMaxSnippetCount(void) {
+  return static_cast<NSInteger>(ProjectKey::kMaxSnippetCount);
+}
+
 NSData *PKLoadSnippets(NSString **rawOut, NSString **errorOut) {
   if (rawOut) *rawOut = @"";
   if (errorOut) *errorOut = nil;
