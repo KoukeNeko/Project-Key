@@ -94,7 +94,15 @@ void SelectInputMethod() {
     CFBooleanRef selectable = (CFBooleanRef)TISGetInputSourceProperty(ref, kTISPropertyInputSourceIsSelectCapable);
     if (!selectable || !CFBooleanGetValue(selectable)) continue;
     OSStatus status = TISSelectInputSource(ref);
-    if (status != noErr) NSLog(@"Project Key: cannot select the input source: %d", (int)status);
+    if (status != noErr) {
+      NSLog(@"Project Key: cannot select the input source: %d", (int)status);
+      return;
+    }
+    // Selected from the sandbox, the source shows in the menu while the app in front goes on typing with the old one
+    // until it next becomes active. So Project Key takes its place for a moment. A key panel alone does not do.
+    NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
+    [NSApp activateIgnoringOtherApps:YES];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ [front activateWithOptions:0]; });
     return;
   }
 }
