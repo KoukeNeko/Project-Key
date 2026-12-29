@@ -2673,6 +2673,125 @@ int main(int argc, char** argv) {
     assert(zh.text().starts_with("蹦") && zh.text() != "1/48");
   }
 
+  // Pinyin initial-penalty guard + incremental keepMemo parity (including unreachable spans,
+  // mid-sentence cursor insertion, and locked candidates).
+  {
+    auto makePy = [&](bool abbreviated = true) {
+      return ProjectKey::Composer(lm, nullptr, nullptr, Composer::kContextWeight, Composer::kTrigramWeight, nullptr,
+                                  Composer::kCharWeight, nullptr, abbreviated, false, false,
+                                  Formosa::Mandarin::BopomofoKeyboardLayout::StandardLayout(),
+                                  ProjectKey::Romanization::kHanyu);
+    };
+    // Complete syllables must not be hijacked by trailing lone-initial edges (ke+n~, suo+yi+n~).
+    {
+      auto py = makePy(true);
+      type(py, "suoyin");
+      assert(py.text() == "索引");
+      py.clear();
+      type(py, "ken");
+      assert(ProjectKey::CharModel::CodePoints(py.text()).size() == 1);
+    }
+    // Genuine initial-only abbreviations remain reachable.
+    {
+      auto hasCand = [&](const char* keys, const std::string& want) {
+        auto py = makePy(true);
+        type(py, keys);
+        if (py.text() == want) return true;
+        auto seg = py.segmentFrom(0);
+        if (!seg) return false;
+        auto cands = py.candidates(*seg);
+        return std::find(cands.begin(), cands.end(), want) != cands.end();
+      };
+      assert(hasCand("nh", "你好"));
+      assert(hasCand("jt", "今天"));
+      assert(hasCand("wm", "我們"));
+      assert(hasCand("shj", "時間"));
+    }
+    // Incremental Pinyin walk (keepMemo=true) matches fresh non-incremental replay key-by-key,
+    // across unreachable letter positions (e.g. 'o' inside "gong"), mid-run cursor insertion,
+    // and candidate locking.
+    {
+      auto inc = makePy(true);
+      const std::string seq = "gongchengshizhengzaijiancha";
+      std::string typed;
+      for (char ch : seq) {
+        assert(inc.typeReadingKey(ch) == Composer::KeyResult::kHandled);
+        typed.push_back(ch);
+        auto fresh = makePy(true);
+        for (char c2 : typed) assert(fresh.typeReadingKey(c2) == Composer::KeyResult::kHandled);
+        fresh.setTextBefore("");  // forces full non-incremental recompute after typing
+        assert(inc.text() == fresh.text());
+        assert(inc.segments() == fresh.segments());
+      }
+      // Mid-run cursor insertion + lock then continue typing.
+      inc.setCursor(2);
+      assert(inc.typeReadingKey('d') == Composer::KeyResult::kHandled);
+      assert(inc.typeReadingKey('e') == Composer::KeyResult::kHandled);
+      assert(!inc.segments().empty());
+      auto seg0 = inc.segments().front();
+      auto cands0 = inc.candidates(seg0);
+      if (cands0.size() > 1) assert(inc.choose(seg0, cands0[1]));
+      inc.setCursor(inc.readingCount());
+      for (char ch : std::string("wenti")) {
+        assert(inc.typeReadingKey(ch) == Composer::KeyResult::kHandled);
+      }
+      const std::string incFinal = inc.text();
+      inc.setTextBefore("");  // forces full non-memo recompute of the exact same state
+      assert(inc.text() == incFinal);
+    }
+    // Regression guard: deleting a composition back to empty, switching textBefore context,
+    // and retyping the same reading must drop stale memo scores for both Zhuyin and Pinyin.
+    {
+      const std::string bgPath = tempPath("ComposerTest-memo-context-switch-bigram.bin");
+      const auto pairKey = [](uint32_t prevId, uint32_t nextId) -> uint64_t {
+        return (static_cast<uint64_t>(prevId) << 32) | static_cast<uint64_t>(nextId);
+      };
+      assert(ProjectKey::Bigram::save(
+          bgPath, {"行", "紀", "吃", "計", "就", "家"},
+          {{pairKey(0, 1), -0.5f}, {pairKey(2, 3), -0.5f}, {pairKey(0, 4), -0.5f}, {pairKey(2, 5), -0.5f}}));
+      auto bg = std::make_shared<ProjectKey::Bigram>();
+      assert(bg->load(bgPath));
+      // Zhuyin: type ㄐㄧˋ after 銀行 -> 紀, backspace to empty, change context to 吃, retype -> 計
+      {
+        ProjectKey::Composer zh(lm, bg, nullptr, Composer::kContextWeight, Composer::kTrigramWeight, nullptr,
+                                Composer::kCharWeight, nullptr, /*abbreviated=*/false, false, false);
+        zh.setTextBefore("他正在銀行");
+        type(zh, "ru4");
+        assert(zh.text() == "紀");
+        while (!zh.isEmpty()) assert(zh.backspace());
+        zh.setTextBefore("我們要去吃");
+        type(zh, "ru4");
+        ProjectKey::Composer fresh(lm, bg, nullptr, Composer::kContextWeight, Composer::kTrigramWeight, nullptr,
+                                   Composer::kCharWeight, nullptr, /*abbreviated=*/false, false, false);
+        fresh.setTextBefore("我們要去吃");
+        type(fresh, "ru4");
+        assert(zh.text() == "計" && zh.text() == fresh.text());
+      }
+      // Pinyin: single-key "j" matches the exact 1-atom memo left after deleting to empty;
+      // without memo_.clear() in setTextBefore(), retyping "j" after 吃 returns the stale context's word ("就").
+      {
+        ProjectKey::Composer py(lm, bg, nullptr, Composer::kContextWeight, Composer::kTrigramWeight, nullptr,
+                                Composer::kCharWeight, nullptr, /*abbreviated=*/true, false, false,
+                                Formosa::Mandarin::BopomofoKeyboardLayout::StandardLayout(),
+                                ProjectKey::Romanization::kHanyu);
+        py.setTextBefore("他正在銀行");
+        type(py, "j");
+        assert(py.text() == "就");
+        while (!py.isEmpty()) assert(py.backspace());
+        py.setTextBefore("我們要去吃");
+        type(py, "j");
+        ProjectKey::Composer fresh(lm, bg, nullptr, Composer::kContextWeight, Composer::kTrigramWeight, nullptr,
+                                   Composer::kCharWeight, nullptr, /*abbreviated=*/true, false, false,
+                                   Formosa::Mandarin::BopomofoKeyboardLayout::StandardLayout(),
+                                   ProjectKey::Romanization::kHanyu);
+        fresh.setTextBefore("我們要去吃");
+        type(fresh, "j");
+        assert(py.text() == "家" && py.text() == fresh.text());
+      }
+      std::remove(bgPath.c_str());
+    }
+  }
+
   std::printf("ComposerTest passed\n");
   return 0;
 }

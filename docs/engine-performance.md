@@ -589,3 +589,20 @@ Windows 的等待放在延後的 refine 請求，釋放伺服器鎖後最多等 
 | **macOS M1 Pro 12L+16L 雙 Q4（`modelsv2-2026-12-29`，快取擴容後）** | **`23.1 – 36.3 MiB`**（**`24.2 – 38.1 MB`**） | **`298.7 – 355.5 MiB`** | 含 12L+16L 雙 Q4 與 `kCacheSize=256`（`wide` 峰值反而由 `39.33` 降至 `33.25 MiB`；`load_only 10.95 MiB`） |
 | macOS M1 Pro 12L 雙 Q4 引擎（`modelsv2-2026-12-28`，`78.04 MiB`） | `23.7 – 35.1 MiB`（`24.9 – 36.8 MB`） | `283.0 – 338.3 MiB` | 前版雙 12L Q4 基準；`load_only 10.97 MiB`；停打 60 秒歸還乾淨頁 |
 
+### 無聲調拼音準確率強化與詞格 $O(W^2)$／漸進式快取（`memoKeys`）加速
+
+無聲調拼音每個音節合併四聲，單音節候選密度遠高於帶調注音；舊版把多音節無聲調塞滿 `48` 詞、反而將單音節無聲調鎖在 `10` 詞，且 [PinyinComposer.cpp](../core/engine/engines/pinyin/PinyinComposer.cpp) 停用 `keepMemo` 導致每鍵重算整句 Viterbi。本輪純 C++ 改動（零模型更動、零注音參數變動）：
+
+- **拼音候選與簡拼邊界（[LatticeWalk.cpp](../core/engine/model/LatticeWalk.cpp)、[PinyinIndex.cpp](../core/engine/model/PinyinIndex.cpp)、[SentenceRerank.cpp](../core/engine/model/SentenceRerank.cpp)）**：完整無聲調單音節放寬至 `20` 詞、完整無聲調多音節收斂至 `16` 詞（聲母簡拼邊維持既有單音節 `10`／多音節 `48` 詞上限）；可變長度拼音方案的孤立聲母簡拼扣分由 `-1.5` 調整至 `-3.5`（阻止 `ke+n` 劫持 `ken`、`suo+yi+n` 劫持 `suoyin`，雙拼僅在無二鍵音節時才發射故維持 `-1.5`）；拼音專屬神經重排預算放寬為 `40` 路徑／`gap 6.0`／`2` 輪提案（`64` 前綴、`24` 提案），注音維持原值。
+- **詞格 $O(W^3) \to O(W^2)$ 與漸進式 `memoKeys`（[LatticeDecoder.h](../core/engine/model/LatticeDecoder.h)、[LatticeDecoder.cpp](../core/engine/model/LatticeDecoder.cpp)、[LatticeWalk.cpp](../core/engine/model/LatticeWalk.cpp)、[SentenceRerank.cpp](../core/engine/model/SentenceRerank.cpp)）**：前向 `findPath()` 與後向 `scoreRemainders()` 在固定字元上下文與單字元分支按 `lastCp`／`c0` 分組並略過不可達狀態，同時保留跨群組同分順序；新增獨立 `Lattice::memoKeys`（避免污染 `unitReadings` 的 `userBoost()` 下一音節查詢），修正 `saveMemo()` 保留不可達 `addWords()` 節點以避免拼音逐鍵快取連鎖失配，並於 `setTextBefore()`／`setUserChoices()` 鎖內及跨 UTC 日界時清除舊快取。
+
+Windows x64（Ryzen 9 9900X，`modelsv2-2026-12-29`，純淨空載 CPU）與 macOS Apple Silicon（M1 Pro，原生 `arm64` Accelerate）實測：
+
+| 測試項目（`main` → 本版） | 準確率（折合 / CER） | 延遲／耗時 | 差異核對與記憶體 |
+|---|---|---|---|
+| **留出 `tests/rerank-900` 拼音（900 句，Win x64）** | `735`（`81.67%` / `2.24%`）→ **`758`（`84.22%` / `1.95%`）**（**`+23` 句 / `+2.56%`**） | 日常 `77.78% → 81.56%`（`+3.78%`）；長詞 `85.56% → 86.89%` | `keepMemo ON` vs `OFF`：**`0 / 900`** 差異 |
+| **全量 11 集非盲測拼音（3,362 句，Win x64）** | `2,884`（`85.78%`）→ **`2,935`（`87.30%`）**（**`+51` 句 / `+1.52%`**） | 6 路全量耗時 `4,078.6s → 1,187.3s`（**`3.44×` 加速**） | `six +27`、`uns +5`、`news +19` 全面提升 |
+| **空載單核真逐鍵拼音（150 句，Win x64）** | `121/150`（`80.67%`）→ **`125/150`（`83.33%`）** | `walk` 總計 `160.0 → 61.3s`（**`2.61×`**）、**P95 `2,964 → 835 ms`（`3.55×`）**<br>`refine` **P95 `277.4 → 203.9 ms`（`-26.5%`**）；wall `181.2 → 79.4s`（`2.28×`） | 私有 `PeakCommit` `98.08 → 98.22 MiB`（`+0.14 MiB`） |
+| **原生 `arm64` 真逐鍵拼音（60 句 / 2,354 鍵，M1 Pro）** | `45/60`（`75.00%`）→ **`46/60`（`76.67%`）**（本機單向基準模型） | `walk` 總計 `22.20 → 8.35s`（**`2.66×`**）<br>**單鍵 P50 `5.48 → 1.94 ms`（`2.83×`）、P95 `27.82 → 6.85 ms`（`4.06×`）**<br>單句 `walk` P95 `936.2 → 261.8 ms`（**`3.58×`**）；總耗時 `27.20 → 14.11s`（`1.93×`） | 峰值 `phys_footprint` `74.69 → 72.80 MiB`（**`-1.89 MiB`**）；注音 30 句 **`0` 差異** |
+| **注音零回歸全檢（4,962 句＋逐鍵紀錄，Win x64）** | `rerank-900` `837/900`、11 集 `3,216/3,362`<br>Part 1 `289/300`、Part 2 `95/100` | Part 1 `refine P95 27.31 → 26.31 ms`；Part 2 `36.13 → 30.88 ms`<br>`RefineReplay wide` Enter **`1.41 / 19.15 ms`**（`7/300 ≥30ms`） | 4,962 句＋Part 1/2 `identical_key_trace`＋`RefineReplay` 300 句皆 **`0` 差異** |
+

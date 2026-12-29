@@ -110,26 +110,50 @@ void LatticeDecoder::Rerank::scoreRemainders() {
   rest_.resize(choices.size());
   following_.resize(choices.size());
   const Walk::UnigramTerms endTerms = walk_.unigramTerms(kEndScore);
-  struct Next {
+  struct PairNext {
     int next = -1;
-    bool certain = false;
     Walk::PairLookup pair;
     double fixedAdd = 0.0;
+    double tailLp = 0.0;
+    double restVal = -INFINITY;
   };
-  std::vector<Next> nexts;
+  struct FirstCharBest {
+    uint32_t c0;
+    int next;
+    double keyVal;
+    double pairPlusFixed;
+    double tailLp;
+    double restVal;
+  };
+  const bool scoresCharsFlag = walk_.scoresChars();
+  const double cWeight = walk_.charWeight();
+  const uint32_t openLastCp = walk_.openingChars().empty() ? CharModel::kBoundary : walk_.openingChars().back();
+  std::vector<PairNext> pairNexts;
+  std::vector<FirstCharBest> charGroups;
+  std::vector<int> fallbackNexts;
+  std::vector<double> fallbackFixed;
+  std::vector<Walk::PairLookup> fallbackPair;
+  std::vector<size_t> activeKs;
+
   for (int c = static_cast<int>(choices.size()) - 1; c >= 0; c--) {
     walk_.checkCancel();
     const Walk::Choice& word = choices[c];
     std::vector<double>& rest = rest_[c];
     rest.assign(word.states.size(), -INFINITY);
     following_[c].assign(word.states.size(), -1);
+    activeKs.clear();
+    for (size_t k = 0; k < word.states.size(); k++) {
+      if (std::isfinite(word.states[k].best)) activeKs.push_back(k);
+    }
+    if (activeKs.empty()) continue;
+
     const bool fixedChar = walk_.fixesCharContext(word);
+    const bool simpleSingle = !fixedChar && scoresCharsFlag && word.chars.size() == 1;
     size_t end = word.start + word.length;
     if (end == n) {
       Walk::PairLookup endPair = walk_.lookupPair(word.id, walk_.boundary(), endTerms.term, endTerms.noPairScore);
       double fixedCharScore = fixedChar ? walk_.charScore(nullptr, word.chars, Walk::EndChars()) : 0.0;
-      for (size_t k = 0; k < word.states.size(); k++) {
-        if (!std::isfinite(word.states[k].best)) continue;
+      for (size_t k : activeKs) {
         int p = word.states[k].previous;
         uint32_t first = p >= 0 ? choices[p].id : walk_.opening();
         double cScore = fixedChar ? fixedCharScore : walk_.charScore(p >= 0 ? &choices[p].chars : &walk_.openingChars(), word.chars, Walk::EndChars());
@@ -137,35 +161,114 @@ void LatticeDecoder::Rerank::scoreRemainders() {
       }
       continue;
     }
-    nexts.clear();
-    nexts.reserve(startingAt_[end].size());
+
+    double constBest = -INFINITY;
+    int constBestNext = -1;
+    pairNexts.clear();
+    charGroups.clear();
+    fallbackNexts.clear();
+    fallbackFixed.clear();
+    fallbackPair.clear();
+
+    const int sc = slot_[c];
+    const uint32_t b0 = simpleSingle ? word.chars[0] : 0;
     for (int next : startingAt_[end]) {
+      const double rv = rest_[next][sc];
+      if (!std::isfinite(rv)) continue;
       const Walk::Choice& nc = choices[next];
       if (walk_.learned(c, nc)) {
-        nexts.push_back({next, true, {}, 0.0});
+        if (rv > constBest) {
+          constBest = rv;
+          constBestNext = next;
+        }
+        continue;
+      }
+      double fixedAdd = walk_.fixedStep(c, nc, fixedChar);
+      Walk::PairLookup pair = walk_.lookupPair(word.id, nc.id, nc.unigramTerm, nc.noPairScore);
+      if (fixedChar) {
+        if (!pair.hasPair) {
+          double v = (pair.pairOnlyScore + fixedAdd) + rv;
+          if (v > constBest) {
+            constBest = v;
+            constBestNext = next;
+          }
+        } else {
+          pairNexts.push_back({next, pair, fixedAdd, 0.0, rv});
+        }
+      } else if (simpleSingle && !nc.chars.empty()) {
+        double tailLp = walk_.charTailLogP(b0, nc.chars);
+        if (!pair.hasPair) {
+          uint32_t c0 = nc.chars[0];
+          double pairPlusFixed = pair.pairOnlyScore + fixedAdd;
+          double keyVal = (pairPlusFixed + cWeight * tailLp) + rv;
+          bool found = false;
+          for (auto& g : charGroups) {
+            if (g.c0 == c0) {
+              if (keyVal > g.keyVal) {
+                g.keyVal = keyVal;
+                g.next = next;
+                g.pairPlusFixed = pairPlusFixed;
+                g.tailLp = tailLp;
+                g.restVal = rv;
+              }
+              found = true;
+              break;
+            }
+          }
+          if (!found) charGroups.push_back({c0, next, keyVal, pairPlusFixed, tailLp, rv});
+        } else {
+          pairNexts.push_back({next, pair, fixedAdd, tailLp, rv});
+        }
       } else {
-        double fixedAdd = walk_.fixedStep(c, nc, fixedChar);
-        nexts.push_back({next, false, walk_.lookupPair(word.id, nc.id, nc.unigramTerm, nc.noPairScore), fixedAdd});
+        fallbackNexts.push_back(next);
+        fallbackFixed.push_back(fixedAdd);
+        fallbackPair.push_back(pair);
       }
     }
-    for (size_t k = 0; k < word.states.size(); k++) {
-      if (!std::isfinite(word.states[k].best)) continue;
+
+    for (size_t k : activeKs) {
+      double bestR = constBest;
+      int bestN = constBestNext;
+      auto consider = [&](double v, int n) {
+        if (v > bestR || (v == bestR && (bestN < 0 || n < bestN))) {
+          bestR = v;
+          bestN = n;
+        }
+      };
       int p = word.states[k].previous;
       uint32_t first = p >= 0 ? choices[p].id : walk_.opening();
-      const InlineChars* beforeLast = fixedChar ? nullptr : (p >= 0 ? &choices[p].chars : &walk_.openingChars());
-      for (const Next& item : nexts) {
-        int next = item.next;
-        double step = 0.0;
-        if (!item.certain) {
-          const Walk::Choice& nc = choices[next];
-          step = walk_.scoreWithPair(first, word.id, nc.id, item.pair, nc.unigramTerm) + item.fixedAdd +
-                 (fixedChar ? 0.0 : walk_.charScore(beforeLast, word.chars, nc.chars));
+      if (fixedChar) {
+        for (const PairNext& pn : pairNexts) {
+          const Walk::Choice& nc = choices[pn.next];
+          double v = (walk_.scoreWithPair(first, word.id, nc.id, pn.pair, nc.unigramTerm) + pn.fixedAdd) + pn.restVal;
+          consider(v, pn.next);
         }
-        if (step + rest_[next][slot_[c]] > rest[k]) {
-          rest[k] = step + rest_[next][slot_[c]];
-          following_[c][k] = next;
+      } else if (simpleSingle) {
+        uint32_t lcp = p >= 0 ? (choices[p].chars.empty() ? CharModel::kBoundary : choices[p].chars.back()) : openLastCp;
+        for (const FirstCharBest& g : charGroups) {
+          double v = (g.pairPlusFixed + cWeight * (walk_.charLogP(lcp, b0, g.c0) + g.tailLp)) + g.restVal;
+          consider(v, g.next);
+        }
+        for (const PairNext& pn : pairNexts) {
+          const Walk::Choice& nc = choices[pn.next];
+          double v = (walk_.scoreWithPair(first, word.id, nc.id, pn.pair, nc.unigramTerm) + pn.fixedAdd +
+                      cWeight * (walk_.charLogP(lcp, b0, nc.chars[0]) + pn.tailLp)) +
+                     pn.restVal;
+          consider(v, pn.next);
         }
       }
+      if (!fallbackNexts.empty()) {
+        const InlineChars* beforeLast = p >= 0 ? &choices[p].chars : &walk_.openingChars();
+        for (size_t fi = 0; fi < fallbackNexts.size(); ++fi) {
+          int next = fallbackNexts[fi];
+          const Walk::Choice& nc = choices[next];
+          double step = walk_.scoreWithPair(first, word.id, nc.id, fallbackPair[fi], nc.unigramTerm) +
+                        fallbackFixed[fi] + walk_.charScore(beforeLast, word.chars, nc.chars);
+          consider(step + rest_[next][sc], next);
+        }
+      }
+      rest[k] = bestR;
+      following_[c][k] = bestN;
     }
   }
 }
@@ -346,7 +449,9 @@ void LatticeDecoder::Rerank::gatherPaths() {
 }
 
 bool LatticeDecoder::Rerank::scorePaths() {
-  const size_t kept = std::min(uniquePaths_.size(), kSentencePaths);
+  const bool romanized = walk_.lattice().isRomanized;
+  const size_t pathCap = romanized ? kPinyinSentencePaths : kSentencePaths;
+  const size_t kept = std::min(uniquePaths_.size(), pathCap);
   if (kept == 0) return false;
   const auto walkText = textOf(walk_.path());
   size_t bestAdj = 0, secondAdj = 0;
@@ -365,7 +470,8 @@ bool LatticeDecoder::Rerank::scorePaths() {
                  uniquePaths_[bestAdj].adjusted - uniquePaths_[secondAdj].adjusted >= kSentenceSkipGap;
   }
 
-  const double pruneFloor = uniquePaths_[bestAdj].adjusted - kSentencePathPruneGap;
+  const double pruneFloor =
+      uniquePaths_[bestAdj].adjusted - (romanized ? kPinyinSentencePathPruneGap : kSentencePathPruneGap);
   std::vector<Tokens> encoded;
   for (size_t i = 0; i < kept; i++) {
     const bool keep = uniquePaths_[i].text == walkText ||
@@ -666,6 +772,7 @@ void LatticeDecoder::Rerank::addTry(Trials& trials, const Proposal& proposal, co
 // always. Counted against that path, and before prune() drops by what the cache holds, so that the tries
 // kept depend on neither the platform nor which reads came before.
 void LatticeDecoder::Rerank::limitTries(Trials& trials, const Tokens& currentTokens) const {
+  const size_t prefixCap = walk_.lattice().isRomanized ? kPinyinSentenceTryPrefixes : kSentenceTryPrefixes;
   std::unordered_set<std::u32string> added;
   size_t fits = 0;
   for (; fits < trials.tokens.size(); fits++) {
@@ -678,7 +785,7 @@ void LatticeDecoder::Rerank::limitTries(Trials& trials, const Tokens& currentTok
       std::u32string prefix(tokens.begin(), tokens.begin() + static_cast<ptrdiff_t>(depth));
       if (!added.count(prefix)) mine.push_back(std::move(prefix));
     }
-    if (fits > 0 && added.size() + mine.size() > kSentenceTryPrefixes) break;
+    if (fits > 0 && added.size() + mine.size() > prefixCap) break;
     added.insert(mine.begin(), mine.end());
   }
   trials.paths.resize(fits);
@@ -686,7 +793,10 @@ void LatticeDecoder::Rerank::limitTries(Trials& trials, const Tokens& currentTok
 }
 
 void LatticeDecoder::Rerank::tryProposals() {
-  for (int round = 0; round < kSentenceProposalRounds; round++) {
+  const bool romanized = walk_.lattice().isRomanized;
+  const int rounds = romanized ? kPinyinSentenceProposalRounds : kSentenceProposalRounds;
+  const size_t maxProposals = romanized ? kPinyinSentenceProposals : kSentenceProposals;
+  for (int round = 0; round < rounds; round++) {
     walk_.checkCancel();
     const Path current = uniquePaths_[scored_[best_]].indices;
     std::optional<Tokens> currentTokens = encode(uniquePaths_[scored_[best_]].text);
@@ -695,7 +805,7 @@ void LatticeDecoder::Rerank::tryProposals() {
     Trials tries;
     size_t functionBest = best_;
     for (const Proposal& proposal : proposals(current, *currentTokens)) {
-      if (tries.paths.size() >= kSentenceProposals) break;
+      if (tries.paths.size() >= maxProposals) break;
       addTry(tries, proposal, current, functionBest);
     }
     if (functionBest != best_) {

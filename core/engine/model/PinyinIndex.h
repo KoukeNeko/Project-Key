@@ -92,6 +92,7 @@ struct HarvestedSpan {
   size_t to = 0;
   size_t syllableCount = 0;
   double splitPenalty = 0.0;
+  bool hasInitial = false;                   // true if any syllable in the path is a 簡拼 initial edge
   std::string canonicalReading;              // '-' joined canonical readings of the syllable path
   std::vector<std::string> syllableLetters;  // display spelling for each syllable in the path
   std::vector<size_t> syllableEnds;          // atom end offsets for each syllable in the path
