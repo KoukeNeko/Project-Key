@@ -161,6 +161,7 @@ void SettingsWindow::ReloadSnippets() {
   } else {
     snippetsLoaded_ = false;
     snippets_.clear();
+    snippetsRaw_.clear();
     snippetsStatus_.Text(Tr(LearningFile::lastFailure ? LearningFile::lastFailure : "無法讀取文字範本"));
     snippetsStatus_.Visibility(Visibility::Visible);
   }
@@ -168,6 +169,14 @@ void SettingsWindow::ReloadSnippets() {
 }
 
 bool SettingsWindow::SaveSnippets(std::vector<TextSnippet> updated) {
+  if (!snippetsLoaded_) {
+    ReloadSnippets();
+    if (snippetsLoaded_) {
+      snippetsStatus_.Text(Tr(LearningFile::kConflict));
+      snippetsStatus_.Visibility(Visibility::Visible);
+    }
+    return false;
+  }
   const std::string path = Utf8(UserData() / kTextSnippetsFile);
   std::string savedRaw;
   if (SaveSnippetsFile(path, snippetsRaw_, updated, &savedRaw)) {
@@ -341,7 +350,7 @@ fire_and_forget SettingsWindow::OpenSnippetEditor(std::optional<TextSnippet> exi
     codeErr.Visibility((atLimit || !rawCode.empty()) && !cMsg.empty() ? Visibility::Visible : Visibility::Collapsed);
     textErr.Text(tErr ? Tr(tErr) : hstring());
     textErr.Visibility(!body.empty() && tErr ? Visibility::Visible : Visibility::Collapsed);
-    bool ok = cMsg.empty() && !tErr;
+    bool ok = snippetsLoaded_ && cMsg.empty() && !tErr;
     dialog.IsPrimaryButtonEnabled(ok);
     return ok;
   };
@@ -434,6 +443,13 @@ fire_and_forget SettingsWindow::ImportSnippetsCsv() {
   dialog.DefaultButton(ContentDialogButton::Primary);
 
   auto refresh = [this, bytes, summary, headerCheck, policyBox, replaceWarn, rowsPanel, dialog] {
+    if (!snippetsLoaded_) {
+      rowsPanel.Children().Clear();
+      replaceWarn.Text(snippetsStatus_.Text());
+      replaceWarn.Visibility(Visibility::Visible);
+      dialog.IsPrimaryButtonEnabled(false);
+      return;
+    }
     bool skip = headerCheck.IsChecked() && headerCheck.IsChecked().Value();
     int policy = std::max(0, policyBox.SelectedIndex());
     replaceWarn.Visibility(policy == 2 && !snippets_.empty() ? Visibility::Visible : Visibility::Collapsed);
@@ -509,6 +525,12 @@ fire_and_forget SettingsWindow::ImportSnippetsCsv() {
   auto primaryClick = dialog.PrimaryButtonClick(
       winrt::auto_revoke,
       [this, bytes, headerCheck, policyBox, replaceWarn, refresh](auto&&, ContentDialogButtonClickEventArgs const& args) {
+        if (!snippetsLoaded_) {
+          replaceWarn.Text(snippetsStatus_.Text());
+          replaceWarn.Visibility(Visibility::Visible);
+          args.Cancel(true);
+          return;
+        }
         bool skip = headerCheck.IsChecked() && headerCheck.IsChecked().Value();
         int policy = std::max(0, policyBox.SelectedIndex());
         auto preview = PreviewSnippetsCsv(bytes, snippets_, skip);

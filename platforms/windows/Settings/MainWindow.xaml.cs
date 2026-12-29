@@ -509,11 +509,10 @@ public sealed partial class MainWindow : Window {
     await SendToServer(32);  // Protocol.h: Request::kReloadOcr unregisters OCR hotkey on default reset
     if (result != ContentDialogResult.Secondary) return;
     try {
-      foreach (string name in new[] { "phrases.txt", "exclude-phrases.txt", "japanese-phrases.txt", "japanese-exclude-phrases.txt", "snippets.txt", "symbol-keyboard.txt", "personal.txt", "choices.txt", "pinyin-choices.txt", "typing-stats.txt" }) {
-        // File.Delete does nothing for a file that is not there, but throws for a folder that is not.
-        if (Directory.Exists(UserDataFolder())) File.Delete(Path.Combine(UserDataFolder(), name));
+      if (RemoveUserDataFiles(UserDataFolder()) == 0) {
+        Restore.Content = InterfaceLanguage.Text("無法刪除資料");
       }
-    } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+    } catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) {
       Restore.Content = InterfaceLanguage.Text("無法刪除資料");
     }
     await SendToServer(7);  // Protocol.h: Request::kClearChoices
@@ -530,6 +529,10 @@ public sealed partial class MainWindow : Window {
   [DllImport("ProjectKeyStats.dll", ExactSpelling = true)]
   [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
   private static extern IntPtr StorageFailure();
+
+  [DllImport("ProjectKeyStats.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+  [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
+  private static extern int RemoveUserDataFiles(string folder);
 
   internal static string StorageMessage(string fallback) {
     try {

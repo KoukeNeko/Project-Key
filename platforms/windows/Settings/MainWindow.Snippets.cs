@@ -168,12 +168,14 @@ public sealed partial class MainWindow {
       } else {
         snippetsLoaded = false;
         snippets = [];
+        snippetsRaw = "";
         SnippetsWarning.Message = StorageMessage("無法讀取文字範本");
         SnippetsWarning.IsOpen = true;
       }
     } catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or JsonException) {
       snippetsLoaded = false;
       snippets = [];
+      snippetsRaw = "";
       SnippetsWarning.Message = InterfaceLanguage.Text("無法讀取文字範本");
       SnippetsWarning.IsOpen = true;
     } finally {
@@ -184,14 +186,27 @@ public sealed partial class MainWindow {
   }
 
   private bool SaveSnippets(List<SnippetEntry> updated) {
+    if (!snippetsLoaded) {
+      ReloadSnippets();
+      if (snippetsLoaded) {
+        SnippetsWarning.Message = InterfaceLanguage.Text("詞庫已在其他視窗或輸入法中更新。請先複製變更，再重新開啟詞庫。");
+        SnippetsWarning.IsOpen = true;
+      }
+      return false;
+    }
     IntPtr savedPtr = IntPtr.Zero;
     string errorMessage;
     try {
       int ok = WithSnippetArrays(updated, (codes, texts, count) =>
           SaveSnippetsData(SnippetsFilePath(), snippetsRaw, codes, texts, count, out savedPtr));
       if (ok != 0) {
-        snippetsRaw = TakeComUtf8(savedPtr) ?? snippetsRaw;
+        string? savedRaw = TakeComUtf8(savedPtr);
         savedPtr = IntPtr.Zero;
+        if (savedRaw == null) {
+          ReloadSnippets();
+          return true;
+        }
+        snippetsRaw = savedRaw;
         snippets = updated;
         SnippetsWarning.IsOpen = false;
         RenderSnippetsList();
@@ -395,7 +410,7 @@ public sealed partial class MainWindow {
       codeErr.Visibility = (atLimit || !string.IsNullOrEmpty(codeBox.Text)) && cErr != null ? Visibility.Visible : Visibility.Collapsed;
       textErr.Text = tErr ?? "";
       textErr.Visibility = !string.IsNullOrEmpty(textBox.Text) && tErr != null ? Visibility.Visible : Visibility.Collapsed;
-      dialog.IsPrimaryButtonEnabled = cErr == null && tErr == null;
+      dialog.IsPrimaryButtonEnabled = snippetsLoaded && cErr == null && tErr == null;
     }
 
     codeBox.TextChanged += (_, _) => UpdateValidation();
@@ -403,6 +418,10 @@ public sealed partial class MainWindow {
     UpdateValidation();
 
     dialog.PrimaryButtonClick += (_, args) => {
+      if (!snippetsLoaded) {
+        args.Cancel = true;
+        return;
+      }
       string normalized = ValidateAndGetNormalized(out string? cErr, out string? tErr);
       if (cErr != null || tErr != null) {
         args.Cancel = true;
@@ -498,6 +517,14 @@ public sealed partial class MainWindow {
     void RefreshPreview() {
       bool skip = headerCheck.IsChecked == true;
       int policy = Math.Max(0, policyBox.SelectedIndex);
+      if (!snippetsLoaded) {
+        rowsPanel.Children.Clear();
+        replaceWarn.Severity = InfoBarSeverity.Error;
+        replaceWarn.Message = SnippetsWarning.Message;
+        replaceWarn.IsOpen = true;
+        dialog.IsPrimaryButtonEnabled = false;
+        return;
+      }
       replaceWarn.IsOpen = policy == 2 && snippets.Count > 0;
       var preview = ParseCsvPreviewJson(TakeComUtf8(WithSnippetArrays(
           snippets, (codes, texts, count) => PreviewSnippetsCsvJson(csvText, codes, texts, count, skip ? 1 : 0))));
@@ -572,6 +599,13 @@ public sealed partial class MainWindow {
     RefreshPreview();
 
     dialog.PrimaryButtonClick += (_, args) => {
+      if (!snippetsLoaded) {
+        replaceWarn.Severity = InfoBarSeverity.Error;
+        replaceWarn.Message = SnippetsWarning.Message;
+        replaceWarn.IsOpen = true;
+        args.Cancel = true;
+        return;
+      }
       bool skip = headerCheck.IsChecked == true;
       int policy = Math.Max(0, policyBox.SelectedIndex);
       string? mergedJson = TakeComUtf8(WithSnippetArrays(

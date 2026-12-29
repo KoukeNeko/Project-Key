@@ -73,17 +73,21 @@ struct RawCsvRecord {
   bool malformedQuote = false;
 };
 
-// RFC 4180 parser that tracks 1-based starting line numbers even across quoted multi-line fields.
-std::vector<RawCsvRecord> ParseRfc4180Records(std::string_view input) {
+// Streaming RFC 4180 parser that tracks 1-based starting line numbers even across quoted
+// multi-line fields without materializing all records in memory up front.
+template <typename Callback>
+void ForEachRfc4180Record(std::string_view input, Callback&& onRecord) {
   if (input.starts_with(kUtf8Bom)) input.remove_prefix(kUtf8Bom.size());
-  std::vector<RawCsvRecord> records;
   size_t pos = 0;
   size_t line = 1;
   const size_t size = input.size();
+  RawCsvRecord record;
 
   while (pos < size) {
-    RawCsvRecord record;
     record.startLine = line;
+    record.fields.clear();
+    record.unclosedQuote = false;
+    record.malformedQuote = false;
     bool recordHasContent = false;
 
     while (true) {
@@ -148,10 +152,9 @@ std::vector<RawCsvRecord> ParseRfc4180Records(std::string_view input) {
       return TrimAsciiSpaces(f).empty();
     });
     if (record.unclosedQuote || record.malformedQuote || (recordHasContent && !allEmpty)) {
-      records.push_back(std::move(record));
+      if (!onRecord(record)) return;
     }
   }
-  return records;
 }
 
 bool IsHeaderCodeLabel(std::string_view raw) {
@@ -426,8 +429,17 @@ std::string FormatSnippetPreview(std::string_view text, size_t maxCodePoints) {
 
 bool DetectSnippetCsvHeader(std::string_view csvBytes) {
   if (csvBytes.empty() || csvBytes.size() > kMaxSnippetCsvBytes || !IsValidSnippetUtf8(csvBytes)) return false;
-  auto records = ParseRfc4180Records(csvBytes);
-  return records.size() >= 2 && LooksLikeHeaderRecord(records.front());
+  size_t seen = 0;
+  bool firstIsHeader = false;
+  ForEachRfc4180Record(csvBytes, [&](const RawCsvRecord& record) {
+    ++seen;
+    if (seen == 1) {
+      firstIsHeader = LooksLikeHeaderRecord(record);
+      return firstIsHeader;  // no need to scan further if the first row isn't a header
+    }
+    return false;  // found at least 2 records; done
+  });
+  return seen >= 2 && firstIsHeader;
 }
 
 SnippetCsvPreview PreviewSnippetsCsv(std::string_view csvBytes,
@@ -445,21 +457,6 @@ SnippetCsvPreview PreviewSnippetsCsv(std::string_view csvBytes,
     return preview;
   }
 
-  auto records = ParseRfc4180Records(csvBytes);
-  if (records.empty()) {
-    preview.status = SnippetCsvStatus::kEmpty;
-    preview.error = "CSV 檔案中沒有可匯入的資料";
-    return preview;
-  }
-
-  preview.detectedHeader = records.size() >= 2 && LooksLikeHeaderRecord(records.front());
-  size_t startIndex = skipHeader ? 1 : 0;
-  if (startIndex >= records.size()) {
-    preview.status = SnippetCsvStatus::kEmpty;
-    preview.error = "CSV 檔案中沒有可匯入的資料";
-    return preview;
-  }
-
   std::unordered_map<std::string, std::string> existingMap;
   existingMap.reserve(existing.size());
   for (const auto& item : existing) {
@@ -469,6 +466,8 @@ SnippetCsvPreview PreviewSnippetsCsv(std::string_view csvBytes,
   // Deduplicate codes inside the same CSV file: keep the last occurrence so counts match ApplySnippetsImport.
   std::unordered_map<std::string, size_t> seenInCsv;
   size_t storedErrorRows = 0;
+  size_t recordCount = 0;
+  bool firstIsHeader = false;
   auto pushErrorRow = [&](SnippetImportRow row) {
     ++preview.errorCount;
     if (storedErrorRows < kMaxSnippetPreviewDisplayRows) {
@@ -476,8 +475,16 @@ SnippetCsvPreview PreviewSnippetsCsv(std::string_view csvBytes,
       ++storedErrorRows;
     }
   };
-  for (size_t i = startIndex; i < records.size(); ++i) {
-    const auto& record = records[i];
+
+  ForEachRfc4180Record(csvBytes, [&](const RawCsvRecord& record) {
+    const size_t index = recordCount++;
+    if (index == 0) {
+      firstIsHeader = LooksLikeHeaderRecord(record);
+      if (skipHeader) return true;
+    } else if (index == 1 && firstIsHeader) {
+      preview.detectedHeader = true;
+    }
+
     SnippetImportRow row;
     row.lineNumber = record.startLine;
 
@@ -486,28 +493,28 @@ SnippetCsvPreview PreviewSnippetsCsv(std::string_view csvBytes,
       row.code = record.fields.empty() ? "" : std::string(TrimAsciiSpaces(record.fields[0]));
       row.error = "引號未正確閉合";
       pushErrorRow(std::move(row));
-      continue;
+      return true;
     }
     if (record.malformedQuote) {
       row.kind = SnippetImportRowKind::kError;
       row.code = record.fields.empty() ? "" : std::string(TrimAsciiSpaces(record.fields[0]));
       row.error = "引號格式錯誤";
       pushErrorRow(std::move(row));
-      continue;
+      return true;
     }
     if (record.fields.size() < 2) {
       row.kind = SnippetImportRowKind::kError;
       row.code = record.fields.empty() ? "" : std::string(TrimAsciiSpaces(record.fields[0]));
       row.error = "欄位不足，需要「代碼,內容」兩欄";
       pushErrorRow(std::move(row));
-      continue;
+      return true;
     }
     if (record.fields.size() > 2) {
       row.kind = SnippetImportRowKind::kError;
       row.code = std::string(TrimAsciiSpaces(record.fields[0]));
       row.error = "欄位過多，僅支援「代碼,內容」兩欄";
       pushErrorRow(std::move(row));
-      continue;
+      return true;
     }
 
     const std::string_view rawCode = record.fields[0];
@@ -518,14 +525,14 @@ SnippetCsvPreview PreviewSnippetsCsv(std::string_view csvBytes,
       row.text = normalizedText;
       row.error = codeErr;
       pushErrorRow(std::move(row));
-      continue;
+      return true;
     }
     if (const char* textErr = ValidateSnippetText(normalizedText)) {
       row.kind = SnippetImportRowKind::kError;
       row.code = NormalizeSnippetCode(rawCode);
       row.error = textErr;
       pushErrorRow(std::move(row));
-      continue;
+      return true;
     }
 
     row.code = NormalizeSnippetCode(rawCode);
@@ -549,6 +556,13 @@ SnippetCsvPreview PreviewSnippetsCsv(std::string_view csvBytes,
       seenInCsv.emplace(row.code, preview.rows.size());
       preview.rows.push_back(std::move(row));
     }
+    return true;
+  });
+
+  if (recordCount == 0 || (skipHeader && recordCount <= 1)) {
+    preview.status = SnippetCsvStatus::kEmpty;
+    preview.error = "CSV 檔案中沒有可匯入的資料";
+    return preview;
   }
 
   return preview;

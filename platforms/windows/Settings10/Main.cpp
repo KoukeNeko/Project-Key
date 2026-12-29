@@ -11,6 +11,7 @@
 
 #include "Common/DictationKey.h"
 #include "Common/Win.h"
+#include "common/LearningFile.h"
 #include "common/Settings.h"
 #include "common/SettingsSearch.h"
 
@@ -1610,11 +1611,21 @@ fire_and_forget SettingsWindow::Restore() {
   co_await SendToServer(Request::kReloadOcr);     // which drops OCR hotkey, off by default
   if (result != ContentDialogResult::Secondary) co_return;
   bool failed = false;
-  for (const wchar_t* name : {L"phrases.txt", L"exclude-phrases.txt", L"japanese-phrases.txt", L"japanese-exclude-phrases.txt",
-                              L"snippets.txt", L"symbol-keyboard.txt", L"personal.txt", L"choices.txt", L"pinyin-choices.txt", L"typing-stats.txt"}) {
-    std::error_code error;
-    fs::remove(UserData() / name, error);
-    failed |= static_cast<bool>(error);
+  std::error_code dirError;
+  if (fs::exists(UserData(), dirError)) {
+    LearningFile::Lock lock(Utf8(UserData() / L"snippets.txt"));
+    if (!lock) {
+      failed = true;
+    } else {
+      for (const wchar_t* name : {L"phrases.txt", L"exclude-phrases.txt", L"japanese-phrases.txt", L"japanese-exclude-phrases.txt",
+                                  L"snippets.txt", L"symbol-keyboard.txt", L"personal.txt", L"choices.txt", L"pinyin-choices.txt", L"typing-stats.txt"}) {
+        std::error_code error;
+        fs::remove(UserData() / name, error);
+        failed |= static_cast<bool>(error);
+      }
+    }
+  } else if (dirError) {
+    failed = true;
   }
   if (failed) restore_.Content(box_value(Tr("無法刪除資料")));
   co_await SendToServer(Request::kClearChoices);

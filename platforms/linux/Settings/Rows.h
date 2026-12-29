@@ -1034,6 +1034,10 @@ constexpr char kRestoreBody[] = "設定將改回預設值。「一併刪除資�
 inline bool RemoveUserData() {
   std::filesystem::path data = UserData();
   if (data.empty()) return true;
+  std::error_code dirError;
+  if (!std::filesystem::exists(data, dirError)) return !dirError;
+  LearningFile::Lock lock((data / "snippets.txt").string());
+  if (!lock) return false;
   bool removed = true;
   for (const char* name : LearningFile::kLearningFiles) {
     std::error_code error;

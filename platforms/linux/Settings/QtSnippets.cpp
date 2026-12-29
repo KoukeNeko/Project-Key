@@ -90,12 +90,18 @@ void ReloadSnippets(const std::shared_ptr<QtSnippetsState>& s) {
   } else {
     s->loaded = false;
     s->snippets.clear();
+    s->rawOriginal.clear();
     SetError(s, LearningFile::lastFailure ? LearningFile::lastFailure : "無法讀取文字範本");
   }
   RenderSnippets(s);
 }
 
 bool SaveSnippets(const std::shared_ptr<QtSnippetsState>& s, std::vector<TextSnippet> updated) {
+  if (!s->loaded) {
+    ReloadSnippets(s);
+    if (s->loaded) SetError(s, LearningFile::kConflict);
+    return false;
+  }
   std::string savedRaw;
   if (SaveSnippetsFile(s->file.string(), s->rawOriginal, updated, &savedRaw)) {
     s->snippets = std::move(updated);
@@ -258,7 +264,7 @@ void OpenSnippetEditor(const std::shared_ptr<QtSnippetsState>& s, std::optional<
     codeErr->setVisible((atLimit || !rawCode.empty()) && !cMsg.isEmpty());
     textErr->setText(tErr ? QString::fromUtf8(Interface::Tr(tErr)) : QString());
     textErr->setVisible(!body.empty() && tErr != nullptr);
-    bool ok = cMsg.isEmpty() && tErr == nullptr;
+    bool ok = s->loaded && cMsg.isEmpty() && tErr == nullptr;
     save->setEnabled(ok);
     return ok;
   };
@@ -343,6 +349,15 @@ void OpenCsvImportPreview(const std::shared_ptr<QtSnippetsState>& s, const QStri
   layout->addLayout(buttons);
 
   auto refresh = [&] {
+    if (!s->loaded) {
+      list->clear();
+      QString err = s->errorLabel->text();
+      replaceWarn->setStyleSheet("color: #d93025;");
+      replaceWarn->setText(err.isEmpty() ? QString::fromUtf8(Interface::Tr("無法讀取文字範本")) : err);
+      replaceWarn->setVisible(true);
+      importBtn->setEnabled(false);
+      return;
+    }
     bool skip = headerCheck->isChecked();
     int policy = std::max(0, policyBox->currentIndex());
     replaceWarn->setVisible(policy == 2 && !s->snippets.empty());
@@ -399,6 +414,7 @@ void OpenCsvImportPreview(const std::shared_ptr<QtSnippetsState>& s, const QStri
   QObject::connect(policyBox, qOverload<int>(&QComboBox::currentIndexChanged), &dialog, refresh);
   QObject::connect(cancel, &QPushButton::clicked, &dialog, &QDialog::reject);
   QObject::connect(importBtn, &QPushButton::clicked, &dialog, [&] {
+    if (!s->loaded) return;
     bool skip = headerCheck->isChecked();
     int policy = std::max(0, policyBox->currentIndex());
     auto preview = PreviewSnippetsCsv(csvBytes, s->snippets, skip);

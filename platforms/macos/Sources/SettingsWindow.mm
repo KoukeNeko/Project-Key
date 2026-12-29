@@ -777,9 +777,13 @@ NSArray<NSNumber *> *PKFindSettings(NSString *query, NSString *settings) {
 
 BOOL PKRemoveUserWords(void) {
   if (!NSBundle.mainBundle.bundleIdentifier) return YES;  // the tests must not touch the user's files
+  NSURL *support = PKSupportDirectory();
+  if (![NSFileManager.defaultManager fileExistsAtPath:support.path]) return YES;
+  ProjectKey::LearningFile::Lock lock(SnippetsFilePath());
+  if (!lock) return NO;
   BOOL removed = YES;
   for (NSString *name in @[ @"phrases.txt", @"exclude-phrases.txt", @"japanese-phrases.txt", @"japanese-exclude-phrases.txt", @(ProjectKey::kTextSnippetsFile), @"typing-stats.txt", @(ProjectKey::kSymbolKeyboardFile) ]) {
-    NSURL *file = [PKSupportDirectory() URLByAppendingPathComponent:name];
+    NSURL *file = [support URLByAppendingPathComponent:name];
     NSError *error = nil;
     if (![NSFileManager.defaultManager removeItemAtURL:file error:&error] && !(error.domain == NSCocoaErrorDomain && error.code == NSFileNoSuchFileError)) {
       NSLog(@"Project Key: cannot remove %@: %@", file.path, error);

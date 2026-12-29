@@ -61,6 +61,7 @@ struct SnippetsManagerView: View {
 
   @State private var snippets: [TextSnippetItem] = []
   @State private var rawOriginal = ""
+  @State private var loaded = false
   @State private var query = ""
   @State private var loadError: String?
   @State private var actionError: String?
@@ -86,14 +87,23 @@ struct SnippetsManagerView: View {
        let decoded = try? JSONDecoder().decode([TextSnippetItem].self, from: data) {
       snippets = decoded
       rawOriginal = raw as String
+      loaded = true
     } else {
+      loaded = false
       snippets = []
+      rawOriginal = ""
       loadError = (err as String).isEmpty ? "無法讀取文字範本" : (err as String)
     }
   }
 
   @discardableResult
   private func persist(_ updated: [TextSnippetItem]) -> String? {
+    guard loaded else {
+      reload()
+      let key = loadError ?? "詞庫已在其他視窗或輸入法中更新。請先複製變更，再重新開啟詞庫。"
+      actionError = key
+      return key
+    }
     var savedRaw: NSString = rawOriginal as NSString
     var err: NSString = ""
     let ok = PKSaveSnippets(rawOriginal, updated.map(\.code), updated.map(\.text), &savedRaw, &err)
@@ -309,7 +319,7 @@ struct SnippetsManagerView: View {
       }
     }
     .sheet(item: $editTarget) { target in
-      SnippetEditorSheet(target: target, existingCodes: Set(snippets.map(\.code)), existingCount: snippets.count) { code, text in
+      SnippetEditorSheet(target: target, existingCodes: Set(snippets.map(\.code)), existingCount: snippets.count, loaded: loaded) { code, text in
         var updated = snippets
         if let original = target.originalCode, let idx = updated.firstIndex(where: { $0.code == original }) {
           updated[idx] = TextSnippetItem(code: code, text: text)
@@ -320,7 +330,7 @@ struct SnippetsManagerView: View {
       }
     }
     .sheet(item: $importSession) { session in
-      CsvImportPreviewSheet(session: session, existing: snippets) { merged in
+      CsvImportPreviewSheet(session: session, existing: snippets, loaded: loaded) { merged in
         persist(merged)
       }
     }
@@ -344,16 +354,19 @@ private struct SnippetEditorSheet: View {
   let target: SnippetEditTarget
   let existingCodes: Set<String>
   let existingCount: Int
+  let loaded: Bool
   let onSave: (String, String) -> String?
 
   @State private var code: String
   @State private var text: String
   @State private var saveErrorKey: String?
 
-  init(target: SnippetEditTarget, existingCodes: Set<String>, existingCount: Int, onSave: @escaping (String, String) -> String?) {
+  init(target: SnippetEditTarget, existingCodes: Set<String>, existingCount: Int, loaded: Bool,
+       onSave: @escaping (String, String) -> String?) {
     self.target = target
     self.existingCodes = existingCodes
     self.existingCount = existingCount
+    self.loaded = loaded
     self.onSave = onSave
     _code = State(initialValue: target.initialCode)
     _text = State(initialValue: target.initialText)
@@ -377,7 +390,7 @@ private struct SnippetEditorSheet: View {
     return ui(err)
   }
 
-  private var canSave: Bool { codeError == nil && textError == nil }
+  private var canSave: Bool { loaded && codeError == nil && textError == nil }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
@@ -457,6 +470,7 @@ private struct CsvImportPreviewSheet: View {
   @Environment(\.dismiss) private var dismiss
   let session: CsvImportSession
   let existing: [TextSnippetItem]
+  let loaded: Bool
   let onImport: ([TextSnippetItem]) -> String?
 
   @State private var skipHeader: Bool
@@ -464,9 +478,11 @@ private struct CsvImportPreviewSheet: View {
   @State private var preview: CsvPreviewPayload?
   @State private var importErrorKey: String?
 
-  init(session: CsvImportSession, existing: [TextSnippetItem], onImport: @escaping ([TextSnippetItem]) -> String?) {
+  init(session: CsvImportSession, existing: [TextSnippetItem], loaded: Bool,
+       onImport: @escaping ([TextSnippetItem]) -> String?) {
     self.session = session
     self.existing = existing
+    self.loaded = loaded
     self.onImport = onImport
     _skipHeader = State(initialValue: session.detectedHeader)
   }
@@ -617,6 +633,7 @@ private struct CsvImportPreviewSheet: View {
         Spacer()
         Button(ui("取消")) { dismiss() }.keyboardShortcut(.cancelAction)
         Button(ui(policy == 2 ? "取代並匯入 %s 筆範本" : "匯入 %s 筆範本", String(writeCount))) {
+          guard loaded else { return }
           guard let data = PKApplySnippetsCsvImport(session.data, existing.map(\.code), existing.map(\.text), skipHeader, policy),
                 let merged = try? JSONDecoder().decode([TextSnippetItem].self, from: data) else {
             importErrorKey = exceedsLimit ? "已達範本數量上限（5,000 筆）" : "無法儲存文字範本"
@@ -629,7 +646,7 @@ private struct CsvImportPreviewSheet: View {
           }
         }
         .buttonStyle(.borderedProminent)
-        .disabled(writeCount == 0 || exceedsLimit)
+        .disabled(!loaded || writeCount == 0 || exceedsLimit)
         .keyboardShortcut(.defaultAction)
       }
     }

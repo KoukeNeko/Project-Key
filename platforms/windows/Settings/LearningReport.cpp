@@ -160,11 +160,9 @@ extern "C" __declspec(dllexport) int SaveSnippetsData(const wchar_t* file, const
     auto snippets = SnippetsFromArrays(codes, texts, count);
     std::string saved;
     if (!ProjectKey::SaveSnippetsFile(ProjectKey::Utf8(file), rawOriginal ? rawOriginal : "", snippets, &saved)) return 0;
-    if (savedRawOut) {
-      char* savedCopy = CopyUtf8ToCom(saved);
-      if (!savedCopy) return 0;
-      *savedRawOut = savedCopy;
-    }
+    // The write has already committed on disk; if copying savedRawOut fails, leave it null so the
+    // caller reloads instead of misreporting a completed save as failed.
+    if (savedRawOut) *savedRawOut = CopyUtf8ToCom(saved);
     return 1;
   } catch (...) {
     return 0;
@@ -261,6 +259,30 @@ extern "C" __declspec(dllexport) char* FormatSnippetsCsvText(const char* const* 
 extern "C" __declspec(dllexport) int WriteCsvExportBytes(const wchar_t* file, const char* csvUtf8) noexcept {
   try {
     return ProjectKey::WriteCsvExportFile(ProjectKey::Utf8(file), csvUtf8 ? csvUtf8 : "") ? 1 : 0;
+  } catch (...) {
+    return 0;
+  }
+}
+
+// Removes all user learning, phrase, snippet, and statistics files while holding LearningFile::Lock
+// so concurrent plaintext migrations cannot re-create a deleted file.
+extern "C" __declspec(dllexport) int RemoveUserDataFiles(const wchar_t* folder) noexcept {
+  try {
+    if (!folder || !*folder) return 1;
+    std::filesystem::path dir(folder);
+    std::error_code ec;
+    if (!std::filesystem::exists(dir, ec)) return !ec ? 1 : 0;
+    ProjectKey::LearningFile::Lock lock(ProjectKey::Utf8(dir / ProjectKey::kTextSnippetsFile));
+    if (!lock) return 0;
+    bool ok = true;
+    for (const wchar_t* name : {L"phrases.txt", L"exclude-phrases.txt", L"japanese-phrases.txt",
+                                L"japanese-exclude-phrases.txt", L"snippets.txt", L"symbol-keyboard.txt",
+                                L"personal.txt", L"choices.txt", L"pinyin-choices.txt", L"typing-stats.txt"}) {
+      std::error_code removeError;
+      std::filesystem::remove(dir / name, removeError);
+      if (removeError) ok = false;
+    }
+    return ok ? 1 : 0;
   } catch (...) {
     return 0;
   }

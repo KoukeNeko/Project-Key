@@ -82,12 +82,18 @@ void ReloadSnippets(SnippetsUI* ui) {
   } else {
     ui->loaded = false;
     ui->snippets.clear();
+    ui->rawOriginal.clear();
     SetError(ui, LearningFile::lastFailure ? LearningFile::lastFailure : "無法讀取文字範本");
   }
   RenderSnippets(ui);
 }
 
 bool SaveSnippets(SnippetsUI* ui, std::vector<TextSnippet> updated) {
+  if (!ui->loaded) {
+    ReloadSnippets(ui);
+    if (ui->loaded) SetError(ui, LearningFile::kConflict);
+    return false;
+  }
   std::string savedRaw;
   if (SaveSnippetsFile(ui->file.string(), ui->rawOriginal, updated, &savedRaw)) {
     ui->snippets = std::move(updated);
@@ -268,7 +274,7 @@ void OpenSnippetEditor(SnippetsUI* ui, std::optional<TextSnippet> existing) {
     gtk_widget_set_visible(GTK_WIDGET(s->codeErr), (atLimit || !rawCode.empty()) && !cMsg.empty());
     gtk_label_set_text(s->textErr, tErr ? Interface::Tr(tErr) : "");
     gtk_widget_set_visible(GTK_WIDGET(s->textErr), !body.empty() && tErr != nullptr);
-    bool ok = cMsg.empty() && tErr == nullptr;
+    bool ok = s->ui->loaded && cMsg.empty() && tErr == nullptr;
     gtk_widget_set_sensitive(s->saveBtn, ok);
     return ok;
   };
@@ -384,6 +390,14 @@ void OpenCsvImportPreview(SnippetsUI* ui, const std::string& fileName, std::stri
   g_object_set_data_full(G_OBJECT(dialog), "preview", state, +[](gpointer p) { delete static_cast<PreviewState*>(p); });
 
   auto refresh = +[](PreviewState* s) {
+    if (!s->ui->loaded) {
+      gtk_list_box_remove_all(s->rowsList);
+      const char* err = gtk_label_get_text(GTK_LABEL(s->ui->errorLabel));
+      gtk_label_set_text(s->replaceWarn, err && *err ? err : Interface::Tr("無法讀取文字範本"));
+      gtk_widget_set_visible(GTK_WIDGET(s->replaceWarn), true);
+      gtk_widget_set_sensitive(s->importBtn, false);
+      return;
+    }
     bool skip = gtk_check_button_get_active(s->headerCheck);
     guint policy = gtk_drop_down_get_selected(s->policyDrop);
     if (policy > 2) policy = 0;
@@ -448,6 +462,7 @@ void OpenCsvImportPreview(SnippetsUI* ui, const std::string& fileName, std::stri
   g_signal_connect_swapped(cancel, "clicked", G_CALLBACK(adw_dialog_close), dialog);
   auto onImport = +[](GtkButton*, gpointer data) {
     auto* s = static_cast<PreviewState*>(data);
+    if (!s->ui->loaded) return;
     bool skip = gtk_check_button_get_active(s->headerCheck);
     guint policy = gtk_drop_down_get_selected(s->policyDrop);
     auto preview = PreviewSnippetsCsv(s->csvBytes, s->ui->snippets, skip);
