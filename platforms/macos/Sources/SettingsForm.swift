@@ -492,7 +492,6 @@ struct SettingsForm: View {
   @AppStorage(PKOcrKeepLineBreaksKey) private var ocrKeepLineBreaks = true
   @AppStorage(PKOcrQrCodeKey) private var ocrQrCode = true
   @AppStorage(PKOcrEngineKey) private var ocrEngine = 0
-  @State private var screenCaptureAllowed = PKOcrPermissionGranted()
   @AppStorage(PKAutomaticSpeechKey) private var automaticSpeech = true
   @AppStorage(PKSpeechChineseKey) private var speechChinese = 0
   @AppStorage(PKSpeechEnglishKey) private var speechEnglish = 1
@@ -526,7 +525,8 @@ struct SettingsForm: View {
   @State private var update = UpdateState.checking
   @State private var releases: [ChangelogRelease] = loadBundledChangelog()
   @State private var copiedBrewCommand = false
-  @StateObject private var tabPermissions = TabPermissionState()
+  @StateObject private var tabPermissions = InputMethodPermissionState(kind: .accessibility)
+  @StateObject private var ocrPermissions = InputMethodPermissionState(kind: .screenCapture)
   @StateObject private var microphones = MicrophoneList()
   @AppStorage(PKMicrophoneKey) private var microphone = ""
   let models: PKModels
@@ -618,7 +618,7 @@ struct SettingsForm: View {
     add(.mode, "轉換後切換語言", "跨語言轉換（⇥）")
     add(.mode, "防止 Electron 等 App 誤觸 ⇥", "跨語言轉換（⇥）\t在系統層級攔截 ⇥，避免轉換或送出時同時觸發 App 的 Tab 動作；需授予「輔助使用」權限")
     add(.mode, "輔助使用權限", "跨語言轉換（⇥）\t僅在有組字或出現 ⇥ 轉換提示時攔截 ⇥，一般按 ⇥ 不受影響", tabIntercept)
-    add(.mode, "快速加入", "跨語言轉換（⇥）\tmacOS 27.3 不支援直接拖進清單；請先在系統設定按「+」，再把右側圖示拖進選檔視窗，或按 ⌘⇧G 貼上路徑\t若清單中找不到 Project Key，可直接將右側圖示拖進系統設定清單，或在 Finder 顯示", tabIntercept && !tabPermissions.accessibility)
+    add(.mode, "快速加入", "跨語言轉換（⇥）\tmacOS 27.3 不支援直接拖進清單；請先在系統設定按「+」，再把右側圖示拖進選檔視窗，或按 ⌘⇧G 貼上路徑\t若清單中找不到 Project Key，可直接將右側圖示拖進系統設定清單，或在 Finder 顯示", tabIntercept && !tabPermissions.granted)
     add(.voice, "語音輸入（Beta）", "錄音\t按住語音輸入鍵說話，放開後輸入；連按兩下則持續錄音", blackBear.supported)
     add(.voice, "語音輸入鍵", "錄音\t開啟語音輸入時只用來錄音，App 收不到", blackBear.supported)
     add(.voice, "麥克風", "錄音\t跟隨系統" + microphones.names(keeping: microphone).map { "\t" + $0 }.joined(), blackBear.supported)
@@ -631,6 +631,7 @@ struct SettingsForm: View {
     add(.ocr, "啟用螢幕取字（OCR）", "螢幕擷取\t框選螢幕區域辨識文字或 QR Code，放開後自動複製到剪貼簿")
     add(.ocr, "螢幕取字快捷鍵", "螢幕擷取\t點擊後按下想設定的組合鍵或功能鍵（Esc 取消）")
     add(.ocr, "螢幕錄製權限", "螢幕擷取\t已授權\t未授權\t需要「螢幕錄製」權限才能擷取畫面文字，影像僅在本機處理，不會儲存或上傳")
+    add(.ocr, "快速加入", "螢幕擷取\tmacOS 27.3 不支援直接拖進清單；請先在系統設定按「+」，再把右側圖示拖進選檔視窗，或按 ⌘⇧G 貼上路徑\t若清單中找不到 Project Key，可直接將右側圖示拖進系統設定清單，或在 Finder 顯示", !ocrPermissions.granted)
     add(.ocr, "辨識後動作", "螢幕擷取\t複製到剪貼簿\t複製並輸入至游標處\t僅輸入至游標處")
     add(.ocr, "保留換行", "螢幕擷取\t辨識多行文字時保留原有換行；仍可在結果通知中單次切換")
     add(.ocr, "同時辨識 QR Code", "螢幕擷取\t框選區域內含 QR Code 時自動解碼內容，網址可在通知中開啟")
@@ -1315,14 +1316,14 @@ struct SettingsForm: View {
         PKNotifyTabInterceptChanged()
         if enabled {
           tabPermissions.refresh()
-          if !tabPermissions.accessibility { tabPermissions.requestAccess() }
+          if !tabPermissions.granted { tabPermissions.requestAccess() }
         }
       }
       if tabIntercept {
         LabeledContent {
           HStack(spacing: 8) {
-            PermissionBadge(granted: tabPermissions.accessibility, known: tabPermissions.known, running: tabPermissions.inputMethodRunning)
-            if !tabPermissions.accessibility {
+            PermissionBadge(granted: tabPermissions.granted, known: tabPermissions.known, running: tabPermissions.inputMethodRunning)
+            if !tabPermissions.granted {
               Button(ui("要求權限…")) { tabPermissions.requestAccess() }
               Button(ui("開啟設定")) { PKOpenAccessibilitySettings() }
             }
@@ -1331,25 +1332,8 @@ struct SettingsForm: View {
           SettingTitle("輔助使用權限")
           Text(ui("僅在有組字或出現 ⇥ 轉換提示時攔截 ⇥，一般按 ⇥ 不受影響"))
         }
-        if !tabPermissions.accessibility {
-          LabeledContent {
-            HStack(spacing: 8) {
-              if let appURL = PKInputMethodBundleURL() {
-                DraggableAppChip(url: appURL).fixedSize()
-                if tabPermissions.requiresManualOverrideAdd {
-                  CopyPathButton(url: appURL)
-                }
-              }
-              Button(ui("在 Finder 顯示")) { PKRevealInputMethodInFinder() }
-            }
-          } label: {
-            SettingTitle("快速加入")
-            if tabPermissions.requiresManualOverrideAdd {
-              Text(ui("macOS 27.3 不支援直接拖進清單；請先在系統設定按「+」，再把右側圖示拖進選檔視窗，或按 ⌘⇧G 貼上路徑"))
-            } else {
-              Text(ui("若清單中找不到 Project Key，可直接將右側圖示拖進系統設定清單，或在 Finder 顯示"))
-            }
-          }
+        if !tabPermissions.granted {
+          QuickAddInputMethodRow()
         }
       }
     }
@@ -1357,7 +1341,7 @@ struct SettingsForm: View {
     .task(id: tabIntercept) {
       guard tabIntercept else { return }
       tabPermissions.refresh()
-      while !Task.isCancelled && !tabPermissions.accessibility {
+      while !Task.isCancelled && !tabPermissions.granted {
         try? await Task.sleep(nanoseconds: 1_500_000_000)
         if tabPermissions.isWindowVisible { tabPermissions.refresh() }
       }
@@ -1409,8 +1393,9 @@ struct SettingsForm: View {
         SettingTitle("啟用螢幕取字（OCR）")
         Text(ui("框選螢幕區域辨識文字或 QR Code，放開後自動複製到剪貼簿"))
       }
-      .onChange(of: ocr) { _ in
+      .onChange(of: ocr) { enabled in
         DistributedNotificationCenter.default().postNotificationName(.PKReloadOcr, object: nil, userInfo: nil, deliverImmediately: true)
+        if enabled { ocrPermissions.refresh() }
       }
       HotkeyRecorderRow(id: "ocr", title: "螢幕取字快捷鍵", detail: "點擊後按下想設定的組合鍵或功能鍵（Esc 取消）",
                         keyCode: $ocrKeyCode, modifiers: $ocrModifiers,
@@ -1427,22 +1412,19 @@ struct SettingsForm: View {
         }
       LabeledContent {
         HStack(spacing: 8) {
-          Text(ui(screenCaptureAllowed ? "已授權" : "未授權"))
-            .foregroundColor(screenCaptureAllowed ? .secondary : .orange)
-          if !screenCaptureAllowed {
-            Button(ui("要求權限…")) {
-              screenCaptureAllowed = PKRequestOcrPermission()
-              if !screenCaptureAllowed, let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
-                NSWorkspace.shared.open(url)
-              }
-            }
+          PermissionBadge(granted: ocrPermissions.granted, known: ocrPermissions.known, running: ocrPermissions.inputMethodRunning)
+          if !ocrPermissions.granted {
+            Button(ui("要求權限…")) { ocrPermissions.requestAccess() }
+            Button(ui("開啟設定")) { PKOpenScreenCaptureSettings() }
           }
         }
       } label: {
         SettingTitle("螢幕錄製權限")
         Text(ui("需要「螢幕錄製」權限才能擷取畫面文字，影像僅在本機處理，不會儲存或上傳"))
       }
-      .onAppear { screenCaptureAllowed = PKOcrPermissionGranted() }
+      if !ocrPermissions.granted {
+        QuickAddInputMethodRow()
+      }
       Picker(selection: $ocrAction, label: SettingTitle("辨識後動作")) {
         Text(ui("複製到剪貼簿")).tag(0)
         Text(ui("複製並輸入至游標處")).tag(1)
@@ -1459,6 +1441,15 @@ struct SettingsForm: View {
         Text(ui("框選區域內含 QR Code 時自動解碼內容，網址可在通知中開啟"))
       }
       .disabled(!ocr)
+    }
+    .onAppear { ocrPermissions.refresh() }
+    .task(id: ocrPermissions.granted) {
+      guard !ocrPermissions.granted else { return }
+      ocrPermissions.refresh()
+      while !Task.isCancelled && !ocrPermissions.granted {
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        if ocrPermissions.isWindowVisible { ocrPermissions.refresh() }
+      }
     }
     Section(ui("辨識引擎")) {
       Picker(selection: $ocrEngine) {
@@ -1951,44 +1942,57 @@ private func settingsReply(_ note: Notification) -> [AnyHashable: Any]? {
   return (try? JSONSerialization.jsonObject(with: Data(payload.utf8))) as? [String: Any]
 }
 
-// Tracks Accessibility permissions and CGEventTap state of ProjectKey.app (both inside
-// ProjectKey.app and when opened from the standalone Project Key 設定.app).
+// Tracks TCC permissions of ProjectKey.app (both inside ProjectKey.app and when opened
+// from the standalone Project Key 設定.app).
 @MainActor
-private final class TabPermissionState: ObservableObject {
+private final class InputMethodPermissionState: ObservableObject {
+  enum Kind {
+    case accessibility
+    case screenCapture
+  }
+
   private static let settingsWindowIdentifier = "ProjectKeySettingsWindow"
   private static let promptCheckDelayNs: UInt64 = 250_000_000
+  private static let replyGraceDelayNs: UInt64 = 300_000_000
+  private static let screenCaptureFallbackDelayNs: UInt64 = 500_000_000
 
   static var requiresManualOverrideAdd: Bool {
     let version = ProcessInfo.processInfo.operatingSystemVersion
     return version.majorVersion > 27 || (version.majorVersion == 27 && version.minorVersion >= 3)
   }
 
-  var requiresManualOverrideAdd: Bool { Self.requiresManualOverrideAdd }
-
-  @Published var accessibility = false
-  @Published var tapActive = false
+  let kind: Kind
+  @Published var granted = false
   @Published var inputMethodRunning = true
   @Published var known = false
   var isWindowVisible = true
+  private var pendingOpenSettings = false
   private var statusObserver: NSObjectProtocol?
   private var centerObservers: [NSObjectProtocol] = []
   private var requestTask: Task<Void, Never>?
 
-  init() {
+  init(kind: Kind) {
+    self.kind = kind
+    let notificationName: Notification.Name = (kind == .accessibility) ? .PKTabPermissionStatus : .PKOcrPermissionStatus
+    let statusKey = (kind == .accessibility) ? "accessibility" : "granted"
     statusObserver = DistributedNotificationCenter.default().addObserver(
-      forName: .PKTabPermissionStatus,
+      forName: notificationName,
       object: nil,
       queue: .main
     ) { [weak self] note in
       let info = settingsReply(note)
-      let ax = (info?["accessibility"] as? NSNumber)?.boolValue ?? false
-      let active = (info?["active"] as? NSNumber)?.boolValue ?? false
+      let isGranted = (info?[statusKey] as? NSNumber)?.boolValue ?? false
+      let wasRequested = (info?["requested"] as? NSNumber)?.boolValue ?? false
       Task { @MainActor [weak self] in
         guard let self else { return }
-        self.accessibility = ax
-        self.tapActive = active
+        self.granted = isGranted
         self.inputMethodRunning = true
         self.known = true
+        if self.kind == .screenCapture && self.pendingOpenSettings && wasRequested {
+          self.pendingOpenSettings = false
+          self.requestTask?.cancel()
+          if !isGranted { PKOpenScreenCaptureSettings() }
+        }
       }
     }
     let center = NotificationCenter.default
@@ -2032,34 +2036,57 @@ private final class TabPermissionState: ObservableObject {
   func refresh() {
     inputMethodRunning = PKIsInputMethodRunning()
     if !PKIsRunningInSettingsApp() {
-      accessibility = PKAccessibilityGranted()
-      tapActive = PKTabEventTapActive()
+      granted = (kind == .accessibility) ? PKAccessibilityGranted() : PKOcrPermissionGranted()
       known = true
       return
     }
     if inputMethodRunning {
-      PKQueryTabPermissions()
+      switch kind {
+      case .accessibility: PKQueryTabPermissions()
+      case .screenCapture: PKQueryOcrPermission()
+      }
     } else {
-      accessibility = false
-      tapActive = false
+      granted = false
       known = false
     }
   }
 
-  // Requests system Accessibility permission and opens System Settings on macOS 27.3+,
-  // where System & App Protection Override suppresses programmatic prompts.
   func requestAccess() {
-    PKRequestTabPermissions()
+    let running = PKIsInputMethodRunning()
+    inputMethodRunning = running
     requestTask?.cancel()
-    guard Self.requiresManualOverrideAdd else { return }
-    requestTask = Task { @MainActor [weak self] in
-      try? await Task.sleep(nanoseconds: Self.promptCheckDelayNs)
-      guard !Task.isCancelled, let self else { return }
-      self.refresh()
-      // Give the async distributed-notification reply from the IME process time to arrive before opening Settings.
-      try? await Task.sleep(nanoseconds: 300_000_000)
-      guard !Task.isCancelled else { return }
-      if !self.accessibility { PKOpenAccessibilitySettings() }
+    pendingOpenSettings = false
+    switch kind {
+    case .accessibility:
+      PKRequestTabPermissions()
+      guard Self.requiresManualOverrideAdd && running else { return }
+      requestTask = Task { @MainActor [weak self] in
+        try? await Task.sleep(nanoseconds: Self.promptCheckDelayNs)
+        guard !Task.isCancelled, let self else { return }
+        self.refresh()
+        // Give the async distributed-notification reply from the IME process time to arrive before opening Settings.
+        try? await Task.sleep(nanoseconds: Self.replyGraceDelayNs)
+        guard !Task.isCancelled else { return }
+        if !self.granted { PKOpenAccessibilitySettings() }
+      }
+    case .screenCapture:
+      if !PKIsRunningInSettingsApp() {
+        granted = PKRequestOcrPermission()
+        known = true
+        if !granted { PKOpenScreenCaptureSettings() }
+        return
+      }
+      _ = PKRequestOcrPermission()
+      guard running else { return }
+      // Wait for ProjectKey.app to call CGRequestScreenCaptureAccess() first so ProjectKey.app
+      // is registered in TCC before System Settings opens; fall back if no reply arrives.
+      pendingOpenSettings = true
+      requestTask = Task { @MainActor [weak self] in
+        try? await Task.sleep(nanoseconds: Self.screenCaptureFallbackDelayNs)
+        guard !Task.isCancelled, let self, self.pendingOpenSettings else { return }
+        self.pendingOpenSettings = false
+        if !self.granted { PKOpenScreenCaptureSettings() }
+      }
     }
   }
 }
@@ -2163,7 +2190,7 @@ private final class DraggableAppNSView: NSView, NSDraggingSource {
     fileURL = standardized
     iconView.image = NSWorkspace.shared.icon(forFile: standardized.path)
     labelField.stringValue = standardized.lastPathComponent
-    toolTip = TabPermissionState.requiresManualOverrideAdd
+    toolTip = InputMethodPermissionState.requiresManualOverrideAdd
       ? "在系統設定按「+」開啟選檔視窗後，將此圖示拖進去即可定位"
       : "拖曳到系統設定清單即可加入"
     invalidateIntrinsicContentSize()
@@ -2258,6 +2285,33 @@ private struct DraggableAppChip: NSViewRepresentable {
 
   func updateNSView(_ nsView: DraggableAppNSView, context: Context) {
     nsView.configure(url: url)
+  }
+}
+
+private struct QuickAddInputMethodRow: View {
+  @AppStorage("InterfaceLanguage") private var interfaceLanguage = 0
+  private func ui(_ source: String) -> String { interfaceText(source, interfaceLanguage) }
+
+  var body: some View {
+    let manualAdd = InputMethodPermissionState.requiresManualOverrideAdd
+    LabeledContent {
+      HStack(spacing: 8) {
+        if let appURL = PKInputMethodBundleURL() {
+          DraggableAppChip(url: appURL).fixedSize()
+          if manualAdd {
+            CopyPathButton(url: appURL)
+          }
+        }
+        Button(ui("在 Finder 顯示")) { PKRevealInputMethodInFinder() }
+      }
+    } label: {
+      SettingTitle("快速加入")
+      if manualAdd {
+        Text(ui("macOS 27.3 不支援直接拖進清單；請先在系統設定按「+」，再把右側圖示拖進選檔視窗，或按 ⌘⇧G 貼上路徑"))
+      } else {
+        Text(ui("若清單中找不到 Project Key，可直接將右側圖示拖進系統設定清單，或在 Finder 顯示"))
+      }
+    }
   }
 }
 

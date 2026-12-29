@@ -1551,9 +1551,32 @@ int main() {
     assert(![controller willInterceptTabWithShift:NO]);
     assert(![controller handleInterceptedTabWithShift:NO]);
 
-    // Bare test executables have no bundle identifier: Tab intercept service stays inactive.
+    // Bare test executables have no bundle identifier: Tab intercept and OCR permission services stay inactive.
     PKStartInputServices();
     assert(!PKTabEventTapActive());
+    {
+      NSString *prefix = [PKInputMethodBundleID stringByAppendingString:@"."];
+      assert([PKQueryOcrPermissionNotification hasPrefix:prefix]);
+      assert([PKRequestOcrPermissionNotification hasPrefix:prefix]);
+      assert([PKOcrPermissionStatusNotification hasPrefix:prefix]);
+      assert(![PKQueryOcrPermissionNotification isEqualToString:PKRequestOcrPermissionNotification]);
+      assert(![PKQueryOcrPermissionNotification isEqualToString:PKOcrPermissionStatusNotification]);
+      assert(![PKRequestOcrPermissionNotification isEqualToString:PKOcrPermissionStatusNotification]);
+
+      __block BOOL queryObserved = NO;
+      id observer = [NSDistributedNotificationCenter.defaultCenter
+          addObserverForName:PKQueryOcrPermissionNotification
+                      object:nil
+                       queue:NSOperationQueue.mainQueue
+                  usingBlock:^(NSNotification *) { queryObserved = YES; }];
+      PKQueryOcrPermission();
+      NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:1.0];
+      while (!queryObserved && [deadline timeIntervalSinceNow] > 0) {
+        [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+      }
+      [NSDistributedNotificationCenter.defaultCenter removeObserver:observer];
+      assert(queryObserved);
+    }
 
     // Hotkey matching helpers: lone modifiers (distinguishing left/right), function keys, and combos.
     {

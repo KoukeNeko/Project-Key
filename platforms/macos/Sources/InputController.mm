@@ -2597,6 +2597,33 @@ static int InterfaceLanguage() {
 @end
 
 namespace {
+void PublishOcrPermissionStatus(BOOL granted, BOOL requested) {
+  PostSettingsReply(PKOcrPermissionStatusNotification, @{
+    @"granted" : @(granted),
+    @"requested" : @(requested),
+  });
+}
+
+void StartOcrPermissionObservers() {
+  if (!NSBundle.mainBundle.bundleIdentifier) return;  // bare tests never prompt or publish TCC state
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    NSDistributedNotificationCenter *center = NSDistributedNotificationCenter.defaultCenter;
+    [center addObserverForName:PKQueryOcrPermissionNotification
+                        object:nil
+                         queue:NSOperationQueue.mainQueue
+                    usingBlock:^(NSNotification *) {
+                      PublishOcrPermissionStatus(PKOcrPermissionGranted(), NO);
+                    }];
+    [center addObserverForName:PKRequestOcrPermissionNotification
+                        object:nil
+                         queue:NSOperationQueue.mainQueue
+                    usingBlock:^(NSNotification *) {
+                      PublishOcrPermissionStatus(PKRequestOcrPermission(), YES);
+                    }];
+  });
+}
+
 void InsertOcrTextIfFocused(NSString *text, PKInputController *origin, uint64_t generation) {
   if (generation != gOcrGeneration.load() || ![PKDefaults() boolForKey:PKOcrKey]) return;
   PKInputController *target = gFocused;
@@ -2670,6 +2697,7 @@ void PKStartInputServices(void) {
         }
       }];
   OcrGlobalHotkey::Shared().sync([PKDefaults() boolForKey:PKOcrKey]);
+  StartOcrPermissionObservers();
   TabEventTap::Shared().startObservers();
 }
 

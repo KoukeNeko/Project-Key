@@ -113,14 +113,9 @@ NSString *const PKOpenWelcomeNotification = @"org.projectkey.inputmethod.Project
 NSString *const PKReloadOcrNotification = @"org.projectkey.inputmethod.ProjectKey.ReloadOcr";
 NSString *const PKPauseOcrHotkeyNotification = @"org.projectkey.inputmethod.ProjectKey.PauseOcrHotkey";
 NSString *const PKTriggerOcrNotification = @"org.projectkey.inputmethod.ProjectKey.TriggerOcr";
-
-BOOL PKOcrPermissionGranted(void) {
-  return CGPreflightScreenCaptureAccess();
-}
-
-BOOL PKRequestOcrPermission(void) {
-  return CGRequestScreenCaptureAccess();
-}
+NSString *const PKQueryOcrPermissionNotification = @"org.projectkey.inputmethod.ProjectKey.QueryOcrPermission";
+NSString *const PKRequestOcrPermissionNotification = @"org.projectkey.inputmethod.ProjectKey.RequestOcrPermission";
+NSString *const PKOcrPermissionStatusNotification = @"org.projectkey.inputmethod.ProjectKey.OcrPermissionStatus";
 
 NSString *PKOcrModelFolder(void) { return @(ProjectKey::OcrModel::kFolder); }
 NSString *PKOcrModelPrefix(void) { return @(ProjectKey::OcrModel::kReleasePrefix); }
@@ -696,6 +691,32 @@ void PKQueryTabPermissions(void) {
 
 void PKOpenAccessibilitySettings(void) {
   OpenSystemSettingsPane(@"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility");
+}
+
+BOOL PKOcrPermissionGranted(void) {
+  // Screen Recording permission belongs to ProjectKey.app (which spawns ProjectKeyOCR), never Project Key 設定.app.
+  if (InSettingsApp()) return NO;
+  return CGPreflightScreenCaptureAccess();
+}
+
+BOOL PKRequestOcrPermission(void) {
+  if (InSettingsApp()) {
+    if (PKIsInputMethodRunning()) {
+      PostDistributedNotification(PKRequestOcrPermissionNotification);
+    } else {
+      PKOpenScreenCaptureSettings();
+    }
+    return NO;
+  }
+  return CGRequestScreenCaptureAccess();
+}
+
+void PKQueryOcrPermission(void) {
+  PostDistributedNotification(PKQueryOcrPermissionNotification);
+}
+
+void PKOpenScreenCaptureSettings(void) {
+  OpenSystemSettingsPane(@"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture");
 }
 
 void PKRevealInputMethodInFinder(void) {
