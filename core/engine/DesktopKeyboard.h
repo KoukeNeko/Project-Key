@@ -10,8 +10,8 @@ namespace ProjectKey {
 
 // The on-screen keyboard's layout and clicks for Windows and Linux, in logical pixels: the macOS
 // panel's (platforms/macos/Sources/OnScreenKeyboardPanel.mm), so it looks the same everywhere. From
-// the top: the bar (the page's badge and name, then the 拼音／注音 switch, 釘選 where the platform
-// can, and ✕), the proof row while composing, the first candidates or else punctuation, the
+// the top: the bar (the page's badge and name, then 釘選 where the platform can,
+// and ✕), the proof row while composing, the first candidates or else punctuation, the
 // unfolded candidates, the 4x10 keys and the bottom row.
 struct DesktopKeyboard {
   static constexpr float kChromeButtonHeight = 22, kChromeButtonGap = 4, kExpandButtonWidth = 32;
@@ -22,7 +22,7 @@ struct DesktopKeyboard {
   // The fonts' sizes, which the platforms measure text in.
   static constexpr float kCandidateSize = 18, kCandidateNumberSize = 11.5f;
 
-  enum class Hit { kNone, kDrag, kLayoutSwitch, kPin, kClose, kExpand, kCandidate, kPunctuation, kKey };
+  enum class Hit { kNone, kDrag, kPin, kClose, kExpand, kCandidate, kPunctuation, kKey };
   struct Item {
     Hit kind = Hit::kNone;
     float x = 0, y = 0, w = 0, h = 0;
@@ -39,12 +39,13 @@ struct DesktopKeyboard {
     std::optional<OskTapResult> tap;
   };
   struct PageMeta {
-    const char *badge, *title, *switchLabel;
+    const char *badge, *title;
   };
   // A text's width in the panel's font of that size; mono for the candidates' numbers.
   using Measure = std::function<float(const std::string& text, float size, bool mono)>;
 
   OskPage page = OskPage::kZhuyin, languagePage = OskPage::kZhuyin;
+  int keyboardLayout = 0;  // Setting::kKeyboardLayout's values, the one in use
   bool shifted = false;
   bool pinnable = false;  // the platform can keep it above other windows or not
   bool pinned = true;
@@ -54,18 +55,19 @@ struct DesktopKeyboard {
 
   static PageMeta MetaFor(OskPage page) {
     switch (page) {
-      case OskPage::kZhuyin: return {"ㄅ", "大千注音", "拼音"};
-      case OskPage::kPinyin: return {"拼", "漢語拼音", "注音"};
-      case OskPage::kEnglish: return {"A", "英文 ABC", "拼音"};
-      case OskPage::kSymbols: return {"符", "標點符號", "注音"};
+      case OskPage::kZhuyin: return {"ㄅ", "注音"};
+      case OskPage::kPinyin: return {"拼", "拼音"};
+      case OskPage::kEnglish: return {"A", "英文 ABC"};
+      case OskPage::kSymbols: return {"符", "標點符號"};
     }
-    return {"ㄅ", "大千注音", "拼音"};
+    return {"ㄅ", "注音"};
   }
 
-  void open(bool romanized) {
-    page = languagePage = romanized ? OskPage::kPinyin : OskPage::kZhuyin;
-    shifted = false;
-    hovered = -1;
+  // Follows the engine's layout; the caller lays out again. An open 英文 or 標點 page stays.
+  void useLayout(int layoutInUse) {
+    keyboardLayout = layoutInUse;
+    languagePage = OskLanguagePage(layoutInUse);
+    if (page == OskPage::kZhuyin || page == OskPage::kPinyin) page = languagePage;
   }
 
   bool composing() const {
@@ -109,7 +111,6 @@ struct DesktopKeyboard {
     };
     button(Hit::kClose, 24);
     if (pinnable) button(Hit::kPin, 38);
-    button(Hit::kLayoutSwitch, 38);
     items.push_back({Hit::kDrag, 0, 0, right, kChromeHeight});
 
     float y = candidateTop();
@@ -154,7 +155,7 @@ struct DesktopKeyboard {
     y += kBodyPadTop;
     const float available = width - kBodyPadX * 2;
     const float keyWidth = (available - (kMainColumnCount - 1) * kKeyGap) / kMainColumnCount;
-    auto rows = OskMainRows(page, shifted);
+    auto rows = OskMainRows(page, shifted, keyboardLayout);
     for (size_t r = 0; r < rows.size(); r++) {
       float x = kBodyPadX;
       for (size_t c = 0; c < rows[r].size(); c++) {
@@ -163,7 +164,7 @@ struct DesktopKeyboard {
       }
       y += kKeyHeight + kRowGap;
     }
-    auto bottom = OskBottomRow(page, typing);
+    auto bottom = OskBottomRow(page, typing, keyboardLayout);
     float total = 0;
     for (const auto& key : bottom) total += key.weight;
     const float room = available - (bottom.size() - 1) * kKeyGap;
@@ -194,9 +195,6 @@ struct DesktopKeyboard {
         tap.directText = item.text;
         return {Hit::kPunctuation, -1, -1, tap};
       }
-      case Hit::kLayoutSwitch:
-        page = languagePage = page == OskPage::kPinyin ? OskPage::kZhuyin : OskPage::kPinyin;
-        return {Hit::kLayoutSwitch};
       case Hit::kPin:
         pinned = !pinned;
         return {Hit::kPin};
@@ -212,7 +210,6 @@ struct DesktopKeyboard {
         shifted = false;
         return std::nullopt;
       case OskKeyAction::kToggleEnglish:
-        if (page == OskPage::kZhuyin || page == OskPage::kPinyin) languagePage = page;
         page = page == OskPage::kEnglish ? languagePage : OskPage::kEnglish;
         shifted = false;
         return std::nullopt;

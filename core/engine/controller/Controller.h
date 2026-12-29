@@ -30,6 +30,9 @@ class ZhuyinComposer;
 class PinyinComposer;
 class JapaneseComposer;
 
+// The layout Setting::kKeyboardLayout names; 大千 for a value it does not know.
+const Formosa::Mandarin::BopomofoKeyboardLayout* KeyboardLayout(int value);
+
 class Controller {
  public:
   // Without personal, it neither ranks by nor learns from Environment::personal (for an app

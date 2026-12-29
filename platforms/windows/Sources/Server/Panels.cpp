@@ -1,4 +1,3 @@
-#include "DesktopKeyboard.h"
 #include "Server/Panels.h"
 
 #include <windows.h>
@@ -15,6 +14,7 @@
 
 #include "Common/Win.h"
 #include "Server/CandidateWindow.h"
+#include "Server/KeyboardWindow.h"
 
 namespace ProjectKey {
 
@@ -38,6 +38,7 @@ struct Windows {
   CandidateWindow candidates{badge};
   CandidateWindow hint{badge};  // the Tab hint, beside the candidates (Op::kShowHint)
   CandidateWindow proof{badge};  // proof row beyond the candidates
+  KeyboardWindow keyboard;       // 螢幕鍵盤: while it shows, the candidates go in it
   uint64_t shownFor = 0;        // the connection whose windows show
   HWND clicks = nullptr;        // its text service's window for clicks
   HWND owner = nullptr;
@@ -194,7 +195,7 @@ void Show(Windows& w, uint64_t connection, const std::vector<Protocol::Operation
   if (panel && panel->op == Protocol::Op::kShowPanel && !place.appDraws) {
     // A press or a queued click must not follow the index to another word.
     w.candidates.cancelPress();
-    w.candidates.clicked = [clicks, id = place.reviewPanel](const Metrics::PanelHit& hit) {
+    w.candidates.clicked = w.keyboard.clicked = [clicks, id = place.reviewPanel](const Metrics::PanelHit& hit) {
       if (clicks) PostMessageW(clicks, clickMessage, Protocol::ClickParam(hit.kind, id), MAKELPARAM(hit.index, hit.row));
     };
     const RECT* panelAnchor = anchor;
@@ -203,13 +204,16 @@ void Show(Windows& w, uint64_t connection, const std::vector<Protocol::Operation
       fallback = FallbackAnchor(owner);
       panelAnchor = &fallback;
     }
-    if (hidPanel) {
+    const bool inKeyboard = w.keyboard.visible() && !panel->panel.symbolKeyboard;
+    if (hidPanel || inKeyboard) {
       w.candidates.hide();
       w.proof.hide();
       w.hint.hide();
     }
-    ShowPanel(w, panel->panel, *panelAnchor, owner);
+    w.keyboard.setContent(inKeyboard ? std::optional(panel->panel) : std::nullopt);
+    if (!inKeyboard) ShowPanel(w, panel->panel, *panelAnchor, owner);
   } else if (panel) {
+    w.keyboard.setContent(std::nullopt);
     w.candidates.hide();
     w.proof.hide();
     w.hint.hide();
@@ -253,6 +257,13 @@ void Show(Windows& w, uint64_t connection, const std::vector<Protocol::Operation
                           w.candidates.visible() ? &frame : nullptr, w.appearance);
   }
   if (w.proof.visible()) w.badge.avoid(w.proof.frame());  // beside both windows
+}
+
+void Use(Windows& w, const Look& look) {
+  w.appearance = look.appearance;
+  w.proofScale = look.proofScale;
+  const bool system = look.themeColor == Metrics::Colors::kSystemTheme;
+  gTheme = Metrics::Colors::ThemeOf(look.themeColor, system ? SystemAccent() : Metrics::Colors::kNoColor, look.customThemeColor);
 }
 
 void ThreadMain(HANDLE ready, HDESK desktop) {
@@ -332,16 +343,13 @@ void NotifyStorageFailure(const char* category, const char* reason) {
   });
 }
 
-void Place(uint64_t connection, std::vector<Protocol::Operation> operations, const Protocol::Place& place, int appearance,
-           int themeColor, uint32_t customThemeColor, float proofScale) {
-  Run([connection, operations = std::move(operations), place, appearance, themeColor, customThemeColor, proofScale] {
+void Place(uint64_t connection, std::vector<Protocol::Operation> operations, const Protocol::Place& place, const Look& look) {
+  Run([connection, operations = std::move(operations), place, look] {
     Windows& w = *gWindows;
     // Moving the windows is for the connection that shows them; another's layout changes leave them.
     if (operations.empty() && connection != w.shownFor) return;
-    w.appearance = appearance;
-    w.proofScale = proofScale;
-    bool system = themeColor == Metrics::Colors::kSystemTheme;
-    gTheme = Metrics::Colors::ThemeOf(themeColor, system ? SystemAccent() : Metrics::Colors::kNoColor, customThemeColor);
+    Use(w, look);
+    w.keyboard.update(look.keyboardLayout, look.appearance);
     Show(w, connection, operations, place);
   });
 }
@@ -354,144 +362,32 @@ void Hide(uint64_t connection) {
     w.proof.hide();
     w.hint.hide();
     w.badge.hide();
+    w.keyboard.setContent(std::nullopt);
     w.shownFor = 0;
     w.clicks = nullptr;
   });
 }
 
-namespace {
-DesktopKeyboard keyboard;
-HWND keyboardWindow = nullptr;
-
-// shortcut: an estimate of the candidates' width; the window shows none until it draws them as macOS does.
-float MeasureKeyboardText(const std::string& text, float size, bool) { return size * 0.6f * static_cast<float>(text.size()); }
-
-// A non-activating window leaves the foreground app and its TSF context in charge.
-void SendTap(const OskTapResult& tap) {
-  std::vector<INPUT> events;
-  auto key = [&](WORD vk, WORD scan, DWORD flags) {
-    INPUT input{};
-    input.type = INPUT_KEYBOARD;
-    input.ki.wVk = vk;
-    input.ki.wScan = scan;
-    input.ki.dwFlags = flags;
-    events.push_back(input);
-  };
-  if (tap.hasKeyEvent) {
-    HWND foreground = GetForegroundWindow();
-    HKL layout = foreground ? GetKeyboardLayout(GetWindowThreadProcessId(foreground, nullptr)) : GetKeyboardLayout(0);
-    SHORT code = tap.keyEvent.key == Key::kBackspace ? VK_BACK :
-                 tap.keyEvent.key == Key::kReturn ? VK_RETURN : VkKeyScanExW(Widen(tap.directText).front(), layout);
-    if (code == -1) return;
-    const bool shift = (code & 0x100) != 0;
-    const bool ctrl = (code & 0x200) != 0;
-    const bool alt = (code & 0x400) != 0;
-    const bool altGr = ctrl && alt;
-    if (altGr) {
-      key(VK_LCONTROL, 0, 0);
-      key(VK_RMENU, 0, KEYEVENTF_EXTENDEDKEY);
-    } else {
-      if (ctrl) key(VK_CONTROL, 0, 0);
-      if (alt) key(VK_MENU, 0, 0);
+void ToggleKeyboard(const Look& look) {
+  Run([look] {
+    Windows& w = *gWindows;
+    if (w.keyboard.visible()) return w.keyboard.close();
+    Use(w, look);
+    w.keyboard.open(look.keyboardLayout, look.appearance);
+    if (!w.keyboard.visible() || !w.candidates.visible() || !w.candidates.content() || w.candidates.content()->symbolKeyboard) return;
+    // What is being composed moves into it.
+    PanelContent content = *w.candidates.content();
+    if (w.proof.visible() && w.proof.content()) {
+      PanelContent proof = *w.proof.content();
+      proof.rows = content.rows;
+      proof.pageLabel = content.pageLabel;
+      content = std::move(proof);
     }
-    if (shift) key(VK_SHIFT, 0, 0);
-    key(LOBYTE(code), 0, 0);
-    key(LOBYTE(code), 0, KEYEVENTF_KEYUP);
-    if (shift) key(VK_SHIFT, 0, KEYEVENTF_KEYUP);
-    if (altGr) {
-      key(VK_RMENU, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP);
-      key(VK_LCONTROL, 0, KEYEVENTF_KEYUP);
-    } else {
-      if (alt) key(VK_MENU, 0, KEYEVENTF_KEYUP);
-      if (ctrl) key(VK_CONTROL, 0, KEYEVENTF_KEYUP);
-    }
-  } else {
-    for (wchar_t ch : Widen(tap.directText)) {
-      key(0, ch, KEYEVENTF_UNICODE);
-      key(0, ch, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP);
-    }
-  }
-  SendInput(static_cast<UINT>(events.size()), events.data(), sizeof(INPUT));
-}
-
-LRESULT CALLBACK KeyboardProc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp) {
-  switch (message) {
-    case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
-    case WM_DESTROY: keyboardWindow = nullptr; return 0;
-    case WM_LBUTTONDOWN: {
-      int x = LOWORD(lp), y = HIWORD(lp);
-      int at = keyboard.itemAt(static_cast<float>(x), static_cast<float>(y));
-      if (at >= 0 && keyboard.items[at].kind == DesktopKeyboard::Hit::kDrag) {
-        SendMessageW(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, GetMessagePos());
-        return 0;
-      }
-      DesktopKeyboard::Click click = keyboard.click(static_cast<float>(x), static_cast<float>(y));
-      if (click.kind == DesktopKeyboard::Hit::kClose) {
-        DestroyWindow(hwnd);
-        return 0;
-      }
-      keyboard.layout(MeasureKeyboardText);
-      if (click.tap) SendTap(*click.tap);
-      InvalidateRect(hwnd, nullptr, FALSE);
-      return 0;
-    }
-    case WM_PAINT: {
-      PAINTSTRUCT paint{};
-      HDC dc = BeginPaint(hwnd, &paint);
-      auto brush = static_cast<HBRUSH>(GetStockObject(DC_BRUSH));
-      SetDCBrushColor(dc, RGB(26, 31, 38));
-      RECT bounds{0, 0, static_cast<LONG>(OskMetrics::kPanelWidth), static_cast<LONG>(keyboard.height())};
-      FillRect(dc, &bounds, brush);
-      HFONT font = CreateFontW(-18, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                               0, 0, CLEARTYPE_QUALITY, 0, L"Microsoft JhengHei UI");
-      auto old = SelectObject(dc, font);
-      SetBkMode(dc, TRANSPARENT);
-      SetTextColor(dc, RGB(255, 255, 255));
-      for (const auto& item : keyboard.items) {
-        RECT r{static_cast<LONG>(item.x), static_cast<LONG>(item.y), static_cast<LONG>(item.x + item.w), static_cast<LONG>(item.y + item.h)};
-        std::string label = item.kind == DesktopKeyboard::Hit::kKey ? item.key.label
-                          : item.kind == DesktopKeyboard::Hit::kClose ? "×"
-                          : item.kind == DesktopKeyboard::Hit::kLayoutSwitch ? DesktopKeyboard::MetaFor(keyboard.page).switchLabel
-                          : item.text;
-        if (label.empty()) continue;
-        if (item.kind == DesktopKeyboard::Hit::kKey) {
-          SetDCBrushColor(dc, RGB(54, 64, item.key.isFunction ? 102 : 74));
-          FillRect(dc, &r, brush);
-        }
-        DrawTextW(dc, Widen(label).c_str(), -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-      }
-      SelectObject(dc, old);
-      DeleteObject(font);
-      EndPaint(hwnd, &paint);
-      return 0;
-    }
-  }
-  return DefWindowProcW(hwnd, message, wp, lp);
-}
-}  // namespace
-
-void ToggleKeyboard(bool romanized) {
-  Run([romanized] {
-    if (keyboardWindow) {
-      DestroyWindow(keyboardWindow);
-      return;
-    }
-    keyboard.open(romanized);
-    keyboard.layout(MeasureKeyboardText);
-    WNDCLASSW wc{};
-    wc.lpfnWndProc = KeyboardProc;
-    wc.hInstance = gInstance;
-    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.lpszClassName = L"ProjectKey.Keyboard";
-    RegisterClassW(&wc);
-    MONITORINFO info{sizeof(info)};
-    GetMonitorInfoW(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY), &info);
-    RECT r = info.rcWork;
-    const int width = static_cast<int>(OskMetrics::kPanelWidth), height = static_cast<int>(keyboard.height());
-    keyboardWindow = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST, wc.lpszClassName,
-        L"Project Key", WS_POPUP, (r.left + r.right - width) / 2, r.bottom - height - 12,
-        width, height, nullptr, nullptr, gInstance, nullptr);
-    if (keyboardWindow) ShowWindow(keyboardWindow, SW_SHOWNOACTIVATE);
+    w.keyboard.clicked = w.candidates.clicked;
+    w.keyboard.setContent(std::move(content));
+    w.candidates.hide();
+    w.proof.hide();
+    w.hint.hide();
   });
 }
 

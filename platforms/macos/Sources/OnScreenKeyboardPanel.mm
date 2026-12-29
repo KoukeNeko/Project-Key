@@ -144,7 +144,6 @@ Palette CurrentPalette() {
 enum class HitKind {
   kNone,
   kChromeDrag,
-  kChromeLayoutSwitch,
   kChromePin,
   kChromeClose,
   kExpandButton,
@@ -165,17 +164,16 @@ struct HitItem {
 struct PageMeta {
   NSString *badge;
   NSString *title;
-  NSString *switchLabel;
 };
 
 PageMeta MetaForPage(OskPage page) {
   switch (page) {
-    case OskPage::kZhuyin: return {@"ㄅ", @"大千注音", @"拼音"};
-    case OskPage::kPinyin: return {@"拼", @"漢語拼音", @"注音"};
-    case OskPage::kEnglish: return {@"A", @"英文 ABC", @"拼音"};
-    case OskPage::kSymbols: return {@"符", @"標點符號", @"注音"};
+    case OskPage::kZhuyin: return {@"ㄅ", @"注音"};
+    case OskPage::kPinyin: return {@"拼", @"拼音"};
+    case OskPage::kEnglish: return {@"A", @"英文 ABC"};
+    case OskPage::kSymbols: return {@"符", @"標點符號"};
   }
-  return {@"ㄅ", @"大千注音", @"拼音"};
+  return {@"ㄅ", @"注音"};
 }
 
 void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStringKey, id> *attrs, CGFloat yOffset = 0) {
@@ -205,7 +203,6 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
 - (void)oskViewDidTapIdlePunctuation:(NSString *)punctuation;
 - (void)oskViewDidTapCandidateRow:(NSInteger)row index:(NSInteger)index;
 - (void)oskViewDidToggleExpand;
-- (void)oskViewDidToggleLayoutSwitch;
 - (void)oskViewDidTogglePin;
 - (void)oskViewDidRequestClose;
 - (void)oskViewDidDragByDelta:(NSPoint)delta;
@@ -214,6 +211,7 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
 @interface PKOskView : NSView
 @property(nonatomic, weak) id<PKOskViewDelegate> delegate;
 @property(nonatomic) OskPage page;
+@property(nonatomic) int keyboardLayout;
 @property(nonatomic) BOOL shifted;
 @property(nonatomic) BOOL pinned;
 @property(nonatomic, strong, nullable) PKPanelContent *panelContent;
@@ -306,7 +304,6 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
   };
   pushChromeBtn(HitKind::kChromeClose, 24.0);
   pushChromeBtn(HitKind::kChromePin, 38.0);
-  pushChromeBtn(HitKind::kChromeLayoutSwitch, 38.0);
   _items.push_back({HitKind::kChromeDrag, NSMakeRect(0, 0, rightX, kChromeHeight)});
 
   CGFloat y = kChromeHeight;
@@ -381,7 +378,7 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
 
   // 4. Main 4x10 key matrix
   y += kBodyPadTop;
-  auto mainRows = OskMainRows(_page, _shifted);
+  auto mainRows = OskMainRows(_page, _shifted, _keyboardLayout);
   CGFloat availW = width - kBodyPadX * 2;
   CGFloat keyW = (availW - (kMainColumnCount - 1) * kKeyGap) / kMainColumnCount;
   for (int r = 0; r < static_cast<int>(mainRows.size()); r++) {
@@ -400,7 +397,7 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
   }
 
   // 5. Bottom row (weighted widths)
-  auto bottomKeys = OskBottomRow(_page, composing);
+  auto bottomKeys = OskBottomRow(_page, composing, _keyboardLayout);
   float totalWeight = 0;
   for (const auto &k : bottomKeys) totalWeight += k.weight;
   CGFloat bottomAvail = availW - (bottomKeys.size() - 1) * kKeyGap;
@@ -478,7 +475,6 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
     const BOOL hovered = (i == _hoveredIndex);
     const BOOL pressed = (i == _pressedIndex);
     switch (item.kind) {
-      case HitKind::kChromeLayoutSwitch:
       case HitKind::kChromePin:
       case HitKind::kChromeClose:
         [self drawChromeButton:item hovered:hovered palette:p];
@@ -539,9 +535,7 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
   PageMeta meta = MetaForPage(_page);
   NSString *label = @"";
   NSColor *color = hovered ? p.fg : p.muted;
-  if (item.kind == HitKind::kChromeLayoutSwitch) {
-    label = meta.switchLabel;
-  } else if (item.kind == HitKind::kChromePin) {
+  if (item.kind == HitKind::kChromePin) {
     label = _pinned ? @"釘選" : @"浮動";
     if (_pinned && !hovered) color = p.soft;
   } else if (item.kind == HitKind::kChromeClose) {
@@ -804,9 +798,6 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
     case HitKind::kExpandButton:
       [self.delegate oskViewDidToggleExpand];
       break;
-    case HitKind::kChromeLayoutSwitch:
-      [self.delegate oskViewDidToggleLayoutSwitch];
-      break;
     case HitKind::kChromePin:
       [self.delegate oskViewDidTogglePin];
       break;
@@ -927,13 +918,12 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
   [self resizePanelKeepingBottom];
 }
 
-- (void)syncLayoutForRomanization:(BOOL)usesPinyin {
-  if (_view.page == OskPage::kZhuyin || _view.page == OskPage::kPinyin) {
-    _view.page = usesPinyin ? OskPage::kPinyin : OskPage::kZhuyin;
-    _prevLangPage = _view.page;
-    [_view rebuildLayout];
-    [_view setNeedsDisplay:YES];
-  }
+- (void)useLayout:(int)keyboardLayout {
+  _view.keyboardLayout = keyboardLayout;
+  _prevLangPage = ProjectKey::OskLanguagePage(keyboardLayout);
+  if (_view.page == OskPage::kZhuyin || _view.page == OskPage::kPinyin) _view.page = _prevLangPage;
+  [_view rebuildLayout];
+  [_view setNeedsDisplay:YES];
 }
 
 #pragma mark - PKOskViewDelegate
@@ -950,7 +940,6 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
     if (_view.page == OskPage::kEnglish) {
       _view.page = _prevLangPage;
     } else {
-      if (_view.page == OskPage::kZhuyin || _view.page == OskPage::kPinyin) _prevLangPage = _view.page;
       _view.page = OskPage::kEnglish;
     }
     _view.shifted = NO;
@@ -989,13 +978,6 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
   if (self.onCandidateClicked) self.onCandidateClicked(-1, 0);
 }
 
-- (void)oskViewDidToggleLayoutSwitch {
-  _view.page = (_view.page == OskPage::kPinyin) ? OskPage::kZhuyin : OskPage::kPinyin;
-  _prevLangPage = _view.page;
-  [_view rebuildLayout];
-  [_view setNeedsDisplay:YES];
-}
-
 - (void)oskViewDidTogglePin {
   _view.pinned = !_view.pinned;
   _panel.level = _view.pinned ? (NSStatusWindowLevel + 1) : NSFloatingWindowLevel;
@@ -1020,7 +1002,7 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
 
 - (BOOL)tapKeyWithLabel:(NSString *)label {
   std::string target = label.UTF8String;
-  for (const auto &row : OskMainRows(_view.page, _view.shifted)) {
+  for (const auto &row : OskMainRows(_view.page, _view.shifted, _view.keyboardLayout)) {
     for (const auto &key : row) {
       if (key.label == target) {
         [self oskViewDidTapKey:key];
@@ -1028,7 +1010,7 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
       }
     }
   }
-  for (const auto &key : OskBottomRow(_view.page, [_view isComposing])) {
+  for (const auto &key : OskBottomRow(_view.page, [_view isComposing], _view.keyboardLayout)) {
     if (key.label == target) {
       [self oskViewDidTapKey:key];
       return YES;

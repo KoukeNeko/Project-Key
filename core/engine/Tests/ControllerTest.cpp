@@ -458,11 +458,10 @@ int main(int argc, char** argv) {
   assert(titles(InputMenu(true, true, true, "1.2.3", true)) == "✓簡體中文|✓全形||更新到 1.2.3|設定…|編輯自訂詞…|編輯排除詞…|");
   assert(titles(InputMenu(false, false, false, "", true, false, false, GameState::kOff)) == "全形|遊戲模式（Alpha）||設定…|編輯自訂詞…|編輯排除詞…|");
   assert(titles(InputMenu(false, false, false, "", true, false, false, GameState::kSuspended)) == "全形|✓遊戲模式（Alpha）||設定…|編輯自訂詞…|編輯排除詞…|");
-  const std::string keyboard = kOnScreenKeyboardInMenu ? "螢幕鍵盤|" : "";
   assert(titles(InputMenu(false, false, false, "", false, true, false)) ==
-         keyboard + (kOnScreenKeyboardInMenu ? "|" : "") + "設定…|編輯自訂詞…|編輯排除詞…|");
+         "螢幕鍵盤||設定…|編輯自訂詞…|編輯排除詞…|");
   assert(titles(InputMenu(true, true, true, "1.2.3", true, true, true)) ==
-         "✓簡體中文|✓全形|" + (kOnScreenKeyboardInMenu ? "✓" + keyboard : "") + "|更新到 1.2.3|設定…|編輯自訂詞…|編輯排除詞…|");
+         "✓簡體中文|✓全形|✓螢幕鍵盤||更新到 1.2.3|設定…|編輯自訂詞…|編輯排除詞…|");
 
   for (int mask = 0; mask < 8; ++mask) {
     MemorySettings speech;
@@ -8050,7 +8049,7 @@ int main(int argc, char** argv) {
 
     DesktopKeyboard keyboard;
     auto measure = [](const std::string& text, float size, bool) { return size * 0.6f * static_cast<float>(text.size()); };
-    keyboard.open(false);
+    keyboard.useLayout(0);
     keyboard.layout(measure);
     auto items = [&](DesktopKeyboard::Hit kind) {
       std::vector<DesktopKeyboard::Item> found;
@@ -8088,9 +8087,6 @@ int main(int argc, char** argv) {
     assert(items(DesktopKeyboard::Hit::kKey).front().y >= keyboard.keysTop());
     keyboard.content.reset();
     keyboard.layout(measure);
-    assert(clickOn(items(DesktopKeyboard::Hit::kLayoutSwitch).at(0)).kind == DesktopKeyboard::Hit::kLayoutSwitch &&
-           keyboard.page == OskPage::kPinyin);
-    clickOn(items(DesktopKeyboard::Hit::kLayoutSwitch).at(0));
     assert(press(0)->keyEvent.characters == "1");
     assert(press(44)->keyEvent.characters == "-");
     assert(press(45)->keyEvent.key == Key::kBackspace);
@@ -8099,18 +8095,24 @@ int main(int argc, char** argv) {
     assert(!press(30) && press(10)->directText == "Q");
     assert(!press(40) && press(10)->directText == "＠");
     assert(!press(40) && keyboard.page == OskPage::kZhuyin);
-    keyboard.open(true);
+    keyboard.useLayout(5);  // 漢語拼音
+    keyboard.layout(measure);
     assert(press(10)->keyEvent.characters == "q");
     assert(!press(41) && !press(41) && keyboard.page == OskPage::kPinyin);
+    assert(!press(41) && keyboard.page == OskPage::kEnglish);
+    keyboard.useLayout(0);  // changed in the settings: 英文 stays, and 中 goes to the layout in use
+    assert(keyboard.page == OskPage::kEnglish);
+    keyboard.layout(measure);
+    assert(!press(41) && keyboard.page == OskPage::kZhuyin);
 
-    auto zhuyinRows = OskMainRows(OskPage::kZhuyin, false);
+    auto zhuyinRows = OskMainRows(OskPage::kZhuyin, false, 0);
     assert(zhuyinRows.size() == OskMetrics::kMainRowCount);
     for (const auto& row : zhuyinRows) assert(row.size() == OskMetrics::kMainColumnCount);
-    assert(OskMainRows(OskPage::kPinyin, false).size() == OskMetrics::kMainRowCount);
-    assert(OskMainRows(OskPage::kEnglish, true)[1][0].label == "Q");
-    assert(OskMainRows(OskPage::kSymbols, false).size() == OskMetrics::kMainRowCount);
-    assert(OskBottomRow(OskPage::kZhuyin, false).size() == 7);
-    assert(OskBottomRow(OskPage::kZhuyin, true).back().label == "送出 ⏎");
+    assert(OskMainRows(OskPage::kPinyin, false, 0).size() == OskMetrics::kMainRowCount);
+    assert(OskMainRows(OskPage::kEnglish, true, 0)[1][0].label == "Q");
+    assert(OskMainRows(OskPage::kSymbols, false, 0).size() == OskMetrics::kMainRowCount);
+    assert(OskBottomRow(OskPage::kZhuyin, false, 0).size() == 7);
+    assert(OskBottomRow(OskPage::kZhuyin, true, 0).back().label == "送出 ⏎");
     assert(!OskIdlePunctuations().empty());
 
     auto findKey = [&](const std::string& label) -> OskKey {
@@ -8119,7 +8121,7 @@ int main(int argc, char** argv) {
           if (key.label == label) return key;
         }
       }
-      for (const auto& key : OskBottomRow(OskPage::kZhuyin, controller.isComposing())) {
+      for (const auto& key : OskBottomRow(OskPage::kZhuyin, controller.isComposing(), 0)) {
         if (key.label == label) return key;
       }
       assert(false && "expected on-screen key not found");
@@ -8134,29 +8136,45 @@ int main(int argc, char** argv) {
     client.committed.clear();
     // Type "今天天氣": ㄐㄧㄣ(space) ㄊㄧㄢ(space) ㄊㄧㄢ(space) ㄑㄧˋ
     for (const std::string& sym : {"ㄐ", "ㄧ", "ㄣ"}) tapOsk(findKey(sym));
-    tapOsk(OskBottomRow(OskPage::kZhuyin, true)[3]);  // Space (tone 1)
+    tapOsk(OskBottomRow(OskPage::kZhuyin, true, 0)[3]);  // Space (tone 1)
     for (const std::string& sym : {"ㄊ", "ㄧ", "ㄢ"}) tapOsk(findKey(sym));
-    tapOsk(OskBottomRow(OskPage::kZhuyin, true)[3]);  // Space (tone 1)
+    tapOsk(OskBottomRow(OskPage::kZhuyin, true, 0)[3]);  // Space (tone 1)
     for (const std::string& sym : {"ㄊ", "ㄧ", "ㄢ"}) tapOsk(findKey(sym));
-    tapOsk(OskBottomRow(OskPage::kZhuyin, true)[3]);  // Space (tone 1)
+    tapOsk(OskBottomRow(OskPage::kZhuyin, true, 0)[3]);  // Space (tone 1)
     for (const std::string& sym : {"ㄑ", "ㄧ", "ˋ"}) tapOsk(findKey(sym));
     assert(controller.isComposing());
-    tapOsk(OskBottomRow(OskPage::kZhuyin, true).back());  // Return (commit)
+    tapOsk(OskBottomRow(OskPage::kZhuyin, true, 0).back());  // Return (commit)
     assert(!controller.isComposing());
     assert(client.committed == "今天天氣");
 
     // Also verify selecting a candidate with Space + clickCandidate using only on-screen taps.
     client.committed.clear();
     for (const std::string& sym : {"ㄊ", "ㄧ", "ㄢ"}) tapOsk(findKey(sym));
-    tapOsk(OskBottomRow(OskPage::kZhuyin, true)[3]);  // Space (tone 1)
+    tapOsk(OskBottomRow(OskPage::kZhuyin, true, 0)[3]);  // Space (tone 1)
     for (const std::string& sym : {"ㄑ", "ㄧ", "ˋ"}) tapOsk(findKey(sym));
-    tapOsk(OskBottomRow(OskPage::kZhuyin, true)[3]);  // Space opens candidates
+    tapOsk(OskBottomRow(OskPage::kZhuyin, true, 0)[3]);  // Space opens candidates
     assert(client.panelVisible && !client.panel.rows.empty() && client.panel.rows[0].size() > 1);
     std::string chosen = client.panel.rows[0][1];
     controller.clickCandidate(0, 1);
-    tapOsk(OskBottomRow(OskPage::kZhuyin, true).back());  // Return (commit)
+    tapOsk(OskBottomRow(OskPage::kZhuyin, true, 0).back());  // Return (commit)
     assert(!controller.isComposing());
     assert(client.committed == chosen);
+
+    // The symbols type themselves in every Zhuyin layout, not only 大千.
+    for (int layout = 0; layout < 5; layout++) {
+      settings.set(Setting::kKeyboardLayout, layout);
+      FakeClient typed;
+      Controller typing(env, typed);
+      keyboard.useLayout(layout);
+      for (const std::string symbol : {"ㄉ", "ㄧ", "ㄢ", "ˋ", "ㄋ", "ㄠ", "ˇ"}) {
+        keyboard.layout(measure);
+        for (const auto& item : items(DesktopKeyboard::Hit::kKey)) {
+          if (item.key.label == symbol) typing.handleKey(clickOn(item).tap->keyEvent);
+        }
+      }
+      typing.handleKey(OskTapForKey(OskBottomRow(OskPage::kZhuyin, true, layout).back(), OskPage::kZhuyin, false).keyEvent);
+      assert(typed.committed == "電腦");
+    }
 
     settings.set(Setting::kKeyboardLayout, savedLayout);
   }

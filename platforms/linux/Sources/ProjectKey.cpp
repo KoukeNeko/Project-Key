@@ -1588,7 +1588,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
     session->controller.setApp(event.inputContext()->program());  // empty when the frontend cannot tell, as for some Wayland apps
     if (event.type() == fcitx::EventType::InputContextFocusIn) session->focused();
     else session->controller.showMode();
-    if (keyboardVisible_) panel_.showKeyboard(*event.inputContext());
+    if (keyboardVisible_) panel_.showKeyboard(*event.inputContext(), KeyboardLayoutInUse(environment_));
     if (unfocusedDictation_) {
       session->controller.insertDictation(*unfocusedDictation_);
       unfocusedDictation_.reset();
@@ -1893,6 +1893,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
     menu.addAction(fcitx::StatusGroup::InputMethod, &checkAction_);
     checkAction_.update(ic);
     shownFullWidth_ = environment_.fullWidth;
+    if (panel_.keyboardShown()) panel_.useKeyboardLayout(KeyboardLayoutInUse(environment_));  // 繁簡 may each have their own
     ic->updateUserInterface(fcitx::UserInterfaceComponent::StatusArea);
   }
   void runMenuCommand(MenuCommand command, fcitx::InputContext* ic) {
@@ -1923,7 +1924,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
       case MenuCommand::kOnScreenKeyboard:
         keyboardVisible_ = !keyboardVisible_;
         if (keyboardVisible_) {
-          panel_.showKeyboard(*ic, settings_.get(Setting::kKeyboardLayout) >= 5);
+          panel_.showKeyboard(*ic, KeyboardLayoutInUse(environment_));
         } else {
           panel_.hideKeyboard();
         }

@@ -1683,13 +1683,12 @@ int main() {
 
       NSMenu *initialMenu = [oskController menu];
       NSMenuItem *oskItem = [initialMenu itemWithTitle:@"螢幕鍵盤"];
-      assert(ProjectKey::kOnScreenKeyboardInMenu ? oskItem.action == @selector(toggleOnScreenKeyboard:) && oskItem.state == NSControlStateValueOff
-                                                 : oskItem == nil);
+      assert(oskItem.action == @selector(toggleOnScreenKeyboard:) && oskItem.state == NSControlStateValueOff);
       assert(!PKOnScreenKeyboard.shared.visible);
 
       [oskController toggleOnScreenKeyboard:nil];
       assert(PKOnScreenKeyboard.shared.visible);
-      assert(!ProjectKey::kOnScreenKeyboardInMenu || [[oskController menu] itemWithTitle:@"螢幕鍵盤"].state == NSControlStateValueOn);
+      assert([[oskController menu] itemWithTitle:@"螢幕鍵盤"].state == NSControlStateValueOn);
 
       PKOnScreenKeyboard *osk = PKOnScreenKeyboard.shared;
       // Avoid 今天, which can expand to a date macro.
@@ -1714,9 +1713,17 @@ int main() {
       assert([oskClient.committed isEqualToString:@"電腦Hi"]);
       assert([osk tapKeyWithLabel:@"中"]);
 
+      // The keyboard follows the layout set while it is open: 許氏 types ㄅ with b.
+      [prefs setInteger:2 forKey:PKKeyboardLayoutKey];
+      [oskController activateServer:oskClient];
+      assert([osk tapKeyWithLabel:@"ㄅ"]);
+      assert([oskClient.marked isEqualToString:@"ㄅ"]);
+      [oskController handleEvent:Key(@"\x1b", kVK_Escape) client:oskClient];
+      [prefs removeObjectForKey:PKKeyboardLayoutKey];
+
       [oskController toggleOnScreenKeyboard:nil];
       assert(!PKOnScreenKeyboard.shared.visible);
-      assert(!ProjectKey::kOnScreenKeyboardInMenu || [[oskController menu] itemWithTitle:@"螢幕鍵盤"].state == NSControlStateValueOff);
+      assert([[oskController menu] itemWithTitle:@"螢幕鍵盤"].state == NSControlStateValueOff);
       [prefs removeObjectForKey:@"ProofPreview"];
     }
 

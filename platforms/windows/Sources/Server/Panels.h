@@ -14,12 +14,20 @@ namespace ProjectKey::Panels {
 bool Start();  // false when no window of its thread can be shown
 // Static UI labels only, no paths or user data.
 void NotifyStorageFailure(const char* category, const char* reason);
+// The settings the windows are drawn by.
+struct Look {
+  int appearance = 0;
+  int themeColor = 0;
+  uint32_t customThemeColor = 0;
+  float proofScale = 1.f;
+  int keyboardLayout = 0;  // the one in use (KeyboardLayoutInUse), for 螢幕鍵盤
+};
+// Opens 螢幕鍵盤, or closes it.
+void ToggleKeyboard(const Look& look);
 // What a reply showed or hid (its kShowPanel to kDictation operations), placed where `place` says,
 // for `connection`. Without operations, the windows `connection` shows move to the place, as the
 // document laid out again.
-void ToggleKeyboard(bool romanized);
-void Place(uint64_t connection, std::vector<Protocol::Operation> operations, const Protocol::Place& place, int appearance,
-           int themeColor, uint32_t customThemeColor, float proofScale = 1.f);
+void Place(uint64_t connection, std::vector<Protocol::Operation> operations, const Protocol::Place& place, const Look& look);
 // Hides the windows if `connection` shows them: its app lost the focus or went away.
 void Hide(uint64_t connection);
 

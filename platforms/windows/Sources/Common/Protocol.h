@@ -98,10 +98,11 @@ struct Place {
   uint32_t reviewPanel = 0;  // Nonzero only for clicks on a specific review preview.
 };
 
-// The server's window classes: the candidates (the name the IME requirements ask for), and the mode badge.
-// The text service mirrors them in apps whose windows sit above the desktop's (TextService/Mirror.h).
+// The server's window classes: the candidates (the name the IME requirements ask for), the mode badge and 螢幕鍵盤.
+// The text service mirrors the first two in apps whose windows sit above the desktop's (TextService/Mirror.h).
 constexpr const wchar_t* kCandidateClass = L"IME_Candidate_Window";
 constexpr const wchar_t* kBadgeClass = L"ProjectKeyModeBadge";
+constexpr const wchar_t* kKeyboardClass = L"ProjectKey.Keyboard";
 
 // Posted to Place::clicks: wParam the PanelHit kind in the low byte and reviewPanel above it, lParam its row (high word) and index (low word).
 constexpr const wchar_t* kClickMessage = L"ProjectKeyCandidateClick";

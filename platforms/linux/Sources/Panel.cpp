@@ -1754,7 +1754,6 @@ void DrawKeyboardButton(cairo_t* cr, PangoContext* context, const KeyboardPalett
   if (hovered) FillRounded(cr, item.x, item.y, item.w, item.h, 5, p.keyHover);
   Tint color = hovered ? p.text : p.muted;
   std::string label = "✕";
-  if (item.kind == Hit::kLayoutSwitch) label = DesktopKeyboard::MetaFor(keys.page).switchLabel;
   if (item.kind == Hit::kPin) {
     label = keys.pinned ? "釘選" : "浮動";
     if (keys.pinned && !hovered) color = p.soft;
@@ -1846,7 +1845,6 @@ void DrawKeyboardItem(cairo_t* cr, PangoContext* context, const KeyboardPalette&
                       const DesktopKeyboard::Item& item, bool hovered) {
   using Hit = DesktopKeyboard::Hit;
   switch (item.kind) {
-    case Hit::kLayoutSwitch:
     case Hit::kPin:
     case Hit::kClose: return DrawKeyboardButton(cr, context, p, keys, item, hovered);
     case Hit::kExpand: return DrawKeyboardChevron(cr, p, keys, item, hovered);
@@ -1863,7 +1861,7 @@ void DrawKeyboardItem(cairo_t* cr, PangoContext* context, const KeyboardPalette&
 
 }  // namespace
 
-void Panel::showKeyboard(fcitx::InputContext& ic, std::optional<bool> romanized) {
+void Panel::showKeyboard(fcitx::InputContext& ic, int keyboardLayout) {
   auto* screen = screenFor(ic);
   if (!screen) return;
   if (keyboardScreen_ != screen) {
@@ -1889,7 +1887,7 @@ void Panel::showKeyboard(fcitx::InputContext& ic, std::optional<bool> romanized)
     };
     keyboard_->needsCaret = false;
   }
-  if (romanized) keys_.open(*romanized);
+  keys_.useLayout(keyboardLayout);
   keyboardScale_ = screen->scale();
   light_ = light();
   theme_ = ThemeOf(settings_.get(Setting::kThemeColor), accentColor_.value_or(kNoColor), settings_.get(Setting::kCustomThemeColor));
@@ -1901,6 +1899,11 @@ void Panel::showKeyboard(fcitx::InputContext& ic, std::optional<bool> romanized)
   keyboard_->place({x, y, width, height});
   keyboard_->map(ic);
   paintKeyboard();
+}
+
+void Panel::useKeyboardLayout(int keyboardLayout) {
+  keys_.useLayout(keyboardLayout);
+  relayoutKeyboard();
 }
 
 void Panel::hideKeyboard() {

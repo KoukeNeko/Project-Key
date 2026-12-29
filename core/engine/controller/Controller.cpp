@@ -61,18 +61,6 @@ bool MovesInCandidates(const KeyEvent& event) {
   return event.key == Key::kUp || event.key == Key::kDown || event.key == Key::kPageUp || event.key == Key::kPageDown;
 }
 
-// The layout Setting::kKeyboardLayout names; 大千 for a value it does not know.
-const Formosa::Mandarin::BopomofoKeyboardLayout* KeyboardLayout(int value) {
-  using Formosa::Mandarin::BopomofoKeyboardLayout;
-  switch (value) {
-    case 1: return BopomofoKeyboardLayout::ETenLayout();
-    case 2: return BopomofoKeyboardLayout::HsuLayout();
-    case 3: return BopomofoKeyboardLayout::ETen26Layout();
-    case 4: return BopomofoKeyboardLayout::IBMLayout();
-    default: return BopomofoKeyboardLayout::StandardLayout();
-  }
-}
-
 std::string KeysAfter(const std::string& keys, const std::vector<std::string>& sent, bool paired) {
   size_t at = 0;
   for (const std::string& letters : sent) {
@@ -85,6 +73,17 @@ std::string KeysAfter(const std::string& keys, const std::vector<std::string>& s
 }
 
 }  // namespace
+
+const Formosa::Mandarin::BopomofoKeyboardLayout* KeyboardLayout(int value) {
+  using Formosa::Mandarin::BopomofoKeyboardLayout;
+  switch (value) {
+    case 1: return BopomofoKeyboardLayout::ETenLayout();
+    case 2: return BopomofoKeyboardLayout::HsuLayout();
+    case 3: return BopomofoKeyboardLayout::ETen26Layout();
+    case 4: return BopomofoKeyboardLayout::IBMLayout();
+    default: return BopomofoKeyboardLayout::StandardLayout();
+  }
+}
 
 Controller::Controller(Environment& environment, Client& client, bool personal)
     : env_(environment),

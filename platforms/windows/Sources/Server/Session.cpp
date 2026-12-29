@@ -1,6 +1,6 @@
 #include "Server/Session.h"
 
-#include "Server/Panels.h"
+#include "Server/KeyboardWindow.h"
 
 namespace ProjectKey {
 
@@ -76,6 +76,10 @@ std::string Session::answer(Protocol::Message& message) {
 void Session::handle(Protocol::Message& message) {
   switch (message.type) {
     case Protocol::Request::kKeyDown:
+      if (KeyboardWindow::TakeDirectText()) {
+        if (controller_->isComposing() || controller_->reviewing()) controller_->deactivate();
+        break;  // unhandled: the app takes the text itself
+      }
       if (message.reviewable) {
         recorder_.reply.handled = controller_->handleReviewableCommit(message.key);
         recorder_.reply.reviewText = controller_->reviewText();
@@ -118,7 +122,7 @@ void Session::handle(Protocol::Message& message) {
       break;
     case Protocol::Request::kToggleFullWidth: controller_->toggleFullWidth(); break;
     case Protocol::Request::kToggleGame: controller_->toggleGameMode(); break;
-    case Protocol::Request::kToggleKeyboard: Panels::ToggleKeyboard(settings_.get(Setting::kKeyboardLayout) >= 5); break;
+    case Protocol::Request::kToggleKeyboard: Panels::ToggleKeyboard(look()); break;
     case Protocol::Request::kClickCandidate: controller_->clickCandidate(message.row, message.index); break;
     case Protocol::Request::kClickSymbol:
       switch (static_cast<Metrics::PanelHit::Kind>(message.row)) {
@@ -170,14 +174,16 @@ void Session::place(Protocol::Place& place) {
     Panels::Hide(connection_);
     return;
   }
-  const int appearance = settings_.get(Setting::kAppearance);
-  placedAppearance_ = appearance;
-  const float proofScale = settings_.flag(Setting::kInputWindow)
-                               ? Metrics::InputWindowScale(settings_.get(Setting::kInputWindowScale))
-                               : 1.f;
-  Panels::Place(connection_, std::exchange(unplaced_, {}), place, appearance,
-                settings_.get(Setting::kThemeColor), static_cast<uint32_t>(settings_.get(Setting::kCustomThemeColor)),
-                proofScale);
+  const Panels::Look now = look();
+  placedAppearance_ = now.appearance;
+  Panels::Place(connection_, std::exchange(unplaced_, {}), place, now);
+}
+
+Panels::Look Session::look() const {
+  return {settings_.get(Setting::kAppearance), settings_.get(Setting::kThemeColor),
+          static_cast<uint32_t>(settings_.get(Setting::kCustomThemeColor)),
+          settings_.flag(Setting::kInputWindow) ? Metrics::InputWindowScale(settings_.get(Setting::kInputWindowScale)) : 1.f,
+          KeyboardLayoutInUse(environment_)};
 }
 
 void Session::refine(bool polls) {

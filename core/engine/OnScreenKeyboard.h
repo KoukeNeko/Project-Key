@@ -96,21 +96,33 @@ inline std::string OskApplyShift(const std::string& text, bool shifted) {
   return text;
 }
 
+// The page that types with keyboardLayout: 拼音 for the romanizations.
+inline OskPage OskLanguagePage(int keyboardLayout) {
+  return RomanizationOf(keyboardLayout) == Romanization::kNone ? OskPage::kZhuyin : OskPage::kPinyin;
+}
+
+// A Zhuyin symbol's key: keyboardLayout's (Setting::kKeyboardLayout) for it, so the engine reads the symbol
+// shown whichever layout it is set to. The symbols themselves stay in 大千's places.
+inline OskKey OskZhuyinKey(const std::string& symbol, int keyboardLayout) {
+  using Formosa::Mandarin::BopomofoSyllable;
+  std::string input = KeyboardLayout(keyboardLayout)->keySequenceFromSyllable(BopomofoSyllable::FromComposedString(symbol));
+  const bool isTone = symbol == "ˊ" || symbol == "ˇ" || symbol == "ˋ" || symbol == "˙";
+  return {symbol, OskApplyShift(input, true), input, OskKeyAction::kEngineKey, isTone};
+}
+
 // 4 rows of 10 keys for the active page, aligned with platforms/ios/Keyboard/KeyboardViewController.mm.
-inline std::vector<std::vector<OskKey>> OskMainRows(OskPage page, bool shifted) {
+inline std::vector<std::vector<OskKey>> OskMainRows(OskPage page, bool shifted, int keyboardLayout) {
   if (page == OskPage::kZhuyin) {
-    return {
-        {{"ㄅ", "1", "1"}, {"ㄉ", "2", "2"}, {"ˇ", "3", "3", OskKeyAction::kEngineKey, true},
-         {"ˋ", "4", "4", OskKeyAction::kEngineKey, true}, {"ㄓ", "5", "5"},
-         {"ˊ", "6", "6", OskKeyAction::kEngineKey, true}, {"˙", "7", "7", OskKeyAction::kEngineKey, true},
-         {"ㄚ", "8", "8"}, {"ㄞ", "9", "9"}, {"ㄢ", "0", "0"}},
-        {{"ㄆ", "Q", "q"}, {"ㄊ", "W", "w"}, {"ㄍ", "E", "e"}, {"ㄐ", "R", "r"}, {"ㄔ", "T", "t"},
-         {"ㄗ", "Y", "y"}, {"ㄧ", "U", "u"}, {"ㄛ", "I", "i"}, {"ㄟ", "O", "o"}, {"ㄣ", "P", "p"}},
-        {{"ㄇ", "A", "a"}, {"ㄋ", "S", "s"}, {"ㄎ", "D", "d"}, {"ㄑ", "F", "f"}, {"ㄕ", "G", "g"},
-         {"ㄘ", "H", "h"}, {"ㄨ", "J", "j"}, {"ㄜ", "K", "k"}, {"ㄠ", "L", "l"}, {"ㄤ", ";", ";"}},
-        {{"ㄈ", "Z", "z"}, {"ㄌ", "X", "x"}, {"ㄏ", "C", "c"}, {"ㄒ", "V", "v"}, {"ㄖ", "B", "b"},
-         {"ㄙ", "N", "n"}, {"ㄩ", "M", "m"}, {"ㄝ", ",", ","}, {"ㄡ", ".", "."}, {"ㄥ", "/", "/"}},
-    };
+    std::vector<std::vector<OskKey>> rows;
+    for (const std::vector<const char*>& symbols : std::vector<std::vector<const char*>>{
+             {"ㄅ", "ㄉ", "ˇ", "ˋ", "ㄓ", "ˊ", "˙", "ㄚ", "ㄞ", "ㄢ"},
+             {"ㄆ", "ㄊ", "ㄍ", "ㄐ", "ㄔ", "ㄗ", "ㄧ", "ㄛ", "ㄟ", "ㄣ"},
+             {"ㄇ", "ㄋ", "ㄎ", "ㄑ", "ㄕ", "ㄘ", "ㄨ", "ㄜ", "ㄠ", "ㄤ"},
+             {"ㄈ", "ㄌ", "ㄏ", "ㄒ", "ㄖ", "ㄙ", "ㄩ", "ㄝ", "ㄡ", "ㄥ"}}) {
+      auto& row = rows.emplace_back();
+      for (const char* symbol : symbols) row.push_back(OskZhuyinKey(symbol, keyboardLayout));
+    }
+    return rows;
   }
 
   if (page == OskPage::kPinyin) {
@@ -157,19 +169,20 @@ inline std::vector<std::vector<OskKey>> OskMainRows(OskPage page, bool shifted) 
 }
 
 // 7-key bottom row matching Project Key's iOS layout and desktop UI prototype.
-inline std::vector<OskKey> OskBottomRow(OskPage page, bool composing) {
+inline std::vector<OskKey> OskBottomRow(OskPage page, bool composing, int keyboardLayout) {
   const bool isSymbols = page == OskPage::kSymbols;
   const bool isEnglish = page == OskPage::kEnglish;
   const bool isZhuyin = page == OskPage::kZhuyin;
   std::string spaceLabel = composing ? "空白 · 一聲 / 選字" : (isEnglish ? "Space" : "空白");
   std::string comma = isEnglish ? "," : "，";
+  OskKey err = isZhuyin ? OskZhuyinKey("ㄦ", keyboardLayout) : OskKey{"。", "", "。", OskKeyAction::kDirectText, false, true};
+  err.weight = 0.95f;
   return {
       {isSymbols ? "ㄅㄆㄇ" : "?123", "", "", OskKeyAction::kToggleSymbols, false, true, 1.15f},
       {isEnglish ? "中" : "ABC", "", "", OskKeyAction::kToggleEnglish, false, true, 1.05f},
       {comma, "", comma, OskKeyAction::kDirectText, false, true, 0.85f},
       {spaceLabel, "", " ", OskKeyAction::kSpace, false, false, 3.30f},
-      {isZhuyin ? "ㄦ" : "。", isZhuyin ? "-" : "", isZhuyin ? "-" : "。",
-       isZhuyin ? OskKeyAction::kEngineKey : OskKeyAction::kDirectText, false, !isZhuyin, 0.95f},
+      err,
       {"⌫", "", "", OskKeyAction::kBackspace, false, true, 1.25f},
       {composing ? "送出 ⏎" : "⏎", "", "\n", OskKeyAction::kReturn, false, !composing, 1.45f},
   };

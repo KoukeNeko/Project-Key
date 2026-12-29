@@ -245,6 +245,8 @@ DLL 與伺服器共用 `Session` 與 `Panels`。視窗執行緒會加入呼叫�
 
 開始功能表與搜尋的顯示層級高於一般桌面視窗，伺服器的視窗會被蓋住。在這些介面中，DLL 建立屬於該應用程式的視窗，再用 DWM 縮圖即時映出伺服器的視窗，並跟著它移動。模式標記的映像不接受點擊。
 
+螢幕鍵盤（`KeyboardWindow`）開啟時，候選字放在鍵盤內。鍵盤以 `SendInput` 對前景應用程式送出按鍵，因此無法在以系統管理員身分執行的程式中輸入。標點與英文頁的文字不經過引擎：伺服器收到這次按鍵時先送出組字，再交由應用程式自行輸入。
+
 全螢幕遊戲與觸控式鍵盤等自行繪製候選字的應用程式，則透過 `CandidateList` 這個 TSF UI 元素取得清單，不顯示伺服器的視窗。
 
 來源：[platforms/windows/Sources/Server/Panels.cpp:28-351]() [platforms/windows/Sources/Server/CandidateWindow.cpp:136-225]() [platforms/windows/Sources/Server/CandidateWindow.cpp:532-727]() [platforms/windows/Sources/TextService/Mirror.cpp:42-147]() [platforms/windows/Sources/TextService/CandidateList.h:1-55]()
