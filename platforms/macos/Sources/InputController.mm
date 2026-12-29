@@ -2597,11 +2597,32 @@ static int InterfaceLanguage() {
 @end
 
 namespace {
+#ifdef PROJECTKEY_TEST
+BOOL (^gOcrPermissionGrantedHook)(void) = nil;
+BOOL (^gOcrPermissionRequestHook)(void) = nil;
+#endif
+
 void PublishOcrPermissionStatus(BOOL granted, BOOL requested) {
   PostSettingsReply(PKOcrPermissionStatusNotification, @{
     @"granted" : @(granted),
     @"requested" : @(requested),
   });
+}
+
+void HandleOcrPermissionNotification(BOOL requested) {
+  BOOL granted = NO;
+#ifdef PROJECTKEY_TEST
+  if (requested && gOcrPermissionRequestHook) {
+    granted = gOcrPermissionRequestHook();
+  } else if (!requested && gOcrPermissionGrantedHook) {
+    granted = gOcrPermissionGrantedHook();
+  } else {
+    granted = requested ? PKRequestOcrPermission() : PKOcrPermissionGranted();
+  }
+#else
+  granted = requested ? PKRequestOcrPermission() : PKOcrPermissionGranted();
+#endif
+  PublishOcrPermissionStatus(granted, requested);
 }
 
 void StartOcrPermissionObservers() {
@@ -2613,13 +2634,13 @@ void StartOcrPermissionObservers() {
                         object:nil
                          queue:NSOperationQueue.mainQueue
                     usingBlock:^(NSNotification *) {
-                      PublishOcrPermissionStatus(PKOcrPermissionGranted(), NO);
+                      HandleOcrPermissionNotification(NO);
                     }];
     [center addObserverForName:PKRequestOcrPermissionNotification
                         object:nil
                          queue:NSOperationQueue.mainQueue
                     usingBlock:^(NSNotification *) {
-                      PublishOcrPermissionStatus(PKRequestOcrPermission(), YES);
+                      HandleOcrPermissionNotification(YES);
                     }];
   });
 }
@@ -2708,3 +2729,14 @@ BOOL PKTabEventTapActive(void) {
 void PKShowSettings(void) {
   PKLaunchSettingsApp(NO);
 }
+
+#ifdef PROJECTKEY_TEST
+void PKSetOcrPermissionHooksForTest(BOOL (^grantedHook)(void), BOOL (^requestHook)(void)) {
+  gOcrPermissionGrantedHook = [grantedHook copy];
+  gOcrPermissionRequestHook = [requestHook copy];
+}
+
+void PKHandleOcrPermissionNotificationForTest(BOOL requested) {
+  HandleOcrPermissionNotification(requested);
+}
+#endif
