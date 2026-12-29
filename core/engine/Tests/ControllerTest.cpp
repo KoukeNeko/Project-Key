@@ -8130,6 +8130,25 @@ int main(int argc, char** argv) {
       assert(drawn() == "|你好嗎");
       proof.activeSegment = 0;  // choosing: its mark is enough
       assert(drawn() == "你好嗎");
+      // Ten a letter: what is typed stays in view, the end of the text or the place inside it.
+      auto wide = [](const OskProofPart& part) { return 10.f * Utf16Length(part.text); };
+      proof.activeSegment = -1;
+      proof.caret = 3;
+      assert(OskProofScroll(OskProof(proof), 30, wide) == 0 && OskProofScroll(OskProof(proof), 20, wide) == 10);
+      proof.caret = 1;
+      assert(OskProofScroll(OskProof(proof), 20, wide) == 0);
+      auto letters = [](const std::string& text) { return 10.f * Utf16Length(text); };
+      assert(OskSpellingScroll("nihao", 30, letters) == 20 && OskSpellingScroll("ni‸hao", 30, letters) == 0);
+      // The Tab hint takes the proof row and leaves the candidates.
+      PanelContent hint;
+      hint.segments = {"ja"};
+      hint.replacedText = "你好嗎";
+      hint.keyHint = "Tab 轉換";
+      hint.caret = 2;
+      proof.rows = {{"你好", "你號"}};
+      assert(OskProofHint(proof) != hint.keyHint);
+      proof = OskWithHint(proof, hint);
+      assert(drawn() == "你好嗎 → ja" && OskProofHint(proof) == hint.keyHint && proof.rows[0].size() == 2);
       keyboard.content = proof;
       const float height = keyboard.height();
       keyboard.content->spelling = "ni hao ma";

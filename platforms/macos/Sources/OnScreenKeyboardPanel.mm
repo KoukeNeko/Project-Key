@@ -556,10 +556,16 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
   NSDictionary *activeAttrs = @{NSFontAttributeName : UiFont(13.5), NSForegroundColorAttributeName : p.soft};
   NSDictionary *readingAttrs = @{NSFontAttributeName : UiFont(12.0, NSFontWeightMedium), NSForegroundColorAttributeName : p.soft};
 
+  const CGFloat room = NSWidth(self.bounds) - 2.0 * kProofPadX;
+  [NSGraphicsContext saveGraphicsState];
+  NSRectClip(NSMakeRect(x - 1.0, y, room + 2.0, [self proofHeight]));
   if (_panelContent.spelling.length) {
     NSDictionary *spellingAttrs = @{NSFontAttributeName : UiFont(12.0), NSForegroundColorAttributeName : p.muted};
     NSSize size = [_panelContent.spelling sizeWithAttributes:spellingAttrs];
-    [_panelContent.spelling drawAtPoint:NSMakePoint(x, y + (kSpellingHeight - size.height) / 2.0 + 2.0) withAttributes:spellingAttrs];
+    const CGFloat scroll = ProjectKey::OskSpellingScroll(_panelContent.spelling.UTF8String, room, [&](const std::string &text) {
+      return static_cast<float>([@(text.c_str()) sizeWithAttributes:spellingAttrs].width);
+    });
+    [_panelContent.spelling drawAtPoint:NSMakePoint(x - scroll, y + (kSpellingHeight - size.height) / 2.0 + 2.0) withAttributes:spellingAttrs];
     y += kSpellingHeight;
   }
 
@@ -571,8 +577,24 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
   content.activeSegment = static_cast<int>(_panelContent.activeSegment);
   if (_panelContent.pendingReading.length) content.pendingReading = _panelContent.pendingReading.UTF8String;
   content.caret = static_cast<uint32_t>(_panelContent.caret);
+  if (_panelContent.replacedText.length) content.replacedText = _panelContent.replacedText.UTF8String;
+  if (_panelContent.keyHint.length) content.keyHint = _panelContent.keyHint.UTF8String;
 
-  for (const ProjectKey::OskProofPart &part : ProjectKey::OskProof(content)) {
+  NSString *hint = @(ProjectKey::OskProofHint(content).c_str());
+  NSDictionary *hintAttrs = @{NSFontAttributeName : UiFont(11.0), NSForegroundColorAttributeName : p.muted};
+  NSSize hSize = [hint sizeWithAttributes:hintAttrs];
+  [hint drawAtPoint:NSMakePoint(x + room - hSize.width, y + (kProofHeight - hSize.height) / 2.0) withAttributes:hintAttrs];
+  const CGFloat rowRoom = room - hSize.width - 12.0;
+  NSRectClip(NSMakeRect(x - 1.0, y, rowRoom + 2.0, kProofHeight));
+
+  const std::vector<ProjectKey::OskProofPart> parts = ProjectKey::OskProof(content);
+  x -= ProjectKey::OskProofScroll(parts, rowRoom, [&](const ProjectKey::OskProofPart &part) {
+    if (part.kind == ProjectKey::OskProofPart::Kind::kCursor) return 0.f;
+    const bool reading = part.kind == ProjectKey::OskProofPart::Kind::kReading;
+    const CGFloat width = [@(part.text.c_str()) sizeWithAttributes:reading ? readingAttrs : normalAttrs].width;
+    return static_cast<float>(reading ? width + 20.0 : width);
+  });
+  for (const ProjectKey::OskProofPart &part : parts) {
     if (part.kind == ProjectKey::OskProofPart::Kind::kCursor) {
       [p.soft setFill];
       NSRectFill(NSMakeRect(x - 0.75, y + (kProofHeight - 16.0) / 2.0, 1.5, 16.0));
@@ -581,7 +603,7 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
     NSString *text = @(part.text.c_str());
     if (part.kind == ProjectKey::OskProofPart::Kind::kReading) {
       NSSize rSize = [text sizeWithAttributes:readingAttrs];
-      if (x > kProofPadX) x += 8.0;
+      if (&part != &parts.front()) x += 8.0;
       NSRect pill = NSMakeRect(x, y + (kProofHeight - (rSize.height + 4.0)) / 2.0, rSize.width + 12.0, rSize.height + 4.0);
       [p.surface setFill];
       [[NSBezierPath bezierPathWithRoundedRect:pill xRadius:4.0 yRadius:4.0] fill];
@@ -600,11 +622,7 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
     x += size.width;
   }
 
-  NSString *hint = @"點字選詞 · ⏎ 送出";
-  NSDictionary *hintAttrs = @{NSFontAttributeName : UiFont(11.0), NSForegroundColorAttributeName : p.muted};
-  NSSize hSize = [hint sizeWithAttributes:hintAttrs];
-  [hint drawAtPoint:NSMakePoint(NSWidth(self.bounds) - kProofPadX - hSize.width, y + (kProofHeight - hSize.height) / 2.0)
-     withAttributes:hintAttrs];
+  [NSGraphicsContext restoreGraphicsState];
 }
 
 - (void)drawExpandButton:(const HitItem &)item hovered:(BOOL)hovered palette:(const Palette &)p {

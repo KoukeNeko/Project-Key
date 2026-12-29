@@ -660,6 +660,11 @@ class Session : public fcitx::InputContextProperty, public Client {
   // The Tab hint beside Project Key's window. Fcitx5's panel has one top line, so
   // there the hint takes it over the candidates shown, as without a hint window.
   void showHint(const PanelContent& hint) override {
+    if (panel_.keyboardShown() && panel_.keyboardContent()) {
+      if (!hint.transient) panel_.setKeyboardContent(OskWithHint(*panel_.keyboardContent(), hint));
+      else if (!hint.segments.empty()) showIndicator(hint.segments[0]);
+      return;
+    }
     if (ownPanel()) {
       panel_.showHint(ic_, hint);
       return;

@@ -183,6 +183,7 @@ void KeyboardWindow::open(int keyboardLayout, int appearance) {
 
 void KeyboardWindow::close() {
   const std::optional<PanelContent> content = std::exchange(keyboard_.content, std::nullopt);
+  announced_.clear();
   if (hwnd_) DestroyWindow(hwnd_);  // WM_NCDESTROY forgets it
   if (content && closed) closed(*content);
 }
@@ -367,12 +368,28 @@ void KeyboardWindow::drawProof() {
   const Palette& palette = PaletteOf(light_);
   const uint32_t soft = SoftAccent(light_);
   float top = Osk::kChromeHeight, x = DesktopKeyboard::kProofPadX;
+  const float room = Osk::kPanelWidth - 2 * DesktopKeyboard::kProofPadX;
   if (!content.spelling.empty()) {
     const Text spelling = text(content.spelling, 12, DWRITE_FONT_WEIGHT_NORMAL);
-    draw(spelling, x, top + (Osk::kSpellingHeight - spelling.height) / 2 + 2, palette.muted);
+    const float scroll = OskSpellingScroll(content.spelling, room, [this](const std::string& utf8) {
+      return text(utf8, 12, DWRITE_FONT_WEIGHT_NORMAL).width;
+    });
+    target_->PushAxisAlignedClip(D2D1::RectF(x - 1, top, x + room + 1, top + Osk::kSpellingHeight), D2D1_ANTIALIAS_MODE_ALIASED);
+    draw(spelling, x - scroll, top + (Osk::kSpellingHeight - spelling.height) / 2 + 2, palette.muted);
+    target_->PopAxisAlignedClip();
     top += Osk::kSpellingHeight;
   }
-  for (const OskProofPart& part : OskProof(content)) {
+  const Text hint = text(OskProofHint(content), 11, DWRITE_FONT_WEIGHT_NORMAL);
+  draw(hint, x + room - hint.width, top + (Osk::kProofHeight - hint.height) / 2, palette.muted);
+  const float rowRoom = room - hint.width - 12;
+  target_->PushAxisAlignedClip(D2D1::RectF(x - 1, top, x + rowRoom + 1, top + Osk::kProofHeight), D2D1_ANTIALIAS_MODE_ALIASED);
+  const std::vector<OskProofPart> parts = OskProof(content);
+  x -= OskProofScroll(parts, rowRoom, [this](const OskProofPart& part) {
+    if (part.kind == OskProofPart::Kind::kCursor) return 0.f;
+    if (part.kind == OskProofPart::Kind::kReading) return text(part.text, 12, DWRITE_FONT_WEIGHT_MEDIUM).width + 20;
+    return text(part.text, 13.5f, DWRITE_FONT_WEIGHT_NORMAL).width;
+  });
+  for (const OskProofPart& part : parts) {
     if (part.kind == OskProofPart::Kind::kCursor) {
       const float y = top + (Osk::kProofHeight - 16) / 2;
       target_->FillRectangle(D2D1::RectF(x - 0.75f, y, x + 0.75f, y + 16), brush(soft));
@@ -380,7 +397,7 @@ void KeyboardWindow::drawProof() {
     }
     if (part.kind == OskProofPart::Kind::kReading) {
       const Text reading = text(part.text, 12, DWRITE_FONT_WEIGHT_MEDIUM);
-      if (x > DesktopKeyboard::kProofPadX) x += 8;
+      if (&part != &parts.front()) x += 8;
       const DesktopKeyboard::Item pill{Hit::kNone, x, top + (Osk::kProofHeight - (reading.height + 4)) / 2, reading.width + 12, reading.height + 4};
       fill(pill.x, pill.y, pill.w, pill.h, 4, KeysOf(light_).surface);
       drawCentered(reading, pill, soft);
@@ -396,8 +413,7 @@ void KeyboardWindow::drawProof() {
     }
     x += segment.width;
   }
-  const Text hint = text("點字選詞 · ⏎ 送出", 11, DWRITE_FONT_WEIGHT_NORMAL);
-  draw(hint, Osk::kPanelWidth - DesktopKeyboard::kProofPadX - hint.width, top + (Osk::kProofHeight - hint.height) / 2, palette.muted);
+  target_->PopAxisAlignedClip();
 }
 
 void KeyboardWindow::drawButton(const DesktopKeyboard::Item& item, bool hovered) {

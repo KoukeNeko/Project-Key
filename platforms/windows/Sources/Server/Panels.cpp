@@ -218,6 +218,8 @@ void Show(Windows& w, uint64_t connection, const std::vector<Protocol::Operation
   // Placed from the candidate window, so after it.
   if (hint && hint->op == Protocol::Op::kShowHint && w.candidates.visible()) {
     w.hint.showBeside(hint->panel, w.proof.visible() ? w.proof : w.candidates, owner, w.appearance);
+  } else if (hint && hint->op == Protocol::Op::kShowHint && !hint->panel.transient && w.keyboard.content()) {
+    w.keyboard.setContent(OskWithHint(*w.keyboard.content(), hint->panel));
   } else if (hint && hint->op == Protocol::Op::kShowHint && hint->panel.transient && !hint->panel.segments.empty()) {
     const RECT* badgeAnchor = anchor;
     RECT fallback{};

@@ -4,8 +4,10 @@
 // Controller::handleKey pipeline as a hardware keyboard.
 #pragma once
 
+#include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -245,6 +247,7 @@ struct OskProofPart {
 
 inline std::vector<OskProofPart> OskProof(const PanelContent& content) {
   std::vector<OskProofPart> parts;
+  if (!content.replacedText.empty()) parts.push_back({OskProofPart::Kind::kText, content.replacedText + " → "});
   size_t length = 0, start = 0;
   for (const std::string& segment : content.segments) length += Utf16Length(segment);
   const bool reading = !content.pendingReading.empty();
@@ -268,6 +271,39 @@ inline std::vector<OskProofPart> OskProof(const PanelContent& content) {
   }
   if (!placed) place();
   return parts;
+}
+
+// At the end of the proof row: what the keyboard's own clicks do, or the key that takes the conversion offered.
+inline std::string OskProofHint(const PanelContent& content) {
+  return content.replacedText.empty() || content.keyHint.empty() ? "點字選詞 · ⏎ 送出" : content.keyHint;
+}
+
+// The Tab hint (Client::showHint) over the candidates `shown`: the keyboard has no window for it beside its own.
+inline PanelContent OskWithHint(const PanelContent& shown, const PanelContent& hint) {
+  PanelContent content = shown;
+  content.segments = hint.segments;
+  content.doubtful = hint.doubtful;
+  content.activeSegment = hint.activeSegment;
+  content.pendingReading = hint.pendingReading;
+  content.caret = hint.caret;
+  content.keyHint = hint.keyHint;
+  content.replacedText = hint.replacedText;
+  return content;
+}
+
+// How far left the keyboard, which does not widen as the candidate window does, moves a proof row or a spelling
+// for what is being typed to stay within `room`.
+inline float OskProofScroll(const std::vector<OskProofPart>& parts, float room, const std::function<float(const OskProofPart&)>& width) {
+  float x = 0;
+  for (const OskProofPart& part : parts) {
+    x += width(part);
+    if (part.active || part.kind != OskProofPart::Kind::kText) break;
+  }
+  return std::max(0.f, x - room);
+}
+inline float OskSpellingScroll(const std::string& spelling, float room, const std::function<float(const std::string&)>& width) {
+  const size_t cursor = spelling.find("‸");
+  return std::max(0.f, width(cursor == std::string::npos ? spelling : spelling.substr(0, cursor + std::string("‸").size())) - room);
 }
 
 }  // namespace ProjectKey

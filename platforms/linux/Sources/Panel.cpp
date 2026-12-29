@@ -2005,12 +2005,30 @@ void Panel::drawKeyboardProof(cairo_t* cr) {
   const KeyboardPalette p = KeyboardPaletteOf(light_, theme_);
   const PanelContent& content = *keys_.content;
   float top = kChromeHeight, x = DesktopKeyboard::kProofPadX;
+  const float room = kPanelWidth - 2 * DesktopKeyboard::kProofPadX;
+  cairo_save(cr);
+  cairo_rectangle(cr, x - 1, top, room + 2, keys_.proofHeight());
+  cairo_clip(cr);
   if (!content.spelling.empty()) {
     KeyboardText spelling(context_, content.spelling, 12, PANGO_WEIGHT_NORMAL, Face::kText);
-    spelling.draw(cr, x, top + (kSpellingHeight - spelling.height) / 2 + 2, p.muted);
+    const float scroll = OskSpellingScroll(content.spelling, room, [this](const std::string& text) {
+      return KeyboardText(context_, text, 12, PANGO_WEIGHT_NORMAL, Face::kText).width;
+    });
+    spelling.draw(cr, x - scroll, top + (kSpellingHeight - spelling.height) / 2 + 2, p.muted);
     top += kSpellingHeight;
   }
-  for (const OskProofPart& part : OskProof(content)) {
+  KeyboardText hint(context_, OskProofHint(content), 11, PANGO_WEIGHT_NORMAL, Face::kText);
+  hint.draw(cr, kPanelWidth - DesktopKeyboard::kProofPadX - hint.width, top + (kProofHeight - hint.height) / 2, p.muted);
+  const float rowRoom = room - hint.width - 12;
+  cairo_rectangle(cr, x - 1, top, rowRoom + 2, kProofHeight);
+  cairo_clip(cr);
+  const std::vector<OskProofPart> parts = OskProof(content);
+  x -= OskProofScroll(parts, rowRoom, [this](const OskProofPart& part) {
+    if (part.kind == OskProofPart::Kind::kCursor) return 0.f;
+    if (part.kind == OskProofPart::Kind::kReading) return KeyboardText(context_, part.text, 12, PANGO_WEIGHT_MEDIUM, Face::kText).width + 20;
+    return KeyboardText(context_, part.text, 13.5f, PANGO_WEIGHT_NORMAL, Face::kText).width;
+  });
+  for (const OskProofPart& part : parts) {
     if (part.kind == OskProofPart::Kind::kCursor) {
       SetTint(cr, p.soft);
       cairo_rectangle(cr, x - 0.75f, top + (kProofHeight - 16) / 2, 1.5f, 16);
@@ -2019,7 +2037,7 @@ void Panel::drawKeyboardProof(cairo_t* cr) {
     }
     if (part.kind == OskProofPart::Kind::kReading) {
       KeyboardText reading(context_, part.text, 12, PANGO_WEIGHT_MEDIUM, Face::kText);
-      if (x > DesktopKeyboard::kProofPadX) x += 8;
+      if (&part != &parts.front()) x += 8;
       DesktopKeyboard::Item pill{DesktopKeyboard::Hit::kNone, x, top + (kProofHeight - (reading.height + 4)) / 2, reading.width + 12, reading.height + 4};
       FillRounded(cr, pill.x, pill.y, pill.w, pill.h, 4, p.surface);
       reading.drawCentered(cr, pill, p.soft);
@@ -2036,8 +2054,7 @@ void Panel::drawKeyboardProof(cairo_t* cr) {
     }
     x += segment.width;
   }
-  KeyboardText hint(context_, "點字選詞 · ⏎ 送出", 11, PANGO_WEIGHT_NORMAL, Face::kText);
-  hint.draw(cr, kPanelWidth - DesktopKeyboard::kProofPadX - hint.width, top + (kProofHeight - hint.height) / 2, p.muted);
+  cairo_restore(cr);
 }
 
 }  // namespace ProjectKey

@@ -30,6 +30,7 @@ class KeyboardWindow {
   void update(int keyboardLayout, int appearance);
   // What the candidate window would show, or nothing while not composing.
   void setContent(std::optional<PanelContent> content);
+  const std::optional<PanelContent>& content() const { return keyboard_.content; }
   // A candidate, or the chevron that unfolds the rest.
   std::function<void(const Metrics::PanelHit&)> clicked;
   // Closed, by its button too, with this content in it.

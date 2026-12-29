@@ -1302,6 +1302,7 @@ class ClientAdapter : public ProjectKey::Client {
       if (panel.symbolKeyboard) {
         [PKOnScreenKeyboard.shared updatePanel:nil];
       } else {
+        oskShown_ = panel;
         [PKOnScreenKeyboard.shared updatePanel:Content(panel)];
         [PKCandidatePanel.shared hide];
         [PKCandidatePanel.proof hide];
@@ -1403,6 +1404,11 @@ class ClientAdapter : public ProjectKey::Client {
   }
 
   void showHint(const ProjectKey::PanelContent &hint) override {
+    if (PKOnScreenKeyboard.shared.visible) {
+      if (!hint.transient) [PKOnScreenKeyboard.shared updatePanel:Content(ProjectKey::OskWithHint(oskShown_, hint))];
+      else if (!hint.segments.empty()) showIndicator(hint.segments[0]);
+      return;
+    }
     if (deferredPanel_) {
       deferredHint_ = hint;
       return;
@@ -1641,6 +1647,7 @@ class ClientAdapter : public ProjectKey::Client {
   NSUInteger panelCaret_ = 0;
   std::optional<ProjectKey::PanelContent> deferredPanel_;
   std::optional<ProjectKey::PanelContent> deferredHint_;
+  ProjectKey::PanelContent oskShown_;  // what the on-screen keyboard shows, for the hint that follows it
   bool confirmLayout_ = false;
   bool deferredRetried_ = false;
 };
@@ -2171,6 +2178,7 @@ static int InterfaceLanguage() {
       [osk updatePanel:Content(*_controller->panel())];
       [PKCandidatePanel.shared hide];
       [PKCandidatePanel.proof hide];
+      [PKCandidatePanel.hint hide];
     } else {
       [osk updatePanel:nil];
     }

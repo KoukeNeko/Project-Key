@@ -45,6 +45,7 @@ class Panel {
   void hideKeyboard();
   bool keyboardShown() const { return keyboard_ && keyboard_->mapped; }
   void setKeyboardContent(const std::optional<PanelContent>& content);
+  const std::optional<PanelContent>& keyboardContent() const { return keys_.content; }
   // A click the keyboard does not handle itself: a tap to type, a candidate, ⌄ or ✕.
   std::function<void(const DesktopKeyboard::Click&)> keyboardClicked;
   bool ok() const { return screen_ != nullptr; }
