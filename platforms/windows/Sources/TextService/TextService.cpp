@@ -1055,6 +1055,7 @@ void TextService::keyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOO
   if (takeModifier(press)) return;
   Protocol::Message message{Protocol::Request::kKeyDown, keyEvent(wParam, lParam)};
   message.fieldKind = fieldKind_;
+  message.packet = LOWORD(wParam) == VK_PACKET;
   if (reviewWindow_ && takeReviewKey(press, message.key, eaten)) return;
   message.reviewable = reviewEnabled_ && composition_ && compositionContext_ == context &&
       (wParam == VK_RETURN || wParam == VK_TAB) && clickWindow_ && reviewableField(context);

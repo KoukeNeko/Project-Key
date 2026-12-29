@@ -51,6 +51,15 @@ int main() {
     assert(Protocol::ReadMessage(Protocol::WriteMessage(show), normal) && normal.fieldKind == FieldKind::kNormal);
   }
   {
+    Protocol::Message text{Protocol::Request::kKeyDown}, decoded;
+    text.packet = true;
+    auto bytes = Protocol::WriteMessage(text);
+    assert(Protocol::ReadMessage(bytes, decoded) && decoded.packet && !decoded.key.repeat && !decoded.contextUnknown);
+    bytes.pop_back();  // from a text service before it: a key
+    Protocol::Message legacy;
+    assert(Protocol::ReadMessage(bytes, legacy) && !legacy.packet);
+  }
+  {
     // Use explicit UTF-16 units even when running this test on Linux.
     std::wstring emoji{0xd83d, 0xde00};
     std::wstring prefix = emoji + L"城市與 GitHub ";

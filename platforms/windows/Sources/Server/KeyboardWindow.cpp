@@ -39,10 +39,9 @@ uint32_t SoftAccent(bool light) {
   return light ? theme.lightAccentSoft : theme.accentSoft;
 }
 
-// Until when a key press is taken for the direct text just sent; 0 for none. The press normally comes at once, and
-// never comes where Project Key is not typing.
+// Until when a VK_PACKET is taken for direct text sent from here. It normally comes at once; a busy app takes longer.
 std::atomic<ULONGLONG> gDirectTextUntil{0};
-constexpr ULONGLONG kDirectTextMs = 500;
+constexpr ULONGLONG kDirectTextMs = 5000;
 
 // Types into the foreground app as a hardware keyboard would.
 // shortcut: Windows drops this for apps running as administrator; typing there needs a server with uiAccess.
@@ -95,8 +94,8 @@ void SendTap(const OskTapResult& tap) {
 
 }  // namespace
 
-bool KeyboardWindow::TakeDirectText() {
-  return gDirectTextUntil.exchange(0) > GetTickCount64();
+bool KeyboardWindow::SentDirectText() {
+  return gDirectTextUntil > GetTickCount64();
 }
 
 LRESULT CALLBACK KeyboardWindow::WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
@@ -183,8 +182,9 @@ void KeyboardWindow::open(int keyboardLayout, int appearance) {
 }
 
 void KeyboardWindow::close() {
-  keyboard_.content.reset();
+  const std::optional<PanelContent> content = std::exchange(keyboard_.content, std::nullopt);
   if (hwnd_) DestroyWindow(hwnd_);  // WM_NCDESTROY forgets it
+  if (content && closed) closed(*content);
 }
 
 void KeyboardWindow::update(int keyboardLayout, int appearance) {

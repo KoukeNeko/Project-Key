@@ -42,6 +42,7 @@ struct Windows {
   uint64_t shownFor = 0;        // the connection whose windows show
   HWND clicks = nullptr;        // its text service's window for clicks
   HWND owner = nullptr;
+  RECT anchor{};                // the text the candidates are for, or would be with the keyboard closed
   int appearance = 0;
   float proofScale = 1.f;
   RECT dictationAnchor{};       // where dictation showed when it started
@@ -159,6 +160,7 @@ void Show(Windows& w, uint64_t connection, const std::vector<Protocol::Operation
   };
   if (operations.empty()) {  // the document laid out again
     if (!anchor) return;
+    w.anchor = *anchor;
     if (w.candidates.visible() && w.candidates.content()) {
       if (w.proof.visible() && w.proof.content()) {
         PanelContent proof = *w.proof.content();
@@ -198,12 +200,7 @@ void Show(Windows& w, uint64_t connection, const std::vector<Protocol::Operation
     w.candidates.clicked = w.keyboard.clicked = [clicks, id = place.reviewPanel](const Metrics::PanelHit& hit) {
       if (clicks) PostMessageW(clicks, clickMessage, Protocol::ClickParam(hit.kind, id), MAKELPARAM(hit.index, hit.row));
     };
-    const RECT* panelAnchor = anchor;
-    RECT fallback{};
-    if (!panelAnchor) {
-      fallback = FallbackAnchor(owner);
-      panelAnchor = &fallback;
-    }
+    w.anchor = anchor ? *anchor : FallbackAnchor(owner);
     const bool inKeyboard = w.keyboard.visible() && !panel->panel.symbolKeyboard;
     if (hidPanel || inKeyboard) {
       w.candidates.hide();
@@ -211,7 +208,7 @@ void Show(Windows& w, uint64_t connection, const std::vector<Protocol::Operation
       w.hint.hide();
     }
     w.keyboard.setContent(inKeyboard ? std::optional(panel->panel) : std::nullopt);
-    if (!inKeyboard) ShowPanel(w, panel->panel, *panelAnchor, owner);
+    if (!inKeyboard) ShowPanel(w, panel->panel, w.anchor, owner);
   } else if (panel) {
     w.keyboard.setContent(std::nullopt);
     w.candidates.hide();
@@ -281,6 +278,7 @@ void ThreadMain(HANDLE ready, HDESK desktop) {
   RegisterClassExW(&wc);
   gWorkWindow = CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, gInstance, nullptr);
   Windows windows;
+  windows.keyboard.closed = [&windows](const PanelContent& content) { ShowPanel(windows, content, windows.anchor, windows.owner); };
   gWindows = &windows;
   SetEvent(ready);
   if (gWorkWindow) {

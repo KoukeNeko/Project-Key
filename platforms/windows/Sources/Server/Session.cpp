@@ -76,7 +76,7 @@ std::string Session::answer(Protocol::Message& message) {
 void Session::handle(Protocol::Message& message) {
   switch (message.type) {
     case Protocol::Request::kKeyDown:
-      if (KeyboardWindow::TakeDirectText()) {
+      if (message.packet && KeyboardWindow::SentDirectText()) {
         if (controller_->isComposing() || controller_->reviewing()) controller_->deactivate();
         break;  // unhandled: the app takes the text itself
       }

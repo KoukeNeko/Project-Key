@@ -1,6 +1,6 @@
 // The on-screen keyboard (螢幕鍵盤): DesktopKeyboard's layout drawn as the macOS and Linux panels are. It never
 // takes the focus, so what it types goes to the app being typed in. On the windows' thread (Panels.cpp), except
-// TakeDirectText.
+// SentDirectText.
 #pragma once
 
 #include <d2d1.h>
@@ -20,7 +20,9 @@ namespace ProjectKey {
 
 class KeyboardWindow {
  public:
-  ~KeyboardWindow() { close(); }
+  ~KeyboardWindow() {
+    if (hwnd_) DestroyWindow(hwnd_);
+  }
   void open(int keyboardLayout, int appearance);
   void close();
   bool visible() const { return hwnd_ != nullptr; }
@@ -30,10 +32,12 @@ class KeyboardWindow {
   void setContent(std::optional<PanelContent> content);
   // A candidate, or the chevron that unfolds the rest.
   std::function<void(const Metrics::PanelHit&)> clicked;
+  // Closed, by its button too, with this content in it.
+  std::function<void(const PanelContent&)> closed;
 
-  // Whether the key press now arriving is text the keyboard typed itself (punctuation, 英文), which goes to the
-  // app as it is once what is being composed is sent. Once for each; from any thread.
-  static bool TakeDirectText();
+  // Whether a VK_PACKET now arriving is text the keyboard typed itself (punctuation, 英文), which goes to the
+  // app as it is once what is being composed is sent. Another program's is left to the engine. From any thread.
+  static bool SentDirectText();
 
  private:
   static LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
