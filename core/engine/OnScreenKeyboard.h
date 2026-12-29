@@ -227,6 +227,7 @@ inline OskTapResult OskTapForKey(const OskKey& key, OskPage page, bool shifted) 
       result.hasKeyEvent = true;
       result.keyEvent.key = Key::kReturn;
       result.keyEvent.characters = "\r";
+      result.keyEvent.sendsSentence = true;
       result.directText = "\n";
       return result;
     }

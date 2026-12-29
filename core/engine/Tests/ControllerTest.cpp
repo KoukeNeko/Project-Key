@@ -8227,6 +8227,24 @@ int main(int argc, char** argv) {
       assert(typed.committed == "電腦");
     }
 
+    // 送出 on the 拼音 page sends the sentence its proof row shows, where the Enter key sends the letters.
+    {
+      const int layout = 5;  // 漢語拼音
+      settings.set(Setting::kKeyboardLayout, layout);
+      const KeyEvent send = OskTapForKey(OskBottomRow(OskPage::kPinyin, true, layout).back(), OskPage::kPinyin, false).keyEvent;
+      KeyEvent enter = send;
+      enter.sendsSentence = false;
+      auto sentBy = [&](const std::string& letters, const KeyEvent& key) {
+        FakeClient typed;
+        Controller typing(env, typed);
+        for (char letter : letters) typing.handleKey(OskTapForKey({std::string(1, letter), "", std::string(1, letter)}, OskPage::kPinyin, false).keyEvent);
+        assert(typing.handleKey(key) && !typing.isComposing());
+        return typed.committed;
+      };
+      assert(sentBy("nihao", send) == "你好" && sentBy("nihao", enter) == "nihao");
+      assert(sentBy("nihaonihaonihaonihaonihao", send) == "你好你好你好你好你好");
+    }
+
     settings.set(Setting::kKeyboardLayout, savedLayout);
   }
 

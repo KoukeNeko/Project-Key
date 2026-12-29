@@ -80,6 +80,7 @@ void Session::handle(Protocol::Message& message) {
         if (controller_->isComposing() || controller_->reviewing()) controller_->deactivate();
         break;  // unhandled: the app takes the text itself
       }
+      if (message.key.key == Key::kReturn) message.key.sendsSentence = KeyboardWindow::TakeSentReturn();
       if (message.reviewable) {
         recorder_.reply.handled = controller_->handleReviewableCommit(message.key);
         recorder_.reply.reviewText = controller_->reviewText();

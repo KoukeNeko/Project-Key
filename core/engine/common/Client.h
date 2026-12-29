@@ -134,6 +134,7 @@ struct KeyEvent {
   uint8_t physicalKey = 0;  // Linux input code; zero only for synthetic events
   bool repeat = false;      // key auto-repeat event (excluded from typing statistics)
   bool emojiList = false;  // the platform's own key for the emoji groups, which opens them where ~ would (Setting::kEmojiList)
+  bool sendsSentence = false;  // the on-screen keyboard's 送出: a romanization's Return that sends the sentence shown, not the letters
   char altKey = 0;         // runner-up layout key when a touch lands near a key border (0 for none)
   float altPenalty = 0.0f; // positive log10 spatial penalty relative to the primary key
 };

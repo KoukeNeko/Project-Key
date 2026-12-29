@@ -42,6 +42,8 @@ uint32_t SoftAccent(bool light) {
 // Until when a VK_PACKET is taken for direct text sent from here. It normally comes at once; a busy app takes longer.
 std::atomic<ULONGLONG> gDirectTextUntil{0};
 constexpr ULONGLONG kDirectTextMs = 5000;
+// The same for a Return sent from here, which one VK_RETURN takes.
+std::atomic<ULONGLONG> gReturnUntil{0};
 
 // Types into the foreground app as a hardware keyboard would.
 // shortcut: Windows drops this for apps running as administrator; typing there needs a server with uiAccess.
@@ -61,6 +63,7 @@ void SendTap(const OskTapResult& tap) {
     SHORT code = tap.keyEvent.key == Key::kBackspace ? VK_BACK :
                  tap.keyEvent.key == Key::kReturn ? VK_RETURN : VkKeyScanExW(Widen(tap.directText).front(), layout);
     if (code == -1) return;
+    if (tap.keyEvent.sendsSentence) gReturnUntil = GetTickCount64() + kDirectTextMs;
     const bool shift = (code & 0x100) != 0;
     const bool ctrl = (code & 0x200) != 0;
     const bool alt = (code & 0x400) != 0;
@@ -96,6 +99,10 @@ void SendTap(const OskTapResult& tap) {
 
 bool KeyboardWindow::SentDirectText() {
   return gDirectTextUntil > GetTickCount64();
+}
+
+bool KeyboardWindow::TakeSentReturn() {
+  return gReturnUntil.exchange(0) > GetTickCount64();
 }
 
 LRESULT CALLBACK KeyboardWindow::WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {

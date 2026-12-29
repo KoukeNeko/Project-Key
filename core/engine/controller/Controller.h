@@ -365,7 +365,7 @@ class Controller {
   bool acceptRoman(const KeyEvent& event);
   bool composingSpace(bool empty);
   bool composingDown();
-  bool composingReturn();
+  bool composingReturn(const KeyEvent& event);
   bool composingBackspace();
   bool moveCursor(const KeyEvent& event, bool extending);  // Left, Right, Home and End
   bool typeCharacter(const KeyEvent& event, bool empty);

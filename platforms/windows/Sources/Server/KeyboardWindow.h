@@ -1,6 +1,6 @@
 // The on-screen keyboard (螢幕鍵盤): DesktopKeyboard's layout drawn as the macOS and Linux panels are. It never
 // takes the focus, so what it types goes to the app being typed in. On the windows' thread (Panels.cpp), except
-// SentDirectText.
+// SentDirectText and TakeSentReturn.
 #pragma once
 
 #include <d2d1.h>
@@ -39,6 +39,8 @@ class KeyboardWindow {
   // Whether a VK_PACKET now arriving is text the keyboard typed itself (punctuation, 英文), which goes to the
   // app as it is once what is being composed is sent. Another program's is left to the engine. From any thread.
   static bool SentDirectText();
+  // Whether a Return now arriving is the keyboard's own (KeyEvent::sendsSentence). True once for each. From any thread.
+  static bool TakeSentReturn();
 
  private:
   static LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
