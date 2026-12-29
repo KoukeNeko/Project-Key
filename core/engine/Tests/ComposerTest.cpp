@@ -2792,6 +2792,88 @@ int main(int argc, char** argv) {
     }
   }
 
+  // Pinyin lock/atom coordinate safety: editing inside a confirmed multi-syllable lock
+  // (backspace, key insertion, punctuation insertion, deleteForward, popFront) must drop
+  // the straddled lock cleanly instead of leaving an out-of-bounds lock span.
+  {
+    auto makePinyin = [&] {
+      return ProjectKey::Composer(lm, nullptr, nullptr, Composer::kContextWeight, Composer::kTrigramWeight, nullptr,
+                                  Composer::kCharWeight, nullptr, /*abbreviated=*/true, false, false,
+                                  Formosa::Mandarin::BopomofoKeyboardLayout::StandardLayout(),
+                                  ProjectKey::Romanization::kHanyu);
+    };
+    // 1. Backspace strictly inside a locked 2-syllable word (reproducer for Walk::addWord OOB).
+    {
+      auto py = makePinyin();
+      type(py, "nihao");
+      auto seg = py.segments().front();
+      auto cands = py.candidates(seg);
+      assert(seg.length == 2 && !cands.empty() && py.choose(seg, cands[0]));
+      py.setCursor(1);
+      assert(py.backspace());
+      assert(py.text() == "好" && py.cursor() == 0 && py.readingCount() == 1);
+    }
+    // 2. Backspace inside first locked word shifts a following locked word cleanly.
+    {
+      auto py = makePinyin();
+      type(py, "nihaoshijie");
+      assert(py.segments().size() >= 2);
+      auto seg0 = py.segments()[0];
+      assert(seg0.length == 2 && py.choose(seg0, "你好"));
+      auto seg1 = py.segments()[1];
+      assert(seg1.length == 2 && py.choose(seg1, "世界"));
+      py.setCursor(1);
+      assert(py.backspace());
+      assert(py.text() == "好世界" && py.cursor() == 0 && py.readingCount() == 3);
+      // Backspace at the end of a locked word still deletes its last syllable ("jie") and unlocks "shi".
+      py.setCursor(py.readingCount());
+      assert(py.backspace());
+      assert(py.typedLetters(0) == "hao" && py.typedLetters(1) == "shi");
+      assert(py.text() == "好事" && py.cursor() == 2 && py.readingCount() == 2);
+    }
+    // 3. Inserting reading keys inside a locked word drops the lock and re-decodes cleanly.
+    {
+      auto py = makePinyin();
+      type(py, "nihao");
+      auto seg = py.segments().front();
+      assert(seg.length == 2 && py.choose(seg, "你好"));
+      py.setCursor(1);
+      for (char ch : std::string("men")) {
+        assert(py.typeReadingKey(ch) == Composer::KeyResult::kHandled);
+      }
+      assert(py.text() == "你們好" && py.readingCount() == 3);
+    }
+    // 4. Inserting punctuation inside a locked word splits it cleanly instead of swallowing punctuation.
+    {
+      auto py = makePinyin();
+      type(py, "nihao");
+      auto seg = py.segments().front();
+      assert(seg.length == 2 && py.choose(seg, "你好"));
+      py.setCursor(1);
+      assert(py.insertPunctuation(',', false));
+      assert(py.text() == "你，好" && py.readingCount() == 3);
+    }
+    // 5. popFront() mid-lock drops the straddled lock and returns only the popped prefix.
+    {
+      auto py = makePinyin();
+      type(py, "nihao");
+      auto seg = py.segments().front();
+      assert(seg.length == 2 && py.choose(seg, "你好"));
+      assert(py.popFront(1) == "你");
+      assert(py.text() == "好" && py.readingCount() == 1);
+    }
+    // 6. deleteForward() inside a locked word drops the lock and leaves the first syllable.
+    {
+      auto py = makePinyin();
+      type(py, "nihao");
+      auto seg = py.segments().front();
+      assert(seg.length == 2 && py.choose(seg, "你好"));
+      py.setCursor(1);
+      assert(py.deleteForward());
+      assert(py.text() == "你" && py.readingCount() == 1);
+    }
+  }
+
   std::printf("ComposerTest passed\n");
   return 0;
 }

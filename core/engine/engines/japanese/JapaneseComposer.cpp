@@ -836,7 +836,9 @@ bool JapaneseComposer::forgetLearnedWord(const Segment& segment, const std::stri
 }
 
 bool JapaneseComposer::choose(const Segment& segment, const std::string& value, bool fromEnd) {
-  std::string displaced = segment.text;
+  const std::string displaced = segment.text;
+  const size_t segmentStart = segment.start;
+  const size_t segmentLength = segment.length;
   for (const auto& [start, candidate] : choices(segment, fromEnd)) {
     if (candidate.value != value) continue;
     size_t length = SyllableCount(candidate.reading);
@@ -866,7 +868,7 @@ bool JapaneseComposer::choose(const Segment& segment, const std::string& value, 
       undoableChoices_.push_back(std::move(undo));
       walk();
       if (!candidate.reading.empty() && candidate.reading[0] == '_') return true;
-      bool isDefaultPick = (start == segment.start && length == segment.length && value == displaced);
+      bool isDefaultPick = (start == segmentStart && length == segmentLength && value == displaced);
       if (isDefaultPick || !learning_) return true;
       learnChoice(start, length, candidate.reading, value, displaced);
       return true;
