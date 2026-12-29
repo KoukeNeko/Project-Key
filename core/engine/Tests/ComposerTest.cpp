@@ -2825,10 +2825,11 @@ int main(int argc, char** argv) {
       py.setCursor(1);
       assert(py.backspace());
       assert(py.text() == "好世界" && py.cursor() == 0 && py.readingCount() == 3);
-      // Backspace at the end of a locked word still deletes its last syllable.
+      // Backspace at the end of a locked word still deletes its last syllable ("jie") and unlocks "shi".
       py.setCursor(py.readingCount());
       assert(py.backspace());
-      assert(py.readingCount() == 2);
+      assert(py.typedLetters(0) == "hao" && py.typedLetters(1) == "shi");
+      assert(py.text() == "好事" && py.cursor() == 2 && py.readingCount() == 2);
     }
     // 3. Inserting reading keys inside a locked word drops the lock and re-decodes cleanly.
     {
@@ -2852,13 +2853,13 @@ int main(int argc, char** argv) {
       assert(py.insertPunctuation(',', false));
       assert(py.text() == "你，好" && py.readingCount() == 3);
     }
-    // 5. popFront() mid-lock drops the straddled lock instead of clamping atomStart to 0.
+    // 5. popFront() mid-lock drops the straddled lock and returns only the popped prefix.
     {
       auto py = makePinyin();
       type(py, "nihao");
       auto seg = py.segments().front();
       assert(seg.length == 2 && py.choose(seg, "你好"));
-      py.popFront(1);
+      assert(py.popFront(1) == "你");
       assert(py.text() == "好" && py.readingCount() == 1);
     }
     // 6. deleteForward() inside a locked word drops the lock and leaves the first syllable.

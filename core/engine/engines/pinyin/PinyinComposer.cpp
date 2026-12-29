@@ -531,7 +531,15 @@ std::string PinyinComposer::popFront(size_t count) {
   if (count == 0 || count > syllables_.size()) return "";
   std::string text;
   for (const Segment& seg : segments_) {
-    if (seg.start < count) text += seg.text;
+    if (seg.start >= count) break;
+    if (seg.start + seg.length <= count) {
+      text += seg.text;
+    } else {
+      const size_t take = count - seg.start;
+      size_t endByte = 0;
+      for (size_t i = 0; i < take && endByte < seg.text.size(); ++i) NextCodePoint(seg.text, endByte);
+      text.append(seg.text, 0, endByte);
+    }
   }
   size_t cutAtom = syllables_[count - 1].atomEnd;
   eraseAtoms(0, cutAtom);
