@@ -2597,6 +2597,59 @@ static int InterfaceLanguage() {
 @end
 
 namespace {
+#ifdef PROJECTKEY_TEST
+BOOL (^gOcrPermissionGrantedHook)(void) = nil;
+BOOL (^gOcrPermissionRequestHook)(void) = nil;
+NSString *gOcrPermissionStatusNotificationForTest = nil;
+#endif
+
+void PublishOcrPermissionStatus(BOOL granted, BOOL requested) {
+  NSString *name = PKOcrPermissionStatusNotification;
+#ifdef PROJECTKEY_TEST
+  if (gOcrPermissionStatusNotificationForTest) name = gOcrPermissionStatusNotificationForTest;
+#endif
+  PostSettingsReply(name, @{
+    @"granted" : @(granted),
+    @"requested" : @(requested),
+  });
+}
+
+void HandleOcrPermissionNotification(BOOL requested) {
+  BOOL granted = NO;
+#ifdef PROJECTKEY_TEST
+  if (requested && gOcrPermissionRequestHook) {
+    granted = gOcrPermissionRequestHook();
+  } else if (!requested && gOcrPermissionGrantedHook) {
+    granted = gOcrPermissionGrantedHook();
+  } else {
+    granted = requested ? PKRequestOcrPermission() : PKOcrPermissionGranted();
+  }
+#else
+  granted = requested ? PKRequestOcrPermission() : PKOcrPermissionGranted();
+#endif
+  PublishOcrPermissionStatus(granted, requested);
+}
+
+void StartOcrPermissionObservers() {
+  if (!NSBundle.mainBundle.bundleIdentifier) return;  // bare tests never prompt or publish TCC state
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    NSDistributedNotificationCenter *center = NSDistributedNotificationCenter.defaultCenter;
+    [center addObserverForName:PKQueryOcrPermissionNotification
+                        object:nil
+                         queue:NSOperationQueue.mainQueue
+                    usingBlock:^(NSNotification *) {
+                      HandleOcrPermissionNotification(NO);
+                    }];
+    [center addObserverForName:PKRequestOcrPermissionNotification
+                        object:nil
+                         queue:NSOperationQueue.mainQueue
+                    usingBlock:^(NSNotification *) {
+                      HandleOcrPermissionNotification(YES);
+                    }];
+  });
+}
+
 void InsertOcrTextIfFocused(NSString *text, PKInputController *origin, uint64_t generation) {
   if (generation != gOcrGeneration.load() || ![PKDefaults() boolForKey:PKOcrKey]) return;
   PKInputController *target = gFocused;
@@ -2670,6 +2723,7 @@ void PKStartInputServices(void) {
         }
       }];
   OcrGlobalHotkey::Shared().sync([PKDefaults() boolForKey:PKOcrKey]);
+  StartOcrPermissionObservers();
   TabEventTap::Shared().startObservers();
 }
 
@@ -2680,3 +2734,16 @@ BOOL PKTabEventTapActive(void) {
 void PKShowSettings(void) {
   PKLaunchSettingsApp(NO);
 }
+
+#ifdef PROJECTKEY_TEST
+void PKSetOcrPermissionHooksForTest(BOOL (^grantedHook)(void), BOOL (^requestHook)(void),
+                                    NSString *statusNotificationName) {
+  gOcrPermissionGrantedHook = [grantedHook copy];
+  gOcrPermissionRequestHook = [requestHook copy];
+  gOcrPermissionStatusNotificationForTest = [statusNotificationName copy];
+}
+
+void PKHandleOcrPermissionNotificationForTest(BOOL requested) {
+  HandleOcrPermissionNotification(requested);
+}
+#endif
