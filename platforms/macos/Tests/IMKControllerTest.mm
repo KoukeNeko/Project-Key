@@ -21,6 +21,10 @@
 #include <fstream>
 #include <initializer_list>
 
+extern void PKSetOcrPermissionHooksForTest(BOOL (^grantedHook)(void), BOOL (^requestHook)(void),
+                                           NSString *statusNotificationName);
+extern void PKHandleOcrPermissionNotificationForTest(BOOL requested);
+
 @interface PKInputController : IMKInputController
 - (BOOL)willInterceptTabWithShift:(BOOL)shift;
 - (BOOL)syncCapsLockUnlessComposing;
@@ -1551,9 +1555,75 @@ int main() {
     assert(![controller willInterceptTabWithShift:NO]);
     assert(![controller handleInterceptedTabWithShift:NO]);
 
-    // Bare test executables have no bundle identifier: Tab intercept service stays inactive.
+    // Bare test executables have no bundle identifier: Tab intercept and OCR permission services stay inactive.
     PKStartInputServices();
     assert(!PKTabEventTapActive());
+    {
+      NSString *prefix = [PKInputMethodBundleID stringByAppendingString:@"."];
+      assert([PKQueryOcrPermissionNotification hasPrefix:prefix]);
+      assert([PKRequestOcrPermissionNotification hasPrefix:prefix]);
+      assert([PKOcrPermissionStatusNotification hasPrefix:prefix]);
+      assert(![PKQueryOcrPermissionNotification isEqualToString:PKRequestOcrPermissionNotification]);
+      assert(![PKQueryOcrPermissionNotification isEqualToString:PKOcrPermissionStatusNotification]);
+      assert(![PKRequestOcrPermissionNotification isEqualToString:PKOcrPermissionStatusNotification]);
+
+      __block BOOL queryObserved = NO;
+      id observer = [NSDistributedNotificationCenter.defaultCenter
+          addObserverForName:PKQueryOcrPermissionNotification
+                      object:nil
+                       queue:NSOperationQueue.mainQueue
+                  usingBlock:^(NSNotification *) { queryObserved = YES; }];
+      PKQueryOcrPermission();
+      NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:1.0];
+      while (!queryObserved && [deadline timeIntervalSinceNow] > 0) {
+        [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+      }
+      [NSDistributedNotificationCenter.defaultCenter removeObserver:observer];
+      assert(queryObserved);
+
+      // Verify the reply path and JSON payload keys ("granted", "requested") for both query and request
+      // on a test-scoped notification channel so live Settings windows never receive synthetic states.
+      NSString *testStatusNotification =
+          [NSString stringWithFormat:@"%@.TestOcrPermissionStatus.%d", PKInputMethodBundleID, getpid()];
+      auto checkReply = ^(BOOL requested, BOOL expectedGranted) {
+        __block BOOL hookCalled = NO;
+        __block NSDictionary *reply = nil;
+        PKSetOcrPermissionHooksForTest(
+            requested ? ^BOOL { assert(false && "query hook must not run for request"); return NO; }
+                      : ^BOOL { hookCalled = YES; return expectedGranted; },
+            requested ? ^BOOL { hookCalled = YES; return expectedGranted; }
+                      : ^BOOL { assert(false && "request hook must not run for query"); return NO; },
+            testStatusNotification);
+        id statusObserver = [NSDistributedNotificationCenter.defaultCenter
+            addObserverForName:testStatusNotification
+                        object:nil
+                         queue:NSOperationQueue.mainQueue
+                    usingBlock:^(NSNotification *note) {
+                      NSString *json = [note.object isKindOfClass:NSString.class] ? note.object : nil;
+                      if (!json) return;
+                      NSData *data = [json dataUsingEncoding:NSUTF8StringEncoding];
+                      id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+                      if ([parsed isKindOfClass:NSDictionary.class]) reply = parsed;
+                    }];
+        PKHandleOcrPermissionNotificationForTest(requested);
+        NSDate *replyDeadline = [NSDate dateWithTimeIntervalSinceNow:1.0];
+        while (!reply && [replyDeadline timeIntervalSinceNow] > 0) {
+          [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+        }
+        [NSDistributedNotificationCenter.defaultCenter removeObserver:statusObserver];
+        PKSetOcrPermissionHooksForTest(nil, nil, nil);
+        assert(hookCalled);
+        assert(reply != nil);
+        assert([reply[@"granted"] isKindOfClass:NSNumber.class]);
+        assert([reply[@"requested"] isKindOfClass:NSNumber.class]);
+        assert([reply[@"granted"] boolValue] == expectedGranted);
+        assert([reply[@"requested"] boolValue] == requested);
+      };
+      checkReply(NO, NO);
+      checkReply(NO, YES);
+      checkReply(YES, NO);
+      checkReply(YES, YES);
+    }
 
     // Hotkey matching helpers: lone modifiers (distinguishing left/right), function keys, and combos.
     {

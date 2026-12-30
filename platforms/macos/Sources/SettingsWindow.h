@@ -119,8 +119,9 @@ FOUNDATION_EXPORT NSString *const PKOpenWelcomeNotification;           // Projec
 FOUNDATION_EXPORT NSString *const PKReloadOcrNotification;             // settings toggled OCR or changed its shortcut/model
 FOUNDATION_EXPORT NSString *const PKPauseOcrHotkeyNotification;        // settings is recording a new OCR hotkey
 FOUNDATION_EXPORT NSString *const PKTriggerOcrNotification;            // input menu or shortcut asks ProjectKey to start OCR capture
-FOUNDATION_EXPORT BOOL PKOcrPermissionGranted(void);
-FOUNDATION_EXPORT BOOL PKRequestOcrPermission(void);
+FOUNDATION_EXPORT NSString *const PKQueryOcrPermissionNotification;    // settings app asks ProjectKey.app for Screen Recording state
+FOUNDATION_EXPORT NSString *const PKRequestOcrPermissionNotification;  // settings app asks ProjectKey.app to request Screen Recording
+FOUNDATION_EXPORT NSString *const PKOcrPermissionStatusNotification;   // ProjectKey.app replies with granted/requested booleans
 // Shared OCR release manifest (core/engine/ocr/OcrModel.h).
 FOUNDATION_EXPORT NSString *PKOcrModelFolder(void);
 FOUNDATION_EXPORT NSString *PKOcrModelPrefix(void);
@@ -199,11 +200,15 @@ FOUNDATION_EXPORT void PKRestoreSettings(void);
 // And with 一併刪除資料: removes phrases.txt and exclude-phrases.txt; NO when one could not be removed.
 FOUNDATION_EXPORT BOOL PKRemoveUserWords(void);
 
-// macOS Accessibility permission helpers for system-level Tab interception.
+// macOS Accessibility & Screen Recording permission helpers (always target ProjectKey.app).
 FOUNDATION_EXPORT BOOL PKIsRunningInSettingsApp(void);
 FOUNDATION_EXPORT BOOL PKIsInputMethodRunning(void);
 FOUNDATION_EXPORT BOOL PKAccessibilityGranted(void);
 FOUNDATION_EXPORT BOOL PKTabEventTapActive(void);
+FOUNDATION_EXPORT BOOL PKOcrPermissionGranted(void);
+FOUNDATION_EXPORT BOOL PKRequestOcrPermission(void);
+FOUNDATION_EXPORT void PKQueryOcrPermission(void);
+FOUNDATION_EXPORT void PKOpenScreenCaptureSettings(void);
 FOUNDATION_EXPORT NSURL *_Nullable PKInputMethodBundleURL(void);
 FOUNDATION_EXPORT void PKStartInputServices(void);
 FOUNDATION_EXPORT void PKRequestTabPermissions(void);

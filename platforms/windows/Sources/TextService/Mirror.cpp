@@ -31,11 +31,28 @@ bool IsClass(HWND hwnd, const wchar_t* name) {
   return GetClassNameW(hwnd, found, 64) && wcscmp(found, name) == 0;
 }
 
+bool IsCloaked(HWND hwnd) {
+  DWORD cloaked = 0;
+  return SUCCEEDED(DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked != 0;
+}
+
 // The server hides its windows by cloaking them, so their materials are ready when they come back.
 bool Shown(HWND hwnd) {
-  DWORD cloaked = 0;
-  if (FAILED(DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked, sizeof(cloaked)))) cloaked = 0;
-  return IsWindowVisible(hwnd) && !cloaked;
+  return IsWindowVisible(hwnd) && !IsCloaked(hwnd);
+}
+
+// The server's windows are shared across every app, so only mirror while `owner` is visible and in
+// front: a hidden shell or immersive host that missed OnKillThreadFocus must not keep showing copies
+// over another app's candidate window.
+bool OwnerActive(HWND owner) {
+  if (!owner || !IsWindow(owner) || !Shown(owner)) return false;
+  HWND foreground = GetForegroundWindow();
+  if (!foreground) return false;
+  if (foreground == owner || GetAncestor(foreground, GA_ROOTOWNER) == owner) return true;
+  DWORD ownerPid = 0, fgPid = 0;
+  DWORD ownerThread = GetWindowThreadProcessId(owner, &ownerPid);
+  DWORD fgThread = GetWindowThreadProcessId(foreground, &fgPid);
+  return ownerThread != 0 && ownerThread == fgThread && ownerPid == fgPid;
 }
 
 // ACCENT_ENABLE_BLURBEHIND (state 3) blurs the surface directly behind the mirror cleanly and
@@ -58,7 +75,12 @@ bool InDesktopBand(HWND hwnd) {
 }  // namespace
 
 void Mirror::follow(HWND owner, DWORD server, bool blur) {
-  if (!owner || !server) return;
+  // WinUI 3 apps are immersive too, but on the desktop: the copy and the server's window would keep raising
+  // themselves over each other there, which flickers. Also skip when `owner` is hidden or no longer active.
+  if (!owner || !server || InDesktopBand(owner) || !OwnerActive(owner)) {
+    stop();
+    return;
+  }
   if (owner == owner_ && server == server_ && hook_) {
     if (blur != blur_) {
       blur_ = blur;
@@ -69,24 +91,32 @@ void Mirror::follow(HWND owner, DWORD server, bool blur) {
     return;
   }
   stop();
-  // WinUI 3 apps are immersive too, but on the desktop: the copy and the server's window would keep raising
-  // themselves over each other there, which flickers.
-  if (InDesktopBand(owner)) return;
   owner_ = owner;
   server_ = server;
   blur_ = blur;
   hook_ = SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_UNCLOAKED, nullptr, OnEvent, server_, 0, WINEVENT_OUTOFCONTEXT);
-  if (!hook_) return;
+  if (!hook_) {
+    owner_ = nullptr;
+    server_ = 0;
+    blur_ = false;
+    return;
+  }
+  foregroundHook_ = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, OnEvent, 0, 0, WINEVENT_OUTOFCONTEXT);
   tMirror = this;
   for (const wchar_t* name : {Protocol::kCandidateClass, Protocol::kBadgeClass}) {
     HWND source = nullptr;
-    while ((source = FindWindowExW(nullptr, source, name, nullptr)) != nullptr) sync(source);
+    while ((source = FindWindowExW(nullptr, source, name, nullptr)) != nullptr) {
+      sync(source);
+      if (!hook_) return;
+    }
   }
 }
 
 void Mirror::stop() {
   if (hook_) UnhookWinEvent(hook_);
   hook_ = nullptr;
+  if (foregroundHook_) UnhookWinEvent(foregroundHook_);
+  foregroundHook_ = nullptr;
   if (tMirror == this) tMirror = nullptr;
   while (!copies_.empty()) drop(copies_.back().source);
   owner_ = nullptr;
@@ -96,7 +126,12 @@ void Mirror::stop() {
 
 void CALLBACK Mirror::OnEvent(HWINEVENTHOOK hook, DWORD event, HWND hwnd, LONG object, LONG child, DWORD, DWORD) {
   Mirror* self = tMirror;
-  if (!self || hook != self->hook_ || object != OBJID_WINDOW || child != CHILDID_SELF) return;
+  if (!self) return;
+  if (self->foregroundHook_ && hook == self->foregroundHook_) {
+    if (event == EVENT_SYSTEM_FOREGROUND && !OwnerActive(self->owner_)) self->stop();
+    return;
+  }
+  if (hook != self->hook_ || object != OBJID_WINDOW || child != CHILDID_SELF) return;
   switch (event) {
     case EVENT_OBJECT_DESTROY:
       self->drop(hwnd);
@@ -113,6 +148,8 @@ void CALLBACK Mirror::OnEvent(HWINEVENTHOOK hook, DWORD event, HWND hwnd, LONG o
 
 LRESULT CALLBACK Mirror::WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
   switch (message) {
+    case WM_ERASEBKGND:
+      return 1;
     case WM_MOUSEACTIVATE:
       return MA_NOACTIVATE;
     case WM_NCHITTEST:
@@ -132,6 +169,10 @@ bool Mirror::mirrors(HWND source) const {
 
 void Mirror::sync(HWND source) {
   if (!mirrors(source)) return;
+  if (!OwnerActive(owner_)) {
+    stop();
+    return;
+  }
   PhysicalPixels physical;
   auto copy = std::find_if(copies_.begin(), copies_.end(), [source](const Copy& c) { return c.source == source; });
   // The app destroyed its window, and with it the ones it owned.
@@ -169,6 +210,10 @@ void Mirror::sync(HWND source) {
   RECT frame{};
   GetWindowRect(source, &frame);
   LONG width = frame.right - frame.left, height = frame.bottom - frame.top;
+  if (width <= 0 || height <= 0) {
+    ShowWindow(copy->window, SW_HIDE);
+    return;
+  }
   DWM_THUMBNAIL_PROPERTIES properties{};
   properties.dwFlags = DWM_TNP_RECTDESTINATION | DWM_TNP_VISIBLE | DWM_TNP_SOURCECLIENTAREAONLY;
   properties.rcDestination = {0, 0, width, height};

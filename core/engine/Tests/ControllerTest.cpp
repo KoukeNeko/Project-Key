@@ -1531,6 +1531,20 @@ int main(int argc, char** argv) {
     game.setOpen(false);
     assert(game.gameState() == GameState::kChatting && !modes.englishMode);
     game.deactivate();
+    // An IMM32-managed game (SDL3 / Minecraft 26.3) opening a custom UI text field without a chat key:
+    // auto turns game mode off; explicit on enters chatting via setOpen(true) and returns to suspended on deactivate().
+    prefs.games = "mouse.exe\tauto\tT\n";
+    game.showMode(/*managesKeyboard=*/true);
+    assert(game.gameState() == GameState::kOff);
+    prefs.games = "mouse.exe\ton\tT\n";
+    game.showMode(/*managesKeyboard=*/true);
+    assert(game.gameState() == GameState::kSuspended);
+    game.setOpen(true);
+    assert(game.gameState() == GameState::kChatting && !modes.englishMode);
+    Type(game, "su3");
+    assert(!a.marked.empty());
+    game.deactivate();
+    assert(game.gameState() == GameState::kSuspended && a.marked.empty());
 
     // Lines of an unknown form are as the default, and none is lost.
     auto apps = ReadGameApps("a\ton\tT,Y\n\nb\nc\tlater\t/\tT,\textra\n");

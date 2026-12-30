@@ -44,6 +44,7 @@ class Mirror {
   DWORD server_ = 0;
   bool blur_ = false;
   HWINEVENTHOOK hook_ = nullptr;
+  HWINEVENTHOOK foregroundHook_ = nullptr;
   std::vector<Copy> copies_;
 };
 
