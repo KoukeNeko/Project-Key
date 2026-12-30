@@ -8137,6 +8137,15 @@ int main(int argc, char** argv) {
       assert(OskProofScroll(OskProof(proof), 30, wide) == 0 && OskProofScroll(OskProof(proof), 20, wide) == 10);
       proof.caret = 1;
       assert(OskProofScroll(OskProof(proof), 20, wide) == 0);
+      // The reading after the word its candidates are for, and that word when the reading is too far from it.
+      PanelContent opened;
+      opened.segments = {"一", "二", "三", "四", "五"};
+      opened.pendingReading = "ㄏㄠ";
+      opened.caret = 5;
+      opened.activeSegment = 4;
+      assert(OskProofScroll(OskProof(opened), 30, wide) == 40);
+      opened.activeSegment = 1;
+      assert(OskProofScroll(OskProof(opened), 30, wide) == 10);
       auto letters = [](const std::string& text) { return 10.f * Utf16Length(text); };
       assert(OskSpellingScroll("nihao", 30, letters) == 20 && OskSpellingScroll("ni‸hao", 30, letters) == 0);
       // The Tab hint takes the proof row and leaves the candidates.

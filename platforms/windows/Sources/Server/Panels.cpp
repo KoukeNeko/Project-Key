@@ -389,6 +389,7 @@ void ToggleKeyboard(const Look& look) {
       proof.pageLabel = content.pageLabel;
       content = std::move(proof);
     }
+    if (w.hint.visible() && w.hint.content() && !w.hint.content()->transient) content = OskWithHint(content, *w.hint.content());
     w.keyboard.clicked = w.candidates.clicked;
     w.keyboard.setContent(std::move(content));
     w.candidates.hide();

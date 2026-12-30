@@ -1743,6 +1743,21 @@ int main() {
       [oskController toggleOnScreenKeyboard:nil];
       assert(!PKOnScreenKeyboard.shared.visible);
       assert(oskItem().state == NSControlStateValueOff);
+
+      // Opened while composing, it takes over the Tab hint beside the candidates too.
+      [prefs setBool:YES forKey:PKTypingCandidatesKey];
+      [prefs setBool:NO forKey:@"MixedInput"];  // which would show the English itself
+      [prefs setBool:YES forKey:@"ZhuyinToEnglish"];
+      Type(oskController, oskClient, @"jam");
+      assert(PKCandidatePanel.hint.visible);
+      NSString *offered = PKCandidatePanel.hint.content.keyHint;
+      [oskController toggleOnScreenKeyboard:nil];
+      PKPanelContent *moved = [osk valueForKeyPath:@"view.panelContent"];
+      assert(!PKCandidatePanel.hint.visible && moved.rows.count && moved.replacedText.length);
+      assert([moved.keyHint isEqualToString:offered]);
+      [oskController handleEvent:Key(@"\x1b", kVK_Escape) client:oskClient];
+      [oskController toggleOnScreenKeyboard:nil];
+      for (NSString *key in @[ PKTypingCandidatesKey, @"MixedInput", @"ZhuyinToEnglish" ]) [prefs removeObjectForKey:key];
       [prefs removeObjectForKey:@"ProofPreview"];
     }
 

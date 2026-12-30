@@ -1421,6 +1421,7 @@ class ClientAdapter : public ProjectKey::Client {
       deferredHint_ = hint;
       return;
     }
+    shownHint_ = hint;
     PKPanelContent *content = Content(hint);
     // Beside the window furthest from the text: the proof window whenever visible.
     PKCandidatePanel *far = PKCandidatePanel.proof.visible ? PKCandidatePanel.proof : PKCandidatePanel.shared;
@@ -1429,6 +1430,16 @@ class ClientAdapter : public ProjectKey::Client {
   }
   void hideHint() override {
     deferredHint_.reset();
+    [PKCandidatePanel.hint hide];
+  }
+
+  // The on-screen keyboard was opened over `panel`, which moves into it with the hint beside it.
+  void moveToKeyboard(const ProjectKey::PanelContent &panel) {
+    oskShown_ = panel;
+    const bool hinted = PKCandidatePanel.hint.visible && !shownHint_.transient;
+    [PKOnScreenKeyboard.shared updatePanel:Content(hinted ? ProjectKey::OskWithHint(panel, shownHint_) : panel)];
+    [PKCandidatePanel.shared hide];
+    [PKCandidatePanel.proof hide];
     [PKCandidatePanel.hint hide];
   }
 
@@ -1656,6 +1667,7 @@ class ClientAdapter : public ProjectKey::Client {
   std::optional<ProjectKey::PanelContent> deferredPanel_;
   std::optional<ProjectKey::PanelContent> deferredHint_;
   ProjectKey::PanelContent oskShown_;  // what the on-screen keyboard shows, for the hint that follows it
+  ProjectKey::PanelContent shownHint_;  // what PKCandidatePanel.hint shows, for the on-screen keyboard to take over
   bool confirmLayout_ = false;
   bool deferredRetried_ = false;
 };
@@ -2183,10 +2195,7 @@ static int InterfaceLanguage() {
   [osk toggle];
   if (osk.visible) {
     if (_controller->panel() && !_controller->panel()->symbolKeyboard) {
-      [osk updatePanel:Content(*_controller->panel())];
-      [PKCandidatePanel.shared hide];
-      [PKCandidatePanel.proof hide];
-      [PKCandidatePanel.hint hide];
+      _client->moveToKeyboard(*_controller->panel());
     } else {
       [osk updatePanel:nil];
     }

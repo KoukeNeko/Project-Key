@@ -293,14 +293,17 @@ inline PanelContent OskWithHint(const PanelContent& shown, const PanelContent& h
 }
 
 // How far left the keyboard, which does not widen as the candidate window does, moves a proof row or a spelling
-// for what is being typed to stay within `room`.
+// for what is being typed to stay within `room`: from the word its candidates are for to the reading or the cursor,
+// and that word first when not all of it fits.
 inline float OskProofScroll(const std::vector<OskProofPart>& parts, float room, const std::function<float(const OskProofPart&)>& width) {
-  float x = 0;
+  float x = 0, start = -1, end = 0;
   for (const OskProofPart& part : parts) {
+    const bool typed = part.active || part.kind != OskProofPart::Kind::kText;
+    if (typed && start < 0) start = x;
     x += width(part);
-    if (part.active || part.kind != OskProofPart::Kind::kText) break;
+    if (typed || start < 0) end = x;
   }
-  return std::max(0.f, x - room);
+  return std::max(0.f, start < 0 ? end - room : std::min(end - room, start));
 }
 inline float OskSpellingScroll(const std::string& spelling, float room, const std::function<float(const std::string&)>& width) {
   const size_t cursor = spelling.find("‸");
