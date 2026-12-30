@@ -2600,10 +2600,15 @@ namespace {
 #ifdef PROJECTKEY_TEST
 BOOL (^gOcrPermissionGrantedHook)(void) = nil;
 BOOL (^gOcrPermissionRequestHook)(void) = nil;
+NSString *gOcrPermissionStatusNotificationForTest = nil;
 #endif
 
 void PublishOcrPermissionStatus(BOOL granted, BOOL requested) {
-  PostSettingsReply(PKOcrPermissionStatusNotification, @{
+  NSString *name = PKOcrPermissionStatusNotification;
+#ifdef PROJECTKEY_TEST
+  if (gOcrPermissionStatusNotificationForTest) name = gOcrPermissionStatusNotificationForTest;
+#endif
+  PostSettingsReply(name, @{
     @"granted" : @(granted),
     @"requested" : @(requested),
   });
@@ -2731,9 +2736,11 @@ void PKShowSettings(void) {
 }
 
 #ifdef PROJECTKEY_TEST
-void PKSetOcrPermissionHooksForTest(BOOL (^grantedHook)(void), BOOL (^requestHook)(void)) {
+void PKSetOcrPermissionHooksForTest(BOOL (^grantedHook)(void), BOOL (^requestHook)(void),
+                                    NSString *statusNotificationName) {
   gOcrPermissionGrantedHook = [grantedHook copy];
   gOcrPermissionRequestHook = [requestHook copy];
+  gOcrPermissionStatusNotificationForTest = [statusNotificationName copy];
 }
 
 void PKHandleOcrPermissionNotificationForTest(BOOL requested) {

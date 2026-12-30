@@ -21,7 +21,8 @@
 #include <fstream>
 #include <initializer_list>
 
-extern void PKSetOcrPermissionHooksForTest(BOOL (^grantedHook)(void), BOOL (^requestHook)(void));
+extern void PKSetOcrPermissionHooksForTest(BOOL (^grantedHook)(void), BOOL (^requestHook)(void),
+                                           NSString *statusNotificationName);
 extern void PKHandleOcrPermissionNotificationForTest(BOOL requested);
 
 @interface PKInputController : IMKInputController
@@ -1580,7 +1581,10 @@ int main() {
       [NSDistributedNotificationCenter.defaultCenter removeObserver:observer];
       assert(queryObserved);
 
-      // Verify the reply path and JSON payload keys ("granted", "requested") for both query and request.
+      // Verify the reply path and JSON payload keys ("granted", "requested") for both query and request
+      // on a test-scoped notification channel so live Settings windows never receive synthetic states.
+      NSString *testStatusNotification =
+          [NSString stringWithFormat:@"%@.TestOcrPermissionStatus.%d", PKInputMethodBundleID, getpid()];
       auto checkReply = ^(BOOL requested, BOOL expectedGranted) {
         __block BOOL hookCalled = NO;
         __block NSDictionary *reply = nil;
@@ -1588,9 +1592,10 @@ int main() {
             requested ? ^BOOL { assert(false && "query hook must not run for request"); return NO; }
                       : ^BOOL { hookCalled = YES; return expectedGranted; },
             requested ? ^BOOL { hookCalled = YES; return expectedGranted; }
-                      : ^BOOL { assert(false && "request hook must not run for query"); return NO; });
+                      : ^BOOL { assert(false && "request hook must not run for query"); return NO; },
+            testStatusNotification);
         id statusObserver = [NSDistributedNotificationCenter.defaultCenter
-            addObserverForName:PKOcrPermissionStatusNotification
+            addObserverForName:testStatusNotification
                         object:nil
                          queue:NSOperationQueue.mainQueue
                     usingBlock:^(NSNotification *note) {
@@ -1606,7 +1611,7 @@ int main() {
           [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
         }
         [NSDistributedNotificationCenter.defaultCenter removeObserver:statusObserver];
-        PKSetOcrPermissionHooksForTest(nil, nil);
+        PKSetOcrPermissionHooksForTest(nil, nil, nil);
         assert(hookCalled);
         assert(reply != nil);
         assert([reply[@"granted"] isKindOfClass:NSNumber.class]);
