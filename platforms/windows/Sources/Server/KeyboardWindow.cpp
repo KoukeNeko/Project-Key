@@ -3,7 +3,6 @@
 #include <windowsx.h>
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
 #include <utility>
 #include <vector>
@@ -39,12 +38,6 @@ uint32_t SoftAccent(bool light) {
   return light ? theme.lightAccentSoft : theme.accentSoft;
 }
 
-// Until when a VK_PACKET is taken for direct text sent from here. It normally comes at once; a busy app takes longer.
-std::atomic<ULONGLONG> gDirectTextUntil{0};
-constexpr ULONGLONG kDirectTextMs = 5000;
-// The same for a Return sent from here, which one VK_RETURN takes.
-std::atomic<ULONGLONG> gReturnUntil{0};
-
 // Types into the foreground app as a hardware keyboard would.
 // shortcut: Windows drops this for apps running as administrator; typing there needs a server with uiAccess.
 void SendTap(const OskTapResult& tap) {
@@ -55,6 +48,7 @@ void SendTap(const OskTapResult& tap) {
     input.ki.wVk = vk;
     input.ki.wScan = scan;
     input.ki.dwFlags = flags;
+    if (!tap.hasKeyEvent || tap.keyEvent.sendsSentence) input.ki.dwExtraInfo = Protocol::kOnScreenKeyTag;
     events.push_back(input);
   };
   if (tap.hasKeyEvent) {
@@ -63,7 +57,6 @@ void SendTap(const OskTapResult& tap) {
     SHORT code = tap.keyEvent.key == Key::kBackspace ? VK_BACK :
                  tap.keyEvent.key == Key::kReturn ? VK_RETURN : VkKeyScanExW(Widen(tap.directText).front(), layout);
     if (code == -1) return;
-    if (tap.keyEvent.sendsSentence) gReturnUntil = GetTickCount64() + kDirectTextMs;
     const bool shift = (code & 0x100) != 0;
     const bool ctrl = (code & 0x200) != 0;
     const bool alt = (code & 0x400) != 0;
@@ -90,20 +83,11 @@ void SendTap(const OskTapResult& tap) {
     const wchar_t character = Widen(tap.directText).front();  // every direct key types one
     key(0, character, KEYEVENTF_UNICODE);
     key(0, character, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP);
-    gDirectTextUntil = GetTickCount64() + kDirectTextMs;
   }
   SendInput(static_cast<UINT>(events.size()), events.data(), sizeof(INPUT));
 }
 
 }  // namespace
-
-bool KeyboardWindow::SentDirectText() {
-  return gDirectTextUntil > GetTickCount64();
-}
-
-bool KeyboardWindow::TakeSentReturn() {
-  return gReturnUntil.exchange(0) > GetTickCount64();
-}
 
 LRESULT CALLBACK KeyboardWindow::WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
   if (message == WM_NCCREATE) {

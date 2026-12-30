@@ -1,7 +1,5 @@
 #include "Server/Session.h"
 
-#include "Server/KeyboardWindow.h"
-
 namespace ProjectKey {
 
 // A text setting under HKCU\Software\ProjectKey; empty when there is none.
@@ -76,11 +74,11 @@ std::string Session::answer(Protocol::Message& message) {
 void Session::handle(Protocol::Message& message) {
   switch (message.type) {
     case Protocol::Request::kKeyDown:
-      if (message.packet && KeyboardWindow::SentDirectText()) {
+      if (message.onScreen && message.key.key != Key::kReturn) {
         if (controller_->isComposing() || controller_->reviewing()) controller_->deactivate();
         break;  // unhandled: the app takes the text itself
       }
-      if (message.key.key == Key::kReturn) message.key.sendsSentence = KeyboardWindow::TakeSentReturn();
+      message.key.sendsSentence = message.onScreen;
       if (message.reviewable) {
         recorder_.reply.handled = controller_->handleReviewableCommit(message.key);
         recorder_.reply.reviewText = controller_->reviewText();

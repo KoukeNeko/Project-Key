@@ -103,6 +103,8 @@ struct Place {
 constexpr const wchar_t* kCandidateClass = L"IME_Candidate_Window";
 constexpr const wchar_t* kBadgeClass = L"ProjectKeyModeBadge";
 constexpr const wchar_t* kKeyboardClass = L"ProjectKey.Keyboard";
+// INPUT's dwExtraInfo on the keys of 螢幕鍵盤 that Message::onScreen is for.
+constexpr uint32_t kOnScreenKeyTag = 0x504B4F53;  // PKOS
 
 // Posted to Place::clicks: wParam the PanelHit kind in the low byte and reviewPanel above it, lParam its row (high word) and index (low word).
 constexpr const wchar_t* kClickMessage = L"ProjectKeyCandidateClick";
@@ -346,7 +348,7 @@ struct Message {
   bool pollsRefine = false;
   bool contextUnknown = false;  // kKeyDown: the app shows no text before the caret, so an empty context says nothing (Client::knowsTextBeforeCaret)
   FieldKind fieldKind = FieldKind::kNormal;  // kShowMode: semantic kind of the focused field
-  bool packet = false;  // kKeyDown: VK_PACKET, text a program sent rather than a key
+  bool onScreen = false;  // kKeyDown: 螢幕鍵盤 sent it (kOnScreenKeyTag): its 送出, or text for the app as it is
   uint32_t version = kVersion;  // as read: the version the text service wrote it in
 };
 
@@ -374,7 +376,7 @@ inline std::string WriteMessage(const Message& m) {
   w.boolean(m.place.scrolls);
   w.boolean(m.key.emojiList);
   const bool hasFieldKind = m.fieldKind != FieldKind::kNormal;
-  const bool hasRepeat = m.key.repeat || m.packet;
+  const bool hasRepeat = m.key.repeat || m.onScreen;
   if (m.key.physicalKey || m.reviewable || m.place.reviewPanel || m.pollsRefine || m.contextUnknown || hasFieldKind || hasRepeat) w.u8(m.key.physicalKey);
   if (m.reviewable || m.place.reviewPanel || m.pollsRefine || m.contextUnknown || hasFieldKind || hasRepeat) w.boolean(m.reviewable);
   if (m.place.reviewPanel || m.pollsRefine || m.contextUnknown || hasFieldKind || hasRepeat) w.u32(m.place.reviewPanel);
@@ -382,7 +384,7 @@ inline std::string WriteMessage(const Message& m) {
   if (m.contextUnknown || hasFieldKind || hasRepeat) w.boolean(m.contextUnknown);
   if (hasFieldKind || hasRepeat) w.u8(static_cast<uint8_t>(m.fieldKind));
   if (hasRepeat) w.boolean(m.key.repeat);
-  if (m.packet) w.boolean(m.packet);
+  if (m.onScreen) w.boolean(m.onScreen);
   return w.bytes();
 }
 
@@ -423,7 +425,7 @@ inline bool ReadMessage(const std::string& bytes, Message& m) {
   if (r.more()) m.contextUnknown = r.boolean();  // absent from a text service from before it: the context counts as known
   if (r.more()) m.fieldKind = static_cast<FieldKind>(std::min<uint8_t>(r.u8(), static_cast<uint8_t>(FieldKind::kLatin)));
   if (r.more()) m.key.repeat = r.boolean();
-  if (r.more()) m.packet = r.boolean();
+  if (r.more()) m.onScreen = r.boolean();
   return r.ok();
 }
 

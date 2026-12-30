@@ -52,12 +52,12 @@ int main() {
   }
   {
     Protocol::Message text{Protocol::Request::kKeyDown}, decoded;
-    text.packet = true;
+    text.onScreen = true;
     auto bytes = Protocol::WriteMessage(text);
-    assert(Protocol::ReadMessage(bytes, decoded) && decoded.packet && !decoded.key.repeat && !decoded.contextUnknown);
+    assert(Protocol::ReadMessage(bytes, decoded) && decoded.onScreen && !decoded.key.repeat && !decoded.contextUnknown);
     bytes.pop_back();  // from a text service before it: a key
     Protocol::Message legacy;
-    assert(Protocol::ReadMessage(bytes, legacy) && !legacy.packet);
+    assert(Protocol::ReadMessage(bytes, legacy) && !legacy.onScreen);
   }
   {
     // Use explicit UTF-16 units even when running this test on Linux.
