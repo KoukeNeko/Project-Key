@@ -169,7 +169,7 @@ inline bool Read(const std::string& path, std::string& text, bool migrate, Forma
 
 #ifndef _WIN32
 inline constexpr const char* kLearningFiles[] = {"choices.txt", "personal.txt", "pinyin-choices.txt", "phrases.txt", "exclude-phrases.txt",
-                    "japanese-phrases.txt", "japanese-exclude-phrases.txt", "typing-stats.txt"};
+                    "english-phrases.txt", "japanese-phrases.txt", "japanese-exclude-phrases.txt", "typing-stats.txt"};
 
 inline void Migrate(const std::filesystem::path& folder) {
   if (folder.empty()) return;

@@ -22,6 +22,14 @@ class MixedWords {
   // (M\tlatin\treading\tdisplay or C\tlatin\tcased).
   bool load(const std::string& path);
 
+  // The user's own English words (english-phrases.txt), in place of the last ones and before the bundled.
+  void setUserWords(const std::string& text);
+  // What a line of them to no effect says; empty when all are words.
+  const std::string& userWordsProblem() const { return userWordsProblem_; }
+  // The user's own writing of a word, if they have it (case-insensitive), and whether the bundled ones do not.
+  std::optional<std::string> userCase(const std::string& latin) const;
+  bool isUserOnly(const std::string& latin) const;
+
   // Official casing for an ASCII English/brand token (case-insensitive), e.g. "chatgpt" -> "ChatGPT".
   std::optional<std::string> officialCase(const std::string& latin) const;
 
@@ -50,7 +58,8 @@ class MixedWords {
   void rebuildOfficialKeyIndex();
   static std::string NormalizeLatin(const std::string& latin);
 
-  std::unordered_map<std::string, std::string> officialCases_;
+  std::unordered_map<std::string, std::string> officialCases_, userCases_;
+  std::string userWordsProblem_;
   std::vector<std::string> sortedOfficialKeys_;
   std::unordered_map<std::string, std::vector<std::string>> byPrefixAndReading_;
   std::unordered_set<std::string> prefixes_;

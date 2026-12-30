@@ -300,10 +300,14 @@ void ResolveWordOnlyFiles(std::string& phrases, std::string& excluded, std::stri
         out += line + '\n';
         continue;
       }
+      // English has no Mandarin reading: those words are english-phrases.txt's.
+      auto fail = [&](const std::string& what) {
+        if (err.first) return;
+        bool english = &text == &phrases && !EnglishPhrases(word).empty();
+        err = {number, name + "第 " + std::to_string(number) + " 行" + (english ? "的「" + word + "」請改加到「英文自訂詞」，否則不會出現" : what)};
+      };
       if (chars.size() > kMaxSpan) {
-        if (err.first == 0) {
-          err = {number, name + "第 " + std::to_string(number) + " 行超過 " + std::to_string(kMaxSpan) + " 個字，不會出現"};
-        }
+        fail("超過 " + std::to_string(kMaxSpan) + " 個字，不會出現");
         out += '\n';
         continue;
       }
@@ -349,17 +353,9 @@ void ResolveWordOnlyFiles(std::string& phrases, std::string& excluded, std::stri
         }
       }
       if (!std::isfinite(dp[n])) {
-        if (err.first == 0) {
-          size_t furthest = 0;
-          for (size_t i = n; i > 0; i--) {
-            if (std::isfinite(dp[i])) {
-              furthest = i;
-              break;
-            }
-          }
-          err = {number, name + "第 " + std::to_string(number) + " 行的「" + std::string(chars[furthest].bytes) +
-                             "」查不到讀音，請手動附上注音，否則不會出現"};
-        }
+        size_t furthest = n;
+        while (furthest > 0 && !std::isfinite(dp[furthest])) furthest--;
+        fail("的「" + std::string(chars[furthest].bytes) + "」查不到讀音，請手動附上注音，否則不會出現");
         out += '\n';
         continue;
       }

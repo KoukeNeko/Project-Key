@@ -23,6 +23,7 @@ constexpr char kKeySymbols[] = "_punctuation_list_";  // and the key: the readin
 void ReloadAfterEdit(Environment& env) {
   env.userPhrasesStamp.reset();
   env.excludedPhrasesStamp.reset();
+  env.englishPhrasesStamp.reset();
   env.japanesePhrasesStamp.reset();
   env.japaneseExcludedStamp.reset();
   ReloadUserPhrases(env);

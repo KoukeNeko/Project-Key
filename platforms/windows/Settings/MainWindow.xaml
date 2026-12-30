@@ -551,6 +551,10 @@
           <tk:SettingsCard x:Name="Localized166" Header="排除詞" Description="選字時按 Delete 也會加入">
             <Button x:Name="EditExcluded" Click="OnEditExcluded" Content="編輯…" />
           </tk:SettingsCard>
+          <TextBlock x:Name="EnglishWordsTitle" Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="英文詞庫" />
+          <tk:SettingsCard x:Name="EnglishPhrasesCard" Header="英文自訂詞" Description="每行一個詞，中英混打時會認成英文，如 Orca">
+            <Button x:Name="EditEnglishPhrases" Click="OnEditEnglishPhrases" Content="編輯…" />
+          </tk:SettingsCard>
           <TextBlock x:Name="Localized167" Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="日文詞庫" />
           <tk:SettingsCard x:Name="Localized168" Header="日文自訂詞" Description="每行一個詞和讀音，如 漢字 か-ん-じ">
             <Button x:Name="EditJapanesePhrases" Click="OnEditJapanesePhrases" Content="編輯…" />

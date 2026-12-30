@@ -122,6 +122,7 @@ Windows 與 macOS 可用 `PROJECTKEY_DATA_DIR` 改變資料夾。
 | 檔案 | 內容 |
 | --- | --- |
 | `phrases.txt`、`exclude-phrases.txt` | 中文自訂詞與排除詞 |
+| `english-phrases.txt` | 英文自訂詞 |
 | `japanese-phrases.txt`、`japanese-exclude-phrases.txt` | 日文自訂詞與排除詞 |
 | `choices.txt`、`pinyin-choices.txt` | 注音與日文、拼音的選字紀錄 |
 | `personal.txt` | 已送出文字的連續三字統計 |

@@ -101,6 +101,7 @@ struct Environment {
   std::string userPhrasesPath;
   // The versions of the loaded files, phrases.txt and exclude-phrases.txt.
   std::optional<FileVersion> userPhrasesStamp, excludedPhrasesStamp;
+  std::optional<FileVersion> englishPhrasesStamp;                          // english-phrases.txt's, held by mixedWords
   std::optional<FileVersion> japanesePhrasesStamp, japaneseExcludedStamp;  // 日's
   uint64_t userPhrasesVersion = 0;  // changes with each load
   Romanization userPhrasesRomanization = Romanization::kNone;  // the layout's they were read in (Lexicon::loadUserPhrases)
@@ -300,6 +301,8 @@ void ClearPinyinChoices(Environment& env);
 std::string PinyinUserChoicesPath(const Environment& env);
 // exclude-phrases.txt, beside Environment::userPhrasesPath.
 std::string ExcludedPhrasesPath(const Environment& env);
+// The English words 中英混打 takes as English (MixedWords::setUserWords), beside them too, one a line.
+std::string EnglishPhrasesPath(const Environment& env);
 // 日's own words and those it excludes, beside them too, with kana readings ("漢字 か-ん-じ").
 std::string JapanesePhrasesPath(const Environment& env);
 std::string JapaneseExcludedPath(const Environment& env);
@@ -310,14 +313,15 @@ void ReloadLearning(Environment& env);
 // they could be read. Does nothing once attached.
 void AttachLearning(Environment& env, const std::string& folder);
 // Loads Environment::userPhrasesPath into the lexicon when it was written since the last load,
-// or was removed, and likewise 日's (JapanesePhrasesPath) into Environment::japanese once that is read.
+// or was removed, and likewise the English ones into Environment::mixedWords and 日's (JapanesePhrasesPath)
+// into Environment::japanese once that is read.
 void ReloadUserPhrases(Environment& env);
 // symbol-keyboard.txt, beside Environment::userPhrasesPath.
 std::string SymbolTablePath(const Environment& env);
 // Loads symbol-keyboard.txt when it changed on disk; never overwrites a broken file.
 void ReloadSymbolTable(Environment& env);
 
-// The user's own words (phrases.txt), newest first, that the speech model is asked to spell as they do.
+// The user's own words (phrases.txt, then english-phrases.txt), newest first, that the speech model is asked to spell as they do.
 std::vector<std::string> DictationWords(const Environment& env);
 
 // OpenCC's table of Traditional characters to Simplified ones (core/data/TSCharacters.txt), each to

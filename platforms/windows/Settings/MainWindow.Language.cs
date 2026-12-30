@@ -58,6 +58,7 @@ public sealed partial class MainWindow {
     ManageLearning.Content = tr("管理…");
     EditPhrases.Content = tr("編輯…");
     EditExcluded.Content = tr("編輯…");
+    EditEnglishPhrases.Content = tr("編輯…");
     EditJapanesePhrases.Content = tr("編輯…");
     EditJapaneseExcluded.Content = tr("編輯…");
     ShowFolder.Content = tr("顯示");
@@ -359,6 +360,9 @@ public sealed partial class MainWindow {
     Localized165.Header = tr("自訂詞");
     Localized166.Description = tr("選字時按 Delete 也會加入");
     Localized166.Header = tr("排除詞");
+    EnglishWordsTitle.Text = tr("英文詞庫");
+    EnglishPhrasesCard.Description = tr("每行一個詞，中英混打時會認成英文，如 Orca");
+    EnglishPhrasesCard.Header = tr("英文自訂詞");
     Localized167.Text = tr("日文詞庫");
     Localized168.Description = tr("每行一個詞和讀音，如 漢字 か-ん-じ");
     Localized168.Header = tr("日文自訂詞");

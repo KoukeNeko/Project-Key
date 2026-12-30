@@ -665,6 +665,7 @@ struct SettingsForm: View {
     add(.words, "學習紀錄", "個人化學習")
     add(.words, "自訂詞", "中文詞庫\t每行一個詞，可只寫詞或附注音／拼音，如 小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ")
     add(.words, "排除詞", "中文詞庫\t選字時按 ⌦ 也會加入")
+    add(.words, "英文自訂詞", "英文詞庫\t每行一個詞，中英混打時會認成英文，如 Orca")
     add(.words, "日文自訂詞", "日文詞庫\t每行一個詞和讀音，如 漢字 か-ん-じ", japanese != 0)
     add(.words, "日文排除詞", "日文詞庫\t選字時按 ⌦ 也會加入", japanese != 0)
     add(.words, "資料夾", "資料位置\t自訂詞、排除詞與選字紀錄存放處")
@@ -1677,6 +1678,14 @@ struct SettingsForm: View {
       } label: {
         SettingTitle("排除詞")
         Text(ui("選字時按 ⌦ 也會加入"))
+      }
+    }
+    Section(ui("英文詞庫")) {
+      LabeledContent {
+        Button(ui("編輯…")) { PKEditEnglishPhrases() }
+      } label: {
+        SettingTitle("英文自訂詞")
+        Text(ui("每行一個詞，中英混打時會認成英文，如 Orca"))
       }
     }
     if japanese != 0 {
@@ -3568,6 +3577,8 @@ private let interfaceMessages: [String: [String]] = [
   "中文詞庫": ["中文词库", "Chinese dictionary", "中国語辞書"],
   "自訂詞": ["自定义词", "Custom words", "ユーザー単語"],
   "排除詞": ["排除词", "Excluded words", "除外単語"],
+  "英文詞庫": ["英语词库", "English dictionary", "英語辞書"],
+  "英文自訂詞": ["英语自定义词", "Custom English words", "英語の登録単語"],
   "日文詞庫": ["日语词库", "Japanese dictionary", "日本語辞書"],
   "日文自訂詞": ["日语自定义词", "Custom Japanese words", "日本語の登録単語"],
   "日文排除詞": ["日语排除词", "Excluded Japanese words", "日本語の除外単語"],
@@ -3670,6 +3681,7 @@ private let interfaceMessages: [String: [String]] = [
   "選過的字之後排在前面": ["选过的字之后排在前面", "Rank previously selected words higher.", "以前選択した単語を優先します"],
   "每行一個詞，可只寫詞或附注音／拼音，如 小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ": ["每行一个词，可只写词或附注音／拼音，如 小键 ㄒㄧㄠˇ-ㄐㄧㄢˋ", "One word per line, optionally followed by Zhuyin or Pinyin, e.g. 小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ", "一行に一語。注音やピンインを追加できます。例：小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ"],
   "選字時按 Delete 也會加入": ["选字时按 Delete 也会添加", "Press Delete during selection to add a word here.", "候補選択中に Delete でも追加できます"],
+  "每行一個詞，中英混打時會認成英文，如 Orca": ["每行一个词，中英混打时会认成英语，如 Orca", "One word per line, recognized as English when Mixed Chinese and English is on, e.g. Orca", "一行に一語。中国語と英語の混在入力で英語として認識します。例：Orca"],
   "每行一個詞和讀音，如 漢字 か-ん-じ": ["每行一个词和读音，如 汉字 か-ん-じ", "One word and reading per line, e.g. 漢字 か-ん-じ", "一行に単語と読みを入力します。例：漢字 か-ん-じ"],
   "自訂詞、排除詞與選字紀錄存放處": ["自定义词、排除词与选字记录存放处", "Stores custom words, exclusions and selection history.", "登録単語、除外単語、選択履歴の保存場所です"],
   "鍵盤排列": ["键盘布局", "Keyboard layout", "キーボード配列"],

@@ -4748,6 +4748,69 @@ int main(int argc, char** argv) {
     EscapeAll(controller, client);
   }
 
+  // The user's English words (#282), in english-phrases.txt beside phrases.txt: typed as written there in Zhuyin
+  // and Pinyin, before the bundled words, and read again when only that file changes.
+  {
+    const std::filesystem::path data = std::filesystem::path(__FILE__).parent_path() / "../../data";
+    auto words = std::make_shared<ProjectKey::EnglishWords>();
+    assert(words->load((data / "english-words.txt").string()));
+    Environment own = env;
+    own.mixedWords = std::make_shared<ProjectKey::MixedWords>();
+    assert(own.mixedWords->load((data / "mixed-words").string()));
+    own.isEnglish = [words](const std::string& text) { return words->contains(text); };
+    own.isEnglishPrefix = [words](const std::string& prefix) { return words->hasPrefix(prefix); };
+    const std::string file = EnglishPhrasesPath(own);
+    auto write = [&](const char* text) {
+      std::ofstream(file, std::ios::binary) << text;
+      own.englishPhrasesStamp.reset();  // Windows' clock may not have moved since the last write
+    };
+    FakeClient typed;
+    Controller typing(own, typed);
+    int abbreviated = settings.get(Setting::kAbbreviated);
+    settings.set(Setting::kAbbreviated, 0);
+    auto sent = [&](const char* keys) {
+      typed.committed.clear();
+      Type(typing, keys);
+      assert(typing.handleKey(Special(ProjectKey::Key::kReturn)));
+      return typed.committed;
+    };
+    assert(sent("orca") != "orca" && sent("x86cp3cl3") == "x86很好");
+    const std::string toned = sent("mp4cp3cl3");
+
+    write("\xef\xbb\xbf# 我的詞\r\n  Orca \r\nOrca Slicer\r\nyt-DLP\r\nline\r\nMP4\r\nJI3\r\nX86\r\n");
+    assert(sent("orca") == "Orca" && sent("ji3m/4orca") == "我用Orca" && sent("ji3m/4orca2k7") == "我用Orca的");
+    assert(sent("orca slicer") == "Orca Slicer" && sent("orcaslicer") == "Orca Slicer");
+    assert(sent("open orca") == "open Orca");
+    assert(sent("yt-dlp") == "yt-DLP" && sent("ytdlp") == "yt-DLP");
+    assert(sent("line") == "line");  // not the bundled LINE
+    // Keys that are toned Zhuyin stay so, but for a word that is bundled too.
+    assert(sent("ji3m/4") == "我用" && sent("mp4cp3cl3") == toned && sent("x86cp3cl3") == "X86很好");
+    auto spoken = DictationWords(own);
+    assert(std::find(spoken.begin(), spoken.end(), "Orca Slicer") < std::find(spoken.begin(), spoken.end(), "Orca"));
+
+    settings.set(Setting::kKeyboardLayout, 5);
+    Type(typing, "orca");
+    assert(typing.panel() && std::any_of(typing.panel()->rows.begin(), typing.panel()->rows.end(), [](const auto& row) {
+      return std::find(row.begin(), row.end(), "Orca") != row.end();
+    }));
+    EscapeAll(typing, typed);
+    settings.set(Setting::kKeyboardLayout, 0);
+
+    // A line that is no such word is said, and the others are still read.
+    for (const char* bad : {"C++", "T恤", "5090"}) {
+      write((std::string("Orca\n") + bad + "\n").c_str());
+      assert(typing.handleKey(Press("j")));
+      assert(typing.panel() && !typing.panel()->segments.empty() &&
+             typing.panel()->segments[0] == std::string("英文自訂詞第 2 行的「") + bad + "」無法辨識，不會出現");
+      EscapeAll(typing, typed);
+      assert(sent("orca") == "Orca");
+    }
+
+    std::filesystem::remove(file);
+    assert(sent("orca") != "Orca" && sent("line") == "LINE");
+    settings.set(Setting::kAbbreviated, abbreviated);
+  }
+
   // Shift+Space switches full-width: letters, symbols and spaces outside a composition, in 中 and
   // in 英, are typed full-width until it is pressed again.
   KeyEvent shiftSpace = Special(ProjectKey::Key::kSpace);

@@ -6,6 +6,7 @@
 #include <string>
 #include "Rows.h"
 #include "common/SettingsSearch.h"
+#include "common/SharedPhrases.h"
 #include "Diagnostics.h"
 
 using namespace ProjectKey::SettingsRows;
@@ -88,6 +89,12 @@ int main() {
       assert(MadeUserFile(name) == file && read() == bom + crlf(header) + entries);
     std::ofstream(file) << old << "# 我的說明\n" << entries;
     assert(MadeUserFile(name) == file && read() == old + "# 我的說明\n" + entries);
+  }
+  {
+    std::ifstream in(MadeUserFile("english-phrases.txt"), std::ios::binary);
+    const std::string header(std::istreambuf_iterator<char>(in), {});
+    std::string problem;
+    assert(header.starts_with("# 英文自訂詞") && ProjectKey::EnglishPhrases(header, &problem).empty() && problem.empty());
   }
   const auto& speech = SpeechAddOn("blackbear");
   const auto folder = speech.downloaded();
@@ -481,6 +488,7 @@ int main() {
     first("模糊音", "近似音");
     first("全型", "Shift+Space 切換全形");
     first("カンジ", "日文自訂詞");  // か-ん-じ in its detail
+    first("orca", "英文自訂詞");
     // Loosely: left out, wrong, swapped.
     first("選鍵", "選字鍵");
     first("選自鍵", "選字鍵");

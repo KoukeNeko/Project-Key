@@ -879,7 +879,10 @@ void Controller::prepareComposer() {
   uint64_t loaded = env_.userPhrasesVersion;
   makeComposer();
   // The files were just edited: a line they hold to no effect is said once, in the proof row.
-  if (env_.userPhrasesVersion != loaded) notice_ = env_.lm->userPhrasesProblem();
+  if (env_.userPhrasesVersion != loaded) {
+    notice_ = env_.lm->userPhrasesProblem();
+    if (notice_.empty() && env_.mixedWords) notice_ = env_.mixedWords->userWordsProblem();
+  }
 }
 
 bool Controller::normalizeKey(KeyEvent& event) {

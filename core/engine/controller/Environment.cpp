@@ -153,6 +153,10 @@ std::string ExcludedPhrasesPath(const Environment& env) {
   return Utf8(Path(env.userPhrasesPath).parent_path() / "exclude-phrases.txt");
 }
 
+std::string EnglishPhrasesPath(const Environment& env) {
+  return Utf8(Path(env.userPhrasesPath).parent_path() / "english-phrases.txt");
+}
+
 std::string JapanesePhrasesPath(const Environment& env) {
   return Utf8(Path(env.userPhrasesPath).parent_path() / "japanese-phrases.txt");
 }
@@ -217,6 +221,14 @@ void ReloadUserPhrases(Environment& env) {
     refreshAliases = previousVersion != env.userPhrasesVersion;
     reload(*env.japanese, JapanesePhrasesPath(env), JapaneseExcludedPath(env), env.japanesePhrasesStamp, env.japaneseExcludedStamp);
   }
+  if (!env.mixedWords) return;
+  const std::string english = EnglishPhrasesPath(env);
+  if (Stamp stamp = stampOf(english); stamp != env.englishPhrasesStamp) {
+    env.englishPhrasesStamp = stamp;
+    env.refines->cancelAndWait();
+    env.mixedWords->setUserWords(ReadWholeFile(english));
+    env.userPhrasesVersion++;
+  }
 }
 
 std::string SymbolTablePath(const Environment& env) {
@@ -279,6 +291,10 @@ std::vector<std::string> DictationWords(const Environment& env) {
     }
     std::erase_if(words, [&](const auto& word) { return blocked.contains(word); });
     std::reverse(words.begin(), words.end());  // the file's newest words are at its end
+    std::vector<std::string> english = EnglishPhrases(ReadWholeFile(EnglishPhrasesPath(env)));
+    for (auto word = english.rbegin(); word != english.rend(); ++word) {
+      if (!blocked.contains(*word) && seen.insert(*word).second) words.push_back(*word);
+    }
   }
   // Flywheel: feed recently auto-learned user words into dictation vocabulary biasing as well.
   for (const auto& choices : {env.userChoices, env.pinyinUserChoices}) {
