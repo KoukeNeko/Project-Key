@@ -1700,6 +1700,20 @@ int main(int argc, char** argv) {
   assert(client.panel.caret == 2 && (!client.panelVisible || client.panel.selectedRow == -1));
   EscapeAll(controller, client);
 
+  // Just typed, Space opens the doubtful 城市, but Down and Right the word the typing row shows (#284).
+  settings.set(Setting::kRememberChoices, 0);
+  for (ProjectKey::Key opener : {ProjectKey::Key::kSpace, ProjectKey::Key::kDown, ProjectKey::Key::kRight}) {
+    Type(controller, "ji3ap7183ru.42k7t/6g4tj/6e.4t/6ai6yj3");
+    assert(!client.panel.rows.empty());
+    const std::vector<std::string> shown = client.panel.rows[0];
+    assert(controller.handleKey(Special(opener)));
+    assert(client.panel.selectedRow == 0);
+    if (opener == ProjectKey::Key::kSpace) assert(client.panel.rows[0][0] == "城市" && shown[0] != "城市");
+    else assert(client.panel.rows[0] == shown);
+    EscapeAll(controller, client);
+  }
+  settings.remove(Setting::kRememberChoices);
+
   // Set to the word before the cursor (macOS), the same cursor (今|天) offers the part of 今天
   // before it, 今, and at the end the whole 今天.
   settings.set(Setting::kCandidatePosition, 1);

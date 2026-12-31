@@ -421,6 +421,13 @@ size_t Controller::defaultSegment() const {
   return composer_->segments().back().start;
 }
 
+size_t Controller::shownSegment() const {
+  if (std::optional<size_t> open = openSegment()) return *open;
+  const auto& segments = composer_->segments();
+  if (!segments.empty() && !cursorMoved_ && composer_->cursor() == composer_->readingCount()) return segments.back().start;
+  return defaultSegment();
+}
+
 bool Controller::choosingPrefix() const {
   return romanized() && !cursorMoved_ && composer_->cursor() == composer_->readingCount();
 }
@@ -1149,7 +1156,7 @@ bool Controller::pickHighlighted() {
 }
 
 void Controller::startChoosingAtNext() {
-  startChoosingAt(openSegment().value_or(defaultSegment()), /*render=*/false);
+  startChoosingAt(shownSegment(), /*render=*/false);
   if (!choosing_) return;
   selection_ = std::min(static_cast<int>(candidates_.size()) - 1, selection_ + 1);
   refresh();
