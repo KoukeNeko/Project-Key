@@ -395,6 +395,7 @@ int main(int argc, char** argv) {
            {",su3cl3", "你好"},
            {"su3,cl3", "你好"},
            {"k,su3", "你"},    // ㄝ in ㄜ's place
+           {",u1p3", "禀"},   // before symbols out of order
            {",4su3", "誒你"},  // with its tone
        }) {
     plain.clear();

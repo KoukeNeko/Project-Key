@@ -55,6 +55,44 @@ ZhuyinComposer::ZhuyinComposer(std::shared_ptr<Lexicon> lm, std::shared_ptr<cons
       reading_(layout) {}
 
 IComposer::KeyResult ZhuyinComposer::typeReadingKey(char key, bool singleSyllable) {
+  return dropStraySymbol(takeReadingKey(key, singleSyllable));
+}
+
+IComposer::KeyResult ZhuyinComposer::completeWithFirstTone() { return dropStraySymbol(takeFirstTone()); }
+
+// A lone symbol that is only rare words (ㄝ 誒, ㄟ 欸, ㄥ 鞥) and that the next syllable cut short was hit by mistake
+// (#283): it goes once that syllable is whole, as until then it may be one of its symbols. Read from the slots, as
+// English may have taken its key (Q到).
+IComposer::KeyResult ZhuyinComposer::dropStraySymbol(KeyResult result) {
+  const size_t cursor = grid_.cursor();
+  if (!cutShort_ || result != KeyResult::kHandled || cursor < 2 || !reading_.isEmpty() || !pendingKeys_.empty() ||
+      meta_[cursor - 1].isMixed || grid_.readings()[cursor - 1][0] == '_') {
+    return result;
+  }
+  const std::string& stray = grid_.readings()[cursor - 2];
+  if (stray.back() != kAnyTone ||
+      ComponentCount(BopomofoSyllable::FromComposedString(stray.substr(0, stray.size() - 1))) != 1) {
+    return result;
+  }
+  for (const auto& word : dictionary_->getUnigrams(stray)) {
+    if (word.score() > Lexicon::kReadingFloor) return result;
+  }
+  KeepMemo keep(keepMemo_);
+  grid_.setCursor(cursor - 1);
+  deleteReadingBeforeCursor();
+  grid_.setCursor(cursor - 1);
+  // The words read before stay, and so do the offers that the stray is no part of.
+  std::erase_if(runnerUps_, [&](const RunnerUpOffer& offer) {
+    return offer.slotStart < cursor - 1 && offer.slotStart + offer.slotCount >= cursor - 1;
+  });
+  for (RunnerUpOffer& offer : runnerUps_) {
+    if (offer.slotStart >= cursor - 1) offer.slotStart--;
+  }
+  walk();
+  return result;
+}
+
+IComposer::KeyResult ZhuyinComposer::takeReadingKey(char key, bool singleSyllable) {
   KeepMemo keep(keepMemo_);
   if (startsNumber(key)) {
     undoableChoices_.clear();
@@ -102,7 +140,10 @@ IComposer::KeyResult ZhuyinComposer::typeReadingKey(char key, bool singleSyllabl
     walk();
     return KeyResult::kHandled;
   }
-  if (reading_.isEmpty()) cutShort_ = false;
+  // Unless English or a mark took the open syllable's keys, which the tone may give back.
+  if (reading_.isEmpty() && !isLiteralRunSlot(grid_.cursor()) && (grid_.cursor() == 0 || !meta_[grid_.cursor() - 1].isMixed)) {
+    cutShort_ = false;
+  }
   if ((readingShown_ || !abbreviated_) && !reading_.isEmpty() && startsSyllable(key)) {
     if (singleSyllable) return KeyResult::kInvalid;
     if (!readingShown_) showReading(/*ending=*/true);
@@ -351,7 +392,7 @@ IComposer::KeyResult ZhuyinComposer::typeReadingKeyWithAlt(char key, char altKey
   return res;
 }
 
-IComposer::KeyResult ZhuyinComposer::completeWithFirstTone() {
+IComposer::KeyResult ZhuyinComposer::takeFirstTone() {
   KeepMemo keep(keepMemo_);
   if (reading_.isEmpty()) {
     size_t cur = grid_.cursor();
@@ -484,7 +525,6 @@ IComposer::KeyResult ZhuyinComposer::insertPendingSyllable(const BopomofoReading
     return KeyResult::kHandled;
   }
   reading_.clear();
-  const bool afterStray = endsInStraySymbol();
   SlotMeta meta{sylKeys, true, sylOverwritten, false, false, {}};
   bool inserted = insertReading(syllable, "", meta);
   if (!inserted && syllable.ends_with("ˊ")) {
@@ -499,12 +539,6 @@ IComposer::KeyResult ZhuyinComposer::insertPendingSyllable(const BopomofoReading
   if (!inserted && abbreviated_ && splitAbbreviatedForTone(sylKeys, sylOverwritten, deferWalk)) {
     return KeyResult::kHandled;
   }
-  if (inserted && afterStray) {
-    const size_t stray = grid_.cursor() - 1;
-    grid_.setCursor(stray);
-    deleteReadingBeforeCursor();
-    grid_.setCursor(stray);
-  }
   if (!inserted) {
     reading_ = untoned;
     showReading();
@@ -517,19 +551,6 @@ IComposer::KeyResult ZhuyinComposer::insertPendingSyllable(const BopomofoReading
   }
   if (!inserted || !deferWalk) walk();
   return inserted ? KeyResult::kHandled : KeyResult::kInvalid;
-}
-
-// Whether the open syllable cut short a lone symbol that is only rare words (ㄝ 誒, ㄟ 欸, ㄥ 鞥): a key hit by
-// mistake (#283). One ended on purpose, or that other words read (ㄞ 愛), stays.
-bool ZhuyinComposer::endsInStraySymbol() const {
-  if (!cutShort_ || grid_.cursor() == 0) return false;
-  const std::string& reading = grid_.readings()[grid_.cursor() - 1];
-  if (reading.back() != kAnyTone ||
-      ComponentCount(BopomofoSyllable::FromComposedString(reading.substr(0, reading.size() - 1))) != 1) {
-    return false;
-  }
-  const auto words = dictionary_->getUnigrams(reading);
-  return std::all_of(words.begin(), words.end(), [](const auto& word) { return word.score() <= Lexicon::kReadingFloor; });
 }
 
 bool ZhuyinComposer::joinPrevious(const BopomofoSyllable& toned, const std::string& sylKeys, bool sylOverwritten) {

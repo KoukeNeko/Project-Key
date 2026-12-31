@@ -5700,7 +5700,8 @@ int main(int argc, char** argv) {
     FakeClient app;
     Controller input(local, app);
     for (auto [keys, sent] : std::vector<std::pair<std::string, std::string>>{
-             {"cl.4", "後"}, {"rum4", "具"}, {"zso3", "餒"}, {"hmji ", "磋"}, {"ji3cl.4", "我後"}}) {
+             {"cl.4", "後"}, {"rum4", "具"}, {"zso3", "餒"}, {"hmji ", "磋"}, {"ji3cl.4", "我後"},
+             {",su3", "你"}, {"oau3", "米"}, {"o1o3", "o1o3"}}) {  // #283: a stray ㄝ or ㄟ goes, an o English took stays
       app.committed.clear();
       Type(input, keys);
       assert(input.handleKey(Special(ProjectKey::Key::kReturn)));
