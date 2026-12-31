@@ -1114,6 +1114,7 @@ class SettingsWindow {
       }
       case Row::kSpeechModel: widget = AddOnRow(SpeechAddOn(row.key)); break;
       case Row::kStats: return addStats(section, row);
+      case Row::kSnippets: return addSnippets(section, row);
       case Row::kShowFolder: widget = ButtonRow("顯示", G_CALLBACK(OpenUserFolder)); break;
       case Row::kRestore: widget = ButtonRow("恢復…", G_CALLBACK(AskRestore)); break;
       default:
@@ -1213,6 +1214,11 @@ class SettingsWindow {
     g_signal_connect(entry, "changed", G_CALLBACK(SelectionKeysChanged), widget);
     adw_action_row_add_suffix(ADW_ACTION_ROW(widget), entry);
     return widget;
+  }
+
+  void addSnippets(Section& section, const Row& row) {
+    begin(section, row.title);
+    adw_preferences_group_add(section.group(), BuildSnippetsView());
   }
 
   void addStats(Section& section, const Row& row) {

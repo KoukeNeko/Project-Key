@@ -8,6 +8,7 @@
 
 #import <ApplicationServices/ApplicationServices.h>
 #import <Carbon/Carbon.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <UserNotifications/UserNotifications.h>
 
 #include "common/LearningFile.h"
@@ -15,6 +16,7 @@
 #include "common/Settings.h"
 #include "common/SettingsSearch.h"
 #include "common/SymbolKeyboard.h"
+#include "common/TextSnippets.h"
 #include "ocr/OcrModel.h"
 
 void PKCheckRelease(void (^completion)(NSString *, NSString *, NSNumber *)) {
@@ -64,6 +66,8 @@ NSString *const PKOcrActionKey = @"OcrAction";
 NSString *const PKOcrKeepLineBreaksKey = @"OcrKeepLineBreaks";
 NSString *const PKOcrQrCodeKey = @"OcrQrCode";
 NSString *const PKOcrEngineKey = @"OcrEngine";
+NSString *const PKTextSnippetsKey = @"TextSnippets";
+NSString *const PKTextSnippetsInEnglishKey = @"TextSnippetsInEnglish";
 NSString *const PKCheckForUpdatesKey = @"CheckForUpdates";
 NSString *const PKCandidatePositionKey = @"CandidatePosition";
 NSString *const PKNextDoubtfulKey = @"NextDoubtful";
@@ -591,6 +595,145 @@ BOOL PKResetSymbolKeyboard(void) {
   return YES;
 }
 
+static std::vector<ProjectKey::TextSnippet> SnippetsFromArrays(NSArray<NSString *> *codes, NSArray<NSString *> *texts) {
+  std::vector<ProjectKey::TextSnippet> list;
+  const NSUInteger count = MIN(codes.count, texts.count);
+  list.reserve(count);
+  for (NSUInteger i = 0; i < count; ++i) {
+    list.push_back({codes[i].UTF8String ?: "", texts[i].UTF8String ?: ""});
+  }
+  return list;
+}
+
+static std::string SnippetsFilePath(void) {
+  return [PKSupportDirectory() URLByAppendingPathComponent:@(ProjectKey::kTextSnippetsFile)].fileSystemRepresentation;
+}
+
+NSInteger PKMaxSnippetCount(void) {
+  return static_cast<NSInteger>(ProjectKey::kMaxSnippetCount);
+}
+
+NSData *PKLoadSnippets(NSString **rawOut, NSString **errorOut) {
+  if (rawOut) *rawOut = @"";
+  if (errorOut) *errorOut = nil;
+  if (!NSBundle.mainBundle.bundleIdentifier) {
+    return [NSData dataWithBytes:"[]" length:2];
+  }
+  std::vector<ProjectKey::TextSnippet> snippets;
+  std::string raw;
+  if (!ProjectKey::ReadSnippetsFile(SnippetsFilePath(), snippets, raw)) {
+    if (errorOut) *errorOut = @(ProjectKey::LearningFile::lastFailure ?: ProjectKey::LearningFile::kReadError);
+    return nil;
+  }
+  if (rawOut) *rawOut = [[NSString alloc] initWithBytes:raw.data() length:raw.size() encoding:NSUTF8StringEncoding] ?: @"";
+  std::string json = ProjectKey::SnippetsToJson(snippets);
+  return [NSData dataWithBytes:json.data() length:json.size()];
+}
+
+BOOL PKSaveSnippets(NSString *rawOriginal, NSArray<NSString *> *codes, NSArray<NSString *> *texts,
+                    NSString **savedRawOut, NSString **errorOut) {
+  if (savedRawOut) *savedRawOut = rawOriginal;
+  if (errorOut) *errorOut = nil;
+  if (!NSBundle.mainBundle.bundleIdentifier) return YES;
+  if (PKStorageUnavailable()) {
+    if (errorOut) *errorOut = @"請先授權存取鑰匙圈，才能讀寫加密的文字範本。";
+    return NO;
+  }
+  std::string saved;
+  auto list = SnippetsFromArrays(codes, texts);
+  if (!ProjectKey::SaveSnippetsFile(SnippetsFilePath(), rawOriginal.UTF8String ?: "", list, &saved)) {
+    if (errorOut) *errorOut = @(ProjectKey::LearningFile::lastFailure ?: ProjectKey::LearningFile::kSaveError);
+    return NO;
+  }
+  if (savedRawOut) *savedRawOut = [[NSString alloc] initWithBytes:saved.data() length:saved.size() encoding:NSUTF8StringEncoding] ?: @"";
+  return YES;
+}
+
+NSString *PKValidateSnippetCode(NSString *code) {
+  const char *err = ProjectKey::ValidateSnippetCode(code.UTF8String ?: "");
+  return err ? @(err) : nil;
+}
+
+NSString *PKValidateSnippetText(NSString *text) {
+  const char *err = ProjectKey::ValidateSnippetText(text.UTF8String ?: "");
+  return err ? @(err) : nil;
+}
+
+NSString *PKNormalizeSnippetCode(NSString *code) {
+  std::string norm = ProjectKey::NormalizeSnippetCode(code.UTF8String ?: "");
+  return @(norm.c_str());
+}
+
+BOOL PKDetectSnippetCsvHeader(NSData *csvData) {
+  std::string_view bytes(static_cast<const char *>(csvData.bytes), csvData.length);
+  return ProjectKey::DetectSnippetCsvHeader(bytes) ? YES : NO;
+}
+
+NSData *PKPreviewSnippetsCsv(NSData *csvData, NSArray<NSString *> *existingCodes,
+                             NSArray<NSString *> *existingTexts, BOOL skipHeader) {
+  std::string_view bytes(static_cast<const char *>(csvData.bytes), csvData.length);
+  auto existing = SnippetsFromArrays(existingCodes, existingTexts);
+  auto preview = ProjectKey::PreviewSnippetsCsv(bytes, existing, skipHeader != NO);
+  std::string json = ProjectKey::SnippetCsvPreviewToJson(preview);
+  return [NSData dataWithBytes:json.data() length:json.size()];
+}
+
+NSData *PKApplySnippetsCsvImport(NSData *csvData, NSArray<NSString *> *existingCodes,
+                                 NSArray<NSString *> *existingTexts, BOOL skipHeader,
+                                 NSInteger policy) {
+  std::string_view bytes(static_cast<const char *>(csvData.bytes), csvData.length);
+  auto existing = SnippetsFromArrays(existingCodes, existingTexts);
+  auto preview = ProjectKey::PreviewSnippetsCsv(bytes, existing, skipHeader != NO);
+  if (preview.status != ProjectKey::SnippetCsvStatus::kOk) return nil;
+  auto applied = ProjectKey::ApplySnippetsImport(existing, preview, static_cast<ProjectKey::SnippetConflictPolicy>(policy));
+  if (applied.limitReached) return nil;
+  std::string json = ProjectKey::SnippetsToJson(applied.snippets);
+  return [NSData dataWithBytes:json.data() length:json.size()];
+}
+
+NSData *PKFormatSnippetsCsv(NSArray<NSString *> *codes, NSArray<NSString *> *texts) {
+  std::string csv = ProjectKey::FormatSnippetsCsv(SnippetsFromArrays(codes, texts));
+  return [NSData dataWithBytes:csv.data() length:csv.size()];
+}
+
+NSData *PKPickAndReadCsvFile(NSString **fileNameOut, NSString **errorOut) {
+  if (fileNameOut) *fileNameOut = @"";
+  if (errorOut) *errorOut = nil;
+  NSOpenPanel *panel = [NSOpenPanel openPanel];
+  panel.canChooseFiles = YES;
+  panel.canChooseDirectories = NO;
+  panel.allowsMultipleSelection = NO;
+  panel.allowedContentTypes = @[ UTTypeCommaSeparatedText ];
+  if ([panel runModal] != NSModalResponseOK || !panel.URL) return nil;
+  NSURL *url = panel.URL;
+  if (fileNameOut) *fileNameOut = url.lastPathComponent ?: @"";
+  BOOL scoped = [url startAccessingSecurityScopedResource];
+  std::string bytes;
+  const char *errKey = nullptr;
+  bool ok = ProjectKey::ReadCsvImportFile(url.fileSystemRepresentation, bytes, errKey);
+  if (scoped) [url stopAccessingSecurityScopedResource];
+  if (!ok) {
+    if (errorOut) *errorOut = @(errKey ?: ProjectKey::LearningFile::kReadError);
+    return nil;
+  }
+  return [NSData dataWithBytes:bytes.data() length:bytes.size()];
+}
+
+BOOL PKSaveCsvFile(NSData *csvData, NSString *defaultName, NSString **errorOut) {
+  if (errorOut) *errorOut = nil;
+  NSSavePanel *panel = [NSSavePanel savePanel];
+  panel.allowedContentTypes = @[ UTTypeCommaSeparatedText ];
+  panel.nameFieldStringValue = defaultName;
+  if ([panel runModal] != NSModalResponseOK || !panel.URL) return NO;
+  NSURL *url = panel.URL;
+  BOOL scoped = [url startAccessingSecurityScopedResource];
+  std::string_view bytes(static_cast<const char *>(csvData.bytes), csvData.length);
+  bool ok = ProjectKey::WriteCsvExportFile(url.fileSystemRepresentation, bytes);
+  if (scoped) [url stopAccessingSecurityScopedResource];
+  if (!ok && errorOut) *errorOut = @"匯出失敗，請確認寫入權限後重試。";
+  return ok ? YES : NO;
+}
+
 void PKShowDataFolder(void) {
   if (!NSBundle.mainBundle.bundleIdentifier) return;
   NSURL *folder = PKSupportDirectory();
@@ -633,9 +776,16 @@ NSArray<NSNumber *> *PKFindSettings(NSString *query, NSString *settings) {
 
 BOOL PKRemoveUserWords(void) {
   if (!NSBundle.mainBundle.bundleIdentifier) return YES;  // the tests must not touch the user's files
+  NSURL *support = PKSupportDirectory();
+  std::error_code dirError;
+  if (!std::filesystem::exists(ProjectKey::Path(support.fileSystemRepresentation), dirError)) {
+    return dirError ? NO : YES;
+  }
+  ProjectKey::LearningFile::Lock lock(SnippetsFilePath());
+  if (!lock) return NO;
   BOOL removed = YES;
-  for (NSString *name in @[ @"phrases.txt", @"exclude-phrases.txt", @"english-phrases.txt", @"japanese-phrases.txt", @"japanese-exclude-phrases.txt", @"typing-stats.txt", @(ProjectKey::kSymbolKeyboardFile) ]) {
-    NSURL *file = [PKSupportDirectory() URLByAppendingPathComponent:name];
+  for (NSString *name in @[ @"phrases.txt", @"exclude-phrases.txt", @"english-phrases.txt", @"japanese-phrases.txt", @"japanese-exclude-phrases.txt", @(ProjectKey::kTextSnippetsFile), @"typing-stats.txt", @(ProjectKey::kSymbolKeyboardFile) ]) {
+    NSURL *file = [support URLByAppendingPathComponent:name];
     NSError *error = nil;
     if (![NSFileManager.defaultManager removeItemAtURL:file error:&error] && !(error.domain == NSCocoaErrorDomain && error.code == NSFileNoSuchFileError)) {
       NSLog(@"Project Key: cannot remove %@: %@", file.path, error);

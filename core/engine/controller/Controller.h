@@ -238,10 +238,15 @@ class Controller {
     std::string keys;
     size_t spaces;
     std::string text;
+    bool snippet = false;
   };
   std::optional<RunOffer> englishRunOffer();
   void showEnglishHint(char deleted);
   void trackZhuyin(const KeyEvent& event);
+  // Text snippets (#275): case-insensitive lookup and Tab expansion.
+  const std::string* findTextSnippet(std::string_view code) const;
+  const std::string* activeCompositionSnippet() const;
+  bool expandCompositionSnippet();
   // The words typed before the English, and the English, for each reading of the keys.
   std::vector<std::pair<std::string, std::string>> englishTyped();
   std::optional<std::string> englishOf(const std::string& typed) const;
@@ -584,15 +589,18 @@ class Controller {
   // What English mode let through since the last other key, so Tab
   // can turn Zhuyin typed in the wrong mode back into a composition.
   std::string englishRun_;
+  std::string englishSnippetRun_;  // non-whitespace ASCII token typed in English mode for snippet expansion
   std::string spacedPrefix_;  // ASCII typed after an automatic space, until an address delimiter
   bool englishHintReplaceable_ = false;
   bool englishHintJapanese_ = false;  // the hint is of 日, not 中
+  bool englishHintSnippet_ = false;   // the hint is a text snippet (#275)
   // The keys behind the composition while it is only typed syllables, so
   // Tab can turn English typed in the wrong mode back into English, and a romanization's Return send them.
   // A whole alphabetic run can outlive the point where the phonetic parser stops accepting keys.
   struct RomanRun {
     std::string keys;
     std::vector<std::string> offers;
+    std::string snippet;  // matched text snippet for roman_.keys, if any
     bool literal = false;
     bool preferred = false;
     bool tabOnly = false;  // English yields first place to an abbreviated Pinyin word.

@@ -138,6 +138,7 @@ $tests = @(
   @{ Name = 'GermanKeyboardTest'; Source = "$Core\Tests\GermanKeyboardTest.cpp", "$PSScriptRoot\Tests\CrashReport.cpp" },
   @{ Name = 'ProtocolTest'; Source = "$PSScriptRoot\Tests\ProtocolTest.cpp" },
   @{ Name = 'OcrTest'; Source = "$Core\Tests\OcrTest.cpp" },
+  @{ Name = 'TextSnippetsTest'; Source = "$Core\Tests\TextSnippetsTest.cpp" },
   @{ Name = 'LearningFileTest'; Source = "$PSScriptRoot\Tests\LearningFileTest.cpp" },
   @{ Name = 'LayerStreamTest'; Source = "$PSScriptRoot\Tests\LayerStreamTest.cpp" },
   # KeyOdds.mm is plain C++ (/TP); the wasm bridge is the C ABI the test calls.
@@ -286,7 +287,7 @@ Invoke-Native $dotnet build "$PSScriptRoot\Settings\ProjectKeySettings.csproj" -
   "-p:AdvancedModel=$([bool]$Llama)"
 # The settings window's C++, the engine's own: typing stats, 自訂選字鍵's check, the search and 學習紀錄.
 $reportObjects = @(Compile 'typingreport' @("$PSScriptRoot\Settings\TypingReport.cpp", "$PSScriptRoot\Settings\SelectionKeys.cpp",
-  "$PSScriptRoot\Settings\SettingsSearch.cpp", "$Core\common\SymbolKeyboard.cpp",
+  "$PSScriptRoot\Settings\SettingsSearch.cpp", "$Core\common\SymbolKeyboard.cpp", "$Core\common\TextSnippets.cpp",
   "$PSScriptRoot\Settings\LearningReport.cpp", "$Core\model\LearningRecords.cpp", "$Core\model\UserChoices.cpp", "$Core\model\PersonalModel.cpp"))
 Invoke-Native link.exe @LinkFlags /DLL "/OUT:$Out\Settings\ProjectKeyStats.dll" "/IMPLIB:$Obj\ProjectKeyStats.lib" @reportObjects ole32.lib
 Copy-Item $Icon "$Out\Settings"

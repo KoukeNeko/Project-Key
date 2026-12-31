@@ -526,6 +526,13 @@ void Controller::fillTypingRow(PanelContent& panel, const TypingRow& row) const 
 }
 
 std::optional<PanelContent> Controller::conversionHint(const std::string& shown) {
+  if (const std::string* snippet = activeCompositionSnippet()) {
+    PanelContent hint;
+    SayInProof(hint, FormatSnippetPreview(*snippet));
+    hint.keyHint = env_.tabKeycap + " 展開";
+    hint.replacedText = shown;
+    return hint;
+  }
   std::optional<std::pair<InputMode, std::string>> offer = compositionOffer();
   std::string alreadyShown = (capital_ ? std::string(1, capital_) : "") + shown;
   if (!offer || (offer->first == InputMode::kEnglish && offer->second == alreadyShown)) return std::nullopt;

@@ -11,6 +11,7 @@
 
 #include "Common/DictationKey.h"
 #include "Common/Win.h"
+#include "common/LearningFile.h"
 #include "common/Settings.h"
 #include "common/SettingsSearch.h"
 
@@ -142,6 +143,9 @@ constexpr wchar_t kMarkup[] = LR"(
     <NavigationViewItem x:Name="WordsItem" Tag="WordsPage">
       <NavigationViewItem.Icon><FontIcon Glyph="&#xE82D;" /></NavigationViewItem.Icon>
     </NavigationViewItem>
+    <NavigationViewItem x:Name="SnippetsItem" Tag="SnippetsPage">
+      <NavigationViewItem.Icon><FontIcon Glyph="&#xE8A5;" /></NavigationViewItem.Icon>
+    </NavigationViewItem>
     <NavigationViewItem x:Name="StatsItem" Tag="StatsPage">
       <NavigationViewItem.Icon><FontIcon Glyph="&#xE9D2;" /></NavigationViewItem.Icon>
     </NavigationViewItem>
@@ -165,6 +169,7 @@ constexpr wchar_t kMarkup[] = LR"(
       <StackPanel x:Name="ChoosePage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="WindowPage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="WordsPage" Spacing="12" Visibility="Collapsed" />
+      <StackPanel x:Name="SnippetsPage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="StatsPage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="UpdatesPage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="AboutPage" Spacing="12" Visibility="Collapsed" />
@@ -179,6 +184,7 @@ constexpr std::pair<const wchar_t*, const char*> kNavigation[] = {
     {L"SharedHeader", "共用設定"}, {L"GeneralItem", "一般設定"}, {L"ModeItem", "快捷鍵"},     {L"VoiceItem", "語音輸入"},
     {L"OcrItem", "螢幕取字"},
     {L"ChooseItem", "組字與選字"}, {L"WindowItem", "外觀與顯示"}, {L"PersonalHeader", "個人化"}, {L"WordsItem", "詞庫與學習"},
+    {L"SnippetsItem", "文字範本"},
     {L"StatsItem", "打字統計"},   {L"SystemHeader", "系統"},     {L"UpdatesItem", "更新"},     {L"AboutItem", "關於"},
 };
 
@@ -309,6 +315,7 @@ SettingsWindow::SettingsWindow(const wchar_t* editFile) : XamlWindow(kSettingsCl
   BuildWindow();
   BuildChoose();
   BuildWords(editFile);
+  BuildSnippets();
   BuildStats();
   BuildUpdates();
   BuildAbout();
@@ -338,6 +345,7 @@ void SettingsWindow::ShowPage(NavigationViewItem item) {
   Find<NavigationView>(L"Pages").Header(item.Content());
   Find<ScrollViewer>(L"PageScroll").ChangeView(nullptr, Windows::Foundation::IReference<double>(0.0), nullptr, true);
   if (target == L"StatsPage") LoadStats();
+  if (target == L"SnippetsPage") ReloadSnippets();
 }
 
 StackPanel SettingsWindow::BeginPage(const wchar_t* item) {
@@ -1547,6 +1555,7 @@ void SettingsWindow::BindAvailability() {
     for (const wchar_t* name : {L"OcrAction", L"OcrKeepLineBreaks", L"OcrQrCode", L"OcrEngine"}) {
       card(name).Enable(ocrOn);
     }
+    card(L"TextSnippetsInEnglish").Enable(on(L"TextSnippets"));
     card(L"FuzzySounds").Enable(chinese);
     card(L"HalfWidthPunctuation").Enable(chinese);
     card(L"HalfWidthMarks").Enable(chinese);
@@ -1572,7 +1581,7 @@ void SettingsWindow::BindAvailability() {
     card(L"RowWidth").Enable(combos_.at(L"Vertical").SelectedIndex() == 0);
   };
   for (const wchar_t* name : {L"TraditionalChinese", L"Simplified", L"SimplifiedToggle", L"ShiftToggle", L"EnglishMode", L"BoBan", L"Abbreviated",
-                              L"MixedInput", L"FullWidthToggle", L"SymbolKeyboard", L"Dictation", L"Ocr", L"AutomaticSpeech", L"TypingCandidates",
+                              L"MixedInput", L"FullWidthToggle", L"SymbolKeyboard", L"Dictation", L"Ocr", L"TextSnippets", L"AutomaticSpeech", L"TypingCandidates",
                               L"InputWindow", L"ZhuyinToEnglish", L"EnglishToZhuyin", L"ShowModeBadge"}) {
     if (auto toggle = toggles_.find(name); toggle != toggles_.end()) toggle->second.Toggled([update](auto&&, auto&&) { update(); });
   }
@@ -1590,7 +1599,7 @@ fire_and_forget SettingsWindow::Restore() {
   StopKeyRecording();
   ContentDialog dialog;
   dialog.Title(box_value(Tr("恢復原廠設定？")));
-  dialog.Content(box_value(Tr("設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞、選字紀錄與打字統計，無法復原；下載的選字模型保留。")));
+  dialog.Content(box_value(Tr("設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞、文字範本、選字紀錄與打字統計，無法復原；下載的選字模型保留。")));
   dialog.PrimaryButtonText(Tr("恢復設定"));
   dialog.SecondaryButtonText(Tr("一併刪除資料"));
   dialog.CloseButtonText(Tr("取消"));
@@ -1605,14 +1614,25 @@ fire_and_forget SettingsWindow::Restore() {
   co_await SendToServer(Request::kReloadOcr);     // which drops OCR hotkey, off by default
   if (result != ContentDialogResult::Secondary) co_return;
   bool failed = false;
-  for (const wchar_t* name : {L"phrases.txt", L"exclude-phrases.txt", L"english-phrases.txt", L"japanese-phrases.txt", L"japanese-exclude-phrases.txt",
-                              L"symbol-keyboard.txt", L"personal.txt", L"choices.txt", L"pinyin-choices.txt", L"typing-stats.txt"}) {
-    std::error_code error;
-    fs::remove(UserData() / name, error);
-    failed |= static_cast<bool>(error);
+  std::error_code dirError;
+  if (fs::exists(UserData(), dirError)) {
+    LearningFile::Lock lock(Utf8(UserData() / L"snippets.txt"));
+    if (!lock) {
+      failed = true;
+    } else {
+      for (const wchar_t* name : {L"phrases.txt", L"exclude-phrases.txt", L"english-phrases.txt", L"japanese-phrases.txt",
+                                  L"japanese-exclude-phrases.txt", L"snippets.txt", L"symbol-keyboard.txt", L"personal.txt", L"choices.txt", L"pinyin-choices.txt", L"typing-stats.txt"}) {
+        std::error_code error;
+        fs::remove(UserData() / name, error);
+        failed |= static_cast<bool>(error);
+      }
+    }
+  } else if (dirError) {
+    failed = true;
   }
   if (failed) restore_.Content(box_value(Tr("無法刪除資料")));
   co_await SendToServer(Request::kClearChoices);
+  ReloadSnippets();
 }
 
 void OpenSettings(const wchar_t* editFile) {

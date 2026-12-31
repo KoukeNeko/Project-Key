@@ -79,6 +79,7 @@ GtkWidget* InfoRow(const char* title, GtkWidget** value, const char* text) {
 
 // Keep source strings separate from translated labels and configuration values.
 void TranslateWidgets(GtkWidget* widget) {
+  if (g_object_get_data(G_OBJECT(widget), "no-translate")) return;
   if ((GTK_IS_DROP_DOWN(widget) || ADW_IS_COMBO_ROW(widget)) &&
       !g_object_get_data(G_OBJECT(widget), "language-picker")) {
     // Translate display strings only. Replacing the model would reset selection and write settings.

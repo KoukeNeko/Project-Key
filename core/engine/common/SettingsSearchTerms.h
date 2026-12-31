@@ -69,6 +69,9 @@ inline constexpr Term kTerms[] = {
     {"自訂詞", {"字典、辭典、造詞、加詞、詞彙、片語", "词典、字典、造词、用户词库、自定义短语", "user dictionary、personal dictionary、vocabulary、phrase、add word", "ユーザー辞書、単語登録、単語帳"}},
     {"排除詞", {"黑名單、封鎖、字典", "黑名单、屏蔽、词典", "blacklist、blocklist、ban、hide", "ブラックリスト、禁止語、非表示"}},
     {"資料夾", {"備份、位置、檔案", "备份、路径、位置、目录", "backup、location、path、directory", "バックアップ、保存先、ディレクトリ"}},
+    // Text Snippets
+    {"文字範本", {"文字替代、常用文句、片語、縮寫、快捷片語、CSV、匯入", "文本模板、文本替换、常用语、短语、缩写、CSV、导入", "text replacement、snippet、template、macro、shorthand、csv、import", "テキスト置換、定型文、スニペット、テンプレート、CSV、インポート"}},
+    {"英文模式也啟用", {"英文範本、英文縮寫、文字範本", "英文模板、英文缩写、文本模板", "english snippet、english replacement", "英語スニペット、英語定型文"}},
     // Statistics
     {"打字統計", {"字數、熱力圖、次數", "字数、热力图、次数", "word count、heatmap、usage", "文字数、ヒートマップ、打鍵数"}},
     {"單鍵敲擊", {"軸體壽命、鍵軸", "轴体寿命、键轴", "switch life、lifespan、wear", "スイッチ寿命、キースイッチ"}},

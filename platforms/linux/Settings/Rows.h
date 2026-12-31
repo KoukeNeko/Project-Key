@@ -1031,12 +1031,16 @@ inline WhatsNewDigest BuildWhatsNewDigest(const std::vector<ChangelogRelease>& r
 // asks the addon for its defaults (ResetSettings on /projectkey); 一併刪除資料 also removes the user's
 // files and has the addon forget the choices it holds (ClearChoices). The downloaded models stay.
 constexpr char kRestoreTitle[] = "恢復原廠設定？";
-constexpr char kRestoreBody[] = "設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞、選字紀錄與打字統計，無法復原；下載的選字模型保留。";
+constexpr char kRestoreBody[] = "設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞、文字範本、選字紀錄與打字統計，無法復原；下載的選字模型保留。";
 
 // 一併刪除資料's files: the user's words, choices and statistics. False when one could not be removed.
 inline bool RemoveUserData() {
   std::filesystem::path data = UserData();
   if (data.empty()) return true;
+  std::error_code dirError;
+  if (!std::filesystem::exists(data, dirError)) return !dirError;
+  LearningFile::Lock lock((data / "snippets.txt").string());
+  if (!lock) return false;
   bool removed = true;
   for (const char* name : LearningFile::kLearningFiles) {
     std::error_code error;
@@ -1191,7 +1195,7 @@ struct Row {
   // kHeading begins another group on the page, under its title; an empty title for none.
   // kInputMethod shares a line with the preceding language toggle.
   enum Kind {
-    kToggle, kChoice, kStats, kKey, kShortcut, kLearningRecords, kEditPhrases, kEditSymbolKeyboard, kShowFolder, kRestore, kSpeechModel, kHeading, kInputMethod,
+    kToggle, kChoice, kStats, kSnippets, kKey, kShortcut, kLearningRecords, kEditPhrases, kEditSymbolKeyboard, kShowFolder, kRestore, kSpeechModel, kHeading, kInputMethod,
     kMicrophone,  // 麥克風: a kChoice of the microphones there are (MicrophoneChoice)
     kThemeColor,  // a swatch for each of values, then the color CustomThemeColor keeps (ThemeSwatches)
     kSelectionKeys,  // 自訂選字鍵's field: saved once SelectionKeysError finds nothing wrong, which it shows otherwise
@@ -1645,6 +1649,13 @@ inline const std::vector<Group>& Groups() {
            {Row::kHeading, "", "資料位置"},
            {Row::kShowFolder, "", "資料夾", "自訂詞、排除詞與選字紀錄存放處"},
        }, "個人化"},
+      {"文字範本", "insert-text-symbolic",
+       {
+           {Row::kHeading, "", "一般"},
+           {Row::kToggle, "TextSnippets", "啟用文字範本", "輸入自訂代碼後，按 Tab 展開為完整文字（如住址、信箱或常用句）"},
+           {Row::kToggle, "TextSnippetsInEnglish", "英文模式也啟用", "在英文模式下輸入代碼時也能按 Tab 展開文字範本", {}, {}, "TextSnippets"},
+           {Row::kSnippets, "", "範本清單"},
+       }},
       {"打字統計", "x-office-spreadsheet-symbolic",
        {
            {Row::kToggle, "TypingStats", "本機打字統計", "只計算小鍵收到的按鍵和送出字數。不儲存文字、按鍵順序或上傳資料"},

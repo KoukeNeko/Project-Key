@@ -153,6 +153,8 @@ const char* Settings::Name(Setting setting) {
     case Setting::kOcrKeepLineBreaks: return "OcrKeepLineBreaks";
     case Setting::kOcrQrCode: return "OcrQrCode";
     case Setting::kOcrEngine: return "OcrEngine";
+    case Setting::kTextSnippets: return "TextSnippets";
+    case Setting::kTextSnippetsInEnglish: return "TextSnippetsInEnglish";
     case Setting::kSpaceAction: return "SpaceAction";
     case Setting::kReturnAction: return "ReturnAction";
     case Setting::kEmojiList: return "EmojiList";

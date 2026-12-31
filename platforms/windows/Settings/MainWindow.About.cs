@@ -98,6 +98,8 @@ public sealed partial class MainWindow {
       ("ShowWidthFill", 0),
       ("InputWindow", 0),
       ("RememberChoices", 1),
+      ("TextSnippets", 1),
+      ("TextSnippetsInEnglish", 1),
     ];
     foreach (var (key, fallback) in flags) lines.Add(key + ": " + (Read(key, fallback) != 0 ? "true" : "false"));
     Choice("Japanese", 0, ["關閉", "羅馬字", "注音", "かな"]);

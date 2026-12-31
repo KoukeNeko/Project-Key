@@ -14,6 +14,7 @@ for test in ComposerTest ControllerTest GermanKeyboardTest; do
 done
 "$BUILD/UpgradesTest" "$MCB/Source/Data/data.txt" "../../core/data/mixed-words"
 "$BUILD/OcrTest"
+"$BUILD/TextSnippetsTest"
 "$BUILD/RowsTest"
 "$BUILD/DictationShortcutTest"
 "$BUILD/CommitBatchTest"

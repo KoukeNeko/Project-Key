@@ -68,6 +68,9 @@ GtkWidget* AddOnRow(const AddOn& addOn);
 // GtkLearning.cpp
 void ShowLearningRecords(GtkWidget* parent);
 
+// GtkSnippets.cpp
+GtkWidget* BuildSnippetsView();
+
 // GtkLicenses.cpp
 // 關於's 授權, which opens its pages over the settings.
 GtkWidget* LicensesRow();

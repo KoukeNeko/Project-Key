@@ -96,6 +96,7 @@ public sealed partial class MainWindow : Window {
     Bind(ReturnAction, "ReturnAction", 0);
     Bind(AddWordCursor, "AddWordCursor", 0);
     Bind(RememberChoices, "RememberChoices");
+    BindSnippets();
     Bind(EnglishMode, "EnglishMode");
     Bind(CapsLockToggle, "CapsLockToggle", false);
     Bind(ShiftToggle, "ShiftToggle");
@@ -258,6 +259,7 @@ public sealed partial class MainWindow : Window {
     DictationKeyCard.IsEnabled = MicrophoneCard.IsEnabled = Dictation.IsOn;
     OcrActionCard.IsEnabled = OcrKeepLineBreaksCard.IsEnabled =
         OcrQrCodeCard.IsEnabled = OcrEngineCard.IsEnabled = Ocr.IsOn;
+    TextSnippetsInEnglishCard.IsEnabled = TextSnippets.IsOn;
     FuzzySoundsCard.IsEnabled = chinese;
     EnglishPhraseFirstCard.Visibility = (ZhuyinToEnglish.IsOn || mixedInputActive) ? Visibility.Visible : Visibility.Collapsed;
     TabSwitchesModeCard.IsEnabled = EnglishMode.IsOn && (ZhuyinToEnglish.IsOn || mixedInputActive || EnglishToZhuyin.IsOn);
@@ -277,7 +279,7 @@ public sealed partial class MainWindow : Window {
 
   private void FollowAvailability() {
     foreach (var toggle in new[] { TraditionalChinese, Simplified, SimplifiedToggle, ShiftToggle, EnglishMode, BoBan, Abbreviated, MixedInput, FullWidthToggle,
-                                 SymbolKeyboard, Dictation, Ocr, TypingCandidates, InputWindow, ZhuyinToEnglish, EnglishToZhuyin, ShowModeBadge })
+                                 SymbolKeyboard, Dictation, Ocr, TextSnippets, TypingCandidates, InputWindow, ZhuyinToEnglish, EnglishToZhuyin, ShowModeBadge })
       toggle.Toggled += (_, _) => UpdateAvailability();
     foreach (var box in new[] { Japanese, InputMethod, SimplifiedInputMethod, Vertical })
       box.SelectionChanged += (_, _) => UpdateAvailability();
@@ -396,6 +398,7 @@ public sealed partial class MainWindow : Window {
     Pages.Header = item.Content;
     PageScroll.ChangeView(null, 0, null, true);
     if (target == nameof(StatsPage)) LoadStats();
+    if (target == nameof(SnippetsPage)) ReloadSnippets();
   }
 
   private void StopKeyRecording() {
@@ -490,7 +493,7 @@ public sealed partial class MainWindow : Window {
     var dialog = new ContentDialog {
       XamlRoot = Content.XamlRoot,
       Title = InterfaceLanguage.Text("恢復原廠設定？"),
-      Content = InterfaceLanguage.Text("設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞、選字紀錄與打字統計，無法復原；下載的選字模型保留。"),
+      Content = InterfaceLanguage.Text("設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞、文字範本、選字紀錄與打字統計，無法復原；下載的選字模型保留。"),
       PrimaryButtonText = InterfaceLanguage.Text("恢復設定"),
       SecondaryButtonText = InterfaceLanguage.Text("一併刪除資料"),
       CloseButtonText = InterfaceLanguage.Text("取消"),
@@ -506,14 +509,14 @@ public sealed partial class MainWindow : Window {
     await SendToServer(32);  // Protocol.h: Request::kReloadOcr unregisters OCR hotkey on default reset
     if (result != ContentDialogResult.Secondary) return;
     try {
-      foreach (string name in new[] { "phrases.txt", "exclude-phrases.txt", "english-phrases.txt", "japanese-phrases.txt", "japanese-exclude-phrases.txt", "symbol-keyboard.txt", "personal.txt", "choices.txt", "pinyin-choices.txt", "typing-stats.txt" }) {
-        // File.Delete does nothing for a file that is not there, but throws for a folder that is not.
-        if (Directory.Exists(UserDataFolder())) File.Delete(Path.Combine(UserDataFolder(), name));
+      if (RemoveUserDataFiles(UserDataFolder()) == 0) {
+        Restore.Content = InterfaceLanguage.Text("無法刪除資料");
       }
-    } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+    } catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) {
       Restore.Content = InterfaceLanguage.Text("無法刪除資料");
     }
     await SendToServer(7);  // Protocol.h: Request::kClearChoices
+    ReloadSnippets();
   }
 
   // PROJECTKEY_DATA_DIR overrides it, as for the engine server (Server.cpp UserData).
@@ -526,6 +529,10 @@ public sealed partial class MainWindow : Window {
   [DllImport("ProjectKeyStats.dll", ExactSpelling = true)]
   [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
   private static extern IntPtr StorageFailure();
+
+  [DllImport("ProjectKeyStats.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+  [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
+  private static extern int RemoveUserDataFiles(string folder);
 
   internal static string StorageMessage(string fallback) {
     try {

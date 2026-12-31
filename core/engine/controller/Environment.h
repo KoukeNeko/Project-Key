@@ -20,6 +20,7 @@
 #include "common/LearningFile.h"
 #include "common/Settings.h"
 #include "common/SymbolKeyboard.h"
+#include "common/TextSnippets.h"
 #include "common/Utf8.h"
 #include "controller/RefineCoordinator.h"
 #include "model/Bigram.h"
@@ -115,6 +116,13 @@ struct Environment {
   std::optional<FileVersion> symbolTableStamp;
   std::optional<FileVersion> symbolTableFailedStamp;
   uint64_t symbolTableVersion = 0;
+  // User-defined text snippets (snippets.txt beside phrases.txt, or textSnippetsPath when set).
+  std::string textSnippetsPath;
+  std::shared_ptr<const TextSnippetIndex> textSnippets;
+  bool textSnippetsLoaded = false;
+  std::optional<FileVersion> textSnippetsStamp;
+  std::optional<FileVersion> textSnippetsFailedStamp;
+  uint64_t textSnippetsVersion = 0;
   Settings* settings = nullptr;
   // Whether text (letters and spaces) is English words; UseNewestModels makes it the bundled english-words.txt's.
   std::function<bool(const std::string&)> isEnglish;
@@ -323,6 +331,10 @@ void ReloadUserPhrases(Environment& env);
 std::string SymbolTablePath(const Environment& env);
 // Loads symbol-keyboard.txt when it changed on disk; never overwrites a broken file.
 void ReloadSymbolTable(Environment& env);
+// snippets.txt, beside Environment::userPhrasesPath.
+std::string TextSnippetsPath(const Environment& env);
+// Loads snippets.txt when it changed on disk; never overwrites an unreadable or undecryptable file.
+void ReloadTextSnippets(Environment& env);
 
 // The user's own words (phrases.txt and english-phrases.txt in turns), newest first, that the speech model is asked to spell as they do.
 std::vector<std::string> DictationWords(const Environment& env);
