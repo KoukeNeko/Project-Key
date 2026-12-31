@@ -1162,7 +1162,7 @@ inline StatsPage TypingReport(bool clear = false, int shape = 0, int legends = 0
   std::error_code error;
   if (clear) std::filesystem::remove(path, error);
   if (error) return {{}, "無法清除統計", true};
-  if (!std::filesystem::exists(path, error) && !error) return {{}, "尚無統計。開啟後打字，再切回這裡更新。"};
+  if (!std::filesystem::exists(path, error) && !error) return {{}, "尚無統計資料。啟用統計並輸入文字後，返回此頁查看更新。"};
   LearningFile::lastFailure = nullptr;
   TypingStats stats(path.string());
   if (!stats.saved()) return {{}, LearningFile::lastFailure ? LearningFile::lastFailure : "無法讀取統計", true};
@@ -1227,8 +1227,8 @@ struct MarkGroup {
 inline constexpr MarkGroup kMarkGroups[] = {{"標點", 0, kPunctuationMarks},
                                             {"符號", kPunctuationMarks, static_cast<int>(std::size(kWidthMarks))}};
 // Under them; the second only with 標點組合鍵 at Ctrl.
-inline constexpr char kFullWidthOnlyNote[] = "引號、書名號、頓號和刪節號沒有半形，一律是全形。";
-inline constexpr char kControlPunctuationNote[] = "標點組合鍵是 Ctrl，注音模式下 Shift+標點鍵打出 < > ? : ! \"，全形或半形依此設定。";
+inline constexpr char kFullWidthOnlyNote[] = "引號、書名號、頓號和刪節號僅支援全形。";
+inline constexpr char kControlPunctuationNote[] = "標點組合鍵設為 Ctrl 時，在注音模式按 Shift+標點鍵可輸入 < > ? : ! \"，寬度依此處的設定。";
 
 // 麥克風's row as the kChoice it is shown as: 跟隨系統, saved as empty, then the microphones by name
 // (Microphone::Names), and the saved one too while it is unplugged. Kept as long as the windows that
@@ -1434,7 +1434,7 @@ inline std::string RecordedKey(bool shortcut, const std::string& name, bool modi
 // What a recording row shows: the modifiers held so far, as KeyLabel names them, while it waits for the rest.
 inline std::string RecordingLabel(bool control, bool alt, bool super, bool shift) {
   std::string held = std::string(control ? "Ctrl+" : "") + (alt ? "Alt+" : "") + (super ? "Super+" : "") + (shift ? "Shift+" : "");
-  return held.empty() ? "請按壓組合鍵" : held + "…";
+  return held.empty() ? "請按下組合鍵" : held + "…";
 }
 
 // On 關於, under 更新, rather than in a group of its own (Setting::kCheckForUpdates).
@@ -1536,7 +1536,7 @@ inline const std::vector<Group>& Groups() {
       {"一般設定", "preferences-system-symbolic",
        {
            {Row::kHeading, "", "應用程式"},
-           {Row::kToggle, "ModePerApp", "記住各 App 的輸入狀態", "切回 App 時恢復輸入語言、繁簡及全半形狀態"},
+           {Row::kToggle, "ModePerApp", "記住各 App 的輸入狀態", "返回應用程式時，恢復原先的輸入語言、繁簡及全半形狀態"},
            {Row::kToggle, "ShowModeOnFocus", "聚焦時顯示輸入模式", "切換視窗或點入輸入框時，顯示目前的輸入模式", {}, {}, "ShowModeBadge"},
            {Row::kHeading, "", "日期"},
            {Row::kToggle, "Juche", "主體紀元", "今天、今年等日期也列出北韓紀年，如 主體115年"},
@@ -1550,11 +1550,11 @@ inline const std::vector<Group>& Groups() {
            {Row::kToggle, "SimplifiedToggle", "快捷鍵切換繁簡", "繁體中文與簡體中文都啟用時可用"},
            {Row::kShortcut, "SimplifiedKey", "繁簡切換鍵", nullptr, {}, {}, "SimplifiedToggle"},
            {Row::kHeading, "", "全半形"},
-           {Row::kToggle, "FullWidthToggle", "Shift+Space 切換全形", "全形時英數與符號打成全形"},
+           {Row::kToggle, "FullWidthToggle", "Shift+Space 切換全形", "全形模式下，英數字元與符號以全形輸入"},
            {Row::kHeading, "", "標點符號"},
            {Row::kChoice, "ControlPunctuation", "標點組合鍵", "中文模式下搭配標點鍵輸入中文標點；選 Ctrl 時，注音的 Shift+標點鍵輸入鍵面上的符號", {"Shift", "Ctrl"}},
-           {Row::kChoice, "HalfWidthPunctuation", "標點寬度", "中文模式的標點打成全形或半形；選「自訂」可逐個指定", {"全形", "半形", "自訂"}},
-           {Row::kWidthMarks, "HalfWidthMarks", "自訂標點寬度", "點標點切換：底色填滿是全形，只填左半是半形"},
+           {Row::kChoice, "HalfWidthPunctuation", "標點寬度", "設定中文模式的標點寬度。選擇「自訂」可逐一設定。", {"全形", "半形", "自訂"}},
+           {Row::kWidthMarks, "HalfWidthMarks", "自訂標點寬度", "選取符號可切換寬度。底色填滿表示全形，僅填滿左半部表示半形。"},
            {Row::kToggle, "BackslashKey", "\\ 鍵輸入反斜線"},
            {Row::kToggle, "SymbolKeyboard", "鍵盤式符號表", "按 ` 開啟鍵盤式符號表，按 Tab 切換頁面；關閉時顯示清單式符號表"},
            {Row::kEditSymbolKeyboard, "SymbolKeyboardFile", "自訂鍵盤符號表", "編輯各鍵符號或新增分頁，存檔後下次按 ` 生效"},
@@ -1571,7 +1571,7 @@ inline const std::vector<Group>& Groups() {
        {
            {Row::kHeading, "", "錄音"},
            {Row::kToggle, "Dictation", "語音輸入（Beta）", "按住語音輸入鍵說話，放開後輸入；連按兩下則持續錄音"},
-           {Row::kKey, "DictationKey", "語音輸入鍵", "開啟語音輸入時只用來錄音，App 收不到", {}, {}, "Dictation"},
+           {Row::kKey, "DictationKey", "語音輸入鍵", "啟用語音輸入時，此按鍵專供錄音，不會傳送至應用程式。", {}, {}, "Dictation"},
            {Row::kMicrophone, "Microphone", "麥克風", nullptr, {}, {}, "Dictation"},
            {Row::kHeading, "", "辨識模型"},
            {Row::kToggle, "AutomaticSpeech", "依輸入模式自動選擇", "自動選擇時，中文用台灣黑熊，英文與日文用 Qwen3-ASR。"},
@@ -1587,7 +1587,7 @@ inline const std::vector<Group>& Groups() {
        {
            {Row::kHeading, "", "螢幕擷取"},
            {Row::kToggle, "Ocr", "啟用螢幕取字（OCR）", "框選螢幕區域辨識文字或 QR Code，放開後自動複製到剪貼簿"},
-           {Row::kShortcut, "OcrKey", "螢幕取字快捷鍵", "點擊後按下想設定的組合鍵或功能鍵（Esc 取消）"},
+           {Row::kShortcut, "OcrKey", "螢幕取字快捷鍵", "點選後按下組合鍵或功能鍵（按 Esc 取消）"},
            {Row::kChoice, "OcrAction", "辨識後動作", nullptr, {"複製到剪貼簿", "複製並輸入至游標處", "僅輸入至游標處"}, {}, "Ocr"},
            {Row::kToggle, "OcrKeepLineBreaks", "保留換行", "辨識多行文字時保留原有換行；仍可在結果通知中單次切換", {}, {}, "Ocr"},
            {Row::kToggle, "OcrQrCode", "同時辨識 QR Code", "框選區域內含 QR Code 時自動解碼內容，網址可在通知中開啟", {}, {}, "Ocr"},
@@ -1601,13 +1601,13 @@ inline const std::vector<Group>& Groups() {
            {Row::kChoice, "CandidatePosition", "選字起點", "開啟選字時，先選游標前或游標後的詞", {"游標後", "游標前"}, {"游標後（Windows）", "游標前（macOS）"}},
            {Row::kToggle, "NextDoubtful", "選完跳到下一個可疑處", "選字後移到下一個可能選錯的字"},
            {Row::kHeading, "", "操作方式"},
-           {Row::kChoice, "SelectionKeys", "選字鍵", "選字時用這些鍵選取；設為字母時，選字中按這些字母不會接著打字",
+           {Row::kChoice, "SelectionKeys", "選字鍵", "使用指定按鍵選取候選字。選字期間，指定的字母鍵僅用於選字。",
             {"123456789", "asdfghjkl", "asdfgzxcvb", "自訂"}},
            {Row::kSelectionKeys, kCustomSelectionKeys, "自訂選字鍵"},
-           {Row::kToggle, "KeypadPicks", "數字鍵盤選字", "打字時用數字鍵盤選候選列的字"},
+           {Row::kToggle, "KeypadPicks", "數字鍵盤選字", "輸入時可使用數字鍵盤選取候選字"},
            {Row::kToggle, "WheelScroll", "滾輪捲動候選列", "在候選視窗上捲動時逐列移動"},
            {Row::kHeading, "", "組字與送出"},
-           {Row::kChoice, "SpaceAction", "空白鍵", "組字時按空白鍵的動作；注音還沒打完時一律當作一聲，選「無動作」時按 ↓ 選字",
+           {Row::kChoice, "SpaceAction", "空白鍵", "設定組字時的空白鍵功能。注音尚未輸入完整時，空白鍵一律輸入第一聲。選擇「無動作」時，按 ↓ 選字。",
             {"選字", "輸入空白", "送出整句", "無動作"}},
            {Row::kChoice, "ReturnAction", "Enter 鍵", "組字時按 Enter 的動作；送出整句會把沒加聲調的音節也換成字", {"原樣送出", "送出整句"}},
            {Row::kChoice, "AddWordCursor", "加詞後游標", "組字時用 Shift+方向鍵加入自訂詞後的游標位置", {"移到選取尾端", "移到句尾", "停在原地"}},

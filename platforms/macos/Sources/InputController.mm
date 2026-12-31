@@ -2789,7 +2789,7 @@ void CheckSecureInputRecovery() {
   auto source = CurrentInputSource();
   bool secure = IsSecureEventInputEnabled();
   if (recovery.shouldShow(source, secure, NSProcessInfo.processInfo.systemUptime)) {
-    [PKModeIndicator.shared showRecoveryHint:@(Interface::Translate("macOS 因安全輸入切到英文，請切到其他 App 再切回來。", InterfaceLanguage()))];
+    [PKModeIndicator.shared showRecoveryHint:@(Interface::Translate("macOS 已因安全輸入切換至英文。請切換至其他應用程式，再返回原應用程式。", InterfaceLanguage()))];
   } else if (timer && (secure || source != Recovery::Source::ABC)) {
     [PKModeIndicator.shared hideRecoveryHint];
   }

@@ -250,7 +250,7 @@ std::function<void()> SettingsWindow::BindHotkey(ToggleButton button, const wcha
       if (allowLoneModifier && state->pendingModifier == vk && state->held.empty()) {
         finish(vk, 0);
       } else {
-        preview(state->held.empty() ? std::wstring(Tr("請按壓組合鍵")) : ModifiersPrefix(ModifiersFrom(state->held)) + L"…");
+        preview(state->held.empty() ? std::wstring(Tr("請按下組合鍵")) : ModifiersPrefix(ModifiersFrom(state->held)) + L"…");
       }
     }
     return true;
@@ -277,7 +277,7 @@ std::function<void()> SettingsWindow::BindHotkey(ToggleButton button, const wcha
       stop();
       return;
     }
-    button.Content(box_value(Tr("請按壓組合鍵")));
+    button.Content(box_value(Tr("請按下組合鍵")));
   });
   button.Unchecked([state, stop](auto&&, auto&&) {
     if (!state->updating) stop();

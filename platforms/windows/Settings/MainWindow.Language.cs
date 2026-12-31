@@ -11,10 +11,10 @@ public sealed partial class MainWindow {
     Translated1.Content = tr("羅馬字（shi：し）");
     Translated2.Content = tr("注音（ㄒㄧ：し）");
     Translated3.Content = tr("JIS かな（d：し）");
-    SimplifiedKeyCard.Description = tr("點擊後按下想設定的組合鍵或功能鍵（Esc 取消）");
-    EmojiListCard.Description = tr("按 ~ 開啟；關閉時直接打出～");
-    EmojiKeyCard.Description = tr("點擊後按下想設定的組合鍵或功能鍵（Esc 取消）");
-    DictationKeyCard.Description = tr("點擊後按下想設定的單鍵或組合鍵（Esc 取消）；開啟語音輸入時，這個鍵只用來錄音，App 收不到");
+    SimplifiedKeyCard.Description = tr("點選後按下組合鍵或功能鍵（按 Esc 取消）");
+    EmojiListCard.Description = tr("按 ~ 開啟。停用此功能時，按 ~ 直接輸入～。");
+    EmojiKeyCard.Description = tr("點選後按下組合鍵或功能鍵（按 Esc 取消）");
+    DictationKeyCard.Description = tr("點選後按下單鍵或組合鍵（按 Esc 取消）。啟用語音輸入時，此按鍵專供錄音，不會傳送至應用程式。");
     AutomaticSpeech.OnContent = tr("開啟");
     AutomaticSpeech.OffContent = tr("關閉");
     SpeechChineseCard.Header = tr("中文");
@@ -121,7 +121,7 @@ public sealed partial class MainWindow {
     InterfaceCard.Description = tr("設定、選單和提示的顯示語言，不影響輸入方式。");
     Localized19.Text = tr("應用程式");
     ModePerAppCard.Header = tr("記住各 App 的輸入狀態");
-    ModePerAppCard.Description = tr("切回 App 時恢復輸入語言、繁簡及全半形狀態");
+    ModePerAppCard.Description = tr("返回應用程式時，恢復原先的輸入語言、繁簡及全半形狀態");
     ModePerApp.OffContent = tr("關閉");
     ModePerApp.OnContent = tr("開啟");
     GameModeCard.Header = tr("遊戲模式（Alpha）");
@@ -216,7 +216,7 @@ public sealed partial class MainWindow {
     SimplifiedToggle.OnContent = tr("開啟");
     SimplifiedKeyCard.Header = tr("繁簡切換鍵");
     Localized89.Text = tr("全半形");
-    Localized90.Description = tr("全形時英數與符號打成全形");
+    Localized90.Description = tr("全形模式下，英數字元與符號以全形輸入");
     Localized90.Header = tr("Shift+Space 切換全形");
     FullWidthToggle.OffContent = tr("關閉");
     FullWidthToggle.OnContent = tr("開啟");
@@ -224,12 +224,12 @@ public sealed partial class MainWindow {
     Localized94.Description = tr("中文模式下搭配標點鍵輸入中文標點；選 Ctrl 時，注音的 Shift+標點鍵輸入鍵面上的符號");
     Localized94.Header = tr("標點組合鍵");
     HalfWidthPunctuationCard.Header = tr("標點寬度");
-    HalfWidthPunctuationCard.Description = tr("中文模式的標點打成全形或半形；選「自訂」可逐個指定");
+    HalfWidthPunctuationCard.Description = tr("設定中文模式的標點寬度。選擇「自訂」可逐一設定。");
     FullWidthMarksItem.Content = tr("全形");
     HalfWidthMarksItem.Content = tr("半形");
     CustomMarksItem.Content = tr("自訂");
     HalfWidthMarksCard.Header = tr("自訂標點寬度");
-    HalfWidthMarksCard.Description = tr("點標點切換：底色填滿是全形，只填左半是半形");
+    HalfWidthMarksCard.Description = tr("選取符號可切換寬度。底色填滿表示全形，僅填滿左半部表示半形。");
     BackslashKeyCard.Header = tr("\\ 鍵輸入反斜線");
     BackslashKey.OffContent = tr("關閉");
     BackslashKey.OnContent = tr("開啟");
@@ -271,7 +271,7 @@ public sealed partial class MainWindow {
     Ocr.OffContent = tr("關閉");
     Ocr.OnContent = tr("開啟");
     OcrKeyCard.Header = tr("螢幕取字快捷鍵");
-    OcrKeyCard.Description = tr("點擊後按下想設定的組合鍵或功能鍵（Esc 取消）");
+    OcrKeyCard.Description = tr("點選後按下組合鍵或功能鍵（按 Esc 取消）");
     OcrKeyResetButton.Content = tr("重設");
     OcrActionCard.Header = tr("辨識後動作");
     OcrActionCopy.Content = tr("複製到剪貼簿");
@@ -335,9 +335,9 @@ public sealed partial class MainWindow {
     NextDoubtful.OffContent = tr("關閉");
     NextDoubtful.OnContent = tr("開啟");
     Localized148.Text = tr("操作方式");
-    Localized149.Description = tr("選字時用這些鍵選取；設為字母時，選字中按這些字母不會接著打字");
+    Localized149.Description = tr("使用指定按鍵選取候選字。選字期間，指定的字母鍵僅用於選字。");
     Localized149.Header = tr("選字鍵");
-    KeypadPicksCard.Description = tr("打字時用數字鍵盤選候選列的字");
+    KeypadPicksCard.Description = tr("輸入時可使用數字鍵盤選取候選字");
     KeypadPicksCard.Header = tr("數字鍵盤選字");
     KeypadPicks.OffContent = tr("關閉");
     KeypadPicks.OnContent = tr("開啟");
@@ -345,7 +345,7 @@ public sealed partial class MainWindow {
     Localized154.OffContent = tr("關閉");
     Localized154.OnContent = tr("開啟");
     Localized156.Text = tr("組字與送出");
-    SpaceActionCard.Description = tr("組字時按空白鍵的動作；注音還沒打完時一律當作一聲，選「無動作」時按 ↓ 選字");
+    SpaceActionCard.Description = tr("設定組字時的空白鍵功能。注音尚未輸入完整時，空白鍵一律輸入第一聲。選擇「無動作」時，按 ↓ 選字。");
     SpaceActionCard.Header = tr("空白鍵");
     ReturnActionCard.Description = tr("組字時按 Enter 的動作；送出整句會把沒加聲調的音節也換成字");
     ReturnActionCard.Header = tr("Enter 鍵");

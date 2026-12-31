@@ -874,7 +874,7 @@ void SettingsWindow::BuildGeneral() {
   BindLanguagePicker(*this, interfacePicker);
   Group(page, "應用程式");
   auto modePerApp = Toggle(), showModeOnFocus = Toggle();
-  cards_[L"ModePerApp"] = AddCard(page, "記住各 App 的輸入狀態", "切回 App 時恢復輸入語言、繁簡及全半形狀態", modePerApp);
+  cards_[L"ModePerApp"] = AddCard(page, "記住各 App 的輸入狀態", "返回應用程式時，恢復原先的輸入語言、繁簡及全半形狀態", modePerApp);
   cards_[L"ShowModeOnFocus"] = AddCard(page, "聚焦時顯示輸入模式", "切換視窗或點入輸入框時，顯示目前的輸入模式", showModeOnFocus);
   Group(page, "日期");
   auto juche = Toggle();
@@ -999,8 +999,8 @@ void SettingsWindow::BindWidthMarks(StackPanel panel, ComboBox controlPunctuatio
     }
     panel.Children().Append(boxes);
   }
-  addText(panel, "引號、書名號、頓號和刪節號沒有半形，一律是全形。", L"Secondary");
-  TextBlock control = addText(panel, "標點組合鍵是 Ctrl，注音模式下 Shift+標點鍵打出 < > ? : ! \"，全形或半形依此設定。", L"Secondary");
+  addText(panel, "引號、書名號、頓號和刪節號僅支援全形。", L"Secondary");
+  TextBlock control = addText(panel, "標點組合鍵設為 Ctrl 時，在注音模式按 Shift+標點鍵可輸入 < > ? : ! \"，寬度依此處的設定。", L"Secondary");
   parts->push_back([control, controlPunctuation] {
     control.Visibility(controlPunctuation.SelectedIndex() == 1 ? Visibility::Visible : Visibility::Collapsed);
   });
@@ -1024,17 +1024,17 @@ void SettingsWindow::BuildMode() {
   ToggleButton simplifiedKey;
   simplifiedKey.MinWidth(160);
   cards_[L"SimplifiedToggle"] = AddCard(page, "快捷鍵切換繁簡", "繁體中文與簡體中文都啟用時可用", simplifiedToggle);
-  cards_[L"SimplifiedKey"] = AddCard(page, "繁簡切換鍵", "點擊後按下想設定的組合鍵或功能鍵（Esc 取消）", simplifiedKey);
+  cards_[L"SimplifiedKey"] = AddCard(page, "繁簡切換鍵", "點選後按下組合鍵或功能鍵（按 Esc 取消）", simplifiedKey);
   Group(page, "全半形");
   auto fullWidthToggle = Toggle();
-  AddCard(page, "Shift+Space 切換全形", "全形時英數與符號打成全形", fullWidthToggle);
+  AddCard(page, "Shift+Space 切換全形", "全形模式下，英數字元與符號以全形輸入", fullWidthToggle);
   Group(page, "標點符號");
   auto controlPunctuation = Combo({"Shift", "Ctrl"});
   AddCard(page, "標點組合鍵", "中文模式下搭配標點鍵輸入中文標點；選 Ctrl 時，注音的 Shift+標點鍵輸入鍵面上的符號", controlPunctuation);
   auto halfWidthPunctuation = Combo({"全形", "半形", "自訂"});
   StackPanel widthMarks;
-  cards_[L"HalfWidthPunctuation"] = AddCard(page, "標點寬度", "中文模式的標點打成全形或半形；選「自訂」可逐個指定", halfWidthPunctuation);
-  Card widthMarksCard = cards_[L"HalfWidthMarks"] = AddCard(page, "自訂標點寬度", "點標點切換：底色填滿是全形，只填左半是半形", widthMarks);
+  cards_[L"HalfWidthPunctuation"] = AddCard(page, "標點寬度", "設定中文模式的標點寬度。選擇「自訂」可逐一設定。", halfWidthPunctuation);
+  Card widthMarksCard = cards_[L"HalfWidthMarks"] = AddCard(page, "自訂標點寬度", "選取符號可切換寬度。底色填滿表示全形，僅填滿左半部表示半形。", widthMarks);
   auto backslashKey = Toggle();
   cards_[L"BackslashKey"] = AddCard(page, "\\ 鍵輸入反斜線", nullptr, backslashKey);
   auto symbolKeyboard = Toggle();
@@ -1054,7 +1054,7 @@ void SettingsWindow::BuildMode() {
   ToggleButton emojiKey;
   emojiKey.MinWidth(160);
   Card emojiListCard = AddCard(page, "表情符號表", nullptr, emojiList);
-  Card emojiKeyCard = AddCard(page, "表情符號表鍵", "點擊後按下想設定的組合鍵或功能鍵（Esc 取消）", emojiKey);
+  Card emojiKeyCard = AddCard(page, "表情符號表鍵", "點選後按下組合鍵或功能鍵（按 Esc 取消）", emojiKey);
   Group(page, "跨語言轉換（Tab）");
   auto englishToZhuyin = Toggle(), zhuyinToEnglish = Toggle(), tabSwitchesMode = Toggle();
   cards_[L"EnglishToZhuyin"] = AddCard(page, "英文轉中文或日文", "用英文輸入 ji3，按 Tab 成「我」，開日文時 kitte 成「切手」", englishToZhuyin);
@@ -1081,8 +1081,8 @@ void SettingsWindow::BuildMode() {
     int vk = Read(kEmojiKeyValue, kDefaultEmojiVk);
     if (vk == 0) vk = kDefaultEmojiVk;
     int mods = Read(kEmojiModifiersValue, kDefaultEmojiMods) & kModMask;
-    emojiListCard.description.Text(vk == kDefaultEmojiVk && mods == kDefaultEmojiMods ? Tr("按 ~ 開啟；關閉時直接打出～")
-                                                                                      : Tr("按 %s 開啟；~ 直接打出～", FormatHotkey(vk, mods)));
+    emojiListCard.description.Text(vk == kDefaultEmojiVk && mods == kDefaultEmojiMods ? Tr("按 ~ 開啟。停用此功能時，按 ~ 直接輸入～。")
+                                                                                      : Tr("按 %s 開啟。按 ~ 直接輸入～。", FormatHotkey(vk, mods)));
     emojiListCard.description.Visibility(Visibility::Visible);
   };
   emojiList.Toggled([updateEmoji](auto&&, auto&&) { updateEmoji(); });
@@ -1105,7 +1105,7 @@ void SettingsWindow::BuildVoice() {
   ComboBox microphone;
   microphone.MinWidth(280);
   AddCard(page, "語音輸入（Beta）", "按住語音輸入鍵說話，放開後輸入；連按兩下則持續錄音", dictation);
-  cards_[L"DictationKey"] = AddCard(page, "語音輸入鍵", "點擊後按下想設定的單鍵或組合鍵（Esc 取消）；開啟語音輸入時，這個鍵只用來錄音，App 收不到", dictationKey);
+  cards_[L"DictationKey"] = AddCard(page, "語音輸入鍵", "點選後按下單鍵或組合鍵（按 Esc 取消）。啟用語音輸入時，此按鍵專供錄音，不會傳送至應用程式。", dictationKey);
   cards_[L"Microphone"] = AddCard(page, "麥克風", nullptr, microphone);
   Group(page, "辨識模型");
   StackPanel choice;  // hidden as one, as the page's spacing counts each hidden card
@@ -1168,7 +1168,7 @@ void SettingsWindow::BuildOcr() {
   auto keepBreaks = Toggle();
   auto qrCode = Toggle();
   AddCard(page, "啟用螢幕取字（OCR）", "框選螢幕區域辨識文字或 QR Code，放開後自動複製到剪貼簿", ocr);
-  cards_[L"OcrKey"] = AddCard(page, "螢幕取字快捷鍵", "點擊後按下想設定的組合鍵或功能鍵（Esc 取消）", ocrKeyRow);
+  cards_[L"OcrKey"] = AddCard(page, "螢幕取字快捷鍵", "點選後按下組合鍵或功能鍵（按 Esc 取消）", ocrKeyRow);
   cards_[L"OcrAction"] = AddCard(page, "辨識後動作", nullptr, action);
   cards_[L"OcrKeepLineBreaks"] = AddCard(page, "保留換行", "辨識多行文字時保留原有換行；仍可在結果通知中單次切換", keepBreaks);
   cards_[L"OcrQrCode"] = AddCard(page, "同時辨識 QR Code", "框選區域內含 QR Code 時自動解碼內容，網址可在通知中開啟", qrCode);
@@ -1317,15 +1317,15 @@ void SettingsWindow::BuildChoose() {
   customKeys.MaxLength(9);
   customKeys.PlaceholderText(L"asdfghjkl");
   auto keypadPicks = Toggle(), wheel = Toggle();
-  AddCard(page, "選字鍵", "選字時用這些鍵選取；設為字母時，選字中按這些字母不會接著打字", selectionKeys);
+  AddCard(page, "選字鍵", "使用指定按鍵選取候選字。選字期間，指定的字母鍵僅用於選字。", selectionKeys);
   Card customKeysCard = AddCard(page, "自訂選字鍵", nullptr, customKeys);
-  cards_[L"KeypadPicks"] = AddCard(page, "數字鍵盤選字", "打字時用數字鍵盤選候選列的字", keypadPicks);
+  cards_[L"KeypadPicks"] = AddCard(page, "數字鍵盤選字", "輸入時可使用數字鍵盤選取候選字", keypadPicks);
   AddCard(page, "滾輪捲動候選列", "暫不支援", wheel).Enable(false);
   Group(page, "組字與送出");
   auto spaceAction = Combo({"選字", "輸入空白", "送出整句", "無動作"});
   auto returnAction = Combo({"原樣送出", "送出整句"});
   auto addWordCursor = Combo({"移到選取尾端", "移到句尾", "停在原地"});
-  cards_[L"SpaceAction"] = AddCard(page, "空白鍵", "組字時按空白鍵的動作；注音還沒打完時一律當作一聲，選「無動作」時按 ↓ 選字", spaceAction);
+  cards_[L"SpaceAction"] = AddCard(page, "空白鍵", "設定組字時的空白鍵功能。注音尚未輸入完整時，空白鍵一律輸入第一聲。選擇「無動作」時，按 ↓ 選字。", spaceAction);
   cards_[L"ReturnAction"] = AddCard(page, "Enter 鍵", "組字時按 Enter 的動作；送出整句會把沒加聲調的音節也換成字", returnAction);
   cards_[L"AddWordCursor"] = AddCard(page, "加詞後游標", "組字時用 Shift+方向鍵加入自訂詞後的游標位置", addWordCursor);
 

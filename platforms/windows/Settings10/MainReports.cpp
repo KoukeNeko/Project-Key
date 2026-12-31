@@ -178,7 +178,7 @@ void SettingsWindow::LoadStats() {
   bool saved = fs::exists(path, error);
   clearStats_.IsEnabled(saved);
   if (!saved && !error) {
-    statsReport_.Children().Append(StatText(Tr("尚無統計。開啟後打字，再切回這裡更新。")));
+    statsReport_.Children().Append(StatText(Tr("尚無統計資料。啟用統計並輸入文字後，返回此頁查看更新。")));
     return;
   }
   try {
