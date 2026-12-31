@@ -28,6 +28,17 @@ inline std::string Lowercase(std::string s) {
   return s;
 }
 
+// What the key types where Caps Lock is not to count. Shift still capitalizes a letter, and a capital is only
+// lowered: the lock turns some layouts, as Hebrew's, to Latin, whose letters are the Zhuyin keys.
+inline std::string WithoutCapsLock(const KeyEvent& event) {
+  if (!event.capsLock) return event.characters;
+  const std::string lowered = Lowercase(event.characters);
+  const std::string& unlocked = UnlockedText(event);
+  const bool letter = lowered != event.characters || Lowercase(unlocked) == lowered;
+  if (!letter) return unlocked;
+  return event.shift ? event.characters : lowered;
+}
+
 // The single ASCII character a key types, or 0.
 inline char SingleCharacter(const KeyEvent& event) {
   return event.characters.size() == 1 && static_cast<unsigned char>(event.characters[0]) < 128 ? event.characters[0] : 0;

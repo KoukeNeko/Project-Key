@@ -373,7 +373,8 @@ inline std::string WriteMessage(const Message& m) {
   w.boolean(m.place.scrolls);
   w.boolean(m.key.emojiList);
   const bool hasFieldKind = m.fieldKind != FieldKind::kNormal;
-  const bool hasVerticalText = m.place.verticalText;
+  const bool hasUnlocked = !m.key.unlocked.empty();
+  const bool hasVerticalText = m.place.verticalText || hasUnlocked;
   const bool hasRepeat = m.key.repeat || hasVerticalText;
   if (m.key.physicalKey || m.reviewable || m.place.reviewPanel || m.pollsRefine || m.contextUnknown || hasFieldKind || hasRepeat) w.u8(m.key.physicalKey);
   if (m.reviewable || m.place.reviewPanel || m.pollsRefine || m.contextUnknown || hasFieldKind || hasRepeat) w.boolean(m.reviewable);
@@ -383,6 +384,7 @@ inline std::string WriteMessage(const Message& m) {
   if (hasFieldKind || hasRepeat) w.u8(static_cast<uint8_t>(m.fieldKind));
   if (hasRepeat) w.boolean(m.key.repeat);
   if (hasVerticalText) w.boolean(m.place.verticalText);
+  if (hasUnlocked) w.str(m.key.unlocked);
   return w.bytes();
 }
 
@@ -424,6 +426,7 @@ inline bool ReadMessage(const std::string& bytes, Message& m) {
   if (r.more()) m.fieldKind = static_cast<FieldKind>(std::min<uint8_t>(r.u8(), static_cast<uint8_t>(FieldKind::kLatin)));
   if (r.more()) m.key.repeat = r.boolean();
   if (r.more()) m.place.verticalText = r.boolean();  // absent from a text service from before vertical writing
+  if (r.more()) m.key.unlocked = r.str();  // absent as well when Caps Lock does not change the key
   return r.ok();
 }
 

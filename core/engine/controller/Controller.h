@@ -220,7 +220,7 @@ class Controller {
 
   void forgetEnglishRun();
   void clearTransientState();
-  bool typeEnglish(const KeyEvent& event, bool capsLetter);
+  bool typeEnglish(const KeyEvent& event, bool undoesCapsLock);
   // Follows the English after an automatic space, and takes the space out once the key makes it an address (true).
   bool takeBackSpace(const KeyEvent& event);
   char trackEnglish(const KeyEvent& event);

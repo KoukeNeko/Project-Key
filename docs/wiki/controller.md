@@ -117,7 +117,7 @@ flowchart TD
 10. `Tab` 的語言轉換與日文假名形式。
 11. 選字中交給 `handleChoosing`，否則交給 `handleComposing`。
 
-第 6 步的正規化有明確目的：大寫鎖定留著不會讓中文模式打出英文，而 AZERTY 這類需要按 Shift 才能打出數字的配置，Shift 會視為字元的一部分。
+第 6 步的正規化有明確目的：大寫鎖定留著不會讓中文模式打出英文；Windows 德語等配置的大寫鎖定會連數字列一起切到上排，中文模式仍依未鎖定時的字元輸入。AZERTY 這類需要按 Shift 才能打出數字的配置，Shift 會視為字元的一部分。
 
 來源：[core/engine/controller/Controller.cpp:482-520]() [core/engine/controller/Controller.cpp:662-807]()
 

@@ -136,7 +136,17 @@ struct KeyEvent {
   bool emojiList = false;  // the platform's own key for the emoji groups, which opens them where ~ would (Setting::kEmojiList)
   char altKey = 0;         // runner-up layout key when a touch lands near a key border (0 for none)
   float altPenalty = 0.0f; // positive log10 spatial penalty relative to the primary key
+  // What the key types without Caps Lock, where that differs; empty also where the platform does not say. Caps Lock is
+  // Shift Lock on some Windows layouts, as German's: 3 types §.
+  std::string unlocked;
 };
+
+// What the key types with Caps Lock left out. A digit the lock itself gives stays, as AZERTY's do: without the lock
+// they take Shift, and they are the tones.
+inline const std::string& UnlockedText(const KeyEvent& event) {
+  const bool digit = event.characters.size() == 1 && event.characters[0] >= '0' && event.characters[0] <= '9';
+  return event.unlocked.empty() || digit ? event.characters : event.unlocked;
+}
 
 // What the badge draws for a ModeLabel: 繁, 簡, a or A over a fill of its left half (半形) or all of it (全形).
 struct ModeGlyph {

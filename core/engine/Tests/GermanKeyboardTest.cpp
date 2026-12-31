@@ -991,6 +991,54 @@ int main(int argc, char** argv) {
     const std::string usLv4 = TypeSentenceUs(ctrl, client, "lv4", /*romanized=*/true);
     assert(!deCapsUmlaut.empty() && deCapsUmlaut == usLv4);
 
+    // Windows' German Caps Lock is Shift Lock: the digit row and , . type their upper marks, and stay Zhuyin keys.
+    const auto locked = [](const std::string& characters, const std::string& unlocked, bool shift = false) {
+      KeyEvent ev = GermanKey(characters);
+      ev.shift = shift;
+      ev.capsLock = true;
+      if (characters != unlocked) ev.unlocked = unlocked;
+      return ev;
+    };
+    settings.set(Setting::kKeyboardLayout, 0);
+    for (const auto& [upper, lower] : std::vector<std::pair<std::string, std::string>>{
+             {"!", "1"}, {"\"", "2"}, {"§", "3"}, {"$", "4"}, {"%", "5"}, {"&", "6"}, {"/", "7"},
+             {"(", "8"}, {")", "9"}, {"=", "0"}, {";", ","}, {":", "."}}) {
+      EscapeAll(ctrl, client);
+      for (const char* key : {"s", "u"}) assert(ctrl.handleKey(GermanKey(key)));
+      assert(ctrl.handleKey(GermanKey(lower)));
+      const std::string unlockedText = client.marked;
+      EscapeAll(ctrl, client);
+      assert(ctrl.handleKey(locked("S", "s")) && ctrl.handleKey(locked("U", "u")));
+      assert(ctrl.handleKey(locked(upper, lower)) && client.marked == unlockedText);
+    }
+    // Shift with the lock types the digit, which stays the tone; so do AZERTY's, whose lock alone types them and
+    // whose Shift with it types the mark.
+    for (const KeyEvent& tone : {locked("3", "§", true), locked("3", "\""), locked("\"", "3", true)}) {
+      EscapeAll(ctrl, client);
+      assert(ctrl.handleKey(locked("S", "s")) && ctrl.handleKey(locked("U", "u")));
+      assert(ctrl.handleKey(tone) && client.marked == "你");
+    }
+    // Hebrew's lock turns the letters to Latin, which stay the Zhuyin keys.
+    EscapeAll(ctrl, client);
+    assert(ctrl.handleKey(locked("S", "ד")) && ctrl.handleKey(locked("U", "ו")));
+    assert(ctrl.handleKey(GermanKey("3")) && client.marked == "你");
+    EscapeAll(ctrl, client);
+
+    // In English, the lock the 中/英 switch leaves on does not count for them either; without the switch it does.
+    for (int toggles : {0, 1}) {
+      settings.set(Setting::kCapsLockToggle, toggles);
+      ctrl.toggleMode();
+      assert(ctrl.englishMode());
+      client.committed.clear();
+      assert(ctrl.handleKey(locked("§", "3")) == (toggles == 1) && client.committed == (toggles ? "3" : ""));
+      ctrl.toggleMode();
+      ctrl.setFieldKind(FieldKind::kLatin);
+      client.committed.clear();
+      assert(ctrl.handleKey(locked("§", "3")) == (toggles == 1) && client.committed == (toggles ? "3" : ""));
+      ctrl.setFieldKind(FieldKind::kNormal);
+    }
+    client.committed.clear();
+
     // Caps Lock + Ä/Ö/Ü in English mode (kCapsLockToggle=1) AND FieldKind::kLatin AND kPassword!
     settings.set(Setting::kCapsLockToggle, 1);
     ctrl.toggleMode();
