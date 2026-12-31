@@ -103,8 +103,7 @@ void GameMode::startChat(Settings& settings, bool byKey, Clock::time_point now) 
   // Beside another key / is for commands, though one may hold a word of Chinese.
   const bool chats = MayOpenChat(pressed_) && (pressed_ != "/" || chatKeys_.empty());
   if (chats && !std::ranges::count(chatKeys_, pressed_) && (byKey || now - pressedAt_ <= kChatKeyLimit)) {
-    chatKeys_.push_back(pressed_);
-    std::erase(otherKeys_, pressed_);
+    SetChatKey(chatKeys_, otherKeys_, pressed_, true);
     saveKeys(settings);
   }
   pressed_.clear();
@@ -116,8 +115,8 @@ bool GameMode::justOpenedByKey(Clock::time_point now) const {
 
 void GameMode::endChat(Settings& settings, bool wrongKey) {
   chatting_ = false;
-  if (!wrongKey || !std::erase(chatKeys_, openedBy_)) return;
-  otherKeys_.push_back(openedBy_);
+  if (!wrongKey || !std::ranges::count(chatKeys_, openedBy_)) return;
+  SetChatKey(chatKeys_, otherKeys_, openedBy_, false);
   saveKeys(settings);
 }
 

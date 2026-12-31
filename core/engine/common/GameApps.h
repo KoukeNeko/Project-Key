@@ -17,6 +17,13 @@ struct GameApp {
   std::vector<std::string> otherKeys;  // those taken for one that the user closed by hand; not guessed again
 };
 
+// Whether the key opens a game's chats, in GameApp's two lists: one that does not is not guessed again.
+inline void SetChatKey(std::vector<std::string>& chatKeys, std::vector<std::string>& otherKeys, const std::string& key, bool opens) {
+  std::erase(chatKeys, key);
+  std::erase(otherKeys, key);
+  (opens ? chatKeys : otherKeys).push_back(key);
+}
+
 // What an app's input menu shows of 遊戲模式.
 enum class GameState : unsigned char {
   kNotOffered,

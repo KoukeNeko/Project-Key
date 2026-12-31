@@ -111,11 +111,7 @@ StackPanel SettingsWindow::ChatKeys(const GameApp& game) {
     auto changed = [this, name, key](const IInspectable& sender, auto&&) {
       const bool on = sender.as<ToggleButton>().IsChecked().Value();
       ChangeGames([&](std::vector<GameApp>& games) {
-        auto app = std::ranges::find(games, name, &GameApp::name);
-        if (app == games.end()) return;
-        std::erase(app->chatKeys, key);
-        std::erase(app->otherKeys, key);
-        (on ? app->chatKeys : app->otherKeys).push_back(key);  // turned off, it is not guessed again
+        if (auto app = std::ranges::find(games, name, &GameApp::name); app != games.end()) SetChatKey(app->chatKeys, app->otherKeys, key, on);
       });
     };
     button.Checked(changed);
