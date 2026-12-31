@@ -35,8 +35,6 @@ namespace {
 
 constexpr char kSeparator = '-';
 constexpr double kReadingFloorScore = -6.5;
-// Matches FLOOR = -6.8 in tools/bigram-trainer/supplement.py while keeping scored readings like 血 ㄒㄩㄝˋ (-6.62) non-rare.
-constexpr double kExactReadingFloor = -6.75;
 constexpr double kReadingDeadzone = -1.5;
 constexpr double kReadingMassWeight = 0.5;
 constexpr double kRareMassRatio = -1.5;
@@ -566,7 +564,7 @@ void Lexicon::buildReadingPriors() const {
               // small (<= 1/250 of main), without flagging scored readings like 血 ㄒㄩㄝˋ (-6.62).
               const bool rareGap = raw <= -LatticeDecoder::kReadingCap
                                        ? s <= kReadingFloorScore && massRatio <= kRareMassRatio
-                                       : s <= kExactReadingFloor && raw <= kReadingDeadzone &&
+                                       : s <= kReadingFloor && raw <= kReadingDeadzone &&
                                              massRatio <= kRareFloorMassRatio;
               rare = rareGap &&
                      std::string_view("的得地哪誰").find(utf8) == std::string_view::npos;

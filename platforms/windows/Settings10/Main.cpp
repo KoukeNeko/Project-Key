@@ -795,7 +795,7 @@ void SettingsWindow::BuildInputs() {
   Group(page, "注音");
   auto boBan = Toggle(), omitTones = Toggle();
   cards_[L"BoBan"] = AddCard(page, "ㄅ半模式", "輸入聲調後用方向鍵選字，空白鍵翻頁", boBan);
-  cards_[L"OmitTones"] = AddCard(page, "省略聲調", "ㄕㄉㄜ 直接成「是的」", omitTones);
+  cards_[L"OmitTones"] = AddCard(page, "省略聲調", "ㄕㄉㄜ 直接成「是的」；關閉時 ㄞㄋㄧˇ 仍為「愛你」", omitTones);
   Group(page, "拼音與雙拼");
   auto digitPicks = Toggle(), shuangpinKeys = Toggle();
   cards_[L"DigitPicks"] = AddCard(page, "數字鍵選字", "開啟後無法用數字標聲調", digitPicks);

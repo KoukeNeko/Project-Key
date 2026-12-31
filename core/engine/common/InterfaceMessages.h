@@ -169,7 +169,7 @@ inline constexpr const char* messages[][4] = {
     {"拼音與雙拼", "拼音和双拼", "Pinyin and Shuangpin", "ピンインと双拼"},
     {"ㄅ半模式", "ㄅ半模式", "BoBan mode", "ㄅ半モード"},
     {"輸入聲調後用方向鍵選字，空白鍵翻頁", "输入声调后用方向键选字，空格键翻页", "After a tone, use arrows to select and Space to page", "声調入力後、矢印で選択、スペースでページ移動"},
-    {"ㄕㄉㄜ 直接成「是的」", "ㄕㄉㄜ 直接成“是的”", "Type ㄕㄉㄜ for 是的", "ㄕㄉㄜ で「是的」を入力"},
+    {"ㄕㄉㄜ 直接成「是的」；關閉時 ㄞㄋㄧˇ 仍為「愛你」", "ㄕㄉㄜ 直接成“是的”；关闭时 ㄞㄋㄧˇ 仍为“爱你”", "Type ㄕㄉㄜ for 是的; when off, ㄞㄋㄧˇ is still 愛你", "ㄕㄉㄜ で「是的」を入力。オフでも ㄞㄋㄧˇ は「愛你」"},
     {"開啟後無法用數字標聲調", "开启后无法用数字标声调", "Disables tone numbers", "数字による声調入力は無効になります"},
     {"超過上限時，自動送出前面的完整詞，保留後面的音節供修改", "超过上限时，自动提交前面的完整词，保留后面的音节供修改", "Commit earlier words and keep the latest syllables editable", "先頭の単語を確定し、末尾の音節を編集可能にします"},
     {"組字區顯示按下的雙拼鍵，不展開為漢語拼音", "组字区显示按下的双拼键，不展开为汉语拼音", "Show typed keys instead of expanded Pinyin", "ピンインに展開せず、押したキーを表示します"},

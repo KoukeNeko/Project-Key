@@ -163,7 +163,7 @@
               <tk:SettingsCard x:Name="BoBanCard" Header="ㄅ半模式" Description="輸入聲調後用方向鍵選字，空白鍵翻頁">
                 <ToggleSwitch x:Name="BoBan" OffContent="" OnContent="" MinWidth="0" />
               </tk:SettingsCard>
-              <tk:SettingsCard x:Name="OmitTonesCard" Header="省略聲調" Description="ㄕㄉㄜ 直接成「是的」">
+              <tk:SettingsCard x:Name="OmitTonesCard" Header="省略聲調" Description="ㄕㄉㄜ 直接成「是的」；關閉時 ㄞㄋㄧˇ 仍為「愛你」">
                 <ToggleSwitch x:Name="OmitTones" OffContent="" OnContent="" MinWidth="0" />
               </tk:SettingsCard>
             </StackPanel>

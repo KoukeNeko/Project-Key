@@ -585,7 +585,7 @@ struct SettingsForm: View {
     add(.inputs, "繁體中文", "中文鍵盤\t注音\t鍵盤排列\t大千\t倚天\t許氏\t倚天 26 鍵\tIBM\t拼音（Beta）\t方案\t漢語拼音\t注音二式\t耶魯拼音\t華羅拼音\t通用拼音\t威妥瑪拼音\t國語羅馬字\t拉丁化新文字\t郵政式拼音\t法式拼音\t德式拼音\t雙拼\t微軟\t搜狗\t小鶴\t自然碼\t紫光\t智能 ABC\t拼音加加\t國標")
     add(.inputs, "簡體中文", "中文鍵盤\t與繁體相同\t注音\t鍵盤排列\t大千\t倚天\t許氏\t倚天 26 鍵\tIBM\t拼音（Beta）\t方案\t漢語拼音\t注音二式\t耶魯拼音\t華羅拼音\t通用拼音\t威妥瑪拼音\t國語羅馬字\t拉丁化新文字\t郵政式拼音\t法式拼音\t德式拼音\t雙拼\t微軟\t搜狗\t小鶴\t自然碼\t紫光\t智能 ABC\t拼音加加\t國標")
     add(.inputs, "ㄅ半模式", "注音\t輸入聲調後用方向鍵選字，空白鍵翻頁")
-    add(.inputs, "省略聲調", "注音\tㄕㄉㄜ 直接成「是的」")
+    add(.inputs, "省略聲調", "注音\tㄕㄉㄜ 直接成「是的」；關閉時 ㄞㄋㄧˇ 仍為「愛你」")
     add(.inputs, "送出後重選注音詞（Shift+Backspace）", "注音")
     add(.inputs, "數字鍵選字", "拼音與雙拼\t開啟後無法用數字標聲調")
     add(.inputs, "組字音節上限", "拼音與雙拼\t不限\t2 個音節\t4 個音節\t8 個音節\t16 個音節\t32 個音節\t超過上限時，自動送出前面的完整詞，保留後面的音節供修改")
@@ -1053,7 +1053,7 @@ struct SettingsForm: View {
         .disabled(!hasZhuyin)
         Toggle(isOn: $omitTones) {
           SettingTitle("省略聲調", color: sentenceLabel)
-          Text(ui("ㄕㄉㄜ 直接成「是的」"))
+          Text(ui("ㄕㄉㄜ 直接成「是的」；關閉時 ㄞㄋㄧˇ 仍為「愛你」"))
         }
         .disabled(!canOmitTones)
         Toggle(isOn: $zhuyinReconversion) { SettingTitle("送出後重選注音詞（Shift+Backspace）") }
@@ -3590,7 +3590,7 @@ private let interfaceMessages: [String: [String]] = [
   "拼音與雙拼": ["拼音和双拼", "Pinyin and Shuangpin", "ピンインと双拼"],
   "ㄅ半模式": ["ㄅ半模式", "BoBan mode", "ㄅ半モード"],
   "輸入聲調後用方向鍵選字，空白鍵翻頁": ["输入声调后用方向键选字，空格键翻页", "After a tone, use arrows to select and Space to page", "声調入力後、矢印で選択、スペースでページ移動"],
-  "ㄕㄉㄜ 直接成「是的」": ["ㄕㄉㄜ 直接成“是的”", "Type ㄕㄉㄜ for 是的", "ㄕㄉㄜ で「是的」を入力"],
+  "ㄕㄉㄜ 直接成「是的」；關閉時 ㄞㄋㄧˇ 仍為「愛你」": ["ㄕㄉㄜ 直接成“是的”；关闭时 ㄞㄋㄧˇ 仍为“爱你”", "Type ㄕㄉㄜ for 是的; when off, ㄞㄋㄧˇ is still 愛你", "ㄕㄉㄜ で「是的」を入力。オフでも ㄞㄋㄧˇ は「愛你」"],
   "開啟後無法用數字標聲調": ["开启后无法用数字标声调", "Disables tone numbers", "数字による声調入力は無効になります"],
   "超過上限時，自動送出前面的完整詞，保留後面的音節供修改": ["超过上限时，自动提交前面的完整词，保留后面的音节供修改", "Commit earlier words and keep the latest syllables editable", "先頭の単語を確定し、末尾の音節を編集可能にします"],
   "組字區顯示按下的雙拼鍵，不展開為漢語拼音": ["组字区显示按下的双拼键，不展开为汉语拼音", "Show typed keys instead of expanded Pinyin", "ピンインに展開せず、押したキーを表示します"],

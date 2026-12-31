@@ -387,12 +387,53 @@ int main(int argc, char** argv) {
     type(plain, keys);
     assert(plain.readingCount() == 2 && plain.text() == text);
   }
+  // A lone ㄝ, ㄟ or ㄥ is only rare words (誒): cut short by the next syllable, it was hit by mistake (#283).
+  for (const auto& [keys, text] : std::vector<std::pair<std::string, std::string>>{
+           {",su3", "你"},
+           {"osu3", "你"},
+           {"/283", "打"},
+           {",su3cl3", "你好"},
+           {"su3,cl3", "你好"},
+           {"k,su3", "你"},    // ㄝ in ㄜ's place
+           {",u1p3", "禀"},   // before symbols out of order
+           {",4su3", "誒你"},  // with its tone
+       }) {
+    plain.clear();
+    type(plain, keys);
+    assert(plain.text() == text && !plain.hasPendingReading());
+  }
+  plain.clear();
+  type(plain, ",su");
+  assert(plain.text() == "誒" && plain.pendingReading() == "ㄋㄧ");  // until the tone, which may yet join ㄝ
+  type(plain, "4");
+  assert(plain.readingCount() == 1 && find(plain, "ㄋㄧㄝˋ"));
+  plain.clear();
+  type(plain, "9su3");  // ㄞ is common words (愛)
+  assert(plain.readingCount() == 2);
+  // Left by Backspace, it stays, also where another stray joins the syllable after it (ㄥㄇㄧˇ is ㄇㄧㄥˇ).
+  plain.clear();
+  type(plain, ",s");
+  assert(plain.backspace());
+  type(plain, "/au3");
+  assert(plain.readingCount() == 2 && plain.text().starts_with("誒"));
+  // Ended on purpose, it stays; so do the words after the cursor.
+  plain.clear();
+  type(plain, ",");
+  plain.endOpenSyllable();
+  type(plain, "su3");
+  assert(plain.text() == "誒你");
+  plain.setCursor(1);
+  type(plain, ",cl3");
+  assert(plain.text() == "誒好你" && plain.cursor() == 2);
   // With tones omitted, ㄨㄗˋ is typed so on purpose: as typed it is a word (污漬), so it stays two syllables.
   {
     Composer toneless(lm, nullptr, nullptr, Composer::kContextWeight, Composer::kTrigramWeight, nullptr, Composer::kCharWeight,
                       nullptr, /*abbreviated=*/false, /*omitTones=*/true);
     type(toneless, "jy4");
     assert(toneless.readingCount() == 2 && !find(toneless, "ㄗㄨˋ"));
+    toneless.clear();
+    type(toneless, ",su3");
+    assert(toneless.text() == "誒你");
   }
   composer.clear();
   type(composer, "u8r");
