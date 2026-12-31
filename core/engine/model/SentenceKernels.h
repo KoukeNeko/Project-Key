@@ -1802,6 +1802,7 @@ inline void DequantizeQ4Row(const uint8_t* PK_RESTRICT src, int cols, float* PK_
     vst1q_f32(out + 24, vmulq_f32(vcvtq_f32_s32(vmovl_s16(vget_low_s16(hi1))), vscale));
     vst1q_f32(out + 28, vmulq_f32(vcvtq_f32_s32(vmovl_s16(vget_high_s16(hi1))), vscale));
   }
+  return;
 #elif PK_X86_SIMD
   if (X86Features().avx2Fma) {
     DequantizeQ4RowAvx2(src, cols, dst, Halves());
