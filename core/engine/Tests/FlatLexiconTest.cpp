@@ -92,35 +92,41 @@ int main(int argc, char** argv) {
   assert(!plain.hasUnigrams("ㄋㄨㄛˊ-ㄏㄞˋ"));
   std::ofstream(user) << "測試詞 ㄋㄧˇ-ㄏㄠˇ\n自訂詞 ㄋㄨㄛˊ-ㄏㄞˋ\n";
   std::ofstream(excluded) << "你好 ㄋㄧˇ-ㄏㄠˇ\n";
-  compiled.loadUserPhrases(user.string(), excluded.string());
-  const auto words = compiled.getUnigrams("ㄋㄧˇ-ㄏㄠˇ");
-  assert(!words.empty() && words.front().value() == "測試詞");
-  for (const auto& w : words) assert(w.value() != "你好");
+  // Test matchingTopReadings + user-phrase merge WITHOUT exclusions (exercises the top-K flat path).
   {
     using RC = ProjectKey::FlatLexicon::ReadingConstraint;
-    const auto topWithUser = compiled.matchingTopReadings({RC{"ㄋ", true, true}, RC{"ㄏ", true, true}}, 160);
+    ProjectKey::Lexicon compUser;
+    compUser.loadLanguageModel(text.string().c_str());
+    assert(compUser.hasFlatLexicon());
+    compUser.loadUserPhrases(user.string(), "");
+    const auto topWithUser = compUser.matchingTopReadings({RC{"ㄋ", true, true}, RC{"ㄏ", true, true}}, 160);
+    assert(topWithUser.size() <= 162);
     assert(std::find(topWithUser.begin(), topWithUser.end(), "ㄋㄨㄛˊ-ㄏㄞˋ") != topWithUser.end());
   }
-  // Excluding every word in the top-160 wildcard readings must still recover lower-scoring readings.
+  // Excluding every word in the top-160 wildcard readings (obtained before loading exclusions)
+  // must still recover lower-scoring readings.
   {
     using RC = ProjectKey::FlatLexicon::ReadingConstraint;
     const auto allWild = compiled.matchingReadings({RC{"ㄒ", true, true}, RC{"ㄧ", true, true}});
     const auto topWild = compiled.matchingTopReadings({RC{"ㄒ", true, true}, RC{"ㄧ", true, true}}, 160);
-    if (allWild.size() > topWild.size()) {
-      const auto allExcl = TestRoot() / "excluded_top160.txt";
-      std::ofstream exOut(allExcl);
-      for (const auto& r : topWild) {
-        for (const auto& u : plain.getUnigrams(r)) exOut << u.value() << ' ' << r << '\n';
-      }
-      exOut.close();
-      auto compExcl = std::make_shared<ProjectKey::Lexicon>();
-      compExcl->loadLanguageModel(text.string().c_str());
-      assert(compExcl->hasFlatLexicon());
-      compExcl->loadUserPhrases("", allExcl.string());
-      ProjectKey::ZhuyinModel zmExcl(compExcl, /*abbreviated=*/true, /*fuzzy=*/false);
-      assert(!zmExcl.getUnigrams("ㄒ*-ㄧ*").empty());
+    assert(allWild.size() > topWild.size());
+    const auto allExcl = TestRoot() / "excluded_top160.txt";
+    std::ofstream exOut(allExcl);
+    for (const auto& r : topWild) {
+      for (const auto& u : plain.getUnigrams(r)) exOut << u.value() << ' ' << r << '\n';
     }
+    exOut.close();
+    auto compExcl = std::make_shared<ProjectKey::Lexicon>();
+    compExcl->loadLanguageModel(text.string().c_str());
+    assert(compExcl->hasFlatLexicon());
+    compExcl->loadUserPhrases("", allExcl.string());
+    ProjectKey::ZhuyinModel zmExcl(compExcl, /*abbreviated=*/true, /*fuzzy=*/false);
+    assert(!zmExcl.getUnigrams("ㄒ*-ㄧ*").empty());
   }
+  compiled.loadUserPhrases(user.string(), excluded.string());
+  const auto words = compiled.getUnigrams("ㄋㄧˇ-ㄏㄠˇ");
+  assert(!words.empty() && words.front().value() == "測試詞");
+  for (const auto& w : words) assert(w.value() != "你好");
 
   // Test a different source of the same length and a truncated binary.
   const auto other = TestRoot() / "other.txt";
