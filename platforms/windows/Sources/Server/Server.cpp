@@ -1001,6 +1001,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
     const char* category = name == "typing-stats.txt" ? "打字統計" :
                            name == "phrases.txt" ? "自訂詞" :
                            name == "exclude-phrases.txt" ? "排除詞" :
+                           name == "english-phrases.txt" ? "英文自訂詞" :
                            name == "japanese-phrases.txt" ? "日文自訂詞" :
                            name == "japanese-exclude-phrases.txt" ? "日文排除詞" : "學習紀錄";
     Panels::NotifyStorageFailure(category, reason);
@@ -1020,7 +1021,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
   ProjectKey::EnsurePinyinLearning(gEnvironment);
   if (!gEnvironment.userPhrasesPath.empty()) {
     std::string data;
-    for (const auto& path : {gEnvironment.userPhrasesPath, ExcludedPhrasesPath(gEnvironment),
+    for (const auto& path : {gEnvironment.userPhrasesPath, ExcludedPhrasesPath(gEnvironment), EnglishPhrasesPath(gEnvironment),
                              JapanesePhrasesPath(gEnvironment), JapaneseExcludedPath(gEnvironment)}) {
       if (!LearningFile::Read(path, data, true, LearningFile::Format::Phrases)) Log(L"Cannot load protected phrase file");
     }

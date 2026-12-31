@@ -1249,6 +1249,19 @@ int main(int argc, char** argv) {
     assert(lm->userPhrasesProblem() == "自訂詞第 1 行的「X」查不到讀音，請手動附上注音，否則不會出現");
     assert(lm->isUserPhrase("ㄌㄧㄣˊ-ㄒㄧㄠˇ-ㄈㄥ", "林曉楓"));
 
+    // English has no Mandarin reading, whatever its length; with one given it is a word as any.
+    for (const char* word : {"Orca", "Kubernetes", "Orca Slicer", "Visual Studio Code"}) {
+      std::ofstream(phrases, std::ios::binary) << word << "\n";
+      lm->loadUserPhrases(phrases, "");
+      assert(lm->userPhrasesProblem() == "自訂詞第 1 行請改加到「英文自訂詞」，否則不會出現");
+    }
+    std::ofstream(phrases, std::ios::binary) << "Orca ou1-kxa3\n";  // a reading misspelled is still said
+    lm->loadUserPhrases(phrases, "");
+    assert(lm->userPhrasesProblem() == "自訂詞第 1 行的拼音「ou1-kxa3」無法辨識，不會出現");
+    std::ofstream(phrases, std::ios::binary) << "Orca ㄛ-ㄎㄚˇ\n";
+    lm->loadUserPhrases(phrases, "");
+    assert(lm->userPhrasesProblem().empty() && lm->isUserPhrase("ㄛ-ㄎㄚˇ", "Orca"));
+
     // Mixed error-line ordering without line-number drift.
     std::ofstream(phrases, std::ios::binary) << "輕量 ㄑㄧㄥ-ㄌ一ㄤˋ\n林X楓\n";
     lm->loadUserPhrases(phrases, "");

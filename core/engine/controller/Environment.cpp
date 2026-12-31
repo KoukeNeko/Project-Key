@@ -5,6 +5,7 @@
 #include <fstream>
 #include <sstream>
 #include <unordered_set>
+#include <utility>
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -153,6 +154,10 @@ std::string ExcludedPhrasesPath(const Environment& env) {
   return Utf8(Path(env.userPhrasesPath).parent_path() / "exclude-phrases.txt");
 }
 
+std::string EnglishPhrasesPath(const Environment& env) {
+  return Utf8(Path(env.userPhrasesPath).parent_path() / "english-phrases.txt");
+}
+
 std::string JapanesePhrasesPath(const Environment& env) {
   return Utf8(Path(env.userPhrasesPath).parent_path() / "japanese-phrases.txt");
 }
@@ -217,6 +222,20 @@ void ReloadUserPhrases(Environment& env) {
     refreshAliases = previousVersion != env.userPhrasesVersion;
     reload(*env.japanese, JapanesePhrasesPath(env), JapaneseExcludedPath(env), env.japanesePhrasesStamp, env.japaneseExcludedStamp);
   }
+  if (!env.mixedWords) return;
+  const std::string english = EnglishPhrasesPath(env);
+  Stamp stamp = stampOf(english);
+  if (stamp == env.englishPhrasesStamp) return;
+  std::string text;
+  do {
+    stamp = stampOf(english);
+    // Unreadable for now: the words stay as they are, and the next composition tries again.
+    if (!LearningFile::Read(english, text, true, LearningFile::Format::Phrases)) return;
+  } while (stampOf(english) != stamp);  // a plain file this reading encrypted, or one saved meanwhile
+  env.englishPhrasesStamp = stamp;
+  env.refines->cancelAndWait();
+  env.mixedWords->setUserWords(text);
+  env.userPhrasesVersion++;
 }
 
 std::string SymbolTablePath(const Environment& env) {
@@ -279,6 +298,15 @@ std::vector<std::string> DictationWords(const Environment& env) {
     }
     std::erase_if(words, [&](const auto& word) { return blocked.contains(word); });
     std::reverse(words.begin(), words.end());  // the file's newest words are at its end
+    // In turns with the English ones: the speech models take only the first few dozen.
+    std::vector<std::string> english = EnglishPhrases(ReadWholeFile(EnglishPhrasesPath(env)));
+    std::vector<std::string> phrases = std::exchange(words, {});
+    for (size_t i = 0; i < std::max(phrases.size(), english.size()); i++) {
+      if (i < phrases.size()) words.push_back(phrases[i]);
+      if (i >= english.size()) continue;
+      const std::string& word = english[english.size() - 1 - i];
+      if (!blocked.contains(word) && seen.insert(word).second) words.push_back(word);
+    }
   }
   // Flywheel: feed recently auto-learned user words into dictation vocabulary biasing as well.
   for (const auto& choices : {env.userChoices, env.pinyinUserChoices}) {

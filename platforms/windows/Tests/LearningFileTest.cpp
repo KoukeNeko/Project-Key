@@ -55,7 +55,7 @@ int main() {
   assert(model.save(Utf8(personal)));
   assert(LearningRecords::ForgetTyped(dir, {"台北市"}));
   assert(model.load(Utf8(personal)) && model.empty());
-  for (auto name : {"phrases.txt", "exclude-phrases.txt", "japanese-phrases.txt", "japanese-exclude-phrases.txt"}) {
+  for (auto name : {"phrases.txt", "exclude-phrases.txt", "english-phrases.txt", "japanese-phrases.txt", "japanese-exclude-phrases.txt"}) {
     auto file = dir / name;
     auto path = Utf8(file);
     std::ofstream(file, std::ios::binary) << "台北市";
