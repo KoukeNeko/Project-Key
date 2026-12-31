@@ -437,17 +437,26 @@ class FlatLexicon {
     // and top-K wildcard scans avoid per-element FileReads lookups.
     const size_t offBytes = (static_cast<size_t>(symbols_) + 1) * sizeof(uint32_t);
     symOffsets_.resize(static_cast<size_t>(symbols_) + 1);
-    std::memcpy(symOffsets_.data(), symbolsTable.data(), offBytes);
     const size_t poolBytes = symbolsTable.size() - offBytes;
     for (size_t i = 0; i < symOffsets_.size(); ++i) {
+      symOffsets_[i] = read<uint32_t>(symbolsTable, i * sizeof(uint32_t));
       if (symOffsets_[i] > poolBytes || (i > 0 && symOffsets_[i] < symOffsets_[i - 1])) {
         symOffsets_.clear();
         return false;
       }
     }
-    symPool_.assign(symbolsTable.data() + offBytes, poolBytes);
-    scoresCache_.resize(scores.size() / sizeof(double));
-    if (!scoresCache_.empty()) std::memcpy(scoresCache_.data(), scores.data(), scores.size());
+    symPool_.resize(poolBytes);
+    for (size_t off = 0; off < poolBytes;) {
+      const size_t take = std::min<size_t>(4096, poolBytes - off);
+      const char* src = view(symbolsTable.data() + offBytes + off, take);
+      std::copy_n(src, take, symPool_.data() + off);
+      off += take;
+    }
+    const size_t numScores = scores.size() / sizeof(double);
+    scoresCache_.resize(numScores);
+    for (size_t i = 0; i < numScores; ++i) {
+      scoresCache_[i] = read<double>(scores, i * sizeof(double));
+    }
     return true;
   }
 
