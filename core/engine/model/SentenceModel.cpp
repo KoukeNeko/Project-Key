@@ -274,7 +274,7 @@ bool SentenceModel::loadQuantized(const uint8_t* base, size_t size, bool q4) {
   auto readBytes = [&](void* dst, size_t bytes) -> bool {
     if (bytes > size - offset) return false;
     if (base) {
-      std::memcpy(dst, base + offset, bytes);
+      std::copy_n(base + offset, bytes, static_cast<uint8_t*>(dst));
     } else if (!pages_.readRange(dst, bytes, static_cast<int64_t>(offset))) {
       return false;
     }
@@ -441,6 +441,7 @@ bool SentenceModel::load(const std::string& path) {
       loaded = loadPkbm(base, fileLength_, /*q4=*/true, /*hasPhonetic=*/false, /*isReward=*/true);
     }
   }
+  if (loaded && isCausal()) loaded = computeRoot();
   if (!loaded) {
     layers_ = 0;
     readStream_ = false;
@@ -452,7 +453,6 @@ bool SentenceModel::load(const std::string& path) {
     pages_.close();
     return false;
   }
-  if (isCausal()) computeRoot();
   releasePages();  // header, biases and scales are in memory; drop clean file pages from startup RSS
   return true;
 }
@@ -809,18 +809,18 @@ SentenceModel::Node& SentenceModel::root(Cache& cache) const {
     assignSlots(&seeded, 1, cache);
     const size_t kvStride = rootKeys_.size();
     const size_t ksStride = rootKeyScales_.size();
-    std::memcpy(cache.keySlab.data() + node.slot * kvStride, rootKeys_.data(), kvStride * sizeof(int8_t));
-    std::memcpy(cache.keyScaleSlab.data() + node.slot * ksStride, rootKeyScales_.data(), ksStride * sizeof(float));
-    std::memcpy(cache.valueSlab.data() + node.slot * kvStride, rootValues_.data(), kvStride * sizeof(uint16_t));
-    std::memcpy(cache.outputSlab.data() + static_cast<size_t>(node.slot) * embd_, rootOutput_.data(),
-                rootOutput_.size() * sizeof(float));
+    std::copy_n(rootKeys_.data(), kvStride, cache.keySlab.data() + node.slot * kvStride);
+    std::copy_n(rootKeyScales_.data(), ksStride, cache.keyScaleSlab.data() + node.slot * ksStride);
+    std::copy_n(rootValues_.data(), kvStride, cache.valueSlab.data() + node.slot * kvStride);
+    std::copy_n(rootOutput_.data(), rootOutput_.size(),
+                cache.outputSlab.data() + static_cast<size_t>(node.slot) * embd_);
     node.logSum = rootLogSum_;
     node.used = cache.call;
   }
   return node;
 }
 
-void SentenceModel::computeRoot() {
+bool SentenceModel::computeRoot() {
   // With a second row, as a composition's first read had: Accelerate sums a single row differently.
   Cache cache;
   Node& node = cache.nodes[std::u32string(1, kStart)];
@@ -829,7 +829,7 @@ void SentenceModel::computeRoot() {
   after.position = 1;
   Node* nodes[] = {&node, &after};
   const uint32_t tokens[] = {kStart, kEnd};
-  run(nodes, tokens, 2, cache);
+  if (!run(nodes, tokens, 2, cache)) return false;
   const size_t kvStride = static_cast<size_t>(layers_) * embd_;
   const size_t ksStride = static_cast<size_t>(layers_) * heads_;
   rootKeys_.assign(cache.keySlab.data() + node.slot * kvStride, cache.keySlab.data() + (node.slot + 1) * kvStride);
@@ -839,6 +839,7 @@ void SentenceModel::computeRoot() {
   rootOutput_.assign(cache.outputSlab.data() + static_cast<size_t>(node.slot) * embd_,
                      cache.outputSlab.data() + static_cast<size_t>(node.slot + 1) * embd_);
   rootLogSum_ = node.logSum;
+  return true;
 }
 
 // Runs each node's position; a parent is in the cache already or earlier in the batch, whose keys
@@ -1501,10 +1502,7 @@ std::vector<double> SentenceModel::log10Probabilities(const std::vector<std::vec
         batch.push_back(&node);
         tokens.push_back(prefix.back());
         if (batch.size() == maxBatch) {
-          if (!flush(k)) {
-            result.assign(sentences.size(), 0.0);
-            return result;
-          }
+          if (!flush(k)) return {};
         }
       } else if (!ephemeral) {
         node.ephemeral = false;
@@ -1512,10 +1510,7 @@ std::vector<double> SentenceModel::log10Probabilities(const std::vector<std::vec
       parent = &node;
     }
   }
-  if (!flush(order.size())) {
-    result.assign(sentences.size(), 0.0);
-    return result;
-  }
+  if (!flush(order.size())) return {};
 #if !PK_KEEP_COMPOSITION_PAGES
   // Release transient widened/logit scratch buffers immediately so they do not stay resident while composing.
   ScratchBuffer<float>().swap(cache.scratch.widened);
@@ -1596,7 +1591,7 @@ bool SentenceModel::loadPkbm(const uint8_t* base, size_t size, bool q4, bool has
   auto readBytes = [&](void* dst, size_t bytes) -> bool {
     if (bytes > size - offset) return false;
     if (base) {
-      std::memcpy(dst, base + offset, bytes);
+      std::copy_n(base + offset, bytes, static_cast<uint8_t*>(dst));
     } else if (!pages_.readRange(dst, bytes, static_cast<int64_t>(offset))) {
       return false;
     }
@@ -2107,7 +2102,7 @@ std::vector<std::vector<double>> SentenceModel::scoreMaskedQueries(
     const bool isQ4 = blocks_[0].attnW.q4 != nullptr || blocks_[0].attnW.isQ4;
     constexpr int kStagesPerLayer = 7;
     const int vocabStages = normalize ? kVocabSlices : 0;
-    BurstStages stages(1 + layers_ * kStagesPerLayer + 2 + vocabStages);
+    BurstStages stages(1 + layers_ * kStagesPerLayer + 2 + 2 * vocabStages);
     std::atomic<bool> stale{false};
     std::atomic<bool> timedOut{false};
     std::atomic<bool> ioFailed{false};
@@ -2324,6 +2319,7 @@ std::vector<std::vector<double>> SentenceModel::scoreMaskedQueries(
       }
 
       // Stream tokenEmbedding in kVocabSlices slices (~2.1 MiB each) only when logSumExp is needed.
+      // Use a dedicated stage to advance embSlicePtrM so every chunk finishes reading the current slice first.
       for (int s = 0; s < vocabStages; ++s) {
         const int sliceBegin = (vocab_ * s) / kVocabSlices;
         const int sliceEnd = (vocab_ * (s + 1)) / kVocabSlices;
@@ -2351,6 +2347,8 @@ std::vector<std::vector<double>> SentenceModel::scoreMaskedQueries(
               }
             }
           }
+        });
+        stages.run(stage++, chunks, [&](int c) {
           if (c == 0) {
             if (readStream_) {
               if (s + 1 < kVocabSlices) {
@@ -2858,7 +2856,7 @@ std::vector<std::vector<double>> SentenceModel::scorePhoneticSequence(
     }
     double sumExp = 0.0;
     for (size_t k = 0; k < cands.size(); ++k) sumExp += std::exp(logits[k] - most);
-    const double logZ = most + std::log(sumExp);
+    const double logZ = most + std::log(std::max(sumExp, 1e-300));
     for (size_t k = 0; k < cands.size(); ++k) {
       results[j][k] = (logits[k] - logZ) * invLn10;
     }

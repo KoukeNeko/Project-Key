@@ -1246,7 +1246,7 @@ std::string ZhuyinComposer::popFront(size_t count) {
   undoableChoices_.clear();
   runnerUps_.clear();
   decoder_.popRefined(count);
-  setTextBefore(decoder_.hanBefore() + text);
+  setTextBefore(decoder_.rawTextBefore() + text);
   walk();
   return text;
 }

@@ -138,8 +138,8 @@ bool Bigram::wordEquals(uint32_t id, std::string_view target) const {
   if (off + need > file_.length()) return false;
   char stackBuf[256];
   const char* bytes = need <= sizeof(stackBuf) ? reads_.at(file_.data() + off, need, stackBuf) : (file_.data() + off);
-  uint16_t length;
-  std::memcpy(&length, bytes, sizeof length);
+  const uint16_t length = static_cast<uint16_t>(static_cast<unsigned char>(bytes[0]) |
+                                                (static_cast<unsigned char>(bytes[1]) << 8));
   return length == target.size() && std::memcmp(bytes + sizeof length, target.data(), length) == 0;
 }
 

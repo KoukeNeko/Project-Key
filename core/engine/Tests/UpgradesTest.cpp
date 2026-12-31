@@ -1722,6 +1722,40 @@ void TestRoute1Models(std::shared_ptr<Lexicon> lm) {
     assert(ProjectKey::CharModel::CodePoints(dec.rawTextBefore()).size() == 112);
   }
 
+  // 5. Truncated streaming Q4 causal model must fail explicitly (return {}) rather than 0.0 scores.
+  {
+    const std::string truncPath = TempPath("UpgradesTest-trunc-q4.bin");
+    {
+      std::ofstream out(truncPath, std::ios::binary);
+      out.write("PKSM0003", 8);
+      for (uint32_t v : {vocab, layers, heads, embd, context, 0u}) writeU32(out, v);
+      out.write(reinterpret_cast<const char*>(cp.data()), static_cast<std::streamsize>(cp.size() * sizeof(uint32_t)));
+      writeZeroI8(out, vocab, embd);
+      writeF32(out, std::vector<float>(context * embd, 0.0f));
+      writeF32(out, std::vector<float>(embd, 1.0f)); writeF32(out, std::vector<float>(embd, 0.0f));
+      writeZeroQ4(out, embd, 3 * embd); writeF32(out, std::vector<float>(3 * embd, 0.0f));
+      writeZeroQ4(out, embd, embd);     writeF32(out, std::vector<float>(embd, 0.0f));
+      writeF32(out, std::vector<float>(embd, 1.0f)); writeF32(out, std::vector<float>(embd, 0.0f));
+      writeZeroQ4(out, embd, 4 * embd); writeF32(out, std::vector<float>(4 * embd, 0.0f));
+      writeZeroQ4(out, 4 * embd, embd); writeF32(out, std::vector<float>(embd, 0.0f));
+      writeF32(out, std::vector<float>(embd, 1.0f)); writeF32(out, std::vector<float>(embd, 0.0f));
+    }
+    {
+      SentenceModel m;
+      assert(m.load(truncPath) && m.isCausal());
+      // Truncate file on disk after load to simulate a mid-session streaming I/O failure (POSIX allows
+      // truncating an open file; Windows disallows external write sharing on open model handles).
+      std::error_code truncEc;
+      std::filesystem::resize_file(truncPath, 64, truncEc);
+      if (!truncEc) {
+        SentenceModel::Cache cache;
+        auto scores = m.log10Probabilities({{5, 6}}, cache);
+        assert(scores.empty());
+      }
+    }
+    std::remove(truncPath.c_str());
+  }
+
   std::printf("  [ok] Route 1 Models (PKBM0003 phonetic, PKRR0001 reward/guard, PKBP0001 BPE/GQA/corrupt headers)\n");
 }
 

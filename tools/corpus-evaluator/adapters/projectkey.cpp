@@ -177,7 +177,10 @@ int main(int argc, char** argv) {
       if (measureTones && std::string_view(" 3467").find(line[i]) != std::string_view::npos) tones.push_back(keyMs);
     }
     if (finalOnly && composer.refinePending()) {
+      auto start = std::chrono::steady_clock::now();
       composer.refine();
+      std::chrono::duration<double, std::milli> elapsed = std::chrono::steady_clock::now() - start;
+      refines.push_back(elapsed.count());
     }
     std::printf("\t%s", composer.text().c_str());
     if (std::getenv("PK_DOUBTFUL")) {

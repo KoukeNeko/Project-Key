@@ -506,6 +506,7 @@ bool LatticeDecoder::Rerank::scorePaths() {
   }
 #endif
   lm_ = sentences_.log10Probabilities(encoded, decoder_.sentenceCache_);
+  if (lm_.size() != encoded.size()) return false;
   walked_ = uniquePaths_[scored_[walkScored_]].indices;
   walkedTokens_ = std::move(encoded[walkScored_]);
   for (int c : walked_) walk_.clearRareReading(c);
@@ -541,6 +542,7 @@ bool LatticeDecoder::Rerank::acceptBest(Trials& trials, double margin) {
   std::vector<CandidatePath>& paths = trials.paths;
   if (paths.empty()) return false;
   std::vector<double> lm = sentences_.log10Probabilities(trials.tokens, decoder_.sentenceCache_, /*ephemeral=*/true);
+  if (lm.size() != paths.size()) return false;
   size_t top = 0;
   for (size_t j = 1; j < paths.size(); j++) {
     if (paths[j].adjusted + weight_ * lm[j] > paths[top].adjusted + weight_ * lm[top]) top = j;
@@ -1100,7 +1102,10 @@ bool LatticeDecoder::Rerank::applyLocalSpanBidirectional(const SentenceModel& bi
             if (tok) {
               addPrefix(*tok);
               const double adj = walkScoreOf(composed) - rareSwaps(composed);
-              const double lm = sentences_.log10Probabilities({*tok}, decoder_.sentenceCache_, /*ephemeral=*/true)[0];
+              const std::vector<double> lmVec =
+                  sentences_.log10Probabilities({*tok}, decoder_.sentenceCache_, /*ephemeral=*/true);
+              if (lmVec.size() != 1) return true;
+              const double lm = lmVec[0];
               const double compFused = adj + weight_ * lm + totalBidirDelta;
               if (compFused > fused_[best_] + bestSingleGain) {
                 size_t pathIdx;
@@ -1492,16 +1497,18 @@ bool LatticeDecoder::Rerank::applyPhoneticBidirectional(const SentenceModel& bid
       if (!p2hTrials.paths.empty()) {
         std::vector<double> plm =
             sentences_.log10Probabilities(p2hTrials.tokens, decoder_.sentenceCache_, /*ephemeral=*/true);
-        for (size_t i = 0; i < p2hTrials.paths.size(); ++i) {
-          if (seenText_.count(p2hTrials.paths[i].text)) continue;
-          const double f = p2hTrials.paths[i].adjusted + weight_ * plm[i];
-          const size_t uIdx = uniquePaths_.size();
-          seenText_[p2hTrials.paths[i].text] = uIdx;
-          scored_.push_back(uIdx);
-          uniquePaths_.push_back(std::move(p2hTrials.paths[i]));
-          lm_.push_back(plm[i]);
-          fused_.push_back(f);
-          runnerUp_.push_back(false);
+        if (plm.size() == p2hTrials.paths.size()) {
+          for (size_t i = 0; i < p2hTrials.paths.size(); ++i) {
+            if (seenText_.count(p2hTrials.paths[i].text)) continue;
+            const double f = p2hTrials.paths[i].adjusted + weight_ * plm[i];
+            const size_t uIdx = uniquePaths_.size();
+            seenText_[p2hTrials.paths[i].text] = uIdx;
+            scored_.push_back(uIdx);
+            uniquePaths_.push_back(std::move(p2hTrials.paths[i]));
+            lm_.push_back(plm[i]);
+            fused_.push_back(f);
+            runnerUp_.push_back(false);
+          }
         }
       }
     }
@@ -1629,6 +1636,7 @@ bool LatticeDecoder::Rerank::applyPhoneticBidirectional(const SentenceModel& bid
                 newBest = si;
               }
             }
+            if (newBest != best_) bidirConfirmedBest_ = true;
             best_ = newBest;
           }
         }

@@ -256,7 +256,7 @@ class SentenceModel {
   void assignSlots(Node* const* nodes, int rows, Cache& cache) const;
   // The cache's [CLS] node, copied from what load() read: every composition starts there.
   Node& root(Cache& cache) const;
-  void computeRoot();
+  bool computeRoot();
   std::pair<size_t, size_t> weightByteRange(const WeightMatrix& w) const;
   bool dequantizeInt8RowAt(const WeightMatrix& w, uint32_t row, float* dst, std::vector<int8_t>& raw) const;
   bool readPosRow(const BidirectionalHead& head, int pos, float* dst) const;

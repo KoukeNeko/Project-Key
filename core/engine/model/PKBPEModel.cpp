@@ -362,7 +362,7 @@ std::vector<double> PKBPEModel::scoreCandidates(std::string_view beforeUtf8,
     if (scoreQuoteOnEmpty) suffixIds = encode(kCloseQuote);
   }
   const int P = static_cast<int>(prefixIds.size());
-  if (P >= maxLen_ - 2) return scores;
+  if (P >= maxLen_ - 2) return {};
 
   std::vector<std::vector<uint32_t>> candFull(K);
   for (size_t k = 0; k < K; ++k) {
@@ -431,7 +431,7 @@ std::vector<double> PKBPEModel::scoreCandidates(std::string_view beforeUtf8,
     candRowLen[k] = static_cast<int>(rowToks.size()) - candRowStart[k];
   }
   const int R = static_cast<int>(rowToks.size());
-  if (R == 0 || targets.empty()) return scores;
+  if (R == 0 || targets.empty()) return {};
 
   const int e = embd_;
   const int headDim = e / heads_;
