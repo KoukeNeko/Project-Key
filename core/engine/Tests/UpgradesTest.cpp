@@ -1591,6 +1591,9 @@ void TestRoute1Models(std::shared_ptr<Lexicon> lm) {
     assert(rw.size() == 1);
     const double expected = 1.25 + 2.0 * 0.5 / std::sqrt(2.0);
     assert(std::abs(rw[0] - expected) < 1e-4);
+    assert(reward->scoreSequenceRewards({}, {}, {}).empty());
+    assert(reward->scoreSequenceRewards({{}}, {0}, {0}).empty());
+    assert(reward->scoreSequenceRewards({{2, 5, 3}}, {-1}, {1}).empty());
     // Must not crash or run masked MLM on a reward model.
     auto masked = reward->scoreMaskedQueries({{2, 4, 3}}, {1}, {{7, 8}});
     assert(masked.size() == 1 && masked[0][0] == 0.0 && masked[0][1] == 0.0);
@@ -1748,6 +1751,9 @@ void TestRoute1Models(std::shared_ptr<Lexicon> lm) {
       if (m.isReadStreaming()) {
         std::error_code truncEc;
         std::filesystem::resize_file(truncPath, 64, truncEc);
+#if !defined(_WIN32)
+        assert(!truncEc);
+#endif
         if (!truncEc) {
           SentenceModel::Cache cache;
           auto scores = m.log10Probabilities({{5, 6}}, cache);

@@ -1345,13 +1345,14 @@ bool LatticeDecoder::Rerank::applyPhoneticBidirectional(const SentenceModel& bid
   }
   if (decoder_.sentenceCache_.cancel && decoder_.sentenceCache_.cancel->isBidirExpired()) return true;
 
+  constexpr double kP2hMissingLogProb = -10.0;
   auto lookupLp = [&](size_t j, uint32_t tok) -> double {
     if (!isMaskedUnit[j]) return 0.0;
     const auto& ct = candTokens[j];
     for (size_t k = 0; k < ct.size(); ++k) {
       if (ct[k] == tok) return p2hLp[j][k];
     }
-    return -10.0;
+    return kP2hMissingLogProb;
   };
 
   // Candidate Injection: P2H-guided beam search over lexicon words + top-4 P2H single-char proposals.
@@ -1619,12 +1620,15 @@ bool LatticeDecoder::Rerank::applyPhoneticBidirectional(const SentenceModel& bid
             std::vector<double> p3Score(topCands.size(), 0.0);
             for (const P3Ref& r : refs) {
               const auto& ct = candTokens[r.dpPos];
+              bool found = false;
               for (size_t k = 0; k < ct.size(); ++k) {
                 if (ct[k] == r.tok) {
                   p3Score[r.ci] += uniqScores[r.uniqIdx][r.dpPos][k];
+                  found = true;
                   break;
                 }
               }
+              if (!found) p3Score[r.ci] += kP2hMissingLogProb;
             }
             applyCandidateScoreDeltas(topCands, p3Score, kP2hPass3Weight, /*shiftByMin=*/true);
           }
@@ -1768,46 +1772,12 @@ void LatticeDecoder::Rerank::applyBidirectional() {
   std::vector<double> candMlm(cands.size(), 0.0);
   for (const Ref& r : refs) candMlm[r.candIdx] += scores[r.uniqIdx][r.tgtIdx];
 
-  // Shift by minMlm so every scored candidate gets a non-negative bonus >= 0.
-  // Pairwise differences among cands stay exact while excluded lower-scoring paths cannot overtake them.
-  const double minMlm = *std::min_element(candMlm.begin(), candMlm.end());
-  double bestMlm = minMlm;
-  for (size_t ci = 0; ci < cands.size(); ++ci) {
-    if (cands[ci] == best_) {
-      bestMlm = candMlm[ci];
-      break;
-    }
-  }
-  size_t bestCand = best_;
-  double bestScore = -INFINITY, bestDelta = 0.0;
-  for (size_t ci = 0; ci < cands.size(); ++ci) {
-    const size_t j = cands[ci];
-    const double delta = kBidirectionalWeight * (candMlm[ci] - minMlm);
-    fused_[j] += delta;
-    if (weight_ > 0.0) lm_[j] += delta / weight_;
-    // A runner-up that missed the unidirectional margin may win only if bidir actually favors it over best_.
-    if (j != best_ && runnerUp_[j] && candMlm[ci] <= bestMlm) continue;
-    if (fused_[j] > bestScore) {
-      bestScore = fused_[j];
-      bestDelta = delta;
-      bestCand = j;
-    }
-  }
-  if (!walkInCands) {
-    // The walk was not compared, so the bonus says nothing against it: the winner keeps the lead over it
-    // that it had before, which is what the swap guards in run() judge.
-    fused_[walkScored_] += bestDelta;
-    if (weight_ > 0.0) lm_[walkScored_] += bestDelta / weight_;
-  }
-  for (size_t ci = 0; ci < cands.size(); ++ci) {
-    if (cands[ci] == bestCand && candMlm[ci] > bestMlm) bidirConfirmedBest_ = true;
-  }
-  best_ = bestCand;
+  applyCandidateScoreDeltas(cands, candMlm, kBidirectionalWeight, /*shiftByMin=*/true, /*markMultiStage=*/false);
 }
 
 void LatticeDecoder::Rerank::applyCandidateScoreDeltas(const std::vector<size_t>& cands,
                                                        const std::vector<double>& scores,
-                                                       double weight, bool shiftByMin) {
+                                                       double weight, bool shiftByMin, bool markMultiStage) {
   if (scores.size() != cands.size() || cands.empty()) return;
   const double refSc = shiftByMin ? *std::min_element(scores.begin(), scores.end())
                                   : *std::max_element(scores.begin(), scores.end());
@@ -1838,11 +1808,12 @@ void LatticeDecoder::Rerank::applyCandidateScoreDeltas(const std::vector<size_t>
     }
   }
   if (!walkInCands) {
+    // The walk was not compared, so the delta says nothing against it: the winner keeps its prior lead over it.
     fused_[walkScored_] += bestDelta;
     if (weight_ > 0.0) lm_[walkScored_] += bestDelta / weight_;
   }
   if (newBest != best_ && newBestModelScore > bestModelScore) bidirConfirmedBest_ = true;
-  multiStageRan_ = true;
+  if (markMultiStage) multiStageRan_ = true;
   best_ = newBest;
 }
 
@@ -2027,6 +1998,7 @@ bool LatticeDecoder::Rerank::weakReplacement() const {
   if (!alt || at >= walkedTokens_.size() || at >= static_cast<size_t>(sentences_.context() - 1)) return false;
   const double gain = sentences_.log10Next(walkedTokens_, at, *alt, decoder_.sentenceCache_) -
                       sentences_.log10Next(walkedTokens_, at, walkedTokens_[at], decoder_.sentenceCache_);
+  if (!std::isfinite(gain)) return true;
   // 在/再 proposals bypass the normal gain check. When local models
   // disagree with that proposal, require positive evidence at the edit.
   bool forcedPair = (fromText == "在" && toText == "再") || (fromText == "再" && toText == "在");

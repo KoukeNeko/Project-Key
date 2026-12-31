@@ -2871,8 +2871,7 @@ std::vector<double> SentenceModel::scoreSequenceRewards(
     const CancelToken* cancel,
     Cache::Scratch* externalScratch) const {
   const size_t B = seqs.size();
-  std::vector<double> results(B, 0.0);
-  if (!isLoaded() || !isRewardReranker() || B == 0 || compStarts.size() != B || compLens.size() != B) return results;
+  if (!isLoaded() || !isRewardReranker() || B == 0 || compStarts.size() != B || compLens.size() != B) return {};
 
   const int e = embd_, headSize = e / heads_;
   const float invSqrtHead = 1.0f / std::sqrt(static_cast<float>(headSize));
@@ -2946,7 +2945,7 @@ std::vector<double> SentenceModel::scoreSequenceRewards(
   int totalRows = 0;
   for (size_t b = 0; b < B; ++b) {
     const int len = static_cast<int>(std::min<size_t>(seqs[b].size(), static_cast<size_t>(context_)));
-    if (len <= 0) return results;
+    if (len <= 0 || compStarts[b] < 0 || compLens[b] < 0) return {};
     seqStart[b] = totalRows;
     seqLen[b] = len;
     for (int t = 0; t < len; ++t) rowSeq.push_back(static_cast<int>(b));
@@ -3256,6 +3255,7 @@ std::vector<double> SentenceModel::scoreSequenceRewards(
   if (ioFailed.load(std::memory_order_relaxed)) return {};
 #endif
 
+  std::vector<double> results(B, 0.0);
   for (size_t b = 0; b < B; ++b) {
     const float* clsH = maskedA.data() + b * static_cast<size_t>(e);
     const double rSeq = static_cast<double>(DotProduct(clsH, head.clsProjW.data(), e)) + static_cast<double>(head.clsProjB);
