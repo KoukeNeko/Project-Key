@@ -93,6 +93,7 @@ class LatticeDecoder::Rerank {
   void applyBidirectional();
   void applyRewardReranker();
   void applyPKBPEReranker();
+  void releaseScratch();
   void applyCandidateScoreDeltas(const std::vector<size_t>& cands, const std::vector<double>& scores, double weight,
                                  bool shiftByMin = false, bool markMultiStage = true);
   bool applyPhoneticBidirectional(const SentenceModel& bidir, const std::vector<uint32_t>& leftPrefix);

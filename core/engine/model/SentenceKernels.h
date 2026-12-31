@@ -960,6 +960,78 @@ PK_TARGET_AVX2_FMA inline void MatMulTransposedBlockInt8Avx2(const float* PK_RES
   }
 }
 
+PK_TARGET_AVX2_FMA inline void DequantizeQ4RowAvx2(const uint8_t* PK_RESTRICT src, int cols, float* PK_RESTRICT dst,
+                                                   const float* PK_RESTRICT halves) {
+  const int groups = cols >> 5;
+  const __m128i mask0f = _mm_set1_epi8(0x0F);
+  const __m128i bias8 = _mm_set1_epi8(8);
+  for (int g = 0; g < groups; ++g) {
+    const uint8_t* blk = src + static_cast<size_t>(g) * kQ4BlockBytes;
+    const __m256 vscale = _mm256_set1_ps(halves[Q4ScaleBits(blk)]);
+    const __m128i packed = _mm_loadu_si128(reinterpret_cast<const __m128i*>(blk + 2));
+    const __m128i lo = _mm_sub_epi8(_mm_and_si128(packed, mask0f), bias8);
+    const __m128i hi = _mm_sub_epi8(_mm_and_si128(_mm_srli_epi16(packed, 4), mask0f), bias8);
+    float* out = dst + static_cast<size_t>(g) * 32;
+    _mm256_storeu_ps(out, _mm256_mul_ps(vscale, _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(lo))));
+    _mm256_storeu_ps(out + 8, _mm256_mul_ps(vscale, _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_srli_si128(lo, 8)))));
+    _mm256_storeu_ps(out + 16, _mm256_mul_ps(vscale, _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(hi))));
+    _mm256_storeu_ps(out + 24, _mm256_mul_ps(vscale, _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_srli_si128(hi, 8)))));
+  }
+}
+
+template <int R>
+PK_TARGET_AVX2_FMA inline void MatMulTransposedTileQ4Avx2(const float* PK_RESTRICT x, int in, int out,
+                                                          const uint8_t* PK_RESTRICT w, float* PK_RESTRICT y,
+                                                          int b0, int v, const float* PK_RESTRICT halves) {
+  const int groups = in >> 5;
+  const uint8_t* rowW = w + static_cast<size_t>(v) * static_cast<size_t>(groups) * kQ4BlockBytes;
+  const __m128i mask0f = _mm_set1_epi8(0x0F);
+  const __m128i bias8 = _mm_set1_epi8(8);
+  __m256 acc[R];
+  for (int r = 0; r < R; ++r) acc[r] = _mm256_setzero_ps();
+  for (int g = 0; g < groups; ++g) {
+    const uint8_t* blk = rowW + static_cast<size_t>(g) * kQ4BlockBytes;
+    const __m256 vscale = _mm256_set1_ps(halves[Q4ScaleBits(blk)]);
+    const __m128i packed = _mm_loadu_si128(reinterpret_cast<const __m128i*>(blk + 2));
+    const __m128i lo = _mm_sub_epi8(_mm_and_si128(packed, mask0f), bias8);
+    const __m128i hi = _mm_sub_epi8(_mm_and_si128(_mm_srli_epi16(packed, 4), mask0f), bias8);
+    const __m256 w0 = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(lo));
+    const __m256 w1 = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_srli_si128(lo, 8)));
+    const __m256 w2 = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(hi));
+    const __m256 w3 = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_srli_si128(hi, 8)));
+    const int k = g * 32;
+    for (int r = 0; r < R; ++r) {
+      const float* xr = x + static_cast<size_t>(b0 + r) * in + k;
+      __m256 gs = _mm256_mul_ps(_mm256_loadu_ps(xr), w0);
+      gs = _mm256_fmadd_ps(_mm256_loadu_ps(xr + 8), w1, gs);
+      gs = _mm256_fmadd_ps(_mm256_loadu_ps(xr + 16), w2, gs);
+      gs = _mm256_fmadd_ps(_mm256_loadu_ps(xr + 24), w3, gs);
+      acc[r] = _mm256_fmadd_ps(vscale, gs, acc[r]);
+    }
+  }
+  for (int r = 0; r < R; ++r) y[static_cast<size_t>(b0 + r) * out + v] = HorizontalSum256(acc[r]);
+}
+
+PK_TARGET_AVX2_FMA inline void MatMulTransposedBlockQ4Avx2(const float* PK_RESTRICT x, int rows, int in, int out,
+                                                           const uint8_t* PK_RESTRICT w, float* PK_RESTRICT y,
+                                                           int from, int to, const float* PK_RESTRICT halves) {
+  int b = 0;
+  for (; b + 4 <= rows; b += 4) {
+    for (int v = from; v < to; ++v) MatMulTransposedTileQ4Avx2<4>(x, in, out, w, y, b, v, halves);
+  }
+  if (b + 3 <= rows) {
+    for (int v = from; v < to; ++v) MatMulTransposedTileQ4Avx2<3>(x, in, out, w, y, b, v, halves);
+    b += 3;
+  }
+  if (b + 2 <= rows) {
+    for (int v = from; v < to; ++v) MatMulTransposedTileQ4Avx2<2>(x, in, out, w, y, b, v, halves);
+    b += 2;
+  }
+  if (b < rows) {
+    for (int v = from; v < to; ++v) MatMulTransposedTileQ4Avx2<1>(x, in, out, w, y, b, v, halves);
+  }
+}
+
 PK_TARGET_AVX2_FMA inline void GeluAvx2(float* PK_RESTRICT data, int n) {
   const __m256 vhalf = _mm256_set1_ps(0.5f);
   const __m256 vone = _mm256_set1_ps(1.0f);
@@ -1492,6 +1564,62 @@ inline void MatMulTransposedBlockInt8Neon(const float* PK_RESTRICT x, int rows, 
     for (; v < to; v++) MatMulTransposedTileInt8Neon<1, 1>(x, in, out, w, scales, y, b, v);
   }
 }
+
+template <int R>
+inline void MatMulTransposedTileQ4Neon(const float* PK_RESTRICT x, int in, int out, const uint8_t* PK_RESTRICT w,
+                                       float* PK_RESTRICT y, int b0, int v, const float* PK_RESTRICT halves) {
+  const int groups = in >> 5;
+  const uint8_t* rowW = w + static_cast<size_t>(v) * static_cast<size_t>(groups) * kQ4BlockBytes;
+  const uint8x16_t mask0f = vdupq_n_u8(0x0F);
+  const int8x16_t bias8 = vdupq_n_s8(8);
+  float32x4_t acc[R];
+  for (int r = 0; r < R; ++r) acc[r] = vdupq_n_f32(0.0f);
+  for (int g = 0; g < groups; ++g) {
+    const uint8_t* blk = rowW + static_cast<size_t>(g) * kQ4BlockBytes;
+    const float32x4_t vscale = vdupq_n_f32(halves[Q4ScaleBits(blk)]);
+    const uint8x16_t packed = vld1q_u8(blk + 2);
+    const int8x16_t lo = vsubq_s8(vreinterpretq_s8_u8(vandq_u8(packed, mask0f)), bias8);
+    const int8x16_t hi = vsubq_s8(vreinterpretq_s8_u8(vshrq_n_u8(packed, 4)), bias8);
+    const int16x8_t lo0 = vmovl_s8(vget_low_s8(lo));
+    const int16x8_t lo1 = vmovl_s8(vget_high_s8(lo));
+    const int16x8_t hi0 = vmovl_s8(vget_low_s8(hi));
+    const int16x8_t hi1 = vmovl_s8(vget_high_s8(hi));
+    const float32x4_t wf[8] = {
+        vcvtq_f32_s32(vmovl_s16(vget_low_s16(lo0))),  vcvtq_f32_s32(vmovl_s16(vget_high_s16(lo0))),
+        vcvtq_f32_s32(vmovl_s16(vget_low_s16(lo1))),  vcvtq_f32_s32(vmovl_s16(vget_high_s16(lo1))),
+        vcvtq_f32_s32(vmovl_s16(vget_low_s16(hi0))),  vcvtq_f32_s32(vmovl_s16(vget_high_s16(hi0))),
+        vcvtq_f32_s32(vmovl_s16(vget_low_s16(hi1))),  vcvtq_f32_s32(vmovl_s16(vget_high_s16(hi1))),
+    };
+    const int k = g * 32;
+    for (int r = 0; r < R; ++r) {
+      const float* xr = x + static_cast<size_t>(b0 + r) * in + k;
+      float32x4_t gs = vmulq_f32(vld1q_f32(xr), wf[0]);
+      for (int j = 1; j < 8; ++j) gs = vfmaq_f32(gs, vld1q_f32(xr + j * 4), wf[j]);
+      acc[r] = vfmaq_f32(acc[r], vscale, gs);
+    }
+  }
+  for (int r = 0; r < R; ++r) y[static_cast<size_t>(b0 + r) * out + v] = vaddvq_f32(acc[r]);
+}
+
+inline void MatMulTransposedBlockQ4Neon(const float* PK_RESTRICT x, int rows, int in, int out,
+                                        const uint8_t* PK_RESTRICT w, float* PK_RESTRICT y,
+                                        int from, int to, const float* PK_RESTRICT halves) {
+  int b = 0;
+  for (; b + 4 <= rows; b += 4) {
+    for (int v = from; v < to; ++v) MatMulTransposedTileQ4Neon<4>(x, in, out, w, y, b, v, halves);
+  }
+  if (b + 3 <= rows) {
+    for (int v = from; v < to; ++v) MatMulTransposedTileQ4Neon<3>(x, in, out, w, y, b, v, halves);
+    b += 3;
+  }
+  if (b + 2 <= rows) {
+    for (int v = from; v < to; ++v) MatMulTransposedTileQ4Neon<2>(x, in, out, w, y, b, v, halves);
+    b += 2;
+  }
+  if (b < rows) {
+    for (int v = from; v < to; ++v) MatMulTransposedTileQ4Neon<1>(x, in, out, w, y, b, v, halves);
+  }
+}
 #endif
 
 // y[0..n) += a * row[0..n), the loop every portable matrix product spends its time in.
@@ -1674,7 +1802,13 @@ inline void DequantizeQ4Row(const uint8_t* PK_RESTRICT src, int cols, float* PK_
     vst1q_f32(out + 24, vmulq_f32(vcvtq_f32_s32(vmovl_s16(vget_low_s16(hi1))), vscale));
     vst1q_f32(out + 28, vmulq_f32(vcvtq_f32_s32(vmovl_s16(vget_high_s16(hi1))), vscale));
   }
-#else
+  return;
+#elif PK_X86_SIMD
+  if (X86Features().avx2Fma) {
+    DequantizeQ4RowAvx2(src, cols, dst, Halves());
+    return;
+  }
+#endif
   const float* halves = Halves();
   for (int g = 0; g < groups; ++g) {
     const uint8_t* blk = src + static_cast<size_t>(g) * kQ4BlockBytes;
@@ -1686,7 +1820,38 @@ inline void DequantizeQ4Row(const uint8_t* PK_RESTRICT src, int cols, float* PK_
       out[16 + i] = s * static_cast<float>(static_cast<int>(b >> 4) - 8);
     }
   }
+}
+
+inline void MatMulTransposedBlockQ4(const float* x, int rows, int in, int out, const uint8_t* w, float* y, int from,
+                                    int to, float* scratchTile) {
+  if (from >= to || rows <= 0) return;
+#if PK_USE_APPLE_ACCELERATE
+  if (__builtin_available(macOS 13.3, iOS 16.4, *)) {
+    const int cols = to - from;
+    const size_t rowBytes = static_cast<size_t>(in >> 5) * kQ4BlockBytes;
+    for (int vi = 0; vi < cols; ++vi) {
+      DequantizeQ4Row(w + static_cast<size_t>(from + vi) * rowBytes, in, scratchTile + static_cast<size_t>(vi) * in);
+    }
+    cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans, rows, cols, in, 1.0f, x, in, scratchTile, in, 0.0f, y + from,
+                out);
+    return;
+  }
+#elif PK_X86_SIMD
+  if (X86Features().avx2Fma) {
+    MatMulTransposedBlockQ4Avx2(x, rows, in, out, w, y, from, to, Halves());
+    return;
+  }
+#elif PK_ARM_NEON
+  MatMulTransposedBlockQ4Neon(x, rows, in, out, w, y, from, to, Halves());
+  return;
 #endif
+  const size_t rowBytes = static_cast<size_t>(in >> 5) * kQ4BlockBytes;
+  for (int v = from; v < to; ++v) {
+    DequantizeQ4Row(w + static_cast<size_t>(v) * rowBytes, in, scratchTile);
+    for (int r = 0; r < rows; ++r) {
+      y[static_cast<size_t>(r) * out + v] = DotProduct(x + static_cast<size_t>(r) * in, scratchTile, in);
+    }
+  }
 }
 
 inline void MatMulColsRangeQ4(const float* x, int rows, int in, int out, const uint8_t* q4, const float* bias,

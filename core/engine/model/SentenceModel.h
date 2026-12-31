@@ -124,6 +124,24 @@ class SentenceModel {
       std::vector<int8_t> rawTok;
       ScratchBuffer<float> all, widened, maskedA;
       std::vector<float> posRow, headIn, headOut;
+      void releaseBuffers() {
+        ScratchBuffer<float>().swap(x);
+        ScratchBuffer<float>().swap(a);
+        ScratchBuffer<float>().swap(out);
+        ScratchBuffer<float>().swap(hidden);
+        ScratchBuffer<float>().swap(maskedA);
+        ScratchBuffer<float>().swap(all);
+        ScratchBuffer<float>().swap(widened);
+      }
+      void releaseAll() {
+        releaseBuffers();
+        std::vector<float>().swap(weights);
+        std::vector<float>().swap(tokRow);
+        std::vector<int8_t>().swap(rawTok);
+        std::vector<float>().swap(posRow);
+        std::vector<float>().swap(headIn);
+        std::vector<float>().swap(headOut);
+      }
     };
     std::unordered_map<std::u32string, Node> nodes;
     // Per-node KV and output storage in contiguous ScratchBuffers so macOS/Windows/Linux return them on clear().
@@ -144,19 +162,7 @@ class SentenceModel {
       ScratchBuffer<float>().swap(keyScaleSlab);
       ScratchBuffer<uint16_t>().swap(valueSlab);
       ScratchBuffer<float>().swap(outputSlab);
-      ScratchBuffer<float>().swap(scratch.all);
-      ScratchBuffer<float>().swap(scratch.widened);
-      ScratchBuffer<float>().swap(scratch.maskedA);
-      ScratchBuffer<float>().swap(scratch.x);
-      ScratchBuffer<float>().swap(scratch.a);
-      ScratchBuffer<float>().swap(scratch.out);
-      ScratchBuffer<float>().swap(scratch.hidden);
-      std::vector<float>().swap(scratch.weights);
-      std::vector<float>().swap(scratch.tokRow);
-      std::vector<int8_t>().swap(scratch.rawTok);
-      std::vector<float>().swap(scratch.posRow);
-      std::vector<float>().swap(scratch.headIn);
-      std::vector<float>().swap(scratch.headOut);
+      scratch.releaseAll();
       freeSlots.clear();
       slotCount = 0;
     }
@@ -203,6 +209,18 @@ class SentenceModel {
       const std::vector<uint32_t>& zyIds,
       int compStart,
       const std::vector<std::vector<uint32_t>>& candTokens,
+      const CancelToken* cancel = nullptr,
+      Cache::Scratch* scratch = nullptr) const;
+
+  // Batched phonetic-conditioned bidirectional scoring (PKBM0003): runs multiple sequences `seqs` sharing
+  // per-position Zhuyin IDs `zyIds` in a single weight pass, projects each query `(querySeqIdx[q], queryPos[q])`,
+  // and returns reading-constrained log10 probabilities over `queryTargets[q]`.
+  std::vector<std::vector<double>> scorePhoneticQueries(
+      const std::vector<std::vector<uint32_t>>& seqs,
+      const std::vector<uint32_t>& zyIds,
+      const std::vector<int>& querySeqIdx,
+      const std::vector<int>& queryPos,
+      const std::vector<std::vector<uint32_t>>& queryTargets,
       const CancelToken* cancel = nullptr,
       Cache::Scratch* scratch = nullptr) const;
 

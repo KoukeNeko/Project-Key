@@ -759,8 +759,8 @@ size_t SentenceModel::cacheLimit(const Cache& cache) const {
   if (layers_ <= 12) {
     return cache.cancel && cache.cancel->checkpoint ? kPrefixBudget : kCacheSize + kCacheSlack;
   }
-  // Deeper models (16L/24L): cap so the INT8-key / FP16-value slab stays <= ~3.5 MiB
-  // keeping Linux peak VmHWM < 28.5 MiB and Windows commit < 20 MiB.
+  // Deeper models (16L/24L): cap persistent prefix nodes so KV/output slabs (including batchRowLimit
+  // transient slots) stay bounded within desktop footprint budgets.
   const size_t depthCap = static_cast<size_t>(std::max<int>(64, 1280 / std::max(1, layers_)));
   const size_t baseCap = std::min(kCacheSize, depthCap);
   return cache.cancel && cache.cancel->checkpoint ? std::min(kPrefixBudget, baseCap) : baseCap + 16;
@@ -2419,12 +2419,47 @@ std::vector<std::vector<double>> SentenceModel::scorePhoneticSequence(
     const CancelToken* cancel,
     Cache::Scratch* externalScratch) const {
   const size_t compLen = candTokens.size();
-  if (!isLoaded() || !isBidirectional() || (!bidir_->zyEmbW.int8 && bidir_->zyEmbW.rows <= 0) || seq.empty() ||
-      zyIds.size() != seq.size() || compLen == 0) {
+  if (compLen == 0) return {};
+  std::vector<int> qSeq(compLen, 0);
+  std::vector<int> qPos(compLen);
+  for (size_t j = 0; j < compLen; ++j) qPos[j] = compStart + static_cast<int>(j);
+  return scorePhoneticQueries({seq}, zyIds, qSeq, qPos, candTokens, cancel, externalScratch);
+}
+
+std::vector<std::vector<double>> SentenceModel::scorePhoneticQueries(
+    const std::vector<std::vector<uint32_t>>& seqs,
+    const std::vector<uint32_t>& zyIds,
+    const std::vector<int>& querySeqIdx,
+    const std::vector<int>& queryPos,
+    const std::vector<std::vector<uint32_t>>& queryTargets,
+    const CancelToken* cancel,
+    Cache::Scratch* externalScratch) const {
+  const size_t B = seqs.size();
+  const size_t Q = queryTargets.size();
+  if (!isLoaded() || !isBidirectional() || (!bidir_->zyEmbW.int8 && bidir_->zyEmbW.rows <= 0) || B == 0 || Q == 0 ||
+      querySeqIdx.size() != Q || queryPos.size() != Q) {
     return {};
   }
-  const int totalRows = static_cast<int>(std::min(seq.size(), static_cast<size_t>(context_)));
-  if (compStart < 0 || compStart + static_cast<int>(compLen) > totalRows) return {};
+  std::vector<int> seqStart(B), seqLen(B), rowSeq;
+  int totalRows = 0;
+  int maxSeqLen = 0;
+  for (size_t b = 0; b < B; ++b) {
+    if (seqs[b].empty() || seqs[b].size() != zyIds.size()) return {};
+    const int len = static_cast<int>(std::min(seqs[b].size(), static_cast<size_t>(context_)));
+    if (len <= 0) return {};
+    seqStart[b] = totalRows;
+    seqLen[b] = len;
+    maxSeqLen = std::max(maxSeqLen, len);
+    rowSeq.insert(rowSeq.end(), static_cast<size_t>(len), static_cast<int>(b));
+    totalRows += len;
+  }
+  std::vector<int> queryRow(Q);
+  for (size_t q = 0; q < Q; ++q) {
+    if (querySeqIdx[q] < 0 || static_cast<size_t>(querySeqIdx[q]) >= B) return {};
+    const int b = querySeqIdx[q];
+    if (queryPos[q] < 0 || queryPos[q] >= seqLen[b]) return {};
+    queryRow[q] = seqStart[b] + queryPos[q];
+  }
   if (cancel) {
     if (cancel->isStale()) throw Cancelled{};
     if (cancel->isBidirExpired()) throw BidirTimeout{};
@@ -2515,28 +2550,38 @@ std::vector<std::vector<double>> SentenceModel::scorePhoneticSequence(
   ScratchBuffer<float>& hidden = buf.hidden;
   ScratchBuffer<float>& maskedA = buf.maskedA;
 
+  const size_t workRows = std::max(static_cast<size_t>(totalRows), Q);
   x.resize(static_cast<size_t>(totalRows) * e);
-  a.resize(static_cast<size_t>(totalRows) * e);
-  out.resize(static_cast<size_t>(totalRows) * e);
-  hidden.resize(static_cast<size_t>(totalRows) * 4 * e);
-  maskedA.resize(compLen * static_cast<size_t>(e));
-  buf.headIn.resize(compLen * static_cast<size_t>(e));
-  buf.headOut.resize(compLen * static_cast<size_t>(e));
+  a.resize(workRows * e);
+  out.resize(workRows * e);
+  hidden.resize(workRows * 4 * e);
+  maskedA.resize(Q * static_cast<size_t>(e));
+  buf.headIn.resize(Q * static_cast<size_t>(e));
+  buf.headOut.resize(Q * static_cast<size_t>(e));
 
   float* qkv = hidden.data();
   float* attended = a.data();
   std::vector<int8_t> rawTok;
-  for (int t = 0; t < totalRows; ++t) {
-    const uint32_t tok = seq[t] < static_cast<uint32_t>(vocab_) ? seq[t] : kUnknownToken;
-    if (!dequantizeInt8RowAt(tokenEmbedding_, tok, tokRow.data(), rawTok)) return {};
+  // Precompute shared (pos + zy) embeddings once across all sequences in the batch.
+  std::vector<float> posZy(static_cast<size_t>(maxSeqLen) * e);
+  for (int t = 0; t < maxSeqLen; ++t) {
     if (!readPosRow(head, t, posRow.data())) return {};
     const uint32_t zid = zyIds[t] < numZy ? zyIds[t] : 0u;
-    float* dst = x.data() + static_cast<size_t>(t) * e;
+    float* pz = posZy.data() + static_cast<size_t>(t) * e;
     if (zid > 0) {
       if (!dequantizeInt8RowAt(head.zyEmbW, zid, zyRow.data(), rawTok)) return {};
-      for (int i = 0; i < e; ++i) dst[i] = tokRow[i] + posRow[i] + zyRow[i];
+      for (int i = 0; i < e; ++i) pz[i] = posRow[i] + zyRow[i];
     } else {
-      for (int i = 0; i < e; ++i) dst[i] = tokRow[i] + posRow[i];
+      std::copy_n(posRow.data(), e, pz);
+    }
+  }
+  for (size_t b = 0; b < B; ++b) {
+    for (int t = 0; t < seqLen[b]; ++t) {
+      const uint32_t tok = seqs[b][t] < static_cast<uint32_t>(vocab_) ? seqs[b][t] : kUnknownToken;
+      if (!dequantizeInt8RowAt(tokenEmbedding_, tok, tokRow.data(), rawTok)) return {};
+      const float* pz = posZy.data() + static_cast<size_t>(t) * e;
+      float* dst = x.data() + static_cast<size_t>(seqStart[b] + t) * e;
+      for (int i = 0; i < e; ++i) dst[i] = tokRow[i] + pz[i];
     }
   }
 #if (!PK_KEEP_COMPOSITION_PAGES && (defined(__linux__) || defined(__APPLE__))) || defined(_WIN32)
@@ -2586,27 +2631,30 @@ std::vector<std::vector<double>> SentenceModel::scorePhoneticSequence(
     const WeightMatrix& curFcW = readStream_ ? layerView.fcW : layer.fcW;
     const WeightMatrix& curFcProjW = readStream_ ? layerView.fcProjW : layer.fcProjW;
     const bool last = l + 1 == layers_;
-    const int rows = last ? static_cast<int>(compLen) : totalRows;
-    auto rowAt = [&](int i) { return last ? (compStart + i) : i; };
+    const int rows = last ? static_cast<int>(Q) : totalRows;
+    auto rowAt = [&](int i) { return last ? queryRow[static_cast<size_t>(i)] : i; };
     matMul(x.data(), totalRows, curAttnW, layer.attnB, qkv, &widened);
     for (int i = 0; i < rows; ++i) {
       const int r = rowAt(i);
+      const int b = rowSeq[static_cast<size_t>(r)];
+      const int s0 = seqStart[static_cast<size_t>(b)];
+      const int sLen = seqLen[static_cast<size_t>(b)];
       for (int h = 0; h < heads_; ++h) {
         const float* qh = qkv + static_cast<size_t>(r) * 3 * e + static_cast<size_t>(h) * headSize;
         float most = -std::numeric_limits<float>::infinity();
-        for (int k = 0; k < totalRows; ++k) {
-          const float* kh = qkv + static_cast<size_t>(k) * 3 * e + e + static_cast<size_t>(h) * headSize;
+        for (int k = 0; k < sLen; ++k) {
+          const float* kh = qkv + static_cast<size_t>(s0 + k) * 3 * e + e + static_cast<size_t>(h) * headSize;
           float score = DotProduct(qh, kh, headSize) * invSqrtHead;
           weights[k] = score;
           most = std::max(most, score);
         }
         float sum = 0.0f;
-        for (int k = 0; k < totalRows; ++k) sum += weights[k] = std::exp(weights[k] - most);
+        for (int k = 0; k < sLen; ++k) sum += weights[k] = std::exp(weights[k] - most);
         const float invSum = 1.0f / sum;
         float* o = attended + static_cast<size_t>(i) * e + static_cast<size_t>(h) * headSize;
         std::fill(o, o + headSize, 0.0f);
-        for (int k = 0; k < totalRows; ++k) {
-          const float* vh = qkv + static_cast<size_t>(k) * 3 * e + 2 * e + static_cast<size_t>(h) * headSize;
+        for (int k = 0; k < sLen; ++k) {
+          const float* vh = qkv + static_cast<size_t>(s0 + k) * 3 * e + 2 * e + static_cast<size_t>(h) * headSize;
           AddScaled(o, vh, weights[k] * invSum, headSize);
         }
       }
@@ -2614,11 +2662,16 @@ std::vector<std::vector<double>> SentenceModel::scorePhoneticSequence(
     matMul(attended, rows, curProjW, layer.projB, out.data(), &widened);
     for (int r = 0; r < rows; ++r) {
       float* xr = x.data() + static_cast<size_t>(rowAt(r)) * e;
-      float* ar = a.data() + static_cast<size_t>(r) * e;
       const float* orow = out.data() + static_cast<size_t>(r) * e;
-      for (int i = 0; i < e; ++i) xr[i] += orow[i];
-      LayerNormRow(xr, e, layer.ln1w.data(), layer.ln1b.data(), xr, 1e-12f);
-      if (last) std::copy_n(xr, e, ar);
+      if (!last) {
+        for (int i = 0; i < e; ++i) xr[i] += orow[i];
+        LayerNormRow(xr, e, layer.ln1w.data(), layer.ln1b.data(), xr, 1e-12f);
+      } else {
+        float* ar = a.data() + static_cast<size_t>(r) * e;
+        for (int i = 0; i < e; ++i) ar[i] = xr[i] + orow[i];
+        LayerNormRow(ar, e, layer.ln1w.data(), layer.ln1b.data(), ar, 1e-12f);
+        std::copy_n(ar, e, maskedA.data() + static_cast<size_t>(r) * e);
+      }
     }
     matMul(last ? a.data() : x.data(), rows, curFcW, layer.fcB, hidden.data(), &widened);
     applyGelu(hidden.data(), static_cast<size_t>(rows) * 4 * e);
@@ -2631,17 +2684,18 @@ std::vector<std::vector<double>> SentenceModel::scorePhoneticSequence(
         LayerNormRow(xr, e, layer.ln2w.data(), layer.ln2b.data(), xr, 1e-12f);
       }
     } else {
-      for (size_t j = 0; j < compLen; ++j) {
-        float* xr = x.data() + static_cast<size_t>(compStart + static_cast<int>(j)) * e;
+      for (size_t j = 0; j < Q; ++j) {
+        const float* ma = maskedA.data() + j * static_cast<size_t>(e);
         const float* orow = out.data() + j * static_cast<size_t>(e);
-        for (int i = 0; i < e; ++i) xr[i] += orow[i];
-        LayerNormRow(xr, e, layer.ln2w.data(), layer.ln2b.data(), maskedIn.data() + j * e, 1e-12f);
+        float* mi = maskedIn.data() + j * static_cast<size_t>(e);
+        for (int i = 0; i < e; ++i) mi[i] = ma[i] + orow[i];
+        LayerNormRow(mi, e, layer.ln2w.data(), layer.ln2b.data(), mi, 1e-12f);
       }
       if (readStream_ && !loadQ4Matrix(head.headW, layerBuf, headWView)) return {};
-      matMul(maskedIn.data(), static_cast<int>(compLen), readStream_ ? headWView : head.headW, head.headB,
+      matMul(maskedIn.data(), static_cast<int>(Q), readStream_ ? headWView : head.headW, head.headB,
              maskedOut.data(), &widened);
-      applyGelu(maskedOut.data(), compLen * static_cast<size_t>(e));
-      for (size_t j = 0; j < compLen; ++j) {
+      applyGelu(maskedOut.data(), Q * static_cast<size_t>(e));
+      for (size_t j = 0; j < Q; ++j) {
         LayerNormRow(maskedOut.data() + j * e, e, head.headLnW.data(), head.headLnB.data(),
                      maskedA.data() + j * e, 1e-12f);
       }
@@ -2694,8 +2748,8 @@ std::vector<std::vector<double>> SentenceModel::scorePhoneticSequence(
       const WeightMatrix& curFcW = readStream_ ? layerView.fcW : layer.fcW;
       const WeightMatrix& curFcProjW = readStream_ ? layerView.fcProjW : layer.fcProjW;
       const bool last = l + 1 == layers_;
-      const int rows = last ? static_cast<int>(compLen) : totalRows;
-      auto rowAt = [&](int i) { return last ? (compStart + i) : i; };
+      const int rows = last ? static_cast<int>(Q) : totalRows;
+      auto rowAt = [&](int i) { return last ? queryRow[static_cast<size_t>(i)] : i; };
 
       stages.run(stage++, chunks, [&](int c) {
         const auto [from, to] = ThreadRange(3 * e, c, chunks, colAlign);
@@ -2707,22 +2761,25 @@ std::vector<std::vector<double>> SentenceModel::scorePhoneticSequence(
         for (int item = from; item < to; ++item) {
           const int i = item / heads_;
           const int r = rowAt(i);
+          const int b = rowSeq[static_cast<size_t>(r)];
+          const int s0 = seqStart[static_cast<size_t>(b)];
+          const int sLen = seqLen[static_cast<size_t>(b)];
           const int h = item % heads_;
           const float* qh = qkv + static_cast<size_t>(r) * 3 * e + static_cast<size_t>(h) * headSize;
           float most = -std::numeric_limits<float>::infinity();
-          for (int k = 0; k < totalRows; ++k) {
-            const float* kh = qkv + static_cast<size_t>(k) * 3 * e + e + static_cast<size_t>(h) * headSize;
+          for (int k = 0; k < sLen; ++k) {
+            const float* kh = qkv + static_cast<size_t>(s0 + k) * 3 * e + e + static_cast<size_t>(h) * headSize;
             float score = DotProduct(qh, kh, headSize) * invSqrtHead;
             localWeights[k] = score;
             most = std::max(most, score);
           }
           float sum = 0.0f;
-          for (int k = 0; k < totalRows; ++k) sum += localWeights[k] = std::exp(localWeights[k] - most);
+          for (int k = 0; k < sLen; ++k) sum += localWeights[k] = std::exp(localWeights[k] - most);
           const float invSum = 1.0f / sum;
           float* o = attended + static_cast<size_t>(i) * e + static_cast<size_t>(h) * headSize;
           std::fill(o, o + headSize, 0.0f);
-          for (int k = 0; k < totalRows; ++k) {
-            const float* vh = qkv + static_cast<size_t>(k) * 3 * e + 2 * e + static_cast<size_t>(h) * headSize;
+          for (int k = 0; k < sLen; ++k) {
+            const float* vh = qkv + static_cast<size_t>(s0 + k) * 3 * e + 2 * e + static_cast<size_t>(h) * headSize;
             AddScaled(o, vh, localWeights[k] * invSum, headSize);
           }
           scaleInput(attended + static_cast<size_t>(i) * e, layer.projW, h * headSize, (h + 1) * headSize);
@@ -2740,9 +2797,16 @@ std::vector<std::vector<double>> SentenceModel::scorePhoneticSequence(
           float* xr = x.data() + static_cast<size_t>(rowAt(r)) * e;
           float* ar = a.data() + static_cast<size_t>(r) * e;
           const float* orow = out.data() + static_cast<size_t>(r) * e;
-          for (int i = 0; i < e; ++i) xr[i] += orow[i];
-          LayerNormRow(xr, e, layer.ln1w.data(), layer.ln1b.data(), xr, 1e-12f);
-          std::copy_n(xr, e, ar);
+          if (!last) {
+            for (int i = 0; i < e; ++i) xr[i] += orow[i];
+            LayerNormRow(xr, e, layer.ln1w.data(), layer.ln1b.data(), xr, 1e-12f);
+            std::copy_n(xr, e, ar);
+          } else {
+            float* ma = maskedA.data() + static_cast<size_t>(r) * e;
+            for (int i = 0; i < e; ++i) ma[i] = xr[i] + orow[i];
+            LayerNormRow(ma, e, layer.ln1w.data(), layer.ln1b.data(), ma, 1e-12f);
+            std::copy_n(ma, e, ar);
+          }
           scaleInput(ar, layer.fcW, 0, e);
         }
       });
@@ -2777,13 +2841,13 @@ std::vector<std::vector<double>> SentenceModel::scorePhoneticSequence(
             scaleInput(ar, blocks_[l + 1].attnW, 0, e);
           }
         } else {
-          const auto [bFrom, bTo] = ThreadRange(static_cast<int>(compLen), c, chunks, 1);
+          const auto [bFrom, bTo] = ThreadRange(static_cast<int>(Q), c, chunks, 1);
           for (int j = bFrom; j < bTo; ++j) {
-            float* xr = x.data() + static_cast<size_t>(compStart + j) * e;
+            const float* ma = maskedA.data() + static_cast<size_t>(j) * e;
             const float* orow = out.data() + static_cast<size_t>(j) * e;
-            for (int i = 0; i < e; ++i) xr[i] += orow[i];
             float* hi = headInBatch.data() + static_cast<size_t>(j) * e;
-            LayerNormRow(xr, e, layer.ln2w.data(), layer.ln2b.data(), hi, 1e-12f);
+            for (int i = 0; i < e; ++i) hi[i] = ma[i] + orow[i];
+            LayerNormRow(hi, e, layer.ln2w.data(), layer.ln2b.data(), hi, 1e-12f);
             scaleInput(hi, head.headW, 0, e);
           }
         }
@@ -2816,12 +2880,12 @@ std::vector<std::vector<double>> SentenceModel::scorePhoneticSequence(
 
     stages.run(stage++, chunks, [&](int c) {
       const auto [from, to] = ThreadRange(e, c, chunks, colAlign);
-      matMulColsRange(headInBatch.data(), static_cast<int>(compLen), e, e, readStream_ ? headWView : head.headW,
+      matMulColsRange(headInBatch.data(), static_cast<int>(Q), e, e, readStream_ ? headWView : head.headW,
                       head.headB, headOutBatch.data(), from, to);
     });
     stages.run(stage++, chunks, [&](int c) {
       if (c == 0 && !readStream_) releaseMatrix(head.headW, head.headW);
-      const auto [bFrom, bTo] = ThreadRange(static_cast<int>(compLen), c, chunks, 1);
+      const auto [bFrom, bTo] = ThreadRange(static_cast<int>(Q), c, chunks, 1);
       for (int j = bFrom; j < bTo; ++j) {
         float* ho = headOutBatch.data() + static_cast<size_t>(j) * e;
         GeluRange(ho, e);
@@ -2838,11 +2902,11 @@ std::vector<std::vector<double>> SentenceModel::scorePhoneticSequence(
   if (ioFailed.load(std::memory_order_relaxed)) return {};
 #endif
 
-  std::vector<std::vector<double>> results(compLen);
-  for (size_t j = 0; j < compLen; ++j) results[j].assign(candTokens[j].size(), 0.0);
+  std::vector<std::vector<double>> results(Q);
+  for (size_t j = 0; j < Q; ++j) results[j].assign(queryTargets[j].size(), 0.0);
   std::vector<double> logits;
-  for (size_t j = 0; j < compLen; ++j) {
-    const auto& cands = candTokens[j];
+  for (size_t j = 0; j < Q; ++j) {
+    const auto& cands = queryTargets[j];
     if (cands.empty()) continue;
     logits.resize(cands.size());
     const float* h = maskedA.data() + j * static_cast<size_t>(e);
@@ -2961,10 +3025,11 @@ std::vector<double> SentenceModel::scoreSequenceRewards(
   ScratchBuffer<float>& out = buf.out;
   ScratchBuffer<float>& hidden = buf.hidden;
   ScratchBuffer<float>& maskedA = buf.maskedA;
+  const size_t workRows = std::max(static_cast<size_t>(totalRows), B);
   x.resize(static_cast<size_t>(totalRows) * e);
-  a.resize(static_cast<size_t>(totalRows) * e);
-  out.resize(static_cast<size_t>(totalRows) * e);
-  hidden.resize(static_cast<size_t>(totalRows) * 4 * e);
+  a.resize(workRows * e);
+  out.resize(workRows * e);
+  hidden.resize(workRows * 4 * e);
   maskedA.resize(B * static_cast<size_t>(e));
   buf.headIn.resize(B * static_cast<size_t>(e));
   buf.headOut.resize(B * static_cast<size_t>(e));

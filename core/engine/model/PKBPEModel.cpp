@@ -374,14 +374,17 @@ std::vector<double> PKBPEModel::scoreCandidates(std::string_view beforeUtf8,
 
   // Find longest shared prefix across ALL candidates (includes prompt + any shared candidate prefix!).
   int sharedCand = static_cast<int>(candFull[0].size());
+  int minCandLen = sharedCand;
   for (size_t k = 1; k < K; ++k) {
-    int m = std::min(sharedCand, static_cast<int>(candFull[k].size()));
+    const int cLen = static_cast<int>(candFull[k].size());
+    minCandLen = std::min(minCandLen, cLen);
+    int m = std::min(sharedCand, cLen);
     int j = 0;
     while (j < m && candFull[k][j] == candFull[0][j]) ++j;
     sharedCand = j;
   }
-  // Keep at least 1 token per candidate suffix so last-token indexing is uniform.
-  if (sharedCand > 0) sharedCand = std::max(0, sharedCand - 1);
+  // Keep at least 1 diverging/tail token per candidate only when a candidate is a prefix of all others.
+  if (minCandLen > 0 && sharedCand >= minCandLen) sharedCand = minCandLen - 1;
   const int sharedLen = P + sharedCand;
 
   // Flatten rows: [0 .. sharedLen-1] = shared prefix, then each candidate's unique tail!
@@ -401,15 +404,13 @@ std::vector<double> PKBPEModel::scoreCandidates(std::string_view beforeUtf8,
     rowCand.push_back(-1);
   }
 
+  // Only score candidate-diverging targets; shared prefix tokens add an identical constant to every candidate.
   struct PredTarget {
     int rowIdx;
     uint32_t targetTok;
-    int candIdx;  // -1 if shared across all candidates
+    int candIdx;
   };
   std::vector<PredTarget> targets;
-  for (int i = 0; i < sharedCand; ++i) {
-    targets.push_back({P - 1 + i, candFull[0][i], -1});
-  }
 
   std::vector<int> candRowStart(K), candRowLen(K);
   for (size_t k = 0; k < K; ++k) {
@@ -663,42 +664,74 @@ std::vector<double> PKBPEModel::scoreCandidates(std::string_view beforeUtf8,
   std::vector<double> uSum(static_cast<size_t>(U), 0.0);
   std::vector<float> tgtLogits(targets.size(), -100.0f);
 
-  std::vector<std::vector<double>> chunkMax(static_cast<size_t>(chunks), std::vector<double>(static_cast<size_t>(U)));
-  std::vector<std::vector<double>> chunkSum(static_cast<size_t>(chunks), std::vector<double>(static_cast<size_t>(U)));
+  std::vector<std::vector<double>> chunkMax(static_cast<size_t>(chunks),
+                                            std::vector<double>(static_cast<size_t>(U), -std::numeric_limits<double>::infinity()));
+  std::vector<std::vector<double>> chunkSum(static_cast<size_t>(chunks), std::vector<double>(static_cast<size_t>(U), 0.0));
 
-  for (int vStart = 0; vStart < vocab_; vStart += kSliceVocab) {
-    if (cancel) {
-      if (cancel->isStale()) throw Cancelled{};
-      if (cancel->isBidirExpired()) throw BidirTimeout{};
-    }
-    const int vCount = std::min(kSliceVocab, vocab_ - vStart);
-    const int64_t off = static_cast<int64_t>(embedDataOffset_) + static_cast<int64_t>(vStart) * embRowBytes;
-    if (!file_.readRange(embSlice.data(), static_cast<size_t>(vCount) * embRowBytes, off)) return {};
+  const int numSlices = (vocab_ + kSliceVocab - 1) / kSliceVocab;
+  BurstStages lmSt(2 * numSlices);
+  std::atomic<bool> lmStale{false};
+  std::atomic<bool> lmTimedOut{false};
+  std::atomic<bool> lmIoFailed{false};
 
-    for (int c = 0; c < chunks; ++c) {
-      std::fill(chunkMax[c].begin(), chunkMax[c].end(), -std::numeric_limits<double>::infinity());
-      std::fill(chunkSum[c].begin(), chunkSum[c].end(), 0.0);
-    }
+  Pool::Shared().runBurst(chunks, [&] {
+    constexpr int kTile = 64;
+    std::vector<float> scratchTile(static_cast<size_t>(kTile) * e);
+    std::vector<float> tileLogits(static_cast<size_t>(U) * kTile);
+    int stage = 0;
 
-    BurstStages lmSt(1);
-    Pool::Shared().runBurst(chunks, [&] {
-      lmSt.run(0, chunks, [&](int c) {
+    for (int s = 0; s < numSlices; ++s) {
+      const int vStart = s * kSliceVocab;
+      const int vCount = std::min(kSliceVocab, vocab_ - vStart);
+
+      lmSt.run(stage++, chunks, [&](int c) {
+        if (c != 0) return;
+        if (cancel) {
+          if (cancel->isStale()) {
+            lmStale.store(true, std::memory_order_relaxed);
+            return;
+          }
+          if (cancel->isBidirExpired()) {
+            lmTimedOut.store(true, std::memory_order_relaxed);
+            return;
+          }
+        }
+        const int64_t off = static_cast<int64_t>(embedDataOffset_) + static_cast<int64_t>(vStart) * embRowBytes;
+        if (!file_.readRange(embSlice.data(), static_cast<size_t>(vCount) * embRowBytes, off)) {
+          lmIoFailed.store(true, std::memory_order_relaxed);
+          return;
+        }
+        // Extract exact target logits for targets in [vStart, vStart + vCount).
+        for (size_t ti = 0; ti < targets.size(); ++ti) {
+          const int tid = static_cast<int>(targets[ti].targetTok);
+          if (tid < vStart || tid >= vStart + vCount) continue;
+          const int rel = tid - vStart;
+          if (flags_ & 1u) {
+            DequantizeQ4Row(embSlice.data() + static_cast<size_t>(rel) * embRowBytes, e, scratchTile.data());
+          } else {
+            const int8_t* q8 = reinterpret_cast<const int8_t*>(embSlice.data()) + static_cast<size_t>(rel) * e;
+            DequantizeInt8Row(q8, embedScales_[tid], scratchTile.data(), e);
+          }
+          const int u = rowToU[targets[ti].rowIdx];
+          tgtLogits[ti] = DotProduct(hFinal.data() + static_cast<size_t>(u) * e, scratchTile.data(), e);
+        }
+      });
+
+      if (lmStale.load(std::memory_order_relaxed) || lmTimedOut.load(std::memory_order_relaxed) ||
+          lmIoFailed.load(std::memory_order_relaxed)) {
+        return;
+      }
+
+      lmSt.run(stage++, chunks, [&](int c) {
         const auto [rel0, rel1] = SplitRange(vCount, c, chunks, 8);
         if (rel0 >= rel1) return;
-        std::vector<float> rowF(static_cast<size_t>(e));
-        constexpr int kTile = 64;
-        std::vector<float> tileLogits(static_cast<size_t>(U) * kTile);
 
         for (int offV = rel0; offV < rel1; offV += kTile) {
           const int cnt = std::min(kTile, rel1 - offV);
           if (flags_ & 1u) {
-            for (int vi = 0; vi < cnt; ++vi) {
-              DequantizeQ4Row(embSlice.data() + static_cast<size_t>(offV + vi) * embRowBytes, e, rowF.data());
-              for (int u = 0; u < U; ++u) {
-                tileLogits[static_cast<size_t>(u) * cnt + vi] =
-                    DotProduct(hFinal.data() + static_cast<size_t>(u) * e, rowF.data(), e);
-              }
-            }
+            MatMulTransposedBlockQ4(hFinal.data(), U, e, cnt,
+                                    embSlice.data() + static_cast<size_t>(offV) * embRowBytes, tileLogits.data(), 0,
+                                    cnt, scratchTile.data());
           } else {
             const int8_t* int8Slice = reinterpret_cast<const int8_t*>(embSlice.data()) + static_cast<size_t>(offV) * e;
             const float* scSlice = embedScales_.data() + vStart + offV;
@@ -707,10 +740,10 @@ std::vector<double> PKBPEModel::scoreCandidates(std::string_view beforeUtf8,
               MatMulTransposedBlockInt8Avx2(hFinal.data(), U, e, cnt, int8Slice, scSlice, tileLogits.data(), 0, cnt);
             } else {
               for (int vi = 0; vi < cnt; ++vi) {
-                DequantizeInt8Row(int8Slice + static_cast<size_t>(vi) * e, scSlice[vi], rowF.data(), e);
+                DequantizeInt8Row(int8Slice + static_cast<size_t>(vi) * e, scSlice[vi], scratchTile.data(), e);
                 for (int u = 0; u < U; ++u) {
                   tileLogits[static_cast<size_t>(u) * cnt + vi] =
-                      DotProduct(hFinal.data() + static_cast<size_t>(u) * e, rowF.data(), e);
+                      DotProduct(hFinal.data() + static_cast<size_t>(u) * e, scratchTile.data(), e);
                 }
               }
             }
@@ -718,28 +751,27 @@ std::vector<double> PKBPEModel::scoreCandidates(std::string_view beforeUtf8,
             MatMulTransposedBlockInt8Neon(hFinal.data(), U, e, cnt, int8Slice, scSlice, tileLogits.data(), 0, cnt);
 #elif PK_USE_APPLE_ACCELERATE
             if (__builtin_available(macOS 13.3, iOS 16.4, *)) {
-              ScratchBuffer<float> wTile(static_cast<size_t>(cnt) * e);
               for (int vi = 0; vi < cnt; ++vi) {
                 DequantizeInt8Row(int8Slice + static_cast<size_t>(vi) * e, scSlice[vi],
-                                  wTile.data() + static_cast<size_t>(vi) * e, e);
+                                  scratchTile.data() + static_cast<size_t>(vi) * e, e);
               }
-              cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans, U, cnt, e, 1.0f, hFinal.data(), e, wTile.data(), e,
-                          0.0f, tileLogits.data(), cnt);
+              cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans, U, cnt, e, 1.0f, hFinal.data(), e,
+                          scratchTile.data(), e, 0.0f, tileLogits.data(), cnt);
             } else {
               for (int vi = 0; vi < cnt; ++vi) {
-                DequantizeInt8Row(int8Slice + static_cast<size_t>(vi) * e, scSlice[vi], rowF.data(), e);
+                DequantizeInt8Row(int8Slice + static_cast<size_t>(vi) * e, scSlice[vi], scratchTile.data(), e);
                 for (int u = 0; u < U; ++u) {
                   tileLogits[static_cast<size_t>(u) * cnt + vi] =
-                      DotProduct(hFinal.data() + static_cast<size_t>(u) * e, rowF.data(), e);
+                      DotProduct(hFinal.data() + static_cast<size_t>(u) * e, scratchTile.data(), e);
                 }
               }
             }
 #else
             for (int vi = 0; vi < cnt; ++vi) {
-              DequantizeInt8Row(int8Slice + static_cast<size_t>(vi) * e, scSlice[vi], rowF.data(), e);
+              DequantizeInt8Row(int8Slice + static_cast<size_t>(vi) * e, scSlice[vi], scratchTile.data(), e);
               for (int u = 0; u < U; ++u) {
                 tileLogits[static_cast<size_t>(u) * cnt + vi] =
-                    DotProduct(hFinal.data() + static_cast<size_t>(u) * e, rowF.data(), e);
+                    DotProduct(hFinal.data() + static_cast<size_t>(u) * e, scratchTile.data(), e);
               }
             }
 #endif
@@ -755,43 +787,27 @@ std::vector<double> PKBPEModel::scoreCandidates(std::string_view beforeUtf8,
           }
         }
       });
-    });
-
-    for (int u = 0; u < U; ++u) {
-      for (int c = 0; c < chunks; ++c) {
-        if (chunkSum[c][u] > 0.0) MergeLogSumExp(uMax[u], uSum[u], chunkMax[c][u], chunkSum[c][u]);
-      }
     }
+  });
+  if (lmStale.load(std::memory_order_relaxed)) throw Cancelled{};
+  if (lmTimedOut.load(std::memory_order_relaxed)) throw BidirTimeout{};
+  if (lmIoFailed.load(std::memory_order_relaxed)) return {};
 
-    // Grab exact target token logits for any target in [vStart, vStart + vCount).
-    std::vector<float> rowF(static_cast<size_t>(e));
-    for (size_t ti = 0; ti < targets.size(); ++ti) {
-      const int tid = static_cast<int>(targets[ti].targetTok);
-      if (tid < vStart || tid >= vStart + vCount) continue;
-      const int rel = tid - vStart;
-      if (flags_ & 1u) {
-        DequantizeQ4Row(embSlice.data() + static_cast<size_t>(rel) * embRowBytes, e, rowF.data());
-      } else {
-        const int8_t* q8 = reinterpret_cast<const int8_t*>(embSlice.data()) + static_cast<size_t>(rel) * e;
-        DequantizeInt8Row(q8, embedScales_[tid], rowF.data(), e);
-      }
-      const int u = rowToU[targets[ti].rowIdx];
-      tgtLogits[ti] = DotProduct(hFinal.data() + static_cast<size_t>(u) * e, rowF.data(), e);
+  for (int u = 0; u < U; ++u) {
+    for (int c = 0; c < chunks; ++c) {
+      if (chunkSum[c][u] > 0.0) MergeLogSumExp(uMax[u], uSum[u], chunkMax[c][u], chunkSum[c][u]);
     }
   }
 
   const double invLn10 = 1.0 / std::log(10.0);
   std::vector<double> uLogZ(static_cast<size_t>(U));
-  for (int u = 0; u < U; ++u) uLogZ[u] = uMax[u] + std::log(uSum[u]);
+  for (int u = 0; u < U; ++u) uLogZ[u] = uMax[u] + std::log(std::max(uSum[u], 1e-300));
 
-  double sharedSum = 0.0;
   for (size_t ti = 0; ti < targets.size(); ++ti) {
     const int u = rowToU[targets[ti].rowIdx];
     const double lp = (static_cast<double>(tgtLogits[ti]) - uLogZ[u]) * invLn10;
-    if (targets[ti].candIdx < 0) sharedSum += lp;
-    else scores[static_cast<size_t>(targets[ti].candIdx)] += lp;
+    scores[static_cast<size_t>(targets[ti].candIdx)] += lp;
   }
-  for (size_t k = 0; k < K; ++k) scores[k] += sharedSum;
   return scores;
 }
 

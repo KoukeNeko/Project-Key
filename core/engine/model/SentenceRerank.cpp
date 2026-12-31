@@ -82,7 +82,15 @@ LatticeDecoder::Rerank::Rerank(LatticeDecoder& decoder, Walk& walk, const std::v
   }
 }
 
+void LatticeDecoder::Rerank::releaseScratch() {
+  decoder_.sentenceCache_.scratch.releaseBuffers();
+}
+
 void LatticeDecoder::Rerank::run(std::vector<bool>& doubtful, std::vector<SentenceAlternative>& alternatives) {
+  struct ScratchReleaseGuard {
+    Rerank& owner;
+    ~ScratchReleaseGuard() { owner.releaseScratch(); }
+  } scratchGuard{*this};
   scoreRemainders();
   gatherPaths();
   if (!scorePaths()) return;
@@ -1585,6 +1593,8 @@ bool LatticeDecoder::Rerank::applyPhoneticBidirectional(const SentenceModel& bid
         };
         std::unordered_map<std::u32string, size_t> uniqMap;
         std::vector<std::vector<uint32_t>> uniqSeqs;
+        std::vector<int> uniqQueryPos;
+        std::vector<std::vector<uint32_t>> uniqTargets;
         std::vector<P3Ref> refs;
         for (size_t ci = 0; ci < topCands.size(); ++ci) {
           const std::u32string& txt = uniquePaths_[scored_[topCands[ci]]].text;
@@ -1597,24 +1607,49 @@ bool LatticeDecoder::Rerank::applyPhoneticBidirectional(const SentenceModel& bid
             std::vector<uint32_t> mseq = baseSeq;
             const uint32_t tok = mseq[static_cast<size_t>(compStart) + dpPos];
             mseq[static_cast<size_t>(compStart) + dpPos] = SentenceModel::kMaskToken;
-            std::u32string key(mseq.begin(), mseq.end());
+            std::u32string key;
+            key.reserve(mseq.size() + 1);
+            key.push_back(static_cast<char32_t>(dpPos));
+            key.append(mseq.begin(), mseq.end());
             auto [it, ins] = uniqMap.emplace(std::move(key), uniqSeqs.size());
-            if (ins) uniqSeqs.push_back(std::move(mseq));
+            if (ins) {
+              uniqQueryPos.push_back(compStart + static_cast<int>(dpPos));
+              uniqTargets.push_back(candTokens[dpPos]);
+              uniqSeqs.push_back(std::move(mseq));
+            }
             refs.push_back({ci, dpPos, it->second, tok});
           }
         }
         if (uniqSeqs.size() <= 8) {
-          std::vector<std::vector<std::vector<double>>> uniqScores(uniqSeqs.size());
+          std::vector<std::vector<double>> uniqScores;
+          uniqScores.reserve(uniqSeqs.size());
           bool okP3 = true;
-          for (size_t u = 0; u < uniqSeqs.size() && okP3; ++u) {
-            try {
-              uniqScores[u] = bidir.scorePhoneticSequence(uniqSeqs[u], zyIds, compStart, candTokens,
-                                                          decoder_.sentenceCache_.cancel,
-                                                          &decoder_.sentenceCache_.scratch);
-              if (uniqScores[u].size() != n) okP3 = false;
-            } catch (const BidirTimeout&) {
-              okP3 = false;
+          // Cap total rows per batched Pass-3 call to keep peak activation scratch bounded on long sentences.
+          constexpr size_t kMaxPass3BatchRows = 128;
+          const size_t seqLen = uniqSeqs.empty() ? 0 : uniqSeqs[0].size();
+          const size_t chunkMax = std::max<size_t>(1, seqLen ? kMaxPass3BatchRows / seqLen : uniqSeqs.size());
+          try {
+            for (size_t off = 0; off < uniqSeqs.size() && okP3; off += chunkMax) {
+              const size_t cnt = std::min(chunkMax, uniqSeqs.size() - off);
+              std::vector<std::vector<uint32_t>> subSeqs(uniqSeqs.begin() + static_cast<ptrdiff_t>(off),
+                                                         uniqSeqs.begin() + static_cast<ptrdiff_t>(off + cnt));
+              std::vector<int> subIdx(cnt);
+              for (size_t j = 0; j < cnt; ++j) subIdx[j] = static_cast<int>(j);
+              std::vector<int> subPos(uniqQueryPos.begin() + static_cast<ptrdiff_t>(off),
+                                      uniqQueryPos.begin() + static_cast<ptrdiff_t>(off + cnt));
+              std::vector<std::vector<uint32_t>> subTargets(uniqTargets.begin() + static_cast<ptrdiff_t>(off),
+                                                            uniqTargets.begin() + static_cast<ptrdiff_t>(off + cnt));
+              auto part = bidir.scorePhoneticQueries(subSeqs, zyIds, subIdx, subPos, subTargets,
+                                                     decoder_.sentenceCache_.cancel,
+                                                     &decoder_.sentenceCache_.scratch);
+              if (part.size() != cnt) {
+                okP3 = false;
+                break;
+              }
+              for (auto& row : part) uniqScores.push_back(std::move(row));
             }
+          } catch (const BidirTimeout&) {
+            okP3 = false;
           }
           if (okP3) {
             std::vector<double> p3Score(topCands.size(), 0.0);
@@ -1623,7 +1658,7 @@ bool LatticeDecoder::Rerank::applyPhoneticBidirectional(const SentenceModel& bid
               bool found = false;
               for (size_t k = 0; k < ct.size(); ++k) {
                 if (ct[k] == r.tok) {
-                  p3Score[r.ci] += uniqScores[r.uniqIdx][r.dpPos][k];
+                  p3Score[r.ci] += uniqScores[r.uniqIdx][k];
                   found = true;
                   break;
                 }
@@ -1926,14 +1961,7 @@ void LatticeDecoder::Rerank::applyPKBPEReranker() {
   if (decoder_.sentenceCache_.cancel && decoder_.sentenceCache_.cancel->isBidirExpired()) return;
 
   // Release SentenceModel's transient activation buffers before PKBPE allocates its own buffers.
-  {
-    auto& sc = decoder_.sentenceCache_.scratch;
-    ScratchBuffer<float>().swap(sc.x);
-    ScratchBuffer<float>().swap(sc.a);
-    ScratchBuffer<float>().swap(sc.out);
-    ScratchBuffer<float>().swap(sc.hidden);
-    ScratchBuffer<float>().swap(sc.maskedA);
-  }
+  releaseScratch();
 
   std::vector<double> scores;
   try {

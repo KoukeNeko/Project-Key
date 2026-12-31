@@ -171,20 +171,37 @@ class ZhuyinModel : public Formosa::Gramambular2::LanguageModel {
     std::vector<std::string> readings;
   };
 
-  const MatchesByWord& matches(const std::string& reading) {
-    auto cached = matchCache_.find(reading);
-    if (cached != matchCache_.end()) return cached->second;
-    std::vector<Typed> typed;
+  std::vector<FlatLexicon::ReadingConstraint> parsePattern(const std::string& reading) const {
+    std::vector<FlatLexicon::ReadingConstraint> pattern;
     for (size_t start = 0;;) {
       size_t end = reading.find(kSeparator, start);
-      typed.push_back(Typed::Of(reading.substr(start, end - start), abbreviated_));
+      Typed t = Typed::Of(reading.substr(start, end - start), abbreviated_);
+      pattern.push_back({std::move(t.symbols), t.anyTone, t.anySyllable});
       if (end == std::string::npos) break;
       start = end + 1;
     }
+    return pattern;
+  }
+
+  const MatchesByWord& matches(const std::string& reading) {
+    auto cached = matchCache_.find(reading);
+    if (cached != matchCache_.end()) return cached->second;
+    const auto pattern = parsePattern(reading);
+    bool hasWildcard = false;
+    for (const auto& c : pattern) {
+      if (c.anySyllable) {
+        hasWildcard = true;
+        break;
+      }
+    }
     std::vector<std::pair<std::string, Unigram>> found;
-    const std::string prefix = reading.substr(0, reading.find(IComposer::kAnyTone));
-    for (const auto& toned : lm_->matchingReadings(prefix, typed.size())) {
-      if (!Matches(typed, toned)) continue;
+    // For abbreviated wildcard lookups (e.g. "ㄒ*", "ㄒ*-ㄧ*", "ㄒ*-ㄧㄢ*"), pre-select the top 160
+    // highest-scoring distinct readings from FlatLexicon (in dictionary order), then expand every word
+    // through getUnigrams() so simplified/Big5/macro/emoji/user-phrase rules stay identical across all paths.
+    constexpr size_t kWildcardTopReadings = 160;
+    const auto readings =
+        hasWildcard ? lm_->matchingTopReadings(pattern, kWildcardTopReadings) : lm_->matchingReadings(pattern);
+    for (const auto& toned : readings) {
       for (Unigram& unigram : lm_->getUnigrams(toned)) {
         if (unigram.value() != toned) found.emplace_back(toned, std::move(unigram));
       }
@@ -220,7 +237,17 @@ class ZhuyinModel : public Formosa::Gramambular2::LanguageModel {
     if (!fuzzy_ && reading[0] != '_') {
       auto known = hasWords_.find(reading);
       if (known != hasWords_.end()) return known->second;
-      bool any = !matches(reading).words.empty();
+      bool any = false;
+      const auto first = lm_->matchingReadings(parsePattern(reading), /*limit=*/1);
+      if (!first.empty()) {
+        for (const Unigram& u : lm_->getUnigrams(first[0])) {
+          if (u.value() != first[0]) {
+            any = true;
+            break;
+          }
+        }
+        if (!any) any = !matches(reading).words.empty();
+      }
       if (hasWords_.size() >= kCacheSize) hasWords_.clear();
       return hasWords_.emplace(reading, any).first->second;
     }
@@ -265,26 +292,7 @@ class ZhuyinModel : public Formosa::Gramambular2::LanguageModel {
       int parts = !!parsed.consonantComponent() + !!parsed.middleVowelComponent() + !!parsed.vowelComponent();
       return {symbols, true, abbreviated && parts == 1};
     }
-
-    bool matches(std::string_view syllable) const {
-      if (!anyTone) return syllable == symbols;
-      if (syllable.substr(0, symbols.size()) != symbols) return false;
-      std::string_view rest = syllable.substr(symbols.size());
-      return anySyllable || rest.empty() || rest == "ˊ" || rest == "ˇ" || rest == "ˋ" || rest == "˙";
-    }
   };
-
-  static bool Matches(const std::vector<Typed>& typed, std::string_view key) {
-    size_t start = 0;
-    for (size_t i = 0; i < typed.size(); i++) {
-      size_t end = key.find(kSeparator, start);
-      bool last = i + 1 == typed.size();
-      if ((end == std::string_view::npos) != last) return false;
-      if (!typed[i].matches(key.substr(start, last ? std::string_view::npos : end - start))) return false;
-      start = end + 1;
-    }
-    return true;
-  }
 
   std::shared_ptr<Lexicon> lm_;
   std::shared_ptr<UserChoices> userChoices_;

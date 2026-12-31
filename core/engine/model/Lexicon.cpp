@@ -1001,6 +1001,77 @@ bool Lexicon::hasUnigrams(const std::string& key) {
   return McBopomofoLM::hasUnigrams(key) || findEmoji(key) != nullptr;
 }
 
+namespace {
+
+bool MatchesPattern(const std::vector<FlatLexicon::ReadingConstraint>& pattern, std::string_view key) {
+  size_t start = 0;
+  for (size_t i = 0; i < pattern.size(); ++i) {
+    const size_t end = key.find(kSeparator, start);
+    if ((end == std::string_view::npos) != (i + 1 == pattern.size())) return false;
+    const std::string_view syl = key.substr(start, end == std::string_view::npos ? end : end - start);
+    if (!FlatLexicon::matchesSyllable(pattern[i], syl)) return false;
+    start = end + 1;
+  }
+  return true;
+}
+
+std::string PatternPrefix(const std::vector<FlatLexicon::ReadingConstraint>& pattern) {
+  std::string prefix;
+  for (size_t i = 0; i < pattern.size(); ++i) {
+    if (i) prefix += kSeparator;
+    prefix += pattern[i].symbols;
+    if (pattern[i].anyTone) break;
+  }
+  return prefix;
+}
+
+}  // namespace
+
+std::vector<std::string> Lexicon::matchingTopReadings(const std::vector<FlatLexicon::ReadingConstraint>& pattern,
+                                                      size_t topK) const {
+  if (pattern.empty() || topK == 0) return {};
+  if (!flat_.loaded() || !excludedPhrasesText_.empty()) return matchingReadings(pattern);
+  std::vector<std::string> result;
+  flat_.matchTopReadings(pattern, topK, result);
+  if (!userReadings_.empty()) {
+    const std::string prefix = PatternPrefix(pattern);
+    for (auto it = std::lower_bound(userReadings_.begin(), userReadings_.end(), prefix);
+         it != userReadings_.end() && it->starts_with(prefix); ++it) {
+      if (!MatchesPattern(pattern, *it)) continue;
+      if (std::find(result.begin(), result.end(), *it) == result.end()) result.push_back(*it);
+    }
+  }
+  return result;
+}
+
+std::vector<std::string> Lexicon::matchingReadings(const std::vector<FlatLexicon::ReadingConstraint>& pattern,
+                                                   size_t limit) const {
+  std::vector<std::string> result;
+  if (pattern.empty()) return result;
+  if (flat_.loaded()) {
+    flat_.matchReadings(pattern, result, limit);
+    if (!userReadings_.empty() && (!limit || result.size() < limit)) {
+      const std::string prefix = PatternPrefix(pattern);
+      for (auto it = std::lower_bound(userReadings_.begin(), userReadings_.end(), prefix);
+           it != userReadings_.end() && it->starts_with(prefix); ++it) {
+        if (!MatchesPattern(pattern, *it)) continue;
+        if (std::find(result.begin(), result.end(), *it) == result.end()) {
+          result.push_back(*it);
+          if (limit && result.size() >= limit) break;
+        }
+      }
+    }
+    return result;
+  }
+  for (auto& key : matchingReadings(PatternPrefix(pattern), pattern.size())) {
+    if (MatchesPattern(pattern, key)) {
+      result.push_back(std::move(key));
+      if (limit && result.size() >= limit) break;
+    }
+  }
+  return result;
+}
+
 std::vector<std::string> Lexicon::matchingReadings(const std::string& prefix, size_t length) const {
   std::vector<std::string> result;
   if (flat_.loaded() && (length != 1 || singleReadings_.empty())) {
