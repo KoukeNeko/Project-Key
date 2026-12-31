@@ -1,8 +1,6 @@
 // 文字範本 (#275) page, editor dialog, and RFC 4180 CSV import/export for Windows 10 Settings.
 #include "Main.h"
 
-#include <shobjidl.h>
-
 #include <algorithm>
 
 #include "common/LearningFile.h"
@@ -37,33 +35,6 @@ std::string LowerAscii(std::string_view s) {
 bool ContainsInsensitive(std::string_view haystack, std::string_view needle) {
   if (needle.empty()) return true;
   return LowerAscii(haystack).find(LowerAscii(needle)) != std::string::npos;
-}
-
-struct CsvPickResult {
-  std::optional<std::wstring> path;
-  bool failed = false;
-};
-
-CsvPickResult PickCsvFile(HWND owner, bool save) {
-  com_ptr<IFileDialog> dialog;
-  HRESULT hr = CoCreateInstance(save ? CLSID_FileSaveDialog : CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
-                                save ? IID_IFileSaveDialog : IID_IFileOpenDialog, dialog.put_void());
-  if (FAILED(hr) || !dialog) return {std::nullopt, true};
-  std::wstring csvLabel(Tr("CSV 檔案"));
-  COMDLG_FILTERSPEC filter{csvLabel.c_str(), L"*.csv"};
-  dialog->SetFileTypes(1, &filter);
-  dialog->SetDefaultExtension(L"csv");
-  if (save) dialog->SetFileName(L"snippets.csv");
-  hr = dialog->Show(owner);
-  if (hr == HRESULT_FROM_WIN32(ERROR_CANCELLED)) return {std::nullopt, false};
-  if (FAILED(hr)) return {std::nullopt, true};
-  com_ptr<IShellItem> item;
-  if (FAILED(dialog->GetResult(item.put())) || !item) return {std::nullopt, true};
-  PWSTR path = nullptr;
-  if (FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) || !path) return {std::nullopt, true};
-  std::wstring result(path);
-  CoTaskMemFree(path);
-  return {std::move(result), false};
 }
 
 }  // namespace
@@ -409,7 +380,7 @@ fire_and_forget SettingsWindow::OpenSnippetEditor(std::optional<TextSnippet> exi
 }
 
 fire_and_forget SettingsWindow::ImportSnippetsCsv() {
-  auto picked = PickCsvFile(hwnd, /*save=*/false);
+  auto picked = PickFile(hwnd, Tr("CSV 檔案"), L"*.csv");
   if (picked.failed) {
     snippetsStatus_.Text(Tr("無法讀取文字範本"));
     snippetsStatus_.Visibility(Visibility::Visible);
@@ -587,7 +558,7 @@ fire_and_forget SettingsWindow::ImportSnippetsCsv() {
 }
 
 void SettingsWindow::ExportSnippetsCsv() {
-  auto picked = PickCsvFile(hwnd, /*save=*/true);
+  auto picked = PickFile(hwnd, Tr("CSV 檔案"), L"*.csv", L"snippets.csv");
   if (picked.failed) {
     snippetsStatus_.Text(Tr("匯出失敗，請確認寫入權限後重試。"));
     snippetsStatus_.Visibility(Visibility::Visible);
