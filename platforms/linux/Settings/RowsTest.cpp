@@ -185,7 +185,7 @@ int main() {
     std::filesystem::remove(target);
   }
   {
-    // Format v2 (PKSM0003) uses modelsv2- (not starting with models-) so older installs never pull unreadable weights.
+    // Format v3 (Route 1 four-model pack) uses modelsv3- so older installs never pull unreadable weights.
     const std::vector<ModelsFile> req = {
         {"data.txt", "sha256:aaa", "https://example.com/data.txt", 1},
         {"bigram.bin", "sha256:bbb", "https://example.com/bigram.bin", 1},
@@ -194,12 +194,15 @@ int main() {
     const std::vector<ModelsRelease> legacyOnly = {
         {"models-2099-12-29", false, req},
         {"models-v2-2099-12-29", false, req},
+        {"modelsv2-2099-12-29", false, req},
+        {"models-v3-2099-12-29", false, req},
     };
     assert(FindNewerModels(legacyOnly).date.empty());
     const std::vector<ModelsRelease> mixed = {
         {"models-2099-12-29", false, req},
-        {"models-v2-2099-12-29", false, req},
-        {"modelsv2-2099-12-28", false, req},
+        {"modelsv2-2099-12-29", false, req},
+        {"models-v3-2099-12-29", false, req},
+        {"modelsv3-2099-12-28", false, req},
     };
     assert(FindNewerModels(mixed).date == "2099-12-28");
     // NewestDownload must ignore non-YYYY-MM-DD folders (recovers installs with stale non-date names).

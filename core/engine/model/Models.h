@@ -12,9 +12,10 @@
 namespace ProjectKey {
 
 // GitHub release tag prefix for downloadable dictionary and context models (tools/bigram-trainer/fetch-models.sh).
-// Bumped from "models-" to "modelsv2-" (not starting with "models-") for the PKSM0003 (Group-32 INT4) sentence
-// model format so older installed releases (including v0.4.0-v0.13.0 without date validation) never match it.
-inline constexpr const char* kModelsReleasePrefix = "modelsv2-";
+// Bumped from "modelsv2-" to "modelsv3-" (not starting with "models-" or "modelsv2-") for the multi-stage
+// Route 1 reranker pack (PKSM0003 16L + PKBM0003 phonetic 24L + PKRR0001 reward 24L + PKBP0001 BPE 20L)
+// so older installed releases never download formats their engine cannot load.
+inline constexpr const char* kModelsReleasePrefix = "modelsv3-";
 
 inline bool IsModelsReleaseDate(std::string_view date) {
   if (date.size() != 10) return false;
