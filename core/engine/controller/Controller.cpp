@@ -548,10 +548,9 @@ bool Controller::handleKey(const KeyEvent& event) {
     recentText_.clear();
     env_.capsLock = event.capsLock;
     if (!event.control && !event.alt && !event.win && !event.dead) {
-      std::string lowered = Lowercase(event.characters);
-      if (event.capsLock && !event.shift && lowered != event.characters &&
-          SwitchesMode(*env_.settings, Setting::kCapsLockToggle)) {
-        insertText(lowered);
+      const std::string unlocked = WithoutCapsLock(event);
+      if (unlocked != event.characters && SwitchesMode(*env_.settings, Setting::kCapsLockToggle)) {
+        insertText(unlocked);
         return true;
       }
     }
@@ -897,14 +896,15 @@ void Controller::prepareComposer() {
 bool Controller::normalizeKey(KeyEvent& event) {
   // With Caps Lock the switch, the lock it leaves on does not capitalize; and in 中 a lock left on
   // never does, so Caps Lock alone never turns 中 into English. The key acts as its lowercase
-  // letter (Shift still capitalizes), including German Ä Ö Ü.
+  // letter (Shift still capitalizes), including German Ä Ö Ü, and as its digit or mark where the
+  // layout's Caps Lock is Shift Lock.
   env_.capsLock = event.capsLock;
-  std::string lowered = Lowercase(event.characters);
-  bool capsLetter = event.capsLock && !event.shift && lowered != event.characters &&
-                    (!env_.englishMode || SwitchesMode(*env_.settings, Setting::kCapsLockToggle));
-  if (capsLetter) {
+  std::string unlocked = WithoutCapsLock(event);
+  const bool undoesCapsLock = unlocked != event.characters &&
+                              (!env_.englishMode || SwitchesMode(*env_.settings, Setting::kCapsLockToggle));
+  if (undoesCapsLock) {
     event.capsLock = false;
-    event.characters = lowered;
+    event.characters = std::move(unlocked);
   }
   // 全拼 types ü as v, which a keyboard with an ü key types with it too, within a syllable (lü: 綠).
   if (romanized() && RomanizationOf(spec_.keyboardLayout) < Romanization::kMicrosoft && event.characters == "ü" &&
@@ -916,7 +916,7 @@ bool Controller::normalizeKey(KeyEvent& event) {
                                        !event.alt && !event.win) {
     event.shift = false;
   }
-  return capsLetter;
+  return undoesCapsLock;
 }
 
 bool Controller::handleKeyEvent(const KeyEvent& original) {
@@ -976,7 +976,7 @@ bool Controller::handleKeyEvent(const KeyEvent& original) {
     return false;
   }
   if (deadSymbol) event.dead = false;
-  const bool capsLetter = normalizeKey(event);
+  const bool undoesCapsLock = normalizeKey(event);
 
   if (event.emojiList && !env_.englishMode && !choosing_ && !composer_->hasPendingReading() && openSymbolList("_emoji_groups_alone")) {
     return true;
@@ -1002,7 +1002,7 @@ bool Controller::handleKeyEvent(const KeyEvent& original) {
     toggleFullWidth();
     return true;
   }
-  if (env_.englishMode) return typeEnglish(event, capsLetter);
+  if (env_.englishMode) return typeEnglish(event, undoesCapsLock);
   const bool plainTab = event.key == Key::kTab && !event.shift;
   if (plainTab && (expandCompositionSnippet() || convertComposition())) return true;
   // Accept the highlighted word before tracking the next Zhuyin syllable. Numbered

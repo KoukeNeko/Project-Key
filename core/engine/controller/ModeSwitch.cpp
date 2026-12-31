@@ -445,7 +445,7 @@ bool Controller::takeBackSpace(const KeyEvent& event) {
   return false;
 }
 
-bool Controller::typeEnglish(const KeyEvent& event, bool capsLetter) {
+bool Controller::typeEnglish(const KeyEvent& event, bool undoesCapsLock) {
   // Only the first key after switching can still follow our own commit.
   if (!env_.fullWidth && !recentText_.empty() && event.key == Key::kCharacter &&
       SingleCharacter(event) && composedText(event.characters) != event.characters) {
@@ -459,10 +459,10 @@ bool Controller::typeEnglish(const KeyEvent& event, bool capsLetter) {
   if (event.key == Key::kTab && !event.shift && convertEnglishRun()) return true;
   rememberTypedKey(event);
   char deleted = trackEnglish(event);
-  // Passed through, the app would capitalize it; insert the lowercase letter instead.
-  if (capsLetter) insertText(event.characters);
+  // Passed through, the app would type it with Caps Lock; insert what the key types without it instead.
+  if (undoesCapsLock) insertText(event.characters);
   showEnglishHint(deleted);
-  return capsLetter;
+  return undoesCapsLock;
 }
 
 const std::string* Controller::findTextSnippet(std::string_view code) const {

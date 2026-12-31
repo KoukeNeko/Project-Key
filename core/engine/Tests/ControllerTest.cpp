@@ -700,6 +700,13 @@ int main(int argc, char** argv) {
     assert(choices.handle(digit) == Action::Ignore && choices.selected() == "8");
     digit.characters = "1";
     assert(choices.handle(digit) == Action::Confirm && choices.selected() == "7");
+    // German's Caps Lock types ! with the 1 key.
+    choices.handle(Special(ProjectKey::Key::kRight));
+    assert(choices.selected() == "8");
+    digit.characters = "!";
+    digit.unlocked = "1";
+    digit.capsLock = true;
+    assert(choices.handle(digit) == Action::Confirm && choices.selected() == "7");
     for (int i = 9; i <= 61; ++i) choices.add(std::to_string(i), "0");
     assert(choices.full());
     assert(choices.panel("a原b", 1, 3).pageLabel == "2/10");

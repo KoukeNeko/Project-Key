@@ -536,6 +536,17 @@ int main() {
     assert(Protocol::ReadMessage(Protocol::WriteMessage({Protocol::Request::kPlace}), horizontal));
     assert(!horizontal.place.verticalText);
 
+    // What the key types without Caps Lock goes last, turning on nothing before it; absent, it is empty.
+    Protocol::Message locked{Protocol::Request::kKeyDown};
+    locked.key.characters = "§";
+    locked.key.unlocked = "3";
+    locked.key.capsLock = true;
+    Protocol::Message decodedLocked;
+    assert(Protocol::ReadMessage(Protocol::WriteMessage(locked), decodedLocked));
+    assert(decodedLocked.key.characters == "§" && decodedLocked.key.unlocked == "3" && decodedLocked.key.capsLock);
+    assert(!decodedLocked.key.repeat && !decodedLocked.place.verticalText && !decodedLocked.onScreen && !decodedLocked.key.chinesePage);
+    assert(decodedRep.key.unlocked.empty() && placed.key.unlocked.empty());
+
     Protocol::Message symClick{Protocol::Request::kClickSymbol};
     symClick.row = static_cast<int>(Metrics::PanelHit::kSymbolKey);
     symClick.index = 44;

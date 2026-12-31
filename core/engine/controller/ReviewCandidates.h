@@ -49,8 +49,9 @@ class ReviewCandidates {
         return Action::Update;
       case Key::kReturn: return Action::Confirm;
       case Key::kCharacter: {
-        if (event.characters.size() != 1) return Action::PassThrough;
-        auto offset = labels_.find(event.characters.front());
+        const std::string& text = UnlockedText(event);
+        if (text.size() != 1) return Action::PassThrough;
+        auto offset = labels_.find(text.front());
         if (offset == std::string_view::npos) return Action::PassThrough;
         if (pageStart() + offset >= words_.size()) return Action::Ignore;
         selection_ = pageStart() + offset;

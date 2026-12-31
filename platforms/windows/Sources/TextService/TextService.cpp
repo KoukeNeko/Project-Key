@@ -110,10 +110,11 @@ void SuppressAltMenu() {
 }
 
 // What the system's layout types with the key, which the app gets when the key passes through;
-// `dead` for a dead key, which types with the next key instead.
-std::string LayoutText(WPARAM vk, UINT scanCode, bool* dead) {
+// `dead` for a dead key, which types with the next key instead. Without `capsLock`, as if Caps Lock were off.
+std::string LayoutText(WPARAM vk, UINT scanCode, bool capsLock, bool* dead) {
   BYTE state[256];
   if (!GetKeyboardState(state)) return {};
+  if (!capsLock) state[VK_CAPITAL] = 0;
   // With Ctrl the layout types no , or . at all; the key's own character is what the engine looks up
   // (Setting::kControlPunctuation). Ctrl with Alt is AltGr, part of the character.
   if ((state[VK_CONTROL] & 0x80) && !(state[VK_MENU] & 0x80)) state[VK_CONTROL] = state[VK_LCONTROL] = state[VK_RCONTROL] = 0;
@@ -592,7 +593,12 @@ KeyEvent TextService::keyEvent(WPARAM vk, LPARAM lParam) const {
       // An app sending keys by virtual key alone leaves the scan code out.
       UINT scanCode = (lParam >> 16) & 0xFF;
       if (!scanCode) scanCode = MapVirtualKeyW(static_cast<UINT>(vk), MAPVK_VK_TO_VSC);
-      event.characters = LayoutText(vk, scanCode, &event.dead);
+      event.characters = LayoutText(vk, scanCode, event.capsLock, &event.dead);
+      if (event.capsLock) {
+        bool dead = false;
+        std::string unlocked = LayoutText(vk, scanCode, /*capsLock=*/false, &dead);
+        if (!dead && unlocked != event.characters) event.unlocked = std::move(unlocked);
+      }
       break;
     }
   }
@@ -1020,11 +1026,11 @@ bool TextService::takeModifier(const KeyPress& press) {
 // A key for the sentence just sent, while it can be corrected; any other key ends that.
 bool TextService::takeReviewKey(const KeyPress& press, const KeyEvent& key, BOOL* eaten) {
   const bool repeat = press.repeat, testing = press.testing;
+  const std::string& text = UnlockedText(key);
   bool shortcut = key.key == Key::kBackspace && key.shift;
   bool navigation = key.key == Key::kEscape || key.key == Key::kReturn ||
                     key.key == Key::kLeft || key.key == Key::kRight || key.key == Key::kUp || key.key == Key::kDown ||
-                    (key.key == Key::kCharacter && key.characters.size() == 1 &&
-                     key.characters[0] >= '1' && key.characters[0] <= '6');
+                    (key.key == Key::kCharacter && text.size() == 1 && text[0] >= '1' && text[0] <= '6');
   bool switchWord = reviewing_ && key.control && !key.shift && (key.key == Key::kLeft || key.key == Key::kRight);
   bool reviewKey = !key.control && (shortcut || (reviewing_ && navigation));
   if (!key.alt && !key.win && (switchWord || reviewKey) && checkReview(press.context)) {

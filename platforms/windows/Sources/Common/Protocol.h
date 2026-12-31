@@ -379,7 +379,9 @@ inline std::string WriteMessage(const Message& m) {
   w.boolean(m.place.scrolls);
   w.boolean(m.key.emojiList);
   const bool hasFieldKind = m.fieldKind != FieldKind::kNormal;
-  const bool hasOnScreen = m.onScreen || m.key.chinesePage;
+  const bool hasUnlocked = !m.key.unlocked.empty();
+  const bool hasChinesePage = m.key.chinesePage || hasUnlocked;
+  const bool hasOnScreen = m.onScreen || hasChinesePage;
   const bool hasVerticalText = m.place.verticalText || hasOnScreen;
   const bool hasRepeat = m.key.repeat || hasVerticalText;
   if (m.key.physicalKey || m.reviewable || m.place.reviewPanel || m.pollsRefine || m.contextUnknown || hasFieldKind || hasRepeat) w.u8(m.key.physicalKey);
@@ -391,7 +393,8 @@ inline std::string WriteMessage(const Message& m) {
   if (hasRepeat) w.boolean(m.key.repeat);
   if (hasVerticalText) w.boolean(m.place.verticalText);
   if (hasOnScreen) w.boolean(m.onScreen);
-  if (m.key.chinesePage) w.boolean(m.key.chinesePage);
+  if (hasChinesePage) w.boolean(m.key.chinesePage);
+  if (hasUnlocked) w.str(m.key.unlocked);
   return w.bytes();
 }
 
@@ -435,6 +438,7 @@ inline bool ReadMessage(const std::string& bytes, Message& m) {
   if (r.more()) m.place.verticalText = r.boolean();  // absent from a text service from before vertical writing
   if (r.more()) m.onScreen = r.boolean();
   if (r.more()) m.key.chinesePage = r.boolean();
+  if (r.more()) m.key.unlocked = r.str();  // absent as well when Caps Lock does not change the key
   return r.ok();
 }
 
