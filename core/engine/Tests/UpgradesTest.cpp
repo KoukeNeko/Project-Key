@@ -1555,6 +1555,13 @@ void TestRoute1Models(std::shared_ptr<Lexicon> lm) {
     assert(lp[0][1] > lp[0][0]);
     const double probSum = std::pow(10.0, lp[0][0]) + std::pow(10.0, lp[0][1]);
     assert(std::abs(probSum - 1.0) < 1e-5);
+    // Batched scorePhoneticQueries must match sequential scorePhoneticSequence and reject invalid indices.
+    auto lpBatch = p2h->scorePhoneticQueries({{2, 4, 3}, {2, 4, 3}}, {0, 2, 0}, {0, 1}, {1, 1}, {{7, 8}, {7, 8}});
+    assert(lpBatch.size() == 2 && lpBatch[0].size() == 2 && lpBatch[1].size() == 2);
+    assert(std::abs(lpBatch[0][0] - lp[0][0]) < 1e-5 && std::abs(lpBatch[0][1] - lp[0][1]) < 1e-5);
+    assert(std::abs(lpBatch[1][0] - lp[0][0]) < 1e-5 && std::abs(lpBatch[1][1] - lp[0][1]) < 1e-5);
+    assert(p2h->scorePhoneticQueries({{2, 4, 3}}, {0, 2, 0}, {1}, {1}, {{7, 8}}).empty());
+    assert(p2h->scorePhoneticQueries({{2, 4, 3}}, {0, 2, 0}, {0}, {3}, {{7, 8}}).empty());
     assert(p2h->scorePhoneticSequence({}, {}, 0, {}).empty());
     assert(p2h->scorePhoneticSequence({2, 4, 3}, {0, 2, 0}, 3, {{7, 8}}).empty());
   }
@@ -1606,10 +1613,10 @@ void TestRoute1Models(std::shared_ptr<Lexicon> lm) {
   const std::string pkbpPath = TempPath("UpgradesTest-pkbp1.bin");
   auto writePkbp = [&](const std::string& path, uint32_t v, uint32_t l, uint32_t h, uint32_t kvh,
                        uint32_t e, uint32_t ffn, uint32_t maxL, uint32_t tokNOverride = 0,
-                       bool truncateOffsets = false) {
+                       bool truncateOffsets = false, bool q4Emb = false) {
     std::ofstream out(path, std::ios::binary);
     out.write("PKBP0001", 8);
-    uint32_t hdr[8] = {v, l, h, kvh, e, ffn, maxL, 0u};
+    uint32_t hdr[8] = {v, l, h, kvh, e, ffn, maxL, q4Emb ? 1u : 0u};
     out.write(reinterpret_cast<const char*>(hdr), sizeof(hdr));
     float theta = 10000.0f;
     out.write(reinterpret_cast<const char*>(&theta), sizeof(theta));
@@ -1630,15 +1637,31 @@ void TestRoute1Models(std::shared_ptr<Lexicon> lm) {
     };
     writeStr16("今");
     writeStr16("天");
-    // INT8 embeddings: favor "好" (id 7) along dim 0 when hFinal[0] > 0.
-    std::vector<float> scales(v, 1.0f);
-    std::vector<int8_t> emb(static_cast<size_t>(v) * e, 0);
-    scales[6] = 1.0f / 127.0f;
-    emb[6 * e] = 127;  // "今天" has non-zero dim 0 so RMSNorm preserves sign
-    scales[7] = 4.0f / 127.0f;
-    emb[7 * e] = 127;  // "好" has higher dot product with +dim0 than "壞"
-    writeF32(out, scales);
-    out.write(reinterpret_cast<const char*>(emb.data()), static_cast<std::streamsize>(emb.size()));
+    if (q4Emb) {
+      // Group-32 Q4_0 embeddings: favor "好" (id 7) along dim 0 when hFinal[0] > 0.
+      const size_t rowBytes = static_cast<size_t>(e >> 5) * 18u;
+      std::vector<uint8_t> embQ4(static_cast<size_t>(v) * rowBytes, 0x88u);
+      for (uint32_t row = 0; row < v; ++row) {
+        for (size_t g = 0; g < static_cast<size_t>(e >> 5); ++g) {
+          embQ4[row * rowBytes + g * 18u + 0] = 0x00;
+          embQ4[row * rowBytes + g * 18u + 1] = 0x00;
+        }
+      }
+      // FP16 1.0 = 0x3C00, FP16 4.0 = 0x4400; nibble 15 (0xF -> +7) at dim 0, nibble 8 (0x8 -> 0) at dim 16.
+      embQ4[6 * rowBytes + 0] = 0x00; embQ4[6 * rowBytes + 1] = 0x3C; embQ4[6 * rowBytes + 2] = 0x8F;
+      embQ4[7 * rowBytes + 0] = 0x00; embQ4[7 * rowBytes + 1] = 0x44; embQ4[7 * rowBytes + 2] = 0x8F;
+      out.write(reinterpret_cast<const char*>(embQ4.data()), static_cast<std::streamsize>(embQ4.size()));
+    } else {
+      // INT8 embeddings: favor "好" (id 7) along dim 0 when hFinal[0] > 0.
+      std::vector<float> scales(v, 1.0f);
+      std::vector<int8_t> emb(static_cast<size_t>(v) * e, 0);
+      scales[6] = 1.0f / 127.0f;
+      emb[6 * e] = 127;  // "今天" has non-zero dim 0 so RMSNorm preserves sign
+      scales[7] = 4.0f / 127.0f;
+      emb[7 * e] = 127;  // "好" has higher dot product with +dim0 than "壞"
+      writeF32(out, scales);
+      out.write(reinterpret_cast<const char*>(emb.data()), static_cast<std::streamsize>(emb.size()));
+    }
     const uint64_t offTablePos = static_cast<uint64_t>(out.tellp());
     const uint64_t layerStart = offTablePos + static_cast<uint64_t>(l + 1) * sizeof(uint64_t);
     const uint32_t headDim = h ? (e / h) : 0;
@@ -1682,6 +1705,17 @@ void TestRoute1Models(std::shared_ptr<Lexicon> lm) {
       threwCancelled = true;
     }
     assert(threwCancelled);
+  }
+  std::remove(pkbpPath.c_str());
+
+  // Q4-embedding PKBP0001 (flags=1) exercises DequantizeQ4Row and MatMulTransposedBlockQ4.
+  writePkbp(pkbpPath, 10, 1, 2, 1, 32, 32, 32, 0, false, /*q4Emb=*/true);
+  {
+    ProjectKey::PKBPEModel pkbpeQ4;
+    assert(pkbpeQ4.load(pkbpPath));
+    auto scQ4 = pkbpeQ4.scoreCandidates("今", {"今天好", "今天壞"});
+    assert(scQ4.size() == 2 && std::isfinite(scQ4[0]) && std::isfinite(scQ4[1]));
+    assert(scQ4[0] > scQ4[1] + 0.5);
   }
   std::remove(pkbpPath.c_str());
 

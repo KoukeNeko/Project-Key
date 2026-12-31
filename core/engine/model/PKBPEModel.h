@@ -26,7 +26,8 @@ class PKBPEModel {
   std::vector<uint32_t> encode(std::string_view utf8) const;
 
   // Score candidate strings given optional left context `beforeUtf8`.
-  // Returns log10 P(cand | context) for each candidate using shared-prefix KV caching and per-layer streaming.
+  // Returns candidate log10 probabilities up to a shared-prefix constant (pairwise differences are exact),
+  // using shared-prefix KV caching and per-layer streaming.
   std::vector<double> scoreCandidates(std::string_view beforeUtf8,
                                       const std::vector<std::string>& candidates,
                                       const CancelToken* cancel = nullptr) const;

@@ -206,6 +206,18 @@ class SentenceModel {
       const CancelToken* cancel = nullptr,
       Cache::Scratch* scratch = nullptr) const;
 
+  // Batched phonetic-conditioned bidirectional scoring (PKBM0003): runs multiple sequences `seqs` sharing
+  // per-position Zhuyin IDs `zyIds` in a single weight pass, projects each query `(querySeqIdx[q], queryPos[q])`,
+  // and returns reading-constrained log10 probabilities over `queryTargets[q]`.
+  std::vector<std::vector<double>> scorePhoneticQueries(
+      const std::vector<std::vector<uint32_t>>& seqs,
+      const std::vector<uint32_t>& zyIds,
+      const std::vector<int>& querySeqIdx,
+      const std::vector<int>& queryPos,
+      const std::vector<std::vector<uint32_t>>& queryTargets,
+      const CancelToken* cancel = nullptr,
+      Cache::Scratch* scratch = nullptr) const;
+
   // Full-sentence discriminative reward scoring (PKRR0001: ELECTRA-RTD + ListNet):
   // batches unmasked sequences [CLS] ctx [SEP] cand [SEP] and returns r_seq + sum_j(r_tok[j]) / sqrt(compLen).
   std::vector<double> scoreSequenceRewards(
