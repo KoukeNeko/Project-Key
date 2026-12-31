@@ -4,6 +4,7 @@
 // English and numbers among it.
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -30,6 +31,7 @@ struct ZhuyinMixedConfig {
   bool englishEnabled = false;
   bool englishPhraseFirst = false;
   std::function<bool(const std::string&)> isEnglishPrefix = {};
+  bool showKeys = false;
 };
 
 class ZhuyinComposer final : public GridComposer {
@@ -113,12 +115,20 @@ class ZhuyinComposer final : public GridComposer {
   bool insertEnglishSpace();
   // When switching from Chinese to English mid-word, strips trailing untoned Zhuyin slots and pending keys
   // at the end of the composition and returns their raw ASCII keys so the English word continues unbroken.
+  bool pendingContinuesEnglish() const {
+    return !pendingKeys_.empty() && !meta_.empty() && grid_.cursor() == meta_.size() && !meta_.back().locked &&
+           meta_.back().isMixed && meta_.back().mixed.pureEnglish &&
+           std::all_of(pendingKeys_.begin(), pendingKeys_.end(), [](char c) { return c >= 'a' && c <= 'z'; });
+  }
   std::string takePendingEnglish(bool* mutatedGrid = nullptr);
   bool startsNumber(char key) const;
   bool continueNumber(char key);
   void finishNumber(std::string_view symbol = {});
 
-  std::string pendingReading() const override { return readingShown_ ? "" : reading_.composedString(); }
+  std::string pendingReading() const override {
+    return readingShown_ ? "" : showsKeys() ? pendingKeys_ : reading_.composedString();
+  }
+  bool showsKeys() const { return mixedConfig_.showKeys && mixedConfig_.englishEnabled && !abbreviated_ && !omitTones_; }
   std::string domainOffer(size_t start) const;
   void restoreDomainKeys(const std::string& keys);
   std::string shownReading() const override { return readingShown_ ? reading_.composedString() : ""; }
@@ -203,6 +213,10 @@ class ZhuyinComposer final : public GridComposer {
   void show(DecodeResult result);
 
   bool insertSpaceSlot();
+  void insertMixedSlot(MixedSlot mixed, bool overwritten);
+  void keepPendingKeys();
+  bool spellsSyllable(const std::string& keys) const;
+  bool opensSyllable(const std::string& keys) const;
   bool cachedIsEnglish(const std::string& text) const;
   bool cachedIsEnglishPrefix(const std::string& prefix) const;
   bool hasEnglishPrefix(const std::string& prefix) const;
@@ -224,6 +238,7 @@ class ZhuyinComposer final : public GridComposer {
   struct Edge;
   struct KeyRun;
   void addZhuyinEdges(KeyRun& run) const;
+  void addExactZhuyinEdges(KeyRun& run, size_t i, std::vector<bool>& endsToned) const;
   void addPhraseEdges(KeyRun& run) const;
   void addReorderedEdges(KeyRun& run) const;
   void addPunctuationRunEdges(KeyRun& run, size_t i) const;

@@ -193,6 +193,9 @@
           <tk:SettingsCard x:Name="MixedInputCard" Header="中英混打" Description="中文模式直接輸入英文與中英混合詞，如 USB線、CP值、GitHub。關閉後不自動辨識英文">
             <ToggleSwitch x:Name="MixedInput" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
+          <tk:SettingsCard x:Name="ZhuyinKeysCard" Header="注音顯示按鍵" Description="組字區顯示按下的按鍵，注音列在候選視窗；拼不成注音的按鍵保留為英文">
+            <ToggleSwitch x:Name="ZhuyinKeys" OffContent="關閉" OnContent="開啟" />
+          </tk:SettingsCard>
           <tk:SettingsCard x:Name="CjkSpacingCard" Header="中英間加空格">
             <ToggleSwitch x:Name="CjkSpacing" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>

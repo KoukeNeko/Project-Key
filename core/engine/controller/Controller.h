@@ -578,6 +578,7 @@ class Controller {
     bool zhuyinToEnglish = false;
     bool englishPhraseFirst = false;
     bool mixedInput = true;
+    bool zhuyinKeys = false;
     bool boBan = false;
     int keyboardLayout = 0;
     int japanese = 0;

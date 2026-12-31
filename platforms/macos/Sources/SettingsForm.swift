@@ -444,6 +444,7 @@ struct SettingsForm: View {
   @AppStorage(PKAbbreviatedKey) private var abbreviated = false
   @AppStorage(PKFuzzySoundsKey) private var fuzzySounds = false
   @AppStorage(PKMixedInputKey) private var mixedInput = true
+  @AppStorage(PKZhuyinKeysKey) private var zhuyinKeys = false
   @AppStorage(PKCjkSpacingKey) private var cjkSpacing = false
   @AppStorage("ZhuyinReconversion") private var zhuyinReconversion = false
   @AppStorage(PKEmojiListKey) private var emojiList = false
@@ -596,6 +597,7 @@ struct SettingsForm: View {
     add(.inputs, "簡拼", "中文共用\tㄨㄇ 成「我們」")
     add(.inputs, "近似音", "中文共用\tㄓ/ㄗ、ㄣ/ㄥ 等的字也列出")
     add(.inputs, "中英混打", "中文共用\t中文模式直接輸入英文與中英混合詞，如 USB線、CP值、GitHub。關閉後不自動辨識英文")
+    add(.inputs, "注音顯示按鍵", "中文共用\t組字區顯示按下的按鍵，注音列在候選視窗；拼不成注音的按鍵保留為英文")
     add(.inputs, "中英間加空格", "中文共用")
     add(.english, "啟用", "英文\t關閉後，切換語言時會略過英文")
     add(.english, "⇪ 切換英文", "英文\t切換英文與上次使用的語言。關閉 ⇧ 切換時可輪流切換所有語言", englishMode)
@@ -766,6 +768,7 @@ struct SettingsForm: View {
       ("Abbreviated", abbreviated),
       ("FuzzySounds", fuzzySounds),
       ("MixedInput", mixedInput),
+      ("ZhuyinKeys", zhuyinKeys),
       ("CjkSpacing", cjkSpacing),
       ("ZhuyinReconversion", zhuyinReconversion),
       ("CapsLockToggle", capsLockToggle),
@@ -903,6 +906,7 @@ struct SettingsForm: View {
   private var canOmitTones: Bool { zhuyinSentence && !abbreviated }
   private var chineseSentence: Bool { hasPinyin || zhuyinSentence }
   private var mixedInputActive: Bool { chineseSentence && mixedInput }
+  private var canShowZhuyinKeys: Bool { zhuyinSentence && mixedInput && !abbreviated && !omitTones }
   private var canZhuyinToEnglish: Bool { !mixedInputActive }
   private var doubtfulInput: Bool { zhuyinSentence || japaneseOn }
   private var sentenceInput: Bool { chineseSentence || japaneseOn }
@@ -930,6 +934,7 @@ struct SettingsForm: View {
   private var shiftLabel: Color { canShift ? .primary : Color(nsColor: .disabledControlTextColor) }
   private var scriptKeyLabel: Color { canSwitchScript && simplifiedToggle ? .primary : Color(nsColor: .disabledControlTextColor) }
   private var sentenceLabel: Color { !sentenceInput ? Color(nsColor: .disabledControlTextColor) : .primary }
+  private var zhuyinKeysLabel: Color { canShowZhuyinKeys ? .primary : Color(nsColor: .disabledControlTextColor) }
 
   var body: some View {
     NavigationSplitView {
@@ -1152,6 +1157,11 @@ struct SettingsForm: View {
         Text(ui("中文模式直接輸入英文與中英混合詞，如 USB線、CP值、GitHub。關閉後不自動辨識英文"))
       }
       .disabled(!chineseSentence)
+      Toggle(isOn: $zhuyinKeys) {
+        SettingTitle("注音顯示按鍵", color: zhuyinKeysLabel)
+        Text(ui("組字區顯示按下的按鍵，注音列在候選視窗；拼不成注音的按鍵保留為英文"))
+      }
+      .disabled(!canShowZhuyinKeys)
       Toggle(isOn: $cjkSpacing) { SettingTitle("中英間加空格") }
       .disabled(!chinese)
     }
@@ -3533,6 +3543,7 @@ private let interfaceMessages: [String: [String]] = [
   "簡拼": ["简拼", "Initials", "簡拼"],
   "近似音": ["模糊音", "Fuzzy matching", "あいまい入力"],
   "中英混打": ["中英混打", "Mixed Chinese and English", "中国語と英語の混在入力"],
+  "注音顯示按鍵": ["注音显示按键", "Show Zhuyin keys", "注音のキーを表示"],
   "英文設定": ["英语设置", "English settings", "英語設定"],
   "啟用": ["启用", "Enable", "有効にする"],
   "Caps Lock 切換英文": ["Caps Lock 切换英语", "Switch to English with Caps Lock", "Caps Lock で英語に切り替え"],
@@ -3628,6 +3639,7 @@ private let interfaceMessages: [String: [String]] = [
   "開啟後無法用數字標聲調": ["开启后无法用数字标声调", "Disables tone numbers", "数字による声調入力は無効になります"],
   "超過上限時，自動送出前面的完整詞，保留後面的音節供修改": ["超过上限时，自动提交前面的完整词，保留后面的音节供修改", "Commit earlier words and keep the latest syllables editable", "先頭の単語を確定し、末尾の音節を編集可能にします"],
   "組字區顯示按下的雙拼鍵，不展開為漢語拼音": ["组字区显示按下的双拼键，不展开为汉语拼音", "Show typed keys instead of expanded Pinyin", "ピンインに展開せず、押したキーを表示します"],
+  "組字區顯示按下的按鍵，注音列在候選視窗；拼不成注音的按鍵保留為英文": ["组字区显示按下的按键，注音列在候选窗口；拼不成注音的按键保留为英语", "Show typed keys in the composition and Zhuyin in the candidate window; keys that don't form Zhuyin stay English", "変換中は押したキーを表示し、注音は候補ウィンドウに表示します。注音にならないキーは英語のまま残します"],
   "ㄨㄇ 成「我們」": ["ㄨㄇ 成“我们”", "Type ㄨㄇ for 我們", "ㄨㄇ で「我們」を入力"],
   "ㄓ/ㄗ、ㄣ/ㄥ 等的字也列出": ["ㄓ/ㄗ、ㄣ/ㄥ 等的字也显示", "Include similar sounds such as ㄓ/ㄗ and ㄣ/ㄥ", "ㄓ/ㄗ、ㄣ/ㄥ などの類似音も表示します"],
   "中文模式直接輸入英文與中英混合詞，如 USB線、CP值、GitHub。關閉後不自動辨識英文": ["中文模式直接输入英语与中英混合词，如 USB线、CP值、GitHub。关闭后不自动识别英语", "Type English and mixed terms such as USB線, CP值 and GitHub in Chinese mode. When off, English is not recognized automatically.", "中国語モードで英語や USB線、CP值、GitHub などを入力できます。オフの場合、英語は自動認識されません"],

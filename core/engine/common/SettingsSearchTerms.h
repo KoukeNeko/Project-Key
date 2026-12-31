@@ -32,6 +32,7 @@ inline constexpr Term kTerms[] = {
     {"簡拼", {"首字母、聲母、縮寫", "首字母、声母、缩写", "abbreviation、first letter、shorthand", "頭文字、略語"}},
     {"近似音", {"容錯、捲舌音、口音、前後鼻音", "容错、平翘舌、卷舌、前后鼻音", "similar sounds、accent、tolerance、typo", "曖昧音、似た音"}},
     {"中英混打", {"混合輸入、混輸、英文單字", "混输、混合输入、英文单词", "bilingual、english words", "混合入力、英単語"}},
+    {"注音顯示按鍵", {"顯示英文、英文按鍵、原鍵、華碩", "显示英文、英文按键、原键、华硕", "raw keys、english keys、asus", "英字表示、キー表示"}},
     {"加空格", {"盤古之白、間距、排版", "盘古之白、间距、排版", "spacing、pangu", "字間、間隔"}},
     {"標點", {"符號、逗號、句號", "符号、逗号、句号", "symbol、comma、period", "記号、読点、句点"}},
     {"反斜線", {"頓號", "顿号", "slash", "円記号、￥"}},

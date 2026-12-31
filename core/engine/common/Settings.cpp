@@ -63,6 +63,7 @@ int Settings::DefaultValue(Setting setting) {
     case Setting::kOcr:
     case Setting::kOcrAction:
     case Setting::kOcrEngine:
+    case Setting::kZhuyinKeys:
       return 0;
     case Setting::kControlPunctuation:
 #ifdef __APPLE__
@@ -179,6 +180,7 @@ const char* Settings::Name(Setting setting) {
     case Setting::kMixedInput: return "MixedInput";
     case Setting::kJapanesePrivate: return "JapanesePrivate";
     case Setting::kJapaneseTraditional: return "JapaneseTraditional";
+    case Setting::kZhuyinKeys: return "ZhuyinKeys";
     case Setting::kCount: break;
   }
   return "";

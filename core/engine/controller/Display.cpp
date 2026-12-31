@@ -649,7 +649,9 @@ void Controller::refresh() {
   // The proof row draws the reading still being typed at the cursor; an offered word has none.
   const uint32_t pendingUnits = static_cast<uint32_t>(marked.pending.size());
   const uint32_t proofCaret = marked.caret - pendingUnits - marked.openGrowth;
-  if (!roman_.preferred) sentence.insert(std::min<size_t>(proofCaret, sentence.size()), marked.pending);
+  const bool zhuyinKeys = spec_.zhuyinKeys && !japanese_;
+  const std::u16string reading = zhuyinKeys ? ToUtf16(composer_->openSpelling()) : marked.pending;
+  if (!roman_.preferred) sentence.insert(std::min<size_t>(proofCaret, sentence.size()), reading);
   composition.sentence = ToUtf8(sentence);
   Composition shownInApp = composition;
   if (env_.settings->flag(Setting::kInputWindow)) {
@@ -683,8 +685,11 @@ void Controller::refresh() {
     if (!toast.empty()) client_.showIndicator(toast);
   };
   std::optional<PanelContent> hint = selected ? std::nullopt : conversionHint(composition.text);
+  // The Zhuyin of the keys shown: always in the panel's own row, so it stays put as candidates come.
+  const bool readingHint = !hint && !choosing_ && !proofVisible() && notice_.empty() && zhuyinKeys && composer_->hasPendingReading();
+  if (readingHint) SayInProof(hint.emplace(), composer_->openSpelling());
   // Beside the panel, which goes on as without it; otherwise in the panel's proof row.
-  bool hintApart = hint && !row.words.empty() && env_.hintWindow;
+  bool hintApart = hint && !readingHint && !row.words.empty() && env_.hintWindow;
   if (hint && !hintApart) {
     toastHintShown_ = false;
     client_.hideHint();
@@ -703,7 +708,7 @@ void Controller::refresh() {
     indicateToast();
     return;
   }
-  content.pendingReading = ToUtf8(marked.pending);
+  content.pendingReading = ToUtf8(reading);
   content.caret = proofCaret;
   if (roman_.preferred) {
     content.pendingReading.clear();
@@ -712,7 +717,7 @@ void Controller::refresh() {
   }
   content.showsProof = showsProof;
   // 獨立輸入視窗 hides the composition, so its letters go over the proof row, as Rime's preedit line does.
-  if (showsProof && romanized() && env_.settings->flag(Setting::kInputWindow)) {
+  if (showsProof && (romanized() || zhuyinKeys) && env_.settings->flag(Setting::kInputWindow)) {
     std::u16string letters = ToUtf16(composition.text);
     if (composition.caret < letters.size()) letters.insert(composition.caret, u"‸");
     content.spelling = ToUtf8(letters);

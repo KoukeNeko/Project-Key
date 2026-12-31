@@ -155,8 +155,10 @@ void Controller::makeComposer() {
   bool omitTones = !single && !abbreviated && RomanizationOf(keyboardLayout) == Romanization::kNone && env_.settings->flag(Setting::kOmitTones);
   bool fuzzy = env_.settings->flag(Setting::kFuzzySounds);
   bool rememberChoices = !privateJapanese() && env_.settings->flag(Setting::kRememberChoices);
-  bool openWord = !single && env_.settings->get(Setting::kReturnAction) == 1;
   bool mixedInput = !single && env_.settings->flag(Setting::kMixedInput);
+  bool zhuyinKeys = mixedInput && !abbreviated && !omitTones && !env_.candidatesAlwaysOpen &&
+                    RomanizationOf(keyboardLayout) == Romanization::kNone && env_.settings->flag(Setting::kZhuyinKeys);
+  bool openWord = !single && !zhuyinKeys && env_.settings->get(Setting::kReturnAction) == 1;
   bool zhuyinToEnglish = !single && (mixedInput || env_.settings->flag(Setting::kZhuyinToEnglish));
   bool englishPhraseFirst = zhuyinToEnglish && env_.settings->flag(Setting::kEnglishPhraseFirst);
   if (!ChineseOn(*env_.settings)) loadJapanese(/*pairs=*/true);  // 日 alone: what is typed from the start
@@ -168,7 +170,7 @@ void Controller::makeComposer() {
   if (env_.lm) env_.lm->setJuche(env_.settings->flag(Setting::kJuche));  // a new composition looks dates up again
   // The composer keeps the words it looked up, so new user phrases need a new one.
   ComposerSpec next{personal_, abbreviated, omitTones, fuzzy, rememberChoices, openWord,
-                    zhuyinToEnglish, englishPhraseFirst, mixedInput, single, keyboardLayout, japanese,
+                    zhuyinToEnglish, englishPhraseFirst, mixedInput, zhuyinKeys, single, keyboardLayout, japanese,
                     japanese && env_.settings->flag(Setting::kJapaneseTraditional),
                     env_.models, env_.userPhrasesVersion};
   if (composer_ && next == spec_) return;
@@ -224,7 +226,7 @@ std::unique_ptr<IComposer> Controller::makeMandarin() const {
     if (!spec_.boBan && spec_.mixedInput) {
       zhuyin->setMixedConfig(ZhuyinMixedConfig{env_.mixedWords, env_.isEnglish,
                                                spec_.zhuyinToEnglish, spec_.englishPhraseFirst,
-                                               env_.isEnglishPrefix});
+                                               env_.isEnglishPrefix, spec_.zhuyinKeys});
     }
     composer = std::move(zhuyin);
   }
