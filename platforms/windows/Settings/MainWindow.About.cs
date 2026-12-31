@@ -59,6 +59,7 @@ public sealed partial class MainWindow {
     if (Read("SimplifiedKeyboardLayout", -1) == -1) lines.Add("SimplifiedKeyboardLayout: 與繁體相同");
     else Choice("SimplifiedKeyboardLayout", -1, layouts);
     lines.Add("CompositionLimit: " + Read("CompositionLimit", 0));
+    lines.Add("InputWindowScale: " + Read("InputWindowScale", 100));
     (string Key, int Default)[] flags = [
       ("TraditionalChinese", 1),
       ("Simplified", 0),
@@ -84,6 +85,7 @@ public sealed partial class MainWindow {
       ("SimplifiedToggle", 0),
       ("FullWidthToggle", 0),
       ("BackslashKey", 0),
+      ("SymbolKeyboard", 0),
       ("EmojiList", 0),
       ("EnglishToZhuyin", 1),
       ("ZhuyinToEnglish", 1),
@@ -96,6 +98,8 @@ public sealed partial class MainWindow {
       ("ShowWidthFill", 0),
       ("InputWindow", 0),
       ("RememberChoices", 1),
+      ("TextSnippets", 1),
+      ("TextSnippetsInEnglish", 1),
     ];
     foreach (var (key, fallback) in flags) lines.Add(key + ": " + (Read(key, fallback) != 0 ? "true" : "false"));
     Choice("Japanese", 0, ["關閉", "羅馬字", "注音", "かな"]);

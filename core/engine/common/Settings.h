@@ -45,6 +45,7 @@ enum class Setting {
   kModePerApp,          // each app keeps its language, script and width (Controller::showMode); off, one mode for all
   kShowModeOnFocus,     // display the current input mode when a field takes focus
   kInputWindow,         // 獨立輸入視窗: the sentence shows only in the panel's proof row, and the app a placeholder (Controller::refresh)
+  kInputWindowScale,    // 獨立輸入視窗縮放比例: scale percent (80 to 200) for the separate input window alone
   kBadgeColor,          // 切換提示色, Metrics::Colors::BadgeColor; 9, the default, follows kThemeColor
   kCustomBadgeColor,    // the user's own 切換提示色, 0xRRGGBB
   kVertical,            // 候選字排列 直式: a page of kGridColumns' count, one per line; ↑↓ move, ←→ turn pages, never unfolds
@@ -78,7 +79,7 @@ enum class Setting {
   kSwitchLife,          // presses per key before a reminder, 0 disables it
   kControlPunctuation,  // 標點組合鍵: 0 Shift, as macOS' Zhuyin; 1 Ctrl, as Microsoft 注音: in 中, Ctrl with , . ' ; /
                         // and Ctrl+Shift with 1 / ; type full-width punctuation (Composer::insertPunctuation),
-                        // and Shift's < > " ? : ! type themselves
+                        // and in Zhuyin Shift's < > " ? : ! are those marks, as wide as kHalfWidthPunctuation has them
   kAddWordCursor,       // 加詞後游標: after Shift+arrow + Enter adds a word: 0 移到選取尾端, 1 移到句尾, 2 停在原地
   kShuangpinKeys,       // 雙拼顯示按鍵: the composition shows 雙拼's keys as typed, run together, not their 漢語拼音
   kSelectionKeys,       // 選字鍵, the keys picking from the selection's row while choosing: 0 123456789, 1 asdfghjkl,
@@ -95,6 +96,7 @@ enum class Setting {
                           // 0 as it is, 1 in that form, 2 自訂: in that form if kHalfWidthMarks has it (TypesHalfWidth)
   kHalfWidthMarks,        // 自訂標點寬度: a bit per kWidthMarks, 1 for half-width
   kBackslashKey,         // \ 鍵輸入反斜線: in 中, the \ key types itself; off, it types 、, as Apple's Zhuyin keyboard prints
+  kSymbolKeyboard,       // 鍵盤式符號表: ` opens the 4-row keyboard symbol table (SymbolKeyboard); off, McBopomofo's symbol list
   kCjkSpacing,           // 中英間加空格: what a composition sends in 中 has a space between Han and ASCII letters or digits (CjkSpaced)
   kZhuyinReconversion,   // 送出後重選注音詞: Shift+Backspace right after a Zhuyin sentence is sent reselects a word of it (InPlaceReview)
   kAutomaticSpeech,     // 依輸入模式自動選擇: dictation listens with 台灣黑熊 in 中, Qwen3-ASR in 英 and 日; off, with the
@@ -109,6 +111,8 @@ enum class Setting {
   kOcrKeepLineBreaks,   // 保留換行: preserve line breaks by default (toggleable per capture in the Toast)
   kOcrQrCode,           // 同時辨識 QR Code: decode QR codes in the selected area
   kOcrEngine,           // 辨識引擎 (OcrEngineMode): 0 系統內建, 1 本機離線模型
+  kTextSnippets,        // 文字範本 (#275): expand user-defined shortcut codes from snippets.txt
+  kTextSnippetsInEnglish,  // 英文模式也啟用: allow snippet expansion in English mode
   kCount,               // not a setting: how many there are, for a platform that registers every default
 };
 
@@ -143,14 +147,14 @@ inline constexpr const char* kWidthMarks[][3] = {
     {"！", "!", "驚嘆號"}, {"（）", "()", "括號"},
     {"＠", "@", "At 符號"}, {"＃", "#", "井號"}, {"＄", "$", "錢號"}, {"％", "%", "百分號"}, {"＆", "&", "And 符號"},
     {"＊", "*", "星號"}, {"＋", "+", "加號"}, {"＝", "=", "等號"}, {"｜", "|", "直線"}, {"～", "~", "波浪號"},
-    {"＿", "_", "底線"},
+    {"＿", "_", "底線"}, {"＜＞", "<>", "角括號"}, {"＂", "\"", "雙引號"},
 };
-// The nth character of a mark, half-width or full: （ and ） have a button each, which switch together.
+// The nth character of a mark, half-width or full: （ and ） have a button each, which switch together, as ＜ and ＞.
 inline std::string WidthMarkCharacter(const char* const (&mark)[3], bool half, size_t n) {
   return half ? std::string(1, mark[1][n]) : std::string(mark[0] + 3 * n, 3);  // full-width ones are 3 bytes of UTF-8
 }
 inline constexpr int kPunctuationMarks = 7;
-inline constexpr int kDefaultHalfWidthMarks = 0x3ff80;  // 符號
+inline constexpr int kDefaultHalfWidthMarks = 0xfff80;  // 符號
 
 // Whether 標點寬度 types a mark as half, its half-width form. 自訂 leaves one not in kWidthMarks full-width.
 inline bool TypesHalfWidth(const Settings& settings, std::string_view half) {

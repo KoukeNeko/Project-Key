@@ -40,6 +40,7 @@ FOUNDATION_EXPORT NSString *const PKReturnActionKey;       // Return with a comp
 FOUNDATION_EXPORT NSString *const PKAddWordCursorKey;      // Cursor after Shift+arrow+Enter adds a user word: 0 移到選取尾端, 1 移到句尾, 2 停在原地
 FOUNDATION_EXPORT NSString *const PKGridColumnsKey;        // candidates per row: 0 to 3 for 6 to 9
 FOUNDATION_EXPORT NSString *const PKInputWindowKey;        // the sentence shows only in the candidate window, the app a placeholder
+FOUNDATION_EXPORT NSString *const PKInputWindowScaleKey;   // independent scale percent (80 to 200) for the separate input window
 FOUNDATION_EXPORT NSString *const PKRowWidthKey;           // the row shown folded: 0 packs its candidates, 1 keeps the grid's width
 FOUNDATION_EXPORT NSString *const PKTypingStatsKey;
 FOUNDATION_EXPORT NSString *const PKSwitchLifeKey;
@@ -54,6 +55,7 @@ FOUNDATION_EXPORT NSString *const PKControlPunctuationKey;
 FOUNDATION_EXPORT NSString *const PKHalfWidthPunctuationKey;  // 標點寬度: 0 全形, 1 半形, 2 自訂 (Setting::kHalfWidthPunctuation)
 FOUNDATION_EXPORT NSString *const PKHalfWidthMarksKey;  // 自訂標點寬度: a bit per PKWidthMarks (Setting::kHalfWidthMarks)
 FOUNDATION_EXPORT NSString *const PKBackslashKeyKey;  // \ 鍵輸入反斜線 (Setting::kBackslashKey)
+FOUNDATION_EXPORT NSString *const PKSymbolKeyboardKey;  // 鍵盤式符號表 (Setting::kSymbolKeyboard)
 FOUNDATION_EXPORT NSString *const PKCompositionLimitKey;
 FOUNDATION_EXPORT NSString *const PKShuangpinKeysKey;
 FOUNDATION_EXPORT NSString *const PKBoBanKey;
@@ -80,6 +82,8 @@ FOUNDATION_EXPORT NSString *const PKOcrActionKey;          // 辨識後動作 (O
 FOUNDATION_EXPORT NSString *const PKOcrKeepLineBreaksKey;  // 保留換行 (Setting::kOcrKeepLineBreaks)
 FOUNDATION_EXPORT NSString *const PKOcrQrCodeKey;          // 同時辨識 QR Code (Setting::kOcrQrCode)
 FOUNDATION_EXPORT NSString *const PKOcrEngineKey;          // 辨識引擎 (OcrEngineMode): 0 系統內建, 1 本機離線模型
+FOUNDATION_EXPORT NSString *const PKTextSnippetsKey;       // 文字範本 (Setting::kTextSnippets)
+FOUNDATION_EXPORT NSString *const PKTextSnippetsInEnglishKey;  // 英文模式也啟用 (Setting::kTextSnippetsInEnglish)
 FOUNDATION_EXPORT NSString *const PKCheckForUpdatesKey;    // the update service checks for a newer release daily, offered in its menu
 
 FOUNDATION_EXPORT void PKCheckRelease(void (^completion)(NSString *_Nullable, NSString *_Nullable, NSNumber *_Nullable));
@@ -115,8 +119,9 @@ FOUNDATION_EXPORT NSString *const PKOpenWelcomeNotification;           // Projec
 FOUNDATION_EXPORT NSString *const PKReloadOcrNotification;             // settings toggled OCR or changed its shortcut/model
 FOUNDATION_EXPORT NSString *const PKPauseOcrHotkeyNotification;        // settings is recording a new OCR hotkey
 FOUNDATION_EXPORT NSString *const PKTriggerOcrNotification;            // input menu or shortcut asks ProjectKey to start OCR capture
-FOUNDATION_EXPORT BOOL PKOcrPermissionGranted(void);
-FOUNDATION_EXPORT BOOL PKRequestOcrPermission(void);
+FOUNDATION_EXPORT NSString *const PKQueryOcrPermissionNotification;    // settings app asks ProjectKey.app for Screen Recording state
+FOUNDATION_EXPORT NSString *const PKRequestOcrPermissionNotification;  // settings app asks ProjectKey.app to request Screen Recording
+FOUNDATION_EXPORT NSString *const PKOcrPermissionStatusNotification;   // ProjectKey.app replies with granted/requested booleans
 // Shared OCR release manifest (core/engine/ocr/OcrModel.h).
 FOUNDATION_EXPORT NSString *PKOcrModelFolder(void);
 FOUNDATION_EXPORT NSString *PKOcrModelPrefix(void);
@@ -163,9 +168,32 @@ FOUNDATION_EXPORT void PKLaunchSettingsApp(BOOL welcome);
 FOUNDATION_EXPORT void PKEditUserPhrases(void);
 // The same for the words that are never offered (exclude-phrases.txt), as the input menu's 編輯排除詞… does.
 FOUNDATION_EXPORT void PKEditExcludedPhrases(void);
+// English words for 中英混打 (english-phrases.txt).
+FOUNDATION_EXPORT void PKEditEnglishPhrases(void);
 // 日's, with kana readings (japanese-phrases.txt, japanese-exclude-phrases.txt).
 FOUNDATION_EXPORT void PKEditJapanesePhrases(void);
 FOUNDATION_EXPORT void PKEditJapaneseExcludedPhrases(void);
+// Plain UTF-8 keyboard symbol table (symbol-keyboard.txt).
+FOUNDATION_EXPORT void PKEditSymbolKeyboard(void);
+FOUNDATION_EXPORT BOOL PKResetSymbolKeyboard(void);
+// Text snippets (#275): encrypted storage + RFC 4180 CSV import/export (core/engine/common/TextSnippets.h).
+FOUNDATION_EXPORT NSInteger PKMaxSnippetCount(void);
+FOUNDATION_EXPORT NSData *_Nullable PKLoadSnippets(NSString *_Nonnull *_Nullable rawOut, NSString *_Nonnull *_Nullable errorOut);
+FOUNDATION_EXPORT BOOL PKSaveSnippets(NSString *rawOriginal, NSArray<NSString *> *codes, NSArray<NSString *> *texts,
+                                      NSString *_Nonnull *_Nullable savedRawOut, NSString *_Nonnull *_Nullable errorOut);
+FOUNDATION_EXPORT NSString *_Nullable PKValidateSnippetCode(NSString *code);
+FOUNDATION_EXPORT NSString *_Nullable PKValidateSnippetText(NSString *text);
+FOUNDATION_EXPORT NSString *PKNormalizeSnippetCode(NSString *code);
+FOUNDATION_EXPORT BOOL PKDetectSnippetCsvHeader(NSData *csvData);
+FOUNDATION_EXPORT NSData *_Nullable PKPreviewSnippetsCsv(NSData *csvData, NSArray<NSString *> *existingCodes,
+                                                         NSArray<NSString *> *existingTexts, BOOL skipHeader);
+FOUNDATION_EXPORT NSData *_Nullable PKApplySnippetsCsvImport(NSData *csvData, NSArray<NSString *> *existingCodes,
+                                                             NSArray<NSString *> *existingTexts, BOOL skipHeader,
+                                                             NSInteger policy);
+FOUNDATION_EXPORT NSData *PKFormatSnippetsCsv(NSArray<NSString *> *codes, NSArray<NSString *> *texts);
+FOUNDATION_EXPORT NSData *_Nullable PKPickAndReadCsvFile(NSString *_Nonnull *_Nullable fileNameOut,
+                                                         NSString *_Nonnull *_Nullable errorOut);
+FOUNDATION_EXPORT BOOL PKSaveCsvFile(NSData *csvData, NSString *defaultName, NSString *_Nonnull *_Nullable errorOut);
 // Shows the folder of the user's files (phrases.txt, exclude-phrases.txt, personal.txt) in Finder.
 FOUNDATION_EXPORT void PKShowDataFolder(void);
 // 恢復原廠設定: every setting back to its default, the obsolete ones gone too; the input method
@@ -174,11 +202,15 @@ FOUNDATION_EXPORT void PKRestoreSettings(void);
 // And with 一併刪除資料: removes phrases.txt and exclude-phrases.txt; NO when one could not be removed.
 FOUNDATION_EXPORT BOOL PKRemoveUserWords(void);
 
-// macOS Accessibility permission helpers for system-level Tab interception.
+// macOS Accessibility & Screen Recording permission helpers (always target ProjectKey.app).
 FOUNDATION_EXPORT BOOL PKIsRunningInSettingsApp(void);
 FOUNDATION_EXPORT BOOL PKIsInputMethodRunning(void);
 FOUNDATION_EXPORT BOOL PKAccessibilityGranted(void);
 FOUNDATION_EXPORT BOOL PKTabEventTapActive(void);
+FOUNDATION_EXPORT BOOL PKOcrPermissionGranted(void);
+FOUNDATION_EXPORT BOOL PKRequestOcrPermission(void);
+FOUNDATION_EXPORT void PKQueryOcrPermission(void);
+FOUNDATION_EXPORT void PKOpenScreenCaptureSettings(void);
 FOUNDATION_EXPORT NSURL *_Nullable PKInputMethodBundleURL(void);
 FOUNDATION_EXPORT void PKStartInputServices(void);
 FOUNDATION_EXPORT void PKRequestTabPermissions(void);

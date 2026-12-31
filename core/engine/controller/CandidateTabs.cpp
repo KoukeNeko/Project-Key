@@ -49,7 +49,7 @@ constexpr size_t kMostParts = 10;  // of a character in components.inc
 }  // namespace
 
 bool Controller::hasTabs() const {
-  if (!choosing_ || !expanded_ || japanese_ || !symbolReading_.empty() || !corrections_.empty()) return false;
+  if (!choosing_ || !expanded_ || env_.settings->flag(Setting::kVertical) || japanese_ || !symbolReading_.empty() || !corrections_.empty()) return false;
   std::optional<Segment> segment = activeSegment();
   return segment && !segment->reading.starts_with('_');  // punctuation
 }

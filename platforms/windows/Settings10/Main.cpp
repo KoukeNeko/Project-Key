@@ -11,6 +11,7 @@
 
 #include "Common/DictationKey.h"
 #include "Common/Win.h"
+#include "common/LearningFile.h"
 #include "common/Settings.h"
 #include "common/SettingsSearch.h"
 
@@ -142,6 +143,9 @@ constexpr wchar_t kMarkup[] = LR"(
     <NavigationViewItem x:Name="WordsItem" Tag="WordsPage">
       <NavigationViewItem.Icon><FontIcon Glyph="&#xE82D;" /></NavigationViewItem.Icon>
     </NavigationViewItem>
+    <NavigationViewItem x:Name="SnippetsItem" Tag="SnippetsPage">
+      <NavigationViewItem.Icon><FontIcon Glyph="&#xE8A5;" /></NavigationViewItem.Icon>
+    </NavigationViewItem>
     <NavigationViewItem x:Name="StatsItem" Tag="StatsPage">
       <NavigationViewItem.Icon><FontIcon Glyph="&#xE9D2;" /></NavigationViewItem.Icon>
     </NavigationViewItem>
@@ -165,6 +169,7 @@ constexpr wchar_t kMarkup[] = LR"(
       <StackPanel x:Name="ChoosePage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="WindowPage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="WordsPage" Spacing="12" Visibility="Collapsed" />
+      <StackPanel x:Name="SnippetsPage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="StatsPage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="UpdatesPage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="AboutPage" Spacing="12" Visibility="Collapsed" />
@@ -179,6 +184,7 @@ constexpr std::pair<const wchar_t*, const char*> kNavigation[] = {
     {L"SharedHeader", "共用設定"}, {L"GeneralItem", "一般設定"}, {L"ModeItem", "快捷鍵"},     {L"VoiceItem", "語音輸入"},
     {L"OcrItem", "螢幕取字"},
     {L"ChooseItem", "組字與選字"}, {L"WindowItem", "外觀與顯示"}, {L"PersonalHeader", "個人化"}, {L"WordsItem", "詞庫與學習"},
+    {L"SnippetsItem", "文字範本"},
     {L"StatsItem", "打字統計"},   {L"SystemHeader", "系統"},     {L"UpdatesItem", "更新"},     {L"AboutItem", "關於"},
 };
 
@@ -309,6 +315,7 @@ SettingsWindow::SettingsWindow(const wchar_t* editFile) : XamlWindow(kSettingsCl
   BuildWindow();
   BuildChoose();
   BuildWords(editFile);
+  BuildSnippets();
   BuildStats();
   BuildUpdates();
   BuildAbout();
@@ -338,6 +345,7 @@ void SettingsWindow::ShowPage(NavigationViewItem item) {
   Find<NavigationView>(L"Pages").Header(item.Content());
   Find<ScrollViewer>(L"PageScroll").ChangeView(nullptr, Windows::Foundation::IReference<double>(0.0), nullptr, true);
   if (target == L"StatsPage") LoadStats();
+  if (target == L"SnippetsPage") ReloadSnippets();
 }
 
 StackPanel SettingsWindow::BeginPage(const wchar_t* item) {
@@ -795,7 +803,7 @@ void SettingsWindow::BuildInputs() {
   Group(page, "注音");
   auto boBan = Toggle(), omitTones = Toggle();
   cards_[L"BoBan"] = AddCard(page, "ㄅ半模式", "輸入聲調後用方向鍵選字，空白鍵翻頁", boBan);
-  cards_[L"OmitTones"] = AddCard(page, "省略聲調", "ㄕㄉㄜ 直接成「是的」", omitTones);
+  cards_[L"OmitTones"] = AddCard(page, "省略聲調", "ㄕㄉㄜ 直接成「是的」；關閉時 ㄞㄋㄧˇ 仍為「愛你」", omitTones);
   Group(page, "拼音與雙拼");
   auto digitPicks = Toggle(), shuangpinKeys = Toggle();
   cards_[L"DigitPicks"] = AddCard(page, "數字鍵選字", "開啟後無法用數字標聲調", digitPicks);
@@ -820,7 +828,7 @@ void SettingsWindow::BuildInputs() {
   auto abbreviated = Toggle(), fuzzySounds = Toggle(), mixedInput = Toggle(), cjkSpacing = Toggle();
   cards_[L"Abbreviated"] = AddCard(page, "簡拼", "ㄨㄇ 成「我們」", abbreviated);
   cards_[L"FuzzySounds"] = AddCard(page, "近似音", "ㄓ/ㄗ、ㄣ/ㄥ 等的字也列出", fuzzySounds);
-  cards_[L"MixedInput"] = AddCard(page, "中英混打", "中文模式直接輸入英文與中英混合詞，如 USB線、CP值、GitHub", mixedInput);
+  cards_[L"MixedInput"] = AddCard(page, "中英混打", "中文模式直接輸入英文與中英混合詞，如 USB線、CP值、GitHub。關閉後不自動辨識英文", mixedInput);
   cards_[L"CjkSpacing"] = AddCard(page, "中英間加空格", nullptr, cjkSpacing);
   Bind(abbreviated, L"Abbreviated", false);
   Bind(fuzzySounds, L"FuzzySounds", false);
@@ -992,7 +1000,7 @@ void SettingsWindow::BindWidthMarks(StackPanel panel, ComboBox controlPunctuatio
     panel.Children().Append(boxes);
   }
   addText(panel, "引號、書名號、頓號和刪節號沒有半形，一律是全形。", L"Secondary");
-  TextBlock control = addText(panel, "標點組合鍵是 Ctrl，注音模式下 Shift+標點鍵仍直接打出半形的 < > ? : ! \"。", L"Secondary");
+  TextBlock control = addText(panel, "標點組合鍵是 Ctrl，注音模式下 Shift+標點鍵打出 < > ? : ! \"，全形或半形依此設定。", L"Secondary");
   parts->push_back([control, controlPunctuation] {
     control.Visibility(controlPunctuation.SelectedIndex() == 1 ? Visibility::Visible : Visibility::Collapsed);
   });
@@ -1022,13 +1030,25 @@ void SettingsWindow::BuildMode() {
   AddCard(page, "Shift+Space 切換全形", "全形時英數與符號打成全形", fullWidthToggle);
   Group(page, "標點符號");
   auto controlPunctuation = Combo({"Shift", "Ctrl"});
-  AddCard(page, "標點組合鍵", "中文模式下搭配標點鍵輸入全形標點；選 Ctrl 時，注音的 Shift+標點鍵輸入半形", controlPunctuation);
+  AddCard(page, "標點組合鍵", "中文模式下搭配標點鍵輸入中文標點；選 Ctrl 時，注音的 Shift+標點鍵輸入鍵面上的符號", controlPunctuation);
   auto halfWidthPunctuation = Combo({"全形", "半形", "自訂"});
   StackPanel widthMarks;
   cards_[L"HalfWidthPunctuation"] = AddCard(page, "標點寬度", "中文模式的標點打成全形或半形；選「自訂」可逐個指定", halfWidthPunctuation);
   Card widthMarksCard = cards_[L"HalfWidthMarks"] = AddCard(page, "自訂標點寬度", "點標點切換：底色填滿是全形，只填左半是半形", widthMarks);
   auto backslashKey = Toggle();
   cards_[L"BackslashKey"] = AddCard(page, "\\ 鍵輸入反斜線", nullptr, backslashKey);
+  auto symbolKeyboard = Toggle();
+  AddCard(page, "鍵盤式符號表", "按 ` 開啟鍵盤式符號表，按 Tab 切換頁面；關閉時顯示清單式符號表", symbolKeyboard);
+  Button editSymbols = TextButton("編輯…");
+  Button resetSymbols = TextButton("還原預設");
+  editSymbols.Click([this, editSymbols](auto&&, auto&&) { OpenSymbolKeyboardFile(editSymbols); });
+  resetSymbols.Click([this, resetSymbols](auto&&, auto&&) { ResetSymbolKeyboardFile(resetSymbols); });
+  StackPanel symbolButtons;
+  symbolButtons.Orientation(Orientation::Horizontal);
+  symbolButtons.Spacing(8);
+  symbolButtons.Children().Append(editSymbols);
+  symbolButtons.Children().Append(resetSymbols);
+  cards_[L"SymbolKeyboardEdit"] = AddCard(page, "自訂鍵盤符號表", "編輯各鍵符號或新增分頁，存檔後下次按 ` 生效", symbolButtons);
   Group(page, "表情符號");
   auto emojiList = Toggle();
   ToggleButton emojiKey;
@@ -1053,6 +1073,7 @@ void SettingsWindow::BuildMode() {
   showWidthMarks();
   BindWidthMarks(widthMarks, controlPunctuation);
   Bind(backslashKey, L"BackslashKey", false);
+  Bind(symbolKeyboard, L"SymbolKeyboard", false);
   Bind(emojiList, L"EmojiList", false);
   // 表情符號表's description names the key that opens it.
   auto updateEmoji = [emojiList, emojiListCard, emojiKeyCard] {
@@ -1255,16 +1276,18 @@ void SettingsWindow::BuildWindow() {
   auto proofPreview = Combo({"永遠", "有可疑字時", "關閉"});
   auto choosingProof = Combo({"永遠", "有可疑字時", "關閉"});
   auto inputWindow = Toggle();
+  auto inputWindowScale = Combo({"80%", "100%", "120%", "150%", "175%", "200%"});
   cards_[L"ProofPreview"] = AddCard(page, "輸入時", "候選視窗上方列出整句，標出可疑字", proofPreview);
   cards_[L"ChoosingProof"] = AddCard(page, "選字時", nullptr, choosingProof);
   AddCard(page, "獨立輸入視窗", "整句只顯示在候選視窗，App 內先放一個空白", inputWindow);
+  cards_[L"InputWindowScale"] = AddCard(page, "獨立輸入視窗縮放比例", "調整獨立輸入視窗的顯示大小，不影響候選字視窗", inputWindowScale);
 
   Bind(typingCandidates, L"TypingCandidates", true);
   Bind(vertical, L"Vertical", 0);
   Bind(gridColumns, L"GridColumns", 0);
   Bind(rowWidth, L"RowWidth", 0);
   Bind(appearance, L"Appearance", 5, {5, 4, 0, 1});
-  // Mica and Mica Alt, chosen on Windows 11, draw as Acrylic here (CandidateWindow.cpp, MaterialOf).
+  // Mica and Mica Alt, chosen on Windows 11, draw as Acrylic here (Common/Win.h, MaterialOf).
   if (int stored = Read(L"Appearance", 5); stored == 2 || stored == 3) {
     quiet_ = true;
     appearance.SelectedIndex(3);
@@ -1277,6 +1300,7 @@ void SettingsWindow::BuildWindow() {
   Bind(proofPreview, L"ProofPreview", 2);
   Bind(choosingProof, L"ChoosingProof", 2);
   Bind(inputWindow, L"InputWindow", false);
+  Bind(inputWindowScale, L"InputWindowScale", 100, {80, 100, 120, 150, 175, 200});
 }
 
 void SettingsWindow::BuildChoose() {
@@ -1354,6 +1378,9 @@ void SettingsWindow::BuildWords(const wchar_t* editFile) {
        "# 自訂詞彙\n# 每行寫一個詞，輸入法會自動推算讀音。若讀音不符，可在詞後加一個空格，再寫注音或拼音。\n# 以下三種寫法擇一。使用範例時，請移除行首的 # 和空格。\n# 小鍵\n# 小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ\n# 小鍵 xiao3-jian4\n#\n# 用 - 連接音節，中間不留空格。\n# 注音一聲不標，其他聲調標在音節後，輕聲也放在最後（如 ㄉㄜ˙）。\n# 漢語拼音可跨方案共用，聲調用 1 到 5 表示，5 為輕聲，省略數字則不限聲調。\n# 讀音後可加 @zhuyin 或 @pinyin 限定輸入方式。\n# 加 @nospeech 停用語音提示，或加 @ja=と-う-きょ-う 指定日文讀音。\n# 加 @key=tokyo 可自訂縮寫。按 Ctrl+Shift+; 後可用縮寫、倉頡或速成查詞。\n# 以 # 開頭的行會略過。存檔後，下次打字時生效。\n");
   file(page, "排除詞", "選字時按 Delete 也會加入", L"exclude-phrases.txt",
        "# 排除詞\n# 每行寫一個不想在候選列表看到的詞，輸入法會自動推算讀音。\n# 若要指定讀音，請在詞後加一個空格，再寫注音或拼音。\n# 以下三種寫法擇一。使用範例時，請移除行首的 # 和空格。\n# 小鍵\n# 小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ\n# 小鍵 xiao3-jian4\n#\n# 用 - 連接音節，中間不留空格。\n# 注音一聲不標，其他聲調標在音節後，輕聲也放在最後（如 ㄉㄜ˙）。\n# 漢語拼音可跨方案共用，聲調用 1 到 5 表示，5 為輕聲，省略數字則不限聲調。\n# 讀音後可加 @zhuyin 或 @pinyin 限定輸入方式。\n# 選字時按 Delete 也能將候選詞加入排除詞清單。\n# 以 # 開頭的行會略過。存檔後，下次打字時生效。\n");
+  Group(page, "英文詞庫");
+  file(page, "英文自訂詞", "每行一個詞，中英混打時會認成英文，如 Orca", L"english-phrases.txt",
+       "# 英文自訂詞\n# 每行寫一個英文詞，中英混打時會認成英文，並照這裡的大小寫輸入。\n# 使用範例時，請移除行首的 # 和空格。\n# Orca\n# Orca Slicer\n#\n# 只能用英文字母、數字、半形符號和空格，字母和數字合計至少兩個，其中要有字母。\n# 詞中的符號不必輸入，如 Node.js 輸入 nodejs 即可。\n# 按鍵同時能拼成完整注音時，以注音優先。\n# 以 # 開頭的行會略過。存檔後，下次打字時生效。\n");
   Group(page, "日文詞庫");
   file(page, "日文自訂詞", "每行一個詞和讀音，如 漢字 か-ん-じ", L"japanese-phrases.txt",
        "# 每行一個日文詞：詞、空白、平假名讀音\n# 讀音的假名以 - 連接，中間不留空白\n# 例：漢字 か-ん-じ\n# 存檔後，下一次打字就會用到；# 開頭的行不會讀入\n");
@@ -1528,10 +1555,12 @@ void SettingsWindow::BindAvailability() {
     for (const wchar_t* name : {L"OcrAction", L"OcrKeepLineBreaks", L"OcrQrCode", L"OcrEngine"}) {
       card(name).Enable(ocrOn);
     }
+    card(L"TextSnippetsInEnglish").Enable(on(L"TextSnippets"));
     card(L"FuzzySounds").Enable(chinese);
     card(L"HalfWidthPunctuation").Enable(chinese);
     card(L"HalfWidthMarks").Enable(chinese);
     card(L"BackslashKey").Enable(chinese);
+    card(L"SymbolKeyboardEdit").Enable(on(L"SymbolKeyboard"));
     card(L"CjkSpacing").Enable(chinese);
     card(L"ZhuyinReconversion").Enable(chinese);
     card(L"EnglishPhraseFirst").Show(on(L"ZhuyinToEnglish") || mixedInputActive);
@@ -1548,10 +1577,11 @@ void SettingsWindow::BindAvailability() {
     card(L"NextDoubtful").Enable(doubtfulInput);
     card(L"ProofPreview").Enable(doubtfulInput && !on(L"InputWindow"));
     card(L"ChoosingProof").Enable(doubtfulInput && !on(L"InputWindow"));
+    card(L"InputWindowScale").Enable(on(L"InputWindow"));
     card(L"RowWidth").Enable(combos_.at(L"Vertical").SelectedIndex() == 0);
   };
   for (const wchar_t* name : {L"TraditionalChinese", L"Simplified", L"SimplifiedToggle", L"ShiftToggle", L"EnglishMode", L"BoBan", L"Abbreviated",
-                              L"MixedInput", L"FullWidthToggle", L"Dictation", L"Ocr", L"AutomaticSpeech", L"TypingCandidates",
+                              L"MixedInput", L"FullWidthToggle", L"SymbolKeyboard", L"Dictation", L"Ocr", L"TextSnippets", L"AutomaticSpeech", L"TypingCandidates",
                               L"InputWindow", L"ZhuyinToEnglish", L"EnglishToZhuyin", L"ShowModeBadge"}) {
     if (auto toggle = toggles_.find(name); toggle != toggles_.end()) toggle->second.Toggled([update](auto&&, auto&&) { update(); });
   }
@@ -1569,7 +1599,7 @@ fire_and_forget SettingsWindow::Restore() {
   StopKeyRecording();
   ContentDialog dialog;
   dialog.Title(box_value(Tr("恢復原廠設定？")));
-  dialog.Content(box_value(Tr("設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞、選字紀錄與打字統計，無法復原；下載的選字模型保留。")));
+  dialog.Content(box_value(Tr("設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞、文字範本、選字紀錄與打字統計，無法復原；下載的選字模型保留。")));
   dialog.PrimaryButtonText(Tr("恢復設定"));
   dialog.SecondaryButtonText(Tr("一併刪除資料"));
   dialog.CloseButtonText(Tr("取消"));
@@ -1584,14 +1614,25 @@ fire_and_forget SettingsWindow::Restore() {
   co_await SendToServer(Request::kReloadOcr);     // which drops OCR hotkey, off by default
   if (result != ContentDialogResult::Secondary) co_return;
   bool failed = false;
-  for (const wchar_t* name : {L"phrases.txt", L"exclude-phrases.txt", L"japanese-phrases.txt", L"japanese-exclude-phrases.txt",
-                              L"personal.txt", L"choices.txt", L"pinyin-choices.txt", L"typing-stats.txt"}) {
-    std::error_code error;
-    fs::remove(UserData() / name, error);
-    failed |= static_cast<bool>(error);
+  std::error_code dirError;
+  if (fs::exists(UserData(), dirError)) {
+    LearningFile::Lock lock(Utf8(UserData() / L"snippets.txt"));
+    if (!lock) {
+      failed = true;
+    } else {
+      for (const wchar_t* name : {L"phrases.txt", L"exclude-phrases.txt", L"english-phrases.txt", L"japanese-phrases.txt",
+                                  L"japanese-exclude-phrases.txt", L"snippets.txt", L"symbol-keyboard.txt", L"personal.txt", L"choices.txt", L"pinyin-choices.txt", L"typing-stats.txt"}) {
+        std::error_code error;
+        fs::remove(UserData() / name, error);
+        failed |= static_cast<bool>(error);
+      }
+    }
+  } else if (dirError) {
+    failed = true;
   }
   if (failed) restore_.Content(box_value(Tr("無法刪除資料")));
   co_await SendToServer(Request::kClearChoices);
+  ReloadSnippets();
 }
 
 void OpenSettings(const wchar_t* editFile) {

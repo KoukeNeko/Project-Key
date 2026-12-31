@@ -93,10 +93,27 @@ int main(int argc, const char *argv[]) {
       NSString *sentPath = [resDir stringByAppendingPathComponent:@"sentence.bin"];
       bool hasSentences = [NSFileManager.defaultManager fileExistsAtPath:sentPath] &&
                           sentences->load(sentPath.fileSystemRepresentation);
+      auto bidirectional = std::make_shared<ProjectKey::SentenceModel>();
+      NSString *bidirPath = [resDir stringByAppendingPathComponent:@"bidir.bin"];
+      bool hasBidirectional = [NSFileManager.defaultManager fileExistsAtPath:bidirPath] &&
+                              bidirectional->load(bidirPath.fileSystemRepresentation) &&
+                              bidirectional->isBidirectional();
+      auto reward = std::make_shared<ProjectKey::SentenceModel>();
+      NSString *rewardPath = [resDir stringByAppendingPathComponent:@"reward.bin"];
+      bool hasReward = [NSFileManager.defaultManager fileExistsAtPath:rewardPath] &&
+                       reward->load(rewardPath.fileSystemRepresentation) &&
+                       reward->isRewardReranker();
+      auto pkbpe = std::make_shared<ProjectKey::PKBPEModel>();
+      NSString *pkbpePath = [resDir stringByAppendingPathComponent:@"pkbpe.bin"];
+      bool hasPkbpe = [NSFileManager.defaultManager fileExistsAtPath:pkbpePath] &&
+                      pkbpe->load(pkbpePath.fileSystemRepresentation);
 
       ProjectKey::Composer composer(lm, hasBigram ? bigram : nullptr, nullptr, ProjectKey::Composer::kContextWeight,
                                     ProjectKey::Composer::kTrigramWeight, hasChars ? chars : nullptr);
       if (hasSentences) composer.setSentenceModel(sentences);
+      if (hasBidirectional) composer.setBidirectionalModel(bidirectional);
+      if (hasReward) composer.setRewardModel(reward);
+      if (hasPkbpe) composer.setPKBPEModel(pkbpe);
 
       // 1. Basic Zhuyin decoding.
       typeKeys(composer, "rup wu0 ");

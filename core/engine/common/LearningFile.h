@@ -6,6 +6,7 @@
 #include <sstream>
 #include <thread>
 #include <tuple>
+#include <vector>
 #ifndef _WIN32
 #include <cerrno>
 #include <sys/file.h>
@@ -118,45 +119,118 @@ inline bool Protect(const std::string& path, std::string& text) {
 }
 #endif
 
+// Held while a file is compared with what was read of it and replaced, so the processes that write
+// the files of one folder take turns. A file, not a named mutex: on Windows an engine server runs
+// in each of the user's sessions, and those do not share the Local\ names. Re-entrant on the same
+// thread so callers that already hold the folder lock (e.g. ForgetChoices) can trigger migration
+// reads without deadlocking. False after a failure, reported.
+inline thread_local std::vector<std::filesystem::path> heldLockFolders;
+
+class Lock {
+ public:
+  explicit Lock(const std::string& path) {
+    constexpr std::chrono::milliseconds kWait{3000}, kRetry{10};
+    auto folder = Path(path).parent_path();
+    if (folder.empty()) folder = ".";
+    folder_ = folder.lexically_normal();
+    for (const auto& held : heldLockFolders) {
+      if (held == folder_) {
+        held_ = true;
+        reentrant_ = true;
+        return;
+      }
+    }
+    if (CreatePrivateFolder(folder_)) {
+      const auto until = std::chrono::steady_clock::now() + kWait;
+      while (!(held_ = take(folder_)) && taken() && std::chrono::steady_clock::now() < until) std::this_thread::sleep_for(kRetry);
+    }
+    if (held_) heldLockFolders.push_back(folder_);
+    else Fail(path, kSaveError);
+  }
+  Lock(const Lock&) = delete;
+  Lock& operator=(const Lock&) = delete;
+  explicit operator bool() const { return held_; }
+
+#ifdef _WIN32
+  ~Lock() {
+    if (held_ && !reentrant_) {
+      CloseHandle(file_);
+      releaseFolder();
+    }
+  }
+
+ private:
+  bool take(const std::filesystem::path& folder) {
+    file_ = CreateFileW((folder / "learning.lock").c_str(), GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_HIDDEN, nullptr);
+    return file_ != INVALID_HANDLE_VALUE;
+  }
+  static bool taken() { return GetLastError() == ERROR_SHARING_VIOLATION; }
+  HANDLE file_ = INVALID_HANDLE_VALUE;
+#else
+  ~Lock() {
+    if (!reentrant_) {
+      if (fd_ >= 0) close(fd_);
+      if (held_) releaseFolder();
+    }
+  }
+
+ private:
+  bool take(const std::filesystem::path& folder) {
+    if (fd_ < 0) fd_ = open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    return fd_ >= 0 && flock(fd_, LOCK_EX | LOCK_NB) == 0;
+  }
+  static bool taken() { return errno == EWOULDBLOCK; }
+  int fd_ = -1;
+#endif
+  void releaseFolder() {
+    for (auto it = heldLockFolders.end(); it != heldLockFolders.begin();) {
+      --it;
+      if (*it == folder_) {
+        heldLockFolders.erase(it);
+        break;
+      }
+    }
+  }
+
+  std::filesystem::path folder_;
+  bool held_ = false;
+  bool reentrant_ = false;
+};
+
 enum class Format { History, Phrases, Statistics };
 
-inline bool Read(const std::string& path, std::string& text, bool migrate, Format format = Format::History) {
-  text.clear();
+inline bool ReadRawBytes(const std::string& path, std::string& data, bool& exists) {
+  data.clear();
+  exists = false;
   std::error_code error;
   if (!std::filesystem::exists(Path(path), error)) return !error || Fail(path, kReadError);
+  exists = true;
   std::ifstream in(Path(path), std::ios::binary | std::ios::ate);
   const std::streamoff size = in.tellg();
   if (size < 0 || size > INT_MAX) return Fail(path, kReadError);
-  std::string data(static_cast<size_t>(size), '\0');
+  data.assign(static_cast<size_t>(size), '\0');
   in.seekg(0);
   if (!in.read(data.data(), data.size())) return Fail(path, kReadError);
-  in.close();
-#ifndef _WIN32
-  if (!Enabled()) {
-    if (data.starts_with("PK-AESGCM-") || data.starts_with("PK-DPAPI-")) return Fail(path, kInvalidError);
-    text = std::move(data);
-    return true;
-  }
-#endif
-  constexpr size_t offset = sizeof(kHeader) - 1;
-  if (data.compare(0, offset, kHeader) != 0) {
-    if (!data.empty() && (data.find('\0') != std::string::npos || (format == Format::History && data.find('\t') == std::string::npos) ||
-                          (format == Format::Statistics && !data.starts_with("PK1 ")) ||
-                          data.size() > INT_MAX ||
+  return true;
+}
+
+inline bool IsValidPlaintext(const std::string& data, Format format) {
+  if (data.empty()) return true;
+  return data.find('\0') == std::string::npos &&
+         (format != Format::History || data.find('\t') != std::string::npos) &&
+         (format != Format::Statistics || data.starts_with("PK1 ")) &&
+         data.size() <= static_cast<size_t>(INT_MAX) &&
 #ifdef _WIN32
-                          !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, data.data(), static_cast<int>(data.size()), nullptr, 0) ||
+         MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, data.data(), static_cast<int>(data.size()), nullptr, 0) != 0 &&
 #endif
-                          data.starts_with("PK-AESGCM-") || data.starts_with("PK-DPAPI-"))) return Fail(path, kInvalidError);
-    // A previous migration may have failed. Require a successful load
-    // before any save can replace nonempty legacy history.
-    if (!migrate) return data.empty() || Fail(path, kMigrationError);
-    if (!Protect(path, data)) return Fail(path, kMigrationError);
-    text = std::move(data);
-    return true;
-  }
+         !data.starts_with("PK-AESGCM-") && !data.starts_with("PK-DPAPI-");
+}
+
+inline bool DecryptSealed(const std::string& path, const std::string& data, std::string& text) {
+  constexpr size_t offset = sizeof(kHeader) - 1;
   if (data.size() == offset) return Fail(path, kInvalidError);
 #ifdef _WIN32
-  DATA_BLOB input{static_cast<DWORD>(data.size() - offset), reinterpret_cast<BYTE*>(data.data() + offset)};
+  DATA_BLOB input{static_cast<DWORD>(data.size() - offset), reinterpret_cast<BYTE*>(const_cast<char*>(data.data() + offset))};
   Buffer output;
   if (!CryptUnprotectData(&input, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &output.blob))
     return Fail(path, kDecryptError);
@@ -167,63 +241,53 @@ inline bool Read(const std::string& path, std::string& text, bool migrate, Forma
 #endif
 }
 
+inline bool Read(const std::string& path, std::string& text, bool migrate, Format format = Format::History) {
+  text.clear();
+  std::string data;
+  bool exists = false;
+  if (!ReadRawBytes(path, data, exists)) return false;
+  if (!exists) return true;
+#ifndef _WIN32
+  if (!Enabled()) {
+    if (data.starts_with("PK-AESGCM-") || data.starts_with("PK-DPAPI-")) return Fail(path, kInvalidError);
+    text = std::move(data);
+    return true;
+  }
+#endif
+  constexpr size_t offset = sizeof(kHeader) - 1;
+  if (data.compare(0, offset, kHeader) == 0) return DecryptSealed(path, data, text);
+  if (!IsValidPlaintext(data, format)) return Fail(path, kInvalidError);
+  // A previous migration may have failed. Require a successful load
+  // before any save can replace nonempty legacy history.
+  if (!migrate) return data.empty() || Fail(path, kMigrationError);
+  // Hold the same cross-process folder lock as saves and re-read before replacing plaintext,
+  // so a slow migration can never overwrite a concurrent newer save.
+  Lock lock(path);
+  if (!lock) return Fail(path, kMigrationError);
+  if (!ReadRawBytes(path, data, exists)) return false;
+  if (!exists) return true;
+  if (data.compare(0, offset, kHeader) == 0) return DecryptSealed(path, data, text);
+  if (!IsValidPlaintext(data, format)) return Fail(path, kInvalidError);
+  if (!Protect(path, data)) return Fail(path, kMigrationError);
+  text = std::move(data);
+  return true;
+}
+
 #ifndef _WIN32
 inline constexpr const char* kLearningFiles[] = {"choices.txt", "personal.txt", "pinyin-choices.txt", "phrases.txt", "exclude-phrases.txt",
-                    "japanese-phrases.txt", "japanese-exclude-phrases.txt", "typing-stats.txt"};
+                    "english-phrases.txt", "japanese-phrases.txt", "japanese-exclude-phrases.txt", "snippets.txt", "typing-stats.txt"};
 
 inline void Migrate(const std::filesystem::path& folder) {
   if (folder.empty()) return;
   for (auto name : kLearningFiles) {
     std::string text;
     const std::string_view file(name);
-    Read(Utf8(folder / name), text, true, file.ends_with("phrases.txt") ? Format::Phrases :
+    Read(Utf8(folder / name), text, true,
+         (file.ends_with("phrases.txt") || file == "snippets.txt") ? Format::Phrases :
          file == "typing-stats.txt" ? Format::Statistics : Format::History);
   }
 }
 #endif
-
-// Held while a file is compared with what was read of it and replaced, so the processes that write
-// the files of one folder take turns. A file, not a named mutex: on Windows an engine server runs
-// in each of the user's sessions, and those do not share the Local\ names. False after a failure, reported.
-class Lock {
- public:
-  explicit Lock(const std::string& path) {
-    constexpr std::chrono::milliseconds kWait{3000}, kRetry{10};
-    auto folder = Path(path).parent_path();
-    if (folder.empty()) folder = ".";
-    if (CreatePrivateFolder(folder)) {
-      const auto until = std::chrono::steady_clock::now() + kWait;
-      while (!(held_ = take(folder)) && taken() && std::chrono::steady_clock::now() < until) std::this_thread::sleep_for(kRetry);
-    }
-    if (!held_) Fail(path, kSaveError);
-  }
-  Lock(const Lock&) = delete;
-  Lock& operator=(const Lock&) = delete;
-  explicit operator bool() const { return held_; }
-
-#ifdef _WIN32
-  ~Lock() { if (held_) CloseHandle(file_); }
-
- private:
-  bool take(const std::filesystem::path& folder) {
-    file_ = CreateFileW((folder / "learning.lock").c_str(), GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_HIDDEN, nullptr);
-    return file_ != INVALID_HANDLE_VALUE;
-  }
-  static bool taken() { return GetLastError() == ERROR_SHARING_VIOLATION; }
-  HANDLE file_ = INVALID_HANDLE_VALUE;
-#else
-  ~Lock() { if (folder_ >= 0) close(folder_); }
-
- private:
-  bool take(const std::filesystem::path& folder) {
-    if (folder_ < 0) folder_ = open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    return folder_ >= 0 && flock(folder_, LOCK_EX | LOCK_NB) == 0;
-  }
-  static bool taken() { return errno == EWOULDBLOCK; }
-  int folder_ = -1;
-#endif
-  bool held_ = false;
-};
 
 // A settings dialog may stay open while the input service appends a word.
 inline bool UpdatePhrases(const std::string& path, const std::string& original, std::string replacement) {

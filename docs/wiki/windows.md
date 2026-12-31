@@ -217,7 +217,7 @@ DLL 與伺服器共用 `Session` 與 `Panels`。視窗執行緒會加入呼叫�
 
 判斷結果經 `Controller::setApp()` 交給共用引擎的 `GameMode`，由它決定是否放行按鍵、哪些鍵開始聊天，以及何時結束。使用者對各程式的選擇優先於自動判斷，連同聊天鍵以文字存在 `GameApps` 設定。滑鼠游標是否隱藏由伺服器的 `Recorder` 查詢，因為目前收到按鍵的程式就是使用中的程式。
 
-有些遊戲只在聊天欄位啟用輸入法。文字服務在 `kShowMode` 中回報這種情況，`GameMode` 就不自動停用輸入法。另有遊戲保留輸入法，只以 `ImmSetOpenStatus` 開關（Minecraft 26.1 與 26.2）；`openChanged` 送出 `kOpen`，`Controller::setOpen()` 依此開始或結束聊天。回覆附上目前狀態，只有停用輸入法時（`kSuspended`）語言列才顯示 X；輸入法選單的勾選項目送出 `kToggleGame`。操作方式見[輸入方式](input-methods.md#遊戲模式-alpha)。
+有些遊戲只在聊天或自訂 UI 的文字欄位啟用輸入法（例如使用 SDL 3 以 `ImmAssociateContext` 切斷與恢復輸入內容的 Minecraft 26.3）。文字服務在 `kShowMode` 中回報這種情況，`GameMode` 就不自動停用輸入法；即使使用者對該程式手動強制開啟遊戲模式，透過 IMM32 重新啟用輸入法時也會以 `kOpen` 進入聊天狀態，離開欄位切斷 IMM32 時再以 `kDeactivate` 恢復停用。另有遊戲保留輸入法，只以 `ImmSetOpenStatus` 開關（Minecraft 26.1 與 26.2）；`openChanged` 送出 `kOpen`，`Controller::setOpen()` 依此開始或結束聊天。回覆附上目前狀態，只有停用輸入法時（`kSuspended`）語言列才顯示 X；輸入法選單的勾選項目送出 `kToggleGame`。操作方式見[輸入方式](input-methods.md#遊戲模式-alpha)。
 
 來源：[platforms/windows/Sources/Common/Games.h:49-97]() [platforms/windows/Sources/Server/Server.cpp:400-407]() [platforms/windows/Sources/Server/Server.cpp:523-530]() [platforms/windows/Sources/Server/Session.h:27-34]() [core/engine/controller/GameMode.cpp:47-82]() [core/engine/common/GameApps.h:11-71]() [platforms/windows/Sources/TextService/LangBarButton.cpp:244-249]()
 
@@ -244,6 +244,8 @@ DLL 與伺服器共用 `Session` 與 `Panels`。視窗執行緒會加入呼叫�
 視窗以 Direct2D 與 DirectWrite 繪製，並依系統版本選擇外觀：Windows 11 使用系統圓角與背景材質，Windows 10 另有對應的邊角與 Acrylic 處理。選取的候選字會通知螢幕閱讀程式。內容與排列規則屬於共用引擎，見 [候選視窗](candidates.md)。
 
 開始功能表與搜尋的顯示層級高於一般桌面視窗，伺服器的視窗會被蓋住。在這些介面中，DLL 建立屬於該應用程式的視窗，再用 DWM 縮圖即時映出伺服器的視窗，並跟著它移動。模式標記的映像不接受點擊。
+
+螢幕鍵盤（`KeyboardWindow`）開啟時，候選字放在鍵盤內。鍵盤以 `SendInput` 對前景應用程式送出按鍵，因此無法在以系統管理員身分執行的程式中輸入。標點與英文頁的文字不經過引擎：伺服器收到這次按鍵時先送出組字，再交由應用程式自行輸入。這些按鍵與「送出」在 `dwExtraInfo` 帶有標記，由文字服務辨識；注音與拼音頁的按鍵帶另一個標記，讓引擎從英文模式切回中文。更新前已開啟的應用程式仍載入舊版文字服務，認不出標記：標點與英文頁的文字會經過引擎，拼音的「送出」會送出字母；重新啟動該應用程式後恢復正常。
 
 全螢幕遊戲與觸控式鍵盤等自行繪製候選字的應用程式，則透過 `CandidateList` 這個 TSF UI 元素取得清單，不顯示伺服器的視窗。
 

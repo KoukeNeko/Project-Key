@@ -145,11 +145,14 @@ constexpr wchar_t kWelcomeMarkup[] = LR"(
       </StackPanel>
 
       <TextBlock x:Name="StyleLabel" Grid.Row="1" VerticalAlignment="Center" />
-      <StackPanel x:Name="StyleControls" Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-        <ToggleButton x:Name="BtnSentence" />
-        <ToggleButton x:Name="BtnBoBan" />
-        <CheckBox x:Name="ChkDigit" MinWidth="0" Visibility="Collapsed" />
-        <CheckBox x:Name="ChkMixed" MinWidth="0" />
+      <StackPanel x:Name="StyleControls" Grid.Row="1" Grid.Column="1" Spacing="4">
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+          <ToggleButton x:Name="BtnSentence" />
+          <ToggleButton x:Name="BtnBoBan" />
+          <CheckBox x:Name="ChkDigit" MinWidth="0" Visibility="Collapsed" />
+          <CheckBox x:Name="ChkMixed" MinWidth="0" />
+        </StackPanel>
+        <TextBlock x:Name="StyleSub" Style="{StaticResource Caption}" HorizontalAlignment="Right" TextAlignment="Right" TextWrapping="Wrap" />
       </StackPanel>
 
       <TextBlock x:Name="SwitchOptLabel" Grid.Row="2" VerticalAlignment="Center" />
@@ -427,6 +430,9 @@ class WelcomeWindow : public XamlWindow {
       Find<ToggleButton>(L"BtnBoBan").IsChecked(boBan_);
       Find<CheckBox>(L"ChkDigit").IsChecked(digitPicks_);
       bool mixedDisabled = isZh && boBan_;
+      auto styleSub = Find<TextBlock>(L"StyleSub");
+      styleSub.Text(Tr("習慣手動切換中英時，可關閉「中英混打」"));
+      styleSub.Visibility(mixedDisabled ? Visibility::Collapsed : Visibility::Visible);
       Find<CheckBox>(L"ChkMixed").IsEnabled(!mixedDisabled);
       Find<CheckBox>(L"ChkMixed").IsChecked(!mixedDisabled && mixedInput_);
     }

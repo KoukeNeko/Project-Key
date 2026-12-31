@@ -20,6 +20,7 @@
 #include "controller/Environment.h"
 #include "controller/GameMode.h"
 #include "controller/PhraseLookup.h"
+#include "controller/SymbolKeyboardController.h"
 #include "engines/Composer.h"
 #include "engines/zhuyin/ZhuyinComposer.h"
 
@@ -28,6 +29,9 @@ namespace ProjectKey {
 class ZhuyinComposer;
 class PinyinComposer;
 class JapaneseComposer;
+
+// The layout Setting::kKeyboardLayout names; 大千 for a value it does not know.
+const Formosa::Mandarin::BopomofoKeyboardLayout* KeyboardLayout(int value);
 
 class Controller {
  public:
@@ -97,6 +101,10 @@ class Controller {
   void toggleSimplified();
   // Focus left the document: commit what is composed.
   void deactivate();
+  // 螢幕鍵盤 types text the app takes as it is: what is composed or under review goes in first.
+  void yieldToDirectText() {
+    if (isComposing() || reviewing()) deactivate();
+  }
   // The host owns the document anchor. No preedit is sent during review.
   bool handleReviewableCommit(const KeyEvent& event);
   // chooseAndCommit, its sentence kept for review.
@@ -193,6 +201,15 @@ class Controller {
   // as the keypad's digits pick from the row shown while typing, a tab (Metrics::kTabRow), or the chevron.
   void clickCandidate(int row, int index);
   void toggleGrid();
+  // Keyboard-style symbol table (#257) mouse & state interactions.
+  void setSymbolKeyboardSupported(bool supported) { symbolKeyboardSupported_ = supported; }
+  bool isSymbolKeyboardOpen() const { return symbolKeyboard_.has_value(); }
+  void clickSymbolTab(int tab);
+  void clickSymbolSlot(int slot);
+  void toggleSymbolPin();
+  void nextSymbolTab(bool backwards = false);
+  void confirmSymbolSelection();
+  void closeSymbolKeyboard();
   // The wheel over the candidate window: that many rows on, or back when negative, stopping at the ends.
   // Whether the selection moved.
   bool scrollCandidates(int rows);
@@ -221,10 +238,15 @@ class Controller {
     std::string keys;
     size_t spaces;
     std::string text;
+    bool snippet = false;
   };
   std::optional<RunOffer> englishRunOffer();
   void showEnglishHint(char deleted);
   void trackZhuyin(const KeyEvent& event);
+  // Text snippets (#275): case-insensitive lookup and Tab expansion.
+  const std::string* findTextSnippet(std::string_view code) const;
+  const std::string* activeCompositionSnippet() const;
+  bool expandCompositionSnippet();
   // The words typed before the English, and the English, for each reading of the keys.
   std::vector<std::pair<std::string, std::string>> englishTyped();
   std::optional<std::string> englishOf(const std::string& typed) const;
@@ -309,12 +331,19 @@ class Controller {
   std::optional<PhraseLookup> lookup_;
   bool lookupKey(const KeyEvent& event);
   void endLookup();
+  std::optional<SymbolKeyboardController> symbolKeyboard_;
+  uint64_t symbolTableProblemVersion_ = 0;
+  void openSymbolKeyboard();
+  void showSymbolKeyboard();
+  bool symbolKeyboardKey(const KeyEvent& event);
+  void applySymbolKeyboardAction(SymbolKeyboardController::Action action, const std::string& committed);
   // The selected candidate is never offered again: it goes in exclude-phrases.txt.
   void excludeSelected();
   // Forgets persistent learned records for the selected candidate (Option+Backspace).
   void forgetSelectedLearned();
   // ` puts the list of symbols in the composition and chooses from it; a capital letter or a
   // symbol key then swaps it for that key's list (Ａ ａ Ⓐ for A), Escape and Backspace take it out again.
+  // A key with one mark (，for ,) types it instead, and typing on from a key's list keeps its highlighted mark.
   // ~ opens the emoji groups the same way, and picking a group swaps them for its emoji.
   bool openSymbolList(const std::string& reading);
   // Takes an open symbol or emoji list, never picked from, back out of the composition.
@@ -345,7 +374,7 @@ class Controller {
   bool acceptRoman(const KeyEvent& event);
   bool composingSpace(bool empty);
   bool composingDown();
-  bool composingReturn();
+  bool composingReturn(const KeyEvent& event);
   bool composingBackspace();
   bool moveCursor(const KeyEvent& event, bool extending);  // Left, Right, Home and End
   bool typeCharacter(const KeyEvent& event, bool empty);
@@ -355,6 +384,9 @@ class Controller {
   void typeReading(char key, char altKey = 0, float altPenalty = 0.0f);  // a key of a syllable
   void typeRoman(char key);    // a letter of a romanization's run (roman_)
   bool typePunctuation(char& key, bool control, bool empty, bool hadEmptyComposition);
+  // After a mark with nothing left to choose went in: sends it, or leaves it in the sentence. `alone` is
+  // whether it is all there is.
+  void finishMark(bool alone);
   bool startsNumber(const KeyEvent& event, char key) const;
   // The key as the character it is, after the composition is sent; with 中英間加空格, a letter or digit after
   // the Han sent just before it is spaced from it.
@@ -366,6 +398,8 @@ class Controller {
   // The rows of candidates_ the panel shows, the selection's row labeled, as rowStarts_ packs them.
   void fillGrid(PanelContent& content);
   size_t defaultSegment() const;
+  // What Down and Right open: the word the typing row shows, not a doubtful one elsewhere (#284).
+  size_t shownSegment() const;
   // Pinyin advances through unconfirmed words until the user explicitly moves the cursor.
   bool choosingPrefix() const;
   // The target shared by the typing row and the keys that open it.
@@ -394,9 +428,11 @@ class Controller {
   void startChoosingAt(size_t start, bool render = true, const std::string& promoted = {});
   // moveOn: then to the next doubtful segment, as Setting::kNextDoubtful says.
   void pick(int index, bool moveOn = true);
+  void chooseFor(const Segment& segment, int index);  // puts candidates_[index] there and saves what is learned
   void pickFromTypingRow(int index);  // typing goes on
 
-  void commit(std::string_view suffix = {});
+  void commit(std::string_view suffix = {}, bool recoverEnglish = false);
+  void commitForModeSwitch(InputMode target);
   // 送出整句: the sentence as the proof row has it, guesses for syllables still shown as Zhuyin, as Tab sends it.
   void commitSentence();
   // Commits `text`, the composition as Enter or Tab sends it, with `learning` excluding macro segments.
@@ -513,6 +549,7 @@ class Controller {
   std::vector<int> rowStarts_;
   std::vector<int> columns_;
   bool expanded_ = false;  // several rows shown; collapsed shows only the selection's row
+  bool unfolded_ = false;  // by toggleGrid: a column's candidate window draws no chevron, so only a keyboard's
   int firstRow_ = 0;       // first grid row on screen
   // CandidateTabs.cpp: the lists the unfolded grid switches between.
   bool hasTabs() const;
@@ -563,15 +600,18 @@ class Controller {
   // What English mode let through since the last other key, so Tab
   // can turn Zhuyin typed in the wrong mode back into a composition.
   std::string englishRun_;
+  std::string englishSnippetRun_;  // non-whitespace ASCII token typed in English mode for snippet expansion
   std::string spacedPrefix_;  // ASCII typed after an automatic space, until an address delimiter
   bool englishHintReplaceable_ = false;
   bool englishHintJapanese_ = false;  // the hint is of 日, not 中
+  bool englishHintSnippet_ = false;   // the hint is a text snippet (#275)
   // The keys behind the composition while it is only typed syllables, so
   // Tab can turn English typed in the wrong mode back into English, and a romanization's Return send them.
   // A whole alphabetic run can outlive the point where the phonetic parser stops accepting keys.
   struct RomanRun {
     std::string keys;
     std::vector<std::string> offers;
+    std::string snippet;  // matched text snippet for roman_.keys, if any
     bool literal = false;
     bool preferred = false;
     bool tabOnly = false;  // English yields first place to an abbreviated Pinyin word.
@@ -606,6 +646,7 @@ class Controller {
   // Text pushed out by kCompositionLimit before the sentence finishes; learned together on explicit commit.
   std::string pendingLearn_;
   std::optional<PanelContent> panel_;
+  bool symbolKeyboardSupported_ = true;
 };
 
 }  // namespace ProjectKey

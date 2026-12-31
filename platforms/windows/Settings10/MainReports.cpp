@@ -6,6 +6,7 @@
 #include <fstream>
 
 #include "common/LearningFile.h"
+#include "common/SymbolKeyboard.h"
 #include "common/TypingStats.h"
 
 namespace ProjectKey::Settings10 {
@@ -229,6 +230,7 @@ std::wstring SettingsWindow::DiagnosticsReport() {
   if (Read(L"SimplifiedKeyboardLayout", -1) == -1) lines.push_back(L"SimplifiedKeyboardLayout: 與繁體相同");
   else choice(L"SimplifiedKeyboardLayout", -1, layouts);
   lines.push_back(L"CompositionLimit: " + std::to_wstring(Read(L"CompositionLimit", 0)));
+  lines.push_back(L"InputWindowScale: " + std::to_wstring(Read(L"InputWindowScale", 100)));
   constexpr std::pair<const wchar_t*, int> flags[] = {
       {L"TraditionalChinese", 1}, {L"Simplified", 0},       {L"EnglishMode", 1},        {L"BoBan", 0},
       {L"OmitTones", 0},          {L"DigitPicks", 0},       {L"ShuangpinKeys", 1},      {L"Abbreviated", 0},
@@ -239,8 +241,8 @@ std::wstring SettingsWindow::DiagnosticsReport() {
       {L"EmojiList", 0},          {L"EnglishToZhuyin", 1},  {L"ZhuyinToEnglish", 1},    {L"TabSwitchesMode", 1},
       {L"Dictation", 0},          {L"NextDoubtful", 1},     {L"KeypadPicks", 0},
       {L"TypingCandidates", 1},   {L"ShowModeBadge", 1},    {L"ShowWidthFill", 0},      {L"InputWindow", 0},
-      {L"RememberChoices", 1},    {L"CjkSpacing", 0},
-      {L"BackslashKey", 0},
+      {L"RememberChoices", 1},    {L"TextSnippets", 1},      {L"TextSnippetsInEnglish", 1}, {L"CjkSpacing", 0},
+      {L"BackslashKey", 0},       {L"SymbolKeyboard", 0},
   };
   for (auto [key, fallback] : flags) lines.push_back(key + std::wstring(L": ") + (Read(key, fallback) ? L"true" : L"false"));
   choice(L"Japanese", 0, {L"關閉", L"羅馬字", L"注音", L"かな"});
@@ -353,6 +355,70 @@ fire_and_forget SettingsWindow::OpenUserFile(Button button, const wchar_t* name,
     }
   });
   co_await ShowDialog(dialog, root);
+}
+
+fire_and_forget SettingsWindow::OpenSymbolKeyboardFile(Button button) {
+  std::string path = Utf8(UserData() / L"symbol-keyboard.txt");
+  std::string original;
+  bool existed = false;
+  while (true) {
+    auto status = ProjectKey::ReadSymbolKeyboardFile(path, original, existed);
+    if (status == ProjectKey::SymbolFileStatus::kOk) break;
+    ContentDialog err;
+    err.Title(box_value(Tr("自訂鍵盤符號表")));
+    err.Content(box_value(Tr(ProjectKey::SymbolFileErrorMessage(status))));
+    err.PrimaryButtonText(Tr("重試"));
+    err.CloseButtonText(Tr("取消"));
+    if (co_await ShowDialog(err, root) != ContentDialogResult::Primary) co_return;
+  }
+  TextBox editor;
+  editor.AcceptsReturn(true);
+  editor.TextWrapping(TextWrapping::NoWrap);
+  editor.Height(360);
+  editor.FontFamily(Media::FontFamily(L"Consolas"));
+  editor.IsSpellCheckEnabled(false);
+  editor.IsTextPredictionEnabled(false);
+  editor.Text(to_hstring(original.empty() ? ProjectKey::DefaultSymbolTableTemplate() : original));
+  TypeNatively(editor);
+  ContentDialog dialog;
+  dialog.Title(box_value(Tr("自訂鍵盤符號表")));
+  TextBlock warning = StatText(L"");
+  warning.Visibility(Visibility::Collapsed);
+  StackPanel content;
+  content.Spacing(8);
+  content.Children().Append(warning);
+  content.Children().Append(editor);
+  dialog.Content(content);
+  dialog.PrimaryButtonText(Tr("儲存"));
+  dialog.CloseButtonText(Tr("取消"));
+  dialog.PrimaryButtonClick([path, original, existed, editor, warning](ContentDialog const& sender, ContentDialogButtonClickEventArgs args) {
+    std::string text = to_string(editor.Text());
+    std::string normalized;
+    for (size_t i = 0; i < text.size(); ++i) {
+      if (text[i] == '\r' && i + 1 < text.size() && text[i + 1] == '\n') continue;
+      normalized += text[i] == '\r' ? '\n' : text[i];
+    }
+    auto status = ProjectKey::SaveSymbolKeyboardFile(path, original, existed, normalized);
+    if (status == ProjectKey::SymbolFileStatus::kOk) return;
+    args.Cancel(true);
+    warning.Text(Tr(ProjectKey::SymbolFileErrorMessage(status)));
+    warning.Visibility(Visibility::Visible);
+    sender.PrimaryButtonText(Tr("重試"));
+  });
+  co_await ShowDialog(dialog, root);
+}
+
+fire_and_forget SettingsWindow::ResetSymbolKeyboardFile(Button button) {
+  ContentDialog dialog;
+  dialog.Title(box_value(Tr("還原預設鍵盤符號表？")));
+  dialog.Content(box_value(Tr("將刪除自訂的符號表設定，並恢復內建的「一般」、「數學」、「特殊」三頁。")));
+  dialog.PrimaryButtonText(Tr("還原預設"));
+  dialog.CloseButtonText(Tr("取消"));
+  dialog.DefaultButton(ContentDialogButton::Close);
+  if (co_await ShowDialog(dialog, root) != ContentDialogResult::Primary) co_return;
+  if (!ProjectKey::ResetSymbolKeyboardFile(Utf8(UserData() / L"symbol-keyboard.txt"))) {
+    button.Content(box_value(Tr("無法刪除資料")));
+  }
 }
 
 }  // namespace ProjectKey::Settings10

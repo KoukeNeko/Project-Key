@@ -77,14 +77,14 @@ fi
 xcrun swiftc -c -O -parse-as-library -module-name ProjectKeyStorage -target "$(uname -m)-apple-macos13.0" Sources/Storage.swift -o "$BUILD/Storage.o"
 xcrun swiftc -c -O -wmo -parse-as-library -module-name ProjectKey -target "$(uname -m)-apple-macos13.0" \
   -import-objc-header Sources/SettingsWindow.h -emit-objc-header-path $BUILD/ProjectKey-Swift.h \
-  Sources/SettingsForm.swift Sources/LicensesForm.swift Sources/WelcomeForm.swift -o $BUILD/SettingsForm.o
+  Sources/SettingsForm.swift Sources/SnippetsForm.swift Sources/LicensesForm.swift Sources/WelcomeForm.swift -o $BUILD/SettingsForm.o
 STORAGE_LINK="$BUILD/Storage.o -framework Security -framework CryptoKit -L$(xcrun --show-sdk-path)/usr/lib/swift -L$(dirname "$(xcrun -f swiftc)")/../lib/swift/macosx -Wl,-rpath,/usr/lib/swift"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 # shellcheck disable=SC2086
 c++ $CXXFLAGS $IME_CXXFLAGS -fobjc-arc $ENGINE $IME_SPEECH Sources/*.mm $LIBS \
-  $STORAGE_LINK -framework Cocoa -framework QuartzCore -framework InputMethodKit -framework Carbon -framework ApplicationServices -framework Accelerate -framework IOKit -framework UserNotifications \
+  $STORAGE_LINK -framework Cocoa -framework QuartzCore -framework InputMethodKit -framework Carbon -framework ApplicationServices -framework Accelerate -framework IOKit -framework UserNotifications -framework UniformTypeIdentifiers \
   -o "$APP/Contents/MacOS/ProjectKey"
 cp Resources/Info.plist "$APP/Contents/"
 cp Resources/icon.tiff Resources/AppIcon.icns "$MCB/Source/Data/data.txt" "$APP/Contents/Resources/"
@@ -109,6 +109,9 @@ python3 ../../tools/compile-lexicon.py "$APP/Contents/Resources/data.txt" "$APP/
 if [ -f "$TRAINED/bigram.bin" ]; then cp "$TRAINED/bigram.bin" "$APP/Contents/Resources/"; else echo "no $TRAINED/bigram.bin: building without context ranking"; fi
 if [ -f "$TRAINED/chars.bin" ]; then cp "$TRAINED/chars.bin" "$APP/Contents/Resources/"; fi
 if [ -f "$TRAINED/sentence.bin" ]; then cp "$TRAINED/sentence.bin" "$APP/Contents/Resources/"; fi  # optional: tools/lm-trainer
+if [ -f "$TRAINED/bidir.bin" ]; then cp "$TRAINED/bidir.bin" "$APP/Contents/Resources/"; fi  # optional: PKBM0001 bidirectional MLM
+if [ -f "$TRAINED/reward.bin" ]; then cp "$TRAINED/reward.bin" "$APP/Contents/Resources/"; fi  # optional: PKRR0001 reward reranker
+if [ -f "$TRAINED/pkbpe.bin" ]; then cp "$TRAINED/pkbpe.bin" "$APP/Contents/Resources/"; fi  # optional: PKBP0001 subword LM reranker
 # optional: 日's lexicon and its notices (tools/bigram-trainer/japanese.py)
 if [ -f "$TRAINED/japanese.txt" ]; then cp ../../core/data/japanese-context.bin ../../core/data/japanese-sentence.bin ../../core/data/JAPANESE-SENTENCE-NOTICE.txt ../../core/data/japanese-postal.txt ../../core/data/jmnedict.tsv ../../core/data/JMNEDICT-NOTICE.txt "$TRAINED"/japanese.txt "$TRAINED"/japanese-bigram.bin "$TRAINED"/japanese-readings.tsv "$TRAINED"/JAPANESE-NOTICE.txt "$APP/Contents/Resources/"; fi
 if [ -f "$TRAINED/models-version.txt" ]; then cp "$TRAINED/models-version.txt" "$APP/Contents/Resources/"; fi
@@ -123,8 +126,8 @@ rm -rf "$SETTINGS"
 mkdir -p "$SETTINGS/Contents/MacOS" "$SETTINGS/Contents/Resources"
 # shellcheck disable=SC2086
 c++ $CXXFLAGS -fobjc-arc -ISources Sources/SettingsApp/main.mm Sources/SettingsWindow.mm Sources/CandidatePanel.mm $CORE/common/Settings.cpp \
-  $CORE/model/LearningRecords.cpp $CORE/model/UserChoices.cpp $CORE/model/PersonalModel.cpp $BUILD/SettingsForm.o $STORAGE_LINK \
-  -framework Cocoa -framework QuartzCore -framework Carbon -framework ApplicationServices -framework UserNotifications -o "$SETTINGS/Contents/MacOS/ProjectKeySettings"
+  $CORE/common/SymbolKeyboard.cpp $CORE/common/TextSnippets.cpp $CORE/model/LearningRecords.cpp $CORE/model/UserChoices.cpp $CORE/model/PersonalModel.cpp $BUILD/SettingsForm.o $STORAGE_LINK \
+  -framework Cocoa -framework QuartzCore -framework Carbon -framework ApplicationServices -framework UserNotifications -framework UniformTypeIdentifiers -o "$SETTINGS/Contents/MacOS/ProjectKeySettings"
 cp Resources/SettingsApp/Info.plist "$SETTINGS/Contents/"
 . ./build-updater.sh
 for key in CFBundleShortVersionString CFBundleVersion; do  # the input method's, which it updates with

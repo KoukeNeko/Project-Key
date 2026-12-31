@@ -64,6 +64,9 @@ class PinyinComposer final : public IComposer {
   void setTextBefore(const std::string& text) override;
   void clear() override;
   void setSentenceModel(std::shared_ptr<const SentenceModel> sentences) override;
+  void setBidirectionalModel(std::shared_ptr<const SentenceModel> bidirectional) override;
+  void setRewardModel(std::shared_ptr<const SentenceModel> reward) override;
+  void setPKBPEModel(std::shared_ptr<const PKBPEModel> pkbpe) override;
   void setDeferredRerank(bool deferred) override { decoder_.setDeferredRerank(deferred); }
   void setOpenWord(bool openWord) override { openWord_ = openWord; }
   bool refinePending() const override { return decoder_.refinePending(); }
@@ -153,6 +156,8 @@ class PinyinComposer final : public IComposer {
   bool isLockedAtom(size_t atomPos) const;
   const Lock* lockContaining(size_t atomPos) const;
   const Lock* lockEndingAt(size_t atomPos) const;
+  void insertAtomAt(size_t pos, Atom atom);
+  void eraseAtoms(size_t delStart, size_t delEnd);
   std::pair<size_t, size_t> freeRunBounds(size_t atomPos) const;
   bool canParseRun(std::string_view runKeys, size_t localCursor, size_t* pendingStartOut = nullptr) const;
   std::string openKeySlice() const;
@@ -165,6 +170,7 @@ class PinyinComposer final : public IComposer {
   std::shared_ptr<McBopomofo::UserOverrideModel> userModel_;
   std::shared_ptr<UserChoices> userChoices_;
   std::shared_ptr<const SentenceModel> sentences_;
+  std::shared_ptr<const SentenceModel> bidirectional_;
   LatticeDecoder decoder_;
 
   bool abbreviated_;

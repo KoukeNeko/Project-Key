@@ -117,11 +117,15 @@ std::string LayoutText(WPARAM vk, UINT scanCode, bool* dead) {
   // With Ctrl the layout types no , or . at all; the key's own character is what the engine looks up
   // (Setting::kControlPunctuation). Ctrl with Alt is AltGr, part of the character.
   if ((state[VK_CONTROL] & 0x80) && !(state[VK_MENU] & 0x80)) state[VK_CONTROL] = state[VK_LCONTROL] = state[VK_RCONTROL] = 0;
-  wchar_t text[8];
+  wchar_t text[8]{};
   // 4: leaves the keyboard state as it is, a dead key waiting in it among the rest.
   int length = ToUnicodeEx(static_cast<UINT>(vk), scanCode, state, text, 8, 4, GetKeyboardLayout(0));
   *dead = length < 0;
-  return length > 0 ? Narrow(std::wstring(text, length)) : std::string();
+  if (length > 0) return Narrow(std::wstring(text, length));
+  // Preserve the spacing dead-key character (e.g. German `, ^, ´) so the engine can open the
+  // symbol table or type ^ in Chinese mode while still passing dead keys through in English mode.
+  if (length < 0 && text[0]) return Narrow(std::wstring(text, 1));
+  return {};
 }
 
 // The composition's underline (DisplayAttributes) draws in 主題色.
@@ -271,7 +275,6 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* threadMgr, TfClientId clientI
     game_ = reply->game;
     UseTheme(*reply);
   }
-  noticeManagedKeyboard(/*documentDisabled=*/false);
   updateLangBar();
   syncCapsLock(/*leaving=*/false);
   ITfCompartmentMgr* compartments = nullptr;
@@ -285,6 +288,13 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* threadMgr, TfClientId clientI
     }
     compartments->Release();
   }
+  ITfContext* active = focusedContext();
+  if (!active || keyboardDisabled(active)) {
+    noticeManagedKeyboard(active != nullptr);
+  } else if (immManagedWindow_ && immManagedWindow_ == GetFocus()) {
+    showFocusedField(active);
+  }
+  SafeRelease(active);
   refreshDictationConfig(true);
   previousActive_ = activeService_;
   activeService_ = this;
@@ -369,6 +379,7 @@ STDMETHODIMP TextService::Deactivate() {
   fieldKind_ = FieldKind::kNormal;
   watchLayout(nullptr);
   SafeRelease(threadMgr_);
+  if (immManagedWindow_ && !IsWindow(immManagedWindow_)) immManagedWindow_ = nullptr;
   engine_.disconnect();
   clientId_ = TF_CLIENTID_NULL;
   return S_OK;
@@ -382,7 +393,14 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
   refreshDictationConfig(true);
   if (composition_) {
     request(compositionContext_, {Protocol::Request::kDeactivate});
+    symbolKeyboardShown_ = false;
   } else {
+    if (symbolKeyboardShown_) {
+      Protocol::Message close{Protocol::Request::kClickSymbol};
+      close.row = static_cast<int>(Metrics::PanelHit::kSymbolClose);
+      engine_.send(close);
+      symbolKeyboardShown_ = false;
+    }
     if (candidateList_) candidateList_->end(threadMgr_);
     hideWindows();
   }
@@ -391,18 +409,34 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
   if (focus) focus->GetTop(&context);
   if (!context || keyboardDisabled(context)) {
     fieldKind_ = FieldKind::kNormal;
+    mirror_.stop();
     noticeManagedKeyboard(context != nullptr);
+    if (game_ == GameState::kChatting) {
+      if (std::optional<Protocol::Reply> reply = engine_.send({Protocol::Request::kDeactivate})) applyState(*reply);
+    }
   } else {
-    KeyEvent k;
-    k.capsLock = (GetKeyState(VK_CAPITAL) & 1) != 0;
-    Protocol::Message show{Protocol::Request::kShowMode, k, managedWindow_ && managedWindow_ == GetFocus()};
-    fieldKind_ = fieldKindOf(context);
-    show.fieldKind = fieldKind_;
-    request(context, show);
-    syncOpen(/*leaving=*/false);  // the mode may have changed in another app, or the state in a field without input
+    showFocusedField(context);
   }
   if (context) context->Release();
   return S_OK;
+}
+
+void TextService::showFocusedField(ITfContext* context) {
+  HWND focusWindow = GetFocus();
+  const bool immManaged = immManagedWindow_ && immManagedWindow_ == focusWindow;
+  const bool managed = immManaged || (managedWindow_ && managedWindow_ == focusWindow);
+  KeyEvent k;
+  k.capsLock = (GetKeyState(VK_CAPITAL) & 1) != 0;
+  Protocol::Message show{Protocol::Request::kShowMode, k, managed};
+  fieldKind_ = fieldKindOf(context);
+  show.fieldKind = fieldKind_;
+  request(context, show);
+  // A game that explicitly detached IMM32 outside text fields (SDL3 / Minecraft 26.3) just re-attached it for a
+  // focused field (chat or custom UI): enter chatting even when the user explicitly forced Game Mode on for the app.
+  if (immManaged && game_ == GameState::kSuspended && fieldKind_ == FieldKind::kNormal) {
+    request(context, {Protocol::Request::kOpen, {}, true});
+  }
+  syncOpen(/*leaving=*/false);  // the mode may have changed in another app, or the state in a field without input
 }
 
 // Whether the app has taken the input method away from the window with the focus, as games do between chats: by a
@@ -411,21 +445,40 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
 // asked. Buttons and the like never have an input method: only a top-level window counts.
 void TextService::noticeManagedKeyboard(bool documentDisabled) {
   HWND window = GetFocus();
+  if (!window) window = GetActiveWindow();
   if (!window) return;
-  if (!documentDisabled) {
-    if (window != GetForegroundWindow()) return;
+  bool immDisabled = false;
+  if (GetAncestor(window, GA_ROOT) == window) {
     if (HIMC input = ImmGetContext(window)) {
       ImmReleaseContext(window, input);
-      return;
+    } else {
+      immDisabled = true;
     }
   }
+  if (!documentDisabled && !immDisabled) return;
   managedWindow_ = window;
+  if (immDisabled) immManagedWindow_ = window;
 }
 
 // Commits what is composed, and ends a game's chat, whose mode the next app must not get.
 void TextService::leaveField() {
-  if (composition_) request(compositionContext_, {Protocol::Request::kDeactivate});
-  else if (game_ == GameState::kChatting) engine_.send({Protocol::Request::kDeactivate});
+  if (composition_) {
+    request(compositionContext_, {Protocol::Request::kDeactivate});
+  } else if (game_ == GameState::kChatting) {
+    if (std::optional<Protocol::Reply> reply = engine_.send({Protocol::Request::kDeactivate})) applyState(*reply);
+  } else if (symbolKeyboardShown_) {
+    Protocol::Message close{Protocol::Request::kClickSymbol};
+    close.row = static_cast<int>(Metrics::PanelHit::kSymbolClose);
+    engine_.send(close);
+  }
+  symbolKeyboardShown_ = false;
+}
+
+STDMETHODIMP TextService::OnSetThreadFocus() {
+  ITfContext* active = focusedContext();
+  if (!active || keyboardDisabled(active)) noticeManagedKeyboard(active != nullptr);
+  SafeRelease(active);
+  return S_OK;
 }
 
 // The app lost focus to another app.
@@ -488,7 +541,8 @@ bool TextService::keyboardDisabled(ITfContext* context) {
 KeyEvent TextService::keyEvent(WPARAM vk, LPARAM lParam) const {
   KeyEvent event;
   event.shift = IsDown(VK_SHIFT);
-  if (!(lParam & (1u << 30))) {
+  event.repeat = (lParam & (1u << 30)) != 0;
+  {
     unsigned scan = (lParam >> 16) & 0xff;
     if (!(lParam & (1u << 24))) {
       if (scan <= 88) event.physicalKey = static_cast<uint8_t>(scan);
@@ -723,7 +777,10 @@ void TextService::syncFieldKind(ITfContext* context) {
   fieldKind_ = now;
   KeyEvent k;
   k.capsLock = (GetKeyState(VK_CAPITAL) & 1) != 0;
-  Protocol::Message show{Protocol::Request::kShowMode, k, managedWindow_ && managedWindow_ == GetFocus()};
+  HWND focusWindow = GetFocus();
+  const bool managed = (immManagedWindow_ && immManagedWindow_ == focusWindow) ||
+                       (managedWindow_ && managedWindow_ == focusWindow);
+  Protocol::Message show{Protocol::Request::kShowMode, k, managed};
   show.fieldKind = now;
   request(context, show);
   syncOpen(/*leaving=*/false);
@@ -945,11 +1002,9 @@ bool TextService::takeModifier(const KeyPress& press) {
         return true;
       }
       if (!repeat) {
-        capsLockPressed_ = true;
         KeyEvent k;
         k.capsLock = (GetKeyState(VK_CAPITAL) & 1) != 0;
         request(press.context, {Protocol::Request::kCapsLock, k});
-        capsLockPressed_ = false;
       }
       return true;
     case VK_MENU:
@@ -1020,6 +1075,7 @@ std::optional<Protocol::Reply> TextService::sendKey(const Protocol::Message& mes
 void TextService::keyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOOL* eaten, bool testing) {
   if (wParam == kDummyMenuCancelVk) return;
   if (!context || keyboardDisabled(context)) {
+    noticeManagedKeyboard(context != nullptr);
     finishReview();
     return;
   }
@@ -1036,6 +1092,9 @@ void TextService::keyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOO
   if (takeModifier(press)) return;
   Protocol::Message message{Protocol::Request::kKeyDown, keyEvent(wParam, lParam)};
   message.fieldKind = fieldKind_;
+  const auto tag = static_cast<uint32_t>(GetMessageExtraInfo());
+  message.onScreen = tag == Protocol::kOnScreenKeyTag;
+  message.key.chinesePage = tag == Protocol::kOnScreenChineseKeyTag;
   if (reviewWindow_ && takeReviewKey(press, message.key, eaten)) return;
   message.reviewable = reviewEnabled_ && composition_ && compositionContext_ == context &&
       (wParam == VK_RETURN || wParam == VK_TAB) && clickWindow_ && reviewableField(context);
@@ -1094,12 +1153,16 @@ void TextService::keyUp(ITfContext* context, WPARAM wParam, LPARAM lParam, BOOL*
     }
     return;
   }
-  if (wParam != VK_SHIFT || !context || keyboardDisabled(context)) return;
+  if (wParam != VK_SHIFT || !context || keyboardDisabled(context)) {
+    if (!context || keyboardDisabled(context)) noticeManagedKeyboard(context != nullptr);
+    return;
+  }
   request(context, {Protocol::Request::kShift, ShiftEvent(wParam, lParam), false});
 }
 
 thread_local TextService* TextService::dictatingService_ = nullptr;
 thread_local TextService* TextService::activeService_ = nullptr;
+thread_local HWND TextService::immManagedWindow_ = nullptr;
 
 static bool ReadRegistryBool(HKEY key, const wchar_t* name, bool fallback = false) {
   DWORD value = 0, size = sizeof(value), type = 0;
@@ -1214,6 +1277,12 @@ bool TextService::handleHookKey(WPARAM wParam, LPARAM lParam) {
   if (wParam == kDummyMenuCancelVk || IsSettingsRecording()) return false;
   bool up = (lParam & (1u << 31)) != 0;
   bool repeat = !up && (lParam & (1u << 30)) != 0;
+  if (!up && !repeat && !composition_) {
+    // SDL3 games (Minecraft 26.3) detach IMM32 before ShowWindow, so TSF never fires OnSetFocus(NULL) until after
+    // the first text field closes; noticing ImmGetContext == NULL on gameplay keys catches it before the first field.
+    HWND focusWindow = GetFocus();
+    if (focusWindow && immManagedWindow_ != focusWindow) noticeManagedKeyboard(/*documentDisabled=*/false);
+  }
   UINT vk = ResolveEventVk(wParam, lParam);
   if (up) {
     if (!dictationHeld_ || !MatchesDictationUp(dictationHeldVk_, vk)) return false;
@@ -1352,7 +1421,9 @@ LRESULT CALLBACK TextService::ClickProc(HWND hwnd, UINT message, WPARAM wParam, 
   if (message == clickMessage && self) {
     Metrics::PanelHit hit;
     if ((wParam >> 8) != (self->reviewing_ ? self->reviewPanel_ : 0)) return 0;
-    hit.kind = (wParam & 0xff) == Metrics::PanelHit::kChevron ? Metrics::PanelHit::kChevron : Metrics::PanelHit::kCandidate;
+    const uint32_t rawKind = static_cast<uint32_t>(wParam & 0xff);
+    if (rawKind > static_cast<uint32_t>(Metrics::PanelHit::kSymbolActionEnter)) return 0;
+    hit.kind = static_cast<Metrics::PanelHit::Kind>(rawKind);
     hit.row = HIWORD(lParam);
     hit.index = LOWORD(lParam);
     self->candidateClicked(hit);
@@ -1362,6 +1433,33 @@ LRESULT CALLBACK TextService::ClickProc(HWND hwnd, UINT message, WPARAM wParam, 
 }
 
 void TextService::candidateClicked(const Metrics::PanelHit& hit) {
+  if (hit.kind >= Metrics::PanelHit::kSymbolTab && hit.kind <= Metrics::PanelHit::kSymbolActionEnter) {
+    ITfContext* owned = nullptr;
+    ITfContext* target = compositionContext_;
+    if (!target) target = owned = focusedContext();
+    if (!target) target = layoutContext_;
+    if (target) {
+      syncFieldKind(target);
+      if (fieldKind_ == FieldKind::kPassword) {
+        Protocol::Message close{Protocol::Request::kClickSymbol};
+        close.row = static_cast<int>(Metrics::PanelHit::kSymbolClose);
+        if (std::optional<Protocol::Reply> reply = engine_.send(close)) placeReply(*reply, nullptr, nullptr, nullptr);
+        symbolKeyboardShown_ = false;
+        SafeRelease(owned);
+        return;
+      }
+    }
+    Protocol::Message message{Protocol::Request::kClickSymbol};
+    message.row = static_cast<int>(hit.kind);
+    message.index = hit.index;
+    if (target) {
+      request(target, message);
+    } else if (hit.kind != Metrics::PanelHit::kSymbolKey && hit.kind != Metrics::PanelHit::kSymbolActionEnter) {
+      if (std::optional<Protocol::Reply> reply = engine_.send(message)) placeReply(*reply, nullptr, nullptr, nullptr);
+    }
+    SafeRelease(owned);
+    return;
+  }
   if (reviewing_) {
     if (hit.kind == Metrics::PanelHit::kCandidate && hit.row == 0 && hit.index >= 0 && hit.index < 6 &&
         checkReview(layoutContext_)) {
@@ -1411,20 +1509,7 @@ void TextService::requestForFocus(const Protocol::Message& message) {
     document->Release();
   }
   std::optional<Protocol::Reply> reply = context ? request(context, message) : engine_.send(message);
-  if (!context && reply) {
-    englishMode_ = reply->englishMode;
-    japanese_ = reply->japanese;
-    capsLockSwitch_ = reply->capsLockSwitch;
-    fullWidth_ = reply->fullWidth;
-    simplified_ = reply->simplified;
-    widthOffered_ = reply->widthOffered;
-    simplifiedOffered_ = reply->simplifiedOffered;
-    update_ = reply->update;
-    game_ = reply->game;
-    updateLangBar();
-    syncCapsLock(/*leaving=*/false);
-    syncOpen(/*leaving=*/false);
-  }
+  if (!context && reply) applyState(*reply);
   SafeRelease(context);
 }
 
@@ -1460,6 +1545,35 @@ HRESULT TextService::editSession(ITfContext* context, DWORD flags, std::function
   return FAILED(hr) ? hr : result;
 }
 
+bool TextService::applyState(const Protocol::Reply& reply, bool deferClose) {
+  bool closes = false;
+  if (reply.englishMode != englishMode_ || reply.japanese != japanese_ || reply.fullWidth != fullWidth_ || reply.simplified != simplified_ ||
+      reply.widthOffered != widthOffered_ || reply.simplifiedOffered != simplifiedOffered_ || reply.update != update_ ||
+      reply.game != game_) {
+    // The light is out as a game takes the keys, and from then on the game's to switch.
+    if (reply.game == GameState::kSuspended && game_ != GameState::kSuspended) syncCapsLock(/*leaving=*/true);
+    game_ = reply.game;
+    englishMode_ = reply.englishMode;
+    japanese_ = reply.japanese;
+    fullWidth_ = reply.fullWidth;
+    simplified_ = reply.simplified;
+    widthOffered_ = reply.widthOffered;
+    simplifiedOffered_ = reply.simplifiedOffered;
+    update_ = reply.update;
+    updateLangBar();
+    // Open before a composition starts, but closed only once the document is written: closing ends a composition
+    // reached through IMM32, whose app would then take the text twice (Minecraft: GG from Tab as GGGG).
+    closes = deferClose && englishMode_;
+    if (!closes) syncOpen(/*leaving=*/false);
+  }
+  UseTheme(reply);
+  // Entering a password field turns off a Caps Lock lit by the mode switch, then leaves Caps Lock alone.
+  if (capsLockSwitch_ && !reply.capsLockSwitch && fieldKind_ == FieldKind::kPassword) syncCapsLock(/*leaving=*/true);
+  capsLockSwitch_ = reply.capsLockSwitch;
+  syncCapsLock(/*leaving=*/false);
+  return closes;
+}
+
 void TextService::apply(ITfContext* context, const Protocol::Reply& reply, bool reviewReply) {
   if (!reply.replacement.empty()) {
     finishReview(reviewing_ && checkReview(context, &reply.replacement));
@@ -1475,28 +1589,7 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply, bool 
        !checkReview(context))) finishReview();
   if (reviewing_ && std::any_of(reply.operations.begin(), reply.operations.end(),
       [](const auto& op) { return op.op == Protocol::Op::kHidePanel; })) finishReview();
-  if (reply.englishMode != englishMode_ || reply.japanese != japanese_ || reply.fullWidth != fullWidth_ || reply.simplified != simplified_ ||
-      reply.widthOffered != widthOffered_ || reply.simplifiedOffered != simplifiedOffered_ || reply.update != update_ ||
-      reply.game != game_) {
-    // The light is out as a game takes the keys, and from then on the game's to switch.
-    if (reply.game == GameState::kSuspended && game_ != GameState::kSuspended) syncCapsLock(/*leaving=*/true);
-    game_ = reply.game;
-    englishMode_ = reply.englishMode;
-    japanese_ = reply.japanese;
-    fullWidth_ = reply.fullWidth;
-    simplified_ = reply.simplified;
-    widthOffered_ = reply.widthOffered;
-    simplifiedOffered_ = reply.simplifiedOffered;
-    update_ = reply.update;
-    updateLangBar();
-    syncOpen(/*leaving=*/false);
-  }
-  UseTheme(reply);
-  // Entering a password field turns off a Caps Lock lit by the mode switch, then leaves Caps Lock alone.
-  if (capsLockSwitch_ && !reply.capsLockSwitch && fieldKind_ == FieldKind::kPassword) syncCapsLock(/*leaving=*/true);
-  capsLockSwitch_ = reply.capsLockSwitch;
-  // A press already set the lock unlike the mode it left, which the server has just switched to.
-  if (!capsLockPressed_) syncCapsLock(/*leaving=*/false);
+  const bool closes = applyState(reply, /*deferClose=*/true);
   if (reply.refine && clickWindow_) PostMessageW(clickWindow_, RefineMessage(), 0, 0);
   // The reply came from a new server session (the server restarted, or a request
   // timed out): it knows nothing of the composition in the document, so that
@@ -1516,6 +1609,7 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply, bool 
   }
   if (!needsDocument || !context) {
     placeReply(reply, context, nullptr, nullptr);
+    if (closes) syncOpen(/*leaving=*/false);
     return;
   }
   // Invalidate queued clicks before the host can defer placement of the new preview.
@@ -1548,7 +1642,7 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply, bool 
     }
     // The windows follow the composition, so they are placed after the document changed.
     HWND window = nullptr;
-    RECT anchor = anchorRect(cookie, target, &window);
+    TextAnchor anchor = anchorRect(cookie, target, &window);
     placeReply(reply, target, &anchor, window);
     target->Release();
   });
@@ -1560,9 +1654,10 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply, bool 
     else engine_.send({Protocol::Request::kFinishReview});
   }
   if (FAILED(hr)) placeReply(reply, context, nullptr, nullptr);
+  if (closes) syncOpen(/*leaving=*/false);
 }
 
-void TextService::placeReply(const Protocol::Reply& reply, ITfContext* context, const RECT* anchor, HWND window) {
+void TextService::placeReply(const Protocol::Reply& reply, ITfContext* context, const TextAnchor* anchor, HWND window) {
   const Protocol::Operation* panel = nullptr;
   bool hasWindows = false;
   for (const Protocol::Operation& o : reply.operations) {
@@ -1574,6 +1669,9 @@ void TextService::placeReply(const Protocol::Reply& reply, ITfContext* context, 
     windowsShown_ |= shows;
     if (o.op == Protocol::Op::kDictation) dictationShown_ = o.dictation.state != DictationView::kHidden;
   }
+  if (panel) {
+    symbolKeyboardShown_ = panel->op == Protocol::Op::kShowPanel && panel->panel.symbolKeyboard != nullptr;
+  }
   // An app that draws the candidates itself (CandidateList) keeps the window hidden.
   bool appDraws = false;
   if (panel && panel->op == Protocol::Op::kShowPanel && anchor && candidateList_) {
@@ -1584,23 +1682,19 @@ void TextService::placeReply(const Protocol::Reply& reply, ITfContext* context, 
   if (hasWindows) place(anchor, window, appDraws);
 }
 
-void TextService::place(const RECT* anchor, HWND window, bool appDraws) {
+void TextService::place(const TextAnchor* anchor, HWND window, bool appDraws) {
   Protocol::Message message{Protocol::Request::kPlace};
   HWND owner = window ? GetAncestor(window, GA_ROOT) : GetForegroundWindow();
   // The field's own window, which the server checks is this process's: in WebView2 and UWP apps
   // its root belongs to another process.
   message.place.window = reinterpret_cast<uintptr_t>(window ? window : owner);
-  DWORD ownerProcess = 0;
-  if (immersive_ && !secure_ && window && GetWindowThreadProcessId(owner, &ownerProcess) && ownerProcess == GetCurrentProcessId()) {
-    mirror_.follow(owner, engine_.serverProcess());
-  }
   message.place.appDraws = appDraws;
   message.place.clicks = reinterpret_cast<uintptr_t>(clickWindow_);
   message.place.scrolls = true;
   if (reviewing_) message.place.reviewPanel = reviewPanel_;
-  if (anchor && anchor->bottom > anchor->top) {
+  if (anchor && anchor->rect.bottom > anchor->rect.top) {
     // The server draws at physical pixels; an app that is not per-monitor DPI aware measures in its own.
-    POINT corners[2] = {{anchor->left, anchor->top}, {anchor->right, anchor->bottom}};
+    POINT corners[2] = {{anchor->rect.left, anchor->rect.top}, {anchor->rect.right, anchor->rect.bottom}};
     if (owner) {
       for (POINT& corner : corners) LogicalToPhysicalPointForPerMonitorDPI(owner, &corner);
     }
@@ -1609,11 +1703,17 @@ void TextService::place(const RECT* anchor, HWND window, bool appDraws) {
     message.place.top = corners[0].y;
     message.place.right = corners[1].x;
     message.place.bottom = corners[1].y;
+    message.place.verticalText = anchor->verticalText;
   }
-  engine_.send(message);
+  std::optional<Protocol::Reply> reply = engine_.send(message);
+  DWORD ownerProcess = 0;
+  if (reply && immersive_ && !secure_ && window && GetWindowThreadProcessId(owner, &ownerProcess) && ownerProcess == GetCurrentProcessId()) {
+    mirror_.follow(owner, engine_.serverProcess(), !HasSystemBackdrops() && MaterialOf(reply->appearance) != 0);
+  }
 }
 
 void TextService::hideWindows() {
+  symbolKeyboardShown_ = false;
   if (!windowsShown_ && !dictationShown_) return;
   windowsShown_ = false;
   engine_.send({Protocol::Request::kHideWindows});
@@ -1648,10 +1748,10 @@ STDMETHODIMP TextService::OnLayoutChange(ITfContext* context, TfLayoutCode code,
   context->AddRef();
   std::shared_ptr<ITfContext> held(context, [](ITfContext* c) { c->Release(); });  // the session may run after this returns
   editSession(context, TF_ES_READ, [this, held](TfEditCookie cookie) {
-    if (!threadMgr_) return;
+    if (!threadMgr_ || (!windowsShown_ && !dictationShown_)) return;
     HWND window = nullptr;
-    RECT anchor = anchorRect(cookie, held.get(), &window);
-    if (anchor.bottom > anchor.top) place(&anchor, window, false);  // no operations: the windows shown move
+    TextAnchor anchor = anchorRect(cookie, held.get(), &window);
+    if (anchor.rect.bottom > anchor.rect.top) place(&anchor, window, false);  // no operations: the windows shown move
   });
   return S_OK;
 }
@@ -1815,9 +1915,34 @@ void TextService::setComposition(TfEditCookie cookie, ITfContext* context, const
                  (older ? text : Widen(composition.typed)) + separator + Widen(composition.sentence));
 }
 
+// TSF's TSATTRID_Text_VerticalWriting (tsattrs.h), which Word sets on vertical text. An app without
+// it writes horizontally.
+static bool IsVerticalWriting(ITfContext* context, TfEditCookie cookie, ITfRange* range) {
+  static constexpr GUID attributeId = {0x6bba8195, 0x046f, 0x4ea9, {0xb3,0x11,0x97,0xfd,0x66,0xc4,0x27,0x4b}};
+  ITfReadOnlyProperty* property = nullptr;
+  if (context->GetAppProperty(attributeId, &property) != S_OK || !property) return false;
+  VARIANT value{};
+  const bool vertical = property->GetValue(cookie, range, &value) == S_OK && value.vt == VT_BOOL && value.boolVal != VARIANT_FALSE;
+  VariantClear(&value);
+  property->Release();
+  return vertical;
+}
+
+// Whether the app gave no line: horizontal writing needs its height, vertical writing its width.
+static bool IsNoLine(const RECT& rect, bool verticalText) {
+  return verticalText ? rect.right <= rect.left : rect.bottom <= rect.top;
+}
+
+// The caret after the character in `rect`: its right edge, or in vertical writing its bottom edge.
+static void CollapseToTextEnd(RECT& rect, bool verticalText) {
+  if (verticalText) rect.top = rect.bottom;
+  else rect.left = rect.right;
+}
+
 // Anchor the panel before pending Zhuyin without moving the TSF selection.
-RECT TextService::anchorRect(TfEditCookie cookie, ITfContext* context, HWND* window) {
+TextAnchor TextService::anchorRect(TfEditCookie cookie, ITfContext* context, HWND* window) {
   RECT rect{}, field{};
+  bool verticalText = false;
   ITfContextView* view = nullptr;
   if (SUCCEEDED(context->GetActiveView(&view))) {
     view->GetWnd(window);
@@ -1842,16 +1967,17 @@ RECT TextService::anchorRect(TfEditCookie cookie, ITfContext* context, HWND* win
     ITfRange* range = nullptr;
     LONG shifted = 0;
     if (composition_ && SUCCEEDED(composition_->GetRange(&range))) {
+      verticalText = IsVerticalWriting(context, cookie, range);
       range->Collapse(cookie, TF_ANCHOR_START);
       if (panelCaret_ > 0 && SUCCEEDED(range->ShiftEnd(cookie, panelCaret_, &shifted, nullptr)) &&
           shifted == panelCaret_) {
         range->Collapse(cookie, TF_ANCHOR_END);
         rect = rectFor(range);
         // Chromium may only provide geometry for a nonempty range.
-        if (rect.bottom <= rect.top || (!rect.left && !rect.top)) {
+        if (IsNoLine(rect, verticalText) || (!rect.left && !rect.top)) {
           range->ShiftStart(cookie, -previousWidth_, &shifted, nullptr);
           rect = rectFor(range);
-          if (shifted < 0) rect.left = rect.right;
+          if (shifted < 0) CollapseToTextEnd(rect, verticalText);
         }
       } else {
         range->Collapse(cookie, TF_ANCHOR_START);
@@ -1868,14 +1994,20 @@ RECT TextService::anchorRect(TfEditCookie cookie, ITfContext* context, HWND* win
         // screen's corner; the character before the caret has a real one.
         range->Collapse(cookie, TF_ANCHOR_START);
         range->ShiftStart(cookie, -1, &shifted, nullptr);
+        verticalText = IsVerticalWriting(context, cookie, range);
         rect = rectFor(range);
-        if (shifted == -1) rect.left = rect.right;
+        if (shifted == -1) CollapseToTextEnd(rect, verticalText);
         range->Release();
       }
     }
     view->Release();
   }
-  if (composition_ && context == compositionContext_) {
+  // A vertical caret has no height, which below means no position: make it one pixel. CaretTracker
+  // predicts a caret that moves right, so it takes no part.
+  if (verticalText) {
+    if (IsNoLine(rect, verticalText)) rect = {};
+    else rect.bottom = rect.top + 1;
+  } else if (composition_ && context == compositionContext_) {
     auto point = caretTracker_.resolve({double(rect.left), double(rect.top), double(rect.bottom - rect.top)});
     if (point.valid()) {
       rect.left = rect.right = std::lround(point.x);
@@ -1887,11 +2019,11 @@ RECT TextService::anchorRect(TfEditCookie cookie, ITfContext* context, HWND* win
   }
   // A zero-height rect is no position: keep the last real one in the same window.
   if (rect.bottom > rect.top) {
-    lastAnchor_ = rect;
+    lastAnchor_ = {rect, verticalText};
     lastAnchorWindow_ = window ? *window : nullptr;
-    return rect;
+    return lastAnchor_;
   }
-  if (lastAnchor_.bottom > lastAnchor_.top && window && *window == lastAnchorWindow_) return lastAnchor_;
+  if (lastAnchor_.rect.bottom > lastAnchor_.rect.top && window && *window == lastAnchorWindow_) return lastAnchor_;
   rect = {};
   // Apps without a text layout: the system caret.
   GUITHREADINFO info{sizeof(info)};
@@ -1902,7 +2034,7 @@ RECT TextService::anchorRect(TfEditCookie cookie, ITfContext* context, HWND* win
   }
   // Nothing knows the caret: the text field itself (in Chromium, the focused element).
   if (rect.bottom <= rect.top && field.bottom > field.top) rect = {field.left, field.top, field.left, field.bottom};
-  return rect;
+  return {rect};
 }
 
 bool TextService::isTransitory(ITfContext* context) {
@@ -1921,12 +2053,13 @@ std::optional<std::string> TextService::textBeforeCaret(ITfContext* context) {
     ITfRange* range = selection.range;
     range->Collapse(cookie, TF_ANCHOR_START);
     LONG shifted = 0;
-    if (SUCCEEDED(range->ShiftStart(cookie, -64, &shifted, nullptr))) {
+    constexpr LONG kLookbackChars = 80;
+    if (SUCCEEDED(range->ShiftStart(cookie, -kLookbackChars, &shifted, nullptr))) {
       read = true;
-      wchar_t buffer[64];
-      while (text.size() < 64) {
+      wchar_t buffer[kLookbackChars];
+      while (text.size() < static_cast<size_t>(kLookbackChars)) {
         ULONG length = 0;
-        if (FAILED(range->GetText(cookie, TF_TF_MOVESTART, buffer, static_cast<ULONG>(64 - text.size()), &length))) {
+        if (FAILED(range->GetText(cookie, TF_TF_MOVESTART, buffer, static_cast<ULONG>(kLookbackChars - text.size()), &length))) {
           read = false;
           break;
         }
@@ -1974,14 +2107,14 @@ void TextService::updateLangBar() {
   if (langBar_) langBar_->update(englishMode_, japanese_, fullWidth_, simplified_, simplifiedOffered_, widthOffered_, update_, game_);
 }
 
-// With Caps Lock the 中/英 switch, its light shows 英, as the lock it sets on each press would only
-// by chance; and goes out when the text service is left, or the next one would type capitals. The
-// press it sends to set it comes back to keyDown, which leaves it alone; until it has, the key state
-// still shows the lock as it was, so nothing more is sent.
+// Never turn Caps Lock on synthetically: Shift/Tab/focus switches must not emit VK_CAPITAL.
+// Only clear a lock left on by a physical Caps Lock press when leaving English mode or leaving
+// Project Key, so the next text service, password field or game does not type capitals. The press
+// it sends comes back to keyDown, which leaves it alone; until it has, nothing more is sent.
 void TextService::syncCapsLock(bool leaving) {
   if (!capsLockSwitch_ || capsLockEchoes_ > 0 || (!leaving && game_ == GameState::kSuspended)) return;
-  bool on = !leaving && englishMode_;
-  if (((GetKeyState(VK_CAPITAL) & 1) != 0) == on) return;
+  if (!leaving && englishMode_) return;
+  if ((GetKeyState(VK_CAPITAL) & 1) == 0) return;
   INPUT keys[2] = {};
   keys[0].type = keys[1].type = INPUT_KEYBOARD;
   keys[0].ki.wVk = keys[1].ki.wVk = VK_CAPITAL;

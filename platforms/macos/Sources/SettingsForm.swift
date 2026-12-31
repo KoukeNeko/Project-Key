@@ -478,6 +478,9 @@ struct SettingsForm: View {
   @AppStorage(PKControlPunctuationKey) private var controlPunctuation = 0
   @AppStorage(PKHalfWidthPunctuationKey) private var halfWidthPunctuation = 0
   @AppStorage(PKBackslashKeyKey) private var backslashKey = false
+  @AppStorage(PKSymbolKeyboardKey) private var symbolKeyboard = false
+  @State private var resettingSymbolKeyboard = false
+  @State private var resetSymbolKeyboardFailed = false
   @AppStorage(PKTabInterceptKey) private var tabIntercept = false
   @AppStorage(PKDictationKey) private var dictation = false
   @AppStorage(PKDictationKeyCodeKey) private var dictationKeyCode = Int(kVK_RightOption)
@@ -489,7 +492,8 @@ struct SettingsForm: View {
   @AppStorage(PKOcrKeepLineBreaksKey) private var ocrKeepLineBreaks = true
   @AppStorage(PKOcrQrCodeKey) private var ocrQrCode = true
   @AppStorage(PKOcrEngineKey) private var ocrEngine = 0
-  @State private var screenCaptureAllowed = PKOcrPermissionGranted()
+  @AppStorage(PKTextSnippetsKey) private var textSnippets = true
+  @AppStorage(PKTextSnippetsInEnglishKey) private var textSnippetsInEnglish = true
   @AppStorage(PKAutomaticSpeechKey) private var automaticSpeech = true
   @AppStorage(PKSpeechChineseKey) private var speechChinese = 0
   @AppStorage(PKSpeechEnglishKey) private var speechEnglish = 1
@@ -504,6 +508,7 @@ struct SettingsForm: View {
   @AppStorage(PKProofPreviewKey) private var proofPreview = 2
   @AppStorage(PKChoosingProofKey) private var choosingProof = 2
   @AppStorage(PKInputWindowKey) private var inputWindow = false
+  @AppStorage(PKInputWindowScaleKey) private var inputWindowScale = 100
   @AppStorage(PKCandidatePositionKey) private var candidatePosition = 1
   @AppStorage(PKNextDoubtfulKey) private var nextDoubtful = true
   @AppStorage(PKGridColumnsKey) private var gridColumns = 0
@@ -522,7 +527,8 @@ struct SettingsForm: View {
   @State private var update = UpdateState.checking
   @State private var releases: [ChangelogRelease] = loadBundledChangelog()
   @State private var copiedBrewCommand = false
-  @StateObject private var tabPermissions = TabPermissionState()
+  @StateObject private var tabPermissions = InputMethodPermissionState(kind: .accessibility)
+  @StateObject private var ocrPermissions = InputMethodPermissionState(kind: .screenCapture)
   @StateObject private var microphones = MicrophoneList()
   @AppStorage(PKMicrophoneKey) private var microphone = ""
   let models: PKModels
@@ -535,9 +541,9 @@ struct SettingsForm: View {
   // The pages, listed in a sidebar as on the other platforms; 語音輸入 only where it is supported.
   private enum Page: String, CaseIterable {
     case general = "一般設定", mode = "快捷鍵", inputs = "中文", english = "英文", japanese = "日文", voice = "語音輸入", ocr = "螢幕取字"
-    case choose = "組字與選字", window = "外觀與顯示", words = "詞庫與學習", stats = "打字統計"
+    case choose = "組字與選字", window = "外觀與顯示", words = "詞庫與學習", snippets = "文字範本", stats = "打字統計"
     case updates = "更新", about = "關於"
-    static let runs: [[Page]] = [[.inputs, .english, .japanese], [.general, .mode, .voice, .ocr, .choose, .window], [.words, .stats], [.updates, .about]]
+    static let runs: [[Page]] = [[.inputs, .english, .japanese], [.general, .mode, .voice, .ocr, .choose, .window], [.words, .snippets, .stats], [.updates, .about]]
 
     @ViewBuilder var icon: some View {
       switch self {
@@ -550,6 +556,7 @@ struct SettingsForm: View {
       case .window: Image(systemName: "rectangle.split.3x1.fill")
       case .choose: Image(systemName: "checklist")
       case .words: Image(systemName: "books.vertical.fill")
+      case .snippets: Image(systemName: "text.badge.plus")
       case .stats: Image(systemName: "chart.bar.fill")
       case .general: Image(systemName: "gearshape.2.fill")
       case .updates: Image(systemName: "arrow.down.circle.fill")
@@ -581,14 +588,14 @@ struct SettingsForm: View {
     add(.inputs, "繁體中文", "中文鍵盤\t注音\t鍵盤排列\t大千\t倚天\t許氏\t倚天 26 鍵\tIBM\t拼音（Beta）\t方案\t漢語拼音\t注音二式\t耶魯拼音\t華羅拼音\t通用拼音\t威妥瑪拼音\t國語羅馬字\t拉丁化新文字\t郵政式拼音\t法式拼音\t德式拼音\t雙拼\t微軟\t搜狗\t小鶴\t自然碼\t紫光\t智能 ABC\t拼音加加\t國標")
     add(.inputs, "簡體中文", "中文鍵盤\t與繁體相同\t注音\t鍵盤排列\t大千\t倚天\t許氏\t倚天 26 鍵\tIBM\t拼音（Beta）\t方案\t漢語拼音\t注音二式\t耶魯拼音\t華羅拼音\t通用拼音\t威妥瑪拼音\t國語羅馬字\t拉丁化新文字\t郵政式拼音\t法式拼音\t德式拼音\t雙拼\t微軟\t搜狗\t小鶴\t自然碼\t紫光\t智能 ABC\t拼音加加\t國標")
     add(.inputs, "ㄅ半模式", "注音\t輸入聲調後用方向鍵選字，空白鍵翻頁")
-    add(.inputs, "省略聲調", "注音\tㄕㄉㄜ 直接成「是的」")
+    add(.inputs, "省略聲調", "注音\tㄕㄉㄜ 直接成「是的」；關閉時 ㄞㄋㄧˇ 仍為「愛你」")
     add(.inputs, "送出後重選注音詞（Shift+Backspace）", "注音")
     add(.inputs, "數字鍵選字", "拼音與雙拼\t開啟後無法用數字標聲調")
     add(.inputs, "組字音節上限", "拼音與雙拼\t不限\t2 個音節\t4 個音節\t8 個音節\t16 個音節\t32 個音節\t超過上限時，自動送出前面的完整詞，保留後面的音節供修改")
     add(.inputs, "雙拼顯示按鍵", "拼音與雙拼\t組字區顯示按下的雙拼鍵，不展開為漢語拼音")
     add(.inputs, "簡拼", "中文共用\tㄨㄇ 成「我們」")
     add(.inputs, "近似音", "中文共用\tㄓ/ㄗ、ㄣ/ㄥ 等的字也列出")
-    add(.inputs, "中英混打", "中文共用\t中文模式直接輸入英文與中英混合詞，如 USB線、CP值、GitHub")
+    add(.inputs, "中英混打", "中文共用\t中文模式直接輸入英文與中英混合詞，如 USB線、CP值、GitHub。關閉後不自動辨識英文")
     add(.inputs, "中英間加空格", "中文共用")
     add(.english, "啟用", "英文\t關閉後，切換語言時會略過英文")
     add(.english, "⇪ 切換英文", "英文\t切換英文與上次使用的語言。關閉 ⇧ 切換時可輪流切換所有語言", englishMode)
@@ -601,10 +608,12 @@ struct SettingsForm: View {
     add(.mode, "快捷鍵切換繁簡", "繁簡切換\t繁體中文與簡體中文都啟用時可用")
     add(.mode, "繁簡切換鍵", "繁簡切換")
     add(.mode, "⇧ Space 切換全形", "全半形\t全形時英數與符號打成全形")
-    add(.mode, "標點組合鍵", "標點符號\t⇧\t⌃\t中文模式下搭配標點鍵輸入全形標點；選 ⌃ 時，注音的 ⇧ 加標點鍵輸入半形")
+    add(.mode, "標點組合鍵", "標點符號\t⇧\t⌃\t中文模式下搭配標點鍵輸入中文標點；選 ⌃ 時，注音的 ⇧ 加標點鍵輸入鍵面上的符號")
     add(.mode, "標點寬度", "標點符號\t全形\t半形\t自訂\t中文模式的標點打成全形或半形；選「自訂」可逐個指定")
     add(.mode, "自訂標點寬度", "標點符號\t點標點切換：底色填滿是全形，只填左半是半形", halfWidthPunctuation == 2)
     add(.mode, "\\ 鍵輸入反斜線", "標點符號")
+    add(.mode, "鍵盤式符號表", "標點符號\t按 ` 開啟鍵盤式符號表，按 Tab 切換頁面；關閉時顯示清單式符號表")
+    add(.mode, "自訂鍵盤符號表", "標點符號\t編輯各鍵符號或新增分頁，存檔後下次按 ` 生效", symbolKeyboard)
     add(.mode, "表情符號表", "表情符號\t按 ~ 開啟；關閉時直接打出～\t按 %s 開啟；~ 直接打出～")
     add(.mode, "表情符號表鍵", "表情符號")
     add(.mode, "英文轉中文或日文", "跨語言轉換（⇥）\t用英文輸入 ji3，按 ⇥ 成「我」，開日文時 kitte 成「切手」")
@@ -612,7 +621,7 @@ struct SettingsForm: View {
     add(.mode, "轉換後切換語言", "跨語言轉換（⇥）")
     add(.mode, "防止 Electron 等 App 誤觸 ⇥", "跨語言轉換（⇥）\t在系統層級攔截 ⇥，避免轉換或送出時同時觸發 App 的 Tab 動作；需授予「輔助使用」權限")
     add(.mode, "輔助使用權限", "跨語言轉換（⇥）\t僅在有組字或出現 ⇥ 轉換提示時攔截 ⇥，一般按 ⇥ 不受影響", tabIntercept)
-    add(.mode, "快速加入", "跨語言轉換（⇥）\tmacOS 27.3 不支援直接拖進清單；請先在系統設定按「+」，再把右側圖示拖進選檔視窗，或按 ⌘⇧G 貼上路徑\t若清單中找不到 Project Key，可直接將右側圖示拖進系統設定清單，或在 Finder 顯示", tabIntercept && !tabPermissions.accessibility)
+    add(.mode, "快速加入", "跨語言轉換（⇥）\tmacOS 27.3 不支援直接拖進清單；請先在系統設定按「+」，再把右側圖示拖進選檔視窗，或按 ⌘⇧G 貼上路徑\t若清單中找不到 Project Key，可直接將右側圖示拖進系統設定清單，或在 Finder 顯示", tabIntercept && !tabPermissions.granted)
     add(.voice, "語音輸入（Beta）", "錄音\t按住語音輸入鍵說話，放開後輸入；連按兩下則持續錄音", blackBear.supported)
     add(.voice, "語音輸入鍵", "錄音\t開啟語音輸入時只用來錄音，App 收不到", blackBear.supported)
     add(.voice, "麥克風", "錄音\t跟隨系統" + microphones.names(keeping: microphone).map { "\t" + $0 }.joined(), blackBear.supported)
@@ -624,7 +633,8 @@ struct SettingsForm: View {
     add(.voice, "Qwen3-ASR 0.6B", "辨識模型\t約 1 GB", blackBear.supported)
     add(.ocr, "啟用螢幕取字（OCR）", "螢幕擷取\t框選螢幕區域辨識文字或 QR Code，放開後自動複製到剪貼簿")
     add(.ocr, "螢幕取字快捷鍵", "螢幕擷取\t點擊後按下想設定的組合鍵或功能鍵（Esc 取消）")
-    add(.ocr, "螢幕錄製權限", "螢幕擷取\t已授權\t未授權\t需要「螢幕錄製」權限才能擷取畫面文字，影像僅在本機處理，不會儲存或上傳")
+    add(.ocr, "螢幕錄製權限", "螢幕擷取\t需要「螢幕錄製」權限才能擷取畫面文字，影像僅在本機處理，不會儲存或上傳")
+    add(.ocr, "快速加入", "螢幕擷取\tmacOS 27.3 不支援直接拖進清單；請先在系統設定按「+」，再把右側圖示拖進選檔視窗，或按 ⌘⇧G 貼上路徑\t若清單中找不到 Project Key，可直接將右側圖示拖進系統設定清單，或在 Finder 顯示", !ocrPermissions.granted)
     add(.ocr, "辨識後動作", "螢幕擷取\t複製到剪貼簿\t複製並輸入至游標處\t僅輸入至游標處")
     add(.ocr, "保留換行", "螢幕擷取\t辨識多行文字時保留原有換行；仍可在結果通知中單次切換")
     add(.ocr, "同時辨識 QR Code", "螢幕擷取\t框選區域內含 QR Code 時自動解碼內容，網址可在通知中開啟")
@@ -644,6 +654,7 @@ struct SettingsForm: View {
     add(.window, "輸入時", "整句預覽\t永遠\t有可疑字時\t關閉\t候選視窗上方列出整句，標出可疑字")
     add(.window, "選字時", "整句預覽\t永遠\t有可疑字時\t關閉")
     add(.window, "獨立輸入視窗", "整句預覽\t整句只顯示在候選視窗，App 內先放一個空白")
+    add(.window, "獨立輸入視窗縮放比例", "整句預覽\t80%\t100%\t120%\t150%\t175%\t200%\t調整獨立輸入視窗的顯示大小，不影響候選字視窗")
     add(.choose, "選字起點", "選字行為\t游標後（Windows）\t游標前（macOS）\t開啟選字時，先選游標前或游標後的詞")
     add(.choose, "選完跳到下一個可疑處", "選字行為\t選字後移到下一個可能選錯的字")
     add(.choose, "選字鍵", "操作方式\t123456789\tasdfghjkl\tasdfgzxcvb\t自訂\t選字時用這些鍵選取；設為字母時，選字中按這些字母不會接著打字")
@@ -657,9 +668,12 @@ struct SettingsForm: View {
     add(.words, "學習紀錄", "個人化學習")
     add(.words, "自訂詞", "中文詞庫\t每行一個詞，可只寫詞或附注音／拼音，如 小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ")
     add(.words, "排除詞", "中文詞庫\t選字時按 ⌦ 也會加入")
+    add(.words, "英文自訂詞", "英文詞庫\t每行一個詞，中英混打時會認成英文，如 Orca")
     add(.words, "日文自訂詞", "日文詞庫\t每行一個詞和讀音，如 漢字 か-ん-じ", japanese != 0)
     add(.words, "日文排除詞", "日文詞庫\t選字時按 ⌦ 也會加入", japanese != 0)
     add(.words, "資料夾", "資料位置\t自訂詞、排除詞與選字紀錄存放處")
+    add(.snippets, "啟用文字範本", "一般\t輸入自訂代碼後，按 Tab 展開為完整文字（如住址、信箱或常用句）")
+    add(.snippets, "英文模式也啟用", "一般\t在英文模式下輸入代碼時也能按 Tab 展開文字範本")
     add(.stats, "本機打字統計", "\t只計算小鍵收到的按鍵和送出字數。不儲存文字、按鍵順序或上傳資料")
     add(.stats, "單鍵敲擊提醒", "\t關閉\t1,000 萬次\t2,000 萬次\t5,000 萬次\t8,000 萬次\t1 億次\t各鍵累計達到指定次數時提醒，僅供估算")
     add(.stats, "鍵盤外形", "\tANSI\tISO\tJIS")
@@ -740,6 +754,7 @@ struct SettingsForm: View {
     if simplifiedKeyboardLayout == -1 { lines.append("SimplifiedKeyboardLayout: 與繁體相同") }
     else { choice("SimplifiedKeyboardLayout", simplifiedKeyboardLayout, layouts) }
     lines.append("CompositionLimit: \(compositionLimit)")
+    lines.append("InputWindowScale: \(inputWindowScale)")
     let flags: [(String, Bool)] = [
       ("TraditionalChinese", traditional),
       ("Simplified", simplified),
@@ -764,6 +779,7 @@ struct SettingsForm: View {
       ("SimplifiedToggle", simplifiedToggle),
       ("FullWidthToggle", fullWidthToggle),
       ("BackslashKey", backslashKey),
+      ("SymbolKeyboard", symbolKeyboard),
       ("EmojiList", emojiList),
       ("EnglishToZhuyin", englishToZhuyin),
       ("ZhuyinToEnglish", zhuyinToEnglish),
@@ -776,6 +792,8 @@ struct SettingsForm: View {
       ("ShowWidthFill", showWidthFill),
       ("InputWindow", inputWindow),
       ("RememberChoices", rememberChoices),
+      ("TextSnippets", textSnippets),
+      ("TextSnippetsInEnglish", textSnippetsInEnglish),
       ("WheelScroll", wheelScroll),
       ("TabIntercept", tabIntercept),
     ]
@@ -1043,7 +1061,7 @@ struct SettingsForm: View {
         .disabled(!hasZhuyin)
         Toggle(isOn: $omitTones) {
           SettingTitle("省略聲調", color: sentenceLabel)
-          Text(ui("ㄕㄉㄜ 直接成「是的」"))
+          Text(ui("ㄕㄉㄜ 直接成「是的」；關閉時 ㄞㄋㄧˇ 仍為「愛你」"))
         }
         .disabled(!canOmitTones)
         Toggle(isOn: $zhuyinReconversion) { SettingTitle("送出後重選注音詞（Shift+Backspace）") }
@@ -1094,6 +1112,7 @@ struct SettingsForm: View {
     case .window: windowPage
     case .choose: choosePage
     case .words: wordsPage
+    case .snippets: snippetsPage
     case .stats: statsPage
     case .general: generalPage
     case .updates: updatesPage
@@ -1130,7 +1149,7 @@ struct SettingsForm: View {
       .disabled(!chinese)
       Toggle(isOn: $mixedInput) {
         SettingTitle("中英混打", color: sentenceLabel)
-        Text(ui("中文模式直接輸入英文與中英混合詞，如 USB線、CP值、GitHub"))
+        Text(ui("中文模式直接輸入英文與中英混合詞，如 USB線、CP值、GitHub。關閉後不自動辨識英文"))
       }
       .disabled(!chineseSentence)
       Toggle(isOn: $cjkSpacing) { SettingTitle("中英間加空格") }
@@ -1216,7 +1235,7 @@ struct SettingsForm: View {
         Text("⌃").tag(1)
       } label: {
         SettingTitle("標點組合鍵")
-        Text(ui("中文模式下搭配標點鍵輸入全形標點；選 ⌃ 時，注音的 ⇧ 加標點鍵輸入半形"))
+        Text(ui("中文模式下搭配標點鍵輸入中文標點；選 ⌃ 時，注音的 ⇧ 加標點鍵輸入鍵面上的符號"))
       }
       Picker(selection: $halfWidthPunctuation) {
         Text(ui("全形")).tag(0)
@@ -1240,6 +1259,32 @@ struct SettingsForm: View {
       }
       Toggle(isOn: $backslashKey) { SettingTitle("\\ 鍵輸入反斜線") }
       .disabled(!chinese)
+      Toggle(isOn: $symbolKeyboard) {
+        SettingTitle("鍵盤式符號表")
+        Text(ui("按 ` 開啟鍵盤式符號表，按 Tab 切換頁面；關閉時顯示清單式符號表"))
+      }
+      if symbolKeyboard {
+        LabeledContent {
+          HStack(spacing: 8) {
+            Button(ui("編輯…")) { PKEditSymbolKeyboard() }
+            Button(ui("還原預設")) { resettingSymbolKeyboard = true }
+          }
+        } label: {
+          SettingTitle("自訂鍵盤符號表")
+          Text(ui("編輯各鍵符號或新增分頁，存檔後下次按 ` 生效"))
+        }
+        .alert(ui("還原預設鍵盤符號表？"), isPresented: $resettingSymbolKeyboard) {
+          Button(ui("還原預設"), role: .destructive) {
+            if !PKResetSymbolKeyboard() { resetSymbolKeyboardFailed = true }
+          }
+          Button(ui("取消"), role: .cancel) {}
+        } message: {
+          Text(ui("將刪除自訂的符號表設定，並恢復內建的「一般」、「數學」、「特殊」三頁。"))
+        }
+        .alert(ui("無法刪除資料"), isPresented: $resetSymbolKeyboardFailed) {
+          Button(ui("好")) {}
+        }
+      }
     }
     Section(ui("表情符號")) {
       Toggle(isOn: $emojiList) {
@@ -1280,14 +1325,14 @@ struct SettingsForm: View {
         PKNotifyTabInterceptChanged()
         if enabled {
           tabPermissions.refresh()
-          if !tabPermissions.accessibility { tabPermissions.requestAccess() }
+          if !tabPermissions.granted { tabPermissions.requestAccess() }
         }
       }
       if tabIntercept {
         LabeledContent {
           HStack(spacing: 8) {
-            PermissionBadge(granted: tabPermissions.accessibility, known: tabPermissions.known, running: tabPermissions.inputMethodRunning)
-            if !tabPermissions.accessibility {
+            PermissionBadge(granted: tabPermissions.granted, known: tabPermissions.known, running: tabPermissions.inputMethodRunning)
+            if !tabPermissions.granted {
               Button(ui("要求權限…")) { tabPermissions.requestAccess() }
               Button(ui("開啟設定")) { PKOpenAccessibilitySettings() }
             }
@@ -1296,25 +1341,8 @@ struct SettingsForm: View {
           SettingTitle("輔助使用權限")
           Text(ui("僅在有組字或出現 ⇥ 轉換提示時攔截 ⇥，一般按 ⇥ 不受影響"))
         }
-        if !tabPermissions.accessibility {
-          LabeledContent {
-            HStack(spacing: 8) {
-              if let appURL = PKInputMethodBundleURL() {
-                DraggableAppChip(url: appURL).fixedSize()
-                if tabPermissions.requiresManualOverrideAdd {
-                  CopyPathButton(url: appURL)
-                }
-              }
-              Button(ui("在 Finder 顯示")) { PKRevealInputMethodInFinder() }
-            }
-          } label: {
-            SettingTitle("快速加入")
-            if tabPermissions.requiresManualOverrideAdd {
-              Text(ui("macOS 27.3 不支援直接拖進清單；請先在系統設定按「+」，再把右側圖示拖進選檔視窗，或按 ⌘⇧G 貼上路徑"))
-            } else {
-              Text(ui("若清單中找不到 Project Key，可直接將右側圖示拖進系統設定清單，或在 Finder 顯示"))
-            }
-          }
+        if !tabPermissions.granted {
+          QuickAddInputMethodRow()
         }
       }
     }
@@ -1322,7 +1350,7 @@ struct SettingsForm: View {
     .task(id: tabIntercept) {
       guard tabIntercept else { return }
       tabPermissions.refresh()
-      while !Task.isCancelled && !tabPermissions.accessibility {
+      while !Task.isCancelled && !tabPermissions.granted {
         try? await Task.sleep(nanoseconds: 1_500_000_000)
         if tabPermissions.isWindowVisible { tabPermissions.refresh() }
       }
@@ -1374,8 +1402,9 @@ struct SettingsForm: View {
         SettingTitle("啟用螢幕取字（OCR）")
         Text(ui("框選螢幕區域辨識文字或 QR Code，放開後自動複製到剪貼簿"))
       }
-      .onChange(of: ocr) { _ in
+      .onChange(of: ocr) { enabled in
         DistributedNotificationCenter.default().postNotificationName(.PKReloadOcr, object: nil, userInfo: nil, deliverImmediately: true)
+        if enabled { ocrPermissions.refresh() }
       }
       HotkeyRecorderRow(id: "ocr", title: "螢幕取字快捷鍵", detail: "點擊後按下想設定的組合鍵或功能鍵（Esc 取消）",
                         keyCode: $ocrKeyCode, modifiers: $ocrModifiers,
@@ -1392,22 +1421,19 @@ struct SettingsForm: View {
         }
       LabeledContent {
         HStack(spacing: 8) {
-          Text(ui(screenCaptureAllowed ? "已授權" : "未授權"))
-            .foregroundColor(screenCaptureAllowed ? .secondary : .orange)
-          if !screenCaptureAllowed {
-            Button(ui("要求權限…")) {
-              screenCaptureAllowed = PKRequestOcrPermission()
-              if !screenCaptureAllowed, let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
-                NSWorkspace.shared.open(url)
-              }
-            }
+          PermissionBadge(granted: ocrPermissions.granted, known: ocrPermissions.known, running: ocrPermissions.inputMethodRunning)
+          if !ocrPermissions.granted {
+            Button(ui("要求權限…")) { ocrPermissions.requestAccess() }
+            Button(ui("開啟設定")) { PKOpenScreenCaptureSettings() }
           }
         }
       } label: {
         SettingTitle("螢幕錄製權限")
         Text(ui("需要「螢幕錄製」權限才能擷取畫面文字，影像僅在本機處理，不會儲存或上傳"))
       }
-      .onAppear { screenCaptureAllowed = PKOcrPermissionGranted() }
+      if !ocrPermissions.granted {
+        QuickAddInputMethodRow()
+      }
       Picker(selection: $ocrAction, label: SettingTitle("辨識後動作")) {
         Text(ui("複製到剪貼簿")).tag(0)
         Text(ui("複製並輸入至游標處")).tag(1)
@@ -1424,6 +1450,15 @@ struct SettingsForm: View {
         Text(ui("框選區域內含 QR Code 時自動解碼內容，網址可在通知中開啟"))
       }
       .disabled(!ocr)
+    }
+    .onAppear { ocrPermissions.refresh() }
+    .task(id: ocrPermissions.granted) {
+      guard !ocrPermissions.granted else { return }
+      ocrPermissions.refresh()
+      while !Task.isCancelled && !ocrPermissions.granted {
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        if ocrPermissions.isWindowVisible { ocrPermissions.refresh() }
+      }
     }
     Section(ui("辨識引擎")) {
       Picker(selection: $ocrEngine) {
@@ -1520,6 +1555,15 @@ struct SettingsForm: View {
         SettingTitle("獨立輸入視窗")
         Text(ui("整句只顯示在候選視窗，App 內先放一個空白"))
       }
+      Picker(selection: $inputWindowScale) {
+        ForEach([80, 100, 120, 150, 175, 200], id: \.self) { scale in
+          Text("\(scale)%").tag(scale)
+        }
+      } label: {
+        SettingTitle("獨立輸入視窗縮放比例")
+        Text(ui("調整獨立輸入視窗的顯示大小，不影響候選字視窗"))
+      }
+      .disabled(!inputWindow)
     }
   }
 
@@ -1644,6 +1688,14 @@ struct SettingsForm: View {
         Text(ui("選字時按 ⌦ 也會加入"))
       }
     }
+    Section(ui("英文詞庫")) {
+      LabeledContent {
+        Button(ui("編輯…")) { PKEditEnglishPhrases() }
+      } label: {
+        SettingTitle("英文自訂詞")
+        Text(ui("每行一個詞，中英混打時會認成英文，如 Orca"))
+      }
+    }
     if japanese != 0 {
       Section(ui("日文詞庫")) {
         LabeledContent {
@@ -1668,6 +1720,21 @@ struct SettingsForm: View {
         Text(ui("自訂詞、排除詞與選字紀錄存放處"))
       }
     }
+  }
+
+  @ViewBuilder private var snippetsPage: some View {
+    Section(ui("一般")) {
+      Toggle(isOn: $textSnippets) {
+        SettingTitle("啟用文字範本")
+        Text(ui("輸入自訂代碼後，按 Tab 展開為完整文字（如住址、信箱或常用句）"))
+      }
+      Toggle(isOn: $textSnippetsInEnglish) {
+        SettingTitle("英文模式也啟用")
+        Text(ui("在英文模式下輸入代碼時也能按 Tab 展開文字範本"))
+      }
+      .disabled(!textSnippets)
+    }
+    SnippetsManagerView(enabled: textSnippets)
   }
 
   @ViewBuilder private var statsPage: some View {
@@ -1896,7 +1963,7 @@ struct SettingsForm: View {
         }
         Button(ui("取消"), role: .cancel) {}
       } message: {
-        Text(ui("設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞、選字紀錄與打字統計，無法復原；下載的語音模型保留。"))
+        Text(ui("設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞、文字範本、選字紀錄與打字統計，無法復原；下載的語音模型保留。"))
       }
     }
   }
@@ -1907,44 +1974,57 @@ private func settingsReply(_ note: Notification) -> [AnyHashable: Any]? {
   return (try? JSONSerialization.jsonObject(with: Data(payload.utf8))) as? [String: Any]
 }
 
-// Tracks Accessibility permissions and CGEventTap state of ProjectKey.app (both inside
-// ProjectKey.app and when opened from the standalone Project Key 設定.app).
+// Tracks TCC permissions of ProjectKey.app (both inside ProjectKey.app and when opened
+// from the standalone Project Key 設定.app).
 @MainActor
-private final class TabPermissionState: ObservableObject {
+private final class InputMethodPermissionState: ObservableObject {
+  enum Kind {
+    case accessibility
+    case screenCapture
+  }
+
   private static let settingsWindowIdentifier = "ProjectKeySettingsWindow"
   private static let promptCheckDelayNs: UInt64 = 250_000_000
+  private static let replyGraceDelayNs: UInt64 = 300_000_000
+  private static let screenCaptureFallbackDelayNs: UInt64 = 500_000_000
 
   static var requiresManualOverrideAdd: Bool {
     let version = ProcessInfo.processInfo.operatingSystemVersion
     return version.majorVersion > 27 || (version.majorVersion == 27 && version.minorVersion >= 3)
   }
 
-  var requiresManualOverrideAdd: Bool { Self.requiresManualOverrideAdd }
-
-  @Published var accessibility = false
-  @Published var tapActive = false
+  let kind: Kind
+  @Published var granted = false
   @Published var inputMethodRunning = true
   @Published var known = false
   var isWindowVisible = true
+  private var pendingOpenSettings = false
   private var statusObserver: NSObjectProtocol?
   private var centerObservers: [NSObjectProtocol] = []
   private var requestTask: Task<Void, Never>?
 
-  init() {
+  init(kind: Kind) {
+    self.kind = kind
+    let notificationName: Notification.Name = (kind == .accessibility) ? .PKTabPermissionStatus : .PKOcrPermissionStatus
+    let statusKey = (kind == .accessibility) ? "accessibility" : "granted"
     statusObserver = DistributedNotificationCenter.default().addObserver(
-      forName: .PKTabPermissionStatus,
+      forName: notificationName,
       object: nil,
       queue: .main
     ) { [weak self] note in
       let info = settingsReply(note)
-      let ax = (info?["accessibility"] as? NSNumber)?.boolValue ?? false
-      let active = (info?["active"] as? NSNumber)?.boolValue ?? false
+      let isGranted = (info?[statusKey] as? NSNumber)?.boolValue ?? false
+      let wasRequested = (info?["requested"] as? NSNumber)?.boolValue ?? false
       Task { @MainActor [weak self] in
         guard let self else { return }
-        self.accessibility = ax
-        self.tapActive = active
+        self.granted = isGranted
         self.inputMethodRunning = true
         self.known = true
+        if self.kind == .screenCapture && self.pendingOpenSettings && wasRequested {
+          self.pendingOpenSettings = false
+          self.requestTask?.cancel()
+          if !isGranted { PKOpenScreenCaptureSettings() }
+        }
       }
     }
     let center = NotificationCenter.default
@@ -1988,34 +2068,57 @@ private final class TabPermissionState: ObservableObject {
   func refresh() {
     inputMethodRunning = PKIsInputMethodRunning()
     if !PKIsRunningInSettingsApp() {
-      accessibility = PKAccessibilityGranted()
-      tapActive = PKTabEventTapActive()
+      granted = (kind == .accessibility) ? PKAccessibilityGranted() : PKOcrPermissionGranted()
       known = true
       return
     }
     if inputMethodRunning {
-      PKQueryTabPermissions()
+      switch kind {
+      case .accessibility: PKQueryTabPermissions()
+      case .screenCapture: PKQueryOcrPermission()
+      }
     } else {
-      accessibility = false
-      tapActive = false
+      granted = false
       known = false
     }
   }
 
-  // Requests system Accessibility permission and opens System Settings on macOS 27.3+,
-  // where System & App Protection Override suppresses programmatic prompts.
   func requestAccess() {
-    PKRequestTabPermissions()
+    let running = PKIsInputMethodRunning()
+    inputMethodRunning = running
     requestTask?.cancel()
-    guard Self.requiresManualOverrideAdd else { return }
-    requestTask = Task { @MainActor [weak self] in
-      try? await Task.sleep(nanoseconds: Self.promptCheckDelayNs)
-      guard !Task.isCancelled, let self else { return }
-      self.refresh()
-      // Give the async distributed-notification reply from the IME process time to arrive before opening Settings.
-      try? await Task.sleep(nanoseconds: 300_000_000)
-      guard !Task.isCancelled else { return }
-      if !self.accessibility { PKOpenAccessibilitySettings() }
+    pendingOpenSettings = false
+    switch kind {
+    case .accessibility:
+      PKRequestTabPermissions()
+      guard Self.requiresManualOverrideAdd && running else { return }
+      requestTask = Task { @MainActor [weak self] in
+        try? await Task.sleep(nanoseconds: Self.promptCheckDelayNs)
+        guard !Task.isCancelled, let self else { return }
+        self.refresh()
+        // Give the async distributed-notification reply from the IME process time to arrive before opening Settings.
+        try? await Task.sleep(nanoseconds: Self.replyGraceDelayNs)
+        guard !Task.isCancelled else { return }
+        if !self.granted { PKOpenAccessibilitySettings() }
+      }
+    case .screenCapture:
+      if !PKIsRunningInSettingsApp() {
+        granted = PKRequestOcrPermission()
+        known = true
+        if !granted { PKOpenScreenCaptureSettings() }
+        return
+      }
+      _ = PKRequestOcrPermission()
+      guard running else { return }
+      // Wait for ProjectKey.app to call CGRequestScreenCaptureAccess() first so ProjectKey.app
+      // is registered in TCC before System Settings opens; fall back if no reply arrives.
+      pendingOpenSettings = true
+      requestTask = Task { @MainActor [weak self] in
+        try? await Task.sleep(nanoseconds: Self.screenCaptureFallbackDelayNs)
+        guard !Task.isCancelled, let self, self.pendingOpenSettings else { return }
+        self.pendingOpenSettings = false
+        if !self.granted { PKOpenScreenCaptureSettings() }
+      }
     }
   }
 }
@@ -2119,7 +2222,7 @@ private final class DraggableAppNSView: NSView, NSDraggingSource {
     fileURL = standardized
     iconView.image = NSWorkspace.shared.icon(forFile: standardized.path)
     labelField.stringValue = standardized.lastPathComponent
-    toolTip = TabPermissionState.requiresManualOverrideAdd
+    toolTip = InputMethodPermissionState.requiresManualOverrideAdd
       ? "在系統設定按「+」開啟選檔視窗後，將此圖示拖進去即可定位"
       : "拖曳到系統設定清單即可加入"
     invalidateIntrinsicContentSize()
@@ -2217,6 +2320,33 @@ private struct DraggableAppChip: NSViewRepresentable {
   }
 }
 
+private struct QuickAddInputMethodRow: View {
+  @AppStorage("InterfaceLanguage") private var interfaceLanguage = 0
+  private func ui(_ source: String) -> String { interfaceText(source, interfaceLanguage) }
+
+  var body: some View {
+    let manualAdd = InputMethodPermissionState.requiresManualOverrideAdd
+    LabeledContent {
+      HStack(spacing: 8) {
+        if let appURL = PKInputMethodBundleURL() {
+          DraggableAppChip(url: appURL).fixedSize()
+          if manualAdd {
+            CopyPathButton(url: appURL)
+          }
+        }
+        Button(ui("在 Finder 顯示")) { PKRevealInputMethodInFinder() }
+      }
+    } label: {
+      SettingTitle("快速加入")
+      if manualAdd {
+        Text(ui("macOS 27.3 不支援直接拖進清單；請先在系統設定按「+」，再把右側圖示拖進選檔視窗，或按 ⌘⇧G 貼上路徑"))
+      } else {
+        Text(ui("若清單中找不到 Project Key，可直接將右側圖示拖進系統設定清單，或在 Finder 顯示"))
+      }
+    }
+  }
+}
+
 private struct PermissionBadge: View {
   @AppStorage("InterfaceLanguage") private var interfaceLanguage = 0
   private func ui(_ source: String) -> String { interfaceText(source, interfaceLanguage) }
@@ -2275,7 +2405,7 @@ private struct WidthMarks: View {
       group("符號", Self.groups[1], first: Self.groups[0].count)
       Text(ui("引號、書名號、頓號和刪節號沒有半形，一律是全形。")).font(.caption).foregroundStyle(.secondary)
       if controlPunctuation {
-        Text(ui("標點組合鍵是 ⌃，注音模式下 ⇧ 加標點鍵仍直接打出半形的 < > ? : ! \"。")).font(.caption).foregroundStyle(.secondary)
+        Text(ui("標點組合鍵是 ⌃，注音模式下 ⇧ 加標點鍵打出 < > ? : ! \"，全形或半形依此設定。")).font(.caption).foregroundStyle(.secondary)
       }
     }
   }
@@ -2957,20 +3087,32 @@ private func formatModifiersPrefix(_ flags: NSEvent.ModifierFlags) -> String {
   return result
 }
 
+private func layoutKeyLabel(_ keyCode: Int, shiftHeld: Bool = false) -> String? {
+  guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+        let raw = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return nil }
+  let data = Unmanaged<CFData>.fromOpaque(raw).takeUnretainedValue() as Data
+  return data.withUnsafeBytes { bytes -> String? in
+    guard let layout = bytes.bindMemory(to: UCKeyboardLayout.self).baseAddress else { return nil }
+    var deadState: UInt32 = 0
+    var chars = [UniChar](repeating: 0, count: 4)
+    var length = 0
+    let mods: UInt32 = shiftHeld ? UInt32((shiftKey >> 8) & 0xFF) : 0
+    let status = UCKeyTranslate(layout, UInt16(keyCode), UInt16(kUCKeyActionDisplay), mods,
+                                UInt32(LMGetKbdType()), OptionBits(kUCKeyTranslateNoDeadKeysMask),
+                                &deadState, chars.count, &length, &chars)
+    guard status == noErr, length > 0 else { return nil }
+    let text = String(utf16CodeUnits: chars, count: length).trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty, text.unicodeScalars.allSatisfy({ $0.value >= 0x21 && $0.value != 0x7F }) else { return nil }
+    if shiftHeld { return text }
+    let upper = text.uppercased()
+    // Preserve characters whose uppercase expands to multiple characters (e.g. German ß -> SS).
+    return upper.count == text.count ? upper : text
+  }
+}
+
 private func formatKeyName(_ keyCode: Int, shiftHeld: Bool = false) -> String {
   if let modifier = findModifier(keyCode) { return modifier.label }
   switch keyCode {
-  case Int(kVK_ANSI_Grave): return shiftHeld ? "~" : "`"
-  case Int(kVK_ANSI_Minus): return shiftHeld ? "_" : "-"
-  case Int(kVK_ANSI_Equal): return shiftHeld ? "+" : "="
-  case Int(kVK_ANSI_LeftBracket): return shiftHeld ? "{" : "["
-  case Int(kVK_ANSI_RightBracket): return shiftHeld ? "}" : "]"
-  case Int(kVK_ANSI_Backslash): return shiftHeld ? "|" : "\\"
-  case Int(kVK_ANSI_Semicolon): return shiftHeld ? ":" : ";"
-  case Int(kVK_ANSI_Quote): return shiftHeld ? "\"" : "'"
-  case Int(kVK_ANSI_Comma): return shiftHeld ? "<" : ","
-  case Int(kVK_ANSI_Period): return shiftHeld ? ">" : "."
-  case Int(kVK_ANSI_Slash): return shiftHeld ? "?" : "/"
   case Int(kVK_Space): return "Space"
   case Int(kVK_Tab): return "⇥"
   case Int(kVK_Return): return "↩"
@@ -3006,8 +3148,28 @@ private func formatKeyName(_ keyCode: Int, shiftHeld: Bool = false) -> String {
   case Int(kVK_F18): return "F18"
   case Int(kVK_F19): return "F19"
   case Int(kVK_F20): return "F20"
-  default:
+  case Int(kVK_ANSI_Keypad0), Int(kVK_ANSI_Keypad1), Int(kVK_ANSI_Keypad2), Int(kVK_ANSI_Keypad3),
+       Int(kVK_ANSI_Keypad4), Int(kVK_ANSI_Keypad5), Int(kVK_ANSI_Keypad6), Int(kVK_ANSI_Keypad7),
+       Int(kVK_ANSI_Keypad8), Int(kVK_ANSI_Keypad9), Int(kVK_ANSI_KeypadMultiply), Int(kVK_ANSI_KeypadPlus),
+       Int(kVK_ANSI_KeypadMinus), Int(kVK_ANSI_KeypadDecimal), Int(kVK_ANSI_KeypadDivide),
+       Int(kVK_ANSI_KeypadEquals), Int(kVK_ANSI_KeypadEnter), Int(kVK_ANSI_KeypadClear):
     return ansiKeyLabel(keyCode) ?? "Key \(keyCode)"
+  default:
+    if let label = layoutKeyLabel(keyCode, shiftHeld: shiftHeld) { return label }
+    switch keyCode {
+    case Int(kVK_ANSI_Grave): return shiftHeld ? "~" : "`"
+    case Int(kVK_ANSI_Minus): return shiftHeld ? "_" : "-"
+    case Int(kVK_ANSI_Equal): return shiftHeld ? "+" : "="
+    case Int(kVK_ANSI_LeftBracket): return shiftHeld ? "{" : "["
+    case Int(kVK_ANSI_RightBracket): return shiftHeld ? "}" : "]"
+    case Int(kVK_ANSI_Backslash): return shiftHeld ? "|" : "\\"
+    case Int(kVK_ANSI_Semicolon): return shiftHeld ? ":" : ";"
+    case Int(kVK_ANSI_Quote): return shiftHeld ? "\"" : "'"
+    case Int(kVK_ANSI_Comma): return shiftHeld ? "<" : ","
+    case Int(kVK_ANSI_Period): return shiftHeld ? ">" : "."
+    case Int(kVK_ANSI_Slash): return shiftHeld ? "?" : "/"
+    default: return ansiKeyLabel(keyCode) ?? "Key \(keyCode)"
+    }
   }
 }
 
@@ -3035,7 +3197,7 @@ private func ansiKeyLabel(_ keyCode: Int) -> String? {
 }
 
 private let shiftSymbolKeyCodes: Set<Int> = [
-  Int(kVK_ANSI_Grave), Int(kVK_ANSI_Minus), Int(kVK_ANSI_Equal),
+  Int(kVK_ANSI_Grave), Int(kVK_ISO_Section), Int(kVK_ANSI_Minus), Int(kVK_ANSI_Equal),
   Int(kVK_ANSI_LeftBracket), Int(kVK_ANSI_RightBracket), Int(kVK_ANSI_Backslash),
   Int(kVK_ANSI_Semicolon), Int(kVK_ANSI_Quote), Int(kVK_ANSI_Comma),
   Int(kVK_ANSI_Period), Int(kVK_ANSI_Slash),
@@ -3051,6 +3213,7 @@ private let nonTypingFunctionKeyCodes: Set<Int> = [
 
 private func formatHotkey(keyCode: Int, modifiers: Int) -> String {
   let flags = NSEvent.ModifierFlags(rawValue: UInt(modifiers)).intersection(hotkeyModifierMask)
+  if flags == .shift && keyCode == Int(kVK_ANSI_Grave) { return "~" }
   if flags == .shift && shiftSymbolKeyCodes.contains(keyCode) {
     return formatKeyName(keyCode, shiftHeld: true)
   }
@@ -3063,7 +3226,14 @@ private func isAcceptableHotkey(keyCode: Int, modifiers: NSEvent.ModifierFlags, 
   let relevant = modifiers.intersection(hotkeyModifierMask)
   if !relevant.intersection([.control, .option, .command]).isEmpty { return true }
   if nonTypingFunctionKeyCodes.contains(keyCode) { return true }
-  if !allowLoneModifier && relevant == .shift && shiftSymbolKeyCodes.contains(keyCode) { return true }
+  if !allowLoneModifier && relevant == .shift && shiftSymbolKeyCodes.contains(keyCode) {
+    // Classify the shifted character so German Shift+ß (?) is allowed while Shift+ü/ö/ä (Ü/Ö/Ä) stay rejected.
+    if let label = layoutKeyLabel(keyCode, shiftHeld: true),
+       label.unicodeScalars.allSatisfy({ CharacterSet.letters.contains($0) }) {
+      return false
+    }
+    return true
+  }
   return false
 }
 
@@ -3422,12 +3592,16 @@ private let interfaceMessages: [String: [String]] = [
   "輸入時": ["输入时", "While typing", "入力時"],
   "選字時": ["选字时", "While selecting", "選択時"],
   "獨立輸入視窗": ["独立输入窗口", "Separate input window", "独立した入力ウィンドウ"],
+  "獨立輸入視窗縮放比例": ["独立输入窗口缩放比例", "Separate input window scale", "独立した入力ウィンドウの拡大率"],
+  "調整獨立輸入視窗的顯示大小，不影響候選字視窗": ["调整独立输入窗口的显示大小，不影响候选字窗口", "Adjusts the display size of the separate input window without affecting the candidate window", "候補ウィンドウに影響せず、独立した入力ウィンドウの表示サイズを調整します"],
   "個人化學習": ["个性化学习", "Personalized learning", "個人学習"],
   "記住選過的字": ["记住选过的字", "Remember selections", "選択を記憶"],
   "選字紀錄": ["选字记录", "Selection history", "選択履歴"],
   "中文詞庫": ["中文词库", "Chinese dictionary", "中国語辞書"],
   "自訂詞": ["自定义词", "Custom words", "ユーザー単語"],
   "排除詞": ["排除词", "Excluded words", "除外単語"],
+  "英文詞庫": ["英语词库", "English dictionary", "英語辞書"],
+  "英文自訂詞": ["英语自定义词", "Custom English words", "英語の登録単語"],
   "日文詞庫": ["日语词库", "Japanese dictionary", "日本語辞書"],
   "日文自訂詞": ["日语自定义词", "Custom Japanese words", "日本語の登録単語"],
   "日文排除詞": ["日语排除词", "Excluded Japanese words", "日本語の除外単語"],
@@ -3450,13 +3624,14 @@ private let interfaceMessages: [String: [String]] = [
   "拼音與雙拼": ["拼音和双拼", "Pinyin and Shuangpin", "ピンインと双拼"],
   "ㄅ半模式": ["ㄅ半模式", "BoBan mode", "ㄅ半モード"],
   "輸入聲調後用方向鍵選字，空白鍵翻頁": ["输入声调后用方向键选字，空格键翻页", "After a tone, use arrows to select and Space to page", "声調入力後、矢印で選択、スペースでページ移動"],
-  "ㄕㄉㄜ 直接成「是的」": ["ㄕㄉㄜ 直接成“是的”", "Type ㄕㄉㄜ for 是的", "ㄕㄉㄜ で「是的」を入力"],
+  "ㄕㄉㄜ 直接成「是的」；關閉時 ㄞㄋㄧˇ 仍為「愛你」": ["ㄕㄉㄜ 直接成“是的”；关闭时 ㄞㄋㄧˇ 仍为“爱你”", "Type ㄕㄉㄜ for 是的; when off, ㄞㄋㄧˇ is still 愛你", "ㄕㄉㄜ で「是的」を入力。オフでも ㄞㄋㄧˇ は「愛你」"],
   "開啟後無法用數字標聲調": ["开启后无法用数字标声调", "Disables tone numbers", "数字による声調入力は無効になります"],
   "超過上限時，自動送出前面的完整詞，保留後面的音節供修改": ["超过上限时，自动提交前面的完整词，保留后面的音节供修改", "Commit earlier words and keep the latest syllables editable", "先頭の単語を確定し、末尾の音節を編集可能にします"],
   "組字區顯示按下的雙拼鍵，不展開為漢語拼音": ["组字区显示按下的双拼键，不展开为汉语拼音", "Show typed keys instead of expanded Pinyin", "ピンインに展開せず、押したキーを表示します"],
   "ㄨㄇ 成「我們」": ["ㄨㄇ 成“我们”", "Type ㄨㄇ for 我們", "ㄨㄇ で「我們」を入力"],
   "ㄓ/ㄗ、ㄣ/ㄥ 等的字也列出": ["ㄓ/ㄗ、ㄣ/ㄥ 等的字也显示", "Include similar sounds such as ㄓ/ㄗ and ㄣ/ㄥ", "ㄓ/ㄗ、ㄣ/ㄥ などの類似音も表示します"],
-  "中文模式直接輸入英文與中英混合詞，如 USB線、CP值、GitHub": ["中文模式直接输入英语与中英混合词，如 USB线、CP值、GitHub", "Type English and mixed terms such as USB線, CP值 and GitHub in Chinese mode", "中国語モードで英語や USB線、CP值、GitHub などを入力できます"],
+  "中文模式直接輸入英文與中英混合詞，如 USB線、CP值、GitHub。關閉後不自動辨識英文": ["中文模式直接输入英语与中英混合词，如 USB线、CP值、GitHub。关闭后不自动识别英语", "Type English and mixed terms such as USB線, CP值 and GitHub in Chinese mode. When off, English is not recognized automatically.", "中国語モードで英語や USB線、CP值、GitHub などを入力できます。オフの場合、英語は自動認識されません"],
+  "習慣手動切換中英時，可關閉「中英混打」": ["习惯手动切换中英时，可关闭“中英混打”", "If you prefer to switch languages manually, turn off Mixed Chinese and English.", "中国語と英語を手動で切り替える場合は、「中国語と英語の混在入力」をオフにします"],
   "送出後重選注音詞（Shift+Backspace）": ["提交后重选注音词（Shift+Backspace）", "Reselect a committed Zhuyin word (Shift+Backspace)", "確定した注音の単語を再選択（Shift+Backspace）"],
   "中英間加空格": ["中英间加空格", "Space between Chinese and English", "中英文の間にスペース"],
   "關閉後，切換語言時會略過英文": ["关闭后，切换语言时会略过英语", "Skip English when disabled", "オフの場合は英語をスキップします"],
@@ -3468,7 +3643,7 @@ private let interfaceMessages: [String: [String]] = [
   "單按回到上次使用的語言，連按可輪流切換已啟用的語言": ["轻按回到上次使用的语言，连按可轮流切换已启用的语言", "Tap to return to the previous language. Tap repeatedly to cycle through enabled languages.", "一度押すと前の言語に戻り、連打すると有効な言語を順に切り替えます"],
   "繁體中文與簡體中文都啟用時可用": ["繁体中文与简体中文都启用时可用", "Requires both Traditional and Simplified Chinese.", "繁体字と簡体字の両方を有効にしてください"],
   "全形時英數與符號打成全形": ["全角时英数与符号打成全角", "Use full-width letters, numbers and symbols.", "英数字と記号を全角で入力します"],
-  "中文模式下搭配標點鍵輸入全形標點；選 Ctrl 時，注音的 Shift+標點鍵輸入半形": ["中文模式下搭配标点键输入全角标点；选 Ctrl 时，注音的 Shift+标点键输入半角", "Hold this key for full-width punctuation. With Ctrl selected, Shift produces half-width punctuation in Zhuyin.", "このキーで全角の句読点を入力します。Ctrl 選択時は注音の Shift で半角になります"],
+  "中文模式下搭配標點鍵輸入中文標點；選 Ctrl 時，注音的 Shift+標點鍵輸入鍵面上的符號": ["中文模式下搭配标点键输入中文标点；选 Ctrl 时，注音的 Shift+标点键输入键面上的符号", "Hold this key for Chinese punctuation. With Ctrl selected, Shift types the marks on the keycaps in Zhuyin.", "このキーで中国語の句読点を入力します。Ctrl 選択時は注音の Shift でキーに印字された記号を入力します"],
   "標點寬度": ["标点宽度", "Punctuation width", "句読点の幅"],
   "中文模式的標點打成全形或半形；選「自訂」可逐個指定": ["中文模式的标点打成全角或半角；选“自定义”可逐个指定", "Full-width or half-width marks in Chinese mode. Choose Custom to set each mark.", "中国語モードの句読点を全角か半角で入力します。「カスタム」では記号ごとに選べます"],
   "自訂標點寬度": ["自定义标点宽度", "Custom punctuation width", "句読点の幅のカスタマイズ"],
@@ -3480,8 +3655,8 @@ private let interfaceMessages: [String: [String]] = [
   "%s：全形": ["%s：全角", "%s: full width", "%s：全角"],
   "%s：半形": ["%s：半角", "%s: half width", "%s：半角"],
   "引號、書名號、頓號和刪節號沒有半形，一律是全形。": ["引号、书名号、顿号和省略号没有半角，一律是全角。", "Quotation marks, title marks, enumeration commas and ellipses have no half-width form and stay full width.", "かぎ括弧、二重山括弧、読点（、）、三点リーダーは半角がないため、常に全角です。"],
-  "標點組合鍵是 Ctrl，注音模式下 Shift+標點鍵仍直接打出半形的 < > ? : ! \"。": ["标点组合键是 Ctrl，注音模式下 Shift+标点键仍直接打出半角的 < > ? : ! \"。", "The punctuation modifier is Ctrl, so in Zhuyin mode Shift still types < > ? : ! \" in half width.", "句読点の修飾キーが Ctrl のため、注音モードでは Shift で < > ? : ! \" を半角のまま入力します。"],
-  "標點組合鍵是 ⌃，注音模式下 ⇧ 加標點鍵仍直接打出半形的 < > ? : ! \"。": ["标点组合键是 ⌃，注音模式下 ⇧ 加标点键仍直接打出半角的 < > ? : ! \"。", "The punctuation modifier is ⌃, so in Zhuyin mode ⇧ still types < > ? : ! \" in half width.", "句読点の修飾キーが ⌃ のため、注音モードでは ⇧ で < > ? : ! \" を半角のまま入力します。"],
+  "標點組合鍵是 Ctrl，注音模式下 Shift+標點鍵打出 < > ? : ! \"，全形或半形依此設定。": ["标点组合键是 Ctrl，注音模式下 Shift+标点键打出 < > ? : ! \"，全角或半角依此设置。", "The punctuation modifier is Ctrl, so in Zhuyin mode Shift types < > ? : ! \" in the width set here.", "句読点の修飾キーが Ctrl のため、注音モードでは Shift で < > ? : ! \" をここで設定した幅で入力します。"],
+  "標點組合鍵是 ⌃，注音模式下 ⇧ 加標點鍵打出 < > ? : ! \"，全形或半形依此設定。": ["标点组合键是 ⌃，注音模式下 ⇧ 加标点键打出 < > ? : ! \"，全角或半角依此设置。", "The punctuation modifier is ⌃, so in Zhuyin mode ⇧ types < > ? : ! \" in the width set here.", "句読点の修飾キーが ⌃ のため、注音モードでは ⇧ で < > ? : ! \" をここで設定した幅で入力します。"],
   "逗號": ["逗号", "Comma", "コンマ"],
   "句號": ["句号", "Period", "句点"],
   "分號": ["分号", "Semicolon", "セミコロン"],
@@ -3500,6 +3675,8 @@ private let interfaceMessages: [String: [String]] = [
   "直線": ["竖线", "Vertical bar", "縦線"],
   "波浪號": ["波浪号", "Tilde", "チルダ"],
   "底線": ["下划线", "Underscore", "アンダースコア"],
+  "角括號": ["角括号", "Angle brackets", "山括弧"],
+  "雙引號": ["双引号", "Double quotation mark", "二重引用符"],
   "\\ 鍵輸入反斜線": ["\\ 键输入反斜杠", "Type \\ with the \\ key", "\\ キーでバックスラッシュを入力"],
   "用英文輸入 ji3，按 Tab 成「我」，開日文時 kitte 成「切手」": ["用英语输入 ji3，按 Tab 成“我”，开日语时 kitte 成“切手”", "Type ji3 in English and press Tab for 我, or kitte for 切手 with Japanese enabled.", "英語で ji3 と入力し Tab で「我」に変換。日本語が有効なら kitte で「切手」に変換します"],
   "中文或日文（羅馬字）模式打的 hello 按 Tab 成英文，注音也列入候選": ["中文或日语（罗马字）模式打的 hello 按 Tab 成英语，注音也列入候选", "Press Tab to convert hello to English in Chinese or Romaji mode. Zhuyin is also offered.", "中国語・ローマ字モードで hello を Tab で英語に変換。注音も候補に表示します"],
@@ -3527,6 +3704,7 @@ private let interfaceMessages: [String: [String]] = [
   "選過的字之後排在前面": ["选过的字之后排在前面", "Rank previously selected words higher.", "以前選択した単語を優先します"],
   "每行一個詞，可只寫詞或附注音／拼音，如 小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ": ["每行一个词，可只写词或附注音／拼音，如 小键 ㄒㄧㄠˇ-ㄐㄧㄢˋ", "One word per line, optionally followed by Zhuyin or Pinyin, e.g. 小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ", "一行に一語。注音やピンインを追加できます。例：小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ"],
   "選字時按 Delete 也會加入": ["选字时按 Delete 也会添加", "Press Delete during selection to add a word here.", "候補選択中に Delete でも追加できます"],
+  "每行一個詞，中英混打時會認成英文，如 Orca": ["每行一个词，中英混打时会认成英语，如 Orca", "One word per line, recognized as English when Mixed Chinese and English is on, e.g. Orca", "一行に一語。中国語と英語の混在入力で英語として認識します。例：Orca"],
   "每行一個詞和讀音，如 漢字 か-ん-じ": ["每行一个词和读音，如 汉字 か-ん-じ", "One word and reading per line, e.g. 漢字 か-ん-じ", "一行に単語と読みを入力します。例：漢字 か-ん-じ"],
   "自訂詞、排除詞與選字紀錄存放處": ["自定义词、排除词与选字记录存放处", "Stores custom words, exclusions and selection history.", "登録単語、除外単語、選択履歴の保存場所です"],
   "鍵盤排列": ["键盘布局", "Keyboard layout", "キーボード配列"],
@@ -3614,7 +3792,7 @@ private let interfaceMessages: [String: [String]] = [
   "恢復設定": ["恢复设置", "Reset settings", "設定をリセット"],
   "一併刪除資料": ["一并删除数据", "Also delete data", "データも削除"],
   "恢復原廠設定？": ["恢复默认设置？", "Restore default settings?", "設定を初期状態に戻しますか？"],
-  "設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞、選字紀錄與打字統計，無法復原；下載的選字模型保留。": ["设置将改回默认值。“一并删除数据”另删除自定义词、排除词、选字记录与打字统计，无法撤销；下载的选字模型保留。", "Settings will return to their defaults. “Also delete data” permanently deletes custom and excluded words, selection history and typing statistics. Downloaded models are kept.", "設定を初期状態に戻します。「データも削除」を選ぶと登録単語、除外単語、選択履歴、入力統計も削除され、復元できません。ダウンロード済みのモデルは残ります。"],
+  "設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞、文字範本、選字紀錄與打字統計，無法復原；下載的選字模型保留。": ["设置将改回默认值。“一并删除数据”另删除自定义词、排除词、文字范本、选字记录与打字统计，无法撤销；下载的选字模型保留。", "Settings will return to their defaults. “Also delete data” permanently deletes custom and excluded words, text snippets, selection history and typing statistics. Downloaded models are kept.", "設定を初期状態に戻します。「データも削除」を選ぶと登録単語、除外単語、テキストスニペット、選択履歴、入力統計も削除され、復元できません。ダウンロード済みのモデルは残ります。"],
   "重設": ["重置", "Reset", "リセット"],
   "取消": ["取消", "Cancel", "キャンセル"],
   "好": ["确定", "OK", "OK"],
@@ -3776,7 +3954,7 @@ private let interfaceMessages: [String: [String]] = [
   "無法儲存：Fcitx5 沒有回應，設定沒有改變。": ["无法保存：Fcitx5 无响应，设置没有改变。", "Couldn’t save. Fcitx5 didn’t respond. Settings are unchanged.", "Fcitx5 が応答しないため、設定を保存できませんでした。"],
   "清除所有打字統計？此操作無法復原。": ["清除所有打字统计？此操作无法撤销。", "Clear all typing statistics? This can’t be undone.", "入力統計をすべて消去しますか？この操作は取り消せません。"],
   "⇧ Space 切換全形": ["⇧ Space 切换全角", "Toggle character width with ⇧ Space", "⇧ Space で全角・半角を切り替え"],
-  "中文模式下搭配標點鍵輸入全形標點；選 ⌃ 時，注音的 ⇧ 加標點鍵輸入半形": ["中文模式下搭配标点键输入全角标点；选 ⌃ 时，注音的 ⇧ 加标点键输入半角", "Hold this key for full-width punctuation. With ⌃ selected, ⇧ produces half-width punctuation in Zhuyin.", "このキーで全角の句読点を入力します。⌃ 選択時は注音の ⇧ で半角になります"],
+  "中文模式下搭配標點鍵輸入中文標點；選 ⌃ 時，注音的 ⇧ 加標點鍵輸入鍵面上的符號": ["中文模式下搭配标点键输入中文标点；选 ⌃ 时，注音的 ⇧ 加标点键输入键面上的符号", "Hold this key for Chinese punctuation. With ⌃ selected, ⇧ types the marks on the keycaps in Zhuyin.", "このキーで中国語の句読点を入力します。⌃ 選択時は注音の ⇧ でキーに印字された記号を入力します"],
   "macOS 27.3 不支援直接拖進清單；請先在系統設定按「+」，再把右側圖示拖進選檔視窗，或按 ⌘⇧G 貼上路徑": ["macOS 27.3 不支持直接拖进清单；请先在系统设置按“+”，再把右侧图示拖进选档窗口，或按 ⌘⇧G 贴上路径", "On macOS 27.3, click + in System Settings, then drag the icon into the file dialog or press ⌘⇧G and paste the path.", "macOS 27.3 ではシステム設定で「+」をクリックし、右のアイコンをファイル選択画面にドラッグするか、⌘⇧G でパスを貼り付けてください。"],
   "若清單中找不到 Project Key，可直接將右側圖示拖進系統設定清單，或在 Finder 顯示": ["若清单中找不到 Project Key，可直接将右侧图示拖进系统设置清单，或在 Finder 显示", "If Project Key is missing, drag the icon into the list in System Settings or reveal it in Finder.", "Project Key が見つからない場合は、右のアイコンをシステム設定のリストにドラッグするか、Finder に表示してください。"],
   "繁體中文輸入方式": ["繁体中文输入方式", "Traditional Chinese input method", "繁体字中国語の入力方式"],
@@ -3826,7 +4004,7 @@ private let interfaceMessages: [String: [String]] = [
   "詞庫已在其他視窗或輸入法中更新。請先複製變更，再重新開啟詞庫。": ["词库已在其他窗口或输入法中更新。请先复制变更，再重新开启词库。", "The dictionary changed elsewhere. Copy your edits before reopening it.", "辞書が別の場所で更新されました。変更内容をコピーしてから辞書を開き直してください。"],
   "無法解密，原檔已保留。請解鎖原帳戶的鑰匙圈，或從備份還原。": ["无法解密，原档已保留。请解锁原帐户的钥匙圈，或从备份还原。", "Couldn’t decrypt the file. The original is intact. Unlock the original account’s keyring or restore a backup.", "復号できません。元のファイルは保持されています。元のアカウントのキーリングを解除するか、バックアップから復元してください。"],
   "已開啟中英混打，中文模式會直接輸入英文；關閉後可調整此項目": ["已开启中英混打，中文模式会直接输入英语；关闭后可调整此项目", "Mixed Chinese and English is on, so English is typed inline in Chinese mode; turn it off to change this", "中英混在入力がオンのため、中国語モードで直接英語が入力されます。変更するにはオフにしてください"],
-  "設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞、選字紀錄與打字統計，無法復原；下載的語音模型保留。": ["设置将改回默认值。“一并删除数据”另删除自定义词、排除词、选字记录与打字统计，无法撤销；下载的语音模型保留。", "Settings will return to their defaults. “Also delete data” permanently deletes custom and excluded words, selection history and typing statistics. Downloaded speech models are kept.", "設定を初期状態に戻します。「データも削除」を選ぶと登録単語、除外単語、選択履歴、入力統計も削除され、復元できません。ダウンロード済みの音声モデルは残ります。"],
+  "設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞、文字範本、選字紀錄與打字統計，無法復原；下載的語音模型保留。": ["设置将改回默认值。“一并删除数据”另删除自定义词、排除词、文字范本、选字记录与打字统计，无法撤销；下载的语音模型保留。", "Settings will return to their defaults. “Also delete data” permanently deletes custom and excluded words, text snippets, selection history and typing statistics. Downloaded speech models are kept.", "設定を初期状態に戻します。「データも削除」を選ぶと登録単語、除外単語、テキストスニペット、選択履歴、入力統計も削除され、復元できません。ダウンロード済みの音声モデルは残ります。"],
   "正在開啟安裝程式…": ["正在开启安装程序…", "Opening Installer…", "インストーラを開いています…"],
   "請在安裝程式中完成更新": ["请在安装程序中完成更新", "Complete the update in Installer", "インストーラで更新を完了してください"],
   "驗證 SHA-256": ["验证 SHA-256", "Verifying SHA-256", "SHA-256 を検証中"],
@@ -3895,6 +4073,7 @@ private let interfaceMessages: [String: [String]] = [
   "無法讀取授權內容": ["无法读取许可内容", "Unable to read the licenses", "ライセンスを読み込めません"],
   "檔案可能已損壞，請重新安裝 Project Key": ["文件可能已损坏，请重新安装 Project Key", "The file may be damaged. Reinstall Project Key.", "ファイルが壊れている可能性があります。Project Key を再インストールしてください"],
   "在 GitHub 查看原始檔案": ["在 GitHub 查看原始文件", "View the original file on GitHub", "GitHub で元のファイルを見る"],
+  "螢幕鍵盤": ["屏幕键盘", "On-Screen Keyboard", "スクリーンキーボード"],
   "螢幕取字（OCR）": ["屏幕取字（OCR）", "Screen OCR", "画面 OCR"],
   "螢幕取字": ["屏幕取字", "Screen OCR", "画面 OCR"],
   "啟用螢幕取字（OCR）": ["启用屏幕取字（OCR）", "Enable Screen OCR", "画面 OCR を有効にする"],
@@ -3930,5 +4109,87 @@ private let interfaceMessages: [String: [String]] = [
   "拖曳框選文字或 QR Code · 按住空白鍵移動 · Esc 取消": ["拖曳框选文字或 QR Code · 按住空格键移动 · Esc 取消", "Drag to select text or QR code · Hold Space to move · Esc cancels", "ドラッグで文字や QR コードを選択・Space で移動・Esc でキャンセル"],
   "螢幕擷取": ["屏幕撷取", "Screen capture", "画面キャプチャ"],
   "尚未發布": ["尚未发布", "Not yet released", "未公開"],
+  "macOS 因安全輸入切到英文，請切到其他 App 再切回來。": ["macOS 因安全输入切到英语，请切到其他 App 再切回来。", "macOS switched to English for secure input. Switch to another app and back.", "セキュア入力で英字入力になりました。別のアプリに切り替えてから戻ってください。"],
+  "鍵盤式符號表": ["键盘式符号表", "Keyboard symbol table", "キーボード式記号表"],
+  "按 ` 開啟鍵盤式符號表，按 Tab 切換頁面；關閉時顯示清單式符號表": ["按 ` 开启键盘式符号表，按 Tab 切换页面；关闭时显示清单式符号表", "Press ` to open the keyboard symbol table and Tab to switch pages. When off, shows the list menu.", "「`」でキーボード式記号表を開き、Tab でページを切り替えます。オフの場合はリスト表示になります。"],
+  "自訂鍵盤符號表": ["自定义键盘符号表", "Custom symbol table", "記号表のカスタマイズ"],
+  "編輯各鍵符號或新增分頁，存檔後下次按 ` 生效": ["编辑各键符号或新增分页，存档后下次按 ` 生效", "Edit key symbols or add pages; changes take effect next time you press `.", "各キーの記号を編集またはページを追加できます。保存後、次回「`」を押したときに反映されます。"],
+  "還原預設": ["还原默认", "Reset to default", "デフォルトに戻す"],
+  "還原預設鍵盤符號表？": ["还原默认键盘符号表？", "Reset the symbol table to defaults?", "記号表をデフォルトに戻しますか？"],
+  "將刪除自訂的符號表設定，並恢復內建的「一般」、「數學」、「特殊」三頁。": ["将删除自定义的符号表设置，并恢复内建的“一般”、“数学”、“特殊”三页。", "Removes your custom symbol table and restores the built-in General, Math, and Special pages.", "カスタム記号表を削除し、内蔵の「一般」「数学」「特殊」ページに戻します。"],
+  "無法讀取檔案，已保留原始檔案以避免資料遺失。": ["无法读取文件，已保留原始文件以避免数据遗失。", "Couldn't read the file. The original file was kept to prevent data loss.", "ファイルを読み込めませんでした。データ損失を防ぐため元のファイルを保持しています。"],
+  "鍵盤符號表檔案超過 256 KB 上限。": ["键盘符号表文件超过 256 KB 上限。", "The symbol table file exceeds the 256 KB limit.", "記号表ファイルが 256 KB の上限を超えています。"],
+  "鍵盤符號表已在其他視窗變更。請先複製內容，再重新開啟。": ["键盘符号表已在其他窗口变更。请先复制内容，再重新开启。", "The symbol table changed in another window. Copy your edits and reopen it.", "記号表が別のウィンドウで変更されました。内容をコピーしてから開き直してください。"],
+  "釘選": ["钉选", "Pin", "固定"],
+  "取消釘選": ["取消钉选", "Unpin", "固定解除"],
+  "文字範本": ["文字范本", "Text snippets", "テキストスニペット"],
+  "啟用文字範本": ["启用文字范本", "Enable text snippets", "テキストスニペットを有効にする"],
+  "輸入自訂代碼後，按 Tab 展開為完整文字（如住址、信箱或常用句）": ["输入自定义代码后，按 Tab 展开为完整文字（如住址、信箱或常用句）", "Type a custom code and press Tab to expand it into full text, such as an address or email.", "カスタムコードを入力して Tab を押すと、住所やメールなどの定型文を展開します。"],
+  "英文模式也啟用": ["英语模式也启用", "Also enable in English mode", "英語モードでも有効にする"],
+  "在英文模式下輸入代碼時也能按 Tab 展開文字範本": ["在英语模式下输入代码时也能按 Tab 展开文字范本", "Expand text snippets with Tab while typing in English mode.", "英語モードでの入力中も Tab でスニペットを展開します。"],
+  "範本清單": ["范本清单", "Snippets", "スニペット一覧"],
+  "搜尋代碼或內容…": ["搜索代码或内容…", "Search codes or text…", "コードや内容を検索…"],
+  "新增": ["新增", "Add", "追加"],
+  "新增文字範本": ["新增文字范本", "Add text snippet", "テキストスニペットを追加"],
+  "編輯文字範本": ["编辑文字范本", "Edit text snippet", "テキストスニペットを編集"],
+  "匯入 CSV…": ["汇入 CSV…", "Import CSV…", "CSV をインポート…"],
+  "匯出 CSV…": ["汇出 CSV…", "Export CSV…", "CSV をエクスポート…"],
+  "更多選項": ["更多选项", "More options", "その他のオプション"],
+  "本機加密儲存": ["本机加密保存", "Encrypted locally", "ローカル暗号化保存"],
+  "尚未建立文字範本": ["尚未建立文字范本", "No text snippets yet", "テキストスニペットはまだありません"],
+  "建立代碼與常用文字的對應，例如輸入 ad 按 Tab 即展開為完整住址。": ["建立代码与常用文字的对应，例如输入 ad 按 Tab 即展开为完整住址。", "Map short codes to frequent text. For example, type ad and press Tab to insert your full address.", "短いコードと定型文を対応付けます。例：ad と入力して Tab を押すと住所を展開します。"],
+  "沒有符合的文字範本": ["没有符合的文字范本", "No matching text snippets", "一致するスニペットはありません"],
+  "共 %s 筆範本": ["共 %s 笔范本", "%s snippets", "%s 件のスニペット"],
+  "顯示 %s / %s 筆": ["显示 %s / %s 笔", "Showing %s of %s", "%s / %s 件を表示"],
+  "%s 行": ["%s 行", "%s lines", "%s 行"],
+  "代碼": ["代码", "Code", "コード"],
+  "範本內容": ["范本内容", "Text", "内容"],
+  "例如 ad、mail、;addr": ["例如 ad、mail、;addr", "e.g. ad, mail, ;addr", "例：ad、mail、;addr"],
+  "限 1–64 字元英數與半形符號，不可含空白；不分大小寫": ["限 1–64 字元英数与半角符号，不可含空格；不分大小写", "1–64 ASCII letters, digits, or symbols without spaces; case-insensitive.", "1〜64 文字の半角英数字・記号（空白不可、大文字小文字区別なし）"],
+  "支援多行文字、中英文與表情符號": ["支持多行文字、中英语与表情符号", "Supports multi-line text, Chinese, English, and emoji.", "複数行テキスト・日本語・英語・絵文字に対応"],
+  "請輸入代碼": ["请输入代码", "Enter a code", "コードを入力してください"],
+  "代碼不可超過 64 個字元": ["代码不可超过 64 个字元", "Code cannot exceed 64 characters", "コードは 64 文字以内にしてください"],
+  "代碼不可包含空白": ["代码不可包含空格", "Code cannot contain spaces", "コードに空白は含められません"],
+  "代碼只能包含英文字母、數字與半形符號": ["代码只能包含英语字母、数字与半角符号", "Code may only use ASCII letters, digits, and symbols", "コードには半角英数字と記号のみ使用できます"],
+  "請輸入範本內容": ["请输入范本内容", "Enter snippet text", "内容を入力してください"],
+  "範本內容不可超過 4096 位元組": ["范本内容不可超过 4096 位元组", "Snippet text cannot exceed 4096 bytes", "内容は 4096 バイト以内にしてください"],
+  "範本內容格式無效": ["范本内容格式无效", "Invalid snippet text encoding", "内容のエンコーディングが無効です"],
+  "代碼「%s」已存在": ["代码“%s”已存在", "Code \"%s\" already exists", "コード「%s」はすでに存在します"],
+  "已達範本數量上限（5,000 筆）": ["已达范本数量上限（5,000 笔）", "Snippet limit reached (5,000)", "スニペットの上限（5,000 件）に達しました"],
+  "清除所有文字範本？": ["清除所有文字范本？", "Clear all text snippets?", "すべてのテキストスニペットを削除しますか？"],
+  "匯入 CSV 預覽": ["汇入 CSV 预览", "CSV import preview", "CSV インポートプレビュー"],
+  "略過首列標題": ["略过首列标题", "Skip header row", "ヘッダー行をスキップ"],
+  "遇到重複代碼時的處理方式": ["遇到重复代码时的处理方式", "When a code already exists", "コードが重複する場合の動作"],
+  "略過重複（保留現有）": ["略过重复（保留现有）", "Skip duplicates (keep existing)", "重複をスキップ（既存を保持）"],
+  "覆蓋現有項目": ["覆盖现有项目", "Overwrite existing", "既存を上書き"],
+  "取代全部現有範本": ["取代全部现有范本", "Replace all existing snippets", "既存をすべて置き換え"],
+  "將清除目前既有的 %s 筆範本，僅保留此次匯入的有效項目。": ["将清除当前既有的 %s 笔范本，仅保留此次汇入的有效项目。", "This removes all %s existing snippets and keeps only valid imported entries.", "既存の %s 件をすべて削除し、今回インポートする有効な項目のみを保持します。"],
+  "可新增 %s 筆": ["可新增 %s 笔", "%s to add", "新規 %s 件"],
+  "代碼重複 %s 筆": ["代码重复 %s 笔", "%s duplicates", "重複 %s 件"],
+  "格式略過 %s 筆": ["格式略过 %s 笔", "%s invalid", "エラー %s 件"],
+  "覆蓋": ["覆盖", "Overwrite", "上書き"],
+  "略過": ["略过", "Skip", "スキップ"],
+  "取代": ["取代", "Replace", "置換"],
+  "錯誤": ["错误", "Error", "エラー"],
+  "原：%s": ["原：%s", "Current: %s", "現在：%s"],
+  "保留：%s": ["保留：%s", "Keep: %s", "保持：%s"],
+  "匯入 %s 筆範本": ["汇入 %s 笔范本", "Import %s snippets", "%s 件をインポート"],
+  "取代並匯入 %s 筆範本": ["取代并汇入 %s 笔范本", "Replace and import %s snippets", "置き換えて %s 件をインポート"],
+  "第 %s 行：%s": ["第 %s 行：%s", "Line %s: %s", "%s 行目：%s"],
+  "尚有 %s 筆未顯示": ["尚有 %s 笔未显示", "%s more rows not shown", "ほか %s 件（省略表示）"],
+  "CSV 檔案超過 20 MB 上限": ["CSV 文件超过 20 MB 上限", "CSV file exceeds the 20 MB limit.", "CSV ファイルが 20 MB の上限を超えています。"],
+  "檔案非 UTF-8 編碼，請另存為「CSV UTF-8」後再試": ["文件非 UTF-8 编码，请另存为“CSV UTF-8”后再试", "File is not valid UTF-8. Save it as CSV UTF-8 and try again.", "UTF-8 形式ではありません。「CSV UTF-8」で保存し直してください。"],
+  "CSV 檔案中沒有可匯入的資料": ["CSV 文件中没有可汇入的数据", "No importable rows found in the CSV file.", "CSV ファイルにインポート可能なデータがありません。"],
+  "引號未正確閉合": ["引号未正确闭合", "Unclosed quote", "引用符が閉じられていません"],
+  "引號格式錯誤": ["引号格式错误", "Malformed quotes", "引用符の形式が正しくありません"],
+  "欄位不足，需要「代碼,內容」兩欄": ["栏位不足，需要“代码,内容”两栏", "Need two columns: code and text", "「コード,内容」の 2 列が必要です"],
+  "欄位過多，僅支援「代碼,內容」兩欄": ["栏位过多，仅支持“代码,内容”两栏", "Too many columns; only code and text are supported", "列が多すぎます。「コード,内容」の 2 列のみ対応しています"],
+  "匯出失敗，請確認寫入權限後重試。": ["汇出失败，请确认写入权限后重试。", "Export failed. Check write permissions and try again.", "エクスポートに失敗しました。書き込み権限を確認して再試行してください。"],
+  "無法讀取文字範本": ["无法读取文字范本", "Unable to read text snippets", "テキストスニペットを読み込めません"],
+  "無法儲存文字範本": ["无法保存文字范本", "Unable to save text snippets", "テキストスニペットを保存できません"],
+  "請先授權存取鑰匙圈，才能讀寫加密的文字範本。": ["请先许可存取钥匙圈，才能读写加密的文字范本。", "Authorize Keychain access to read and save encrypted text snippets.", "暗号化されたテキストスニペットを読み書きするには、先にキーチェーンへのアクセスを許可してください。"],
+  "支援兩欄 CSV（代碼,內容）批次匯入": ["支持两栏 CSV（代码,内容）批次汇入", "Supports two-column CSV (code, text) batch import", "2 列 CSV（コード,内容）の一括インポートに対応"],
+  "CSV 檔案": ["CSV 文件", "CSV files", "CSV ファイル"],
+  "一般": ["一般", "General", "一般"],
 // End generated messages
 ]

@@ -22,6 +22,7 @@
 #include "common/Client.h"
 #include "common/Settings.h"
 #include "common/PanelMetrics.h"
+#include "common/SymbolKeyboard.h"
 #include "Screen.h"
 #include "DesktopKeyboard.h"
 
@@ -38,11 +39,13 @@ class Panel {
 
   // The on-screen keyboard, drawn as on macOS (DesktopKeyboard). While it shows, the candidates go
   // in it rather than in the candidate window.
-  // romanized opens it afresh on 拼音's page or else 注音's; without it, as it was.
-  void showKeyboard(fcitx::InputContext& ic, std::optional<bool> romanized = std::nullopt);
+  // keyboardLayout: the engine's, in Setting::kKeyboardLayout's values.
+  void showKeyboard(fcitx::InputContext& ic, int keyboardLayout);
+  void useKeyboardLayout(int keyboardLayout);
   void hideKeyboard();
   bool keyboardShown() const { return keyboard_ && keyboard_->mapped; }
   void setKeyboardContent(const std::optional<PanelContent>& content);
+  const std::optional<PanelContent>& keyboardContent() const { return keys_.content; }
   // A click the keyboard does not handle itself: a tap to type, a candidate, ⌄ or ✕.
   std::function<void(const DesktopKeyboard::Click&)> keyboardClicked;
   bool ok() const { return screen_ != nullptr; }
@@ -119,8 +122,11 @@ class Panel {
   void layOutRows(const std::optional<PanelContent>& old);
   void mapWindows(fcitx::InputContext& ic, bool split, bool hint, bool preedit);
   bool tickPanel();
+  void pressPanel(int x, int y, int rootX, int rootY);
+  void dragPanel(int rootX, int rootY);
   void clickPanel(int x, int y);
   void hoverPanel(int x, int y);
+  bool isDragHandleAt(int x, int y) const;
   Metrics::PanelHit hitPanel(int x, int y) const;
   // The content show() was last given, with the proof row in content_ again.
   PanelContent givenContent() const;
@@ -140,15 +146,17 @@ class Panel {
   void drawProof(cairo_t* cr, const PanelContent& content, float top, float width);
   void drawCandidates(cairo_t* cr, float top, float width);
   void drawTabs(cairo_t* cr, float top, float width);
+  void drawSymbolKeyboard(cairo_t* cr, float top, float width);
 
   // Tab hint, and the proof row.
+  float proofUserScale() const;
   int hintHeight() const;
   bool needsRowWindows() const { return !screen_->compositorPlaces() || panel_->blurred; }
   void placeRows();
   void paintHint();
   void paintProof();
-  void drawProofWindow(cairo_t* cr, const Frame& frame, const PanelContent& content, bool blurred);
-  void paintProofWindow(Window& window, const PanelContent& content, float alpha);
+  void drawProofWindow(cairo_t* cr, const Frame& frame, const PanelContent& content, bool blurred, float windowScale);
+  void paintProofWindow(Window& window, const PanelContent& content, float alpha, float windowScale);
 
   // Badge.
   void openBadge(fcitx::InputContext& ic, const fcitx::Rect& anchor);
@@ -179,6 +187,7 @@ class Panel {
   void drawKeyboardProof(cairo_t* cr);
   Screen* screen_ = nullptr;  // the one of screens_ the windows are on
   float scale_ = 1;
+  float panelScale_ = 1, proofScale_ = 1;
   bool light_ = false;  // light() as the windows last showed
   // Setting::kThemeColor's colors as the candidate window last showed.
   Metrics::Colors::Theme theme_ = Metrics::Colors::ThemeOf(Metrics::Colors::kTeal);
@@ -193,7 +202,8 @@ class Panel {
   std::unique_ptr<fcitx::EventSourceTime> fontsTimer_;
   PangoFontDescription *proofFont_ = nullptr, *candidateFont_ = nullptr, *labelFont_ = nullptr, *pageFont_ = nullptr,
                        *keyFont_ = nullptr, *badgeFont_ = nullptr,
-                       *badgeGlyphAsciiFont_ = nullptr, *badgeGlyphHanFont_ = nullptr;
+                       *badgeGlyphAsciiFont_ = nullptr, *badgeGlyphHanFont_ = nullptr,
+                       *symbolTabFont_ = nullptr, *symbolKeyFont_ = nullptr, *symbolGlyphFont_ = nullptr, *symbolSmallFont_ = nullptr;
   float cellPadding_ = 0, emWidth_ = 0, columnWidth_ = 0, labelWidth_ = 0;
   // Candidates' text widths, which the controller's span and show both ask for, until the window goes.
   mutable std::unordered_map<std::string, float> textWidths_;
@@ -213,7 +223,13 @@ class Panel {
   // or changes sides fades from its place in oldContent_ to its new one.
   bool sliding_ = false, resizing_ = false;
   Metrics::PanelHit hover_;  // the candidate under the pointer
+  bool hoverDrag_ = false;
+  bool draggingSymbol_ = false;
+  bool swallowNextClick_ = false;
+  int dragOffsetX_ = 0, dragOffsetY_ = 0;
+  std::optional<std::pair<int, int>> symbolDraggedPos_;
   std::vector<std::vector<Metrics::CellBox>> cells_;  // where content_'s candidates sit, for drawing and hitPanel
+  std::optional<SymbolKeyboardLayout> symbolLayout_;
   // content_'s candidates and labels laid out by show, drawn at every frame without shaping them again.
   std::vector<std::vector<Line>> words_;
   std::vector<Line> labels_;

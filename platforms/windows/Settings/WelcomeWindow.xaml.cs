@@ -190,6 +190,7 @@ public sealed partial class WelcomeWindow : Window {
       BtnBoBan.IsChecked = boBan;
       ChkDigit.IsChecked = digitPicks;
       bool mixedDisabled = isZh && boBan;
+      StyleCard.Description = mixedDisabled ? "" : InterfaceLanguage.Text("習慣手動切換中英時，可關閉「中英混打」");
       ChkMixed.IsEnabled = !mixedDisabled;
       ChkMixed.IsChecked = !mixedDisabled && mixedInput;
     }

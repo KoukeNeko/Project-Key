@@ -1,7 +1,5 @@
 #include "Server/Session.h"
 
-#include "Server/Panels.h"
-
 namespace ProjectKey {
 
 // A text setting under HKCU\Software\ProjectKey; empty when there is none.
@@ -38,15 +36,18 @@ std::string Session::answer(Protocol::Message& message) {
   {
     std::lock_guard guard(lock_);
     recorder_.reply = {};
+    placedAppearance_.reset();
     recorder_.context = message.context;
     if (message.type == Protocol::Request::kKeyDown) recorder_.contextUnknown = message.contextUnknown;
     controller_->setDeferredRerank(message.refines);
+    controller_->setSymbolKeyboardSupported(message.version >= Protocol::kFirstSymbolKeyboard);
     if (message.type != Protocol::Request::kRefine && message.type != Protocol::Request::kPlace &&
         message.type != Protocol::Request::kState) awaitingRefine_ = false;
     if (message.type == Protocol::Request::kShowMode) {
       // Focus moved to a new field (the text service already committed any real old composition via kDeactivate);
-      // discard any orphaned composition (e.g. if StartComposition failed) so setFieldKind never commits into the new field.
+      // discard any orphaned composition or unplaced symbol keyboard so the new field starts clean.
       if (controller_->isComposing()) controller_->reset();
+      controller_->closeSymbolKeyboard();
       controller_->setFieldKind(message.fieldKind);
     } else if (message.type == Protocol::Request::kKeyDown || message.type == Protocol::Request::kShift ||
                message.type == Protocol::Request::kCapsLock || message.type == Protocol::Request::kDictationKey) {
@@ -73,6 +74,11 @@ std::string Session::answer(Protocol::Message& message) {
 void Session::handle(Protocol::Message& message) {
   switch (message.type) {
     case Protocol::Request::kKeyDown:
+      if (message.onScreen && message.key.key != Key::kReturn) {
+        controller_->yieldToDirectText();
+        break;  // unhandled: the app takes the text itself
+      }
+      message.key.sendsSentence = message.onScreen;
       if (message.reviewable) {
         recorder_.reply.handled = controller_->handleReviewableCommit(message.key);
         recorder_.reply.reviewText = controller_->reviewText();
@@ -115,8 +121,19 @@ void Session::handle(Protocol::Message& message) {
       break;
     case Protocol::Request::kToggleFullWidth: controller_->toggleFullWidth(); break;
     case Protocol::Request::kToggleGame: controller_->toggleGameMode(); break;
-    case Protocol::Request::kToggleKeyboard: Panels::ToggleKeyboard(settings_.get(Setting::kKeyboardLayout) >= 5); break;
+    case Protocol::Request::kToggleKeyboard: Panels::ToggleKeyboard(look()); break;
     case Protocol::Request::kClickCandidate: controller_->clickCandidate(message.row, message.index); break;
+    case Protocol::Request::kClickSymbol:
+      switch (static_cast<Metrics::PanelHit::Kind>(message.row)) {
+        case Metrics::PanelHit::kSymbolTab: controller_->clickSymbolTab(message.index); break;
+        case Metrics::PanelHit::kSymbolKey: controller_->clickSymbolSlot(message.index); break;
+        case Metrics::PanelHit::kSymbolPin: controller_->toggleSymbolPin(); break;
+        case Metrics::PanelHit::kSymbolClose: controller_->closeSymbolKeyboard(); break;
+        case Metrics::PanelHit::kSymbolActionTab: controller_->nextSymbolTab(false); break;
+        case Metrics::PanelHit::kSymbolActionEnter: controller_->confirmSymbolSelection(); break;
+        default: break;
+      }
+      break;
     case Protocol::Request::kToggleGrid: controller_->toggleGrid(); break;
     case Protocol::Request::kScrollCandidates: controller_->scrollCandidates(message.row); break;
     case Protocol::Request::kShowMode:
@@ -156,8 +173,16 @@ void Session::place(Protocol::Place& place) {
     Panels::Hide(connection_);
     return;
   }
-  Panels::Place(connection_, std::exchange(unplaced_, {}), place, settings_.get(Setting::kAppearance),
-                settings_.get(Setting::kThemeColor), static_cast<uint32_t>(settings_.get(Setting::kCustomThemeColor)));
+  const Panels::Look now = look();
+  placedAppearance_ = now.appearance;
+  Panels::Place(connection_, std::exchange(unplaced_, {}), place, now);
+}
+
+Panels::Look Session::look() const {
+  return {settings_.get(Setting::kAppearance), settings_.get(Setting::kThemeColor),
+          static_cast<uint32_t>(settings_.get(Setting::kCustomThemeColor)),
+          settings_.flag(Setting::kInputWindow) ? Metrics::InputWindowScale(settings_.get(Setting::kInputWindowScale)) : 1.f,
+          KeyboardLayoutInUse(environment_)};
 }
 
 void Session::refine(bool polls) {
@@ -181,8 +206,10 @@ void Session::fillState(Protocol::Request type) {
   recorder_.reply.fullWidth = fieldDirect ? false : environment_.fullWidth;
   recorder_.reply.simplified = WritesSimplified(environment_);
   recorder_.reply.simplifiedOffered = SwitchesScript(settings_);
-  recorder_.reply.romanized = RomanizationOf(KeyboardLayoutInUse(environment_)) != Romanization::kNone;
-  recorder_.reply.appearance = settings_.get(Setting::kAppearance);
+  const int keyboardLayout = KeyboardLayoutInUse(environment_);
+  Panels::UseKeyboardLayout(keyboardLayout);
+  recorder_.reply.romanized = RomanizationOf(keyboardLayout) != Romanization::kNone;
+  recorder_.reply.appearance = placedAppearance_.value_or(settings_.get(Setting::kAppearance));
   recorder_.reply.themeColor = settings_.get(Setting::kThemeColor);
   recorder_.reply.customThemeColor = static_cast<uint32_t>(settings_.get(Setting::kCustomThemeColor));
   recorder_.reply.capsLockSwitch = passwordField ? false : SwitchesMode(settings_, Setting::kCapsLockToggle);

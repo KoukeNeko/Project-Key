@@ -21,7 +21,8 @@ NS_ASSUME_NONNULL_BEGIN
 // Syncs the integrated proof + candidate strip at the top of the keyboard.
 // Pass nil to return to the idle quick-punctuation strip.
 - (void)updatePanel:(nullable PKPanelContent *)content;
-- (void)syncLayoutForRomanization:(BOOL)usesPinyin;
+// Follows the engine's layout, in Setting::kKeyboardLayout's values.
+- (void)useLayout:(int)keyboardLayout;
 
 // Callbacks wired by PKInputController.
 @property(nonatomic, copy, nullable) void (^onTap)(const ProjectKey::OskTapResult &tap);

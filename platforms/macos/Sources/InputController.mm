@@ -35,6 +35,7 @@
 #include "controller/Controller.h"
 #include "controller/InPlaceReview.h"
 #include "DiagLog.h"
+#include "SecureInputRecovery.h"
 #include "common/CaretTracker.h"
 #include "common/InputMenu.h"
 #include "common/InterfaceMessages.h"
@@ -46,11 +47,18 @@ using ProjectKey::Key;
 - (void)refreshPanelAnchor:(NSUInteger)revision;
 - (void)retakeTypedKeys;
 - (void)clickCandidateRow:(NSInteger)row index:(NSInteger)index;  // row -1: the chevron; Metrics::kTabRow: a tab
+- (void)clickSymbolKind:(NSInteger)kind index:(NSInteger)index;
 - (BOOL)scrollCandidates:(NSInteger)rows;
 - (BOOL)dictate:(ProjectKey::DictationStep)step;
 - (BOOL)willInterceptTabWithShift:(BOOL)shift;
 - (BOOL)handleInterceptedTabWithShift:(BOOL)shift;
 - (BOOL)syncCapsLockUnlessComposing;
+#ifdef PROJECTKEY_TEST
++ (void)setCapsLockClearHook:(BOOL (^)(void))hook;
++ (void)setCapsLockQueryHook:(BOOL (^)(void))hook;
++ (void)setSecureInputOverrideForTest:(int)overrideState;
++ (void)setEventCapsLockOverrideForTest:(int)overrideState;
+#endif
 - (void)toggleOnScreenKeyboard:(id)sender;
 - (void)handleOnScreenKeyboardTap:(const ProjectKey::OskTapResult &)tap;
 @end
@@ -58,8 +66,46 @@ using ProjectKey::Key;
 // Dictation and TabEventTap track whichever IMK controller currently holds focus.
 static __weak PKInputController *gFocused, *gDictating;
 static NSTimer *gDictationTimer;
+// A key tapped on the on-screen keyboard while another input source was selected: Project Key is
+// selected for it, and the controller that activates next types it.
+static std::optional<ProjectKey::OskTapResult> gPendingTap;
+static NSTimeInterval gPendingTapAt;
+static int gPendingTapLayout;  // the keyboard layout its key is in
 
 namespace {
+
+using Recovery = ProjectKey::SecureInputRecovery;
+
+Recovery::Source CurrentInputSource() {
+  TISInputSourceRef source = TISCopyCurrentKeyboardInputSource();
+  if (!source) return Recovery::Source::Other;
+  NSString *bundle = (__bridge NSString *)TISGetInputSourceProperty(source, kTISPropertyBundleID);
+  NSString *identifier = (__bridge NSString *)TISGetInputSourceProperty(source, kTISPropertyInputSourceID);
+  CFRelease(source);
+  if ([bundle isEqualToString:PKInputMethodBundleID]) return Recovery::Source::ProjectKey;
+  return [identifier isEqualToString:@"com.apple.keylayout.ABC"] ? Recovery::Source::ABC : Recovery::Source::Other;
+}
+
+void SelectInputMethod() {
+  NSDictionary *filter = @{(__bridge NSString *)kTISPropertyBundleID : PKInputMethodBundleID};
+  NSArray *sources = CFBridgingRelease(TISCreateInputSourceList((__bridge CFDictionaryRef)filter, false));
+  for (id source in sources) {
+    TISInputSourceRef ref = (__bridge TISInputSourceRef)source;
+    CFBooleanRef selectable = (CFBooleanRef)TISGetInputSourceProperty(ref, kTISPropertyInputSourceIsSelectCapable);
+    if (!selectable || !CFBooleanGetValue(selectable)) continue;
+    OSStatus status = TISSelectInputSource(ref);
+    if (status != noErr) {
+      NSLog(@"Project Key: cannot select the input source: %d", (int)status);
+      return;
+    }
+    // Selected from the sandbox, the source shows in the menu while the app in front goes on typing with the old one
+    // until it next becomes active. So Project Key takes its place for a moment. A key panel alone does not do.
+    NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
+    [NSApp activateIgnoringOtherApps:YES];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ [front activateWithOptions:0]; });
+    return;
+  }
+}
 
 // Sandboxed senders can only post distributed notifications with nil userInfo.
 void PostSettingsReply(NSString *name, NSDictionary *info) {
@@ -120,6 +166,18 @@ PKPanelContent *Content(const ProjectKey::PanelContent &panel) {
   content.excluding = panel.excluding;
   content.vertical = panel.vertical;
   content.transient = panel.transient;
+  if (panel.symbolKeyboard) {
+    const auto &sk = *panel.symbolKeyboard;
+    NSMutableArray<NSString *> *tabs = [NSMutableArray arrayWithCapacity:sk.tabs.size()];
+    for (const std::string &tab : sk.tabs) [tabs addObject:String(tab)];
+    content.symbolTabs = tabs;
+    content.symbolActiveTab = sk.activeTab;
+    NSMutableArray<NSString *> *keys = [NSMutableArray arrayWithCapacity:ProjectKey::kSymbolSlotCount];
+    for (const std::string &sym : sk.symbols) [keys addObject:String(sym)];
+    content.symbolKeys = keys;
+    content.symbolSelectedSlot = sk.selectedSlot;
+    content.symbolPinned = sk.pinned;
+  }
   return content;
 }
 
@@ -302,6 +360,10 @@ constexpr bool kDictates = false;
 #endif
 
 ProjectKey::Environment &SharedEnvironment();
+
+void SyncOnScreenKeyboardLayout() {
+  [PKOnScreenKeyboard.shared useLayout:ProjectKey::KeyboardLayoutInUse(SharedEnvironment())];
+}
 
 // Dictation (Setting::kDictation): the microphone records on the main thread while DictationKey is
 // held, and the on-demand helper (Contents/Helpers/ProjectKeySpeech) transcribes on a serial queue
@@ -563,8 +625,7 @@ void CheckForUpdate() {
   });
 }
 
-// Turns the Caps Lock lock, and its light, on or off; false when the system does not let it.
-bool SetCapsLock(bool on) {
+bool SystemCapsLockOn() {
   io_service_t service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching(kIOHIDSystemClass));
   if (!service) return false;
   io_connect_t connect;
@@ -573,13 +634,67 @@ bool SetCapsLock(bool on) {
   if (result != KERN_SUCCESS) return false;
   bool current = false;
   result = IOHIDGetModifierLockState(connect, kIOHIDCapsLockState, &current);
-  if (result == KERN_SUCCESS && current != on) result = IOHIDSetModifierLockState(connect, kIOHIDCapsLockState, on);
   IOServiceClose(connect);
-  return result == KERN_SUCCESS;
+  return result == KERN_SUCCESS && current;
 }
 
-bool gCapsLockShowsMode = false;  // the lock was last set to the mode, on for 英: a change that leaves it so is that echo
-bool gCapsLockStale = false;      // the mode was shown and the lock not yet set to it
+// Turns Caps Lock off if it is currently on; returns true only when it actually changed the lock from on to off.
+bool ClearSystemCapsLock() {
+  io_service_t service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching(kIOHIDSystemClass));
+  if (!service) return false;
+  io_connect_t connect;
+  kern_return_t result = IOServiceOpen(service, mach_task_self(), kIOHIDParamConnectType, &connect);
+  IOObjectRelease(service);
+  if (result != KERN_SUCCESS) return false;
+  bool current = false;
+  result = IOHIDGetModifierLockState(connect, kIOHIDCapsLockState, &current);
+  bool changed = false;
+  if (result == KERN_SUCCESS && current) {
+    result = IOHIDSetModifierLockState(connect, kIOHIDCapsLockState, false);
+    changed = (result == KERN_SUCCESS);
+  }
+  IOServiceClose(connect);
+  return changed;
+}
+
+#ifdef PROJECTKEY_TEST
+BOOL (^gClearCapsLockHook)(void) = nil;  // IMKControllerTest installs a fake hardware lock
+BOOL (^gQueryCapsLockHook)(void) = nil;  // IMKControllerTest queries the fake hardware lock
+int gSecureInputOverrideForTest = -1;    // -1: real IsSecureEventInputEnabled(), 0: NO, 1: YES
+int gEventCapsLockOverrideForTest = -1;  // -1: real [NSEvent modifierFlags], 0: NO, 1: YES
+#endif
+bool gCapsLockClearedToOff = false;      // we turned Caps Lock off: the incoming lock=0 flagsChanged is that echo
+bool gCapsLockStale = false;             // left English mode and have not yet cleared a lock left on by Caps Lock
+
+bool IsSecureInputActive() {
+#ifdef PROJECTKEY_TEST
+  if (gSecureInputOverrideForTest >= 0) return gSecureInputOverrideForTest != 0;
+#endif
+  return IsSecureEventInputEnabled();
+}
+
+bool IsCapsLockOn() {
+#ifdef PROJECTKEY_TEST
+  if (gQueryCapsLockHook) return gQueryCapsLockHook();
+#endif
+  if (!NSBundle.mainBundle.bundleIdentifier) return false;
+  return SystemCapsLockOn();
+}
+
+bool EventCapsLockOn() {
+#ifdef PROJECTKEY_TEST
+  if (gEventCapsLockOverrideForTest >= 0) return gEventCapsLockOverrideForTest != 0;
+#endif
+  return ([NSEvent modifierFlags] & NSEventModifierFlagCapsLock) != 0;
+}
+
+bool ClearCapsLockIfOn() {
+#ifdef PROJECTKEY_TEST
+  if (gClearCapsLockHook) return gClearCapsLockHook();
+#endif
+  if (!NSBundle.mainBundle.bundleIdentifier) return false;
+  return ClearSystemCapsLock();
+}
 
 os_log_t TabLog() {
   static os_log_t log = os_log_create("org.projectkey.inputmethod.ProjectKey", "tab");
@@ -831,7 +946,7 @@ static void PublishMicrophones() {
 
 // Composers keep the model pages they read between compositions (FileReads::kComposersKeepPages); they go
 // back a while after the last key, and when the system runs short of memory.
-constexpr int64_t kReleasePagesAfterIdle = 60 * NSEC_PER_SEC;
+constexpr int64_t kReleasePagesAfterIdle = ProjectKey::kIdleReleaseSeconds * NSEC_PER_SEC;
 static dispatch_source_t gIdlePages, gMemoryPressure;
 
 static void ReleasePagesWhenIdle() {
@@ -847,6 +962,7 @@ void PrepareLearning(ProjectKey::Environment *env, BOOL interactive) {
     ProjectKey::AttachLearning(*env, support.fileSystemRepresentation);
     env->userPhrasesPath = [support URLByAppendingPathComponent:@"phrases.txt"].fileSystemRepresentation;
     ProjectKey::ReloadUserPhrases(*env);
+    ProjectKey::ReloadTextSnippets(*env);
   });
 }
 
@@ -860,6 +976,7 @@ ProjectKey::Environment &SharedEnvironment() {
     // What the user typed, learned on this Mac only. Only the installed input method learns:
     // the tests run from a bare executable without a bundle and must not touch the user's file.
     if (NSBundle.mainBundle.bundleIdentifier) {
+      env->symbolTablePath = [PKSupportDirectory() URLByAppendingPathComponent:@(ProjectKey::kSymbolKeyboardFile)].fileSystemRepresentation;
       env->personal = std::make_shared<ProjectKey::PersonalModel>();
       env->userChoices = std::make_shared<ProjectKey::UserChoices>();
       PrepareLearning(env, NO);
@@ -924,17 +1041,24 @@ ProjectKey::Environment &SharedEnvironment() {
   return *environment;
 }
 
-// With Caps Lock the 中/英 switch, its light shows 英, as the system's own switch lights it for ABC,
-// and goes out when the input method is left, or the next one would type capitals. The tests,
-// run without a bundle, leave the keyboard alone.
+// Never turn Caps Lock on synthetically: doing so emits system-wide Caps Lock events on Shift/Tab/app
+// switches (breaking Caps Lock hotkeys and Electron compositions). Only clear a lock left on by a
+// physical Caps Lock press when leaving English mode or leaving Project Key, so the next input method
+// or password field does not type capitals. Tests without a bundle leave the keyboard alone unless hooked.
 void SyncCapsLock(bool leaving) {
   const ProjectKey::Environment &env = SharedEnvironment();
-  gCapsLockShowsMode = gCapsLockStale = false;
-  if (!NSBundle.mainBundle.bundleIdentifier || !ProjectKey::SwitchesMode(*env.settings, ProjectKey::Setting::kCapsLockToggle)) return;
-  gCapsLockShowsMode = SetCapsLock(!leaving && ProjectKey::EnglishModeActive(env)) && !leaving;
+  gCapsLockStale = false;
+  if (!ProjectKey::SwitchesMode(*env.settings, ProjectKey::Setting::kCapsLockToggle)) {
+    gCapsLockClearedToOff = false;
+    return;
+  }
+  if (!leaving && (IsSecureInputActive() || ProjectKey::EnglishModeActive(env))) return;
+  if (ClearCapsLockIfOn()) {
+    gCapsLockClearedToOff = true;
+  }
 }
 
-constexpr NSUInteger kContextLookbackLength = 64;
+constexpr NSUInteger kContextLookbackLength = 80;
 constexpr CGFloat kDefaultLineHeightRatio = 1.2;
 constexpr NSRange kNoReplacementRange = {NSNotFound, 0};
 NSString *const kITerm2BundleIdentifier = @"com.googlecode.iterm2";
@@ -1003,14 +1127,22 @@ NSString *SafeTerminalTextBeforeCaret(id client, NSUInteger location) {
   return text;
 }
 
-NSRect SafeLineRect(id client, NSUInteger index = 0, CGFloat *textSize = nullptr, BOOL *failed = nullptr) {
+// verticalText: the client writes vertically, where the rect spans the column instead of standing in it.
+NSRect SafeLineRect(id client, NSUInteger index = 0, CGFloat *textSize = nullptr, BOOL *failed = nullptr,
+                    BOOL *verticalText = nullptr) {
   NSRect rect = NSZeroRect;
   id font = nil;
+  BOOL vertical = NO;
   if (failed) *failed = NO;
   if (client) {
     @try {
       id attributes = [client attributesForCharacterIndex:index lineHeightRectangle:&rect];
-      if ([attributes isKindOfClass:NSDictionary.class]) font = attributes[NSFontAttributeName];
+      if ([attributes isKindOfClass:NSDictionary.class]) {
+        font = attributes[NSFontAttributeName];
+        // 0 is vertical text, 1 or nothing horizontal.
+        NSNumber *orientation = attributes[IMKTextOrientationName];
+        vertical = [orientation isKindOfClass:NSNumber.class] && orientation.integerValue == 0;
+      }
     } @catch (NSException *exception) {
       NSLog(@"Project Key: attributesForCharacterIndex failed: %@", exception);
       rect = NSZeroRect;
@@ -1019,8 +1151,10 @@ NSRect SafeLineRect(id client, NSUInteger index = 0, CGFloat *textSize = nullptr
   }
   if (textSize) {
     // shortcut: 1.2 is a typical line height for a font size; refine if apps without fonts look off.
-    *textSize = [font isKindOfClass:NSFont.class] ? [(NSFont *)font pointSize] : NSHeight(rect) / kDefaultLineHeightRatio;
+    CGFloat line = vertical ? NSWidth(rect) : NSHeight(rect);
+    *textSize = [font isKindOfClass:NSFont.class] ? [(NSFont *)font pointSize] : line / kDefaultLineHeightRatio;
   }
+  if (verticalText) *verticalText = vertical;
   return rect;
 }
 
@@ -1060,6 +1194,7 @@ class ClientAdapter : public ProjectKey::Client {
     markedLength_ = 0;
     retake_.reset();
     lastLine_ = sampledLine_ = NSZeroRect;
+    verticalText_ = NO;
     previousCharacter_ = 0;
     panelCaret_ = 0;
     deferredPanel_.reset();
@@ -1183,14 +1318,22 @@ class ClientAdapter : public ProjectKey::Client {
     PKCandidatePanel.shared.clicked = ^(NSInteger row, NSInteger index) {
       [owner clickCandidateRow:row index:index];
     };
+    PKCandidatePanel.shared.symbolClicked = ^(NSInteger kind, NSInteger index) {
+      [owner clickSymbolKind:kind index:index];
+    };
     PKCandidatePanel.shared.scrolled = ^BOOL(NSInteger rows) {
       return [owner scrollCandidates:rows];
     };
     if (PKOnScreenKeyboard.shared.visible) {
-      [PKOnScreenKeyboard.shared updatePanel:Content(panel)];
-      [PKCandidatePanel.shared hide];
-      [PKCandidatePanel.proof hide];
-      return;
+      if (panel.symbolKeyboard) {
+        [PKOnScreenKeyboard.shared updatePanel:nil];
+      } else {
+        oskShown_ = panel;
+        [PKOnScreenKeyboard.shared updatePanel:Content(panel)];
+        [PKCandidatePanel.shared hide];
+        [PKCandidatePanel.proof hide];
+        return;
+      }
     }
     CGFloat textSize = 0;
     // LINE can report a plausible but stale position for index zero during keyDown.
@@ -1287,10 +1430,16 @@ class ClientAdapter : public ProjectKey::Client {
   }
 
   void showHint(const ProjectKey::PanelContent &hint) override {
+    if (PKOnScreenKeyboard.shared.visible) {
+      if (!hint.transient) [PKOnScreenKeyboard.shared updatePanel:Content(ProjectKey::OskWithHint(oskShown_, hint))];
+      else if (!hint.segments.empty()) showIndicator(hint.segments[0]);
+      return;
+    }
     if (deferredPanel_) {
       deferredHint_ = hint;
       return;
     }
+    shownHint_ = hint;
     PKPanelContent *content = Content(hint);
     // Beside the window furthest from the text: the proof window whenever visible.
     PKCandidatePanel *far = PKCandidatePanel.proof.visible ? PKCandidatePanel.proof : PKCandidatePanel.shared;
@@ -1302,19 +1451,34 @@ class ClientAdapter : public ProjectKey::Client {
     [PKCandidatePanel.hint hide];
   }
 
+  // The on-screen keyboard was opened over `panel`, which moves into it with the hint beside it.
+  void moveToKeyboard(const ProjectKey::PanelContent &panel) {
+    oskShown_ = panel;
+    const bool hinted = PKCandidatePanel.hint.visible && !shownHint_.transient;
+    [PKOnScreenKeyboard.shared updatePanel:Content(hinted ? ProjectKey::OskWithHint(panel, shownHint_) : panel)];
+    [PKCandidatePanel.shared hide];
+    [PKCandidatePanel.proof hide];
+    [PKCandidatePanel.hint hide];
+  }
+
   void showIndicator(const std::string &label) override {
-    [PKModeIndicator.shared show:String(label) below:lineRect()];
-    // After the current action: Tab may be about to make a composition in this mode.
-    gCapsLockStale = true;
-    __weak PKInputController *owner = controller_;
-    dispatch_async(dispatch_get_main_queue(), ^{ [owner syncCapsLockUnlessComposing]; });
+    NSRect line = lineRect();  // reads verticalText_
+    [PKModeIndicator.shared show:String(label) below:line verticalText:verticalText_];
+    // Only leaving English mode may need to clear a Caps Lock left on by a physical press;
+    // wait until after the current action in case Tab is starting a composition in this mode.
+    if (!ProjectKey::EnglishModeActive(SharedEnvironment())) {
+      gCapsLockStale = true;
+      __weak PKInputController *owner = controller_;
+      dispatch_async(dispatch_get_main_queue(), ^{ [owner syncCapsLockUnlessComposing]; });
+    }
   }
 
   void showDictation(const ProjectKey::DictationView &view) override {
     if (view.state == ProjectKey::DictationView::kHidden) return [PKModeIndicator.shared hideDictation];
     NSMutableArray<NSNumber *> *levels = [NSMutableArray array];
     for (float bar : view.bars) [levels addObject:@(bar)];
-    [PKModeIndicator.shared showDictationLevels:levels label:String(view.label) below:lineRect()];
+    NSRect line = lineRect();  // reads verticalText_
+    [PKModeIndicator.shared showDictationLevels:levels label:String(view.label) below:line verticalText:verticalText_];
   }
 
   bool dictate(ProjectKey::DictationStep step) override { return [controller_ dictate:step]; }
@@ -1383,6 +1547,7 @@ class ClientAdapter : public ProjectKey::Client {
     if (!panel.showsProof) {
       PKPanelContent *content = Content(panel);
       content.textSize = textSize;
+      content.verticalText = verticalText_;
       [PKCandidatePanel.proof hide];
       [PKCandidatePanel.shared show:content below:line];
       return;
@@ -1391,9 +1556,11 @@ class ClientAdapter : public ProjectKey::Client {
     ProjectKey::PanelContent sentence = panel, column = panel;
     sentence.rows.clear();
     sentence.pageLabel.clear();
+    sentence.symbolKeyboard.reset();
     column.showsProof = false;
-    PKPanelContent *proof = Content(sentence), *rows = panel.rows.empty() ? nil : Content(column);
+    PKPanelContent *proof = Content(sentence), *rows = (panel.rows.empty() && !panel.symbolKeyboard) ? nil : Content(column);
     proof.textSize = rows.textSize = textSize;
+    proof.verticalText = rows.verticalText = verticalText_;
     [PKCandidatePanel.shared show:rows proof:proof below:line];
   }
 
@@ -1407,6 +1574,8 @@ class ClientAdapter : public ProjectKey::Client {
   NSRect lineRect(CGFloat *textSize = nullptr, bool afterLayout = false) {
     NSRect rect = queryLineRect(textSize, afterLayout);
     if (!markedLength_) return rect;
+    // CaretTracker predicts a caret that moves right, so it takes no part in vertical writing.
+    if (verticalText_) return UsableLineRect(rect) ? rect : lastLine_;
     auto point = tracker_.resolve({rect.origin.x, rect.origin.y, rect.size.height});
     if (!point.valid()) return lastLine_;
     rect.origin = NSMakePoint(point.x, point.y);
@@ -1414,7 +1583,30 @@ class ClientAdapter : public ProjectKey::Client {
     return rect;
   }
 
+  // The column at the insertion point, at least a point high so that it counts as a line.
+  NSRect queryColumnRect(CGFloat *textSize) {
+    NSUInteger index = panelCaret_;
+    NSRect rect = SafeLineRect(client, index, textSize);
+    // Some clients have no geometry for the end position: a character before it stands in the column.
+    for (int n = 0; n < 5 && index && NSWidth(rect) <= 0; ++n) {
+      index = [markedText_ rangeOfComposedCharacterSequenceAtIndex:index - 1].location;
+      rect = SafeLineRect(client, index, textSize);
+    }
+    // A zero origin is no position, which raising it to a point high would hide.
+    if (NSWidth(rect) <= 0 || NSEqualPoints(rect.origin, NSZeroPoint)) return NSZeroRect;
+    if (index < panelCaret_) rect.size.height = 0;  // the insertion point is under that character
+    if (NSHeight(rect) <= 0) {
+      rect.origin.y -= 1;
+      rect.size.height = 1;
+    }
+    if (markedLength_ && UsableLineRect(rect)) lastLine_ = rect;
+    return rect;
+  }
+
   NSRect queryLineRect(CGFloat *textSize, bool afterLayout) {
+    // Only the inline session's attributes tell the direction, and the arithmetic below is horizontal.
+    SafeLineRect(client, 0, nullptr, nullptr, &verticalText_);
+    if (verticalText_) return queryColumnRect(textSize);
     // firstRect takes document offsets, while attributesForCharacterIndex takes
     // offsets within the inline session. A zero-length range asks for the caret.
     if (markedLength_) {
@@ -1516,14 +1708,67 @@ class ClientAdapter : public ProjectKey::Client {
   NSString *markedText_ = nil;
   NSUInteger markedLength_ = 0;
   NSRect lastLine_ = NSZeroRect;
+  BOOL verticalText_ = NO;  // as the client last reported
   NSRect sampledLine_ = NSZeroRect;  // the first check after a key, until the second one
   NSUInteger previousCharacter_ = 0;
   NSUInteger panelCaret_ = 0;
   std::optional<ProjectKey::PanelContent> deferredPanel_;
   std::optional<ProjectKey::PanelContent> deferredHint_;
+  ProjectKey::PanelContent oskShown_;  // what the on-screen keyboard shows, for the hint that follows it
+  ProjectKey::PanelContent shownHint_;  // what PKCandidatePanel.hint shows, for the on-screen keyboard to take over
   bool confirmLayout_ = false;
   bool deferredRetried_ = false;
 };
+
+// Resolves the spacing character for a genuine dead key (e.g. German Shift+´ -> `, ^ -> ^, ⌥N -> ~)
+// without altering the system's dead-key state; returns empty if `keyCode` is not a dead key in the
+// current layout (preserving synthetic empty events). Normalizes Unicode spacing circumflex/tilde
+// (ˆ U+02C6, ˜ U+02DC) to ASCII ^ / ~. Sets *needsOptionTilde when Shift+Grave does not produce ~
+// on the active layout (so US ⌥N stays a dead key for ñ while German ⌥N reaches ~).
+std::string DeadKeyDisplayCharacter(uint16_t keyCode, NSEventModifierFlags flags, bool *needsOptionTilde = nullptr) {
+  if (needsOptionTilde) *needsOptionTilde = false;
+  TISInputSourceRef source = TISCopyCurrentKeyboardLayoutInputSource();
+  if (!source) return {};
+  CFDataRef layoutData = static_cast<CFDataRef>(TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData));
+  if (!layoutData) {
+    CFRelease(source);
+    return {};
+  }
+  const auto *layout = reinterpret_cast<const UCKeyboardLayout *>(CFDataGetBytePtr(layoutData));
+  UInt32 mods = 0;
+  if (flags & NSEventModifierFlagShift) mods |= shiftKey;
+  if (flags & NSEventModifierFlagOption) mods |= optionKey;
+  if (flags & NSEventModifierFlagCapsLock) mods |= alphaLock;
+  UInt32 modState = (mods >> 8) & 0xFF;
+  UInt32 deadState = 0;
+  UniChar chars[4]{};
+  UniCharCount length = 0;
+  OSStatus status = UCKeyTranslate(layout, keyCode, kUCKeyActionDown, modState, LMGetKbdType(), 0, &deadState, 4, &length, chars);
+  if (status != noErr || deadState == 0) {
+    CFRelease(source);
+    return {};
+  }
+  UInt32 displayState = 0;
+  length = 0;
+  status = UCKeyTranslate(layout, keyCode, kUCKeyActionDisplay, modState, LMGetKbdType(),
+                          kUCKeyTranslateNoDeadKeysMask, &displayState, 4, &length, chars);
+  if (needsOptionTilde) {
+    UInt32 graveDead = 0;
+    UniChar graveChars[4]{};
+    UniCharCount graveLen = 0;
+    OSStatus gs = UCKeyTranslate(layout, kVK_ANSI_Grave, kUCKeyActionDisplay, (shiftKey >> 8) & 0xFF, LMGetKbdType(),
+                                 kUCKeyTranslateNoDeadKeysMask, &graveDead, 4, &graveLen, graveChars);
+    *needsOptionTilde = (gs != noErr || graveLen != 1 || graveChars[0] != '~');
+  }
+  CFRelease(source);
+  if (status != noErr || length == 0) return {};
+  if (length == 1) {
+    if (chars[0] == 0x02C6) return "^";
+    if (chars[0] == 0x02DC) return "~";
+  }
+  NSString *str = [[NSString alloc] initWithCharacters:chars length:length];
+  return str.UTF8String ?: "";
+}
 
 // The key event as the shared Controller sees it.
 ProjectKey::KeyEvent KeyEventFrom(NSEvent *event) {
@@ -1539,7 +1784,8 @@ ProjectKey::KeyEvent KeyEventFrom(NSEvent *event) {
       0,0,82,79,80,81,75,76,77,71,0,72,73,124,89,0,
       63,64,65,61,66,67,0,87,0,0,0,0,0,68,0,88,
       0,0,110,102,104,111,62,107,60,109,59,105,106,108,103,0};
-  if (!event.isARepeat && event.keyCode < 128) key.physicalKey = positions[event.keyCode];
+  key.repeat = event.isARepeat;
+  if (event.keyCode < 128) key.physicalKey = positions[event.keyCode];
   switch (event.keyCode) {
     case kVK_Space: key.key = Key::kSpace; break;
     case kVK_Return:
@@ -1590,16 +1836,23 @@ ProjectKey::KeyEvent KeyEventFrom(NSEvent *event) {
   NSString *characters = controlShift ? [event charactersByApplyingModifiers:flags & (NSEventModifierFlagShift | NSEventModifierFlagCapsLock)]
                                       : event.characters;
   key.characters = characters.UTF8String ?: "";
-  // A dead key brings no characters; the layout types them with the next key.
+  // A dead key brings no characters; resolve its spacing character (e.g. German `, ^, ⌥N ~) so the
+  // engine can open the symbol/emoji table or type ^ in Chinese mode while English keeps dead keys.
   key.dead = key.key == Key::kCharacter && key.characters.empty();
+  bool needsOptionTilde = false;
+  if (key.dead && !key.control && !key.win && !key.numpad) {
+    key.characters = DeadKeyDisplayCharacter(event.keyCode, flags, &needsOptionTilde);
+  }
   if (flags & NSEventModifierFlagNumericPad) key.numpad = true;  // arrows carry it too; handleComposing handles them before characters
-  // On non-US macOS layouts (e.g. German ⌥5/6/8/9/⇧7, French ⌥(), Option is the third-level
+  // On non-US macOS layouts (e.g. German ⌥5/6/8/9/⇧7/N, French ⌥(), Option is the third-level
   // character layer for ASCII punctuation (\ [ ] { } | ~ @ # ^). Main-block US Option chords never
-  // produce printable ASCII (0x21..0x7E), so clearing alt treats those characters as typed text
-  // while keeping Option shortcuts, numpad chords, and non-ASCII symbols untouched.
-  if (key.key == Key::kCharacter && key.alt && !key.control && !key.win && !key.dead && !key.numpad &&
+  // produce printable non-dead ASCII (0x21..0x7E), so clearing alt treats those characters as typed
+  // text while keeping Option shortcuts, US dead keys (⌥` / ⌥N), numpad chords, and non-ASCII symbols
+  // untouched; Option dead ~ is cleared only on layouts where Shift+Grave does not produce ~.
+  if (key.key == Key::kCharacter && key.alt && !key.control && !key.win && !key.numpad &&
       key.characters.size() == 1 && static_cast<unsigned char>(key.characters[0]) >= 0x21 &&
-      static_cast<unsigned char>(key.characters[0]) <= 0x7e) {
+      static_cast<unsigned char>(key.characters[0]) <= 0x7e &&
+      (!key.dead || (needsOptionTilde && key.characters[0] == '~'))) {
     key.alt = false;
   }
   static constexpr unsigned short kDigitKeys[] = {kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5,
@@ -1691,6 +1944,7 @@ static bool BrowserClient(NSString *bundle) {
   std::unique_ptr<ProjectKey::Controller> _controller;
   std::unique_ptr<ProjectKey::InPlaceReview> _review;  // the keys and clicks go through it
   BOOL _hasServer;  // super's lifecycle methods dereference _private, which only initWithServer: initializes
+  BOOL _wasSecureInput;
   std::optional<ProjectKey::HotkeyBinding> _heldDictationBinding;
 }
 
@@ -1724,12 +1978,16 @@ static bool BrowserClient(NSString *bundle) {
 }
 
 - (NSString *)syncContextPolicy:(id)client {
-  return [self syncContextPolicy:client refreshBundle:NO];
+  return [self syncContextPolicy:client refreshBundle:NO clearCapsLock:YES];
+}
+
+- (NSString *)syncContextPolicy:(id)client refreshBundle:(BOOL)refreshBundle {
+  return [self syncContextPolicy:client refreshBundle:refreshBundle clearCapsLock:YES];
 }
 
 // An IMK client keeps its app for its lifetime, so its bundle identifier (a synchronous XPC call) is read
 // once per client and on activation. Secure input is still checked on every call.
-- (NSString *)syncContextPolicy:(id)client refreshBundle:(BOOL)refreshBundle {
+- (NSString *)syncContextPolicy:(id)client refreshBundle:(BOOL)refreshBundle clearCapsLock:(BOOL)clearCapsLock {
   NSString *bundleId;
   if (!refreshBundle && client == _client->client && _client->hasBundleId) {
     bundleId = _client->bundleId;
@@ -1737,11 +1995,13 @@ static bool BrowserClient(NSString *bundle) {
     bundleId = SafeBundleIdentifier(client);
     if (client == _client->client) _client->cacheBundleId(bundleId);
   }
-  bool secureInput = IsSecureEventInputEnabled();
+  bool secureInput = IsSecureInputActive();
   bool sensitive = secureInput || IsSensitiveContext(bundleId);
   bool wasEnabled = _controller->personalEnabled();
   _controller->setPersonalEnabled(!sensitive);
   _controller->setFieldKind(secureInput ? ProjectKey::FieldKind::kPassword : ProjectKey::FieldKind::kNormal);
+  if (secureInput && !_wasSecureInput && clearCapsLock) SyncCapsLock(/*leaving=*/true);
+  _wasSecureInput = secureInput;
   std::string bundle = bundleId.UTF8String ?: "";
   if (wasEnabled && sensitive) {
     ProjectKey::DiagLog::Shared().record(ProjectKey::DiagEvent::kPrivacyPause, bundle);
@@ -1785,12 +2045,37 @@ static bool BrowserClient(NSString *bundle) {
   if (!_controller->personalEnabled()) _reading.reset();
   ProjectKey::DiagLog::Shared().record(ProjectKey::DiagEvent::kActivate, bundleId.UTF8String ?: "");
   _controller->setApp(bundleId.UTF8String ?: "");
-  _controller->setCapsLock(([NSEvent modifierFlags] & NSEventModifierFlagCapsLock) != 0);
+  BOOL capsOn = EventCapsLockOn();
+  // [NSEvent modifierFlags] lags behind IOHIDSetModifierLockState(..., false) until WindowServer delivers
+  // the synthetic lock=0 event; check live HID state so we do not discard echo suppression in flight.
+  if (capsOn && gCapsLockClearedToOff && !IsCapsLockOn()) capsOn = NO;
+  if (capsOn) gCapsLockClearedToOff = false;
+  _controller->setCapsLock(capsOn);
   _controller->showMode();
+  SyncOnScreenKeyboardLayout();
+  if (capsOn && !IsSecureInputActive() && !ProjectKey::EnglishModeActive(SharedEnvironment())) {
+    SyncCapsLock(/*leaving=*/false);
+  }
   // Dictation turned on or off in the settings since. The tests run without a bundle and must not load the user's model.
   if (NSBundle.mainBundle.bundleIdentifier) {
     Dictation::Shared().turn(SharedEnvironment().settings->flag(ProjectKey::Setting::kDictation));
     TabEventTap::Shared().sync();
+  }
+  if (gPendingTap) {
+    // shortcut: a tap older than a second is dropped, as no field took Project Key for it. So is one in another
+    // layout than this app's 繁簡 has (ModePerApp), whose key would type another symbol; the keyboard shows the new one.
+    const NSTimeInterval tappedAt = gPendingTapAt;
+    if (NSProcessInfo.processInfo.systemUptime - tappedAt < 1 &&
+        gPendingTapLayout == ProjectKey::KeyboardLayoutInUse(SharedEnvironment())) {
+      ProjectKey::OskTapResult tap = *gPendingTap;
+      __weak PKInputController *weakSelf = self;
+      dispatch_async(dispatch_get_main_queue(), ^{
+        PKInputController *target = weakSelf;
+        // Checked again: work queued ahead of this may have taken the rest of the second.
+        if (target && target == gFocused && NSProcessInfo.processInfo.systemUptime - tappedAt < 1) [target handleOnScreenKeyboardTap:tap];
+      });
+    }
+    gPendingTap.reset();
   }
 }
 
@@ -1830,6 +2115,7 @@ static bool BrowserClient(NSString *bundle) {
       _reading.reset();
     }
     _controller->deactivate();
+    [self syncCapsLockUnlessComposing];
   } @catch (NSException *exception) {
     NSLog(@"Project Key: commitComposition failed: %@", exception);
     _client->clearMarked();
@@ -1881,13 +2167,17 @@ static SEL MenuAction(ProjectKey::MenuCommand command) {
   return nil;
 }
 
+static int InterfaceLanguage() {
+  NSInteger choice = [PKDefaults() integerForKey:@"InterfaceLanguage"];
+  NSString *locale = NSLocale.preferredLanguages.firstObject;
+  return choice ? (int)choice - 1 : [locale hasPrefix:@"ja"] ? 3 : ![locale hasPrefix:@"zh"] ? 2 : [locale containsString:@"Hans"] ? 1 : 0;
+}
+
 - (NSMenu *)menu {
   NSMenu *menu = [[NSMenu alloc] init];
   const ProjectKey::Settings &settings = *SharedEnvironment().settings;
   std::string release = gNewerRelease && settings.flag(ProjectKey::Setting::kCheckForUpdates) ? gNewerRelease.UTF8String : "";
-  NSInteger choice = [PKDefaults() integerForKey:@"InterfaceLanguage"];
-  NSString *locale = NSLocale.preferredLanguages.firstObject;
-  int language = choice ? (int)choice - 1 : [locale hasPrefix:@"ja"] ? 3 : ![locale hasPrefix:@"zh"] ? 2 : [locale containsString:@"Hans"] ? 1 : 0;
+  int language = InterfaceLanguage();
   NSMenuItem *status = [menu addItemWithTitle:MenuModeStatusTitle(SharedEnvironment(), language) action:nil keyEquivalent:@""];
   status.enabled = NO;
   [menu addItem:NSMenuItem.separatorItem];
@@ -1933,6 +2223,14 @@ static SEL MenuAction(ProjectKey::MenuCommand command) {
   gFocused = self;
   PKOnScreenKeyboard *osk = PKOnScreenKeyboard.shared;
   osk.onTap = ^(const ProjectKey::OskTapResult &tap) {
+    // The tests run without a bundle and must not change the user's input source.
+    if (NSBundle.mainBundle.bundleIdentifier && CurrentInputSource() != Recovery::Source::ProjectKey) {
+      gPendingTap = tap;
+      gPendingTapAt = NSProcessInfo.processInfo.systemUptime;
+      gPendingTapLayout = ProjectKey::KeyboardLayoutInUse(SharedEnvironment());
+      SelectInputMethod();
+      return;
+    }
     PKInputController *target = gFocused;
     if (target) [target handleOnScreenKeyboardTap:tap];
   };
@@ -1943,14 +2241,11 @@ static SEL MenuAction(ProjectKey::MenuCommand command) {
   osk.onClosed = ^{
     [PKOnScreenKeyboard.shared updatePanel:nil];
   };
-  const int layout = SharedEnvironment().settings->get(ProjectKey::Setting::kKeyboardLayout);
-  [osk syncLayoutForRomanization:(layout >= 5)];
+  SyncOnScreenKeyboardLayout();
   [osk toggle];
   if (osk.visible) {
-    if (_controller->panel()) {
-      [osk updatePanel:Content(*_controller->panel())];
-      [PKCandidatePanel.shared hide];
-      [PKCandidatePanel.proof hide];
+    if (_controller->panel() && !_controller->panel()->symbolKeyboard) {
+      _client->moveToKeyboard(*_controller->panel());
     } else {
       [osk updatePanel:nil];
     }
@@ -1997,7 +2292,7 @@ static SEL MenuAction(ProjectKey::MenuCommand command) {
                    return YES;
                  }
                  if (!tap.directText.empty()) {
-                   if (self->_controller->isComposing() || self->_controller->reviewing()) self->_controller->deactivate();
+                   self->_controller->yieldToDirectText();
                    self->_client->insertText(tap.directText);
                  }
                  return YES;
@@ -2008,6 +2303,7 @@ static SEL MenuAction(ProjectKey::MenuCommand command) {
   _client->setClient([self client]);
   [self syncContextPolicy:_client->client];
   _controller->toggleSimplified();
+  SyncOnScreenKeyboardLayout();  // 繁簡 may each have their own
 }
 
 - (void)toggleFullWidth:(id)sender {
@@ -2037,29 +2333,65 @@ static SEL MenuAction(ProjectKey::MenuCommand command) {
   }
 }
 
+- (void)clickSymbolKind:(NSInteger)kind index:(NSInteger)index {
+  [self syncContextPolicy:_client->client];
+  using Kind = ProjectKey::Metrics::PanelHit::Kind;
+  switch (static_cast<Kind>(kind)) {
+    case Kind::kSymbolTab: _controller->clickSymbolTab(static_cast<int>(index)); break;
+    case Kind::kSymbolKey: _controller->clickSymbolSlot(static_cast<int>(index)); break;
+    case Kind::kSymbolPin: _controller->toggleSymbolPin(); break;
+    case Kind::kSymbolClose: _controller->closeSymbolKeyboard(); break;
+    case Kind::kSymbolActionTab: _controller->nextSymbolTab(false); break;
+    case Kind::kSymbolActionEnter: _controller->confirmSymbolSelection(); break;
+    default: break;
+  }
+}
+
 - (BOOL)scrollCandidates:(NSInteger)rows {
   [self syncContextPolicy:_client->client];
   return _controller->scrollCandidates(static_cast<int>(rows));
 }
 
-// Setting the lock sends the app a Caps Lock key, on which Electron apps end the composition: it waits
+// Clearing the lock sends the app a Caps Lock key, on which Electron apps end the composition: it waits
 // for the composition's end. NO while it waits.
 - (BOOL)syncCapsLockUnlessComposing {
   if (!gCapsLockStale) return YES;
-  if (_controller->isComposing()) {
-    gCapsLockShowsMode = false;  // a press now is the user's
-    return NO;
-  }
+  if (_controller->isComposing()) return NO;
   SyncCapsLock(/*leaving=*/false);
   return YES;
 }
+
+#ifdef PROJECTKEY_TEST
++ (void)setCapsLockClearHook:(BOOL (^)(void))hook {
+  gClearCapsLockHook = [hook copy];
+  gCapsLockClearedToOff = false;
+  gCapsLockStale = false;
+}
+
++ (void)setCapsLockQueryHook:(BOOL (^)(void))hook {
+  gQueryCapsLockHook = [hook copy];
+}
+
++ (void)setSecureInputOverrideForTest:(int)overrideState {
+  gSecureInputOverrideForTest = overrideState;
+}
+
++ (void)setEventCapsLockOverrideForTest:(int)overrideState {
+  gEventCapsLockOverrideForTest = overrideState;
+}
+#endif
 
 // Runs a controller action guarded against both Objective-C and C++ exceptions. On failure, resets
 // transient controller state and returns NO so keystrokes still fall through to the client app.
 - (BOOL)runProtected:(const char *)action block:(BOOL (^)(void))block {
   @try {
     try {
+      BOOL wasEnglish = ProjectKey::EnglishModeActive(SharedEnvironment());
       BOOL handled = block();
+      if (wasEnglish && !ProjectKey::EnglishModeActive(SharedEnvironment()) && !IsSecureInputActive() &&
+          ProjectKey::SwitchesMode(*SharedEnvironment().settings, ProjectKey::Setting::kCapsLockToggle)) {
+        gCapsLockStale = true;
+      }
       [self syncCapsLockUnlessComposing];
       return handled;
     } catch (const std::exception &error) {
@@ -2104,9 +2436,21 @@ static SEL MenuAction(ProjectKey::MenuCommand command) {
       BOOL repeat = lastAt >= 0 && lock == lastLock && event.timestamp - lastAt < 0.1;
       lastLock = lock;
       lastAt = event.timestamp;
-      // A press leaves the lock unlike the mode its light shows; the lock set to the mode does not.
-      BOOL echo = gCapsLockShowsMode && (lock != 0) == ProjectKey::EnglishModeActive(SharedEnvironment());
-      if (!repeat && !echo) _controller->handleCapsLock(lock != 0);
+      BOOL switches = ProjectKey::SwitchesMode(*SharedEnvironment().settings, ProjectKey::Setting::kCapsLockToggle);
+      // Only a lock=0 transition right after ClearCapsLockIfOn() can be our synthetic echo.
+      BOOL echo = gCapsLockClearedToOff && lock == 0 && switches;
+      if (!repeat) {
+        if (echo) {
+          gCapsLockClearedToOff = false;
+        } else {
+          if (lock != 0) gCapsLockClearedToOff = false;
+          _controller->handleCapsLock(lock != 0);
+          if (lock != 0 && switches && !IsSecureInputActive() &&
+              !ProjectKey::EnglishModeActive(SharedEnvironment())) {
+            gCapsLockStale = true;
+          }
+        }
+      }
       break;
     }
     case kVK_Shift:
@@ -2186,8 +2530,9 @@ static SEL MenuAction(ProjectKey::MenuCommand command) {
       return handled;
     }
   }
-  if (_controller->isComposing() || key.key != Key::kCharacter || key.characters.size() != 1 ||
-      key.shift || key.control || key.win || key.alt || key.numpad || key.capsLock || event.isARepeat ||
+  if (_controller->isComposing() || _controller->isSymbolKeyboardOpen() || key.key != Key::kCharacter || key.characters.size() != 1 ||
+      (key.shift && std::isalpha(static_cast<unsigned char>(key.characters[0]))) ||
+      key.control || key.win || key.alt || key.numpad || key.capsLock || event.isARepeat ||
       !_controller->personalEnabled() || _controller->englishMode() || !BrowserClient(_client->bundleId) ||
       SharedEnvironment().settings->flag(ProjectKey::Setting::kInputWindow)) {
     return _review->handleKey(key);
@@ -2257,7 +2602,12 @@ static SEL MenuAction(ProjectKey::MenuCommand command) {
                         // Ordinary key releases do no input work. Avoid a synchronous IMK
                         // lookup, but refresh privacy policy before any dictation release.
                         if (event.type == NSEventTypeKeyUp && !self->_heldDictationBinding) return NO;
-                        [self syncContextPolicy:client];
+                        // If secure input became active without a new activation and this very event is a
+                        // physical Caps Lock ON press, preserve the lock the user just enabled for their password.
+                        BOOL isPhysicalCapsLockOn = event.type == NSEventTypeFlagsChanged &&
+                                                    event.keyCode == kVK_CapsLock &&
+                                                    (event.modifierFlags & NSEventModifierFlagCapsLock) != 0;
+                        [self syncContextPolicy:client refreshBundle:NO clearCapsLock:!isPhysicalCapsLockOn];
                         if (event.type != NSEventTypeKeyDown || event.keyCode == kVK_Tab || (self->_reading && self->_reading->client != client)) {
                           self->_reading.reset();
                         }
@@ -2297,6 +2647,7 @@ static SEL MenuAction(ProjectKey::MenuCommand command) {
                             SharedEnvironment().settings->flag(ProjectKey::Setting::kSimplifiedToggle) &&
                             ProjectKey::MatchesShortcut(SimplifiedHotkey(), event.keyCode, event.modifierFlags)) {
                           self->_controller->toggleSimplified();
+                          SyncOnScreenKeyboardLayout();
                           return YES;
                         }
                         if (SharedEnvironment().settings->flag(ProjectKey::Setting::kOcr) &&
@@ -2379,14 +2730,95 @@ static SEL MenuAction(ProjectKey::MenuCommand command) {
 @end
 
 namespace {
+#ifdef PROJECTKEY_TEST
+BOOL (^gOcrPermissionGrantedHook)(void) = nil;
+BOOL (^gOcrPermissionRequestHook)(void) = nil;
+NSString *gOcrPermissionStatusNotificationForTest = nil;
+#endif
+
+void PublishOcrPermissionStatus(BOOL granted, BOOL requested) {
+  NSString *name = PKOcrPermissionStatusNotification;
+#ifdef PROJECTKEY_TEST
+  if (gOcrPermissionStatusNotificationForTest) name = gOcrPermissionStatusNotificationForTest;
+#endif
+  PostSettingsReply(name, @{
+    @"granted" : @(granted),
+    @"requested" : @(requested),
+  });
+}
+
+void HandleOcrPermissionNotification(BOOL requested) {
+  BOOL granted = NO;
+#ifdef PROJECTKEY_TEST
+  if (requested && gOcrPermissionRequestHook) {
+    granted = gOcrPermissionRequestHook();
+  } else if (!requested && gOcrPermissionGrantedHook) {
+    granted = gOcrPermissionGrantedHook();
+  } else {
+    granted = requested ? PKRequestOcrPermission() : PKOcrPermissionGranted();
+  }
+#else
+  granted = requested ? PKRequestOcrPermission() : PKOcrPermissionGranted();
+#endif
+  PublishOcrPermissionStatus(granted, requested);
+}
+
+void StartOcrPermissionObservers() {
+  if (!NSBundle.mainBundle.bundleIdentifier) return;  // bare tests never prompt or publish TCC state
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    NSDistributedNotificationCenter *center = NSDistributedNotificationCenter.defaultCenter;
+    [center addObserverForName:PKQueryOcrPermissionNotification
+                        object:nil
+                         queue:NSOperationQueue.mainQueue
+                    usingBlock:^(NSNotification *) {
+                      HandleOcrPermissionNotification(NO);
+                    }];
+    [center addObserverForName:PKRequestOcrPermissionNotification
+                        object:nil
+                         queue:NSOperationQueue.mainQueue
+                    usingBlock:^(NSNotification *) {
+                      HandleOcrPermissionNotification(YES);
+                    }];
+  });
+}
+
 void InsertOcrTextIfFocused(NSString *text, PKInputController *origin, uint64_t generation) {
   if (generation != gOcrGeneration.load() || ![PKDefaults() boolForKey:PKOcrKey]) return;
   PKInputController *target = gFocused;
   if (target && origin && target == origin) [target insertOcrText:text];
 }
+
+void CheckSecureInputRecovery() {
+  static Recovery recovery;
+  static NSTimer *timer;
+  auto source = CurrentInputSource();
+  bool secure = IsSecureEventInputEnabled();
+  if (recovery.shouldShow(source, secure, NSProcessInfo.processInfo.systemUptime)) {
+    [PKModeIndicator.shared showRecoveryHint:@(Interface::Translate("macOS 因安全輸入切到英文，請切到其他 App 再切回來。", InterfaceLanguage()))];
+  } else if (timer && (secure || source != Recovery::Source::ABC)) {
+    [PKModeIndicator.shared hideRecoveryHint];
+  }
+  // A release need not change the input source or deliver any more IMK events.
+  if (timer && !recovery.watching() && !PKModeIndicator.shared.showingRecoveryHint) {
+    [timer invalidate];
+    timer = nil;
+  } else if (!timer && recovery.watching()) {
+    timer = [NSTimer scheduledTimerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *) { CheckSecureInputRecovery(); }];
+  }
+}
+
+void StartSecureInputRecovery() {
+  CheckSecureInputRecovery();
+  [NSDistributedNotificationCenter.defaultCenter addObserverForName:(__bridge NSString *)kTISNotifySelectedKeyboardInputSourceChanged
+      object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) {
+        CheckSecureInputRecovery();
+      }];
+}
 }  // namespace
 
 void PKStartInputServices(void) {
+  StartSecureInputRecovery();
   if (NSBundle.mainBundle.bundleIdentifier) {
     CheckForUpdate();
     [NSTimer scheduledTimerWithTimeInterval:86400 repeats:YES block:^(NSTimer *) { CheckForUpdate(); }];
@@ -2412,6 +2844,7 @@ void PKStartInputServices(void) {
         }
       }];
   OcrGlobalHotkey::Shared().sync([PKDefaults() boolForKey:PKOcrKey]);
+  StartOcrPermissionObservers();
   TabEventTap::Shared().startObservers();
 }
 
@@ -2422,3 +2855,16 @@ BOOL PKTabEventTapActive(void) {
 void PKShowSettings(void) {
   PKLaunchSettingsApp(NO);
 }
+
+#ifdef PROJECTKEY_TEST
+void PKSetOcrPermissionHooksForTest(BOOL (^grantedHook)(void), BOOL (^requestHook)(void),
+                                    NSString *statusNotificationName) {
+  gOcrPermissionGrantedHook = [grantedHook copy];
+  gOcrPermissionRequestHook = [requestHook copy];
+  gOcrPermissionStatusNotificationForTest = [statusNotificationName copy];
+}
+
+void PKHandleOcrPermissionNotificationForTest(BOOL requested) {
+  HandleOcrPermissionNotification(requested);
+}
+#endif

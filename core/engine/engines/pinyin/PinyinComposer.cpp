@@ -32,6 +32,12 @@ constexpr size_t kMaxCandidateWordsPerSpan = 200;
 constexpr char kLiteralPrefix[] = "_literal_";
 constexpr char kSeparator = '-';
 
+struct KeepMemo {
+  bool& flag;
+  explicit KeepMemo(bool& f) : flag(f) { flag = true; }
+  ~KeepMemo() { flag = false; }
+};
+
 bool IsToneDigit(char c) { return c >= '1' && c <= '5'; }
 
 // Splits a '-' joined reading string into individual syllables.
@@ -89,6 +95,32 @@ const PinyinComposer::Lock* PinyinComposer::lockEndingAt(size_t atomPos) const {
     if (l.atomEnd == atomPos) return &l;
   }
   return nullptr;
+}
+
+void PinyinComposer::insertAtomAt(size_t pos, Atom atom) {
+  std::erase_if(locks_, [&](const Lock& l) { return l.atomStart < pos && pos < l.atomEnd; });
+  for (Lock& l : locks_) {
+    if (l.atomStart >= pos) {
+      l.atomStart++;
+      l.atomEnd++;
+      for (size_t& e : l.sylEnds) e++;
+    }
+  }
+  atoms_.insert(atoms_.begin() + static_cast<ptrdiff_t>(pos), std::move(atom));
+}
+
+void PinyinComposer::eraseAtoms(size_t delStart, size_t delEnd) {
+  if (delStart >= delEnd) return;
+  const size_t removed = delEnd - delStart;
+  std::erase_if(locks_, [&](const Lock& l) { return !(l.atomEnd <= delStart || l.atomStart >= delEnd); });
+  atoms_.erase(atoms_.begin() + static_cast<ptrdiff_t>(delStart), atoms_.begin() + static_cast<ptrdiff_t>(delEnd));
+  for (Lock& l : locks_) {
+    if (l.atomStart >= delEnd) {
+      l.atomStart -= removed;
+      l.atomEnd -= removed;
+      for (size_t& e : l.sylEnds) e -= removed;
+    }
+  }
 }
 
 std::pair<size_t, size_t> PinyinComposer::freeRunBounds(size_t atomPos) const {
@@ -266,17 +298,6 @@ PinyinComposer::KeyResult PinyinComposer::typeReadingKey(char key, bool singleSy
   size_t savedCursor = atomCursor_;
   bool savedOpen = hasOpenSyllable_;
 
-  // Shift any locks starting at or after atomCursor_.
-  auto shiftLocks = [&](ptrdiff_t delta) {
-    for (Lock& l : locks_) {
-      if (l.atomStart >= atomCursor_) {
-        l.atomStart = static_cast<size_t>(static_cast<ptrdiff_t>(l.atomStart) + delta);
-        l.atomEnd = static_cast<size_t>(static_cast<ptrdiff_t>(l.atomEnd) + delta);
-        for (size_t& e : l.sylEnds) e = static_cast<size_t>(static_cast<ptrdiff_t>(e) + delta);
-      }
-    }
-  };
-
   // Explicit apostrophe handling.
   if (key == '\'') {
     std::string open = openKeySlice();
@@ -288,15 +309,13 @@ PinyinComposer::KeyResult PinyinComposer::typeReadingKey(char key, bool singleSy
       for (size_t i = lo; i < hi; i++) runKeys.push_back(atoms_[i].key);
       runKeys.insert(atomCursor_ - lo, 1, '\'');
       if (!canParseRun(runKeys, atomCursor_ - lo + 1)) return KeyResult::kInvalid;
-      shiftLocks(1);
-      atoms_.insert(atoms_.begin() + static_cast<ptrdiff_t>(atomCursor_), Atom{false, '\'', ""});
+      insertAtomAt(atomCursor_, Atom{false, '\'', ""});
       atomCursor_++;
       hasOpenSyllable_ = false;
       symbolsHidden_ = false;
       undoStack_.clear();
-      keepMemo_ = true;
+      KeepMemo keep(keepMemo_);
       walk();
-      keepMemo_ = false;
       return KeyResult::kHandled;
     }
   }
@@ -321,28 +340,24 @@ PinyinComposer::KeyResult PinyinComposer::typeReadingKey(char key, bool singleSy
       hasOpenSyllable_ = false;
       symbolsHidden_ = false;
       undoStack_.clear();
-      keepMemo_ = true;
+      KeepMemo keep(keepMemo_);
       walk();
-      keepMemo_ = false;
       return KeyResult::kHandled;
     } else {
       return KeyResult::kInvalid;
     }
-    shiftLocks(1);
-    atoms_.insert(atoms_.begin() + static_cast<ptrdiff_t>(atomCursor_), Atom{false, accepted, ""});
+    insertAtomAt(atomCursor_, Atom{false, accepted, ""});
     atomCursor_++;
     hasOpenSyllable_ = false;
     symbolsHidden_ = false;
     undoStack_.clear();
-    keepMemo_ = true;
+    KeepMemo keep(keepMemo_);
     walk();
-    keepMemo_ = false;
     return KeyResult::kHandled;
   }
 
   // Normal letter / Shuangpin key.
-  shiftLocks(1);
-  atoms_.insert(atoms_.begin() + static_cast<ptrdiff_t>(atomCursor_), Atom{false, key, ""});
+  insertAtomAt(atomCursor_, Atom{false, key, ""});
   atomCursor_++;
 
   auto [lo, hi] = freeRunBounds(atomCursor_);
@@ -359,9 +374,8 @@ PinyinComposer::KeyResult PinyinComposer::typeReadingKey(char key, bool singleSy
   hasOpenSyllable_ = true;
   symbolsHidden_ = false;
   undoStack_.clear();
-  keepMemo_ = true;
+  KeepMemo keep(keepMemo_);
   walk();
-  keepMemo_ = false;
   return KeyResult::kHandled;
 }
 
@@ -378,21 +392,13 @@ PinyinComposer::KeyResult PinyinComposer::completeWithFirstTone() {
   if (!canParseRun(runKeys, atomCursor_ - lo + 1, &pendingStart) || pendingStart != runKeys.size()) {
     return KeyResult::kInvalid;
   }
-  for (Lock& l : locks_) {
-    if (l.atomStart >= atomCursor_) {
-      l.atomStart++;
-      l.atomEnd++;
-      for (size_t& e : l.sylEnds) e++;
-    }
-  }
-  atoms_.insert(atoms_.begin() + static_cast<ptrdiff_t>(atomCursor_), Atom{false, '1', ""});
+  insertAtomAt(atomCursor_, Atom{false, '1', ""});
   atomCursor_++;
   hasOpenSyllable_ = false;
   symbolsHidden_ = false;
   undoStack_.clear();
-  keepMemo_ = true;
+  KeepMemo keep(keepMemo_);
   walk();
-  keepMemo_ = false;
   return KeyResult::kHandled;
 }
 
@@ -411,14 +417,7 @@ bool PinyinComposer::insertLiteral(const std::string& text) {
 
 bool PinyinComposer::insertSymbols(const std::string& reading, const std::string&) {
   if (!lm_->hasUnigrams(reading)) return false;
-  for (Lock& l : locks_) {
-    if (l.atomStart >= atomCursor_) {
-      l.atomStart++;
-      l.atomEnd++;
-      for (size_t& e : l.sylEnds) e++;
-    }
-  }
-  atoms_.insert(atoms_.begin() + static_cast<ptrdiff_t>(atomCursor_), Atom{true, 0, reading});
+  insertAtomAt(atomCursor_, Atom{true, 0, reading});
   atomCursor_++;
   hasOpenSyllable_ = false;
   symbolsHidden_ = false;
@@ -432,26 +431,22 @@ bool PinyinComposer::backspace() {
   undoStack_.clear();
   symbolsHidden_ = false;
 
-  // If immediately after a confirmed lock, delete the last syllable of that lock (unlocking any earlier syllables).
-  if (const Lock* lk = lockEndingAt(atomCursor_)) {
-    size_t delStart = lk->atomStart;
-    size_t delEnd = lk->atomEnd;
-    if (lk->sylEnds.size() > 1) {
-      // Keep syllables before the last one, remove the last syllable's atoms, and unlock the rest.
-      delStart = lk->sylEnds[lk->sylEnds.size() - 2];
-    }
-    size_t removed = delEnd - delStart;
-    // Remove this lock and shift later locks.
-    std::erase_if(locks_, [&](const Lock& l) { return l.atomStart == lk->atomStart && l.atomEnd == lk->atomEnd; });
-    atoms_.erase(atoms_.begin() + static_cast<ptrdiff_t>(delStart), atoms_.begin() + static_cast<ptrdiff_t>(delEnd));
-    atomCursor_ = delStart;
-    for (Lock& l : locks_) {
-      if (l.atomStart >= delEnd) {
-        l.atomStart -= removed;
-        l.atomEnd -= removed;
-        for (size_t& e : l.sylEnds) e -= removed;
+  // If immediately after or inside a confirmed lock, delete the syllable ending at atomCursor_
+  // (unlocking any remaining syllables of that lock).
+  if (const Lock* lk = lockContaining(atomCursor_ - 1)) {
+    size_t delStart = atomCursor_ - 1;
+    size_t delEnd = atomCursor_;
+    size_t sylStart = lk->atomStart;
+    for (size_t end : lk->sylEnds) {
+      if (end == atomCursor_) {
+        delStart = sylStart;
+        delEnd = end;
+        break;
       }
+      sylStart = end;
     }
+    eraseAtoms(delStart, delEnd);
+    atomCursor_ = delStart;
     hasOpenSyllable_ = false;
     walk();
     return true;
@@ -460,15 +455,8 @@ bool PinyinComposer::backspace() {
   // Otherwise erase exactly one raw key atom (or special atom) before atomCursor_.
   size_t eraseAt = atomCursor_ - 1;
   bool wasSpecial = atoms_[eraseAt].isSpecial;
-  atoms_.erase(atoms_.begin() + static_cast<ptrdiff_t>(eraseAt));
+  eraseAtoms(eraseAt, eraseAt + 1);
   atomCursor_--;
-  for (Lock& l : locks_) {
-    if (l.atomStart > eraseAt) {
-      l.atomStart--;
-      l.atomEnd--;
-      for (size_t& e : l.sylEnds) e--;
-    }
-  }
   hasOpenSyllable_ = !wasSpecial && atomCursor_ > 0 && !atoms_[atomCursor_ - 1].isSpecial &&
                      !IsToneDigit(atoms_[atomCursor_ - 1].key) && atoms_[atomCursor_ - 1].key != '\'' &&
                      !lockEndingAt(atomCursor_);
@@ -484,17 +472,7 @@ bool PinyinComposer::deleteForward() {
   if (cursor_ >= syllables_.size()) return false;
   size_t delStart = syllables_[cursor_].atomStart;
   size_t delEnd = syllables_[cursor_].atomEnd;
-  size_t removed = delEnd - delStart;
-  // Drop any lock overlapping [delStart, delEnd).
-  std::erase_if(locks_, [&](const Lock& l) { return !(l.atomEnd <= delStart || l.atomStart >= delEnd); });
-  atoms_.erase(atoms_.begin() + static_cast<ptrdiff_t>(delStart), atoms_.begin() + static_cast<ptrdiff_t>(delEnd));
-  for (Lock& l : locks_) {
-    if (l.atomStart >= delEnd) {
-      l.atomStart -= removed;
-      l.atomEnd -= removed;
-      for (size_t& e : l.sylEnds) e -= removed;
-    }
-  }
+  eraseAtoms(delStart, delEnd);
   atomCursor_ = delStart;
   hasOpenSyllable_ = false;
   walk();
@@ -517,16 +495,8 @@ void PinyinComposer::setCursor(size_t cursor) {
 void PinyinComposer::clearPendingReading() {
   if (!pendingRaw_.empty() && atomCursor_ >= pendingRaw_.size()) {
     size_t delStart = atomCursor_ - pendingRaw_.size();
-    size_t removed = pendingRaw_.size();
-    atoms_.erase(atoms_.begin() + static_cast<ptrdiff_t>(delStart), atoms_.begin() + static_cast<ptrdiff_t>(atomCursor_));
+    eraseAtoms(delStart, atomCursor_);
     atomCursor_ = delStart;
-    for (Lock& l : locks_) {
-      if (l.atomStart > delStart) {
-        l.atomStart -= removed;
-        l.atomEnd -= removed;
-        for (size_t& e : l.sylEnds) e -= removed;
-      }
-    }
     pendingRaw_.clear();
   }
   hasOpenSyllable_ = false;
@@ -561,21 +531,23 @@ std::string PinyinComposer::popFront(size_t count) {
   if (count == 0 || count > syllables_.size()) return "";
   std::string text;
   for (const Segment& seg : segments_) {
-    if (seg.start < count) text += seg.text;
+    if (seg.start >= count) break;
+    if (seg.start + seg.length <= count) {
+      text += seg.text;
+    } else {
+      const size_t take = count - seg.start;
+      size_t endByte = 0;
+      for (size_t i = 0; i < take && endByte < seg.text.size(); ++i) NextCodePoint(seg.text, endByte);
+      text.append(seg.text, 0, endByte);
+    }
   }
   size_t cutAtom = syllables_[count - 1].atomEnd;
-  atoms_.erase(atoms_.begin(), atoms_.begin() + static_cast<ptrdiff_t>(cutAtom));
+  eraseAtoms(0, cutAtom);
   atomCursor_ = atomCursor_ > cutAtom ? atomCursor_ - cutAtom : 0;
-  std::erase_if(locks_, [&](const Lock& l) { return l.atomEnd <= cutAtom; });
-  for (Lock& l : locks_) {
-    l.atomStart = l.atomStart > cutAtom ? l.atomStart - cutAtom : 0;
-    l.atomEnd -= cutAtom;
-    for (size_t& e : l.sylEnds) e = e > cutAtom ? e - cutAtom : 0;
-  }
   recentSinglePicks_.clear();
   undoStack_.clear();
   decoder_.popRefined(cutAtom);
-  setTextBefore(decoder_.hanBefore() + text);
+  setTextBefore(decoder_.rawTextBefore() + text);
   walk();
   return text;
 }
@@ -601,17 +573,38 @@ void PinyinComposer::setTextBefore(const std::string& text) {
 }
 
 void PinyinComposer::setSentenceModel(std::shared_ptr<const SentenceModel> sentences) {
-  sentences_ = sentences && sentences->isLoaded() ? std::move(sentences) : nullptr;
+  sentences_ = sentences && sentences->isCausal() ? std::move(sentences) : nullptr;
   decoder_.setSentenceModel(sentences_);
+  walk();
+}
+
+void PinyinComposer::setBidirectionalModel(std::shared_ptr<const SentenceModel> bidirectional) {
+  bidirectional_ = bidirectional && bidirectional->isLoaded() && bidirectional->isBidirectional()
+                       ? std::move(bidirectional)
+                       : nullptr;
+  decoder_.setBidirectionalModel(bidirectional_);
+  walk();
+}
+
+void PinyinComposer::setRewardModel(std::shared_ptr<const SentenceModel> reward) {
+  auto ok = reward && reward->isLoaded() && reward->isRewardReranker() ? std::move(reward) : nullptr;
+  decoder_.setRewardModel(std::move(ok));
+  walk();
+}
+
+void PinyinComposer::setPKBPEModel(std::shared_ptr<const PKBPEModel> pkbpe) {
+  auto ok = pkbpe && pkbpe->isLoaded() ? std::move(pkbpe) : nullptr;
+  decoder_.setPKBPEModel(std::move(ok));
   walk();
 }
 
 bool PinyinComposer::refine() {
   if (!decoder_.refinePending()) return false;
   std::string before = text();
-  refining_ = keepMemo_ = true;
+  KeepMemo keep(keepMemo_);
+  refining_ = true;
   walk();
-  refining_ = keepMemo_ = false;
+  refining_ = false;
   return text() != before;
 }
 
@@ -641,7 +634,8 @@ void PinyinComposer::clear() {
   if (!FileReads::kComposersKeepPages) {
     if (bigram_) bigram_->releasePages();
     if (chars_) chars_->releasePages();
-    if (sentences_) sentences_->releasePages();
+    if (sentences_) sentences_->releaseComposedPages();
+    if (bidirectional_) bidirectional_->releaseComposedPages();
     if (lm_) lm_->releasePages();
   }
   FileReads::DropCache();
@@ -708,13 +702,27 @@ void PinyinComposer::walk() {
 
   Lattice lattice;
   lattice.length = latticeLen;
+  lattice.memoKeys.resize(latticeLen);
+  for (size_t li = 0; li < latticeLen; ++li) {
+    const size_t ai = toAtom(li);
+    std::string& key = lattice.memoKeys[li];
+    if (const Lock* lk = lockContaining(ai)) {
+      key = "\x01" + std::to_string(ai - lk->atomStart) + ":" + lk->reading + "\x02" + lk->text;
+      if (lk->isMacro) key.push_back('\x03');
+    } else if (atoms_[ai].isSpecial) {
+      key = "\x04" + atoms_[ai].reading;
+    } else {
+      key.assign(1, atoms_[ai].key);
+    }
+    if (ai == atomCursor_) key.push_back('\x05');
+  }
   lattice.allowPickExtension = false;
   lattice.allowSandhi = false;
   lattice.markDoubtful = false;
   lattice.softSingleToneless = true;
   lattice.isRomanized = true;
   lattice.readingShown = false;
-  lattice.keepMemo = false;  // atom-indexed spans change dynamically; keep clean
+  lattice.keepMemo = keepMemo_;
   lattice.refining = refining_;
 
   // Metadata lookup to reconstruct syllable spans from winning LatticeDecoder segments.
@@ -820,6 +828,7 @@ void PinyinComposer::walk() {
         ln.unitCount = span.syllableCount;
         ln.reading = span.canonicalReading;
         ln.punctuation = false;
+        ln.abbreviated = span.hasInitial;
         ln.extraPenalty = span.splitPenalty;
         ln.unigramsOwned.reserve(span.words.size());
         for (const MatchedWord& mw : span.words) {

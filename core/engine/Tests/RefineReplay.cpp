@@ -99,12 +99,23 @@ int main(int argc, char** argv) {
     std::cerr << "cannot load the models\n";
     return 1;
   }
+  std::shared_ptr<SentenceModel> bidirectional;
+  if (std::FILE* file = std::fopen((dir + "bidir.bin").c_str(), "rb")) {
+    std::fclose(file);
+    auto modelPtr = std::make_shared<SentenceModel>();
+    if (!modelPtr->load(dir + "bidir.bin") || !modelPtr->isBidirectional()) {
+      std::cerr << "cannot load " << dir << "bidir.bin\n";
+      return 1;
+    }
+    bidirectional = std::move(modelPtr);
+  }
 
   if (mode == "cancel") {
     RefineCoordinator refines;
     refines.setPost([] {});
     Composer composer(lm, bigram, nullptr, Composer::kContextWeight, Composer::kTrigramWeight, chars);
     composer.setSentenceModel(sentences);
+    if (bidirectional) composer.setBidirectionalModel(bidirectional);
     composer.setDeferredRerank(true);
     std::mt19937 random(7);
     std::vector<double> stops;
@@ -151,6 +162,7 @@ int main(int argc, char** argv) {
   env.bigram = bigram;
   env.chars = chars;
   env.sentences = sentences;
+  env.bidirectional = bidirectional;
   if (mode != "sync") env.refines->setPost([&] { posted = true; });
   SentClient client;
   std::ofstream candidates;

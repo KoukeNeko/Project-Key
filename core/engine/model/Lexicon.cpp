@@ -38,6 +38,7 @@ constexpr double kReadingFloorScore = -6.5;
 constexpr double kReadingDeadzone = -1.5;
 constexpr double kReadingMassWeight = 0.5;
 constexpr double kRareMassRatio = -1.5;
+constexpr double kRareFloorMassRatio = -2.4;
 constexpr uint64_t kPriorRareBit = uint64_t{1} << 63;
 constexpr uint64_t kPriorKeyMask = ~kPriorRareBit;
 constexpr double kEmojiScore = -10.0;
@@ -112,6 +113,9 @@ std::vector<std::string> ExpandAlternatives(const std::string& reading) {
   return readings;
 }
 
+// English has no Mandarin reading: those words are english-phrases.txt's.
+constexpr char kEnglishElsewhere[] = "請改加到「英文自訂詞」，否則不會出現";
+
 std::pair<int, std::string> FirstBadLine(const std::string& text, const std::string& name, Romanization romanization) {
   std::istringstream lines(text);
   std::string line;
@@ -131,7 +135,13 @@ std::pair<int, std::string> FirstBadLine(const std::string& text, const std::str
     }
     std::string where = name + "第 " + std::to_string(number) + " 行的";
     if (IsRomanized(reading)) {
-      if (PhraseGrid(romanization, reading).empty()) return {number, where + "拼音「" + reading + "」無法辨識，不會出現"};
+      if (PhraseGrid(romanization, reading).empty()) {
+        // Orca Slicer: the second word is no reading, which would have a tone digit or a hyphen.
+        if (name == "自訂詞" && !EnglishPhrases(line).empty() && reading.find_first_of("-012345") == std::string::npos) {
+          return {number, name + "第 " + std::to_string(number) + " 行" + kEnglishElsewhere};
+        }
+        return {number, where + "拼音「" + reading + "」無法辨識，不會出現"};
+      }
     } else if (!valid) {
       return {number, where + "注音「" + reading + "」無法辨識，不會出現"};
     }
@@ -297,10 +307,13 @@ void ResolveWordOnlyFiles(std::string& phrases, std::string& excluded, std::stri
         out += line + '\n';
         continue;
       }
+      auto fail = [&](const std::string& what) {
+        if (err.first) return;
+        bool english = &text == &phrases && !EnglishPhrases(word).empty();
+        err = {number, name + "第 " + std::to_string(number) + " 行" + (english ? kEnglishElsewhere : what)};
+      };
       if (chars.size() > kMaxSpan) {
-        if (err.first == 0) {
-          err = {number, name + "第 " + std::to_string(number) + " 行超過 " + std::to_string(kMaxSpan) + " 個字，不會出現"};
-        }
+        fail("超過 " + std::to_string(kMaxSpan) + " 個字，不會出現");
         out += '\n';
         continue;
       }
@@ -346,17 +359,9 @@ void ResolveWordOnlyFiles(std::string& phrases, std::string& excluded, std::stri
         }
       }
       if (!std::isfinite(dp[n])) {
-        if (err.first == 0) {
-          size_t furthest = 0;
-          for (size_t i = n; i > 0; i--) {
-            if (std::isfinite(dp[i])) {
-              furthest = i;
-              break;
-            }
-          }
-          err = {number, name + "第 " + std::to_string(number) + " 行的「" + std::string(chars[furthest].bytes) +
-                             "」查不到讀音，請手動附上注音，否則不會出現"};
-        }
+        size_t furthest = n;
+        while (furthest > 0 && !std::isfinite(dp[furthest])) furthest--;
+        fail("的「" + std::string(chars[furthest].bytes) + "」查不到讀音，請手動附上注音，否則不會出現");
         out += '\n';
         continue;
       }
@@ -557,8 +562,16 @@ void Lexicon::buildReadingPriors() const {
             if (bestMass > 0.0) {
               double massRatio = myMass > 0.0 ? std::log10(myMass / bestMass) : -LatticeDecoder::kReadingCap;
               if (s <= kReadingFloorScore) penalty = std::min(penalty, kReadingMassWeight * massRatio);
-              rare = s <= kReadingFloorScore && raw <= -LatticeDecoder::kReadingCap && massRatio <= kRareMassRatio &&
-                     std::string_view("的得地").find(utf8) == std::string_view::npos;
+              // A floor reading (-6.8) of a mid-frequency character (bestSingle < -3.3) can never
+              // reach raw <= -kReadingCap (-3.5), so also flag exact-floor readings (<= -6.75)
+              // whose single-char gap passes the deadzone and whose phrase mass is vanishingly
+              // small (<= 1/250 of main), without flagging scored readings like 血 ㄒㄩㄝˋ (-6.62).
+              const bool rareGap = raw <= -LatticeDecoder::kReadingCap
+                                       ? s <= kReadingFloorScore && massRatio <= kRareMassRatio
+                                       : s <= kReadingFloor && raw <= kReadingDeadzone &&
+                                             massRatio <= kRareFloorMassRatio;
+              rare = rareGap &&
+                     std::string_view("的得地哪誰").find(utf8) == std::string_view::npos;
             }
           }
         }

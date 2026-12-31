@@ -68,9 +68,16 @@ bool IsAcceptable(int vk, int mods, bool allowLoneModifier, bool allowGlobalKeys
   if ((vk >= VK_SHIFT && vk <= VK_MENU) || vk == VK_LWIN || vk == VK_RWIN || IsModifier(vk, allowGlobalKeys)) return false;
   if (mods == kModAlt && (vk == VK_F4 || vk == VK_TAB || vk == VK_ESCAPE)) return false;  // Windows' own
   if (mods & (kModControl | kModAlt | (allowGlobalKeys ? kModWin : 0))) return true;
-  // Shift with punctuation, as Shift+` is the emoji key.
+  // Shift with punctuation, as Shift+` is the emoji key; classify the shifted character so German
+  // Shift+ß (?) is allowed while Shift+Ö/Ä/Ü stay rejected.
   if (!allowLoneModifier && mods == kModShift && ((vk >= VK_OEM_1 && vk <= VK_OEM_3) || (vk >= VK_OEM_4 && vk <= VK_OEM_8) || vk == VK_OEM_102)) {
-    return true;
+    BYTE state[256]{};
+    state[VK_SHIFT] = 0x80;
+    wchar_t buf[8]{};
+    UINT scan = MapVirtualKeyW(static_cast<UINT>(vk), MAPVK_VK_TO_VSC);
+    int len = ToUnicodeEx(static_cast<UINT>(vk), scan, state, buf, 8, 4, GetKeyboardLayout(0));
+    wchar_t ch = (len != 0 && buf[0]) ? buf[0] : static_cast<wchar_t>(MapVirtualKeyW(static_cast<UINT>(vk), MAPVK_VK_TO_CHAR) & 0x7FFF);
+    if (!ch || !iswalpha(static_cast<wint_t>(ch))) return true;
   }
   return (vk >= VK_F1 && vk <= VK_F24) || vk == VK_APPS || vk == VK_INSERT || vk == VK_DELETE || vk == VK_HOME || vk == VK_END ||
          vk == VK_PRIOR || vk == VK_NEXT || vk == VK_SCROLL || vk == VK_PAUSE || vk == VK_NUMLOCK ||

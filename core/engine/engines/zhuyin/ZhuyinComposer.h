@@ -29,6 +29,7 @@ struct ZhuyinMixedConfig {
   std::function<bool(const std::string&)> isEnglish;
   bool englishEnabled = false;
   bool englishPhraseFirst = false;
+  std::function<bool(const std::string&)> isEnglishPrefix = {};
 };
 
 class ZhuyinComposer final : public GridComposer {
@@ -85,6 +86,9 @@ class ZhuyinComposer final : public GridComposer {
   void setTextBefore(const std::string& text) override;
   void clear() override;
   void setSentenceModel(std::shared_ptr<const SentenceModel> sentences) override;
+  void setBidirectionalModel(std::shared_ptr<const SentenceModel> bidirectional) override;
+  void setRewardModel(std::shared_ptr<const SentenceModel> reward) override;
+  void setPKBPEModel(std::shared_ptr<const PKBPEModel> pkbpe) override;
   void setRerankOpen(bool rerankOpen) override { rerankOpen_ = rerankOpen; }
   void setOpenWord(bool openWord) override { openWord_ = openWord; }
   bool refinePending() const override { return decoder_.refinePending() && !refined_; }
@@ -107,6 +111,9 @@ class ZhuyinComposer final : public GridComposer {
   bool insertMixedPunctuation(char key, const std::string& halfWidth = "");
   bool trailingPureEnglish() const;
   bool insertEnglishSpace();
+  // When switching from Chinese to English mid-word, strips trailing untoned Zhuyin slots and pending keys
+  // at the end of the composition and returns their raw ASCII keys so the English word continues unbroken.
+  std::string takePendingEnglish(bool* mutatedGrid = nullptr);
   bool startsNumber(char key) const;
   bool continueNumber(char key);
   void finishNumber(std::string_view symbol = {});
@@ -141,6 +148,7 @@ class ZhuyinComposer final : public GridComposer {
     bool hasLeadingCapital = false;
     bool locked = false;
     bool fallback = false;  // unknown alphanumeric fallback (can still yield to Zhuyin on Space)
+    bool emoticon = false;  // recognized chat emoticon (-_-, ._., ;_;, O.O, o.o)
   };
 
   bool applyChoice(size_t start, const Candidate& candidate, const Segment& segment,
@@ -169,6 +177,9 @@ class ZhuyinComposer final : public GridComposer {
     bool domain = false;
   };
 
+  KeyResult takeReadingKey(char key, bool singleSyllable);
+  KeyResult takeFirstTone();
+  KeyResult dropStraySymbol(KeyResult result);
   KeyResult insertPendingSyllable(const Formosa::Mandarin::BopomofoReadingBuffer& untoned,
                                   const std::string& sylKeys, bool sylOverwritten, bool deferWalk = false);
   bool startsSyllable(char key) const;
@@ -194,6 +205,8 @@ class ZhuyinComposer final : public GridComposer {
 
   bool insertSpaceSlot();
   bool cachedIsEnglish(const std::string& text) const;
+  bool cachedIsEnglishPrefix(const std::string& prefix) const;
+  bool hasEnglishPrefix(const std::string& prefix) const;
   std::optional<std::string> englishOf(const std::string& typed, char cap) const;
   bool isZhuyinOnly(const std::string& keys) const;
   bool spellsSyllables(const std::string& keys, size_t through) const;
@@ -214,10 +227,18 @@ class ZhuyinComposer final : public GridComposer {
   void addZhuyinEdges(KeyRun& run) const;
   void addPhraseEdges(KeyRun& run) const;
   void addReorderedEdges(KeyRun& run) const;
-  void addNumberEdges(KeyRun& run) const;
-  void addTrailingNumberEdges(KeyRun& run, const std::vector<bool>& englishEnds) const;
-  void addMixedWordEdges(KeyRun& run) const;
-  void addEnglishEdges(KeyRun& run) const;
+  void addPunctuationRunEdges(KeyRun& run, size_t i) const;
+  void addNumberSpanEdges(KeyRun& run, size_t start, size_t i, bool trailing, bool leadingMultiDot, bool splitField,
+                          std::vector<bool>& numberChunkStarts) const;
+  void addNumberEdges(KeyRun& run, size_t i, bool onlyDigits, std::vector<bool>& numberChunkStarts) const;
+  void addFormattedNumberEdges(KeyRun& run, size_t i, const std::vector<std::vector<size_t>>& phrasesByFrom) const;
+  void addTrailingNumberEdges(KeyRun& run, size_t k, std::vector<bool>& numberChunkStarts) const;
+  void addMixedWordEdges(KeyRun& run, size_t i) const;
+  void addEnglishEdges(KeyRun& run, size_t i) const;
+  bool isZhuyinPunct(char key) const;
+  bool isDigitJoinPunct(char key) const;
+  bool isLiteralRunKey(char key) const;
+  bool splitsDigitField(const KeyRun& run, size_t i) const;
   bool isCleanZhuyinSpan(const KeyRun& run, size_t from, size_t to) const;
   bool isSingleCorrectedOpen(std::string_view token) const;
   bool spellsCleanZhuyin(std::string_view token) const;
@@ -229,17 +250,21 @@ class ZhuyinComposer final : public GridComposer {
   void addMixedCaseEdge(KeyRun& run, size_t i, size_t j, const std::string& slice, char cap) const;
   void addPunctuatedEdge(KeyRun& run, size_t i, size_t j, const std::string& typed, char cap) const;
   void addWordEdge(KeyRun& run, size_t i, size_t j, const std::string& typed, char cap) const;
+  void addEnglishPrefixEdge(KeyRun& run, size_t i, char cap) const;
   std::vector<Edge> bestPath(const KeyRun& run) const;
   void insertPath(const KeyRun& run, const std::vector<Edge>& bestEdges);
   void offerRunnerUps(const KeyRun& run, const std::vector<Edge>& bestEdges, bool hasMixedEdge);
   bool isNumberSlot(size_t cursor) const;
+  bool isLiteralRunSlot(size_t cursor) const;
   bool numberSpells(char tone) const;
-  bool insertNumberKey(char key, bool kept = false);
-  void keepNumber(size_t cursor);
+  bool tryReparseWithKey(char key, const std::function<bool()>& accept);
+  bool insertLiteralKey(char key, bool kept = false);
+  void keepLiteralRun(size_t cursor);
   std::optional<std::pair<std::string, Candidate>> numberOffer(size_t at) const;
 
   std::shared_ptr<const CharModel> chars_;
   std::shared_ptr<const SentenceModel> sentences_;
+  std::shared_ptr<const SentenceModel> bidirectional_;
   // The sentence model's reranks (refine, refineJob), apart from the key walks' decoder_: a rerank can then run on
   // another thread while keys are typed. Shared with a job, which can outlive the composer.
   std::shared_ptr<LatticeDecoder> refiner_;
@@ -259,6 +284,7 @@ class ZhuyinComposer final : public GridComposer {
   std::vector<SlotMeta> meta_;
   Formosa::Mandarin::BopomofoReadingBuffer reading_;
   bool readingShown_ = false;
+  size_t unbrokenFrom_ = 0;  // each syllable from this slot on was ended by the next one's key
   bool rerankOpen_ = false;
   std::string pendingKeys_;
   std::vector<PendingAlt> pendingAlts_;
@@ -272,6 +298,7 @@ class ZhuyinComposer final : public GridComposer {
   std::vector<RunnerUpOffer> runnerUps_;
   std::unordered_map<char, std::string> mixedPunctReadings_;  // remembers half/full reading for unlocked @/_/+
   mutable std::unordered_map<std::string, bool> englishCache_;
+  mutable std::unordered_map<std::string, bool> englishPrefixCache_;
 
   struct Choice {
     size_t start = 0, length = 0;

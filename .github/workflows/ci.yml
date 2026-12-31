@@ -96,6 +96,15 @@ jobs:
         shell: pwsh
         env:
           PROJECTKEY_LLAMA: ${{ github.workspace }}\llama.cpp
+      # Not on windows-11-arm, where no program can bring its window to the front (actions/runner-images#14049).
+      - name: Type through IMM32
+        if: matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          $dll = "$PWD\platforms\windows\build\out\ProjectKey.dll"
+          $register = Start-Process regsvr32.exe -ArgumentList '/s', "`"$dll`"" -Wait -PassThru
+          if ($register.ExitCode) { throw "regsvr32 failed with exit code $($register.ExitCode)" }
+          platforms\windows\build\obj\imm32test\ProjectKeyServer.exe
       - name: Package Windows artifact
         shell: pwsh
         run: |

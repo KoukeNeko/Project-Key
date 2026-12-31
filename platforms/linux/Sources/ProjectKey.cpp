@@ -234,6 +234,8 @@ FCITX_CONFIGURATION(
     fcitx::OptionWithAnnotation<AddWordCursor, AddWordCursorI18NAnnotation> addWordCursor{
         this, "AddWordCursor", "加詞後游標", static_cast<AddWordCursor>(Settings::DefaultValue(Setting::kAddWordCursor))};
     fcitx::Option<bool> rememberChoices{this, "RememberChoices", "記住選過的字", DefaultFlag(Setting::kRememberChoices)};
+    fcitx::Option<bool> textSnippets{this, "TextSnippets", "啟用文字範本", DefaultFlag(Setting::kTextSnippets)};
+    fcitx::Option<bool> textSnippetsInEnglish{this, "TextSnippetsInEnglish", "英文模式也啟用", DefaultFlag(Setting::kTextSnippetsInEnglish)};
     fcitx::OptionWithAnnotation<ProofMode, ProofModeI18NAnnotation> proofPreview{
         this, "ProofPreview", "輸入時的整句預覽", static_cast<ProofMode>(Settings::DefaultValue(Setting::kProofPreview))};
     fcitx::OptionWithAnnotation<ProofMode, ProofModeI18NAnnotation> choosingProof{
@@ -253,6 +255,7 @@ FCITX_CONFIGURATION(
     // A bit per mark (ProjectKey::kWidthMarks), which only Project Key's settings windows can show.
     fcitx::HiddenOption<int> halfWidthMarks{this, "HalfWidthMarks", "", Settings::DefaultValue(Setting::kHalfWidthMarks)};
     fcitx::Option<bool> backslashKey{this, "BackslashKey", "\\ 鍵輸入反斜線", DefaultFlag(Setting::kBackslashKey)};
+    fcitx::Option<bool> symbolKeyboard{this, "SymbolKeyboard", "鍵盤式符號表", DefaultFlag(Setting::kSymbolKeyboard)};
     fcitx::Option<bool> modePerApp{this, "ModePerApp", "記住各 App 的輸入狀態", DefaultFlag(Setting::kModePerApp)};
     fcitx::Option<bool> showModeOnFocus{this, "ShowModeOnFocus", "聚焦時顯示輸入模式", DefaultFlag(Setting::kShowModeOnFocus)};
     fcitx::Option<bool> showWidthFill{this, "ShowWidthFill", "顯示全半形底色", DefaultFlag(Setting::kShowWidthFill)};
@@ -263,6 +266,9 @@ FCITX_CONFIGURATION(
     fcitx::Option<bool> japaneseTraditional{this, "JapaneseTraditional", "日文傳統變換", DefaultFlag(Setting::kJapaneseTraditional)};
     fcitx::Option<bool> typingCandidates{this, "TypingCandidates", "輸入時顯示候選字", DefaultFlag(Setting::kTypingCandidates)};
     fcitx::Option<bool> inputWindow{this, "InputWindow", "獨立輸入視窗", DefaultFlag(Setting::kInputWindow)};
+    fcitx::Option<int, fcitx::IntConstrain> inputWindowScale{
+        this, "InputWindowScale", "獨立輸入視窗縮放比例", Settings::DefaultValue(Setting::kInputWindowScale),
+        fcitx::IntConstrain(Metrics::kMinInputWindowScale, Metrics::kMaxInputWindowScale)};
     fcitx::Option<bool> englishToZhuyin{this, "EnglishToZhuyin", "Tab 英文轉中文或日文", DefaultFlag(Setting::kEnglishToZhuyin)};
     fcitx::Option<bool> zhuyinToEnglish{this, "ZhuyinToEnglish", "Tab 中文或日文轉英文", DefaultFlag(Setting::kZhuyinToEnglish)};
     fcitx::Option<bool> traditionalChinese{this, "TraditionalChinese", "繁體中文", DefaultFlag(Setting::kTraditionalChinese)};
@@ -340,6 +346,8 @@ class ConfigSettings : public Settings {
       case Setting::kReturnAction: return static_cast<int>(*config_.returnAction);
       case Setting::kAddWordCursor: return static_cast<int>(*config_.addWordCursor);
       case Setting::kRememberChoices: return *config_.rememberChoices;
+      case Setting::kTextSnippets: return *config_.textSnippets;
+      case Setting::kTextSnippetsInEnglish: return *config_.textSnippetsInEnglish;
       case Setting::kEnglishMode: return *config_.englishMode;
       case Setting::kShiftToggle: return *config_.shiftToggle;
       case Setting::kShiftSide: return static_cast<int>(*config_.shiftSide);
@@ -348,6 +356,7 @@ class ConfigSettings : public Settings {
       case Setting::kHalfWidthPunctuation: return static_cast<int>(*config_.halfWidthPunctuation);
       case Setting::kHalfWidthMarks: return *config_.halfWidthMarks;
       case Setting::kBackslashKey: return *config_.backslashKey;
+      case Setting::kSymbolKeyboard: return *config_.symbolKeyboard;
       case Setting::kModePerApp: return *config_.modePerApp;
       case Setting::kGameMode: break;  // not offered here yet
       case Setting::kOcr: return *config_.ocr;
@@ -363,6 +372,7 @@ class ConfigSettings : public Settings {
       case Setting::kJapaneseTraditional: return *config_.japaneseTraditional;
       case Setting::kTypingCandidates: return *config_.typingCandidates;
       case Setting::kInputWindow: return *config_.inputWindow;
+      case Setting::kInputWindowScale: return *config_.inputWindowScale;
       case Setting::kCapsLockToggle: return *config_.capsLockToggle;
       case Setting::kEnglishToZhuyin: return *config_.englishToZhuyin;
       case Setting::kZhuyinToEnglish: return *config_.zhuyinToEnglish;
@@ -448,12 +458,13 @@ std::string TakeAnnouncement(InputPanel& panel) {
   }
 }
 
-// With Caps Lock the 中/英 switch, its light shows 英, as on the other platforms, and goes out when
-// Project Key is left, or the next input method would type capitals. A press sets the lock unlike the
-// mode it leaves, which the engine then switches to, so only the other switches change it here.
+// Never turn Caps Lock on synthetically: Shift/Tab/focus switches must not mutate XKB Lock state.
+// Only clear a lock left on by a physical Caps Lock press when leaving English mode or Project Key,
+// so the next input method or password field does not type capitals.
 // shortcut: X11 only; under Wayland the compositor owns the lock and offers an input method no way to set it.
 void SyncCapsLock(const Environment& env, bool leaving) {
   if (!SwitchesMode(*env.settings, Setting::kCapsLockToggle) || std::getenv("WAYLAND_DISPLAY") || !std::getenv("DISPLAY")) return;
+  if (!leaving && EnglishModeActive(env)) return;
   static struct X11CapsLock {
     xcb_connection_t* conn = nullptr;
     bool unsupported = false;
@@ -481,8 +492,12 @@ void SyncCapsLock(const Environment& env, bool leaving) {
       return;
     }
   }
-  uint8_t lock = !leaving && EnglishModeActive(env) ? XCB_MOD_MASK_LOCK : 0;
-  xcb_xkb_latch_lock_state(state.conn, XCB_XKB_ID_USE_CORE_KBD, XCB_MOD_MASK_LOCK, lock, 0, 0, 0, 0, 0);
+  xcb_xkb_get_state_reply_t* cur =
+      xcb_xkb_get_state_reply(state.conn, xcb_xkb_get_state(state.conn, XCB_XKB_ID_USE_CORE_KBD), nullptr);
+  bool locked = cur && (cur->lockedMods & XCB_MOD_MASK_LOCK) != 0;
+  free(cur);
+  if (!locked) return;
+  xcb_xkb_latch_lock_state(state.conn, XCB_XKB_ID_USE_CORE_KBD, XCB_MOD_MASK_LOCK, 0, 0, 0, 0, 0, 0);
   xcb_flush(state.conn);
 }
 
@@ -621,10 +636,22 @@ class Session : public fcitx::InputContextProperty, public Client {
   // its top line, then the selection's row as the candidate list, or the
   // expanded grid's rows as lines of text.
   void showPanel(const PanelContent& content) override {
-    if (panel_.keyboardShown()) {  // the candidates go in the keyboard, as on macOS
-      panel_.hide(ic_);
-      panel_.setKeyboardContent(content);
-      return;
+    if (panel_.keyboardShown()) {
+      if (content.symbolKeyboard) {
+        panel_.setKeyboardContent(std::nullopt);
+      } else {  // the candidates go in the keyboard, as on macOS
+        panel_.hide(ic_);
+        if (shown_) {
+          shown_.reset();
+          fcitx::InputPanel& panel = ic_.inputPanel();
+          panel.setAuxUp(fcitx::Text());
+          panel.setAuxDown(fcitx::Text());
+          panel.setCandidateList(nullptr);
+          ic_.updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
+        }
+        panel_.setKeyboardContent(content);
+        return;
+      }
     }
     if (ownPanel()) {
       panel_.show(ic_, content, panelAnchor(), /*preedit=*/true);
@@ -637,6 +664,11 @@ class Session : public fcitx::InputContextProperty, public Client {
   // The Tab hint beside Project Key's window. Fcitx5's panel has one top line, so
   // there the hint takes it over the candidates shown, as without a hint window.
   void showHint(const PanelContent& hint) override {
+    if (panel_.keyboardShown() && panel_.keyboardContent()) {
+      if (!hint.transient) panel_.setKeyboardContent(OskWithHint(*panel_.keyboardContent(), hint));
+      else if (!hint.segments.empty()) showIndicator(hint.segments[0]);
+      return;
+    }
     if (ownPanel()) {
       panel_.showHint(ic_, hint);
       return;
@@ -702,6 +734,39 @@ class Session : public fcitx::InputContextProperty, public Client {
     panel.setAuxUp(aux);
     panel.setAuxDown(fcitx::Text());
 
+    if (content.symbolKeyboard) {
+      const SymbolKeyboardView& sk = *content.symbolKeyboard;
+      if (!aux.empty()) aux.append("  ");
+      for (size_t i = 0; i < sk.tabs.size(); ++i) {
+        if (i > 0) aux.append(" ");
+        bool active = static_cast<int>(i) == sk.activeTab;
+        aux.append(active ? "[" + sk.tabs[i] + "]" : sk.tabs[i],
+                   active ? fcitx::TextFormatFlag::HighLight : fcitx::TextFormatFlag::NoFlag);
+      }
+      if (sk.pinned) aux.append(std::string("  [") + Interface::Tr("釘選") + "]");
+      aux.append("  [Tab]");
+      panel.setAuxUp(aux);
+      panel.setAuxDown(fcitx::Text());
+      auto list = std::make_unique<fcitx::CommonCandidateList>();
+      list->setLayoutHint(fcitx::CandidateLayoutHint::Horizontal);
+      std::vector<std::string> labels;
+      int cursor = -1;
+      for (int slot = 0; slot < kSymbolSlotCount; ++slot) {
+        if (sk.symbols[slot].empty()) continue;
+        if (slot == sk.selectedSlot) cursor = static_cast<int>(labels.size());
+        labels.push_back(std::string(SymbolSlots()[slot].legend) + " ");
+        list->append<SymbolWord>(this, sk.symbols[slot], slot);
+      }
+      labels.push_back("");
+      list->append<SymbolPinWord>(this, sk.pinned);
+      list->setPageSize(std::max(1, static_cast<int>(labels.size())));
+      list->setLabels(labels);
+      if (cursor >= 0) list->setGlobalCursorIndex(cursor);
+      panel.setCandidateList(std::move(list));
+      ic_.updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
+      return;
+    }
+
     if (content.rows.empty()) {
       panel.setCandidateList(nullptr);
     } else if (content.rows.size() > 1 && content.selectedRow >= 0) {
@@ -751,7 +816,9 @@ class Session : public fcitx::InputContextProperty, public Client {
   // Without Project Key's window, Fcitx5's own input method popup stands in
   // for the badge; it shows the engine's subMode, which reads the same mode.
   void showIndicator(const std::string& label) override {
-    SyncCapsLock(environment_, /*leaving=*/false);
+    if (FieldKindOf(ic_.capabilityFlags()) != FieldKind::kPassword) {
+      SyncCapsLock(environment_, /*leaving=*/false);
+    }
     // The tray's icon shows the mode too (Fcitx5's, drawn from the subMode label).
     ic_.updateUserInterface(fcitx::UserInterfaceComponent::StatusArea);
     waitingBadge_.clear();
@@ -795,7 +862,9 @@ class Session : public fcitx::InputContextProperty, public Client {
     if (maxChars == fcitx::utf8::INVALID_LENGTH) return {};
     size_t cursor = std::min<size_t>(ic_.surroundingText().cursor(), maxChars);  // in characters
     size_t end = fcitx::utf8::ncharByteLength(text.begin(), cursor);
-    size_t start = cursor > 64 ? fcitx::utf8::ncharByteLength(text.begin(), cursor - 64) : 0;
+    // Keep strictly more than kMaxSnippetCodeBytes (64) characters so WordStarts can inspect the
+    // preceding boundary character even for a maximum-length snippet code.
+    size_t start = cursor > 80 ? fcitx::utf8::ncharByteLength(text.begin(), cursor - 80) : 0;
     return text.substr(start, end - start);
   }
 
@@ -906,6 +975,31 @@ class Session : public fcitx::InputContextProperty, public Client {
    private:
     Session* session_;
     int row_, index_;
+  };
+  class SymbolWord : public fcitx::CandidateWord {
+   public:
+    SymbolWord(Session* session, const std::string& text, int slot)
+        : fcitx::CandidateWord(fcitx::Text(text)), session_(session), slot_(slot) {}
+    void select(fcitx::InputContext*) const override {
+      Active active(session_);
+      session_->controller.clickSymbolSlot(slot_);
+    }
+
+   private:
+    Session* session_;
+    int slot_;
+  };
+  class SymbolPinWord : public fcitx::CandidateWord {
+   public:
+    SymbolPinWord(Session* session, bool pinned)
+        : fcitx::CandidateWord(fcitx::Text(Interface::Tr(pinned ? "取消釘選" : "釘選"))), session_(session) {}
+    void select(fcitx::InputContext*) const override {
+      Active active(session_);
+      session_->controller.toggleSymbolPin();
+    }
+
+   private:
+    Session* session_;
   };
 
   fcitx::Instance* instance_;
@@ -1315,7 +1409,8 @@ class Engine : public fcitx::InputMethodEngineV2 {
     auto capabilities = event.inputContext()->capabilityFlags();
     controller.setPersonalEnabled(!capabilities.test(fcitx::CapabilityFlag::Password) &&
                                   !capabilities.test(fcitx::CapabilityFlag::Sensitive));
-    controller.setFieldKind(FieldKindOf(capabilities));
+    FieldKind kind = FieldKindOf(capabilities);
+    controller.setFieldKind(kind);
     fcitx::Key key = event.rawKey();
     fcitx::KeySym sym = key.sym();
     if (!event.isRelease() && SwitchesScript(settings_) && settings_.flag(Setting::kSimplifiedToggle) &&
@@ -1347,8 +1442,26 @@ class Engine : public fcitx::InputMethodEngineV2 {
         if (!event.isRelease()) {
           // On X11/Wayland, KeyPress carries the CapsLock modifier state before the toggle takes effect.
           controller.handleCapsLock(!key.states().test(fcitx::KeyState::CapsLock));
+          if (kind != FieldKind::kPassword && !EnglishModeActive(environment_) &&
+              SwitchesMode(settings_, Setting::kCapsLockToggle)) {
+            // Defer past XKB's Lock toggle on KeyPress so xcb_xkb_get_state sees the updated state.
+            capsLockClear_ = instance_->eventLoop().addDeferEvent(
+                [this, ic = event.inputContext()->watch()](fcitx::EventSource*) {
+                  if (fcitx::InputContext* context = ic.get();
+                      context && instance_->inputMethodEngine(context) == this &&
+                      FieldKindOf(context->capabilityFlags()) != FieldKind::kPassword &&
+                      !EnglishModeActive(environment_)) {
+                    SyncCapsLock(environment_, /*leaving=*/false);
+                  }
+                  capsLockClear_.reset();
+                  return true;
+                });
+          }
         } else {
           controller.setCapsLock(key.states().test(fcitx::KeyState::CapsLock));
+          if (kind != FieldKind::kPassword && !EnglishModeActive(environment_)) {
+            SyncCapsLock(environment_, /*leaving=*/false);
+          }
         }
         return;
       case FcitxKey_Control_L:
@@ -1369,7 +1482,8 @@ class Engine : public fcitx::InputMethodEngineV2 {
 
     KeyEvent k;
     fcitx::KeyStates states = key.states();
-    if (!states.test(fcitx::KeyState::Repeat) && key.code() >= 9 && key.code() < 136) k.physicalKey = key.code() - 8;
+    k.repeat = states.test(fcitx::KeyState::Repeat);
+    if (key.code() >= 9 && key.code() < 136) k.physicalKey = key.code() - 8;
     k.shift = states.test(fcitx::KeyState::Shift);
     k.control = states.test(fcitx::KeyState::Ctrl);
     k.alt = states.test(fcitx::KeyState::Alt);
@@ -1412,11 +1526,25 @@ class Engine : public fcitx::InputMethodEngineV2 {
       default:
         k.characters = fcitx::Key::keySymToUTF8(sym);  // the layout has applied Shift and Caps Lock
         k.dead = sym >= FcitxKey_dead_grave && sym <= FcitxKey_dead_longsolidusoverlay;
+        if (k.dead && k.characters.empty()) {
+          switch (sym) {
+            case FcitxKey_dead_grave: k.characters = "`"; break;
+            case FcitxKey_dead_circumflex: k.characters = "^"; break;
+            case FcitxKey_dead_tilde: k.characters = "~"; break;
+            case FcitxKey_dead_acute: k.characters = "\xc2\xb4"; break;
+            default: break;
+          }
+        }
         // evdev's KEY_1 to KEY_9 (2 to 10), 8 below X's codes.
         if (key.code() >= 10 && key.code() <= 18) k.digitKey = static_cast<char>('1' + key.code() - 10);
         break;
     }
+    bool wasEnglish = EnglishModeActive(environment_);
     if (session->review.handleKey(k)) event.filterAndAccept();
+    if (wasEnglish && !EnglishModeActive(environment_) && kind != FieldKind::kPassword &&
+        !settings_.flag(Setting::kShowModeBadge)) {
+      SyncCapsLock(environment_, /*leaving=*/false);
+    }
     // The key's preedit has gone to the app: now the sentence model reads the composition (Controller::refine).
     if (controller.refinePending()) {
       refined_ = instance_->eventLoop().addDeferEvent([this, ic = event.inputContext()->watch()](fcitx::EventSource*) {
@@ -1452,6 +1580,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
       if (event.type() == fcitx::EventType::InputContextFocusOut) session->focusLeft();
     } else {
       dictationShortcut_.reset();
+      capsLockClear_.reset();
       session->controller.deactivate();
       SyncCapsLock(environment_, /*leaving=*/true);
     }
@@ -1470,7 +1599,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
     session->controller.setApp(event.inputContext()->program());  // empty when the frontend cannot tell, as for some Wayland apps
     if (event.type() == fcitx::EventType::InputContextFocusIn) session->focused();
     else session->controller.showMode();
-    if (keyboardVisible_) panel_.showKeyboard(*event.inputContext());
+    if (keyboardVisible_) panel_.showKeyboard(*event.inputContext(), KeyboardLayoutInUse(environment_));
     if (unfocusedDictation_) {
       session->controller.insertDictation(*unfocusedDictation_);
       unfocusedDictation_.reset();
@@ -1579,10 +1708,31 @@ class Engine : public fcitx::InputMethodEngineV2 {
     panel_.clicked = [this](fcitx::InputContext& ic, const Metrics::PanelHit& hit) {
       Session* session = ic.propertyFor(&factory_);
       Active active(session);
-      if (hit.kind == Metrics::PanelHit::kChevron) {
-        session->controller.toggleGrid();
-      } else {
-        session->review.clickCandidate(hit.row, hit.index);
+      switch (hit.kind) {
+        case Metrics::PanelHit::kChevron:
+          session->controller.toggleGrid();
+          break;
+        case Metrics::PanelHit::kSymbolTab:
+          session->controller.clickSymbolTab(hit.index);
+          break;
+        case Metrics::PanelHit::kSymbolKey:
+          session->controller.clickSymbolSlot(hit.index);
+          break;
+        case Metrics::PanelHit::kSymbolPin:
+          session->controller.toggleSymbolPin();
+          break;
+        case Metrics::PanelHit::kSymbolClose:
+          session->controller.closeSymbolKeyboard();
+          break;
+        case Metrics::PanelHit::kSymbolActionTab:
+          session->controller.nextSymbolTab(false);
+          break;
+        case Metrics::PanelHit::kSymbolActionEnter:
+          session->controller.confirmSymbolSelection();
+          break;
+        default:
+          session->review.clickCandidate(hit.row, hit.index);
+          break;
       }
     };
     panel_.scrolled = [this](fcitx::InputContext& ic, int rows) {
@@ -1623,7 +1773,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
       ic->forwardKey(back);
       ic->forwardKey(back, true);
     } else if (!tap.directText.empty()) {
-      if (controller.isComposing() || controller.reviewing()) controller.deactivate();
+      controller.yieldToDirectText();
       session->insertText(tap.directText);
     }
   }
@@ -1660,14 +1810,20 @@ class Engine : public fcitx::InputMethodEngineV2 {
           auto flags = event.inputContext()->capabilityFlags();
           session->controller.setPersonalEnabled(!flags.test(fcitx::CapabilityFlag::Password) &&
                                                  !flags.test(fcitx::CapabilityFlag::Sensitive));
-          session->controller.setFieldKind(FieldKindOf(flags));
+          FieldKind kind = FieldKindOf(flags);
+          session->controller.setFieldKind(kind);
           if (handleDictationKey(session->controller, event) || !shift)
             return;
           const auto mods = event.rawKey().states();
+          bool wasEnglish = EnglishModeActive(environment_);
           if (mods.test(fcitx::KeyState::Ctrl) || mods.test(fcitx::KeyState::Alt) || mods.test(fcitx::KeyState::Super))
             session->controller.handleOtherModifier();
           else
             session->controller.handleShift(!event.isRelease(), sym == FcitxKey_Shift_R ? ShiftKey::kRight : ShiftKey::kLeft);
+          if (wasEnglish && !EnglishModeActive(environment_) && kind != FieldKind::kPassword &&
+              !settings_.flag(Setting::kShowModeBadge)) {
+            SyncCapsLock(environment_, /*leaving=*/false);
+          }
           event.filter();  // the app still gets the key
         });
     caretWatcher_ = instance_->watchEvent(
@@ -1748,6 +1904,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
     menu.addAction(fcitx::StatusGroup::InputMethod, &checkAction_);
     checkAction_.update(ic);
     shownFullWidth_ = environment_.fullWidth;
+    if (panel_.keyboardShown()) panel_.useKeyboardLayout(KeyboardLayoutInUse(environment_));  // 繁簡 may each have their own
     ic->updateUserInterface(fcitx::UserInterfaceComponent::StatusArea);
   }
   void runMenuCommand(MenuCommand command, fcitx::InputContext* ic) {
@@ -1778,7 +1935,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
       case MenuCommand::kOnScreenKeyboard:
         keyboardVisible_ = !keyboardVisible_;
         if (keyboardVisible_) {
-          panel_.showKeyboard(*ic, settings_.get(Setting::kKeyboardLayout) >= 5);
+          panel_.showKeyboard(*ic, KeyboardLayoutInUse(environment_));
         } else {
           panel_.hideKeyboard();
         }
@@ -1999,6 +2156,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
   bool leaving_ = false;                        // from it
   std::unique_ptr<fcitx::EventSource> announced_;
   std::unique_ptr<fcitx::EventSource> refined_;  // until the last key's composition is reranked
+  std::unique_ptr<fcitx::EventSource> capsLockClear_;  // clears XKB Lock after KeyPress finishes toggling it
   std::map<MenuCommand, fcitx::SimpleAction> menuActions_;
   fcitx::SimpleAction checkAction_;
   bool shownFullWidth_ = false;  // what the menu's 全形 shows

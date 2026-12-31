@@ -32,21 +32,13 @@ const AddOn kOcrModel{OcrModel::kFolder,
 namespace {
 
 // The fetched metadata names folders and files, so its dates and names must stay inside the folder.
-bool SafeDate(std::string_view date) {
-  if (date.size() != 10) return false;
-  for (size_t i = 0; i < date.size(); i++) {
-    if (i == 4 || i == 7 ? date[i] != '-' : date[i] < '0' || date[i] > '9') return false;
-  }
-  return true;
-}
-
 bool SafeName(std::string_view name) {
   return !name.empty() && name.find_first_of("/\\:") == name.npos && name.find("..") == name.npos;
 }
 
 bool IsPartial(const fs::path& dir) {
   std::wstring name = dir.filename().wstring();
-  return name.size() == 18 && name.ends_with(L".partial") && SafeDate(to_string(name.substr(0, 10)));
+  return name.size() == 18 && name.ends_with(L".partial") && IsModelsReleaseDate(to_string(name.substr(0, 10)));
 }
 
 bool HasPartial(const fs::path& folder) {
@@ -233,7 +225,8 @@ std::string AddOnVersion(const AddOn& addOn) {
 }
 
 std::shared_ptr<ReleasesRow> ModelsRow(XamlWindow& window, ContentControl slot) {
-  return std::make_shared<ReleasesRow>(ReleasesRow{&window, slot, "models-", {"data.txt", "bigram.bin", "chars.bin"}, DownloadedModels()});
+  return std::make_shared<ReleasesRow>(
+      ReleasesRow{&window, slot, kModelsReleasePrefix, {"data.txt", "bigram.bin", "chars.bin"}, DownloadedModels()});
 }
 
 std::shared_ptr<ReleasesRow> AddOnRow(XamlWindow& window, ContentControl slot, const AddOn& addOn) {
@@ -252,7 +245,7 @@ fire_and_forget CheckForReleases(std::shared_ptr<ReleasesRow> row, bool download
       JsonObject release = value.GetObject();
       std::string tag = to_string(release.GetNamedString(L"tag_name", L""));
       if (!tag.starts_with(row->prefix) || release.GetNamedBoolean(L"draft", false) || tag <= newestTag) continue;
-      if (!SafeDate(std::string_view(tag).substr(row->prefix.size()))) continue;
+      if (!IsModelsReleaseDate(std::string_view(tag).substr(row->prefix.size()))) continue;
       std::vector<ReleaseFile> files;
       for (const IJsonValue& item : release.GetNamedArray(L"assets", JsonArray())) {
         JsonObject asset = item.GetObject();

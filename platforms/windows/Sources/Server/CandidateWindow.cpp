@@ -11,6 +11,7 @@
 
 #include "Common/Protocol.h"
 #include "Common/Win.h"
+#include "Server/WindowStyle.h"
 
 using Microsoft::WRL::ComPtr;
 
@@ -25,29 +26,6 @@ using Protocol::kCandidateClass;
 constexpr UINT_PTR kAnimationTimer = 1;
 constexpr UINT_PTR kAutoHideTimer = 2;
 constexpr UINT kFrameMs = 16;  // 60 FPS for software WARP animations
-constexpr ULONGLONG kSystemSettingCacheMs = 1000;
-
-struct SystemSettingCache {
-  ULONGLONG lightCheckedAt = 0;
-  bool lightTheme = false;
-  ULONGLONG motionCheckedAt = 0;
-  bool reducesMotion = false;
-};
-
-SystemSettingCache& CachedSystemSettings() {
-  static SystemSettingCache cache;
-  return cache;
-}
-
-void InvalidateSystemSettingCache() {
-  auto& cache = CachedSystemSettings();
-  cache.lightCheckedAt = 0;
-  cache.motionCheckedAt = 0;
-}
-
-D2D1_COLOR_F Color(uint32_t rgb, float alpha = 1) {
-  return D2D1::ColorF(((rgb >> 16) & 0xff) / 255.f, ((rgb >> 8) & 0xff) / 255.f, (rgb & 0xff) / 255.f, alpha);
-}
 
 bool ReducesMotion() {
   auto& cache = CachedSystemSettings();
@@ -72,7 +50,9 @@ bool SamePanelContent(const PanelContent& a, const PanelContent& b) {
          a.rows == b.rows && a.columns == b.columns && a.selectedRow == b.selectedRow &&
          a.labels == b.labels && a.selection == b.selection && a.pageLabel == b.pageLabel &&
          a.expanded == b.expanded && a.gridAligned == b.gridAligned && a.excluding == b.excluding &&
-         a.vertical == b.vertical && a.transient == b.transient && a.tabs == b.tabs && a.tab == b.tab;
+         a.vertical == b.vertical && a.transient == b.transient && a.tabs == b.tabs && a.tab == b.tab &&
+         ((!a.symbolKeyboard && !b.symbolKeyboard) ||
+          (a.symbolKeyboard && b.symbolKeyboard && *a.symbolKeyboard == *b.symbolKeyboard));
 }
 
 // Ease-out cubic.
@@ -84,11 +64,6 @@ RECT WorkArea(const RECT& anchor) {
   MONITORINFO info{sizeof(info)};
   GetMonitorInfoW(MonitorFromRect(&anchor, MONITOR_DEFAULTTONEAREST), &info);
   return info.rcWork;
-}
-
-UINT DpiOf(HWND owner) {
-  UINT dpi = owner ? GetDpiForWindow(owner) : 0;
-  return dpi ? dpi : GetDpiForSystem();
 }
 
 bool IsEmpty(const D2D1_RECT_F& r) {
@@ -139,89 +114,8 @@ bool RoundsCorners() {
   return WindowsBuild() >= kWindows11Build;
 }
 
-bool HasSystemBackdrops() {
-  return WindowsBuild() >= 22621;
-}
-
 float PillRadius() {
   return RoundsCorners() ? kPillRadius : 0;
-}
-
-// Setting::kAppearance: 0 深色, 1 Acrylic, 2 Mica, 3 Mica Alt, 4 淺色, 5 自動. The system
-// material it shows through: 1 Acrylic, 2 Mica, 3 Mica Alt, or 0 none; Acrylic for the Micas before 22H2.
-int MaterialOf(int appearance) {
-  if (appearance < 1 || appearance > 3) return 0;
-  return HasSystemBackdrops() ? appearance : 1;
-}
-
-// Windows 10's Acrylic: the accent policy of SetWindowCompositionAttribute (undocumented; 1803 and later),
-// as its own Start and Action Center use. The window paints its tint (Fill) over the blur.
-void SetAccentAcrylic(HWND hwnd, bool on) {
-  struct AccentPolicy {
-    int state;  // 4 ACCENT_ENABLE_ACRYLICBLURBEHIND, 0 ACCENT_DISABLED
-    DWORD flags, gradient, animation;  // gradient: an AABBGGRR tint, all but clear under Fill's
-  };
-  struct CompositionData {
-    DWORD attribute;  // 19 WCA_ACCENT_POLICY
-    void* data;
-    SIZE_T size;
-  };
-  using SetComposition = BOOL(WINAPI*)(HWND, CompositionData*);
-  static const auto set = reinterpret_cast<SetComposition>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetWindowCompositionAttribute"));
-  if (!set) return;
-  AccentPolicy accent{on ? 4 : 0, 0, 0x01000000, 0};
-  CompositionData data{19, &accent, sizeof(accent)};
-  set(hwnd, &data);
-}
-
-// 淺色, or 自動 and the materials while apps are in Windows' light mode; cached briefly and
-// invalidated on WM_SETTINGCHANGE so a switch takes effect without hitting the registry on every key.
-bool LightOf(int appearance) {
-  if (appearance == 0 || appearance == 4) return appearance == 4;
-  auto& cache = CachedSystemSettings();
-  ULONGLONG now = GetTickCount64();
-  if (cache.lightCheckedAt == 0 || now - cache.lightCheckedAt >= kSystemSettingCacheMs) {
-    DWORD light = 0, size = sizeof(light);
-    RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme",
-                 RRF_RT_REG_DWORD, nullptr, &light, &size);
-    cache.lightTheme = light != 0;
-    cache.lightCheckedAt = now ? now : 1;
-  }
-  return cache.lightTheme;
-}
-
-// The colors on the dark or the light fill; the accent (gTheme) and danger are the same on both.
-struct Palette {
-  uint32_t background, line, text, muted;
-  float lip, edge;  // black at these alphas: the keycap's lip, and the edge of the badge without a material
-};
-constexpr Palette kDarkPalette{kBackground, kLine, kText, kMuted, 0.35f, 0.5f};
-constexpr Palette kLightPalette{Light::kBackground, Light::kLine, Light::kText, Light::kMuted, 0.15f, 0.12f};
-
-const Palette& PaletteOf(bool light) {
-  return light ? kLightPalette : kDarkPalette;
-}
-
-// Windows 11 draws the rounded corners, the 1px border and the shadow; the
-// materials (Acrylic, Mica, Mica Alt) show behind transparent content, tinted
-// light or dark as the window is. Windows 10 ignores the attributes it lacks (DrawEdge draws the border). Flyouts (CandidateWindow) use DWMWCP_ROUND (8px,
-// OverlayCornerRadius); small tooltips/badges (ModeBadge) use DWMWCP_ROUNDSMALL (4px, ControlCornerRadius).
-void ApplyAppearance(HWND hwnd, int material, bool light, DWM_WINDOW_CORNER_PREFERENCE corners = DWMWCP_ROUND) {
-  static constexpr DWM_SYSTEMBACKDROP_TYPE kBackdrops[] = {DWMSBT_NONE, DWMSBT_TRANSIENTWINDOW, DWMSBT_MAINWINDOW, DWMSBT_TABBEDWINDOW};
-  DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corners, sizeof(corners));
-  BOOL dark = !light;
-  DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
-  uint32_t line = PaletteOf(light).line;
-  COLORREF border = material ? DWMWA_COLOR_DEFAULT : RGB((line >> 16) & 0xff, (line >> 8) & 0xff, line & 0xff);
-  DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &border, sizeof(border));
-  if (HasSystemBackdrops()) {
-    DWM_SYSTEMBACKDROP_TYPE backdrop = kBackdrops[material];
-    DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, &backdrop, sizeof(backdrop));
-  } else {
-    SetAccentAcrylic(hwnd, material != 0);
-  }
-  MARGINS margins = material ? MARGINS{-1, -1, -1, -1} : MARGINS{0, 0, 0, 0};
-  DwmExtendFrameIntoClientArea(hwnd, &margins);
 }
 
 // What a window fills its client area with: the background, a tint of it over
@@ -255,18 +149,6 @@ void Cloak(HWND hwnd, BOOL on) {
 void WaitForMaterial() {
   DwmFlush();
   DwmFlush();
-}
-
-void RegisterClassOnce(const wchar_t* name, WNDPROC proc, UINT style) {
-  WNDCLASSEXW existing{sizeof(existing)};
-  if (GetClassInfoExW(gInstance, name, &existing)) return;
-  WNDCLASSEXW wc{sizeof(wc)};
-  wc.style = style;
-  wc.lpfnWndProc = proc;
-  wc.hInstance = gInstance;
-  wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-  wc.lpszClassName = name;
-  RegisterClassExW(&wc);
 }
 
 }  // namespace
@@ -305,13 +187,46 @@ LRESULT CALLBACK CandidateWindow::WindowProc(HWND hwnd, UINT message, WPARAM wPa
       return 0;
     case WM_NCHITTEST: {
       // Only what a click does something on takes it; elsewhere it goes to the app.
+      // For the keyboard-style symbol table, keep the whole window interactive so gaps between keys
+      // never click through to the app behind it.
       POINT at{static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))};
       if (!self) return HTTRANSPARENT;
+      if (self->content_ && self->content_->symbolKeyboard && !self->hiding_) return HTCLIENT;
       ScreenToClient(hwnd, &at);
       return self->hitAt(at).kind != PanelHit::kNone ? HTCLIENT : HTTRANSPARENT;
     }
+    case WM_SETCURSOR:
+      if (self && LOWORD(lParam) == HTCLIENT && self->content_ && self->content_->symbolKeyboard) {
+        SetCursor(LoadCursorW(nullptr, (self->draggingSymbol_ || self->hoverDrag_) ? IDC_SIZEALL : IDC_ARROW));
+        return TRUE;
+      }
+      break;
     case WM_MOUSEMOVE:
       if (self) {
+        if (self->draggingSymbol_) {
+          POINT screen{};
+          if (GetCursorPos(&screen)) {
+            RECT cur = self->frame();
+            const int w = cur.right - cur.left;
+            const int h = cur.bottom - cur.top;
+            const int vx = GetSystemMetrics(SM_XVIRTUALSCREEN);
+            const int vy = GetSystemMetrics(SM_YVIRTUALSCREEN);
+            const int vw = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+            const int vh = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+            int x = screen.x - self->dragOffset_.x;
+            int y = screen.y - self->dragOffset_.y;
+            if (vw > 0 && vh > 0) {
+              x = std::clamp(x, vx - w + 48, vx + vw - 48);
+              y = std::clamp(y, vy, vy + vh - 36);
+            }
+            self->symbolDraggedPos_ = POINT{x, y};
+            self->placed_ = {x, y, x + w, y + h};
+            self->badge_.avoid(self->placed_);
+            SetWindowPos(hwnd, HWND_TOPMOST, x, y, 0, 0, SWP_NOACTIVATE | SWP_NOSIZE);
+            if (self->dragged) self->dragged();
+          }
+          return 0;
+        }
         TRACKMOUSEEVENT leave{sizeof(leave), TME_LEAVE, hwnd, 0};
         TrackMouseEvent(&leave);
         self->hoverAt({static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))});
@@ -324,13 +239,53 @@ LRESULT CALLBACK CandidateWindow::WindowProc(HWND hwnd, UINT message, WPARAM wPa
       }
       return 0;
     case WM_LBUTTONDOWN:
-      if (self) self->pressed_ = self->hitAt({static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))});
+      if (self) {
+        POINT pt{static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))};
+        if (self->isDragHandleAt(pt)) {
+          RECT r = self->frame();
+          if (self->resizing_) {
+            self->resizing_ = false;
+            self->oldContent_.reset();
+            self->progress_ = 1;
+            if (!self->sliding_ && !self->fading_) KillTimer(hwnd, kAnimationTimer);
+            const int tw = self->resize_.target.width;
+            const int th = self->resize_.target.height;
+            r = {r.left, r.top, r.left + tw, r.top + th};
+            self->placed_ = r;
+            SetWindowPos(hwnd, HWND_TOPMOST, r.left, r.top, tw, th, SWP_NOACTIVATE);
+          }
+          POINT screen{};
+          GetCursorPos(&screen);
+          self->draggingSymbol_ = true;
+          self->hoverDrag_ = true;
+          self->pressed_ = {};
+          self->dragOffset_ = {screen.x - r.left, screen.y - r.top};
+          SetCapture(hwnd);
+          SetCursor(LoadCursorW(nullptr, IDC_SIZEALL));
+          InvalidateRect(hwnd, nullptr, FALSE);
+          return 0;
+        }
+        self->pressed_ = self->hitAt(pt);
+      }
       return 0;
     case WM_LBUTTONUP:
       if (self) {
+        if (self->draggingSymbol_) {
+          self->draggingSymbol_ = false;
+          if (GetCapture() == hwnd) ReleaseCapture();
+          self->hoverAt({static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))});
+          InvalidateRect(hwnd, nullptr, FALSE);
+          return 0;
+        }
         PanelHit hit = self->hitAt({static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))});
         PanelHit pressed = std::exchange(self->pressed_, {});
         if (hit.kind != PanelHit::kNone && hit.kind == pressed.kind && hit.row == pressed.row && hit.index == pressed.index) self->clicked(hit);
+      }
+      return 0;
+    case WM_CAPTURECHANGED:
+      if (self && self->draggingSymbol_) {
+        self->draggingSymbol_ = false;
+        InvalidateRect(hwnd, nullptr, FALSE);
       }
       return 0;
     case WM_MOUSEWHEEL:
@@ -361,6 +316,10 @@ LRESULT CALLBACK CandidateWindow::WindowProc(HWND hwnd, UINT message, WPARAM wPa
         self->cachedPageLabel_.clear();
         self->pageLine_ = {};
         self->reservedPageWidth_ = 0;
+        self->symbolLayout_.reset();
+        self->draggingSymbol_ = false;
+        self->hoverDrag_ = false;
+        self->symbolDraggedPos_.reset();
         self->lastAccent_ = 0;
         self->sliding_ = self->resizing_ = self->fading_ = self->hiding_ = self->cloaked_ = false;
         self->announced_.clear();
@@ -371,16 +330,28 @@ LRESULT CALLBACK CandidateWindow::WindowProc(HWND hwnd, UINT message, WPARAM wPa
   return DefWindowProcW(hwnd, message, wParam, lParam);
 }
 
+bool CandidateWindow::isDragHandleAt(POINT client) const {
+  if (!content_ || !content_->symbolKeyboard || !symbolLayout_ || hiding_) return false;
+  return IsSymbolDragArea(*symbolLayout_, client.x / scale_, client.y / scale_);
+}
+
 void CandidateWindow::hoverAt(POINT client) {
-  PanelHit hit = hitAt(client);
-  if (hit.kind != PanelHit::kCandidate) hit = {};
-  if (hit.kind == hover_.kind && hit.row == hover_.row && hit.index == hover_.index) return;
+  const bool nextHoverDrag = isDragHandleAt(client);
+  PanelHit hit = nextHoverDrag ? PanelHit{} : hitAt(client);
+  bool hoverable = hit.kind == PanelHit::kCandidate ||
+                   (content_ && content_->symbolKeyboard && hit.kind != PanelHit::kNone);
+  if (!hoverable) hit = {};
+  if (nextHoverDrag == hoverDrag_ && hit.kind == hover_.kind && hit.row == hover_.row && hit.index == hover_.index) return;
+  hoverDrag_ = nextHoverDrag;
   hover_ = hit;
   InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 PanelHit CandidateWindow::hitAt(POINT client) const {
   if (!clicked || !content_ || hiding_) return {};
+  if (content_->symbolKeyboard && symbolLayout_) {
+    return HitSymbolKeyboard(*symbolLayout_, client.x / scale_, client.y / scale_);
+  }
   return HitCandidates(cells_, !content_->pageLabel.empty() && !content_->vertical, cellsRight(), client.x / scale_, client.y / scale_ - shownRowTop(),
                        static_cast<int>(content_->tabs.size()), (placed_.right - placed_.left) / scale_);
 }
@@ -443,7 +414,9 @@ void CandidateWindow::updateHoverFromCursor() {
   PanelHit nextHover{};
   if (GetCursorPos(&pointer) && ScreenToClient(hwnd_, &pointer)) {
     PanelHit hit = hitAt(pointer);
-    if (hit.kind == PanelHit::kCandidate) nextHover = hit;
+    if (hit.kind == PanelHit::kCandidate || (content_ && content_->symbolKeyboard && hit.kind != PanelHit::kNone)) {
+      nextHover = hit;
+    }
   }
   hover_ = nextHover;
 }
@@ -475,6 +448,9 @@ float CandidateWindow::tailWidth() const {
 }
 
 D2D1_SIZE_F CandidateWindow::fittingSize() const {
+  if (content_->symbolKeyboard) {
+    return D2D1::SizeF(SymbolMetrics::kWidth, SymbolMetrics::kHeight);
+  }
   float width = 0;
   if (content_->showsProof) {
     std::string sentence;
@@ -501,7 +477,7 @@ float CandidateWindow::rowTop() const {
 }
 
 D2D1_RECT_F CandidateWindow::selectionRect() const {
-  if (!content_) return {};
+  if (!content_ || content_->symbolKeyboard) return {};
   const auto& rows = content_->rows;
   // While typing (selectedRow -1), the one row, drawn as when choosing though its digits type
   // Zhuyin, so choosing from it changes nothing on screen.
@@ -531,23 +507,56 @@ D2D1_RECT_F CandidateWindow::shownSelectionRect() const {
                      mix(pillFrom_.bottom, pillTo_.bottom));
 }
 
-CandidateWindow::Placement CandidateWindow::placeAt(const PanelContent& content, const RECT& anchor, D2D1_SIZE_F size,
-                                                    int extra) const {
+CandidateWindow::Placement CandidateWindow::placeAt(const PanelContent& content, const TextAnchor& anchor, D2D1_SIZE_F size,
+                                                    int extra, float dpiScale, float proofScale, int extraWidth) const {
   int width = static_cast<int>(std::ceil(size.width * scale_)), height = static_cast<int>(std::ceil(size.height * scale_));
-  RECT work = WorkArea(anchor);
-  int gap = static_cast<int>(std::lround(kGapToText * scale_));
+  if (content.symbolKeyboard && symbolDraggedPos_) {
+    RECT frame{symbolDraggedPos_->x, symbolDraggedPos_->y, symbolDraggedPos_->x + width, symbolDraggedPos_->y + height};
+    return {frame, proofBelow_, false, Metrics::LineSide::kNone};
+  }
+  const RECT& line = anchor.rect;
+  RECT work = WorkArea(line);
+  int gap = static_cast<int>(std::lround(kGapToText * dpiScale));
   RECT frame;
-  frame.left = anchor.left - static_cast<int>(std::lround(kAnchorInset * scale_));
-  int needed = PlacementHeight(content.vertical, content.columns, scale_, ProofRowHeight(!content.spelling.empty()), height + extra);
-  bool proofBelow = PlaceAbove(anchor.top - gap - work.top, work.bottom - anchor.bottom - gap, needed);
+  int needed = content.symbolKeyboard
+                   ? height + extra
+                   : PlacementHeight(content.vertical, content.columns, dpiScale,
+                                     ProofRowHeight(!content.spelling.empty()) * proofScale, height + extra);
   bool column = content.vertical && !content.rows.empty();
   bool pagedColumn = column && !content.pageLabel.empty();
-  LONG edge = proofBelow ? anchor.top - gap : anchor.bottom + gap;
-  frame.top = edge + CandidateTopOffset(proofBelow, pagedColumn, FullPageHeight(column, content.columns, scale_), height);
+  if (anchor.verticalText) {
+    // As above or below, the side holds what the window grows into: the unfolded grid.
+    bool unfolds = !content.vertical && !content.symbolKeyboard;
+    int grid = unfolds ? static_cast<int>(std::ceil((GridRight(fonts_.columnWidth(), content.columns) + tailWidth()) * scale_)) : 0;
+    Metrics::LineSide side = SideOfLine(work.right - line.right - gap, line.left - gap - work.left,
+                                        std::max({width, grid, extraWidth}));
+    if (side != Metrics::LineSide::kNone) {
+      frame.left = BesideLineX(side, line.left, line.right, gap, width);
+      frame.top = std::max(work.top, std::min<LONG>(line.top, work.bottom - needed));
+      frame.right = frame.left + width;
+      frame.bottom = frame.top + height;
+      return {frame, false, pagedColumn, side};
+    }
+  }
+  bool proofBelow = PlaceAbove(line.top - gap - work.top, work.bottom - line.bottom - gap, needed);
+  frame.left = line.left - static_cast<int>(std::lround(kAnchorInset * dpiScale));
+  LONG edge = proofBelow ? line.top - gap : line.bottom + gap;
+  frame.top = edge + CandidateTopOffset(proofBelow, pagedColumn, FullPageHeight(column, content.columns, dpiScale), height);
   frame.left = std::max(work.left, std::min(frame.left, work.right - width));
   frame.right = frame.left + width;
   frame.bottom = frame.top + height;
-  return {frame, proofBelow, pagedColumn};
+  return {frame, proofBelow, pagedColumn, Metrics::LineSide::kNone};
+}
+
+LONG CandidateWindow::proofLeft(const CandidateWindow& column, const TextAnchor& anchor, int width, float dpiScale) {
+  if (column.content_ && column.content_->symbolKeyboard && column.symbolDraggedPos_) return column.placed_.left;
+  if (column.side_ != Metrics::LineSide::kNone) {
+    int gap = static_cast<int>(std::lround(kGapToText * dpiScale));
+    return BesideLineX(column.side_, anchor.rect.left, anchor.rect.right, gap, width);
+  }
+  RECT work = WorkArea(anchor.rect);
+  LONG fromCaret = anchor.rect.left - static_cast<int>(std::lround(kAnchorInset * dpiScale));
+  return std::max(work.left, std::min<LONG>(fromCaret, work.right - width));
 }
 
 // The same content at another place: only the window moves.
@@ -566,6 +575,21 @@ void CandidateWindow::moveTo(const RECT& frame, int extra) {
 }
 
 void CandidateWindow::measure(bool wordsChanged, bool cellsChanged) {
+  if (content_->symbolKeyboard) {
+    wordLines_.clear();
+    cells_.clear();
+    symbolLayout_ = BuildSymbolKeyboardLayout(*content_->symbolKeyboard, [this](const std::string& label) {
+      return fonts_.widthOf(Widen(label), fonts_.proof());
+    });
+    return;
+  }
+  symbolLayout_.reset();
+  if (draggingSymbol_) {
+    draggingSymbol_ = false;
+    if (hwnd_ && GetCapture() == hwnd_) ReleaseCapture();
+  }
+  hoverDrag_ = false;
+  symbolDraggedPos_.reset();
   if (cachedLabels_ != content_->labels) {
     cachedLabels_ = content_->labels;
     labelLines_.clear();
@@ -620,27 +644,29 @@ void CandidateWindow::measure(bool wordsChanged, bool cellsChanged) {
   }
 }
 
-void CandidateWindow::show(const PanelContent& content, const RECT& anchor, HWND owner, int appearance, int extra) {
+void CandidateWindow::show(const PanelContent& content, const TextAnchor& anchor, HWND owner, int appearance, int extra,
+                           float userScale, float proofScale, int extraWidth) {
   if (!ensureWindow()) return;
   bool appearanceChanged = useAppearance(appearance);
   uint32_t currentAccent = gTheme.load().accent;
   bool themeChanged = currentAccent != lastAccent_;
   UINT dpi = DpiOf(owner);
-  float nextScale = dpi / 96.f;
-  bool scaleChanged = nextScale != scale_;
+  float dpiScale = dpi / 96.f;
+  float nextScale = dpiScale * userScale;
+  bool scaleChanged = nextScale != scale_ || dpiScale != dpiScale_ || proofScale != lastProofScale_;
   bool wasVisible = visible();
   bool sameContent = wasVisible && content_ && SamePanelContent(*content_, content);
   bool animating = sliding_ || resizing_ || fading_;
 
   if (sameContent && !appearanceChanged && !themeChanged && !scaleChanged && !animating) {
-    Placement place = placeAt(content, anchor, cachedFitSize_, extra);
-    if (place.proofBelow == proofBelow_) {
+    Placement place = placeAt(content, anchor, cachedFitSize_, extra, dpiScale_, lastProofScale_, extraWidth);
+    if (place.proofBelow == proofBelow_ && place.side == side_) {
       moveTo(place.frame, extra);
       return;
     }
   }
 
-  bool animate = wasVisible && content_ && !ReducesMotion();
+  bool animate = wasVisible && content_ && !scaleChanged && !ReducesMotion();
   D2D1_RECT_F from = shownSelectionRect();
   bool wordsChanged = !content_ || wordLines_.size() != content.rows.size() || content_->rows != content.rows;
   bool cellsChanged = wordsChanged || content_->vertical != content.vertical || content_->pageLabel != content.pageLabel ||
@@ -656,8 +682,13 @@ void CandidateWindow::show(const PanelContent& content, const RECT& anchor, HWND
   lastExtra_ = extra;
   lastAccent_ = currentAccent;
   scale_ = nextScale;
-  Placement place = placeAt(content, anchor, size, extra);
+  dpiScale_ = dpiScale;
+  lastProofScale_ = proofScale;
+  Placement place = placeAt(content, anchor, size, extra, dpiScale_, proofScale, extraWidth);
   const RECT& frame = place.frame;
+  // Gliding to the other side would cross the line.
+  animate = animate && place.side == side_;
+  side_ = place.side;
   int width = frame.right - frame.left, height = frame.bottom - frame.top;
   proofBelow_ = place.proofBelow;
   placed_ = frame;
@@ -696,26 +727,34 @@ void CandidateWindow::show(const PanelContent& content, const RECT& anchor, HWND
   if (!wasVisible) appear();
   if (sliding_ || resizing_ || fading_) SetTimer(hwnd_, kAnimationTimer, kFrameMs, nullptr);
   else KillTimer(hwnd_, kAnimationTimer);
-  announceSelection();
+  AnnounceSelection(hwnd_, *content_, announced_);
 }
 
 // Screen readers follow the focus, which stays in the app, as this window never takes it. A UI
 // Automation notification reads the selected candidate and its place in the row without moving
 // it; a list of candidates as UIA fragments, for a window nobody focuses, would add much more for
 // the same speech. The host provider of the window is enough to raise it on.
-void CandidateWindow::announceSelection() {
+void AnnounceSelection(HWND hwnd, const PanelContent& content, std::wstring& announced) {
   std::wstring text;
-  if (content_->selectedRow >= 0 && content_->selectedRow < static_cast<int>(content_->rows.size())) {
-    const auto& row = content_->rows[content_->selectedRow];
-    if (content_->selection >= 0 && content_->selection < static_cast<int>(row.size())) {
-      text = Widen(row[content_->selection]) + L"，" + std::to_wstring(content_->selection + 1) + L"/" + std::to_wstring(row.size());
+  if (content.symbolKeyboard) {
+    const auto& sk = *content.symbolKeyboard;
+    if (sk.selectedSlot >= 0 && sk.selectedSlot < kSymbolSlotCount && !sk.symbols[sk.selectedSlot].empty()) {
+      text = Widen(sk.symbols[sk.selectedSlot]);
+      if (sk.activeTab >= 0 && sk.activeTab < static_cast<int>(sk.tabs.size())) {
+        text += L"，" + Widen(sk.tabs[sk.activeTab]);
+      }
+    }
+  } else if (content.selectedRow >= 0 && content.selectedRow < static_cast<int>(content.rows.size())) {
+    const auto& row = content.rows[content.selectedRow];
+    if (content.selection >= 0 && content.selection < static_cast<int>(row.size())) {
+      text = Widen(row[content.selection]) + L"，" + std::to_wstring(content.selection + 1) + L"/" + std::to_wstring(row.size());
     }
   }
-  bool changed = !text.empty() && text != announced_;
-  announced_ = text;
+  bool changed = !text.empty() && text != announced;
+  announced = text;
   if (!changed || !UiaClientsAreListening()) return;
   IRawElementProviderSimple* provider = nullptr;
-  if (FAILED(UiaHostProviderFromHwnd(hwnd_, &provider))) return;
+  if (FAILED(UiaHostProviderFromHwnd(hwnd, &provider))) return;
   BSTR displayString = SysAllocString(text.c_str());
   BSTR activityId = SysAllocString(L"ProjectKey.Candidate");
   // MostRecent: arrowing quickly through the candidates reads only where the selection stops.
@@ -741,7 +780,8 @@ void CandidateWindow::showBeside(const PanelContent& content, const CandidateWin
     int height = static_cast<int>(std::ceil(cachedFitSize_.height * scale_));
     int gap = static_cast<int>(std::lround(kHintGap * scale_));
     const RECT& next = panel.placed_;
-    RECT frame{next.left, panel.proofBelow_ ? next.top - gap - height : next.bottom + gap, 0, 0};
+    LONG left = panel.side_ == Metrics::LineSide::kLeft ? next.right - width : next.left;
+    RECT frame{left, panel.proofBelow_ ? next.top - gap - height : next.bottom + gap, 0, 0};
     frame.right = frame.left + width;
     frame.bottom = frame.top + height;
     if (SameRect(frame, placed_)) return;
@@ -762,7 +802,7 @@ void CandidateWindow::showBeside(const PanelContent& content, const CandidateWin
   int width = static_cast<int>(std::ceil(size.width * scale_)), height = static_cast<int>(std::ceil(size.height * scale_));
   int gap = static_cast<int>(std::lround(kHintGap * scale_));
   const RECT& next = panel.placed_;
-  placed_.left = next.left;
+  placed_.left = panel.side_ == Metrics::LineSide::kLeft ? next.right - width : next.left;
   placed_.top = panel.proofBelow_ ? next.top - gap - height : next.bottom + gap;
   placed_.right = placed_.left + width;
   placed_.bottom = placed_.top + height;
@@ -779,24 +819,25 @@ void CandidateWindow::showBeside(const PanelContent& content, const CandidateWin
   }
 }
 
-void CandidateWindow::showProof(const PanelContent& proof, CandidateWindow& column, const PanelContent& rows, const RECT& anchor,
-                                HWND owner, int appearance) {
+void CandidateWindow::showProof(const PanelContent& proof, CandidateWindow& column, const PanelContent& rows, const TextAnchor& anchor,
+                                HWND owner, int appearance, float proofScale) {
   if (!ensureWindow()) return;
   bool appearanceChanged = useAppearance(appearance);
   uint32_t currentAccent = gTheme.load().accent;
   bool themeChanged = currentAccent != lastAccent_;
-  float nextScale = DpiOf(owner) / 96.f;
-  bool scaleChanged = nextScale != scale_;
+  float dpiScale = DpiOf(owner) / 96.f;
+  float nextScale = dpiScale * proofScale;
+  bool scaleChanged = nextScale != scale_ || dpiScale != dpiScale_;
   bool wasVisible = visible();
   bool sameContent = wasVisible && content_ && SamePanelContent(*content_, proof);
   if (sameContent && !appearanceChanged && !themeChanged && !scaleChanged && !fading_) {
     int width = static_cast<int>(std::ceil(cachedFitSize_.width * scale_));
     int height = static_cast<int>(std::ceil(cachedFitSize_.height * scale_));
-    int gap = static_cast<int>(std::lround(kProofWindowGap * scale_));
-    column.show(rows, anchor, owner, appearance, height + gap);
-    RECT work = WorkArea(anchor);
+    int gap = static_cast<int>(std::lround(kProofWindowGap * dpiScale));
+    column.show(rows, anchor, owner, appearance, height + gap, 1.f, proofScale, width);
+    side_ = column.side_;
     RECT frame;
-    frame.left = std::max(work.left, std::min(anchor.left - static_cast<int>(std::lround(kAnchorInset * scale_)), work.right - width));
+    frame.left = proofLeft(column, anchor, width, dpiScale);
     frame.top = PanelY(column.proofBelow_, column.placed_.top, column.placed_.bottom, gap, height);
     frame.right = frame.left + width;
     frame.bottom = frame.top + height;
@@ -816,12 +857,14 @@ void CandidateWindow::showProof(const PanelContent& proof, CandidateWindow& colu
   cachedFitSize_ = size;
   lastAccent_ = currentAccent;
   scale_ = nextScale;
+  dpiScale_ = dpiScale;
+  lastProofScale_ = proofScale;
   int width = static_cast<int>(std::ceil(size.width * scale_)), height = static_cast<int>(std::ceil(size.height * scale_));
-  column.show(rows, anchor, owner, appearance, height + static_cast<int>(std::lround(kProofWindowGap * scale_)));
+  int gap = static_cast<int>(std::lround(kProofWindowGap * dpiScale));
+  column.show(rows, anchor, owner, appearance, height + gap, 1.f, proofScale, width);
+  side_ = column.side_;
   proofBelow_ = column.proofBelow_;  // on the column's side of the text
-  RECT work = WorkArea(anchor);
-  int gap = static_cast<int>(std::lround(kProofWindowGap * scale_));
-  placed_.left = std::max(work.left, std::min(anchor.left - static_cast<int>(std::lround(kAnchorInset * scale_)), work.right - width));
+  placed_.left = proofLeft(column, anchor, width, dpiScale);
   placed_.top = PanelY(proofBelow_, column.placed_.top, column.placed_.bottom, gap, height);
   placed_.right = placed_.left + width;
   placed_.bottom = placed_.top + height;
@@ -833,6 +876,21 @@ void CandidateWindow::showProof(const PanelContent& proof, CandidateWindow& colu
   if (!wasVisible) appear();
   if (fading_) SetTimer(hwnd_, kAnimationTimer, kFrameMs, nullptr);
   else KillTimer(hwnd_, kAnimationTimer);
+}
+
+void CandidateWindow::followPanel(const CandidateWindow& column) {
+  if (!visible() || !content_) return;
+  const int width = placed_.right - placed_.left;
+  const int height = placed_.bottom - placed_.top;
+  const int gap = static_cast<int>(std::lround(kProofWindowGap * dpiScale_));
+  proofBelow_ = column.proofBelow_;
+  RECT next{column.placed_.left, PanelY(proofBelow_, column.placed_.top, column.placed_.bottom, gap, height),
+            column.placed_.left + width, 0};
+  next.bottom = next.top + height;
+  if (SameRect(next, placed_)) return;
+  placed_ = next;
+  badge_.avoid(placed_);
+  SetWindowPos(hwnd_, HWND_TOPMOST, placed_.left, placed_.top, 0, 0, SWP_NOACTIVATE | SWP_NOSIZE);
 }
 
 // A window that just appeared shows no material for its first frames, so it comes up cloaked and
@@ -903,6 +961,12 @@ void CandidateWindow::tick() {
 
 void CandidateWindow::hide(int durationMs) {
   if (hwnd_) KillTimer(hwnd_, kAutoHideTimer);
+  if (draggingSymbol_) {
+    draggingSymbol_ = false;
+    if (hwnd_ && GetCapture() == hwnd_) ReleaseCapture();
+  }
+  hoverDrag_ = false;
+  symbolDraggedPos_.reset();
   if (!visible()) return;
   announced_.clear();
   NotifyWinEvent(EVENT_OBJECT_IME_HIDE, hwnd_, OBJID_CLIENT, CHILDID_SELF);
@@ -922,6 +986,12 @@ void CandidateWindow::finishHide() {
   KillTimer(hwnd_, kAnimationTimer);
   KillTimer(hwnd_, kAutoHideTimer);
   sliding_ = resizing_ = fading_ = hiding_ = false;
+  if (draggingSymbol_) {
+    draggingSymbol_ = false;
+    if (hwnd_ && GetCapture() == hwnd_) ReleaseCapture();
+  }
+  hoverDrag_ = false;
+  symbolDraggedPos_.reset();
   oldContent_.reset();
   progress_ = 1;
   Cloak(hwnd_, true);
@@ -957,6 +1027,12 @@ void CandidateWindow::paint() {
 
   target_->BeginDraw();
   target_->Clear(Fill(material_, light_));
+  if (content_->symbolKeyboard) {
+    drawSymbolKeyboard(target_.Get(), width, height);
+    DrawEdge(target_.Get(), width, height, scale_, light_);
+    if (target_->EndDraw() == D2DERR_RECREATE_TARGET) resetTarget();
+    return;
+  }
   // The proof row hugs the edge next to the text (the bottom above it), so it stays put while
   // the window resizes; when it comes, goes or changes sides, it fades between its places.
   bool moves = proofMoves();
@@ -1201,6 +1277,151 @@ void CandidateWindow::drawTabs(ID2D1RenderTarget* target, float top, float width
   }
 }
 
+void CandidateWindow::drawSymbolKeyboard(ID2D1RenderTarget* target, float /*width*/, float /*height*/) {
+  if (!content_ || !content_->symbolKeyboard || !symbolLayout_) return;
+  const SymbolKeyboardView& view = *content_->symbolKeyboard;
+  const SymbolKeyboardLayout& layout = *symbolLayout_;
+  const Palette& colors = PaletteOf(light_);
+  const Metrics::Colors::Theme theme = gTheme.load();
+  const D2D1_COLOR_F accentColor = Color(theme.accent);
+  const D2D1_COLOR_F accentSoftColor = Color(Legible(light_ ? theme.lightAccentSoft : theme.accentSoft, material_, light_));
+  const D2D1_COLOR_F textColor = Color(colors.text);
+  const D2D1_COLOR_F mutedColor = Color(Legible(colors.muted, material_, light_));
+  const D2D1_COLOR_F whiteColor = D2D1::ColorF(1, 1, 1, 1);
+  const D2D1_COLOR_F whiteMutedColor = D2D1::ColorF(1, 1, 1, 0.78f);
+  const D2D1_COLOR_F hoverColor = Color(colors.text, kHoverAlpha);
+  const D2D1_COLOR_F keyFill = light_ ? Color(0xffffff, material() ? 0.65f : 0.95f) : Color(0x2d3338, material() ? 0.60f : 0.92f);
+  const D2D1_COLOR_F fnKeyFill = light_ ? Color(0xe7ebee, material() ? 0.50f : 0.90f) : Color(0x262b30, material() ? 0.45f : 0.85f);
+  const D2D1_COLOR_F keyBorder = Color(colors.line, material() ? 0.75f : 1.0f);
+  const float tabRadius = RoundsCorners() ? SymbolMetrics::kTabRadius : 0;
+  const float keyRadius = RoundsCorners() ? SymbolMetrics::kKeyRadius : 0;
+
+  // 0. Top centered drag handle pill (grab anywhere on top bar / empty header to move keyboard)
+  {
+    const bool active = draggingSymbol_ || hoverDrag_;
+    const float cx = layout.dragRect.x + layout.dragRect.w / 2.0f;
+    const float cy = layout.dragRect.y + SymbolMetrics::kDragBarHeight / 2.0f + 1.0f;
+    const float hw = SymbolMetrics::kDragPillWidth / 2.0f;
+    const float hh = SymbolMetrics::kDragPillHeight / 2.0f;
+    D2D1_RECT_F pill = D2D1::RectF(cx - hw, cy - hh, cx + hw, cy + hh);
+    if (ID2D1SolidColorBrush* brush = solidBrush(active ? textColor : Color(colors.muted, 0.55f))) {
+      target->FillRoundedRectangle(D2D1::RoundedRect(pill, hh, hh), brush);
+    }
+  }
+
+  // 1. Category tabs
+  for (const auto& tab : layout.tabs) {
+    const bool active = tab.index == view.activeTab;
+    const bool hovered = hover_.kind == PanelHit::kSymbolTab && hover_.index == tab.index;
+    D2D1_RECT_F rect = D2D1::RectF(tab.rect.x, tab.rect.y, tab.rect.x + tab.rect.w, tab.rect.y + tab.rect.h);
+    if (active || hovered) {
+      if (ID2D1SolidColorBrush* fill = solidBrush(active ? accentColor : hoverColor)) {
+        target->FillRoundedRectangle(D2D1::RoundedRect(rect, tabRadius, tabRadius), fill);
+      }
+    }
+    Line line = Measure(fonts_, Widen(tab.label), fonts_.proof());
+    if (ID2D1SolidColorBrush* brush = solidBrush(active ? whiteColor : hovered ? textColor : mutedColor)) {
+      DrawLine(target, line, rect.left + (tab.rect.w - line.width) / 2.0f, rect.top, tab.rect.h, brush);
+    }
+  }
+
+  // 2. Pin button
+  {
+    const bool hovered = hover_.kind == PanelHit::kSymbolPin;
+    D2D1_RECT_F rect = D2D1::RectF(layout.pinRect.x, layout.pinRect.y, layout.pinRect.x + layout.pinRect.w, layout.pinRect.y + layout.pinRect.h);
+    if (view.pinned) {
+      if (ID2D1SolidColorBrush* fill = solidBrush(Color(theme.accent, 0.22f))) {
+        target->FillRoundedRectangle(D2D1::RoundedRect(rect, tabRadius, tabRadius), fill);
+      }
+      if (ID2D1SolidColorBrush* border = solidBrush(accentSoftColor)) {
+        target->DrawRoundedRectangle(D2D1::RoundedRect(rect, tabRadius, tabRadius), border, 1.0f);
+      }
+    } else if (hovered) {
+      if (ID2D1SolidColorBrush* fill = solidBrush(hoverColor)) {
+        target->FillRoundedRectangle(D2D1::RoundedRect(rect, tabRadius, tabRadius), fill);
+      }
+    }
+    Line line = Measure(fonts_, L"釘選", fonts_.key());
+    if (ID2D1SolidColorBrush* brush = solidBrush(view.pinned ? accentSoftColor : hovered ? textColor : mutedColor)) {
+      DrawLine(target, line, rect.left + (layout.pinRect.w - line.width) / 2.0f, rect.top, layout.pinRect.h, brush);
+    }
+  }
+
+  // 3. Close button (×)
+  {
+    const bool hovered = hover_.kind == PanelHit::kSymbolClose;
+    D2D1_RECT_F rect = D2D1::RectF(layout.closeRect.x, layout.closeRect.y, layout.closeRect.x + layout.closeRect.w, layout.closeRect.y + layout.closeRect.h);
+    if (hovered) {
+      if (ID2D1SolidColorBrush* fill = solidBrush(hoverColor)) {
+        target->FillRoundedRectangle(D2D1::RoundedRect(rect, tabRadius, tabRadius), fill);
+      }
+    }
+    Line line = Measure(fonts_, L"✕", fonts_.proof());
+    if (ID2D1SolidColorBrush* brush = solidBrush(hovered ? textColor : mutedColor)) {
+      DrawLine(target, line, rect.left + (layout.closeRect.w - line.width) / 2.0f, rect.top, layout.closeRect.h, brush);
+    }
+  }
+
+  // 4. 4-row ANSI keyboard
+  for (const auto& item : layout.keys) {
+    const bool isSlot = item.kind == SymbolKeyItem::Kind::kSlot;
+    const bool selected = isSlot && item.slot == view.selectedSlot;
+    const bool hovered = (isSlot && hover_.kind == PanelHit::kSymbolKey && hover_.index == item.slot) ||
+                         (item.kind == SymbolKeyItem::Kind::kTab && hover_.kind == PanelHit::kSymbolActionTab) ||
+                         (item.kind == SymbolKeyItem::Kind::kEnter && hover_.kind == PanelHit::kSymbolActionEnter) ||
+                         (item.kind == SymbolKeyItem::Kind::kBackspace && hover_.kind == PanelHit::kSymbolClose);
+    const std::string& sym = isSlot && item.slot >= 0 && item.slot < kSymbolSlotCount ? view.symbols[item.slot] : std::string();
+    const bool emptySlot = isSlot && sym.empty();
+
+    D2D1_RECT_F rect = D2D1::RectF(item.rect.x, item.rect.y, item.rect.x + item.rect.w, item.rect.y + item.rect.h);
+    D2D1_ROUNDED_RECT rounded = D2D1::RoundedRect(D2D1::RectF(rect.left + 0.5f, rect.top + 0.5f, rect.right - 0.5f, rect.bottom - 0.5f), keyRadius, keyRadius);
+    if (ID2D1SolidColorBrush* fill = solidBrush(selected ? accentColor : isSlot ? (emptySlot ? fnKeyFill : keyFill) : fnKeyFill)) {
+      target->FillRoundedRectangle(rounded, fill);
+    }
+    if (!selected && hovered) {
+      if (ID2D1SolidColorBrush* hFill = solidBrush(hoverColor)) {
+        target->FillRoundedRectangle(rounded, hFill);
+      }
+    }
+    if (!selected) {
+      if (ID2D1SolidColorBrush* border = solidBrush(keyBorder)) {
+        target->DrawRoundedRectangle(rounded, border, 1.0f);
+      }
+    }
+
+    // Top-left key legend
+    if (!item.legend.empty()) {
+      Line legend = Measure(fonts_, Widen(item.legend), fonts_.key());
+      if (ID2D1SolidColorBrush* brush = solidBrush(selected ? whiteMutedColor : mutedColor)) {
+        DrawLine(target, legend, rect.left + 4.5f, rect.top + 1.5f, 13.0f, brush);
+      }
+    }
+
+    // Center-bottom symbol for printable slots
+    if (isSlot && !sym.empty()) {
+      std::wstring wideSym = Widen(sym);
+      IDWriteTextFormat* fmt = fonts_.proof();
+      Line line = Measure(fonts_, wideSym, fmt);
+      const float maxW = item.rect.w - 6.0f;
+      if (line.width > maxW) {
+        line = Measure(fonts_, wideSym, fonts_.key());
+        if (line.layout && line.width > maxW) {
+          line.layout->SetMaxWidth(maxW);
+          DWRITE_TRIMMING trimming{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
+          ComPtr<IDWriteInlineObject> ellipsis;
+          fonts_.factory()->CreateEllipsisTrimmingSign(fonts_.key(), &ellipsis);
+          line.layout->SetTrimming(&trimming, ellipsis.Get());
+          line.width = maxW;
+        }
+      }
+      if (ID2D1SolidColorBrush* brush = solidBrush(selected ? whiteColor : textColor)) {
+        const float symX = rect.left + std::max(3.0f, (item.rect.w - line.width) / 2.0f + 2.0f);
+        DrawLine(target, line, symX, rect.top + 11.0f, item.rect.h - 12.0f, brush);
+      }
+    }
+  }
+}
+
 // MARK: Mode badge
 
 ModeBadge::~ModeBadge() {
@@ -1259,14 +1480,16 @@ LRESULT CALLBACK ModeBadge::WindowProc(HWND hwnd, UINT message, WPARAM wParam, L
 namespace {
 
 // The badge's frame moved beside `rect` when it overlaps it: right of it, or
-// left when the screen ends. Both hang from the text, so their tops already line up.
-POINT Beside(POINT position, SIZE size, const RECT& rect, int gap) {
+// left when the screen ends; left of a window that stands left of a vertical line, away from it.
+// Both hang from the text, so their tops already line up.
+POINT Beside(POINT position, SIZE size, const RECT& rect, int gap, Metrics::LineSide side) {
   RECT badge{position.x, position.y, position.x + size.cx, position.y + size.cy};
   RECT overlap;
   if (!IntersectRect(&overlap, &badge, &rect)) return position;
   RECT work = WorkArea(rect);
-  position.x = rect.right + gap;
-  if (position.x + size.cx > work.right) position.x = rect.left - gap - size.cx;
+  LONG left = rect.left - gap - size.cx, right = rect.right + gap;
+  if (side == Metrics::LineSide::kLeft) position.x = left >= work.left ? left : right;
+  else position.x = right + size.cx <= work.right ? right : left;
   return position;
 }
 
@@ -1336,14 +1559,14 @@ bool ModeBadge::ensureWindow(int material, bool light) {
   return true;
 }
 
-void ModeBadge::show(const std::wstring& label, const RECT& anchor, HWND owner, const RECT* avoid, int appearance) {
+void ModeBadge::show(const std::wstring& label, const TextAnchor& anchor, HWND owner, const RECT* avoid, int appearance) {
   label_ = label;
   dictating_ = leaving_ = false;
   bars_.clear();
   open(anchor, owner, avoid, appearance);
 }
 
-void ModeBadge::showDictation(const std::vector<float>& bars, const std::wstring& label, const RECT& anchor, HWND owner, const RECT* avoid,
+void ModeBadge::showDictation(const std::vector<float>& bars, const std::wstring& label, const TextAnchor& anchor, HWND owner, const RECT* avoid,
                               int appearance) {
   bool showing = dictating_ && !leaving_ && visible();
   bool resized = !showing || label != label_ || bars.empty() != bars_.empty();
@@ -1483,7 +1706,7 @@ void ModeBadge::drawMode(ID2D1RenderTarget* target, float width, wchar_t glyph, 
   if (layer) target->PopLayer();
 }
 
-void ModeBadge::open(const RECT& anchor, HWND owner, const RECT* avoid, int appearance) {
+void ModeBadge::open(const TextAnchor& anchor, HWND owner, const RECT* avoid, int appearance) {
   if (!fonts_.ok()) return;
   if (!factory_ && FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, factory_.GetAddressOf()))) return;
   if (!ensureWindow(MaterialOf(appearance), LightOf(appearance))) return;
@@ -1549,14 +1772,23 @@ void ModeBadge::paint() {
 }
 
 // Under the anchor, above it at the screen's end, beside `avoid` when they overlap.
-void ModeBadge::place(const RECT& anchor, const RECT* avoid) {
+// In vertical writing, beside the line at the caret's height, as the candidate window.
+void ModeBadge::place(const TextAnchor& anchor, const RECT* avoid) {
+  const RECT& line = anchor.rect;
   int gap = static_cast<int>(std::lround(kGapToText * scale_));
-  position_ = {anchor.left, anchor.bottom + gap};
-  if (position_.y + size_.cy > WorkArea(anchor).bottom) position_.y = anchor.top - gap - size_.cy;
-  if (avoid) position_ = Beside(position_, size_, *avoid, gap);
+  RECT work = WorkArea(line);
+  side_ = anchor.verticalText ? SideOfLine(work.right - line.right - gap, line.left - gap - work.left, size_.cx)
+                              : Metrics::LineSide::kNone;
+  if (side_ != Metrics::LineSide::kNone) {
+    position_ = {BesideLineX(side_, line.left, line.right, gap, size_.cx), std::min<LONG>(line.top, work.bottom - size_.cy)};
+  } else {
+    position_ = {line.left, line.bottom + gap};
+    if (position_.y + size_.cy > work.bottom) position_.y = line.top - gap - size_.cy;
+  }
+  if (avoid) position_ = Beside(position_, size_, *avoid, gap, side_);
 }
 
-void ModeBadge::follow(const RECT& anchor, const RECT* avoid) {
+void ModeBadge::follow(const TextAnchor& anchor, const RECT* avoid) {
   if (!visible()) return;
   place(anchor, avoid);
   SetWindowPos(hwnd_, HWND_TOPMOST, position_.x, position_.y, 0, 0, SWP_NOACTIVATE | SWP_NOSIZE);
@@ -1564,7 +1796,7 @@ void ModeBadge::follow(const RECT& anchor, const RECT* avoid) {
 
 void ModeBadge::avoid(const RECT& rect) {
   if (!visible()) return;
-  POINT moved = Beside(position_, size_, rect, static_cast<int>(std::lround(kGapToText * scale_)));
+  POINT moved = Beside(position_, size_, rect, static_cast<int>(std::lround(kGapToText * scale_)), side_);
   if (moved.x == position_.x && moved.y == position_.y) return;
   position_ = moved;
   SetWindowPos(hwnd_, HWND_TOPMOST, position_.x, position_.y, 0, 0, SWP_NOACTIVATE | SWP_NOSIZE);

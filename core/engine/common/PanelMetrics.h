@@ -35,6 +35,13 @@ constexpr float ProofRowHeight(bool hasSpelling) {
   return kSingleRowHeight + (hasSpelling ? kProofLine : 0);
 }
 
+// Setting::kInputWindowScale: independent scale percent for the separate input window (80% to 200%).
+inline constexpr int kMinInputWindowScale = 80, kDefaultInputWindowScale = 100, kMaxInputWindowScale = 200;
+inline float InputWindowScale(int percent) {
+  if (percent <= 0) return 1.f;
+  return static_cast<float>(std::clamp(percent, kMinInputWindowScale, kMaxInputWindowScale)) / 100.f;
+}
+
 constexpr float kPageLeft = 6;  // after the grid's last column
 // A chevron at the first row's end: down while folded with more rows (instead of the page
 // label), up after the page label while unfolded. 10 x 5, 1.5px strokes, 8px after the label,
@@ -223,6 +230,21 @@ inline int PanelY(bool above, int lineTop, int lineBottom, int gap, int height) 
   return above ? lineTop - gap - height : lineBottom + gap;
 }
 
+// Vertical writing: the line is a column, so windows stand beside it; above and below would cover
+// the rest of the sentence. The right side holds the columns already read and is preferred.
+// kNone (no room on either side, or horizontal writing): above or below as usual.
+enum class LineSide { kNone, kRight, kLeft };
+
+inline LineSide SideOfLine(int roomRight, int roomLeft, int needed) {
+  if (roomRight >= needed) return LineSide::kRight;
+  return roomLeft >= needed ? LineSide::kLeft : LineSide::kNone;
+}
+
+// Each window keeps the edge that faces the line, whatever its width.
+inline int BesideLineX(LineSide side, int lineLeft, int lineRight, int gap, int width) {
+  return side == LineSide::kLeft ? lineLeft - gap - width : lineRight + gap;
+}
+
 inline float PageLineWidth(float labelWidth) {
   return kCellSide + labelWidth + kCellSide;
 }
@@ -292,10 +314,21 @@ inline CellBox TabBox(int tab, int count, float width) {
 // Windows text services of before the tabs pass it on too.
 constexpr int kTabRow = 0x7fff;
 
-// What a click on the candidate rows lands on.
+// What a click on the candidate rows (or keyboard symbol table) lands on.
+// Values only append (Windows Protocol::kClickMessage encodes Kind in the low byte).
 struct PanelHit {
-  enum Kind { kNone, kCandidate, kChevron } kind = kNone;
-  int row = 0, index = 0;  // kCandidate: in PanelContent::rows
+  enum Kind {
+    kNone = 0,
+    kCandidate = 1,
+    kChevron = 2,
+    kSymbolTab = 3,
+    kSymbolKey = 4,
+    kSymbolPin = 5,
+    kSymbolClose = 6,
+    kSymbolActionTab = 7,
+    kSymbolActionEnter = 8,
+  } kind = kNone;
+  int row = 0, index = 0;  // kCandidate: in PanelContent::rows; kSymbolTab/kSymbolKey: tab/slot index
 };
 
 // rows: where each shown candidate sits. x is from the window's left, y from the top of the rows.

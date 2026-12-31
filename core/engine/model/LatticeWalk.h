@@ -18,6 +18,8 @@ inline constexpr uint32_t kNoWord = UINT32_MAX;
 inline constexpr double kEndScore = -0.72;
 inline constexpr size_t kWordsPerNode = 10;
 inline constexpr size_t kAbbrevWordsPerNode = 48;
+inline constexpr size_t kPinyinSingleWordsPerNode = 20;
+inline constexpr size_t kPinyinMultiWordsPerNode = 16;
 inline constexpr size_t kProposalWordsPerNode = 60;
 
 inline uint64_t PairKey(uint32_t first, uint32_t second) {
@@ -133,7 +135,11 @@ class LatticeDecoder::Walk {
   double score(uint32_t first, uint32_t second, uint32_t word, double unigramScore) const {
     return decoder_.bigram_ ? decoder_.wordScore(first, second, word, unigramScore) : unigramScore;
   }
+  double charLogP(uint32_t first, uint32_t second, uint32_t next) const;
+  double charTailLogP(uint32_t lastChar, const InlineChars& chars) const;
   double charScore(const InlineChars* beforeLast, const InlineChars& last, const InlineChars& chars) const;
+  bool scoresChars() const { return decoder_.scoresChars(); }
+  double charWeight() const { return decoder_.charWeight_; }
   double recurBonus(const InlineChars* previousChars, const InlineChars& currentChars) const;
   double transition(int previous, const Choice& choice) const;
   // What a step from `previous` costs whatever came before it. `fixedChar`: `previous` alone is the character
@@ -172,7 +178,6 @@ class LatticeDecoder::Walk {
                size_t index = SIZE_MAX, bool isMacro = false);
   void addRememberedWords(const LatticeNode& node, size_t unigramCount);
   void addSandhiWords(const LatticeNode& node, size_t unigramCount);
-  void reach(Choice& choice, double floor);
 
   LatticeDecoder& decoder_;
   const Lattice& lattice_;

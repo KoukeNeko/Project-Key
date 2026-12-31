@@ -86,6 +86,9 @@
         <NavigationViewItem x:Name="Localized12" Content="詞庫與學習" Tag="WordsPage">
           <NavigationViewItem.Icon><FontIcon Glyph="&#xE82D;" /></NavigationViewItem.Icon>
         </NavigationViewItem>
+        <NavigationViewItem x:Name="SnippetsItem" Content="文字範本" Tag="SnippetsPage">
+          <NavigationViewItem.Icon><FontIcon Glyph="&#xE8A5;" /></NavigationViewItem.Icon>
+        </NavigationViewItem>
         <NavigationViewItem x:Name="Localized13" Content="打字統計" Tag="StatsPage">
           <NavigationViewItem.Icon><FontIcon Glyph="&#xE9D2;" /></NavigationViewItem.Icon>
         </NavigationViewItem>
@@ -163,7 +166,7 @@
               <tk:SettingsCard x:Name="BoBanCard" Header="ㄅ半模式" Description="輸入聲調後用方向鍵選字，空白鍵翻頁">
                 <ToggleSwitch x:Name="BoBan" OffContent="" OnContent="" MinWidth="0" />
               </tk:SettingsCard>
-              <tk:SettingsCard x:Name="OmitTonesCard" Header="省略聲調" Description="ㄕㄉㄜ 直接成「是的」">
+              <tk:SettingsCard x:Name="OmitTonesCard" Header="省略聲調" Description="ㄕㄉㄜ 直接成「是的」；關閉時 ㄞㄋㄧˇ 仍為「愛你」">
                 <ToggleSwitch x:Name="OmitTones" OffContent="" OnContent="" MinWidth="0" />
               </tk:SettingsCard>
             </StackPanel>
@@ -187,7 +190,7 @@
           <tk:SettingsCard x:Name="FuzzySoundsCard" Header="近似音" Description="ㄓ/ㄗ、ㄣ/ㄥ 等的字也列出">
             <ToggleSwitch x:Name="FuzzySounds" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
-          <tk:SettingsCard x:Name="MixedInputCard" Header="中英混打" Description="中文模式直接輸入英文與中英混合詞，如 USB線、CP值、GitHub">
+          <tk:SettingsCard x:Name="MixedInputCard" Header="中英混打" Description="中文模式直接輸入英文與中英混合詞，如 USB線、CP值、GitHub。關閉後不自動辨識英文">
             <ToggleSwitch x:Name="MixedInput" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
           <tk:SettingsCard x:Name="CjkSpacingCard" Header="中英間加空格">
@@ -252,7 +255,7 @@
             <ToggleSwitch x:Name="FullWidthToggle" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
           <TextBlock x:Name="Localized93" Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="標點符號" />
-          <tk:SettingsCard x:Name="Localized94" Header="標點組合鍵" Description="中文模式下搭配標點鍵輸入全形標點；選 Ctrl 時，注音的 Shift+標點鍵輸入半形">
+          <tk:SettingsCard x:Name="Localized94" Header="標點組合鍵" Description="中文模式下搭配標點鍵輸入中文標點；選 Ctrl 時，注音的 Shift+標點鍵輸入鍵面上的符號">
             <ComboBox x:Name="ControlPunctuation" MinWidth="160">
               <x:String>Shift</x:String>
               <x:String>Ctrl</x:String>
@@ -271,6 +274,15 @@
           </tk:SettingsCard>
           <tk:SettingsCard x:Name="BackslashKeyCard" Header="\ 鍵輸入反斜線">
             <ToggleSwitch x:Name="BackslashKey" OffContent="關閉" OnContent="開啟" />
+          </tk:SettingsCard>
+          <tk:SettingsCard x:Name="SymbolKeyboardCard" Header="鍵盤式符號表" Description="按 ` 開啟鍵盤式符號表，按 Tab 切換頁面；關閉時顯示清單式符號表">
+            <ToggleSwitch x:Name="SymbolKeyboard" OffContent="關閉" OnContent="開啟" />
+          </tk:SettingsCard>
+          <tk:SettingsCard x:Name="SymbolKeyboardEditCard" Header="自訂鍵盤符號表" Description="編輯各鍵符號或新增分頁，存檔後下次按 ` 生效">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button x:Name="EditSymbolKeyboard" Click="OnEditSymbolKeyboard" Content="編輯…" />
+              <Button x:Name="ResetSymbolKeyboard" Click="OnResetSymbolKeyboard" Content="還原預設" />
+            </StackPanel>
           </tk:SettingsCard>
           <TextBlock x:Name="Localized95" Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="表情符號" />
           <tk:SettingsCard x:Name="EmojiListCard" Header="表情符號表" Description="按 ~ 開啟；關閉時直接打出～">
@@ -464,6 +476,16 @@
           <tk:SettingsCard x:Name="Localized137" Header="獨立輸入視窗" Description="整句只顯示在候選視窗，App 內先放一個空白">
             <ToggleSwitch x:Name="InputWindow" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
+          <tk:SettingsCard x:Name="InputWindowScaleCard" Header="獨立輸入視窗縮放比例" Description="調整獨立輸入視窗的顯示大小，不影響候選字視窗">
+            <ComboBox x:Name="InputWindowScale" MinWidth="160">
+              <x:String>80%</x:String>
+              <x:String>100%</x:String>
+              <x:String>120%</x:String>
+              <x:String>150%</x:String>
+              <x:String>175%</x:String>
+              <x:String>200%</x:String>
+            </ComboBox>
+          </tk:SettingsCard>
         </StackPanel>
         <StackPanel x:Name="ChoosePage" Spacing="4" Visibility="Collapsed">
           <TextBlock x:Name="Localized140" Margin="0,0,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="選字行為" />
@@ -532,6 +554,10 @@
           <tk:SettingsCard x:Name="Localized166" Header="排除詞" Description="選字時按 Delete 也會加入">
             <Button x:Name="EditExcluded" Click="OnEditExcluded" Content="編輯…" />
           </tk:SettingsCard>
+          <TextBlock x:Name="EnglishWordsTitle" Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="英文詞庫" />
+          <tk:SettingsCard x:Name="EnglishPhrasesCard" Header="英文自訂詞" Description="每行一個詞，中英混打時會認成英文，如 Orca">
+            <Button x:Name="EditEnglishPhrases" Click="OnEditEnglishPhrases" Content="編輯…" />
+          </tk:SettingsCard>
           <TextBlock x:Name="Localized167" Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="日文詞庫" />
           <tk:SettingsCard x:Name="Localized168" Header="日文自訂詞" Description="每行一個詞和讀音，如 漢字 か-ん-じ">
             <Button x:Name="EditJapanesePhrases" Click="OnEditJapanesePhrases" Content="編輯…" />
@@ -543,6 +569,49 @@
           <tk:SettingsCard x:Name="Localized171" Header="資料夾" Description="自訂詞、排除詞與選字紀錄存放處">
             <Button x:Name="ShowFolder" Click="OnShowFolder" Content="顯示" />
           </tk:SettingsCard>
+        </StackPanel>
+        <StackPanel x:Name="SnippetsPage" Spacing="4" Visibility="Collapsed">
+          <TextBlock x:Name="SnippetsGeneralHeading" Margin="0,0,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="一般" />
+          <tk:SettingsCard x:Name="TextSnippetsCard" Header="啟用文字範本" Description="輸入自訂代碼後，按 Tab 展開為完整文字（如住址、信箱或常用句）">
+            <ToggleSwitch x:Name="TextSnippets" OffContent="關閉" OnContent="開啟" />
+          </tk:SettingsCard>
+          <tk:SettingsCard x:Name="TextSnippetsInEnglishCard" Header="英文模式也啟用" Description="在英文模式下輸入代碼時也能按 Tab 展開文字範本">
+            <ToggleSwitch x:Name="TextSnippetsInEnglish" OffContent="關閉" OnContent="開啟" />
+          </tk:SettingsCard>
+          <TextBlock x:Name="SnippetsListHeading" Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="範本清單" />
+          <InfoBar x:Name="SnippetsWarning" Severity="Error" IsClosable="True" />
+          <Grid ColumnSpacing="8" Margin="0,4,0,6">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="SnippetsSearch" Grid.Column="0" PlaceholderText="搜尋代碼或內容…" TextChanged="OnSnippetsSearchChanged" />
+            <Button x:Name="AddSnippetButton" Grid.Column="1" Style="{StaticResource AccentButtonStyle}" Content="新增" Click="OnAddSnippet" />
+            <Button x:Name="ImportSnippetsButton" Grid.Column="2" Content="匯入 CSV…" Click="OnImportSnippetsCsv" />
+            <Button x:Name="MoreSnippetsButton" Grid.Column="3" Content="⋯" AutomationProperties.Name="更多選項">
+              <Button.Flyout>
+                <MenuFlyout>
+                  <MenuFlyoutItem x:Name="ExportSnippetsMenuItem" Text="匯出 CSV…" Click="OnExportSnippetsCsv" />
+                  <MenuFlyoutSeparator />
+                  <MenuFlyoutItem x:Name="ClearSnippetsMenuItem" Text="全部清除…" Click="OnClearSnippets" />
+                </MenuFlyout>
+              </Button.Flyout>
+            </Button>
+          </Grid>
+          <StackPanel x:Name="SnippetsListHost" Spacing="2" />
+          <StackPanel x:Name="SnippetsEmptyPanel" Spacing="8" Padding="24" HorizontalAlignment="Center" Visibility="Collapsed">
+            <TextBlock x:Name="SnippetsEmptyTitle" HorizontalAlignment="Center" Style="{StaticResource SubtitleTextBlockStyle}" Text="尚未建立文字範本" />
+            <TextBlock x:Name="SnippetsEmptyDesc" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       Text="建立代碼與常用文字的對應，例如輸入 ad 按 Tab 即展開為完整住址。" />
+          </StackPanel>
+          <Grid Margin="2,8,2,0">
+            <TextBlock x:Name="SnippetsCountText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" />
+            <TextBlock x:Name="SnippetsEncryptedText" HorizontalAlignment="Right" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       Style="{StaticResource CaptionTextBlockStyle}" Text="本機加密儲存" />
+          </Grid>
         </StackPanel>
         <StackPanel x:Name="StatsPage" Spacing="8" Visibility="Collapsed">
           <tk:SettingsCard x:Name="Localized172" Header="本機打字統計" Description="只計算小鍵收到的按鍵和送出字數。不儲存文字、按鍵順序或上傳資料">

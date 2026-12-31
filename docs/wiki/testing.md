@@ -57,6 +57,7 @@
 - `ProtocolTest` 檢查管線訊息的編碼，並拒絕截斷的內容。
 - `EngineClientTest` 測試伺服器延遲或中斷時文字服務的行為。文字服務只信任同資料夾的 `ProjectKeyServer.exe`，因此測試也以該名稱連結。
 - `LearningFileTest` 與 `LayerStreamTest` 檢查學習檔案與候選視窗圖層串流。
+- `Imm32Test` 以真實的文字服務，在比照 SDL 3 經由 IMM32 收字的視窗輸入，確認送出的文字只出現一次。需要桌面與已註冊的輸入法，因此 `build.ps1` 只建置，由 CI 執行；手動執行前須先結束 `ProjectKeyServer`。
 - 下列 PowerShell 測試由開發者手動執行。除 `ServerTest.ps1` 外，都需要已安裝的輸入法與未鎖定的桌面：
 
 | 指令碼 | 內容 |

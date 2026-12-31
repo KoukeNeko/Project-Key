@@ -139,6 +139,7 @@ inline std::filesystem::path DownloadedSpeech(int model) { return kSpeechModels[
 inline const char* PhraseTitle(std::string_view name) {
   if (name == "phrases.txt") return "自訂詞";
   if (name == "exclude-phrases.txt") return "排除詞";
+  if (name == "english-phrases.txt") return "英文自訂詞";
   if (name == "japanese-phrases.txt") return "日文自訂詞";
   if (name == "japanese-exclude-phrases.txt") return "日文排除詞";
   return nullptr;
@@ -148,6 +149,8 @@ inline const char* PhraseTemplate(const std::string& name) {
   const char* header;
   if (name == "phrases.txt") {
     header = "# 自訂詞彙\n# 每行寫一個詞，輸入法會自動推算讀音。若讀音不符，可在詞後加一個空格，再寫注音或拼音。\n# 以下三種寫法擇一。使用範例時，請移除行首的 # 和空格。\n# 小鍵\n# 小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ\n# 小鍵 xiao3-jian4\n#\n# 用 - 連接音節，中間不留空格。\n# 注音一聲不標，其他聲調標在音節後，輕聲也放在最後（如 ㄉㄜ˙）。\n# 漢語拼音可跨方案共用，聲調用 1 到 5 表示，5 為輕聲，省略數字則不限聲調。\n# 讀音後可加 @zhuyin 或 @pinyin 限定輸入方式。\n# 加 @nospeech 停用語音提示，或加 @ja=と-う-きょ-う 指定日文讀音。\n# 加 @key=tokyo 可自訂縮寫。按 Ctrl+Shift+; 後可用縮寫、倉頡或速成查詞。\n# 以 # 開頭的行會略過。存檔後，下次打字時生效。\n";
+  } else if (name == "english-phrases.txt") {
+    header = "# 英文自訂詞\n# 每行寫一個英文詞，中英混打時會認成英文，並照這裡的大小寫輸入。\n# 使用範例時，請移除行首的 # 和空格。\n# Orca\n# Orca Slicer\n#\n# 只能用英文字母、數字、半形符號和空格，字母和數字合計至少兩個，其中要有字母。\n# 詞中的符號不必輸入，如 Node.js 輸入 nodejs 即可。\n# 按鍵同時能拼成完整注音時，以注音優先。\n# 以 # 開頭的行會略過。存檔後，下次打字時生效。\n";
   } else if (name == "japanese-phrases.txt") {
     header = "# 每行一個日文詞：詞、空白、平假名讀音\n# 讀音的假名以 - 連接，中間不留空白\n# 例：漢字 か-ん-じ\n# 存檔後，下一次打字就會用到；# 開頭的行不會讀入\n";
   } else if (name == "japanese-exclude-phrases.txt") {
@@ -220,14 +223,6 @@ struct NewerModels {
 };
 
 // The release metadata is fetched, so what it names must stay inside the download folder and come over TLS.
-inline bool SafeDate(const std::string& date) {
-  if (date.size() != 10) return false;
-  for (size_t i = 0; i < date.size(); i++) {
-    if (!(i == 4 || i == 7 ? date[i] == '-' : std::isdigit(static_cast<unsigned char>(date[i])))) return false;
-  }
-  return true;
-}
-
 inline bool SafeFile(const ModelsFile& file) {
   return !file.name.empty() && file.name.find_first_of("/\\") == std::string::npos && file.name.find("..") == std::string::npos &&
          file.url.rfind("https://", 0) == 0;
@@ -243,7 +238,7 @@ inline NewerModels FindNewer(const std::vector<ModelsRelease>& releases, const s
       return std::any_of(release.files.begin(), release.files.end(), [&](const ModelsFile& file) { return file.name == name && SafeFile(file); });
     };
     if (release.tag.rfind(prefix, 0) != 0 || release.draft || release.tag <= newestTag) continue;
-    if (!SafeDate(release.tag.substr(prefix.size())) || !std::all_of(required.begin(), required.end(), has)) continue;
+    if (!ProjectKey::IsModelsReleaseDate(release.tag.substr(prefix.size())) || !std::all_of(required.begin(), required.end(), has)) continue;
     newestTag = release.tag;
     newest.files.clear();
     for (const ModelsFile& file : release.files) {
@@ -255,10 +250,11 @@ inline NewerModels FindNewer(const std::vector<ModelsRelease>& releases, const s
   return newest;
 }
 
-// The newest models-YYYY-MM-DD release fetch-models.sh published with all three files, when newer
+// The newest modelsv2-YYYY-MM-DD release fetch-models.sh published with all three files, when newer
 // than the models in use.
 inline NewerModels FindNewerModels(const std::vector<ModelsRelease>& releases) {
-  return FindNewer(releases, "models-", {"data.txt", "bigram.bin", "chars.bin"}, ProjectKey::ModelsVersion(ModelsInUse()));
+  return FindNewer(releases, ProjectKey::kModelsReleasePrefix, {"data.txt", "bigram.bin", "chars.bin"},
+                   ProjectKey::ModelsVersion(ModelsInUse()));
 }
 
 // The add-on's version, empty when none is downloaded.
@@ -271,7 +267,7 @@ inline bool HasPartialDownload(const AddOn& addOn) {
   std::error_code error;
   for (const auto& entry : std::filesystem::directory_iterator(addOn.downloaded(), error)) {
     const auto& path = entry.path();
-    if (path.extension() == ".partial" && SafeDate(path.stem().string()) && entry.is_directory(error)) return true;
+    if (path.extension() == ".partial" && ProjectKey::IsModelsReleaseDate(path.stem().string()) && entry.is_directory(error)) return true;
   }
   return false;
 }
@@ -355,14 +351,14 @@ struct ModelsStage {
 
 inline ModelsStage StartModels(const std::string& date, const std::filesystem::path& folder) {
   auto lock = LockModels(folder);
-  if (!lock || !SafeDate(date)) return {};
+  if (!lock || !ProjectKey::IsModelsReleaseDate(date)) return {};
   std::error_code error;
   std::filesystem::create_directories(folder, error);
   if (error) return {};
   std::filesystem::directory_iterator entry(folder, error), end;
   for (; !error && entry != end; entry.increment(error)) {
     const auto& path = entry->path();
-    if (path.extension() == ".partial" && SafeDate(path.stem().string())) {
+    if (path.extension() == ".partial" && ProjectKey::IsModelsReleaseDate(path.stem().string())) {
       std::filesystem::remove_all(path, error);
       if (error) return {};
     }
@@ -1035,16 +1031,25 @@ inline WhatsNewDigest BuildWhatsNewDigest(const std::vector<ChangelogRelease>& r
 // asks the addon for its defaults (ResetSettings on /projectkey); 一併刪除資料 also removes the user's
 // files and has the addon forget the choices it holds (ClearChoices). The downloaded models stay.
 constexpr char kRestoreTitle[] = "恢復原廠設定？";
-constexpr char kRestoreBody[] = "設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞、選字紀錄與打字統計，無法復原；下載的選字模型保留。";
+constexpr char kRestoreBody[] = "設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞、文字範本、選字紀錄與打字統計，無法復原；下載的選字模型保留。";
 
 // 一併刪除資料's files: the user's words, choices and statistics. False when one could not be removed.
 inline bool RemoveUserData() {
   std::filesystem::path data = UserData();
   if (data.empty()) return true;
+  std::error_code dirError;
+  if (!std::filesystem::exists(data, dirError)) return !dirError;
+  LearningFile::Lock lock((data / "snippets.txt").string());
+  if (!lock) return false;
   bool removed = true;
   for (const char* name : LearningFile::kLearningFiles) {
     std::error_code error;
     std::filesystem::remove(data / name, error);  // false, without an error, when it is not there
+    if (error) removed = false;
+  }
+  {
+    std::error_code error;
+    std::filesystem::remove(data / "symbol-keyboard.txt", error);
     if (error) removed = false;
   }
   return removed;
@@ -1190,7 +1195,7 @@ struct Row {
   // kHeading begins another group on the page, under its title; an empty title for none.
   // kInputMethod shares a line with the preceding language toggle.
   enum Kind {
-    kToggle, kChoice, kStats, kKey, kShortcut, kLearningRecords, kEditPhrases, kShowFolder, kRestore, kSpeechModel, kHeading, kInputMethod,
+    kToggle, kChoice, kStats, kSnippets, kKey, kShortcut, kLearningRecords, kEditPhrases, kEditSymbolKeyboard, kShowFolder, kRestore, kSpeechModel, kHeading, kInputMethod,
     kMicrophone,  // 麥克風: a kChoice of the microphones there are (MicrophoneChoice)
     kThemeColor,  // a swatch for each of values, then the color CustomThemeColor keeps (ThemeSwatches)
     kSelectionKeys,  // 自訂選字鍵's field: saved once SelectionKeysError finds nothing wrong, which it shows otherwise
@@ -1223,7 +1228,7 @@ inline constexpr MarkGroup kMarkGroups[] = {{"標點", 0, kPunctuationMarks},
                                             {"符號", kPunctuationMarks, static_cast<int>(std::size(kWidthMarks))}};
 // Under them; the second only with 標點組合鍵 at Ctrl.
 inline constexpr char kFullWidthOnlyNote[] = "引號、書名號、頓號和刪節號沒有半形，一律是全形。";
-inline constexpr char kControlPunctuationNote[] = "標點組合鍵是 Ctrl，注音模式下 Shift+標點鍵仍直接打出半形的 < > ? : ! \"。";
+inline constexpr char kControlPunctuationNote[] = "標點組合鍵是 Ctrl，注音模式下 Shift+標點鍵打出 < > ? : ! \"，全形或半形依此設定。";
 
 // 麥克風's row as the kChoice it is shown as: 跟隨系統, saved as empty, then the microphones by name
 // (Microphone::Names), and the saved one too while it is unplugged. Kept as long as the windows that
@@ -1279,6 +1284,7 @@ bool ShowRow(const Row& row, Value value) {
   }
   if (key == "CapsLockToggle") return value("EnglishMode") == "True";
   if (key == "HalfWidthMarks") return value("HalfWidthPunctuation") == "自訂";
+  if (key == "SymbolKeyboardFile") return value("SymbolKeyboard") == "True";
   if (key == "EnglishPhraseFirst") return value("ZhuyinToEnglish") == "True" || !RowEnabled(Row{Row::kToggle, "ZhuyinToEnglish", ""}, value);
   if (key == "AutomaticSpeech" || key == "SpeechChinese" || key == "SpeechEnglish" || key == "SpeechJapanese") return BothSpeechModels();
   return true;
@@ -1360,6 +1366,19 @@ const char* RowDetail(const Row& row, Value value) {
   return row.detail;
 }
 
+// ASCII symbols and their X11/Fcitx5 keysym names, shared by KeyLabel and RecordedKey.
+inline constexpr char kAsciiSymbols[] = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~";
+inline constexpr const char* kAsciiSymbolNames[] = {
+    "exclam",       "quotedbl",    "numbersign", "dollar",    "percent",   "ampersand", "apostrophe", "parenleft",
+    "parenright",   "asterisk",    "plus",       "comma",     "minus",     "period",    "slash",      "colon",
+    "semicolon",    "less",        "equal",      "greater",   "question",  "at",        "bracketleft", "backslash",
+    "bracketright", "asciicircum", "underscore", "grave",     "braceleft", "bar",       "braceright", "asciitilde"};
+
+inline bool IsAsciiSymbolKeyName(std::string_view name) {
+  if (name.size() == 1) return std::string_view(kAsciiSymbols).find(name[0]) != std::string_view::npos;
+  return std::any_of(std::begin(kAsciiSymbolNames), std::end(kAsciiSymbolNames), [&](const char* sym) { return name == sym; });
+}
+
 // A kKey or kShortcut row's key as it shows, from the config's form (Fcitx5's: modifiers and a
 // keysym name, which X and GDK share, joined by +), with the sides of lone modifiers spelled out.
 inline std::string KeyLabel(const std::string& key) {
@@ -1376,15 +1395,8 @@ inline std::string KeyLabel(const std::string& key) {
       if (part == std::string(prefix) + "_L") shown = std::string("左 ") + name;
       if (part == std::string(prefix) + "_R") shown = std::string("右 ") + name;
     }
-    // ASCII's symbols by their keysym names, in the order of kSymbolNames.
-    static const char kSymbols[] = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~";
-    static const char* const kSymbolNames[] = {
-        "exclam",      "quotedbl",  "numbersign",   "dollar",     "percent",     "ampersand", "apostrophe", "parenleft",
-        "parenright",  "asterisk",  "plus",         "comma",      "minus",       "period",    "slash",      "colon",
-        "semicolon",   "less",      "equal",        "greater",    "question",    "at",        "bracketleft", "backslash",
-        "bracketright", "asciicircum", "underscore", "grave",     "braceleft",   "bar",       "braceright", "asciitilde"};
-    for (size_t i = 0; i < std::size(kSymbolNames); ++i) {
-      if (part == kSymbolNames[i]) shown = std::string(1, kSymbols[i]);
+    for (size_t i = 0; i < std::size(kAsciiSymbolNames); ++i) {
+      if (part == kAsciiSymbolNames[i]) shown = std::string(1, kAsciiSymbols[i]);
     }
     label += (label.empty() ? "" : "+") + shown;
     start = end + 1;
@@ -1406,12 +1418,14 @@ bool TurnsOffLastLanguage(const std::string& key, const std::string& value, Text
 // empty while the row waits for another. A key that would no longer type is taken only with Ctrl,
 // Alt or Super. A kKey row is held: a modifier released with no key after it, so that it can start
 // a combination too, a key that types nothing, or a combination. A kShortcut row is a key that types
-// nothing, a combination, or a symbol typed with Shift (~).
+// nothing, a combination, or an ASCII symbol typed with Shift (~) — rejecting Shift+letter on
+// non-US layouts (e.g. German Odiaeresis / Adiaeresis / Udiaeresis / ssharp).
 inline std::string RecordedKey(bool shortcut, const std::string& name, bool modifier, bool released, bool types, bool control,
                                bool alt, bool super, bool shift) {
   if (modifier) return released && !shortcut ? name : "";
   bool letter = name.size() == 1 && std::isalpha(static_cast<unsigned char>(name[0]));
-  if (released || (types && !control && !alt && !super && !(shortcut && shift && !letter))) return "";
+  bool symbol = IsAsciiSymbolKeyName(name);
+  if (released || (types && !control && !alt && !super && !(shortcut && shift && symbol))) return "";
   // A symbol's keysym has Shift in it already (colon, not Shift+semicolon), as Fcitx5 matches it.
   return std::string(control ? "Control+" : "") + (alt ? "Alt+" : "") + (super ? "Super+" : "") +
          (shift && (letter || !types) ? "Shift+" : "") + name;
@@ -1492,7 +1506,7 @@ inline const std::vector<Group>& Groups() {
            {Row::kInputMethod, "SimplifiedKeyboardLayout", "輸入方式", nullptr, {}, {}, "Simplified", &simplifiedMethods},
            Row::Heading("注音", Row::Section::Zhuyin),
            {Row::kToggle, "BoBan", "ㄅ半模式", "輸入聲調後用方向鍵選字，空白鍵翻頁"},
-           {Row::kToggle, "OmitTones", "省略聲調", "ㄕㄉㄜ 直接成「是的」"},
+           {Row::kToggle, "OmitTones", "省略聲調", "ㄕㄉㄜ 直接成「是的」；關閉時 ㄞㄋㄧˇ 仍為「愛你」"},
            {Row::kToggle, "ZhuyinReconversion", "送出後重選注音詞（Shift+Backspace）"},
            Row::Heading("拼音與雙拼", Row::Section::Pinyin),
            {Row::kToggle, "DigitPicks", "數字鍵選字", "開啟後無法用數字標聲調"},
@@ -1502,7 +1516,7 @@ inline const std::vector<Group>& Groups() {
            Row::Heading("中文共用", Row::Section::Shared),
            {Row::kToggle, "Abbreviated", "簡拼", "ㄨㄇ 成「我們」"},
            {Row::kToggle, "FuzzySounds", "近似音", "ㄓ/ㄗ、ㄣ/ㄥ 等的字也列出"},
-           {Row::kToggle, "MixedInput", "中英混打", "中文模式直接輸入英文與中英混合詞，如 USB線、CP值、GitHub"},
+           {Row::kToggle, "MixedInput", "中英混打", "中文模式直接輸入英文與中英混合詞，如 USB線、CP值、GitHub。關閉後不自動辨識英文"},
            {Row::kToggle, "CjkSpacing", "中英間加空格"},
        }, "語言"},
       {"英文", "Ａ",
@@ -1538,10 +1552,12 @@ inline const std::vector<Group>& Groups() {
            {Row::kHeading, "", "全半形"},
            {Row::kToggle, "FullWidthToggle", "Shift+Space 切換全形", "全形時英數與符號打成全形"},
            {Row::kHeading, "", "標點符號"},
-           {Row::kChoice, "ControlPunctuation", "標點組合鍵", "中文模式下搭配標點鍵輸入全形標點；選 Ctrl 時，注音的 Shift+標點鍵輸入半形", {"Shift", "Ctrl"}},
+           {Row::kChoice, "ControlPunctuation", "標點組合鍵", "中文模式下搭配標點鍵輸入中文標點；選 Ctrl 時，注音的 Shift+標點鍵輸入鍵面上的符號", {"Shift", "Ctrl"}},
            {Row::kChoice, "HalfWidthPunctuation", "標點寬度", "中文模式的標點打成全形或半形；選「自訂」可逐個指定", {"全形", "半形", "自訂"}},
            {Row::kWidthMarks, "HalfWidthMarks", "自訂標點寬度", "點標點切換：底色填滿是全形，只填左半是半形"},
            {Row::kToggle, "BackslashKey", "\\ 鍵輸入反斜線"},
+           {Row::kToggle, "SymbolKeyboard", "鍵盤式符號表", "按 ` 開啟鍵盤式符號表，按 Tab 切換頁面；關閉時顯示清單式符號表"},
+           {Row::kEditSymbolKeyboard, "SymbolKeyboardFile", "自訂鍵盤符號表", "編輯各鍵符號或新增分頁，存檔後下次按 ` 生效"},
            {Row::kHeading, "", "表情符號"},
            {Row::kToggle, "EmojiList", "表情符號表"},
            {Row::kShortcut, "EmojiKey", "表情符號表鍵", nullptr, {}, {}, "EmojiList"},
@@ -1614,6 +1630,8 @@ inline const std::vector<Group>& Groups() {
            {Row::kChoice, "ProofPreview", "輸入時", "候選視窗上方列出整句，標出可疑字", proofModes},
            {Row::kChoice, "ChoosingProof", "選字時", nullptr, proofModes},
            {Row::kToggle, "InputWindow", "獨立輸入視窗", "整句只顯示在候選視窗，App 內先放一個空白"},
+           {Row::kChoice, "InputWindowScale", "獨立輸入視窗縮放比例", "調整獨立輸入視窗的顯示大小，不影響候選字視窗",
+            {"80", "100", "120", "150", "175", "200"}, {"80%", "100%", "120%", "150%", "175%", "200%"}, "InputWindow"},
        }},
       {kLearning, "accessories-dictionary-symbolic",
        {
@@ -1623,12 +1641,21 @@ inline const std::vector<Group>& Groups() {
            {Row::kHeading, "", "中文詞庫"},
            {Row::kEditPhrases, "phrases.txt", "自訂詞", "每行一個詞，可只寫詞或附注音／拼音，如 小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ"},
            {Row::kEditPhrases, "exclude-phrases.txt", "排除詞", "選字時按 Delete 也會加入"},
+           {Row::kHeading, "", "英文詞庫"},
+           {Row::kEditPhrases, "english-phrases.txt", "英文自訂詞", "每行一個詞，中英混打時會認成英文，如 Orca"},
            {Row::kHeading, "", "日文詞庫"},
            {Row::kEditPhrases, "japanese-phrases.txt", "日文自訂詞", "每行一個詞和讀音，如 漢字 か-ん-じ"},
            {Row::kEditPhrases, "japanese-exclude-phrases.txt", "日文排除詞", "選字時按 Delete 也會加入"},
            {Row::kHeading, "", "資料位置"},
            {Row::kShowFolder, "", "資料夾", "自訂詞、排除詞與選字紀錄存放處"},
        }, "個人化"},
+      {"文字範本", "insert-text-symbolic",
+       {
+           {Row::kHeading, "", "一般"},
+           {Row::kToggle, "TextSnippets", "啟用文字範本", "輸入自訂代碼後，按 Tab 展開為完整文字（如住址、信箱或常用句）"},
+           {Row::kToggle, "TextSnippetsInEnglish", "英文模式也啟用", "在英文模式下輸入代碼時也能按 Tab 展開文字範本", {}, {}, "TextSnippets"},
+           {Row::kSnippets, "", "範本清單"},
+       }},
       {"打字統計", "x-office-spreadsheet-symbolic",
        {
            {Row::kToggle, "TypingStats", "本機打字統計", "只計算小鍵收到的按鍵和送出字數。不儲存文字、按鍵順序或上傳資料"},

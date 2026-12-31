@@ -1,13 +1,12 @@
 // How a model reads its mapped file, and gives the pages back.
 //
-// Reads: a record is read by a read of the file, on Linux and Windows, where a record read through
+// Reads: a record is read by a read of the file, on Linux, macOS desktop and Windows, where a record read through
 // the mapping costs far more memory than the record. On Linux a page fault maps the whole block of the file cache
-// the page is in (2 MB of it since Linux 6.18, 64 KB before); on Windows every page read
-// through the mapping stays in the working set until release(), and one long composition reads many. The lookups of
-// one key land all over a table of 100 MB. A read copies the record out and maps nothing. Elsewhere, and when the
-// file cannot be opened or a read fails, the record is read in the mapping. On Apple platforms (macOS and iOS)
-// records are read directly from the mapping: the pages it maps are clean, so they count in RSS but not in the
-// memory footprint / Jetsam charge Apple enforces, while pread() costs a system call for every lookup.
+// the page is in (2 MB of it since Linux 6.18, 64 KB before); on Windows and macOS desktop every page read
+// through the mapping stays in the working set / RSS until release(), and one long composition reads many. The lookups of
+// one key land all over a table of 100 MB. A read copies the record out and maps nothing (measured on M1 Pro: macOS
+// active RSS drops from 236 MiB to 35.6 MiB with synchronous tone P50 0.30 ms). On iOS, records are read directly from
+// the clean mapping (0 Jetsam charge); elsewhere, and when the file cannot be opened or a read fails, the mapping serves.
 //
 // Each thread caches reads of up to 4 KiB to avoid repeated system calls without locking.
 // The cache is shared across files on that thread.
@@ -15,10 +14,10 @@
 
 #include "common/ScratchBuffer.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <memory>
 
 #ifdef _WIN32
@@ -46,6 +45,9 @@ __declspec(dllimport) int __stdcall CloseHandle(void* handle);
 #if defined(__linux__) || defined(__APPLE__)
 #include <fcntl.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
 #define PROJECTKEY_FILE_READS 1
 #endif
 
@@ -100,27 +102,31 @@ class FileReads {
   }
   // The `size` bytes the mapping has at `mapped`: read into `buffer`, or else where they are mapped.
   const char* at(const char* mapped, size_t size, char* buffer) const {
-#if defined(PROJECTKEY_FILE_READS) && !defined(__APPLE__)
+#if defined(PROJECTKEY_FILE_READS) && !(defined(__APPLE__) && TARGET_OS_IOS)
 #ifdef _WIN32
     if (!handle_) return mapped;
 #else
     if (fd_ < 0) return mapped;
 #endif
     const int64_t offset = mapped - mapping_;
-    if (size > kBlockSize) return buffer && read(buffer, size, offset) ? buffer : mapped;
-    ScratchBuffer<Block>& blocks = Blocks();
-    if (blocks.empty()) blocks.resize(kBlocks);
+    if (size > kBlockSize) return buffer && readExact(buffer, size, offset) ? buffer : mapped;
+    ScratchBuffer<BlockSet>& sets = Sets();
+    if (sets.empty()) sets.resize(kSets);
     const uint64_t hash = (static_cast<uint64_t>(offset) ^ static_cast<uint64_t>(size) << 40 ^ file_ << 52) * 0x9E3779B97F4A7C15ull;
-    Block& block = blocks[hash >> (64 - kBlockBits)];
-    if (block.file != file_ || block.offset != offset || block.size != size) {
-      block.file = 0;
-      if (!read(block.bytes, size, offset)) return mapped;
-      block.file = file_;
-      block.offset = offset;
-      block.size = size;
+    BlockSet& set = sets[hash >> (64 - kSetBits)];
+    Block* const end = set.blocks + kWays;
+    Block* block = std::find_if(set.blocks, end, [&](const Block& b) { return b.file == file_ && b.offset == offset && b.size == size; });
+    const bool cached = block != end;
+    if (!cached) block--;
+    char* const bytes = set.bytes[block->slot];
+    if (!cached) {
+      block->file = 0;
+      if (!readExact(bytes, size, offset)) return mapped;
+      *block = {file_, offset, size, block->slot};
     }
-    if (!buffer) return block.bytes;
-    std::memcpy(buffer, block.bytes, size);
+    std::rotate(set.blocks, block, block + 1);
+    if (!buffer) return bytes;
+    std::copy_n(bytes, size, buffer);
     return buffer;
 #else
     (void)size;
@@ -128,15 +134,31 @@ class FileReads {
 #endif
     return mapped;
   }
+  // Reads `size` bytes at `offset` directly from the underlying file into `dst` (bypassing mmap/working set).
+  bool readRange(void* dst, size_t size, int64_t offset) const {
+#ifdef PROJECTKEY_FILE_READS
+#ifdef _WIN32
+    if (!handle_) return false;
+#else
+    if (fd_ < 0) return false;
+#endif
+    return readExact(static_cast<char*>(dst), size, offset);
+#else
+    (void)dst;
+    (void)size;
+    (void)offset;
+    return false;
+#endif
+  }
   // Frees the calling thread's cache of reads, as a composition ends.
   static void DropCache() {
 #ifdef PROJECTKEY_FILE_READS
-    ScratchBuffer<Block>().swap(Blocks());
+    ScratchBuffer<BlockSet>().swap(Sets());
 #endif
   }
-  // On Apple platforms (macOS and iOS) composers keep the pages they read when a composition ends, and the front
-  // end gives them back once typing pauses, the keyboard hides, or memory runs short (ReleaseModelPages): they are
-  // clean, so they cost no memory footprint / Jetsam charge, while mapping them back cost every composition and walk.
+  // On Apple platforms composers defer unmapping any fallback-mapped pages until typing pauses, the keyboard
+  // hides, or memory runs short (ReleaseModelPages): clean mapped pages cost no Jetsam charge on iOS, while on
+  // macOS desktop `at()` and Q4 read-streaming already avoid mapping large tables into RSS.
 #if defined(__APPLE__)
   static constexpr bool kComposersKeepPages = true;
 #else
@@ -174,24 +196,29 @@ class FileReads {
 
  private:
 #ifdef PROJECTKEY_FILE_READS
-#if defined(__linux__) || defined(__APPLE__)
-  static constexpr int kBlockBits = 7;  // 512 KiB per thread, shared by all model files
-#else
-  static constexpr int kBlockBits = 9;  // 2 MiB per thread on Windows (512 blocks of 4 KiB)
-#endif
-  static constexpr size_t kBlocks = size_t{1} << kBlockBits, kBlockSize = 4096;
+  static constexpr int kSetBits = 5;  // 512 KiB per thread, shared by all model files on Linux/macOS/Windows
+  // One composition returns to the same blocks over and over. With a single place for each, blocks that share it
+  // evict each other, and a composition reads the file 1.7 times as often.
+  static constexpr size_t kSets = size_t{1} << kSetBits, kWays = 4, kBlockSize = 4096;
   struct Block {
     uint64_t file = 0;
     int64_t offset = 0;
     size_t size = 0;
-    char bytes[kBlockSize];
+    size_t slot = 0;
   };
-  static ScratchBuffer<Block>& Blocks() {
-    thread_local ScratchBuffer<Block> blocks;
-    return blocks;
+  struct BlockSet {
+    BlockSet() {
+      for (size_t i = 0; i < kWays; i++) blocks[i].slot = i;
+    }
+    Block blocks[kWays];  // the last one used first
+    char bytes[kWays][kBlockSize];
+  };
+  static ScratchBuffer<BlockSet>& Sets() {
+    thread_local ScratchBuffer<BlockSet> sets;
+    return sets;
   }
   // Reads `size` bytes at `offset` into `buffer`: whether it got them all. Safe on several threads at once.
-  bool read(char* buffer, size_t size, int64_t offset) const {
+  bool readExact(char* buffer, size_t size, int64_t offset) const {
     if (offset < 0 || size > INT32_MAX) return false;
 #ifdef _WIN32
     // OVERLAPPED's layout: a synchronous read at the offset it gives, which leaves no shared file position to race on.

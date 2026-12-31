@@ -6,6 +6,7 @@
 #include <string>
 #include "Rows.h"
 #include "common/SettingsSearch.h"
+#include "common/SharedPhrases.h"
 #include "Diagnostics.h"
 
 using namespace ProjectKey::SettingsRows;
@@ -88,6 +89,12 @@ int main() {
       assert(MadeUserFile(name) == file && read() == bom + crlf(header) + entries);
     std::ofstream(file) << old << "# 我的說明\n" << entries;
     assert(MadeUserFile(name) == file && read() == old + "# 我的說明\n" + entries);
+  }
+  {
+    std::ifstream in(MadeUserFile("english-phrases.txt"), std::ios::binary);
+    const std::string header(std::istreambuf_iterator<char>(in), {});
+    std::string problem;
+    assert(header.starts_with("# 英文自訂詞") && ProjectKey::EnglishPhrases(header, &problem).empty() && problem.empty());
   }
   const auto& speech = SpeechAddOn("blackbear");
   const auto folder = speech.downloaded();
@@ -177,6 +184,31 @@ int main() {
     std::filesystem::remove(tokenPath);
     std::filesystem::remove(target);
   }
+  {
+    // Format v2 (PKSM0003) uses modelsv2- (not starting with models-) so older installs never pull unreadable weights.
+    const std::vector<ModelsFile> req = {
+        {"data.txt", "sha256:aaa", "https://example.com/data.txt", 1},
+        {"bigram.bin", "sha256:bbb", "https://example.com/bigram.bin", 1},
+        {"chars.bin", "sha256:ccc", "https://example.com/chars.bin", 1},
+    };
+    const std::vector<ModelsRelease> legacyOnly = {
+        {"models-2099-12-29", false, req},
+        {"models-v2-2099-12-29", false, req},
+    };
+    assert(FindNewerModels(legacyOnly).date.empty());
+    const std::vector<ModelsRelease> mixed = {
+        {"models-2099-12-29", false, req},
+        {"models-v2-2099-12-29", false, req},
+        {"modelsv2-2099-12-28", false, req},
+    };
+    assert(FindNewerModels(mixed).date == "2099-12-28");
+    // NewestDownload must ignore non-YYYY-MM-DD folders (recovers installs with stale non-date names).
+    const auto badDir = UserData() / "models" / "v2-2026-12-28";
+    std::filesystem::create_directories(badDir);
+    std::ofstream(badDir / "models-version.txt") << "v2-2026-12-28\n";
+    assert(ProjectKey::NewestDownload(UserData() / "models").empty());
+    std::filesystem::remove_all(badDir);
+  }
   std::filesystem::remove_all(temp);
 
   std::map<std::string, std::string> config = {
@@ -228,6 +260,11 @@ int main() {
   assert(pages.at("ModePerApp") == "一般設定" && pages.at("Juche") == "一般設定");
   assert(pages.at("CapsLockToggle") == "英文" && pages.at("EnglishPhraseFirst") == "英文");
   assert(pages.at("RememberChoices") == kLearning);
+  assert(pages.at("TextSnippets") == "文字範本" && pages.at("TextSnippetsInEnglish") == "文字範本");
+  assert(!enabled("TextSnippetsInEnglish"));
+  config["TextSnippets"] = "True";
+  assert(enabled("TextSnippetsInEnglish"));
+  config.erase("TextSnippets");
   assert(sections.at("BoBan") == "注音" && sections.at("OmitTones") == "注音");
   assert(sections.at("DigitPicks") == "拼音與雙拼" && sections.at("ShuangpinKeys") == "拼音與雙拼");
   assert(pages.at("Japanese") == "日文" && pages.at("JapaneseTraditional") == "日文");
@@ -318,8 +355,9 @@ int main() {
   config["KeyboardLayout"] = "微軟雙拼";
   assert(!enabled("NextDoubtful") && !enabled("ProofPreview") && !enabled("ChoosingProof"));
   assert(!enabled("BoBan") && enabled("ReturnAction") && enabled("AddWordCursor"));
+  assert(!enabled("InputWindowScale"));
   config["InputWindow"] = "True";
-  assert(!enabled("ProofPreview") && !enabled("ChoosingProof"));
+  assert(!enabled("ProofPreview") && !enabled("ChoosingProof") && enabled("InputWindowScale"));
   config["Vertical"] = "直式";
   assert(!enabled("RowWidth"));
   assert(!enabled("KeypadPicks"));
@@ -455,6 +493,7 @@ int main() {
     first("模糊音", "近似音");
     first("全型", "Shift+Space 切換全形");
     first("カンジ", "日文自訂詞");  // か-ん-じ in its detail
+    first("orca", "英文自訂詞");
     // Loosely: left out, wrong, swapped.
     first("選鍵", "選字鍵");
     first("選自鍵", "選字鍵");
@@ -489,4 +528,12 @@ int main() {
     // Nothing to look for, or nothing like it.
     for (const char* query : {"", " ／ ", "藍牙", "zzzz"}) assert(find(query).empty());
   }
+  // RecordedKey: reject bare Shift+letter including German non-ASCII keysyms, allow Shift+ASCII symbol (~).
+  assert(RecordedKey(true, "Odiaeresis", false, false, true, false, false, false, true).empty());
+  assert(RecordedKey(true, "Adiaeresis", false, false, true, false, false, false, true).empty());
+  assert(RecordedKey(true, "Udiaeresis", false, false, true, false, false, false, true).empty());
+  assert(RecordedKey(true, "ssharp", false, false, true, false, false, false, true).empty());
+  assert(RecordedKey(true, "A", false, false, true, false, false, false, true).empty());
+  assert(RecordedKey(true, "asciitilde", false, false, true, false, false, false, true) == "asciitilde");
+  assert(RecordedKey(true, "Odiaeresis", false, false, true, true, false, false, true) == "Control+Odiaeresis");
 }

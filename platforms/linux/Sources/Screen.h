@@ -60,6 +60,10 @@ class Window {
   // The compositor put the window above the caret, as the screen ends below it.
   virtual bool above() const { return false; }
 
+  // A left button press, in local and screen coordinates; optional (used for drag handles).
+  std::function<void(int x, int y, int rootX, int rootY)> pressed;
+  // Pointer movement in screen coordinates while dragging; optional.
+  std::function<void(int rootX, int rootY)> dragged;
   // A left click, in pixels from the frame's origin; set before the window is mapped.
   std::function<void(int x, int y)> clicked;
   // The pointer over it, likewise; (-1, -1) as it leaves.
@@ -94,6 +98,7 @@ class Window {
   }
   bool mapped = false;
   bool blurred = false;
+  float cornerRadius = kWindowRadius;  // logical radius before display scaling, for the blur mask
 };
 
 class Screen {
@@ -113,6 +118,10 @@ class Screen {
   // Whether the compositor moves popups across the caret itself (Wayland),
   // rather than Panel placing windows in screen coordinates.
   virtual bool compositorPlaces() const { return false; }
+  // Whether this backend delivers press/drag events and can freely reposition the panel window (X11).
+  virtual bool canDrag() const { return false; }
+  // Flushes buffered window-placement requests to the display server without repainting.
+  virtual void flush() {}
   // Whether an app here may tell an old caret as it takes the focus: Chromium on X11 tells
   // where its caret is only with a key, and its toolkit repeats the last one until then.
   virtual bool repeatsOldCaret() const { return false; }

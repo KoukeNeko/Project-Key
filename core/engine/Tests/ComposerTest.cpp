@@ -187,6 +187,14 @@ int main(int argc, char** argv) {
   assert(!lm->readingPrior("ㄓㄤˇ", "長").rare);
   assert(!lm->readingPrior("ㄉㄜ˙", "得").rare);
   assert(!lm->readingPrior("ㄉㄜ˙", "地").rare);
+  // Mid-frequency characters' archaic floor readings (e.g. 摘 ㄓㄜˊ, 信 ㄕㄣ) must
+  // also be flagged rare, while colloquial single-char readings like 落 ㄌㄚˋ stay non-rare.
+  assert(lm->readingPrior("ㄓㄜˊ", "摘").rare);
+  assert(!lm->readingPrior("ㄓㄞ", "摘").rare);
+  assert(lm->readingPrior("ㄕㄣ", "信").rare);
+  assert(!lm->readingPrior("ㄌㄚˋ", "落").rare);
+  assert(!lm->readingPrior("ㄋㄟˇ", "哪").rare);
+  assert(!lm->readingPrior("ㄕㄨㄟˊ", "誰").rare);
   {
     ProjectKey::ZhuyinComposer fix(lm);
     assert(fix.typeKeys("su3cl4a87"));
@@ -379,12 +387,53 @@ int main(int argc, char** argv) {
     type(plain, keys);
     assert(plain.readingCount() == 2 && plain.text() == text);
   }
+  // A lone ㄝ, ㄟ or ㄥ is only rare words (誒): cut short by the next syllable, it was hit by mistake (#283).
+  for (const auto& [keys, text] : std::vector<std::pair<std::string, std::string>>{
+           {",su3", "你"},
+           {"osu3", "你"},
+           {"/283", "打"},
+           {",su3cl3", "你好"},
+           {"su3,cl3", "你好"},
+           {"k,su3", "你"},    // ㄝ in ㄜ's place
+           {",u1p3", "禀"},   // before symbols out of order
+           {",4su3", "誒你"},  // with its tone
+       }) {
+    plain.clear();
+    type(plain, keys);
+    assert(plain.text() == text && !plain.hasPendingReading());
+  }
+  plain.clear();
+  type(plain, ",su");
+  assert(plain.text() == "誒" && plain.pendingReading() == "ㄋㄧ");  // until the tone, which may yet join ㄝ
+  type(plain, "4");
+  assert(plain.readingCount() == 1 && find(plain, "ㄋㄧㄝˋ"));
+  plain.clear();
+  type(plain, "9su3");  // ㄞ is common words (愛)
+  assert(plain.readingCount() == 2);
+  // Left by Backspace, it stays, also where another stray joins the syllable after it (ㄥㄇㄧˇ is ㄇㄧㄥˇ).
+  plain.clear();
+  type(plain, ",s");
+  assert(plain.backspace());
+  type(plain, "/au3");
+  assert(plain.readingCount() == 2 && plain.text().starts_with("誒"));
+  // Ended on purpose, it stays; so do the words after the cursor.
+  plain.clear();
+  type(plain, ",");
+  plain.endOpenSyllable();
+  type(plain, "su3");
+  assert(plain.text() == "誒你");
+  plain.setCursor(1);
+  type(plain, ",cl3");
+  assert(plain.text() == "誒好你" && plain.cursor() == 2);
   // With tones omitted, ㄨㄗˋ is typed so on purpose: as typed it is a word (污漬), so it stays two syllables.
   {
     Composer toneless(lm, nullptr, nullptr, Composer::kContextWeight, Composer::kTrigramWeight, nullptr, Composer::kCharWeight,
                       nullptr, /*abbreviated=*/false, /*omitTones=*/true);
     type(toneless, "jy4");
     assert(toneless.readingCount() == 2 && !find(toneless, "ㄗㄨˋ"));
+    toneless.clear();
+    type(toneless, ",su3");
+    assert(toneless.text() == "誒你");
   }
   composer.clear();
   type(composer, "u8r");
@@ -863,17 +912,17 @@ int main(int argc, char** argv) {
   sure.setSentenceModel(nullptr);
   particleModel.reset();
   std::remove(particlePath.c_str());
-  // ㄈㄨˋ ㄉㄜ˙: the word 附得 is a walk path cut before the model reads, and 負得 (得 for the walk's 的) is
-  // adopted after the paths. That takes the one round of proposals (kSentenceProposalRounds): 附得, proposed
-  // only from 負得, is not read.
+  // ㄇㄛˋ ㄒㄧㄚˊ ㄇㄛˋ ㄈㄨˋ ㄉㄜ˙: 附得 inside 末峽末附得 is a walk path cut past kSentencePaths before the model
+  // reads, and 末峽末負得 (得 for the walk's 的) is adopted after the paths. That takes the one round of
+  // proposals (kSentenceProposalRounds): 末峽末附得, proposed only from 末峽末負得, is not read.
   std::string cutPath = tempPath("ComposerTest-sentence-cut.bin");
-  WriteSentenceModel(cutPath, {"負", "父", "復", "富", "副", "付", "附", "婦", "複", "覆", "赴", "的", "得", "地"}, "得");
+  WriteSentenceModel(cutPath, {"末", "峽", "負", "父", "復", "富", "副", "付", "附", "婦", "複", "覆", "赴", "的", "得", "地"}, "得");
   auto cutModel = std::make_shared<ProjectKey::SentenceModel>();
   assert(cutModel->load(cutPath));
   Composer cut(lm, contextModel);
   cut.setSentenceModel(cutModel);
-  type(cut, "zj42k7");
-  assert(cut.text() == "負得");
+  type(cut, "ai4vu86ai4zj42k7");
+  assert(cut.text() == "末峽末負得");
   cut.setSentenceModel(nullptr);
   cutModel.reset();
   std::remove(cutPath.c_str());
@@ -1199,6 +1248,19 @@ int main(int argc, char** argv) {
     lm->loadUserPhrases(phrases, "");
     assert(lm->userPhrasesProblem() == "自訂詞第 1 行的「X」查不到讀音，請手動附上注音，否則不會出現");
     assert(lm->isUserPhrase("ㄌㄧㄣˊ-ㄒㄧㄠˇ-ㄈㄥ", "林曉楓"));
+
+    // English has no Mandarin reading, whatever its length; with one given it is a word as any.
+    for (const char* word : {"Orca", "Kubernetes", "Orca Slicer", "Visual Studio Code"}) {
+      std::ofstream(phrases, std::ios::binary) << word << "\n";
+      lm->loadUserPhrases(phrases, "");
+      assert(lm->userPhrasesProblem() == "自訂詞第 1 行請改加到「英文自訂詞」，否則不會出現");
+    }
+    std::ofstream(phrases, std::ios::binary) << "Orca ou1-kxa3\n";  // a reading misspelled is still said
+    lm->loadUserPhrases(phrases, "");
+    assert(lm->userPhrasesProblem() == "自訂詞第 1 行的拼音「ou1-kxa3」無法辨識，不會出現");
+    std::ofstream(phrases, std::ios::binary) << "Orca ㄛ-ㄎㄚˇ\n";
+    lm->loadUserPhrases(phrases, "");
+    assert(lm->userPhrasesProblem().empty() && lm->isUserPhrase("ㄛ-ㄎㄚˇ", "Orca"));
 
     // Mixed error-line ordering without line-number drift.
     std::ofstream(phrases, std::ios::binary) << "輕量 ㄑㄧㄥ-ㄌ一ㄤˋ\n林X楓\n";
@@ -2118,9 +2180,59 @@ int main(int argc, char** argv) {
     assert(z.forgetLearnedWord(z.segments().front(), "github"));
     assert(z.text() == "GitHub");
 
+    // #264: takePendingEnglish() recovers trailing untoned Zhuyin slots and pending letters without disturbing completed Han.
+    {
+      z.clear();
+      z.setOpenWord(false);
+      z.setMixedConfig({mixed, isEng, /*englishEnabled=*/true, /*englishPhraseFirst=*/false});
+      typeZh(z, "ji3m/4h");
+      bool mutated = true;
+      assert(z.takePendingEnglish(&mutated) == "h" && !mutated && z.text() == "我用" && !z.hasPendingReading());
+
+      z.clear();
+      typeZh(z, "ji3m/4py");
+      mutated = false;
+      assert(z.takePendingEnglish(&mutated) == "py" && mutated && z.text() == "我用" && !z.hasPendingReading());
+
+      z.clear();
+      z.setOpenWord(true);
+      typeZh(z, "ji3m/4h");
+      mutated = false;
+      assert(z.takePendingEnglish(&mutated) == "h" && mutated && z.text() == "我用" && !z.hasPendingReading());
+      z.setOpenWord(false);
+
+      // Cursor not at end, non-letter pending Zhuyin, abbreviated mode, or englishEnabled=false returns empty.
+      z.clear();
+      typeZh(z, "ji3m/4");
+      z.setCursor(1);
+      typeZh(z, "h");
+      assert(z.takePendingEnglish(&mutated).empty() && !mutated);
+
+      z.clear();
+      typeZh(z, "ji3m/4w8");
+      assert(z.takePendingEnglish(&mutated).empty() && !mutated && z.hasPendingReading());
+
+      // Neutral-tone fallback syllables (stored with toned=false) must not be pulled into the English tail.
+      z.clear();
+      typeZh(z, "vu3cj07h");
+      mutated = true;
+      assert(z.takePendingEnglish(&mutated) == "h" && !mutated && z.text() == "喜歡");
+
+      abbr.clear();
+      typeZh(abbr, "jm");
+      assert(abbr.takePendingEnglish(&mutated).empty() && !mutated);
+
+      z.clear();
+      z.setMixedConfig({mixed, isEng, /*englishEnabled=*/false, /*englishPhraseFirst=*/false});
+      typeZh(z, "ji3m/4h");
+      assert(z.takePendingEnglish(&mutated).empty() && !mutated);
+      z.setMixedConfig({mixed, isEng, /*englishEnabled=*/true, /*englishPhraseFirst=*/false});
+    }
+
     // 7. typeKeys walks once, after the last key (#85): the same composition and candidates as walking after each.
     for (bool abbreviated : {false, true}) {
-      for (const char* keys : {"ji3m/4github", "up next", "cp56", "su3ja", "ji3m/4githubej/ n m/4gitlab", "hello world"}) {
+      for (const char* keys : {"ji3m/4github", "up next", "cp56", "su3ja", "ji3m/4githubej/ n m/4gitlab", "hello world",
+                               ".....", "0..0", "2026-12-27", "12/27", "1,000", "ji3...su3"}) {
         auto make = [&] {
           auto composer = std::make_unique<ProjectKey::ZhuyinComposer>(
               lm, nullptr, nullptr, Composer::kContextWeight, Composer::kTrigramWeight, nullptr, Composer::kCharWeight,
@@ -2134,6 +2246,46 @@ int main(int argc, char** argv) {
         assert(once->text() == each->text() && once->segments() == each->segments());
         for (const ProjectKey::Segment& segment : once->segments()) assert(once->candidates(segment) == each->candidates(segment));
       }
+    }
+
+    // 8. #250: consecutive half-width punctuation, digit+punct runs, editing, and runner-ups in ZhuyinComposer.
+    {
+      z.setUserChoices(nullptr);
+      z.setMixedConfig({mixed, isEng, /*englishEnabled=*/true, /*englishPhraseFirst=*/false});
+      for (const char* seq : {".....", "...", "---", ",,,", ";;;", "///", "0..0", "1..10", "2026-12-27", "12/27", "1,000"}) {
+        z.clear();
+        typeZh(z, seq);
+        assert(z.text() == seq && !z.hasPendingReading());
+      }
+      // Space after literal punctuation run uses insertEnglishSpace() rather than turning into first-tone Zhuyin.
+      z.clear();
+      typeZh(z, ".....");
+      assert(z.trailingPureEnglish());
+      assert(z.completeWithFirstTone() == ProjectKey::IComposer::KeyResult::kInvalid);
+      assert(z.insertEnglishSpace());
+      typeZh(z, "hello");
+      assert(z.text() == "..... hello");
+
+      // Backspacing a long punctuation run keeps remaining dots while allowing following Zhuyin words (284 -> 大).
+      z.clear();
+      typeZh(z, ".....");
+      assert(z.backspace() && z.text() == "....");
+      typeZh(z, "284");
+      assert(z.text() == "....大");
+
+      // Forward-delete inside a formatted date keeps the remaining characters literal.
+      z.clear();
+      typeZh(z, "2026-12-27");
+      z.setCursor(4);
+      assert(z.deleteForward() && z.text() == "202612-27");
+
+      // Clean toned Zhuyin wins on 1/4 (蹦) while offering 1/4 as a runner-up candidate.
+      z.clear();
+      typeZh(z, "1/4");
+      assert(z.text() == "蹦");
+      auto cands = z.candidates(z.segments().back(), /*fromEnd=*/true);
+      assert(std::find(cands.begin(), cands.end(), "1/4") != cands.end());
+      assert(z.choose(z.segments().back(), "1/4", /*fromEnd=*/true) && z.text() == "1/4");
     }
   }
 
@@ -2442,6 +2594,337 @@ int main(int argc, char** argv) {
       assert(!r3.empty() && r3.front().text == "the");
       auto r4 = glide.decodeEnglish(synthPath(qwerty, "keyboard"), qwerty);
       assert(!r4.empty() && r4.front().text == "keyboard");
+    }
+  }
+
+  // End-to-end regression guards for both rare-reading detection (Lexicon.cpp) and
+  // proposal readingPrior scoring (LatticeWalk::addProposal).
+  // (a) Mid-frequency exact-floor reading (摘 ㄓㄜˊ -6.80) must be flagged rare so a strong
+  //     SentenceModel (+7.8 weighted) cannot hijack 去折吧 -> 去摘吧.
+  // (b) Non-rare secondary reading ranked past kWordsPerNode (11th entry 讀 ㄓㄜˊ -5.50,
+  //     primary ㄉㄨˊ -2.00 -> readingBonus -2.45) enters via Walk::addProposal() and must
+  //     keep its readingPrior penalty so a moderate SentenceModel (+2.6 weighted) cannot hijack 折.
+  {
+    const std::string dictPath = tempPath("ComposerTest-rare-proposal-dict.txt");
+    {
+      std::ofstream out(dictPath, std::ios::binary);
+      out << "# format org.openvanilla.mcbopomofo.sorted\n"
+          << "ㄅㄚ˙ 吧 -3.00\n"
+          << "ㄉㄨˊ 讀 -2.00\n"
+          << "ㄉㄨˊ-ㄕㄨ 讀書 -3.00\n"
+          << "ㄑㄩˋ 去 -3.00\n"
+          << "ㄓㄜ 折 -6.00\n"
+          << "ㄓㄜˊ 折 -4.35\n"
+          << "ㄓㄜˊ 哲 -5.00\n"
+          << "ㄓㄜˊ 摺 -5.10\n"
+          << "ㄓㄜˊ 輒 -5.20\n"
+          << "ㄓㄜˊ 轍 -5.30\n"
+          << "ㄓㄜˊ 懾 -5.35\n"
+          << "ㄓㄜˊ 褶 -5.40\n"
+          << "ㄓㄜˊ 謫 -5.42\n"
+          << "ㄓㄜˊ 蜇 -5.44\n"
+          << "ㄓㄜˊ 蟄 -5.46\n"
+          << "ㄓㄜˊ 讀 -5.50\n"  // rank 11 (past kWordsPerNode): enters via addProposal()
+          << "ㄓㄜˊ 摘 -6.80\n"  // rank 12: exact-floor rare reading
+          << "ㄓㄞ 摘 -4.90\n"
+          << "ㄓㄞ-ㄧㄠˋ 摘要 -4.50\n";
+    }
+    auto synthLm = std::make_shared<ProjectKey::Lexicon>();
+    synthLm->loadLanguageModel(dictPath.c_str());
+    assert(synthLm->readingPrior("ㄓㄜˊ", "摘").rare);
+    assert(!synthLm->readingPrior("ㄓㄜˊ", "讀").rare);
+    assert(synthLm->readingPrior("ㄓㄜˊ", "讀").penalty <= -3.0);
+
+    // Bigram with a single non-interfering pair enables full multi-candidate rerank (isLoaded() == true).
+    auto bg = std::make_shared<ProjectKey::Bigram>();
+    {
+      const std::string bgPath = tempPath("ComposerTest-rare-proposal-bigram.bin");
+      assert(ProjectKey::Bigram::save(bgPath, {"去", "吧"}, {{1ull, -1.0f}}));
+      assert(bg->load(bgPath));
+    }
+
+    // (a) Strong neural preference for 摘 (fp16 6.0 -> ~+7.8 weighted) beats unigram+readingBonus
+    //     (3.78) but loses once rareReading adds kRareReadingSwap (6.0 -> 9.78).
+    {
+      const std::string sentPath = tempPath("ComposerTest-rare-midfreq.bin");
+      WriteSentenceModel(sentPath, {"去", "折", "哲", "摘", "吧"}, "摘", 0x4600);  // fp16 6.0
+      auto advSent = std::make_shared<ProjectKey::SentenceModel>();
+      assert(advSent->load(sentPath));
+      Composer zh(synthLm, bg);
+      zh.setSentenceModel(advSent);
+      type(zh, "fm45k6187");  // 去折吧 (ㄑㄩˋ ㄓㄜˊ ㄅㄚ˙)
+      assert(zh.text() == "去折吧");
+    }
+
+    // (b) Moderate neural preference for 讀 (fp16 2.0 -> ~+2.6 weighted) beats unigram gap (1.15)
+    //     when addProposal() drops readingBonus, but loses once addProposal() applies it (+2.45 -> 3.60).
+    {
+      const std::string sentPath = tempPath("ComposerTest-proposal-prior.bin");
+      WriteSentenceModel(sentPath, {"去", "折", "哲", "讀", "吧"}, "讀", 0x4000);  // fp16 2.0
+      auto advSent = std::make_shared<ProjectKey::SentenceModel>();
+      assert(advSent->load(sentPath));
+      Composer zh(synthLm, bg);
+      zh.setSentenceModel(advSent);
+      type(zh, "fm45k6187");  // 去折吧 (ㄑㄩˋ ㄓㄜˊ ㄅㄚ˙)
+      assert(zh.text() == "去折吧");
+    }
+  }
+
+  // Scored secondary readings above exact floor (-6.75), such as trained 血 ㄒㄩㄝˋ (-6.62),
+  // must NOT be marked rare by the mid-frequency floor rule, while exact-floor (-6.80) readings are.
+  {
+    const std::string synthPath = tempPath("ComposerTest-rare-floor.txt");
+    {
+      std::ofstream out(synthPath, std::ios::binary);
+      out << "# format org.openvanilla.mcbopomofo.sorted\n"
+          << "ㄒㄧㄝˇ 血 -3.99\n"
+          << "ㄒㄧㄝˇ-ㄧㄝˋ 血液 -4.00\n"
+          << "ㄒㄩㄝˋ 血 -6.62\n"
+          << "ㄓㄜˊ 摘 -6.80\n"
+          << "ㄓㄞ 摘 -4.90\n"
+          << "ㄓㄞ-ㄧㄠˋ 摘要 -4.50\n";
+    }
+    auto synthLm = std::make_shared<ProjectKey::Lexicon>();
+    synthLm->loadLanguageModel(synthPath.c_str());
+    assert(!synthLm->readingPrior("ㄒㄩㄝˋ", "血").rare);
+    assert(synthLm->readingPrior("ㄓㄜˊ", "摘").rare);
+    assert(!synthLm->readingPrior("ㄓㄞ", "摘").rare);
+  }
+
+  // #250 64/65-key chunk boundaries (without Controller overflow) and finishNumber/endOpenSyllable after 1/4 + 8.
+  {
+    ProjectKey::ZhuyinComposer zh(lm, nullptr, nullptr, Composer::kContextWeight, Composer::kTrigramWeight, nullptr,
+                                  Composer::kCharWeight, nullptr, /*abbreviated=*/false, /*omitTones=*/false, false);
+    ProjectKey::ZhuyinMixedConfig cfg;
+    cfg.englishEnabled = true;
+    cfg.isEnglish = [](const std::string& w) { return w == "github" || w == "gitlab" || w == "hello"; };
+    zh.setMixedConfig(cfg);
+    auto runKeys = [&](const std::string& keys) {
+      zh.clear();
+      assert(zh.typeKeys(keys));
+      return zh.text() + zh.pendingReading();
+    };
+    assert(runKeys(std::string(64, '.')) == std::string(64, '.'));
+    assert(runKeys(std::string(65, '.')) == std::string(65, '.'));
+    assert(runKeys(std::string(65, '.') + "3") == std::string(64, '.') + "偶");
+    std::string digits64 = "56" + std::string(62, '8');
+    std::string digits65 = "56" + std::string(63, '8');
+    assert(runKeys(digits64) == digits64);
+    assert(runKeys(digits65) == digits65);
+    assert(runKeys(std::string(64, '8') + std::string(8, '.')) == std::string(64, '8') + std::string(8, '.'));
+    assert(runKeys(std::string(64, '8') + std::string(9, '.')) == std::string(64, '8') + std::string(9, '.'));
+    assert(runKeys(std::string(63, '8') + "..3") == std::string(63, '8') + "..3");
+    assert(runKeys(std::string(64, '8') + "..3") == std::string(64, '8') + "..3");
+    assert(runKeys("..3") == "偶");
+    assert(runKeys("hello" + std::string(64, '8')) == "hello" + std::string(64, '8'));
+    assert(runKeys("hello" + std::string(65, '8')) == "hello" + std::string(65, '8'));
+    assert(runKeys("hello" + std::string(66, '8')) == "hello" + std::string(66, '8'));
+    zh.clear();
+    assert(zh.typeKeys("1/48"));
+    zh.finishNumber();
+    assert(zh.text() == "蹦" && zh.pendingReading() == "ㄚ");
+    zh.endOpenSyllable();
+    assert(zh.text().starts_with("蹦") && zh.text() != "1/48");
+  }
+
+  // Pinyin initial-penalty guard + incremental keepMemo parity (including unreachable spans,
+  // mid-sentence cursor insertion, and locked candidates).
+  {
+    auto makePy = [&](bool abbreviated = true) {
+      return ProjectKey::Composer(lm, nullptr, nullptr, Composer::kContextWeight, Composer::kTrigramWeight, nullptr,
+                                  Composer::kCharWeight, nullptr, abbreviated, false, false,
+                                  Formosa::Mandarin::BopomofoKeyboardLayout::StandardLayout(),
+                                  ProjectKey::Romanization::kHanyu);
+    };
+    // Complete syllables must not be hijacked by trailing lone-initial edges (ke+n~, suo+yi+n~).
+    {
+      auto py = makePy(true);
+      type(py, "suoyin");
+      assert(py.text() == "索引");
+      py.clear();
+      type(py, "ken");
+      assert(ProjectKey::CharModel::CodePoints(py.text()).size() == 1);
+    }
+    // Genuine initial-only abbreviations remain reachable.
+    {
+      auto hasCand = [&](const char* keys, const std::string& want) {
+        auto py = makePy(true);
+        type(py, keys);
+        if (py.text() == want) return true;
+        auto seg = py.segmentFrom(0);
+        if (!seg) return false;
+        auto cands = py.candidates(*seg);
+        return std::find(cands.begin(), cands.end(), want) != cands.end();
+      };
+      assert(hasCand("nh", "你好"));
+      assert(hasCand("jt", "今天"));
+      assert(hasCand("wm", "我們"));
+      assert(hasCand("shj", "時間"));
+    }
+    // Incremental Pinyin walk (keepMemo=true) matches fresh non-incremental replay key-by-key,
+    // across unreachable letter positions (e.g. 'o' inside "gong"), mid-run cursor insertion,
+    // and candidate locking.
+    {
+      auto inc = makePy(true);
+      const std::string seq = "gongchengshizhengzaijiancha";
+      std::string typed;
+      for (char ch : seq) {
+        assert(inc.typeReadingKey(ch) == Composer::KeyResult::kHandled);
+        typed.push_back(ch);
+        auto fresh = makePy(true);
+        for (char c2 : typed) assert(fresh.typeReadingKey(c2) == Composer::KeyResult::kHandled);
+        fresh.setTextBefore("");  // forces full non-incremental recompute after typing
+        assert(inc.text() == fresh.text());
+        assert(inc.segments() == fresh.segments());
+      }
+      // Mid-run cursor insertion + lock then continue typing.
+      inc.setCursor(2);
+      assert(inc.typeReadingKey('d') == Composer::KeyResult::kHandled);
+      assert(inc.typeReadingKey('e') == Composer::KeyResult::kHandled);
+      assert(!inc.segments().empty());
+      auto seg0 = inc.segments().front();
+      auto cands0 = inc.candidates(seg0);
+      if (cands0.size() > 1) assert(inc.choose(seg0, cands0[1]));
+      inc.setCursor(inc.readingCount());
+      for (char ch : std::string("wenti")) {
+        assert(inc.typeReadingKey(ch) == Composer::KeyResult::kHandled);
+      }
+      const std::string incFinal = inc.text();
+      inc.setTextBefore("");  // forces full non-memo recompute of the exact same state
+      assert(inc.text() == incFinal);
+    }
+    // Regression guard: deleting a composition back to empty, switching textBefore context,
+    // and retyping the same reading must drop stale memo scores for both Zhuyin and Pinyin.
+    {
+      const std::string bgPath = tempPath("ComposerTest-memo-context-switch-bigram.bin");
+      const auto pairKey = [](uint32_t prevId, uint32_t nextId) -> uint64_t {
+        return (static_cast<uint64_t>(prevId) << 32) | static_cast<uint64_t>(nextId);
+      };
+      assert(ProjectKey::Bigram::save(
+          bgPath, {"行", "紀", "吃", "計", "就", "家"},
+          {{pairKey(0, 1), -0.5f}, {pairKey(2, 3), -0.5f}, {pairKey(0, 4), -0.5f}, {pairKey(2, 5), -0.5f}}));
+      auto bg = std::make_shared<ProjectKey::Bigram>();
+      assert(bg->load(bgPath));
+      // Zhuyin: type ㄐㄧˋ after 銀行 -> 紀, backspace to empty, change context to 吃, retype -> 計
+      {
+        ProjectKey::Composer zh(lm, bg, nullptr, Composer::kContextWeight, Composer::kTrigramWeight, nullptr,
+                                Composer::kCharWeight, nullptr, /*abbreviated=*/false, false, false);
+        zh.setTextBefore("他正在銀行");
+        type(zh, "ru4");
+        assert(zh.text() == "紀");
+        while (!zh.isEmpty()) assert(zh.backspace());
+        zh.setTextBefore("我們要去吃");
+        type(zh, "ru4");
+        ProjectKey::Composer fresh(lm, bg, nullptr, Composer::kContextWeight, Composer::kTrigramWeight, nullptr,
+                                   Composer::kCharWeight, nullptr, /*abbreviated=*/false, false, false);
+        fresh.setTextBefore("我們要去吃");
+        type(fresh, "ru4");
+        assert(zh.text() == "計" && zh.text() == fresh.text());
+      }
+      // Pinyin: single-key "j" matches the exact 1-atom memo left after deleting to empty;
+      // without memo_.clear() in setTextBefore(), retyping "j" after 吃 returns the stale context's word ("就").
+      {
+        ProjectKey::Composer py(lm, bg, nullptr, Composer::kContextWeight, Composer::kTrigramWeight, nullptr,
+                                Composer::kCharWeight, nullptr, /*abbreviated=*/true, false, false,
+                                Formosa::Mandarin::BopomofoKeyboardLayout::StandardLayout(),
+                                ProjectKey::Romanization::kHanyu);
+        py.setTextBefore("他正在銀行");
+        type(py, "j");
+        assert(py.text() == "就");
+        while (!py.isEmpty()) assert(py.backspace());
+        py.setTextBefore("我們要去吃");
+        type(py, "j");
+        ProjectKey::Composer fresh(lm, bg, nullptr, Composer::kContextWeight, Composer::kTrigramWeight, nullptr,
+                                   Composer::kCharWeight, nullptr, /*abbreviated=*/true, false, false,
+                                   Formosa::Mandarin::BopomofoKeyboardLayout::StandardLayout(),
+                                   ProjectKey::Romanization::kHanyu);
+        fresh.setTextBefore("我們要去吃");
+        type(fresh, "j");
+        assert(py.text() == "家" && py.text() == fresh.text());
+      }
+      std::remove(bgPath.c_str());
+    }
+  }
+
+  // Pinyin lock/atom coordinate safety: editing inside a confirmed multi-syllable lock
+  // (backspace, key insertion, punctuation insertion, deleteForward, popFront) must drop
+  // the straddled lock cleanly instead of leaving an out-of-bounds lock span.
+  {
+    auto makePinyin = [&] {
+      return ProjectKey::Composer(lm, nullptr, nullptr, Composer::kContextWeight, Composer::kTrigramWeight, nullptr,
+                                  Composer::kCharWeight, nullptr, /*abbreviated=*/true, false, false,
+                                  Formosa::Mandarin::BopomofoKeyboardLayout::StandardLayout(),
+                                  ProjectKey::Romanization::kHanyu);
+    };
+    // 1. Backspace strictly inside a locked 2-syllable word (reproducer for Walk::addWord OOB).
+    {
+      auto py = makePinyin();
+      type(py, "nihao");
+      auto seg = py.segments().front();
+      auto cands = py.candidates(seg);
+      assert(seg.length == 2 && !cands.empty() && py.choose(seg, cands[0]));
+      py.setCursor(1);
+      assert(py.backspace());
+      assert(py.text() == "好" && py.cursor() == 0 && py.readingCount() == 1);
+    }
+    // 2. Backspace inside first locked word shifts a following locked word cleanly.
+    {
+      auto py = makePinyin();
+      type(py, "nihaoshijie");
+      assert(py.segments().size() >= 2);
+      auto seg0 = py.segments()[0];
+      assert(seg0.length == 2 && py.choose(seg0, "你好"));
+      auto seg1 = py.segments()[1];
+      assert(seg1.length == 2 && py.choose(seg1, "世界"));
+      py.setCursor(1);
+      assert(py.backspace());
+      assert(py.text() == "好世界" && py.cursor() == 0 && py.readingCount() == 3);
+      // Backspace at the end of a locked word still deletes its last syllable ("jie") and unlocks "shi".
+      py.setCursor(py.readingCount());
+      assert(py.backspace());
+      assert(py.typedLetters(0) == "hao" && py.typedLetters(1) == "shi");
+      assert(py.text() == "好事" && py.cursor() == 2 && py.readingCount() == 2);
+    }
+    // 3. Inserting reading keys inside a locked word drops the lock and re-decodes cleanly.
+    {
+      auto py = makePinyin();
+      type(py, "nihao");
+      auto seg = py.segments().front();
+      assert(seg.length == 2 && py.choose(seg, "你好"));
+      py.setCursor(1);
+      for (char ch : std::string("men")) {
+        assert(py.typeReadingKey(ch) == Composer::KeyResult::kHandled);
+      }
+      assert(py.text() == "你們好" && py.readingCount() == 3);
+    }
+    // 4. Inserting punctuation inside a locked word splits it cleanly instead of swallowing punctuation.
+    {
+      auto py = makePinyin();
+      type(py, "nihao");
+      auto seg = py.segments().front();
+      assert(seg.length == 2 && py.choose(seg, "你好"));
+      py.setCursor(1);
+      assert(py.insertPunctuation(',', false));
+      assert(py.text() == "你，好" && py.readingCount() == 3);
+    }
+    // 5. popFront() mid-lock drops the straddled lock and returns only the popped prefix.
+    {
+      auto py = makePinyin();
+      type(py, "nihao");
+      auto seg = py.segments().front();
+      assert(seg.length == 2 && py.choose(seg, "你好"));
+      assert(py.popFront(1) == "你");
+      assert(py.text() == "好" && py.readingCount() == 1);
+    }
+    // 6. deleteForward() inside a locked word drops the lock and leaves the first syllable.
+    {
+      auto py = makePinyin();
+      type(py, "nihao");
+      auto seg = py.segments().front();
+      assert(seg.length == 2 && py.choose(seg, "你好"));
+      py.setCursor(1);
+      assert(py.deleteForward());
+      assert(py.text() == "你" && py.readingCount() == 1);
     }
   }
 

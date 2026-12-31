@@ -163,6 +163,9 @@ void SyncWelcomeDirectionUI(Welcome* w) {
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w->btnBoBan), w->dir.boBan);
     gtk_switch_set_active(GTK_SWITCH(w->digitSwitch), w->dir.digitPicks);
     bool mixedDisabled = isZh && w->dir.boBan;
+    const char* styleSubSrc = mixedDisabled ? "" : "習慣手動切換中英時，可關閉「中英混打」";
+    g_object_set_data_full(G_OBJECT(w->styleRow), "source-subtitle", g_strdup(styleSubSrc), g_free);
+    adw_action_row_set_subtitle(ADW_ACTION_ROW(w->styleRow), *styleSubSrc ? Interface::Tr(styleSubSrc) : "");
     gtk_widget_set_sensitive(w->mixedBox, !mixedDisabled);
     gtk_switch_set_active(GTK_SWITCH(w->mixedSwitch), !mixedDisabled && w->dir.mixedInput);
   }

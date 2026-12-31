@@ -62,7 +62,7 @@ platforms\windows\install.ps1    # 安裝到 C:\Program Files\Project Key 並註
 
 ### 句子模型記憶體（Windows）
 
-句子模型在 Windows 上採逐層串流：每層計算完成即歸還該層的權重頁並預取下一層（對齊 Linux／Apple 路徑），避免整份權重檔常駐於工作集。預設開啟；若要關閉，可在啟動引擎前設定環境變數 `PROJECTKEY_LAYER_STREAM=0`。
+逐層串流是指每層計算完成即歸還該層的權重頁並預取下一層，避免整份權重檔常駐於工作集。Windows 預設在打字期間保留精簡雙 Q4 模型（`sentence.bin` 與 `bidir.bin`）的唯讀權重頁，以消除重排時的軟缺頁延遲，並於閒置 60 秒後統一歸還作業系統。可在啟動引擎前以環境變數 `PROJECTKEY_LAYER_STREAM` 變更：設為 `1` 時兩個模型都改為逐層串流（壓低工作集），設為 `0` 或未設定時保留至閒置。
 
 ## 測試
 
@@ -71,7 +71,7 @@ platforms\windows\install.ps1    # 安裝到 C:\Program Files\Project Key 並註
 ## 文件與詳細說明
 
 - **完整按鍵表與朗讀程式**：見 [Wiki：完整按鍵表](https://koukeneko.github.io/Project-Key/wiki/keybindings.html)
-- **本機資料保護**：Windows 版使用目前帳戶的 DPAPI 加密中日文自訂詞、排除詞、選字學習紀錄及打字統計。請透過「設定 → 詞庫與學習」編輯詞彙，直接以文字編輯器覆寫加密檔會造成資料遺失。加密檔通常無法直接移至其他帳戶或電腦使用。詳見[隱私權政策](../../PRIVACY.md)。
+- **本機資料保護**：Windows 版使用目前帳戶的 DPAPI 加密中英日文自訂詞、中日文排除詞、選字學習紀錄及打字統計。請透過「設定 → 詞庫與學習」編輯詞彙，直接以文字編輯器覆寫加密檔會造成資料遺失。加密檔通常無法直接移至其他帳戶或電腦使用。詳見[隱私權政策](../../PRIVACY.md)。
 - **Windows 11 外觀材質、TSF／IMM32 差異與測試腳本**：見 [Wiki：macOS 與 Windows 平台細節](https://koukeneko.github.io/Project-Key/wiki/platforms.html)
 - **上下文模型與架構**：見 [Wiki：架構與上下文模型](https://koukeneko.github.io/Project-Key/wiki/engine.html)
 
@@ -93,7 +93,7 @@ reg.exe add HKCU\Software\ProjectKey /v BackgroundRefine /t REG_DWORD /d 0 /f
 - until_last_poll_ms 從伺服器收到按鍵算到同連線最後一筆重排回覆準備完成，包含計時器等待。interrupted 表示下一鍵先到的比例，不能視為模型取消次數。未配對的尾筆不計入。
 - 同機同模型暖機後交錯回放，分別測連打、停頓、快速退格、切換視窗、末鍵立刻按 Enter、Tab 或數字選字。比對候選順序及送出文字。另以畫面錄製與效能追蹤核對畫面穩定時間、CPU 和記憶體。
 
-結束時將兩個 DWORD 設回 0 並重啟。啟用 BackgroundRefine 時，至少有 8 個實體核心的機器會在背景推論批次達 16 列時使用最多 8 條執行緒，含呼叫者。較小批次仍上限 4 條。更多執行緒可能增加 CPU 用量。
+結束時將兩個 DWORD 設回 0 並重啟。啟用 BackgroundRefine 時，至少有 8 個實體核心的機器會在背景推論批次達 4 列時使用最多 8 條執行緒，含呼叫者，雙向模型則不論列數。較小批次仍上限 4 條。更多執行緒可能增加 CPU 用量。
 
 啟用後，延後的 refine 請求最多等 3.5 ms，讓較長組字的第一批模型前綴留在快取中。這段時間計入 service_ms，可能增加下一鍵的排隊時間。初次按鍵回覆和後續輪詢都不等這批前綴。
 

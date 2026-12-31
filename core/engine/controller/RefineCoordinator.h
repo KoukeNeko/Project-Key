@@ -60,6 +60,7 @@ class RefineCoordinator {
     incremental_ = incremental;
     finished_ = nullptr;
     ready_ = std::move(ready);
+    bidirDeadlineNs_.store(0, std::memory_order_release);
     changed_.notify_all();
     return generation;
   }
@@ -98,13 +99,23 @@ class RefineCoordinator {
 
   // The result of the job of `generation`, waiting up to `limit` for it to finish; empty when it did not, or
   // went stale. The worker is then idle if the result is there; otherwise the job may still run.
-  Apply join(uint64_t generation, std::chrono::steady_clock::duration limit) {
+  // When `softBidirCutoff` is true, signal the worker to skip or trim the secondary bidirectional pass slightly
+  // before `limit` so an already-finished primary sentence rerank still settles in time instead of being dropped.
+  Apply join(uint64_t generation, std::chrono::steady_clock::duration limit, bool softBidirCutoff = false) {
     using Clock = std::chrono::steady_clock;
     std::unique_lock<std::mutex> lock(mutex_);
     auto settled = [&] { return finished_ || !current(generation) || (!running_ && !queued_); };
     // In short waits: macOS wakes a timed wait up to half its length late, 40 ms for 30.
-    const Clock::time_point deadline = Clock::now() + limit;
-    for (Clock::time_point now = Clock::now(); !settled() && now < deadline; now = Clock::now()) {
+    const Clock::time_point now0 = Clock::now();
+    const Clock::time_point deadline = now0 + limit;
+    if (softBidirCutoff && current(generation) && !settled()) {
+      constexpr auto kBidirHeadroom = std::chrono::milliseconds(2);
+      const Clock::time_point soft = limit > kBidirHeadroom ? deadline - kBidirHeadroom : now0;
+      const auto softNs =
+          std::chrono::duration_cast<std::chrono::nanoseconds>(soft.time_since_epoch()).count();
+      bidirDeadlineNs_.store(static_cast<int64_t>(softNs), std::memory_order_release);
+    }
+    for (Clock::time_point now = now0; !settled() && now < deadline; now = Clock::now()) {
       changed_.wait_for(lock, std::min<Clock::duration>(deadline - now, std::chrono::milliseconds(1)));
     }
     if (!finished_ || finishedGeneration_ != generation || !current(generation)) return nullptr;
@@ -143,6 +154,7 @@ class RefineCoordinator {
  private:
   void invalidate() {  // under mutex_
     active_.fetch_add(1, std::memory_order_acq_rel);
+    bidirDeadlineNs_.store(0, std::memory_order_release);
     queued_ = nullptr;
     queuedOwner_ = nullptr;
     finished_ = nullptr;
@@ -169,7 +181,7 @@ class RefineCoordinator {
         if (self.checkpoint_ == generation) return;
         self.checkpoint_ = generation;
         self.changed_.notify_all();
-      }};
+      }, &bidirDeadlineNs_};
       if (!incremental_) token.checkpoint = nullptr;
       running_ = true;
       lock.unlock();
@@ -204,6 +216,7 @@ class RefineCoordinator {
   std::mutex mutex_;
   std::condition_variable changed_;
   std::atomic<uint64_t> active_{0};  // the newest job's generation
+  std::atomic<int64_t> bidirDeadlineNs_{0};
   std::function<void()> post_;
   IComposer::RefineJob queued_;
   uint64_t queuedGeneration_ = 0;

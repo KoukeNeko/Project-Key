@@ -8,12 +8,15 @@
 
 #import <ApplicationServices/ApplicationServices.h>
 #import <Carbon/Carbon.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <UserNotifications/UserNotifications.h>
 
 #include "common/LearningFile.h"
 #include "common/InterfaceMessages.h"
 #include "common/Settings.h"
 #include "common/SettingsSearch.h"
+#include "common/SymbolKeyboard.h"
+#include "common/TextSnippets.h"
 #include "ocr/OcrModel.h"
 
 void PKCheckRelease(void (^completion)(NSString *, NSString *, NSNumber *)) {
@@ -63,6 +66,8 @@ NSString *const PKOcrActionKey = @"OcrAction";
 NSString *const PKOcrKeepLineBreaksKey = @"OcrKeepLineBreaks";
 NSString *const PKOcrQrCodeKey = @"OcrQrCode";
 NSString *const PKOcrEngineKey = @"OcrEngine";
+NSString *const PKTextSnippetsKey = @"TextSnippets";
+NSString *const PKTextSnippetsInEnglishKey = @"TextSnippetsInEnglish";
 NSString *const PKCheckForUpdatesKey = @"CheckForUpdates";
 NSString *const PKCandidatePositionKey = @"CandidatePosition";
 NSString *const PKNextDoubtfulKey = @"NextDoubtful";
@@ -88,11 +93,13 @@ NSString *const PKControlPunctuationKey = @"ControlPunctuation";
 NSString *const PKHalfWidthPunctuationKey = @"HalfWidthPunctuation";
 NSString *const PKHalfWidthMarksKey = @"HalfWidthMarks";
 NSString *const PKBackslashKeyKey = @"BackslashKey";
+NSString *const PKSymbolKeyboardKey = @"SymbolKeyboard";
 NSString *const PKCompositionLimitKey = @"CompositionLimit";
 NSString *const PKShuangpinKeysKey = @"ShuangpinKeys";
 NSString *const PKBoBanKey = @"BoBan";
 NSString *const PKVerticalKey = @"Vertical";
 NSString *const PKInputWindowKey = @"InputWindow";
+NSString *const PKInputWindowScaleKey = @"InputWindowScale";
 NSString *const PKKeyboardLayoutKey = @"KeyboardLayout";
 NSString *const PKInputMethodBundleID = @"org.projectkey.inputmethod.ProjectKey";
 NSString *const PKSettingsAppBundleID = @"org.projectkey.Settings";
@@ -110,14 +117,9 @@ NSString *const PKOpenWelcomeNotification = @"org.projectkey.inputmethod.Project
 NSString *const PKReloadOcrNotification = @"org.projectkey.inputmethod.ProjectKey.ReloadOcr";
 NSString *const PKPauseOcrHotkeyNotification = @"org.projectkey.inputmethod.ProjectKey.PauseOcrHotkey";
 NSString *const PKTriggerOcrNotification = @"org.projectkey.inputmethod.ProjectKey.TriggerOcr";
-
-BOOL PKOcrPermissionGranted(void) {
-  return CGPreflightScreenCaptureAccess();
-}
-
-BOOL PKRequestOcrPermission(void) {
-  return CGRequestScreenCaptureAccess();
-}
+NSString *const PKQueryOcrPermissionNotification = @"org.projectkey.inputmethod.ProjectKey.QueryOcrPermission";
+NSString *const PKRequestOcrPermissionNotification = @"org.projectkey.inputmethod.ProjectKey.RequestOcrPermission";
+NSString *const PKOcrPermissionStatusNotification = @"org.projectkey.inputmethod.ProjectKey.OcrPermissionStatus";
 
 NSString *PKOcrModelFolder(void) { return @(ProjectKey::OcrModel::kFolder); }
 NSString *PKOcrModelPrefix(void) { return @(ProjectKey::OcrModel::kReleasePrefix); }
@@ -301,7 +303,7 @@ BOOL PKConsumeClearAllToken(id object) {
 extern "C" intptr_t PKTransformStorage(int32_t, const uint8_t*, intptr_t, uint8_t*);
 
 static NSString *StorageText(const char *key) {
-  NSInteger index = [NSUserDefaults.standardUserDefaults integerForKey:@"InterfaceLanguage"];
+  NSInteger index = [PKDefaults() integerForKey:@"InterfaceLanguage"];
   if (index < 1 || index > 4) {
     NSString *language = NSLocale.preferredLanguages.firstObject;
     index = [language hasPrefix:@"ja"] ? 4 : [language hasPrefix:@"zh-Hans"] ? 2 : [language hasPrefix:@"zh"] ? 1 : 3;
@@ -511,7 +513,7 @@ static void EditUserFile(NSString *name, NSString *header) {
   editor.string = original.empty() ? header : [NSString stringWithUTF8String:original.c_str()];
   scroll.documentView = editor;
   NSAlert *alert = [NSAlert new];
-  alert.messageText = StorageText([name containsString:@"exclude"] ? "排除詞" : "自訂詞");
+  alert.messageText = StorageText([name containsString:@"exclude"] ? "排除詞" : [name hasPrefix:@"english"] ? "英文自訂詞" : "自訂詞");
   alert.accessoryView = scroll;
   [alert addButtonWithTitle:StorageText("儲存")].keyEquivalent = @"";
   [alert addButtonWithTitle:StorageText("取消")];
@@ -530,12 +532,206 @@ void PKEditExcludedPhrases(void) {
   EditUserFile(@"exclude-phrases.txt", @"# 排除詞\n# 每行寫一個不想在候選列表看到的詞，輸入法會自動推算讀音。\n# 若要指定讀音，請在詞後加一個空格，再寫注音或拼音。\n# 以下三種寫法擇一。使用範例時，請移除行首的 # 和空格。\n# 小鍵\n# 小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ\n# 小鍵 xiao3-jian4\n#\n# 用 - 連接音節，中間不留空格。\n# 注音一聲不標，其他聲調標在音節後，輕聲也放在最後（如 ㄉㄜ˙）。\n# 漢語拼音可跨方案共用，聲調用 1 到 5 表示，5 為輕聲，省略數字則不限聲調。\n# 讀音後可加 @zhuyin 或 @pinyin 限定輸入方式。\n# 選字時按 ⌦ 也能將候選詞加入排除詞清單。\n# 以 # 開頭的行會略過。存檔後，下次打字時生效。\n");
 }
 
+void PKEditEnglishPhrases(void) {
+  EditUserFile(@"english-phrases.txt", @"# 英文自訂詞\n# 每行寫一個英文詞，中英混打時會認成英文，並照這裡的大小寫輸入。\n# 使用範例時，請移除行首的 # 和空格。\n# Orca\n# Orca Slicer\n#\n# 只能用英文字母、數字、半形符號和空格，字母和數字合計至少兩個，其中要有字母。\n# 詞中的符號不必輸入，如 Node.js 輸入 nodejs 即可。\n# 按鍵同時能拼成完整注音時，以注音優先。\n# 以 # 開頭的行會略過。存檔後，下次打字時生效。\n");
+}
+
 void PKEditJapanesePhrases(void) {
   EditUserFile(@"japanese-phrases.txt", @"# 每行一個日文詞：詞、空白、平假名讀音\n# 讀音的假名以 - 連接，中間不留空白\n# 例：漢字 か-ん-じ\n# 存檔後，下一次打字就會用到；# 開頭的行不會讀入\n");
 }
 
 void PKEditJapaneseExcludedPhrases(void) {
   EditUserFile(@"japanese-exclude-phrases.txt", @"# 每行一個不要出現的日文詞：詞、空白、讀音，格式同日文自訂詞\n# 選字時按 ⌦ 也會加到這裡\n# 存檔後，下一次打字就會用到；# 開頭的行不會讀入\n");
+}
+
+void PKEditSymbolKeyboard(void) {
+  if (!NSBundle.mainBundle.bundleIdentifier) return;
+  NSURL *folder = PKSupportDirectory();
+  NSURL *url = [folder URLByAppendingPathComponent:@(ProjectKey::kSymbolKeyboardFile)];
+  const std::string utf8Path(url.fileSystemRepresentation);
+  [NSApp activateIgnoringOtherApps:YES];
+  std::string original;
+  bool existed = false;
+  while (YES) {
+    auto status = ProjectKey::ReadSymbolKeyboardFile(utf8Path, original, existed);
+    if (status == ProjectKey::SymbolFileStatus::kOk) break;
+    NSAlert *error = [NSAlert new];
+    error.messageText = StorageText("自訂鍵盤符號表");
+    error.informativeText = StorageText(ProjectKey::SymbolFileErrorMessage(status));
+    [error addButtonWithTitle:StorageText("重試")];
+    [error addButtonWithTitle:StorageText("取消")];
+    if ([error runModal] != NSAlertFirstButtonReturn) return;
+  }
+  const std::string initialUtf8 = original.empty() ? ProjectKey::DefaultSymbolTableTemplate() : original;
+  NSString *initial = [[NSString alloc] initWithBytes:initialUtf8.data() length:initialUtf8.size() encoding:NSUTF8StringEncoding];
+  NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 560, 360)];
+  scroll.hasVerticalScroller = YES;
+  NSTextView *editor = PKCreatePlainTextEditor(scroll.bounds);
+  editor.font = [NSFont monospacedSystemFontOfSize:12 weight:NSFontWeightRegular];
+  editor.string = initial ?: @"";
+  scroll.documentView = editor;
+  NSAlert *alert = [NSAlert new];
+  alert.messageText = StorageText("自訂鍵盤符號表");
+  alert.accessoryView = scroll;
+  [alert addButtonWithTitle:StorageText("儲存")].keyEquivalent = @"";
+  [alert addButtonWithTitle:StorageText("取消")];
+  alert.window.initialFirstResponder = editor;
+  while ([alert runModal] == NSAlertFirstButtonReturn) {
+    NSData *data = [editor.string dataUsingEncoding:NSUTF8StringEncoding];
+    std::string body = data ? std::string(static_cast<const char *>(data.bytes), data.length) : std::string();
+    auto status = ProjectKey::SaveSymbolKeyboardFile(utf8Path, original, existed, body);
+    if (status == ProjectKey::SymbolFileStatus::kOk) return;
+    alert.informativeText = StorageText(ProjectKey::SymbolFileErrorMessage(status));
+  }
+}
+
+BOOL PKResetSymbolKeyboard(void) {
+  if (!NSBundle.mainBundle.bundleIdentifier) return YES;
+  NSURL *file = [PKSupportDirectory() URLByAppendingPathComponent:@(ProjectKey::kSymbolKeyboardFile)];
+  if (!ProjectKey::ResetSymbolKeyboardFile(file.fileSystemRepresentation)) {
+    NSLog(@"Project Key: cannot remove %@", file.path);
+    return NO;
+  }
+  return YES;
+}
+
+static std::vector<ProjectKey::TextSnippet> SnippetsFromArrays(NSArray<NSString *> *codes, NSArray<NSString *> *texts) {
+  std::vector<ProjectKey::TextSnippet> list;
+  const NSUInteger count = MIN(codes.count, texts.count);
+  list.reserve(count);
+  for (NSUInteger i = 0; i < count; ++i) {
+    list.push_back({codes[i].UTF8String ?: "", texts[i].UTF8String ?: ""});
+  }
+  return list;
+}
+
+static std::string SnippetsFilePath(void) {
+  return [PKSupportDirectory() URLByAppendingPathComponent:@(ProjectKey::kTextSnippetsFile)].fileSystemRepresentation;
+}
+
+NSInteger PKMaxSnippetCount(void) {
+  return static_cast<NSInteger>(ProjectKey::kMaxSnippetCount);
+}
+
+NSData *PKLoadSnippets(NSString **rawOut, NSString **errorOut) {
+  if (rawOut) *rawOut = @"";
+  if (errorOut) *errorOut = nil;
+  if (!NSBundle.mainBundle.bundleIdentifier) {
+    return [NSData dataWithBytes:"[]" length:2];
+  }
+  std::vector<ProjectKey::TextSnippet> snippets;
+  std::string raw;
+  if (!ProjectKey::ReadSnippetsFile(SnippetsFilePath(), snippets, raw)) {
+    if (errorOut) *errorOut = @(ProjectKey::LearningFile::lastFailure ?: ProjectKey::LearningFile::kReadError);
+    return nil;
+  }
+  if (rawOut) *rawOut = [[NSString alloc] initWithBytes:raw.data() length:raw.size() encoding:NSUTF8StringEncoding] ?: @"";
+  std::string json = ProjectKey::SnippetsToJson(snippets);
+  return [NSData dataWithBytes:json.data() length:json.size()];
+}
+
+BOOL PKSaveSnippets(NSString *rawOriginal, NSArray<NSString *> *codes, NSArray<NSString *> *texts,
+                    NSString **savedRawOut, NSString **errorOut) {
+  if (savedRawOut) *savedRawOut = rawOriginal;
+  if (errorOut) *errorOut = nil;
+  if (!NSBundle.mainBundle.bundleIdentifier) return YES;
+  if (PKStorageUnavailable()) {
+    if (errorOut) *errorOut = @"請先授權存取鑰匙圈，才能讀寫加密的文字範本。";
+    return NO;
+  }
+  std::string saved;
+  auto list = SnippetsFromArrays(codes, texts);
+  if (!ProjectKey::SaveSnippetsFile(SnippetsFilePath(), rawOriginal.UTF8String ?: "", list, &saved)) {
+    if (errorOut) *errorOut = @(ProjectKey::LearningFile::lastFailure ?: ProjectKey::LearningFile::kSaveError);
+    return NO;
+  }
+  if (savedRawOut) *savedRawOut = [[NSString alloc] initWithBytes:saved.data() length:saved.size() encoding:NSUTF8StringEncoding] ?: @"";
+  return YES;
+}
+
+NSString *PKValidateSnippetCode(NSString *code) {
+  const char *err = ProjectKey::ValidateSnippetCode(code.UTF8String ?: "");
+  return err ? @(err) : nil;
+}
+
+NSString *PKValidateSnippetText(NSString *text) {
+  const char *err = ProjectKey::ValidateSnippetText(text.UTF8String ?: "");
+  return err ? @(err) : nil;
+}
+
+NSString *PKNormalizeSnippetCode(NSString *code) {
+  std::string norm = ProjectKey::NormalizeSnippetCode(code.UTF8String ?: "");
+  return @(norm.c_str());
+}
+
+BOOL PKDetectSnippetCsvHeader(NSData *csvData) {
+  std::string_view bytes(static_cast<const char *>(csvData.bytes), csvData.length);
+  return ProjectKey::DetectSnippetCsvHeader(bytes) ? YES : NO;
+}
+
+NSData *PKPreviewSnippetsCsv(NSData *csvData, NSArray<NSString *> *existingCodes,
+                             NSArray<NSString *> *existingTexts, BOOL skipHeader) {
+  std::string_view bytes(static_cast<const char *>(csvData.bytes), csvData.length);
+  auto existing = SnippetsFromArrays(existingCodes, existingTexts);
+  auto preview = ProjectKey::PreviewSnippetsCsv(bytes, existing, skipHeader != NO);
+  std::string json = ProjectKey::SnippetCsvPreviewToJson(preview);
+  return [NSData dataWithBytes:json.data() length:json.size()];
+}
+
+NSData *PKApplySnippetsCsvImport(NSData *csvData, NSArray<NSString *> *existingCodes,
+                                 NSArray<NSString *> *existingTexts, BOOL skipHeader,
+                                 NSInteger policy) {
+  std::string_view bytes(static_cast<const char *>(csvData.bytes), csvData.length);
+  auto existing = SnippetsFromArrays(existingCodes, existingTexts);
+  auto preview = ProjectKey::PreviewSnippetsCsv(bytes, existing, skipHeader != NO);
+  if (preview.status != ProjectKey::SnippetCsvStatus::kOk) return nil;
+  auto applied = ProjectKey::ApplySnippetsImport(existing, preview, static_cast<ProjectKey::SnippetConflictPolicy>(policy));
+  if (applied.limitReached) return nil;
+  std::string json = ProjectKey::SnippetsToJson(applied.snippets);
+  return [NSData dataWithBytes:json.data() length:json.size()];
+}
+
+NSData *PKFormatSnippetsCsv(NSArray<NSString *> *codes, NSArray<NSString *> *texts) {
+  std::string csv = ProjectKey::FormatSnippetsCsv(SnippetsFromArrays(codes, texts));
+  return [NSData dataWithBytes:csv.data() length:csv.size()];
+}
+
+NSData *PKPickAndReadCsvFile(NSString **fileNameOut, NSString **errorOut) {
+  if (fileNameOut) *fileNameOut = @"";
+  if (errorOut) *errorOut = nil;
+  NSOpenPanel *panel = [NSOpenPanel openPanel];
+  panel.canChooseFiles = YES;
+  panel.canChooseDirectories = NO;
+  panel.allowsMultipleSelection = NO;
+  panel.allowedContentTypes = @[ UTTypeCommaSeparatedText ];
+  if ([panel runModal] != NSModalResponseOK || !panel.URL) return nil;
+  NSURL *url = panel.URL;
+  if (fileNameOut) *fileNameOut = url.lastPathComponent ?: @"";
+  BOOL scoped = [url startAccessingSecurityScopedResource];
+  std::string bytes;
+  const char *errKey = nullptr;
+  bool ok = ProjectKey::ReadCsvImportFile(url.fileSystemRepresentation, bytes, errKey);
+  if (scoped) [url stopAccessingSecurityScopedResource];
+  if (!ok) {
+    if (errorOut) *errorOut = @(errKey ?: ProjectKey::LearningFile::kReadError);
+    return nil;
+  }
+  return [NSData dataWithBytes:bytes.data() length:bytes.size()];
+}
+
+BOOL PKSaveCsvFile(NSData *csvData, NSString *defaultName, NSString **errorOut) {
+  if (errorOut) *errorOut = nil;
+  NSSavePanel *panel = [NSSavePanel savePanel];
+  panel.allowedContentTypes = @[ UTTypeCommaSeparatedText ];
+  panel.nameFieldStringValue = defaultName;
+  if ([panel runModal] != NSModalResponseOK || !panel.URL) return NO;
+  NSURL *url = panel.URL;
+  BOOL scoped = [url startAccessingSecurityScopedResource];
+  std::string_view bytes(static_cast<const char *>(csvData.bytes), csvData.length);
+  bool ok = ProjectKey::WriteCsvExportFile(url.fileSystemRepresentation, bytes);
+  if (scoped) [url stopAccessingSecurityScopedResource];
+  if (!ok && errorOut) *errorOut = @"匯出失敗，請確認寫入權限後重試。";
+  return ok ? YES : NO;
 }
 
 void PKShowDataFolder(void) {
@@ -580,9 +776,16 @@ NSArray<NSNumber *> *PKFindSettings(NSString *query, NSString *settings) {
 
 BOOL PKRemoveUserWords(void) {
   if (!NSBundle.mainBundle.bundleIdentifier) return YES;  // the tests must not touch the user's files
+  NSURL *support = PKSupportDirectory();
+  std::error_code dirError;
+  if (!std::filesystem::exists(ProjectKey::Path(support.fileSystemRepresentation), dirError)) {
+    return dirError ? NO : YES;
+  }
+  ProjectKey::LearningFile::Lock lock(SnippetsFilePath());
+  if (!lock) return NO;
   BOOL removed = YES;
-  for (NSString *name in @[ @"phrases.txt", @"exclude-phrases.txt", @"japanese-phrases.txt", @"japanese-exclude-phrases.txt", @"typing-stats.txt" ]) {
-    NSURL *file = [PKSupportDirectory() URLByAppendingPathComponent:name];
+  for (NSString *name in @[ @"phrases.txt", @"exclude-phrases.txt", @"english-phrases.txt", @"japanese-phrases.txt", @"japanese-exclude-phrases.txt", @(ProjectKey::kTextSnippetsFile), @"typing-stats.txt", @(ProjectKey::kSymbolKeyboardFile) ]) {
+    NSURL *file = [support URLByAppendingPathComponent:name];
     NSError *error = nil;
     if (![NSFileManager.defaultManager removeItemAtURL:file error:&error] && !(error.domain == NSCocoaErrorDomain && error.code == NSFileNoSuchFileError)) {
       NSLog(@"Project Key: cannot remove %@: %@", file.path, error);
@@ -642,6 +845,32 @@ void PKQueryTabPermissions(void) {
 
 void PKOpenAccessibilitySettings(void) {
   OpenSystemSettingsPane(@"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility");
+}
+
+BOOL PKOcrPermissionGranted(void) {
+  // Screen Recording permission belongs to ProjectKey.app (which spawns ProjectKeyOCR), never Project Key 設定.app.
+  if (InSettingsApp()) return NO;
+  return CGPreflightScreenCaptureAccess();
+}
+
+BOOL PKRequestOcrPermission(void) {
+  if (InSettingsApp()) {
+    if (PKIsInputMethodRunning()) {
+      PostDistributedNotification(PKRequestOcrPermissionNotification);
+    } else {
+      PKOpenScreenCaptureSettings();
+    }
+    return NO;
+  }
+  return CGRequestScreenCaptureAccess();
+}
+
+void PKQueryOcrPermission(void) {
+  PostDistributedNotification(PKQueryOcrPermissionNotification);
+}
+
+void PKOpenScreenCaptureSettings(void) {
+  OpenSystemSettingsPane(@"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture");
 }
 
 void PKRevealInputMethodInFinder(void) {

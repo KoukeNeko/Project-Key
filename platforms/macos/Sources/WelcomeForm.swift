@@ -388,23 +388,30 @@ struct WelcomeForm: View {
 
           Divider().padding(.leading, 13)
           // Row 3: Typing style
-          HStack {
-            Text(ui(isZhuyin ? "注音手感" : "拼音手感")).font(.system(size: 13.5)).foregroundStyle(.secondary)
-            Spacer()
-            if isZhuyin {
-              Picker("", selection: $boBan) {
-                Text(ui("整句選字")).tag(false)
-                Text(ui("ㄅ半逐字")).tag(true)
-              }.pickerStyle(.segmented).labelsHidden().fixedSize()
-            } else {
-              Toggle(ui("數字鍵選字"), isOn: $digitPicks).toggleStyle(.switch).controlSize(.small)
+          VStack(alignment: .leading, spacing: 3) {
+            HStack {
+              Text(ui(isZhuyin ? "注音手感" : "拼音手感")).font(.system(size: 13.5)).foregroundStyle(.secondary)
+              Spacer()
+              if isZhuyin {
+                Picker("", selection: $boBan) {
+                  Text(ui("整句選字")).tag(false)
+                  Text(ui("ㄅ半逐字")).tag(true)
+                }.pickerStyle(.segmented).labelsHidden().fixedSize()
+              } else {
+                Toggle(ui("數字鍵選字"), isOn: $digitPicks).toggleStyle(.switch).controlSize(.small)
+              }
+              Toggle(ui("中英混打"), isOn: $mixedInput)
+                .toggleStyle(.switch).controlSize(.small)
+                .disabled(isZhuyin && boBan)
+                .padding(.leading, 6)
             }
-            Toggle(ui("中英混打"), isOn: $mixedInput)
-              .toggleStyle(.switch).controlSize(.small)
-              .disabled(isZhuyin && boBan)
-              .padding(.leading, 6)
+            if !(isZhuyin && boBan) {
+              Text(ui("習慣手動切換中英時，可關閉「中英混打」"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
           }
-          .padding(.horizontal, 13).frame(minHeight: 42)
+          .padding(.horizontal, 13).padding(.vertical, 6).frame(minHeight: 42)
         }
 
         Divider().padding(.leading, 13)

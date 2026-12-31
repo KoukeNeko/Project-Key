@@ -11,6 +11,7 @@
 #import "../Sources/SettingsWindow.h"
 
 #include "../Sources/DiagLog.h"
+#include "../Sources/SecureInputRecovery.h"
 #include "../Sources/InputSourceRegistration.h"
 #include "../Sources/IntlDataCache.h"
 #include "../Sources/UIOrderPasteboardGuard.h"
@@ -20,9 +21,17 @@
 #include <fstream>
 #include <initializer_list>
 
+extern void PKSetOcrPermissionHooksForTest(BOOL (^grantedHook)(void), BOOL (^requestHook)(void),
+                                           NSString *statusNotificationName);
+extern void PKHandleOcrPermissionNotificationForTest(BOOL requested);
+
 @interface PKInputController : IMKInputController
 - (BOOL)willInterceptTabWithShift:(BOOL)shift;
 - (BOOL)syncCapsLockUnlessComposing;
++ (void)setCapsLockClearHook:(BOOL (^)(void))hook;
++ (void)setCapsLockQueryHook:(BOOL (^)(void))hook;
++ (void)setSecureInputOverrideForTest:(int)overrideState;
++ (void)setEventCapsLockOverrideForTest:(int)overrideState;
 - (BOOL)handleInterceptedTabWithShift:(BOOL)shift;
 - (void)toggleOnScreenKeyboard:(id)sender;
 @end
@@ -38,6 +47,7 @@
 @property(nonatomic) BOOL throwOnSelectedRange;
 @property(nonatomic) BOOL caretAtStart;
 @property(nonatomic) BOOL throwOnLineRect;
+@property(nonatomic) BOOL verticalText;
 @property(nonatomic) BOOL returnNonAttributedSubstring;
 @property(nonatomic) BOOL terminalView;  // iTerm2's: ignores setMarkedText's replacement range, and sends DEL on
 @property(nonatomic) BOOL slateEditor;  // Discord's: see setMarkedText
@@ -149,7 +159,7 @@ constexpr NSUInteger kTerminalWidth = 80;
 - (NSDictionary *)attributesForCharacterIndex:(NSUInteger)index lineHeightRectangle:(NSRect *)rect {
   if (_throwOnLineRect) [NSException raise:NSGenericException format:@"simulated lineRect failure"];
   *rect = _lineRectForIndex ? _lineRectForIndex(index) : NSMakeRect(200, 600, 0, 20);
-  return @{};
+  return _verticalText ? @{IMKTextOrientationName : @0} : @{};
 }
 - (NSArray *)validAttributesForMarkedText {
   return _terminalView ? @[ NSUnderlineStyleAttributeName ]
@@ -228,12 +238,13 @@ NSEvent *Shift(BOOL down) {
                            keyCode:kVK_Shift];
 }
 
+NSTimeInterval gCapsLockTimestamp = 100;
+
 // Caps Lock pressed, leaving the lock `on`; the system reports the change twice.
 void PressCapsLock(PKInputController *controller, FakeClient *client, BOOL on) {
-  static NSTimeInterval now = 100;
-  now += 10;
-  [controller handleEvent:CapsLock(on, now) client:client];
-  [controller handleEvent:CapsLock(on, now + 0.002) client:client];
+  gCapsLockTimestamp += 10;
+  [controller handleEvent:CapsLock(on, gCapsLockTimestamp) client:client];
+  [controller handleEvent:CapsLock(on, gCapsLockTimestamp + 0.002) client:client];
 }
 
 void Type(PKInputController *controller, FakeClient *client, NSString *keys) {
@@ -321,6 +332,39 @@ static void CheckCandidateAnchor() {
   [panel hide];
 }
 
+static void CheckSecureInputRecovery() {
+  using Recovery = ProjectKey::SecureInputRecovery;
+  using Source = Recovery::Source;
+  Recovery recovery;
+  auto update = [&](Source source, bool secure, double now, bool expected = false) {
+    assert(recovery.shouldShow(source, secure, now) == expected);
+  };
+  update(Source::ABC, true, 0);  // Already in ABC at startup.
+  update(Source::ProjectKey, false, 1);
+  update(Source::ABC, false, 2);  // Deliberate switch.
+  assert(!recovery.watching());
+  update(Source::ProjectKey, false, 3);
+  update(Source::ABC, true, 4);
+  assert(recovery.watching());
+  update(Source::ABC, true, 40);
+  update(Source::ABC, false, 41);
+  update(Source::Other, false, 42);
+  assert(!recovery.watching());
+  update(Source::ProjectKey, false, 43);
+  update(Source::ABC, true, 44);
+  update(Source::ABC, false, 45);
+  update(Source::ABC, false, 47.9);
+  update(Source::ABC, true, 48);  // Secure input restarted during the grace period.
+  update(Source::ABC, false, 49);
+  update(Source::ABC, false, 51.9);
+  update(Source::ABC, false, 52, true);
+  assert(!recovery.watching());
+  update(Source::ABC, false, 53);  // Only once per switch.
+  update(Source::ABC, true, 54);
+  update(Source::ABC, false, 60);
+  assert(!recovery.watching());
+}
+
 // Mode badge skips invalid caret rects (e.g. Chrome window activation before an input box is
 // focused) so it never flashes at the bottom-left corner, while non-mode status messages and
 // dictation fall back to bottom-center of the visible screen.
@@ -331,31 +375,77 @@ static void CheckModeIndicatorAnchor() {
   assert(!badge.visible);
 
   for (NSRect invalid : {NSZeroRect, NSMakeRect(0, 0, 0, 20), NSMakeRect(200, 600, 0, 0)}) {
-    [badge show:@"ㄅ繁" below:invalid];
+    [badge show:@"ㄅ繁" below:invalid verticalText:NO];
     assert(!badge.visible);
   }
-  [badge show:@"ａ" below:NSZeroRect];
+  [badge show:@"ａ" below:NSZeroRect verticalText:NO];
   assert(!badge.visible);
 
   NSRect line = NSMakeRect(NSMidX(screen), NSMidY(screen), 0, 20);
-  [badge show:@"ㄅ繁" below:line];
+  [badge show:@"ㄅ繁" below:line verticalText:NO];
   assert(badge.visible && NSMinX(badge.frame) == NSMinX(line) && NSMaxY(badge.frame) < NSMinY(line));
   [badge hide];
 
   // Negative coordinates on a secondary display to the left of the primary screen are still valid.
   NSRect leftDisplay = NSMakeRect(-400, NSMidY(screen), 0, 20);
-  [badge show:@"ㄅ繁" below:leftDisplay];
+  [badge show:@"ㄅ繁" below:leftDisplay verticalText:NO];
   assert(badge.visible && NSMinX(badge.frame) == -400);
   [badge hide];
 
   // Non-mode messages and dictation still appear at a fallback anchor instead of (0, 0).
-  [badge show:@"未下載語音模型" below:NSZeroRect];
+  [badge show:@"未下載語音模型" below:NSZeroRect verticalText:NO];
   assert(badge.visible && NSMinX(badge.frame) > NSMinX(screen) && NSMinY(badge.frame) >= NSMinY(screen) + 48);
   [badge hide];
 
-  [badge showDictationLevels:@[@0.5] label:@"" below:NSZeroRect];
+  [badge showRecoveryHint:@"Switch back"];
+  assert(badge.showingRecoveryHint && NSHeight(badge.frame) > NSHeight(line));
+  [badge hideRecoveryHint];
+  assert(!badge.visible);
+  [badge showRecoveryHint:@"Switch back"];
+  [badge show:@"ㄅ繁" below:line verticalText:NO];
+  assert(!badge.showingRecoveryHint);
+  [badge hideRecoveryHint];
+  assert(badge.visible);  // A late cancellation must not dismiss a newer badge.
+  [badge hide];
+
+  [badge showDictationLevels:@[@0.5] label:@"" below:NSZeroRect verticalText:NO];
+  [badge showRecoveryHint:@"Switch back"];
+  [badge hideRecoveryHint];
   assert(badge.visible && NSMinX(badge.frame) > NSMinX(screen) && NSMinY(badge.frame) >= NSMinY(screen) + 48);
   [badge hide];
+}
+
+// Vertical writing: the windows stand beside the column, right of it until the screen ends.
+static void CheckVerticalPlacement() {
+  NSRect screen = NSScreen.mainScreen.visibleFrame;
+  PKCandidatePanel *panel = PKCandidatePanel.shared;
+  auto target = [&] { return [[panel valueForKey:@"target"] rectValue]; };
+  PKPanelContent *row = [PKPanelContent new];
+  row.columns = 6;
+  row.rows = @[@[@"一", @"二"]];
+  row.verticalText = YES;
+  PKPanelContent *proof = [PKPanelContent new];
+  proof.showsProof = YES;
+  proof.segments = @[@"一"];
+  proof.pendingReading = @"";
+  proof.columns = 6;
+  proof.verticalText = YES;
+  NSRect line = NSMakeRect(NSMinX(screen) + 40, NSMidY(screen), 40, 1);
+  [panel show:row proof:proof below:line];
+  assert(NSMinX(target()) > NSMaxX(line) && NSMaxY(target()) == NSMaxY(line));
+  NSRect sentence = [[PKCandidatePanel.proof valueForKey:@"target"] rectValue];
+  assert(NSMinX(sentence) == NSMinX(target()) && NSMaxY(sentence) < NSMinY(target()));
+  line.origin.x = NSMaxX(screen) - 80;
+  [panel show:row proof:proof below:line];
+  assert(NSMaxX(target()) < NSMinX(line));
+  sentence = [[PKCandidatePanel.proof valueForKey:@"target"] rectValue];
+  assert(NSMaxX(sentence) == NSMaxX(target()));
+  line.origin.x = NSMaxX(screen) - 50;  // no room right of the column even for the badge
+  [PKModeIndicator.shared show:@"ㄅ繁" below:line verticalText:YES];
+  assert(NSMaxX(PKModeIndicator.shared.frame) < NSMinX(line));
+  [PKModeIndicator.shared hide];
+  [PKCandidatePanel.proof hide];
+  [panel hide];
 }
 
 int main() {
@@ -366,6 +456,8 @@ int main() {
     }
     [NSApplication sharedApplication];
     CheckCandidateAnchor();
+    CheckVerticalPlacement();
+    CheckSecureInputRecovery();
     CheckModeIndicatorAnchor();
     // These steps choose after the cursor; macOS defaults to before it.
     [NSUserDefaults.standardUserDefaults setInteger:0 forKey:@"CandidatePosition"];
@@ -577,7 +669,14 @@ int main() {
                       : [controller handleEvent:Key(@"\t", kVK_Tab) client:discord]);
         [discord endKey];
         assert([discord.marked isEqualToString:@"你好"]);  // else Chromium lets Tab move the focus
-        [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+        // The keys are replaced in a block on the main queue; a busy machine delivers it later than a fixed wait.
+        for (NSDate *limit = [NSDate dateWithTimeIntervalSinceNow:5];
+             ![discord.committed isEqualToString:before] && limit.timeIntervalSinceNow > 0;) {
+          [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+        }
+        if (![discord.committed isEqualToString:before] || ![discord.marked isEqualToString:@"你好"]) {
+          NSLog(@"Discord, tapped %d: committed \"%@\", marked \"%@\"", tapped, discord.committed, discord.marked);
+        }
         assert([discord.committed isEqualToString:before] && [discord.marked isEqualToString:@"你好"]);
         assert([controller handleEvent:Key(@"\r", kVK_Return) client:discord]);
         assert([discord.committed isEqualToString:[before stringByAppendingString:@"你好"]] && discord.marked.length == 0);
@@ -676,6 +775,234 @@ int main() {
     PressCapsLock(controller, client, NO);
     [controller handleEvent:Shift(YES) client:client];
     [controller handleEvent:Shift(NO) client:client];  // leave it in 中
+
+    // Issue #261 root-cause tests: never synthetically turn Caps Lock ON on Shift/Tab/focus;
+    // only clear a hardware lock left ON by a physical Caps Lock press when leaving English or Project Key.
+    {
+      __block BOOL hardwareCapsLock = NO;
+      __block int clearCalls = 0;
+      [PKInputController setCapsLockClearHook:^BOOL {
+        if (!hardwareCapsLock) return NO;
+        hardwareCapsLock = NO;
+        clearCalls++;
+        return YES;
+      }];
+      [PKInputController setCapsLockQueryHook:^BOOL {
+        return hardwareCapsLock;
+      }];
+
+      auto isEnglish = [&]() -> BOOL {
+        BOOL handled = [controller handleEvent:Key(@"r") client:client];
+        if (handled) {
+          while (client.marked.length) [controller handleEvent:Key(@"\x1b", kVK_Escape) client:client];
+          return NO;
+        }
+        [client.committed appendString:@"r"];
+        [controller handleEvent:Key(@" ", kVK_Space) client:client];
+        [client.committed appendString:@" "];
+        return YES;
+      };
+
+      // 1. Shift-only switching with CapsLockToggle=ON must NEVER mutate system Caps Lock.
+      assert(!isEnglish());
+      [controller handleEvent:Shift(YES) client:client];
+      [controller handleEvent:Shift(NO) client:client];  // 中 -> 英
+      assert(isEnglish() && !hardwareCapsLock && clearCalls == 0);
+      [controller deactivateServer:client];
+      [controller activateServer:client];
+      assert(isEnglish() && !hardwareCapsLock && clearCalls == 0);
+      [controller handleEvent:Shift(YES) client:client];
+      [controller handleEvent:Shift(NO) client:client];  // 英 -> 中
+      assert(!isEnglish() && !hardwareCapsLock && clearCalls == 0);
+
+      // 2. Pure physical Caps Lock 中 <-> 英 keeps LED ON in 英 and OFF in 中 with 0 synthetic clears.
+      hardwareCapsLock = YES;
+      PressCapsLock(controller, client, YES);  // 中 -> 英
+      assert(isEnglish() && hardwareCapsLock && clearCalls == 0);
+      hardwareCapsLock = NO;
+      PressCapsLock(controller, client, NO);  // 英 -> 中
+      assert(!isEnglish() && !hardwareCapsLock && clearCalls == 0);
+
+      // 3. Caps Lock (中 -> 英, lock ON) then Shift (英 -> 中): clears lock once and suppresses OFF echo.
+      hardwareCapsLock = YES;
+      PressCapsLock(controller, client, YES);  // 中 -> 英
+      assert(isEnglish() && hardwareCapsLock && clearCalls == 0);
+      [controller handleEvent:Shift(YES) client:client];
+      [controller handleEvent:Shift(NO) client:client];  // 英 -> 中
+      assert(!isEnglish() && !hardwareCapsLock && clearCalls == 1);
+      PressCapsLock(controller, client, NO);  // synthetic OFF echo must be ignored
+      assert(!isEnglish() && clearCalls == 1);
+      hardwareCapsLock = YES;
+      PressCapsLock(controller, client, YES);  // next physical press works: 中 -> 英
+      assert(isEnglish() && hardwareCapsLock && clearCalls == 1);
+      hardwareCapsLock = NO;
+      PressCapsLock(controller, client, NO);  // back to 中
+      assert(!isEnglish() && clearCalls == 1);
+
+      // 4. Shift (中 -> 英, lock OFF) then physical Caps Lock (英 -> 中, hardware turns ON):
+      //    clears lock once; 2ms duplicate lock=ON must NOT break suppression of the following lock=0 echo.
+      [controller handleEvent:Shift(YES) client:client];
+      [controller handleEvent:Shift(NO) client:client];  // 中 -> 英 (lock stays OFF)
+      assert(isEnglish() && !hardwareCapsLock && clearCalls == 1);
+      hardwareCapsLock = YES;
+      gCapsLockTimestamp += 10;
+      [controller handleEvent:CapsLock(YES, gCapsLockTimestamp) client:client];  // clears hardwareCapsLock -> NO
+      assert(!isEnglish() && !hardwareCapsLock && clearCalls == 2);
+      [controller handleEvent:CapsLock(YES, gCapsLockTimestamp + 0.002) client:client];  // 2ms duplicate of physical press
+      [controller handleEvent:CapsLock(NO, gCapsLockTimestamp + 0.005) client:client];   // synthetic OFF echo
+      [controller handleEvent:CapsLock(NO, gCapsLockTimestamp + 0.007) client:client];   // duplicate of synthetic OFF echo
+      assert(!isEnglish() && clearCalls == 2);  // stayed in 中
+      hardwareCapsLock = YES;
+      PressCapsLock(controller, client, YES);  // next physical press still switches 中 -> 英
+      assert(isEnglish() && hardwareCapsLock && clearCalls == 2);
+
+      // 5. Deactivate while lock ON (in 英) clears lock; delayed OFF echo after reactivate stays suppressed.
+      [controller deactivateServer:client];
+      assert(!hardwareCapsLock && clearCalls == 3);
+      [controller activateServer:client];
+      assert(isEnglish() && !hardwareCapsLock && clearCalls == 3);
+      PressCapsLock(controller, client, NO);  // delayed echo from deactivateServer:
+      assert(isEnglish() && clearCalls == 3);
+      [controller handleEvent:Shift(YES) client:client];
+      [controller handleEvent:Shift(NO) client:client];  // back to 中
+      assert(!isEnglish() && clearCalls == 3);
+
+      // 6. Electron Tab conversion (英 -> 中 with lock ON) defers clear until composition ends.
+      hardwareCapsLock = YES;
+      PressCapsLock(controller, client, YES);  // 中 -> 英
+      assert(isEnglish() && hardwareCapsLock && clearCalls == 3);
+      assert(![controller handleEvent:Key(@"\r", kVK_Return) client:client]);
+      [client.committed setString:@""];
+      for (NSString *key in @[ @"j", @"i", @"3" ]) {
+        assert(![controller handleEvent:Key(key) client:client]);
+        [client.committed appendString:key];
+      }
+      assert([controller handleInterceptedTabWithShift:NO]);
+      assert([client.marked isEqualToString:@"我"]);
+      assert(![controller syncCapsLockUnlessComposing]);
+      assert(hardwareCapsLock && clearCalls == 3);  // still waiting while composing
+      while (client.marked.length) [controller handleEvent:Key(@"\x1b", kVK_Escape) client:client];
+      assert([controller syncCapsLockUnlessComposing]);
+      assert(!hardwareCapsLock && clearCalls == 4);
+      PressCapsLock(controller, client, NO);  // synthetic OFF echo
+      assert(!isEnglish() && clearCalls == 4);
+
+      // 7. ShowModeBadge=NO still clears lock when leaving English mode.
+      [NSUserDefaults.standardUserDefaults setBool:NO forKey:@"ShowModeBadge"];
+      hardwareCapsLock = YES;
+      PressCapsLock(controller, client, YES);  // 中 -> 英
+      assert(isEnglish() && hardwareCapsLock && clearCalls == 4);
+      [controller handleEvent:Shift(YES) client:client];
+      [controller handleEvent:Shift(NO) client:client];  // 英 -> 中
+      assert(!isEnglish() && !hardwareCapsLock && clearCalls == 5);
+      PressCapsLock(controller, client, NO);  // synthetic OFF echo (also clears gCapsLockClearedToOff)
+      assert(!isEnglish() && clearCalls == 5);
+      [NSUserDefaults.standardUserDefaults removeObjectForKey:@"ShowModeBadge"];
+
+      // 8. After a synthetic OFF echo is consumed, a subsequent real lock=0 (e.g. external tool
+      //    toggled Caps Lock ON without sending flagsChanged(ON)) is NOT swallowed as a stale echo.
+      PressCapsLock(controller, client, NO);  // switches 中 -> 英 because gCapsLockClearedToOff was reset
+      assert(isEnglish() && clearCalls == 5);
+      [controller handleEvent:Shift(YES) client:client];
+      [controller handleEvent:Shift(NO) client:client];  // back to 中
+      assert(!isEnglish() && clearCalls == 5);
+
+      // 9. Password / Secure Input field: entering clears an inherited lock once, then pressing
+      //    Caps Lock inside the password field leaves Caps Lock ON so users can type uppercase passwords.
+      hardwareCapsLock = YES;
+      PressCapsLock(controller, client, YES);  // 中 -> 英 (lock ON)
+      assert(isEnglish() && hardwareCapsLock && clearCalls == 5);
+      [PKInputController setSecureInputOverrideForTest:1];
+      [controller handleEvent:Key(@"a") client:client];  // triggers syncContextPolicy -> enters password field
+      assert(!hardwareCapsLock && clearCalls == 6);
+      PressCapsLock(controller, client, NO);  // synthetic OFF echo from entering password field
+      // User presses Caps Lock inside the password field (in 英, then also verify in 中): must stay ON!
+      hardwareCapsLock = YES;
+      PressCapsLock(controller, client, YES);
+      assert(hardwareCapsLock && clearCalls == 6);
+      hardwareCapsLock = NO;
+      PressCapsLock(controller, client, NO);
+      [PKInputController setSecureInputOverrideForTest:0];
+      [controller handleEvent:Shift(YES) client:client];
+      [controller handleEvent:Shift(NO) client:client];  // leave password & return to 中
+      assert(!isEnglish() && clearCalls == 6);
+      // Enter password field directly from 中 and press Caps Lock: must NOT clear it back OFF!
+      [PKInputController setSecureInputOverrideForTest:1];
+      [controller handleEvent:Key(@"a") client:client];
+      hardwareCapsLock = YES;
+      PressCapsLock(controller, client, YES);
+      assert(hardwareCapsLock && clearCalls == 6);
+      hardwareCapsLock = NO;
+      PressCapsLock(controller, client, NO);
+      [PKInputController setSecureInputOverrideForTest:-1];
+      [controller handleEvent:Key(@"a") client:client];  // sync back to normal field
+      while (client.marked.length) [controller handleEvent:Key(@"\x1b", kVK_Escape) client:client];
+
+      // 10. Stale [NSEvent modifierFlags] reporting CapsLock=ON during activateServer: right after
+      //     deactivateServer: or syncContextPolicy:(secureInput=YES) cleared HID Caps Lock must NOT
+      //     erase echo suppression for the in-flight lock=0 flagsChanged.
+      hardwareCapsLock = YES;
+      PressCapsLock(controller, client, YES);  // 中 -> 英 (lock ON)
+      assert(isEnglish() && hardwareCapsLock && clearCalls == 6);
+      [PKInputController setEventCapsLockOverrideForTest:1];  // simulate stale WindowServer modifierFlags
+      [controller deactivateServer:client];                   // clears hardwareCapsLock -> NO, sets echo
+      assert(!hardwareCapsLock && clearCalls == 7);
+      [controller activateServer:client];                     // must consult live HID state and keep echo
+      [PKInputController setEventCapsLockOverrideForTest:0];
+      PressCapsLock(controller, client, NO);                  // in-flight synthetic lock=0 echo: suppressed!
+      assert(isEnglish() && clearCalls == 7);
+      // Direct activation into a password field with stale modifierFlags=ON also preserves echo suppression.
+      hardwareCapsLock = YES;
+      [PKInputController setEventCapsLockOverrideForTest:1];
+      [PKInputController setSecureInputOverrideForTest:1];
+      [controller activateServer:client];                     // syncContextPolicy clears lock -> NO
+      assert(!hardwareCapsLock && clearCalls == 8);
+      [PKInputController setEventCapsLockOverrideForTest:0];
+      [PKInputController setSecureInputOverrideForTest:0];
+      [controller handleEvent:Key(@"a") client:client];       // leave password field (in 英)
+      PressCapsLock(controller, client, NO);                  // in-flight synthetic lock=0 echo: suppressed!
+      assert(isEnglish() && clearCalls == 8);
+      [controller handleEvent:Shift(YES) client:client];
+      [controller handleEvent:Shift(NO) client:client];       // back to 中
+      assert(!isEnglish() && clearCalls == 8);
+
+      // 11. Secure input becomes active without activateServer:, and the VERY FIRST event is a
+      //     physical Caps Lock ON press: must preserve the lock the user just turned on for their password.
+      [PKInputController setSecureInputOverrideForTest:1];
+      hardwareCapsLock = YES;
+      PressCapsLock(controller, client, YES);
+      assert(hardwareCapsLock && clearCalls == 8);
+      [controller handleEvent:Key(@"a") client:client];
+      assert(hardwareCapsLock && clearCalls == 8);
+      hardwareCapsLock = NO;
+      PressCapsLock(controller, client, NO);
+      [PKInputController setSecureInputOverrideForTest:0];
+      [controller handleEvent:Key(@"a") client:client];       // sync back to normal field (in 中)
+      while (client.marked.length) [controller handleEvent:Key(@"\x1b", kVK_Escape) client:client];
+
+      // 12. IMK commitComposition: ending a Tab-converted composition clears the deferred Caps Lock.
+      hardwareCapsLock = YES;
+      PressCapsLock(controller, client, YES);  // 中 -> 英
+      assert(isEnglish() && hardwareCapsLock && clearCalls == 8);
+      assert(![controller handleEvent:Key(@"\r", kVK_Return) client:client]);
+      [client.committed setString:@""];
+      for (NSString *key in @[ @"j", @"i", @"3" ]) {
+        assert(![controller handleEvent:Key(key) client:client]);
+        [client.committed appendString:key];
+      }
+      assert([controller handleInterceptedTabWithShift:NO]);
+      assert([client.marked isEqualToString:@"我"]);
+      assert(hardwareCapsLock && clearCalls == 8);  // deferred while composing
+      [controller commitComposition:client];
+      assert(!hardwareCapsLock && clearCalls == 9);
+      PressCapsLock(controller, client, NO);  // synthetic OFF echo
+      assert(!isEnglish() && clearCalls == 9);
+
+      [PKInputController setEventCapsLockOverrideForTest:-1];
+      [PKInputController setSecureInputOverrideForTest:-1];
+      [PKInputController setCapsLockQueryHook:nil];
+      [PKInputController setCapsLockClearHook:nil];
+    }
     [NSUserDefaults.standardUserDefaults removeObjectForKey:@"CapsLockToggle"];
 
     // Faulty IMK clients (throwing attributedSubstringFromRange:, selectedRange, or lineHeightRectangle:,
@@ -1263,9 +1590,75 @@ int main() {
     assert(![controller willInterceptTabWithShift:NO]);
     assert(![controller handleInterceptedTabWithShift:NO]);
 
-    // Bare test executables have no bundle identifier: Tab intercept service stays inactive.
+    // Bare test executables have no bundle identifier: Tab intercept and OCR permission services stay inactive.
     PKStartInputServices();
     assert(!PKTabEventTapActive());
+    {
+      NSString *prefix = [PKInputMethodBundleID stringByAppendingString:@"."];
+      assert([PKQueryOcrPermissionNotification hasPrefix:prefix]);
+      assert([PKRequestOcrPermissionNotification hasPrefix:prefix]);
+      assert([PKOcrPermissionStatusNotification hasPrefix:prefix]);
+      assert(![PKQueryOcrPermissionNotification isEqualToString:PKRequestOcrPermissionNotification]);
+      assert(![PKQueryOcrPermissionNotification isEqualToString:PKOcrPermissionStatusNotification]);
+      assert(![PKRequestOcrPermissionNotification isEqualToString:PKOcrPermissionStatusNotification]);
+
+      __block BOOL queryObserved = NO;
+      id observer = [NSDistributedNotificationCenter.defaultCenter
+          addObserverForName:PKQueryOcrPermissionNotification
+                      object:nil
+                       queue:NSOperationQueue.mainQueue
+                  usingBlock:^(NSNotification *) { queryObserved = YES; }];
+      PKQueryOcrPermission();
+      NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:1.0];
+      while (!queryObserved && [deadline timeIntervalSinceNow] > 0) {
+        [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+      }
+      [NSDistributedNotificationCenter.defaultCenter removeObserver:observer];
+      assert(queryObserved);
+
+      // Verify the reply path and JSON payload keys ("granted", "requested") for both query and request
+      // on a test-scoped notification channel so live Settings windows never receive synthetic states.
+      NSString *testStatusNotification =
+          [NSString stringWithFormat:@"%@.TestOcrPermissionStatus.%d", PKInputMethodBundleID, getpid()];
+      auto checkReply = ^(BOOL requested, BOOL expectedGranted) {
+        __block BOOL hookCalled = NO;
+        __block NSDictionary *reply = nil;
+        PKSetOcrPermissionHooksForTest(
+            requested ? ^BOOL { assert(false && "query hook must not run for request"); return NO; }
+                      : ^BOOL { hookCalled = YES; return expectedGranted; },
+            requested ? ^BOOL { hookCalled = YES; return expectedGranted; }
+                      : ^BOOL { assert(false && "request hook must not run for query"); return NO; },
+            testStatusNotification);
+        id statusObserver = [NSDistributedNotificationCenter.defaultCenter
+            addObserverForName:testStatusNotification
+                        object:nil
+                         queue:NSOperationQueue.mainQueue
+                    usingBlock:^(NSNotification *note) {
+                      NSString *json = [note.object isKindOfClass:NSString.class] ? note.object : nil;
+                      if (!json) return;
+                      NSData *data = [json dataUsingEncoding:NSUTF8StringEncoding];
+                      id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+                      if ([parsed isKindOfClass:NSDictionary.class]) reply = parsed;
+                    }];
+        PKHandleOcrPermissionNotificationForTest(requested);
+        NSDate *replyDeadline = [NSDate dateWithTimeIntervalSinceNow:1.0];
+        while (!reply && [replyDeadline timeIntervalSinceNow] > 0) {
+          [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+        }
+        [NSDistributedNotificationCenter.defaultCenter removeObserver:statusObserver];
+        PKSetOcrPermissionHooksForTest(nil, nil, nil);
+        assert(hookCalled);
+        assert(reply != nil);
+        assert([reply[@"granted"] isKindOfClass:NSNumber.class]);
+        assert([reply[@"requested"] isKindOfClass:NSNumber.class]);
+        assert([reply[@"granted"] boolValue] == expectedGranted);
+        assert([reply[@"requested"] boolValue] == requested);
+      };
+      checkReply(NO, NO);
+      checkReply(NO, YES);
+      checkReply(YES, NO);
+      checkReply(YES, YES);
+    }
 
     // Hotkey matching helpers: lone modifiers (distinguishing left/right), function keys, and combos.
     {
@@ -1393,15 +1786,19 @@ int main() {
       // Prime client binding as a focused field does.
       assert(![oskController handleEvent:Key(@"", 0) client:oskClient]);
 
-      NSMenu *initialMenu = [oskController menu];
-      NSMenuItem *oskItem = [initialMenu itemWithTitle:@"螢幕鍵盤"];
-      assert(ProjectKey::kOnScreenKeyboardInMenu ? oskItem.action == @selector(toggleOnScreenKeyboard:) && oskItem.state == NSControlStateValueOff
-                                                 : oskItem == nil);
+      // By its action, as its title follows the system's language.
+      auto oskItem = [&] {
+        NSMenu *menu = [oskController menu];
+        NSInteger at = [menu indexOfItemWithTarget:nil andAction:@selector(toggleOnScreenKeyboard:)];
+        assert(at >= 0);
+        return [menu itemAtIndex:at];
+      };
+      assert(oskItem().state == NSControlStateValueOff);
       assert(!PKOnScreenKeyboard.shared.visible);
 
       [oskController toggleOnScreenKeyboard:nil];
       assert(PKOnScreenKeyboard.shared.visible);
-      assert(!ProjectKey::kOnScreenKeyboardInMenu || [[oskController menu] itemWithTitle:@"螢幕鍵盤"].state == NSControlStateValueOn);
+      assert(oskItem().state == NSControlStateValueOn);
 
       PKOnScreenKeyboard *osk = PKOnScreenKeyboard.shared;
       // Avoid 今天, which can expand to a date macro.
@@ -1426,9 +1823,46 @@ int main() {
       assert([oskClient.committed isEqualToString:@"電腦Hi"]);
       assert([osk tapKeyWithLabel:@"中"]);
 
+      // The keyboard follows the layout set while it is open: 許氏 types ㄅ with b.
+      [prefs setInteger:2 forKey:PKKeyboardLayoutKey];
+      [oskController activateServer:oskClient];
+      assert([osk tapKeyWithLabel:@"ㄅ"]);
+      assert([oskClient.marked isEqualToString:@"ㄅ"]);
+      [oskController handleEvent:Key(@"\x1b", kVK_Escape) client:oskClient];
+
+      // So does switching 繁簡 to a layout of its own, without the badge too: 大千 types ㄅ with 1.
+      [prefs setBool:YES forKey:PKSimplifiedKey];
+      [prefs setBool:YES forKey:PKSimplifiedToggleKey];
+      [prefs setInteger:0 forKey:PKSimplifiedKeyboardLayoutKey];
+      [prefs setBool:NO forKey:PKShowModeBadgeKey];
+      for (int i = 0; i < 2; i++) {  // whichever of 繁 and 簡 it starts in
+        assert([oskController handleEvent:Key(@"f", kVK_ANSI_F, NSEventModifierFlagControl | NSEventModifierFlagShift) client:oskClient]);
+        assert([osk tapKeyWithLabel:@"ㄅ"]);
+        assert([oskClient.marked isEqualToString:@"ㄅ"]);
+        [oskController handleEvent:Key(@"\x1b", kVK_Escape) client:oskClient];
+      }
+      for (NSString *key in @[ PKSimplifiedKey, PKSimplifiedToggleKey, PKSimplifiedKeyboardLayoutKey, PKShowModeBadgeKey, PKKeyboardLayoutKey ]) {
+        [prefs removeObjectForKey:key];
+      }
+
       [oskController toggleOnScreenKeyboard:nil];
       assert(!PKOnScreenKeyboard.shared.visible);
-      assert(!ProjectKey::kOnScreenKeyboardInMenu || [[oskController menu] itemWithTitle:@"螢幕鍵盤"].state == NSControlStateValueOff);
+      assert(oskItem().state == NSControlStateValueOff);
+
+      // Opened while composing, it takes over the Tab hint beside the candidates too.
+      [prefs setBool:YES forKey:PKTypingCandidatesKey];
+      [prefs setBool:NO forKey:@"MixedInput"];  // which would show the English itself
+      [prefs setBool:YES forKey:@"ZhuyinToEnglish"];
+      Type(oskController, oskClient, @"jam");
+      assert(PKCandidatePanel.hint.visible);
+      NSString *offered = PKCandidatePanel.hint.content.keyHint;
+      [oskController toggleOnScreenKeyboard:nil];
+      PKPanelContent *moved = [osk valueForKeyPath:@"view.panelContent"];
+      assert(!PKCandidatePanel.hint.visible && moved.rows.count && moved.replacedText.length);
+      assert([moved.keyHint isEqualToString:offered]);
+      [oskController handleEvent:Key(@"\x1b", kVK_Escape) client:oskClient];
+      [oskController toggleOnScreenKeyboard:nil];
+      for (NSString *key in @[ PKTypingCandidatesKey, @"MixedInput", @"ZhuyinToEnglish" ]) [prefs removeObjectForKey:key];
       [prefs removeObjectForKey:@"ProofPreview"];
     }
 

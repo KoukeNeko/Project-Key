@@ -246,9 +246,23 @@ public sealed partial class MainWindow {
     if (vk is >= 0x10 and <= 0x12 or 0x5B or 0x5C or (>= 0xA0 and <= 0xA5)) return false;
     if (mods == ModAlt && vk is 0x73 or 0x09 or 0x1B) return false;  // Alt+F4, Alt+Tab, Alt+Esc
     if ((mods & (ModControl | ModAlt | (allowGlobalKeys ? ModWin : 0))) != 0) return true;
-    if (!allowLoneModifier && mods == ModShift && vk is (>= 0xBA and <= 0xC0) or (>= 0xDB and <= 0xDF) or 0xE2) return true;
+    if (!allowLoneModifier && mods == ModShift && vk is (>= 0xBA and <= 0xC0) or (>= 0xDB and <= 0xDF) or 0xE2) {
+      // Classify the shifted character so German Shift+ß (?) is allowed while Shift+Ö/Ä/Ü stay rejected.
+      char ch = ShiftedKeyChar(vk);
+      if (ch == '\0' || !char.IsLetter(ch)) return true;
+    }
     return vk is (>= 0x70 and <= 0x87) or 0x5D or 0x2D or 0x2E or 0x24 or 0x23 or 0x21 or 0x22 or 0x91 or 0x13 or 0x90
         or (>= 0xA6 and <= 0xB7);
+  }
+
+  private static char ShiftedKeyChar(int vk) {
+    var state = new byte[256];
+    state[0x10] = 0x80;  // VK_SHIFT
+    var buf = new char[8];
+    uint scan = MapVirtualKeyW((uint)vk, 0);
+    int len = ToUnicodeEx((uint)vk, scan, state, buf, buf.Length, 4, GetKeyboardLayout(0));
+    if (len != 0 && buf[0] != '\0') return buf[0];
+    return (char)(MapVirtualKeyW((uint)vk, 2) & 0x7FFF);
   }
 
   private static string FormatModifiersPrefix(int mods) {
@@ -349,6 +363,13 @@ public sealed partial class MainWindow {
 
   [DllImport("user32.dll")]
   private static extern short GetKeyState(int nVirtKey);
+
+  [DllImport("user32.dll")]
+  private static extern IntPtr GetKeyboardLayout(uint idThread);
+
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+  private static extern int ToUnicodeEx(
+      uint wVirtKey, uint wScanCode, byte[] lpKeyState, [Out] char[] pwszBuff, int cchBuff, uint wFlags, IntPtr dwhkl);
 
   [DllImport("user32.dll")]
   private static extern uint MapVirtualKeyW(uint uCode, uint uMapType);

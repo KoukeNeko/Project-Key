@@ -236,7 +236,7 @@ class GnomeWindow final : public Window {
     // The extension moves the place onto the monitor's pixel grid.
     message << id_ << frame.x / g.scale + g.areaX << frame.y / g.scale + g.areaY
             << static_cast<int32_t>(frame.width) << static_cast<int32_t>(frame.height) << file << blurred
-            << static_cast<int32_t>(std::lround(kWindowRadius * g.scale));
+            << static_cast<int32_t>(std::lround(cornerRadius * g.scale));
     message.send();
   }
 

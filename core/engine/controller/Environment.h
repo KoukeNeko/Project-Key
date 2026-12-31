@@ -19,12 +19,15 @@
 #include "common/Client.h"
 #include "common/LearningFile.h"
 #include "common/Settings.h"
+#include "common/SymbolKeyboard.h"
+#include "common/TextSnippets.h"
 #include "common/Utf8.h"
 #include "controller/RefineCoordinator.h"
 #include "model/Bigram.h"
 #include "model/CharModel.h"
 #include "model/Lexicon.h"
 #include "model/MixedWords.h"
+#include "model/PKBPEModel.h"
 #include "model/PersonalModel.h"
 #include "model/SentenceModel.h"
 #include "model/UserChoices.h"
@@ -63,7 +66,10 @@ struct Environment {
   std::shared_ptr<Lexicon> lm;
   std::shared_ptr<const Bigram> bigram;
   std::shared_ptr<const CharModel> chars;
-  std::shared_ptr<const SentenceModel> sentences;  // reranks whole sentences (Composer::setSentenceModel)
+  std::shared_ptr<const SentenceModel> sentences;      // reranks whole sentences (Composer::setSentenceModel)
+  std::shared_ptr<const SentenceModel> bidirectional;  // optional PKBM0001/PKBM0002/PKBM0003 masked LM rescorer (bidir.bin)
+  std::shared_ptr<const SentenceModel> reward;         // optional PKRR0001 discriminative reward reranker (reward.bin)
+  std::shared_ptr<const PKBPEModel> pkbpe;             // optional PKBP0001 subword causal LM reranker (pkbpe.bin)
   unsigned models = 0;  // counts UseNewestModels loads; controllers make a new composer when it changes
   std::shared_ptr<McBopomofo::UserOverrideModel> userModel;  // replaced by value to clear it
   // 日's, made beside userModel: forgetting a pick clears it whole, which Zhuyin's must outlive.
@@ -99,12 +105,29 @@ struct Environment {
   std::string userPhrasesPath;
   // The versions of the loaded files, phrases.txt and exclude-phrases.txt.
   std::optional<FileVersion> userPhrasesStamp, excludedPhrasesStamp;
+  std::optional<FileVersion> englishPhrasesStamp;                          // english-phrases.txt's, held by mixedWords
   std::optional<FileVersion> japanesePhrasesStamp, japaneseExcludedStamp;  // 日's
   uint64_t userPhrasesVersion = 0;  // changes with each load
   Romanization userPhrasesRomanization = Romanization::kNone;  // the layout's they were read in (Lexicon::loadUserPhrases)
+  // User-customizable keyboard symbol table (symbol-keyboard.txt beside phrases.txt, or symbolTablePath when set).
+  std::string symbolTablePath;
+  std::shared_ptr<const SymbolTable> symbolTable;
+  bool symbolTableLoaded = false;
+  std::optional<FileVersion> symbolTableStamp;
+  std::optional<FileVersion> symbolTableFailedStamp;
+  uint64_t symbolTableVersion = 0;
+  // User-defined text snippets (snippets.txt beside phrases.txt, or textSnippetsPath when set).
+  std::string textSnippetsPath;
+  std::shared_ptr<const TextSnippetIndex> textSnippets;
+  bool textSnippetsLoaded = false;
+  std::optional<FileVersion> textSnippetsStamp;
+  std::optional<FileVersion> textSnippetsFailedStamp;
+  uint64_t textSnippetsVersion = 0;
   Settings* settings = nullptr;
   // Whether text (letters and spaces) is English words; UseNewestModels makes it the bundled english-words.txt's.
   std::function<bool(const std::string&)> isEnglish;
+  // Whether any English word starts with prefix (used to keep an in-progress English word from flashing Zhuyin).
+  std::function<bool(const std::string&)> isEnglishPrefix;
   // Grid columns a candidate takes, 1 to kMaxGridColumns.
   std::function<int(const std::string&)> columnsSpannedBy;
   DictationState dictation;
@@ -289,6 +312,8 @@ void ClearPinyinChoices(Environment& env);
 std::string PinyinUserChoicesPath(const Environment& env);
 // exclude-phrases.txt, beside Environment::userPhrasesPath.
 std::string ExcludedPhrasesPath(const Environment& env);
+// The English words 中英混打 takes as English (MixedWords::setUserWords), beside them too, one a line.
+std::string EnglishPhrasesPath(const Environment& env);
 // 日's own words and those it excludes, beside them too, with kana readings ("漢字 か-ん-じ").
 std::string JapanesePhrasesPath(const Environment& env);
 std::string JapaneseExcludedPath(const Environment& env);
@@ -299,10 +324,19 @@ void ReloadLearning(Environment& env);
 // they could be read. Does nothing once attached.
 void AttachLearning(Environment& env, const std::string& folder);
 // Loads Environment::userPhrasesPath into the lexicon when it was written since the last load,
-// or was removed, and likewise 日's (JapanesePhrasesPath) into Environment::japanese once that is read.
+// or was removed, and likewise the English ones into Environment::mixedWords and 日's (JapanesePhrasesPath)
+// into Environment::japanese once that is read.
 void ReloadUserPhrases(Environment& env);
+// symbol-keyboard.txt, beside Environment::userPhrasesPath.
+std::string SymbolTablePath(const Environment& env);
+// Loads symbol-keyboard.txt when it changed on disk; never overwrites a broken file.
+void ReloadSymbolTable(Environment& env);
+// snippets.txt, beside Environment::userPhrasesPath.
+std::string TextSnippetsPath(const Environment& env);
+// Loads snippets.txt when it changed on disk; never overwrites an unreadable or undecryptable file.
+void ReloadTextSnippets(Environment& env);
 
-// The user's own words (phrases.txt), newest first, that the speech model is asked to spell as they do.
+// The user's own words (phrases.txt and english-phrases.txt in turns), newest first, that the speech model is asked to spell as they do.
 std::vector<std::string> DictationWords(const Environment& env);
 
 // OpenCC's table of Traditional characters to Simplified ones (core/data/TSCharacters.txt), each to
@@ -344,6 +378,9 @@ class SimplifiedClient final : public Client {
 // their next composition. Then removes the downloaded releases it did not choose, except one still
 // downloading. False, leaving env as it was, when that folder's data.txt cannot be loaded.
 bool UseNewestModels(Environment& env, const std::string& bundled, const std::string& downloaded);
+
+// Idle duration before desktop platforms return clean read-only model pages via ReleaseModelPages.
+inline constexpr int kIdleReleaseSeconds = 60;
 
 // Gives back the pages of env's model files that composers keep between compositions
 // (FileReads::kComposersKeepPages), for the platform to call once typing pauses or memory runs short.

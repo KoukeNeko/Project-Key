@@ -15,6 +15,7 @@
 #include <string>
 
 #include "Common/Layout.h"
+#include "Common/Win.h"
 #include "common/Client.h"
 #include "common/Settings.h"
 
@@ -26,17 +27,24 @@ extern std::atomic<Metrics::Colors::Theme> gTheme;
 
 class ModeBadge;
 
+// Tells screen readers the selected candidate of what `hwnd` shows, when it is not what they last heard (`announced`).
+void AnnounceSelection(HWND hwnd, const PanelContent& content, std::wstring& announced);
+
 class CandidateWindow {
  public:
   explicit CandidateWindow(ModeBadge& badge) : badge_(badge) {}
   ~CandidateWindow();
-  // Reserve extra pixels for the proof window when choosing a side.
-  void show(const PanelContent& content, const RECT& anchor, HWND owner, int appearance, int extra = 0);
+  // Reserve extra pixels for the proof window when choosing a side: `extra` in height, and in
+  // vertical writing `extraWidth`, the width it needs beside the line.
+  void show(const PanelContent& content, const TextAnchor& anchor, HWND owner, int appearance, int extra = 0,
+            float userScale = 1.f, float proofScale = 1.f, int extraWidth = 0);
   // The Tab hint's own window: next to `panel`, on the side away from the text.
   void showBeside(const PanelContent& content, const CandidateWindow& panel, HWND owner, int appearance);
   // Place the proof beyond the candidates.
-  void showProof(const PanelContent& proof, CandidateWindow& column, const PanelContent& rows, const RECT& anchor, HWND owner,
-                 int appearance);
+  void showProof(const PanelContent& proof, CandidateWindow& column, const PanelContent& rows, const TextAnchor& anchor, HWND owner,
+                 int appearance, float proofScale = 1.f);
+  // Moves a visible proof window to stay aligned with `column` while the user drags it.
+  void followPanel(const CandidateWindow& column);
   void hide(int durationMs = Metrics::kWindowFadeMs);
   // Destroys the window; the next show makes a new one. On the thread that showed it.
   void close();
@@ -48,6 +56,8 @@ class CandidateWindow {
   std::function<void(const Metrics::PanelHit&)> clicked;
   // The wheel over it: that many rows on, back when negative. Only while it takes clicks.
   std::function<void(int rows)> scrolled;
+  // Invoked while the user drags the symbol keyboard so sibling windows (e.g. proof) can follow.
+  std::function<void()> dragged;
 
  private:
   static LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
@@ -56,6 +66,7 @@ class CandidateWindow {
     float width = 0, height = 0, baseline = 0;
   };
   Metrics::PanelHit hitAt(POINT client) const;
+  bool isDragHandleAt(POINT client) const;
   void hoverAt(POINT client);  // the candidate under the pointer, drawn on a faint highlight
   bool ensureWindow();
   bool useAppearance(int appearance);    // Setting::kAppearance, as the system's mode is now; true when changed
@@ -70,13 +81,16 @@ class CandidateWindow {
   void applyFade();                      // sets the window's opacity to fadeAlpha
   void paint();
   void tick();
-  void announceSelection();  // to screen readers, when the selected candidate changes
   struct Placement {
     RECT frame;
     bool proofBelow;   // as proofBelow_
     bool pagedColumn;  // 直式 with a page label under its column
+    Metrics::LineSide side;  // as side_
   };
-  Placement placeAt(const PanelContent& content, const RECT& anchor, D2D1_SIZE_F size, int extra) const;
+  Placement placeAt(const PanelContent& content, const TextAnchor& anchor, D2D1_SIZE_F size, int extra, float dpiScale,
+                    float proofScale, int extraWidth) const;
+  // The proof window's left edge: beside the line as `column` is, else from the caret.
+  static LONG proofLeft(const CandidateWindow& column, const TextAnchor& anchor, int width, float dpiScale);
   void moveTo(const RECT& frame, int extra);
   // Lays out what differs from the last content_: labels, page label, words and cells.
   void measure(bool wordsChanged, bool cellsChanged);
@@ -94,6 +108,7 @@ class CandidateWindow {
   void drawProof(ID2D1RenderTarget* target, const PanelContent& content, float top);
   void drawCandidates(ID2D1RenderTarget* target, float top, float width);
   void drawTabs(ID2D1RenderTarget* target, float top, float width);
+  void drawSymbolKeyboard(ID2D1RenderTarget* target, float width, float height);
   float keyWidth(const PanelContent& content) const;
 
   ModeBadge& badge_;
@@ -116,11 +131,14 @@ class CandidateWindow {
   CachedLine pageLine_;
   float reservedPageWidth_ = 0;
   bool proofBelow_ = false;  // window above the text: proof row last, next to the text
+  Metrics::LineSide side_ = Metrics::LineSide::kNone;  // which side of a vertical line
   RECT placed_{};            // where the last show put the window, before any resize animation ends
   int material_ = 0;    // the system material that shows through: 1 Acrylic, 2 Mica, 3 Mica Alt, or 0 none
   bool light_ = false;  // drawn in Colors::Light
   bool material() const { return material_ != 0; }
   float scale_ = 1;
+  float dpiScale_ = 1;
+  float lastProofScale_ = 1;
   // The selection highlight slides from one rect to the other, relative to the rows.
   D2D1_RECT_F pillFrom_{}, pillTo_{};
   // resizing_: the window changes size at the new caret position while
@@ -142,6 +160,11 @@ class CandidateWindow {
   Metrics::PanelHit hover_;
   int wheelRest_ = 0;  // what the wheel turned short of a notch (WHEEL_DELTA), as a precise touchpad sends it
   std::vector<std::vector<Metrics::CellBox>> cells_;  // where content_'s candidates sit, for drawing and hitAt
+  std::optional<SymbolKeyboardLayout> symbolLayout_;  // layout for PanelContent::symbolKeyboard
+  bool draggingSymbol_ = false;
+  bool hoverDrag_ = false;
+  POINT dragOffset_{0, 0};
+  std::optional<POINT> symbolDraggedPos_;  // screen origin kept while the symbol keyboard stays open
   std::wstring announced_;  // what screen readers last heard of the selection; empty while typing or hidden
 };
 
@@ -149,17 +172,17 @@ class ModeBadge {
  public:
   ~ModeBadge();
   // appearance is the candidate window's (Setting::kAppearance), so the two match.
-  void show(const std::wstring& label, const RECT& anchor, HWND owner, const RECT* avoid, int appearance);
+  void show(const std::wstring& label, const TextAnchor& anchor, HWND owner, const RECT* avoid, int appearance);
   // Dictation (DictationView) in its place: the bars (none while transcribing), then the label. It
   // stays, changing with each call, until hideDictation fades it out.
-  void showDictation(const std::vector<float>& bars, const std::wstring& label, const RECT& anchor, HWND owner, const RECT* avoid,
+  void showDictation(const std::vector<float>& bars, const std::wstring& label, const TextAnchor& anchor, HWND owner, const RECT* avoid,
                      int appearance);
   void hideDictation();
   bool dictating() const { return dictating_ && !leaving_ && visible(); }
   // Moves a showing badge out of `rect`, the candidate window's frame.
   void avoid(const RECT& rect);
   // Moves a showing badge to a new anchor without restarting its fade.
-  void follow(const RECT& anchor, const RECT* avoid);
+  void follow(const TextAnchor& anchor, const RECT* avoid);
   void hide();
   void close();  // as the candidate window's
   bool visible() const { return hwnd_ && IsWindowVisible(hwnd_) && !cloaked_; }
@@ -167,13 +190,13 @@ class ModeBadge {
  private:
   static LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
   bool ensureWindow(int material, bool light);
-  void open(const RECT& anchor, HWND owner, const RECT* avoid, int appearance);
+  void open(const TextAnchor& anchor, HWND owner, const RECT* avoid, int appearance);
   float contentWidth() const;
   void drawContent(ID2D1RenderTarget* target, float width, ID2D1Brush* text) const;
   void drawMode(ID2D1RenderTarget* target, float width, wchar_t glyph, float fill, ID2D1Geometry* clip) const;
   // Dictation transcribing (no bars), its label breathing (BreathAlpha) unless windows do not animate.
   bool breathes() const;
-  void place(const RECT& anchor, const RECT* avoid);
+  void place(const TextAnchor& anchor, const RECT* avoid);
   void render();
   void present(BYTE alpha);
   void paint();
@@ -193,6 +216,7 @@ class ModeBadge {
   HBITMAP bitmap_ = nullptr;
   HGDIOBJ oldBitmap_ = nullptr;
   POINT position_{};
+  Metrics::LineSide side_ = Metrics::LineSide::kNone;  // as the candidate window's
   float scale_ = 1;
   SIZE size_{};
   std::wstring label_;

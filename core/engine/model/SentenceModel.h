@@ -1,15 +1,17 @@
 // A small character-level GPT-2 (tools/lm-trainer) that scores whole sentences, so the
 // composer can rerank its best paths by how the sentence reads as a whole rather than by the
-// two words before each word. Supports both FP16 (PKSM0001) and per-row symmetric INT8
-// (PKSM0002) read-only memory-mapped weights, with Apple Accelerate
+// two words before each word. Supports FP16 (PKSM0001), per-row symmetric INT8 (PKSM0002),
+// and Group-32 symmetric INT4 (PKSM0003) read-only memory-mapped weights, with Apple Accelerate
 // on macOS/iOS and a multithreaded blocked SIMD-friendly path elsewhere.
 #pragma once
 
 #include "common/ScratchBuffer.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -25,19 +27,33 @@
 namespace ProjectKey {
 
 // A rerank run in the background (RefineCoordinator) goes stale once a newer one starts: the model then stops it
-// before its next batch, or within one after any two layers, by throwing Cancelled.
+// before its next batch, or after any layer, by throwing Cancelled.
 struct CancelToken {
   const std::atomic<uint64_t>* active = nullptr;
   uint64_t generation = 0;
   void* owner = nullptr;
   void (*checkpoint)(void*, uint64_t) = nullptr;
+  const std::atomic<int64_t>* bidirDeadlineNs = nullptr;
   bool isStale() const { return active && active->load(std::memory_order_acquire) != generation; }
+  bool isBidirExpired() const {
+    if (!bidirDeadlineNs) return false;
+    const int64_t limitNs = bidirDeadlineNs->load(std::memory_order_acquire);
+    if (limitNs <= 0) return false;
+    const auto nowNs = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                           std::chrono::steady_clock::now().time_since_epoch())
+                           .count();
+    return static_cast<int64_t>(nowNs) >= limitNs;
+  }
 };
 struct Cancelled {};
+struct BidirTimeout {};
 
 #ifdef _WIN32
-// Whether the sentence model streams layer pages on Windows (see SentenceModel::run);
-// PROJECTKEY_LAYER_STREAM=0 turns it off.
+// Whether sentence models (causal and bidirectional) stream layer pages on Windows (see
+// SentenceModel::run / scoreMaskedQueries); off by default now that the compact dual-Q4
+// models stay resident during active typing (~109–114 MiB PeakWS, as on macOS desktop,
+// released when idle via ReleaseModelPages). PROJECTKEY_LAYER_STREAM=1 enables streaming for
+// both models (~35–37 MiB PeakWS); PROJECTKEY_LAYER_STREAM=0 explicitly disables streaming.
 bool LayerStreamActive();
 #endif
 
@@ -47,21 +63,34 @@ class SentenceModel {
   SentenceModel(const SentenceModel&) = delete;
   SentenceModel& operator=(const SentenceModel&) = delete;
 
-  // File layout: tools/lm-trainer/export.py (PKSM0001 FP16 or PKSM0002 per-row INT8).
+  // File layout: tools/lm-trainer/export.py (PKSM0001 FP16, PKSM0002 per-row INT8,
+  // PKSM0003 Group-32 INT4), plus bidirectional masked LM weights (PKBM0001 INT8,
+  // PKBM0002 Group-32 INT4).
   static constexpr uint32_t kFlagSelfNormalized = 1u << 1;
-  // [CLS] and [SEP], which tools/lm-trainer/prepare.py puts around each sentence, and [UNK], which it writes for rare characters.
-  static constexpr uint32_t kStartToken = 2, kEndToken = 3, kUnknownToken = 1;
+  static constexpr uint32_t kFlagBidirectional = 1u << 2;
+  // [CLS] and [SEP], which tools/lm-trainer/prepare.py puts around each sentence, [UNK] for rare characters,
+  // and [MASK] for bidirectional masked scoring.
+  static constexpr uint32_t kStartToken = 2, kEndToken = 3, kUnknownToken = 1, kMaskToken = 4;
 
   bool load(const std::string& path);
   bool isLoaded() const { return layers_ > 0; }
+  bool isCausal() const { return layers_ > 0 && bidir_ == nullptr; }
+  bool isBidirectional() const { return bidir_ != nullptr && !bidir_->outB.empty(); }
+  bool isRewardReranker() const { return bidir_ != nullptr && !bidir_->clsProjW.empty(); }
+  bool isReadStreaming() const { return readStream_; }
+  bool hasPhoneticEmbeddings() const { return isBidirectional() && (bidir_->zyEmbW.int8 != nullptr || bidir_->zyEmbW.rows > 0); }
+  uint32_t zhuyinId(std::string_view zy) const;
   int context() const { return context_; }
   uint32_t formatVersion() const { return formatVersion_; }
   uint32_t flags() const { return flags_; }
   // Advises the OS to drop read-only mapped weight pages between compositions.
   void releasePages() const;
+  // The same as a composition ends, except on Windows, which keeps them for the next one: mapping them back took most
+  // of a sentence's first passes. They go once typing pauses (ReleaseModelPages).
+  void releaseComposedPages() const;
   // Called on each thread of the pool the matrix products share, as it starts, so that a platform can
   // schedule them like the thread that waits on them. Set it before the first call to a model.
-  // Large background batches can use eight physical cores when available.
+  // Background batches can use eight physical cores when available.
   static void SetWorkerStart(void (*start)(), bool wideBatches = false);
 
   std::optional<uint32_t> tokenId(uint32_t codePoint) const;
@@ -92,13 +121,17 @@ class SentenceModel {
     struct Scratch {
       ScratchBuffer<float> x, a, out, hidden;
       std::vector<float> weights, tokRow;
-      ScratchBuffer<float> all, widened;
+      std::vector<int8_t> rawTok;
+      ScratchBuffer<float> all, widened, maskedA;
+      std::vector<float> posRow, headIn, headOut;
     };
     std::unordered_map<std::u32string, Node> nodes;
-    // Per-node KV and output storage in contiguous ScratchBuffers so macOS returns them via munmap on clear().
-    ScratchBuffer<float> keySlab;       // slot * layers * embd (halves moved scores by up to 0.016)
-    ScratchBuffer<uint16_t> valueSlab;  // slot * layers * embd, as halves (fp16)
-    ScratchBuffer<float> outputSlab;    // slot * embd, final hidden state predicting next token
+    // Per-node KV and output storage in contiguous ScratchBuffers so macOS/Windows/Linux return them on clear().
+    // Keys use symmetric per-head INT8 (4x smaller than float32, <0.0003 logit diff); values use FP16.
+    ScratchBuffer<int8_t> keySlab;       // slot * layers * embd
+    ScratchBuffer<float> keyScaleSlab;   // slot * layers * heads
+    ScratchBuffer<uint16_t> valueSlab;   // slot * layers * embd, as halves (fp16)
+    ScratchBuffer<float> outputSlab;     // slot * embd, final hidden state predicting next token
     std::vector<uint32_t> freeSlots;
     uint32_t slotCount = 0;
     Scratch scratch;
@@ -107,28 +140,32 @@ class SentenceModel {
     const CancelToken* cancel = nullptr;  // while a background rerank reads through the cache
     void clear() {
       nodes.clear();
-      ScratchBuffer<float>().swap(keySlab);
+      ScratchBuffer<int8_t>().swap(keySlab);
+      ScratchBuffer<float>().swap(keyScaleSlab);
       ScratchBuffer<uint16_t>().swap(valueSlab);
       ScratchBuffer<float>().swap(outputSlab);
       ScratchBuffer<float>().swap(scratch.all);
       ScratchBuffer<float>().swap(scratch.widened);
+      ScratchBuffer<float>().swap(scratch.maskedA);
       ScratchBuffer<float>().swap(scratch.x);
       ScratchBuffer<float>().swap(scratch.a);
       ScratchBuffer<float>().swap(scratch.out);
       ScratchBuffer<float>().swap(scratch.hidden);
       std::vector<float>().swap(scratch.weights);
       std::vector<float>().swap(scratch.tokRow);
+      std::vector<int8_t>().swap(scratch.rawTok);
+      std::vector<float>().swap(scratch.posRow);
+      std::vector<float>().swap(scratch.headIn);
+      std::vector<float>().swap(scratch.headOut);
       freeSlots.clear();
       slotCount = 0;
     }
   };
-  // The 512-wide, 8-layer model takes about 26 KiB per node. A call can hold
-  // up to one sentence (context) and one run beyond the cached prefixes.
+  // With kSentencePaths = 24, a typed sentence reaches 150-240 prefixes: 256 avoids mid-sentence
+  // cache thrashing on desktop (~4.75 MiB more 12L causal KV slab vs 128); iOS keeps 64 for
+  // extension limits.
 #if defined(__APPLE__) && TARGET_OS_IOS
   static constexpr size_t kCacheSize = 64;   // ~1.7 MiB of cached prefixes to fit iOS extension memory limits
-#elif defined(__linux__) || defined(__APPLE__)
-  // A typed sentence reaches past 64 prefixes: fewer are evicted and computed again on every key.
-  static constexpr size_t kCacheSize = 128;  // about 3.5 MiB of cached prefixes
 #else
   static constexpr size_t kCacheSize = 256;
 #endif
@@ -146,14 +183,49 @@ class SentenceModel {
   // remaining conditional probabilities cannot increase this log score.
   double cachedLog10Bound(const std::vector<uint32_t>& sentence, Cache& cache) const;
 
+  // Bidirectional masked LM scoring (PKBM0001/PKBM0002): for each masked sequence seqs[i] wrapped with
+  // kStartToken ... kMaskToken at maskPos[i] ... kEndToken, returns log10 P(tok | seqs[i]) for each tok in
+  // targetTokens[i]. Set normalize=false when all targets come from one masked sequence and only relative scores
+  // matter, skipping the full-vocabulary softmax.
+  std::vector<std::vector<double>> scoreMaskedQueries(
+      const std::vector<std::vector<uint32_t>>& seqs,
+      const std::vector<int>& maskPos,
+      const std::vector<std::vector<uint32_t>>& targetTokens,
+      const CancelToken* cancel = nullptr,
+      bool normalize = true,
+      Cache::Scratch* scratch = nullptr) const;
+
+  // Phonetic-conditioned bidirectional scoring (PKBM0003): runs a single sequence `seq` with per-position
+  // Zhuyin embedding IDs `zyIds` (0 = none), projects positions [compStart, compStart + candTokens.size()),
+  // and returns reading-constrained log10 probabilities over each position's unique `candTokens[j]`.
+  std::vector<std::vector<double>> scorePhoneticSequence(
+      const std::vector<uint32_t>& seq,
+      const std::vector<uint32_t>& zyIds,
+      int compStart,
+      const std::vector<std::vector<uint32_t>>& candTokens,
+      const CancelToken* cancel = nullptr,
+      Cache::Scratch* scratch = nullptr) const;
+
+  // Full-sentence discriminative reward scoring (PKRR0001: ELECTRA-RTD + ListNet):
+  // batches unmasked sequences [CLS] ctx [SEP] cand [SEP] and returns r_seq + sum_j(r_tok[j]) / sqrt(compLen).
+  std::vector<double> scoreSequenceRewards(
+      const std::vector<std::vector<uint32_t>>& seqs,
+      const std::vector<int>& compStarts,
+      const std::vector<int>& compLens,
+      const CancelToken* cancel = nullptr,
+      Cache::Scratch* scratch = nullptr) const;
+
  private:
   double cachedNext(const Node& node, uint32_t token, Cache& cache) const;
   struct WeightMatrix {
     int rows = 0;
     int cols = 0;
     const uint16_t* fp16 = nullptr;   // PKSM0001 read-only mmap pointer
-    const int8_t* int8 = nullptr;     // PKSM0002 read-only mmap pointer
-    std::vector<float> scales;        // PKSM0002 per-row scale (length = rows)
+    const int8_t* int8 = nullptr;     // PKSM0002 / PKBM0001 read-only mmap pointer
+    const uint8_t* q4 = nullptr;      // PKSM0003 / PKBM0002 Group-32 INT4 (18 bytes per 32 cols) read-only mmap pointer
+    uint64_t fileOffset = 0;          // byte offset in model file for zero-mmap FileReads::readRange streaming
+    bool isQ4 = false;
+    std::vector<float> scales;        // per-row scale for int8 (length = rows)
   };
 
   struct Layer {
@@ -161,21 +233,48 @@ class SentenceModel {
     WeightMatrix attnW, projW, fcW, fcProjW;
   };
 
+  struct BidirectionalHead {
+    const uint8_t* posEmbBytes = nullptr;  // read-only mmap pointer to float32[context * embd]
+    uint64_t posEmbOffset = 0;             // byte offset for zero-mmap FileReads::readRange streaming
+    std::vector<float> embLnW, embLnB;
+    WeightMatrix headW;
+    std::vector<float> headB, headLnW, headLnB, outB;
+    WeightMatrix zyEmbW;  // PKBM0003 optional INT8 [numZy x embd]
+    std::unordered_map<std::string, uint32_t> zyToId;
+    std::vector<float> clsProjW, rtdProjW;  // PKRR0001 discriminative sequence + ELECTRA-RTD heads
+    float clsProjB = 0.0f, rtdProjB = 0.0f;
+  };
+
   bool loadFp16(const uint8_t* base, size_t size);
-  bool loadInt8(const uint8_t* base, size_t size);
-  // False when the cache's CancelToken went stale part way: the nodes' states are then incomplete.
+  bool loadQuantized(const uint8_t* base, size_t size, bool q4);
+  bool loadPkbm(const uint8_t* base, size_t size, bool q4, bool hasPhonetic = false, bool isReward = false);
+  static void matMulColsRange(const float* x, int rows, int in, int out, const WeightMatrix& weight,
+                              const std::vector<float>& bias, float* y, int from, int to);
+  // False when the cache's CancelToken went stale part way or a streaming read failed.
   bool run(Node* const* nodes, const uint32_t* tokens, int rows, Cache& cache) const;
+  size_t cacheLimit(const Cache& cache) const;
+  size_t batchRowLimit(const Cache& cache) const;
   void assignSlots(Node* const* nodes, int rows, Cache& cache) const;
   // The cache's [CLS] node, copied from what load() read: every composition starts there.
   Node& root(Cache& cache) const;
-  void computeRoot();
+  bool computeRoot();
+  std::pair<size_t, size_t> weightByteRange(const WeightMatrix& w) const;
+  bool dequantizeInt8RowAt(const WeightMatrix& w, uint32_t row, float* dst, std::vector<int8_t>& raw) const;
+  bool readPosRow(const BidirectionalHead& head, int pos, float* dst) const;
+  bool loadQ4Layer(const Layer& src, ScratchBuffer<uint8_t>& buf, Layer& view) const;
+  bool loadQ4Matrix(const WeightMatrix& src, ScratchBuffer<uint8_t>& buf, WeightMatrix& view) const;
+  size_t maxLayerQ4Bytes() const;
+  // Readies input[begin..end) for the column kernels to multiply by `w`: once for each input, where it is produced.
+  static void scaleInput(float* input, const WeightMatrix& w, int begin, int end);
   void matMul(const float* x, int rows, const WeightMatrix& weight, const std::vector<float>& bias, float* y,
               ScratchBuffer<float>* scratch) const;
   void matMulTransposedSlice(const float* x, int rows, const WeightMatrix& weight, int fromRow, int countRows, float* y,
                              ScratchBuffer<float>* scratch) const;
 
   McBopomofo::MemoryMappedFile file_;
-  FileReads pages_;  // only to give file_'s pages back (FileReads::release)
+  FileReads pages_;  // FileReads::readRange for zero-mmap streaming, and FileReads::release for mmap fallback
+  bool readStream_ = false;
+  size_t fileLength_ = 0;
   int vocab_ = 0, layers_ = 0, heads_ = 0, embd_ = 0, context_ = 0;
   uint32_t formatVersion_ = 0;
   uint32_t flags_ = 0;
@@ -186,7 +285,9 @@ class SentenceModel {
   WeightMatrix tokenEmbedding_;
   std::vector<float> positionEmbedding_, lnfW_, lnfB_;
   std::vector<Layer> blocks_;
-  std::vector<float> rootKeys_, rootOutput_;
+  std::unique_ptr<BidirectionalHead> bidir_;
+  std::vector<int8_t> rootKeys_;
+  std::vector<float> rootKeyScales_, rootOutput_;
   std::vector<uint16_t> rootValues_;
   float rootLogSum_ = 0;
 

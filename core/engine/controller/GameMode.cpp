@@ -14,8 +14,7 @@ namespace {
 constexpr std::chrono::seconds kChatKeyLimit{2};
 
 bool Plain(const KeyEvent& event) {
-  // A held key repeats without its physical key.
-  return event.physicalKey && !event.control && !event.alt && !event.win && !event.shift;
+  return event.physicalKey && !event.repeat && !event.control && !event.alt && !event.win && !event.shift;
 }
 
 // The key as GameApp lists it; empty for one it cannot, the comma between them among those.
@@ -74,7 +73,7 @@ void GameMode::toggle(Settings& settings) {
 }
 
 bool GameMode::opensChat(const KeyEvent& event, bool pointerHidden, Clock::time_point now) {
-  if (!event.physicalKey) return false;
+  if (!event.physicalKey || event.repeat) return false;
   pressed_ = KeyName(event);
   pressedAt_ = now;
   hidden_ = pointerHidden;
@@ -82,7 +81,7 @@ bool GameMode::opensChat(const KeyEvent& event, bool pointerHidden, Clock::time_
 }
 
 bool GameMode::openedChat(const KeyEvent& event, bool pointerHidden) const {
-  const bool types = event.physicalKey && !event.control && !event.alt && !event.win && SingleCharacter(event);
+  const bool types = event.physicalKey && !event.repeat && !event.control && !event.alt && !event.win && SingleCharacter(event);
   // / opens the chat for a command, which is typed in English.
   return types && hidden_ && !pointerHidden && chatKeys_.empty() && MayOpenChat(pressed_) && pressed_ != "/" &&
          !std::ranges::count(otherKeys_, pressed_);

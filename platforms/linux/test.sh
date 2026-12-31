@@ -9,10 +9,12 @@ TRAINED=../../tools/bigram-trainer/.cache
 LEXICON="$TRAINED/data.txt"
 if [ ! -f "$LEXICON" ]; then LEXICON="$MCB/Source/Data/data.txt"; fi
 "$BUILD/FlatLexiconTest" "$LEXICON" "$BUILD/data.txt.pklx"
-for test in ComposerTest ControllerTest; do
+for test in ComposerTest ControllerTest GermanKeyboardTest; do
   "$BUILD/$test" "$MCB/Source/Data/data.txt"
 done
+"$BUILD/UpgradesTest" "$MCB/Source/Data/data.txt" "../../core/data/mixed-words"
 "$BUILD/OcrTest"
+"$BUILD/TextSnippetsTest"
 "$BUILD/RowsTest"
 "$BUILD/DictationShortcutTest"
 "$BUILD/CommitBatchTest"

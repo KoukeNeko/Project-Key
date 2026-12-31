@@ -90,6 +90,14 @@ class LatticeDecoder::Rerank {
   void addJoin(Trials& trials, Path joined) const;
 
   void tryProposals();
+  void applyBidirectional();
+  void applyRewardReranker();
+  void applyPKBPEReranker();
+  void applyCandidateScoreDeltas(const std::vector<size_t>& cands, const std::vector<double>& scores, double weight,
+                                 bool shiftByMin = false, bool markMultiStage = true);
+  bool applyPhoneticBidirectional(const SentenceModel& bidir, const std::vector<uint32_t>& leftPrefix);
+  bool applyLocalSpanBidirectional(const SentenceModel& bidir, const std::vector<size_t>& allCands,
+                                   const std::vector<uint32_t>& leftPrefix);
   std::vector<Proposal> proposals(const Path& current, const Tokens& currentTokens);
   // The try that proposal makes; false when it only reads a path already scored, which may become the best.
   void addTry(Trials& trials, const Proposal& proposal, const Path& current, size_t& functionBest);
@@ -122,8 +130,11 @@ class LatticeDecoder::Rerank {
   std::vector<size_t> scored_;
   std::vector<double> lm_;
   std::vector<double> fused_;
+  std::vector<bool> runnerUp_;  // retained below unidirectional margin; only bidirectional preference may promote it
   size_t best_ = 0;
   size_t walkScored_ = 0;  // the walk's own, whose words and tokens are kept too
+  bool bidirConfirmedBest_ = false;
+  bool multiStageRan_ = false;  // set only when phonetic bidir, reward, or PKBPE actually scored candidates
   Path walked_;
   Tokens walkedTokens_;
   size_t prefixFrom_ = 0;

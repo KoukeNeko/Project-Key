@@ -44,6 +44,7 @@
 
 #include "Diagnostics.h"
 #include "Qt.h"
+#include "common/SymbolKeyboard.h"
 #ifdef PROJECTKEY_ADVANCED_MODEL
 #include "speech/Microphone.h"
 #endif
@@ -411,6 +412,45 @@ static void EditWords(QWidget* parent, const std::string& name) {
   dialog.exec();
 }
 
+static void EditSymbolKeyboard(QWidget* parent) {
+  const auto folder = UserData();
+  const auto path = folder / ProjectKey::kSymbolKeyboardFile;
+  const auto title = QString::fromUtf8(Interface::Tr("自訂鍵盤符號表"));
+  std::string original;
+  bool existed = false;
+  const auto readStatus = folder.empty() ? ProjectKey::SymbolFileStatus::kReadError
+                                         : ProjectKey::ReadSymbolKeyboardFile(path.string(), original, existed);
+  if (readStatus != ProjectKey::SymbolFileStatus::kOk) {
+    QMessageBox::warning(parent, title, Interface::Tr(ProjectKey::SymbolFileErrorMessage(readStatus)));
+    return;
+  }
+  QDialog dialog(parent);
+  dialog.setWindowTitle(title);
+  dialog.resize(660, 460);
+  auto* layout = new QVBoxLayout(&dialog);
+  auto* editor = new QPlainTextEdit(QString::fromStdString(original.empty() ? ProjectKey::DefaultSymbolTableTemplate() : original));
+  editor->setLineWrapMode(QPlainTextEdit::NoWrap);
+  QFont mono("monospace");
+  mono.setStyleHint(QFont::Monospace);
+  editor->setFont(mono);
+  layout->addWidget(editor);
+  auto* buttons = new QHBoxLayout;
+  buttons->addStretch();
+  auto* cancel = new QPushButton(Interface::Tr("取消"));
+  auto* save = new QPushButton(Interface::Tr("儲存"));
+  buttons->addWidget(cancel);
+  buttons->addWidget(save);
+  layout->addLayout(buttons);
+  QObject::connect(cancel, &QPushButton::clicked, &dialog, &QDialog::reject);
+  QObject::connect(save, &QPushButton::clicked, [&] {
+    std::string text = editor->toPlainText().toStdString();
+    auto saveStatus = ProjectKey::SaveSymbolKeyboardFile(path.string(), original, existed, text);
+    if (saveStatus == ProjectKey::SymbolFileStatus::kOk) dialog.accept();
+    else QMessageBox::warning(&dialog, title, Interface::Tr(ProjectKey::SymbolFileErrorMessage(saveStatus)));
+  });
+  dialog.exec();
+}
+
 // The settings window: a page for each of Groups()'s sections, with 更新 and 關於 after them.
 class SettingsWindow {
  public:
@@ -527,7 +567,7 @@ class SettingsWindow {
       each.field->setEnabled(available && on);
       QWidget* label = each.form->labelForField(each.field);
       if (each.row->kind == Row::kWidthMarks) each.field->findChild<QLabel*>("control-note")->setVisible(value("ControlPunctuation") == "Ctrl");
-      if (each.row->kind == Row::kToggle || each.row->kind == Row::kChoice || each.row->kind == Row::kWidthMarks) {
+      if (each.row->kind == Row::kToggle || each.row->kind == Row::kChoice || each.row->kind == Row::kWidthMarks || each.row->kind == Row::kEditSymbolKeyboard) {
         bool visible = ShowRow(*each.row, value);
         each.field->setVisible(visible);
         if (each.detail) each.detail->setVisible(visible);
@@ -630,10 +670,12 @@ class SettingsWindow {
       case Row::kKey:
       case Row::kShortcut: addKey(section.form, row); break;
       case Row::kEditPhrases: addEditPhrases(section.form, row); break;
+      case Row::kEditSymbolKeyboard: addEditSymbolKeyboard(section.form, row); break;
       case Row::kSpeechModel:
         section.form->addRow(Label(row.title), AddOnRow(network, SpeechAddOn(row.key), [this] { refreshSaved(); }));
         break;
       case Row::kStats: addStats(section, row); break;
+      case Row::kSnippets: addSnippets(section, row); break;
       case Row::kShowFolder: addShowFolder(section.form, row); break;
       case Row::kRestore: addRestore(section.form, row); break;
       default: addLearningRecords(section.form, row);
@@ -642,7 +684,7 @@ class SettingsWindow {
       auto* detail = DimLabel(row.detail);
       if (section.pair) detail->setWordWrap(true);
       section.form->addRow(QString(), detail);
-      if (row.kind == Row::kToggle || row.kind == Row::kWidthMarks) gated.back().detail = detail;
+      if (row.kind == Row::kToggle || row.kind == Row::kWidthMarks || row.kind == Row::kEditSymbolKeyboard) gated.back().detail = detail;
     }
   }
 
@@ -930,6 +972,38 @@ class SettingsWindow {
     form->addRow(Label(row.title), edit);
   }
 
+  void addEditSymbolKeyboard(QFormLayout* form, const Row& row) {
+    auto* field = new QWidget;
+    auto* box = new QHBoxLayout(field);
+    box->setContentsMargins(0, 0, 0, 0);
+    box->setSpacing(6);
+    auto* edit = new QPushButton("編輯…");
+    auto* reset = new QPushButton("還原預設");
+    QObject::connect(edit, &QPushButton::clicked, [edit] { EditSymbolKeyboard(edit->window()); });
+    QObject::connect(reset, &QPushButton::clicked, [reset] {
+      if (QMessageBox::question(reset->window(), Interface::Tr("還原預設鍵盤符號表？"),
+                                Interface::Tr("將刪除自訂的符號表設定，並恢復內建的「一般」、「數學」、「特殊」三頁。"),
+                                QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+        return;
+      }
+      auto folder = UserData();
+      if (folder.empty()) return;
+      if (!ProjectKey::ResetSymbolKeyboardFile((folder / ProjectKey::kSymbolKeyboardFile).string())) {
+        reset->setText(Interface::Tr("無法刪除資料"));
+      }
+    });
+    box->addWidget(edit);
+    box->addWidget(reset);
+    form->addRow(Label(row.title), field);
+    enableWith(form, row, field);
+  }
+
+  void addSnippets(const Section& section, const Row& row) {
+    section.form->addRow(Bold(row.title));
+    snippetsWidget = BuildSnippetsWidget(&window);
+    section.form->addRow(snippetsWidget);
+  }
+
   void addStats(const Section& section, const Row& row) {
     QComboBox *shape = section.shape, *legends = section.legends;
     auto* report = new QVBoxLayout;
@@ -985,6 +1059,7 @@ class SettingsWindow {
       for (const auto& show : showConfig) show(config);
       if (question.clickedButton() != data) return;
       if (!RemoveUserData()) restore->setText(Interface::Tr("無法刪除資料"));
+      if (snippetsWidget) ReloadSnippetsWidget(snippetsWidget);
       std::string token = WriteClearAllToken();
       if (token.empty() || engine.call("ClearAll", QString::fromStdString(token)).type() == QDBusMessage::ErrorMessage) {
         DiscardClearAllToken();
@@ -1171,6 +1246,7 @@ class SettingsWindow {
   std::vector<std::function<void(const QVariantMap&)>> showConfig;
   QNetworkAccessManager network;
   QVBoxLayout* updatesColumn = nullptr;
+  QWidget* snippetsWidget = nullptr;
   QFormLayout* about = nullptr;
   std::vector<GatedRow> gated;
   std::unique_ptr<QtUpdateUI> updateUI = std::make_unique<QtUpdateUI>();

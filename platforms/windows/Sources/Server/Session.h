@@ -20,6 +20,7 @@
 #include "Common/Layout.h"
 #include "Common/Protocol.h"
 #include "Common/Win.h"
+#include "Server/Panels.h"
 #include "controller/Controller.h"
 
 namespace ProjectKey {
@@ -107,6 +108,7 @@ class Session {
 
  private:
   void place(Protocol::Place& place);
+  Panels::Look look() const;
   void refine(bool polls);
   void fillState(Protocol::Request type);
 
@@ -114,6 +116,7 @@ class Session {
   // Text services of version 5 on leave the windows to the host (Panels): what a reply shows waits
   // here for the kPlace that says where.
   std::vector<Protocol::Operation> unplaced_;
+  std::optional<int> placedAppearance_;
   uint64_t prefixTicket_ = 0;
 };
 

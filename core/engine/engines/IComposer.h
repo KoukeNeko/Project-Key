@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "model/LatticeDecoder.h"
+#include "model/PKBPEModel.h"
 #include "model/SentenceModel.h"
 #include "model/UserChoices.h"
 
@@ -74,6 +75,9 @@ class IComposer {
   virtual void setTextBefore(const std::string& text) = 0;
   virtual void clear() = 0;
   virtual void setSentenceModel(std::shared_ptr<const SentenceModel> sentences) = 0;
+  virtual void setBidirectionalModel(std::shared_ptr<const SentenceModel>) {}
+  virtual void setRewardModel(std::shared_ptr<const SentenceModel>) {}
+  virtual void setPKBPEModel(std::shared_ptr<const PKBPEModel>) {}
   virtual void setDeferredRerank(bool deferred) = 0;
   // Whether a syllable still open is reranked with the rest: once a key, too much for the thread that takes the keys.
   virtual void setRerankOpen(bool) {}

@@ -56,6 +56,7 @@ int Settings::DefaultValue(Setting setting) {
     case Setting::kShiftSide:
     case Setting::kHalfWidthPunctuation:
     case Setting::kBackslashKey:
+    case Setting::kSymbolKeyboard:
     case Setting::kCjkSpacing:
     case Setting::kZhuyinReconversion:
     case Setting::kGameMode:
@@ -70,6 +71,9 @@ int Settings::DefaultValue(Setting setting) {
       return 1;  // Ctrl, as Microsoft 注音
 #endif
     case Setting::kSwitchLife: return 50000000;
+    case Setting::kInputWindowScale:
+      static_assert(Metrics::kDefaultInputWindowScale == 100);
+      return 100;
     case Setting::kHalfWidthMarks: return kDefaultHalfWidthMarks;
     case Setting::kSimplifiedKeyboardLayout:
       return -1;  // the same as 繁體中文's
@@ -106,6 +110,7 @@ const char* Settings::Name(Setting setting) {
     case Setting::kHalfWidthPunctuation: return "HalfWidthPunctuation";
     case Setting::kHalfWidthMarks: return "HalfWidthMarks";
     case Setting::kBackslashKey: return "BackslashKey";
+    case Setting::kSymbolKeyboard: return "SymbolKeyboard";
     case Setting::kCjkSpacing: return "CjkSpacing";
     case Setting::kZhuyinReconversion: return "ZhuyinReconversion";
     case Setting::kFullWidthToggle: return "FullWidthToggle";
@@ -132,6 +137,7 @@ const char* Settings::Name(Setting setting) {
     case Setting::kShowModeOnFocus: return "ShowModeOnFocus";
     case Setting::kShowWidthFill: return "ShowWidthFill";
     case Setting::kInputWindow: return "InputWindow";
+    case Setting::kInputWindowScale: return "InputWindowScale";
     case Setting::kBadgeColor: return "BadgeColor";
     case Setting::kCustomBadgeColor: return "CustomBadgeColor";
     case Setting::kVertical: return "Vertical";
@@ -147,6 +153,8 @@ const char* Settings::Name(Setting setting) {
     case Setting::kOcrKeepLineBreaks: return "OcrKeepLineBreaks";
     case Setting::kOcrQrCode: return "OcrQrCode";
     case Setting::kOcrEngine: return "OcrEngine";
+    case Setting::kTextSnippets: return "TextSnippets";
+    case Setting::kTextSnippetsInEnglish: return "TextSnippetsInEnglish";
     case Setting::kSpaceAction: return "SpaceAction";
     case Setting::kReturnAction: return "ReturnAction";
     case Setting::kEmojiList: return "EmojiList";

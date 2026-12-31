@@ -61,6 +61,21 @@ std::atomic<std::chrono::steady_clock::rep> gSettingsLaunched{0};
 Environment gEnvironment;
 RegistrySettings gSettings;
 std::unique_ptr<Layout::Fonts> gFonts;
+std::atomic<uint64_t> gLastActivityTick{0};
+
+// Give clean read-only mapped model pages back to the OS once typing pauses, matching macOS desktop.
+void ReleasePagesWhenIdle() {
+  constexpr uint64_t kIdleReleaseMs = static_cast<uint64_t>(ProjectKey::kIdleReleaseSeconds) * 1000;
+  for (;;) {
+    Sleep(15000);
+    // Taken before the check: a key served while this waited for the lock has just read pages in.
+    std::lock_guard lock(gLock);
+    uint64_t last = gLastActivityTick.load(std::memory_order_relaxed);
+    if (last == 0 || GetTickCount64() - last < kIdleReleaseMs) continue;
+    if (!gLastActivityTick.compare_exchange_strong(last, 0, std::memory_order_acq_rel)) continue;
+    ProjectKey::ReleaseModelPages(gEnvironment);
+  }
+}
 
 // Requests are a key and at most a little text before the caret; anything
 // bigger is not from the text service, and reading it all could exhaust memory.
@@ -595,6 +610,7 @@ class Connection : public Session {
     while (ReadMessage(pipe_, bytes)) {
       Protocol::Message message;
       if (!Protocol::ReadMessage(bytes, message)) break;
+      gLastActivityTick.store(GetTickCount64(), std::memory_order_relaxed);
       std::string reply = serve(message);
       DWORD written = 0;
       if (!WriteFile(pipe_, reply.data(), static_cast<DWORD>(reply.size()), &written, nullptr)) break;
@@ -861,13 +877,17 @@ int SelfTest() {
   } else {
     Composer composer(env.lm, env.bigram, nullptr, Composer::kContextWeight, Composer::kTrigramWeight, env.chars);
     if (env.sentences) composer.setSentenceModel(env.sentences);
+    if (env.bidirectional) composer.setBidirectionalModel(env.bidirectional);
+    if (env.reward) composer.setRewardModel(env.reward);
+    if (env.pkbpe) composer.setPKBPEModel(env.pkbpe);
     for (char key : std::string("rup wu0 ")) key == ' ' ? composer.completeWithFirstTone() : composer.typeReadingKey(key);
     auto cp = env.mixedWords->matches("cp", "ㄓˊ");
     if (composer.text() != "今天") failure = "expected 今天, got " + composer.text();
     else if (cp.empty() || cp[0] != "CP值" || env.mixedWords->officialCase("chatgpt") != "ChatGPT") failure = "mixed words";
   }
   std::string result = failure.empty() ? "Project Key selftest OK (bigram=" + std::to_string(!!env.bigram) +
-                                             ", chars=" + std::to_string(!!env.chars) + ", sentence=" + std::to_string(!!env.sentences) + ")\n"
+                                             ", chars=" + std::to_string(!!env.chars) + ", sentence=" + std::to_string(!!env.sentences) +
+                                             ", bidir=" + std::to_string(!!env.bidirectional) + ")\n"
                                        : "selftest FAIL: " + failure + "\n";
   // Access denied: it already shares that console (Start-Process -NoNewWindow).
   if (AttachConsole(ATTACH_PARENT_PROCESS) || GetLastError() == ERROR_ACCESS_DENIED) {
@@ -983,8 +1003,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
     const char* category = name == "typing-stats.txt" ? "打字統計" :
                            name == "phrases.txt" ? "自訂詞" :
                            name == "exclude-phrases.txt" ? "排除詞" :
+                           name == "english-phrases.txt" ? "英文自訂詞" :
                            name == "japanese-phrases.txt" ? "日文自訂詞" :
-                           name == "japanese-exclude-phrases.txt" ? "日文排除詞" : "學習紀錄";
+                           name == "japanese-exclude-phrases.txt" ? "日文排除詞" :
+                           name == "snippets.txt" ? "文字範本" : "學習紀錄";
     Panels::NotifyStorageFailure(category, reason);
   };
   gEnvironment.userModel = NewUserModel();
@@ -1002,8 +1024,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
   ProjectKey::EnsurePinyinLearning(gEnvironment);
   if (!gEnvironment.userPhrasesPath.empty()) {
     std::string data;
-    for (const auto& path : {gEnvironment.userPhrasesPath, ExcludedPhrasesPath(gEnvironment),
-                             JapanesePhrasesPath(gEnvironment), JapaneseExcludedPath(gEnvironment)}) {
+    for (const auto& path : {gEnvironment.userPhrasesPath, ExcludedPhrasesPath(gEnvironment), EnglishPhrasesPath(gEnvironment),
+                             JapanesePhrasesPath(gEnvironment), JapaneseExcludedPath(gEnvironment),
+                             TextSnippetsPath(gEnvironment)}) {
       if (!LearningFile::Read(path, data, true, LearningFile::Format::Phrases)) Log(L"Cannot load protected phrase file");
     }
     if (!LearningFile::Read(Narrow(UserData() + L"typing-stats.txt"), data, true, LearningFile::Format::Statistics))
@@ -1017,6 +1040,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
   Dictation::Shared().turn(gSettings.flag(Setting::kDictation));
   OcrHotkey::Shared().start();
   std::thread(CheckForUpdates).detach();
+  std::thread(ReleasePagesWhenIdle).detach();
   // Starting up read the whole dictionary and much else once; typing reads back the little it needs.
   SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1));
 

@@ -27,6 +27,16 @@ std::string SandhiReading(const std::string& reading, const std::string& next) {
   return {};
 }
 
+void ApplyReadingPrior(Lexicon& lexicon, const LatticeNode& node, const std::string& value, double& readingBonus,
+                       bool& rare) {
+  if ((node.unitCount == 1 || lexicon.isJapanese()) && !node.overridden &&
+      !lexicon.isUserPhrase(node.reading, value)) {
+    auto prior = lexicon.readingPrior(node.reading, value);
+    readingBonus += LatticeDecoder::kReadingWeight * std::max(prior.penalty, -LatticeDecoder::kReadingCap);
+    rare = prior.rare;
+  }
+}
+
 }  // namespace
 
 InlineChars DecodeCodePoints(std::string_view s) {
@@ -103,9 +113,12 @@ void LatticeDecoder::Walk::readContext() {
     decoder_.memo_.clear();
     decoder_.personalVersion_ = decoder_.personal_->version();
   }
-  if (decoder_.userChoices_ && decoder_.userChoices_->version() != decoder_.userChoicesVersion_) {
-    decoder_.memo_.clear();
-    decoder_.userChoicesVersion_ = decoder_.userChoices_->version();
+  if (decoder_.userChoices_) {
+    if (decoder_.userChoices_->version() != decoder_.userChoicesVersion_ || today_ != decoder_.userChoicesDay_) {
+      decoder_.memo_.clear();
+      decoder_.userChoicesVersion_ = decoder_.userChoices_->version();
+      decoder_.userChoicesDay_ = today_;
+    }
   }
 }
 
@@ -151,11 +164,54 @@ double LatticeDecoder::Walk::scoreWithPair(uint32_t first, uint32_t second, uint
   return std::log10(decoder_.contextWeight_ * context + unigramTerm);
 }
 
+double LatticeDecoder::Walk::charLogP(uint32_t first, uint32_t second, uint32_t next) const {
+  ScratchBuffer<CharCacheEntry>& cache = decoder_.charCache_;
+  if (cache.empty()) cache.resize(kCharCacheSlots);
+  constexpr size_t kMask = kCharCacheSlots - 1;
+  uint64_t key = (static_cast<uint64_t>(first) << CharModel::kBits | second) << CharModel::kBits | next;
+  uint64_t h = key * 0x9E3779B97F4A7C15ULL;
+  size_t bucket = static_cast<size_t>((h >> 32) ^ h) & kMask;
+  size_t slot = bucket;
+  bool emptySlot = false;
+  for (size_t probe = 0; probe < 8; probe++) {
+    size_t at = (bucket + probe) & kMask;
+    uint64_t entryKey = cache[at].key;
+    if (entryKey == key) return cache[at].value;
+    if (entryKey == UINT64_MAX) {
+      slot = at;
+      emptySlot = true;
+      break;
+    }
+  }
+  if (decoder_.charCacheCount_ > (kCharCacheSlots * 3) / 4) {
+    std::fill(cache.begin(), cache.end(), CharCacheEntry{});
+    decoder_.charCacheCount_ = 0;
+    slot = bucket;
+    emptySlot = true;
+  }
+  double p = decoder_.chars_ ? decoder_.chars_->probability(first, second, next) : kNoCharModel;
+  if (decoder_.personal_) p = decoder_.personal_->blend(p, first, second, next);
+  double logP = std::log10(p);
+  if (emptySlot) decoder_.charCacheCount_++;
+  cache[slot] = {key, logP};
+  return logP;
+}
+
+double LatticeDecoder::Walk::charTailLogP(uint32_t lastChar, const InlineChars& chars) const {
+  if (!decoder_.scoresChars() || chars.size() <= 1) return 0.0;
+  uint32_t first = lastChar, second = chars[0];
+  double total = 0.0;
+  for (size_t i = 1; i < chars.size(); i++) {
+    total += charLogP(first, second, chars[i]);
+    first = second;
+    second = chars[i];
+  }
+  return total;
+}
+
 double LatticeDecoder::Walk::charScore(const InlineChars* beforeLast, const InlineChars& last,
                                        const InlineChars& chars) const {
   if (!decoder_.scoresChars()) return 0.0;
-  ScratchBuffer<CharCacheEntry>& cache = decoder_.charCache_;
-  if (cache.empty()) cache.resize(kCharCacheSlots);
   uint32_t first = CharModel::kBoundary, second = CharModel::kBoundary;
   for (const InlineChars* part : {beforeLast, &last}) {
     if (!part) continue;
@@ -164,43 +220,9 @@ double LatticeDecoder::Walk::charScore(const InlineChars* beforeLast, const Inli
       second = c;
     }
   }
-  double total = 0;
-  constexpr size_t kMask = kCharCacheSlots - 1;
+  double total = 0.0;
   for (uint32_t next : chars) {
-    uint64_t key = (static_cast<uint64_t>(first) << CharModel::kBits | second) << CharModel::kBits | next;
-    uint64_t h = key * 0x9E3779B97F4A7C15ULL;
-    size_t bucket = static_cast<size_t>((h >> 32) ^ h) & kMask;
-    size_t slot = bucket;
-    bool hit = false;
-    bool emptySlot = false;
-    for (size_t probe = 0; probe < 8; probe++) {
-      size_t at = (bucket + probe) & kMask;
-      uint64_t entryKey = cache[at].key;
-      if (entryKey == key) {
-        total += cache[at].value;
-        hit = true;
-        break;
-      }
-      if (entryKey == UINT64_MAX) {
-        slot = at;
-        emptySlot = true;
-        break;
-      }
-    }
-    if (!hit) {
-      if (decoder_.charCacheCount_ > (kCharCacheSlots * 3) / 4) {
-        std::fill(cache.begin(), cache.end(), CharCacheEntry{});
-        decoder_.charCacheCount_ = 0;
-        slot = bucket;
-        emptySlot = true;
-      }
-      double p = decoder_.chars_ ? decoder_.chars_->probability(first, second, next) : kNoCharModel;
-      if (decoder_.personal_) p = decoder_.personal_->blend(p, first, second, next);
-      double logP = std::log10(p);
-      if (emptySlot) decoder_.charCacheCount_++;
-      cache[slot] = {key, logP};
-      total += logP;
-    }
+    total += charLogP(first, second, next);
     first = second;
     second = next;
   }
@@ -284,11 +306,8 @@ void LatticeDecoder::Walk::addWord(const LatticeNode& node, const std::string& v
   bool rare = false;
   if (node.punctuation) {
     unigramScore = kEndScore;
-  } else if (applyReadingPrior && (node.unitCount == 1 || lexicon.isJapanese()) && !node.overridden &&
-             !lexicon.isUserPhrase(node.reading, value)) {
-    auto prior = lexicon.readingPrior(node.reading, value);
-    readingBonus += kReadingWeight * std::max(prior.penalty, -kReadingCap);
-    rare = prior.rare;
+  } else if (applyReadingPrior) {
+    ApplyReadingPrior(lexicon, node, value, readingBonus, rare);
   }
   if (lattice_.allowPickExtension && !picks_.empty() && !node.overridden) {
     InlineChars decodedWord;
@@ -401,9 +420,19 @@ void LatticeDecoder::Walk::addWords() {
       continue;
     }
     const size_t choicesBefore = choices_.size();
-    const bool wildcardPhrase =
-        node.unitCount >= 2 && !node.punctuation && node.reading.find(kAnyTone) != std::string::npos;
-    const size_t wordLimit = wildcardPhrase ? kAbbrevWordsPerNode : kWordsPerNode;
+    const bool hasAnyTone = node.reading.find(kAnyTone) != std::string::npos;
+    const bool hasInit = node.abbreviated || node.reading.find(Reading::kInitialSuffix) != std::string::npos;
+    const bool wildcardPhrase = node.unitCount >= 2 && !node.punctuation && hasAnyTone;
+    size_t wordLimit = kWordsPerNode;
+    if (wildcardPhrase) {
+      // Full toneless Pinyin multi-syllable spans carry dense homophone lists; 16 words matches
+      // 48 in accuracy while keeping lattice fan-out tight. Initial-only abbreviations keep 48.
+      wordLimit = (lattice_.isRomanized && !hasInit) ? kPinyinMultiWordsPerNode : kAbbrevWordsPerNode;
+    } else if (lattice_.isRomanized && node.unitCount == 1 && !node.punctuation && hasAnyTone && !hasInit) {
+      // Toneless Pinyin merges all 4 tones on single syllables; widen beyond 10 so common homophones
+      // enter Viterbi and gatherPaths() directly instead of relying solely on single-word proposals.
+      wordLimit = kPinyinSingleWordsPerNode;
+    }
     size_t added = 0, scanned = 0;
     for (; scanned < unigrams.size() && added < wordLimit; scanned++) {
       if (IsMacro(unigrams[scanned].rawValue())) continue;
@@ -427,7 +456,10 @@ int LatticeDecoder::Walk::addProposal(int like, const std::string& value, double
   word.unigramTerm = terms.term;
   word.noPairScore = terms.noPairScore;
   word.readingBonus = word.node->extraPenalty;
-  word.rareReading = word.unitCount == 1 && decoder_.lexicon_->readingPrior(word.node->reading, value).rare;
+  word.rareReading = false;
+  if (!word.node->punctuation) {
+    ApplyReadingPrior(*decoder_.lexicon_, *word.node, value, word.readingBonus, word.rareReading);
+  }
   word.macro = false;
   word.states.clear();
   if (!word.chars.empty()) word.chars = DecodeCodePoints(value);
@@ -439,18 +471,22 @@ void LatticeDecoder::Walk::restoreMemo() {
   static const bool noMemo = std::getenv("PK_NO_WALK_MEMO") != nullptr;
   std::vector<WalkMemo>& memo = decoder_.memo_;
   const std::vector<std::string>& memoReadings = decoder_.memoReadings_;
+  const std::vector<std::string>& keys = lattice_.memoKeys.empty() ? lattice_.unitReadings : lattice_.memoKeys;
   const size_t n = length();
-  if (!lattice_.keepMemo || decoder_.memoProfile_ != decoder_.profile_ || noMemo || lattice_.unitReadings.size() != n) memo.clear();
+  if (!lattice_.keepMemo || decoder_.memoProfile_ != decoder_.profile_ || noMemo || keys.size() != n) memo.clear();
   if (memo.empty()) return;
   size_t same = 0;
-  while (same < n && same < memoReadings.size() && lattice_.unitReadings[same] == memoReadings[same]) same++;
+  while (same < n && same < memoReadings.size() && keys[same] == memoReadings[same]) same++;
+  // userBoost() peeks at unitReadings[end] only when userChoices_ is non-empty and unitReadings is populated.
+  const bool peeksNextUnit = !lattice_.unitReadings.empty() && decoder_.userChoices_ && !decoder_.userChoices_->empty();
+  const size_t restoreLimit = peeksNextUnit ? same : same + 1;
   std::vector<int> newIndex(memo.size(), -1);
   std::vector<size_t> kept(n + 1, 0);
   size_t group = 0;
   for (size_t c = 0; c < choices_.size(); c++) {
     Choice& choice = choices_[c];
     const size_t end = choice.start + choice.length;
-    if (end >= same) continue;
+    if (end >= restoreLimit) continue;
     const std::vector<int>& before = endingAt_[choice.start];
     if (choice.start > 0 && kept[choice.start] != before.size()) continue;
     while (group < memo.size() &&
@@ -460,13 +496,13 @@ void LatticeDecoder::Walk::restoreMemo() {
     }
     size_t m = group;
     while (m < memo.size() && memo[m].start == choice.start && memo[m].length == choice.length &&
-           (memo[m].id != choice.id ||
-            ((choice.id == kNoWord || choice.id == boundary_) && memo[m].value != spelling(choice)))) {
+           (newIndex[m] >= 0 || memo[m].id != choice.id ||
+            ((choice.id == kNoWord || choice.id == boundary_) && memo[m].value != spelling(choice)) ||
+            memo[m].unigramScore != choice.unigramScore || memo[m].readingBonus != choice.readingBonus)) {
       m++;
     }
     if (m >= memo.size() || memo[m].start != choice.start || memo[m].length != choice.length) continue;
     WalkMemo& old = memo[m];
-    if (old.id != choice.id || old.unigramScore != choice.unigramScore || old.readingBonus != choice.readingBonus) continue;
     bool sameBefore = choice.start == 0 ? old.states.size() == 1 : old.states.size() == before.size();
     for (size_t k = 0; sameBefore && choice.start > 0 && k < before.size(); k++) {
       sameBefore = old.states[k].previous >= 0 && newIndex[old.states[k].previous] == before[k];
@@ -482,58 +518,21 @@ void LatticeDecoder::Walk::restoreMemo() {
 void LatticeDecoder::Walk::saveMemo() {
   std::vector<WalkMemo>& memo = decoder_.memo_;
   memo.clear();
-  if (lattice_.unitReadings.size() != length()) {
+  const std::vector<std::string>& keys = lattice_.memoKeys.empty() ? lattice_.unitReadings : lattice_.memoKeys;
+  if (keys.size() != length()) {
     decoder_.memoReadings_.clear();
     return;
   }
-  decoder_.memoReadings_ = lattice_.unitReadings;
+  decoder_.memoReadings_ = keys;
   decoder_.memoProfile_ = decoder_.profile_;
   memo.reserve(choices_.size());
   for (Choice& choice : choices_) {
-    if (choice.states.empty()) continue;
+    // Keep unreachable addWords() choices (zero predecessors -> empty states) so restoreMemo()
+    // can match endingAt_[end] counts across unreachable spans, while skipping addProposal() entries.
+    if (choice.states.empty() && (choice.start == 0 || !endingAt_[choice.start].empty())) continue;
     memo.push_back({choice.start, choice.length, choice.id == kNoWord || choice.id == boundary_ ? spelling(choice) : std::string{},
                     choice.id, choice.unigramScore,
                     choice.readingBonus, std::move(choice.states)});
-  }
-}
-
-// The best score of `choice` after each word that ends where it starts.
-void LatticeDecoder::Walk::reach(Choice& choice, double floor) {
-  const std::vector<int>& ending = endingAt_[choice.start];
-  choice.states.reserve(ending.size());
-  for (int previous : ending) {
-    const Choice& before = choices_[previous];
-    WalkState state{previous, -1, -INFINITY};
-    if (std::none_of(before.states.begin(), before.states.end(), [&](const WalkState& s) { return s.best >= floor; })) {
-      choice.states.push_back(state);
-      continue;
-    }
-    if (learned(previous, choice)) {
-      for (size_t k = 0; k < before.states.size(); k++) {
-        if (before.states[k].best > state.best) {
-          state.best = before.states[k].best;
-          state.back = static_cast<int>(k);
-        }
-      }
-      choice.states.push_back(state);
-      continue;
-    }
-    PairLookup pair = lookupPair(before.id, choice.id, choice.unigramTerm, choice.noPairScore);
-    const bool fixedChar = fixesCharContext(before);
-    const double fixedAdd = fixedStep(previous, choice, fixedChar);
-    for (size_t k = 0; k < before.states.size(); k++) {
-      if (before.states[k].best < floor) continue;
-      int beforeLast = before.states[k].previous;
-      uint32_t first = beforeLast >= 0 ? choices_[beforeLast].id : opening_;
-      double wordTerm = scoreWithPair(first, before.id, choice.id, pair, choice.unigramTerm);
-      double cScore = fixedChar ? 0.0 : charScore(beforeLast >= 0 ? &choices_[beforeLast].chars : &openingChars_, before.chars, choice.chars);
-      double total = before.states[k].best + wordTerm + fixedAdd + cScore;
-      if (total > state.best) {
-        state.best = total;
-        state.back = static_cast<int>(k);
-      }
-    }
-    choice.states.push_back(state);
   }
 }
 
@@ -541,23 +540,146 @@ void LatticeDecoder::Walk::reach(Choice& choice, double floor) {
 bool LatticeDecoder::Walk::findPath() {
   static const double beam = std::getenv("PK_WALK_BEAM") ? std::atof(std::getenv("PK_WALK_BEAM")) : kWalkBeam;
   const size_t n = length();
-  std::vector<double> floors(n + 1, NAN);
-  auto floorAt = [&](size_t at) {
-    if (std::isnan(floors[at])) {
-      double best = -INFINITY;
-      for (int previous : endingAt_[at]) {
-        for (const WalkState& state : choices_[previous].states) best = std::max(best, state.best);
-      }
-      floors[at] = best - beam;
+  const bool scoresCharsFlag = decoder_.scoresChars();
+  const double cWeight = decoder_.charWeight_;
+  const uint32_t openLastCp = openingChars_.empty() ? CharModel::kBoundary : openingChars_.back();
+
+  struct ActiveCharState {
+    uint32_t lastCp;
+    int k;
+    double best;
+  };
+  struct PrevSummary {
+    int previous = -1;
+    int bestK = -1;
+    double bestScore = -INFINITY;
+    bool fixedChar = true;
+    bool simpleSingleChar = false;  // before.chars.size() == 1
+    std::vector<int> activeKs;
+    std::vector<ActiveCharState> byLastCp;  // best state per distinct prev-last codepoint
+  };
+  std::vector<bool> posBuilt(n + 1, false);
+  std::vector<std::vector<PrevSummary>> posSummaries(n + 1);
+
+  auto ensureSummaries = [&](size_t at) -> const std::vector<PrevSummary>& {
+    if (posBuilt[at]) return posSummaries[at];
+    posBuilt[at] = true;
+    const std::vector<int>& ending = endingAt_[at];
+    double bestAt = -INFINITY;
+    for (int previous : ending) {
+      for (const WalkState& state : choices_[previous].states) bestAt = std::max(bestAt, state.best);
     }
-    return floors[at];
+    const double floor = bestAt - beam;
+    auto& summaries = posSummaries[at];
+    summaries.resize(ending.size());
+    for (size_t pi = 0; pi < ending.size(); ++pi) {
+      int previous = ending[pi];
+      const Choice& before = choices_[previous];
+      PrevSummary& sum = summaries[pi];
+      sum.previous = previous;
+      sum.fixedChar = fixesCharContext(before);
+      sum.simpleSingleChar = !sum.fixedChar && scoresCharsFlag && before.chars.size() == 1;
+      for (size_t k = 0; k < before.states.size(); ++k) {
+        double sb = before.states[k].best;
+        if (sb < floor) continue;
+        sum.activeKs.push_back(static_cast<int>(k));
+        if (sb > sum.bestScore) {
+          sum.bestScore = sb;
+          sum.bestK = static_cast<int>(k);
+        }
+        if (sum.simpleSingleChar) {
+          int bl = before.states[k].previous;
+          uint32_t lcp = bl >= 0 ? (choices_[bl].chars.empty() ? CharModel::kBoundary : choices_[bl].chars.back())
+                                 : openLastCp;
+          bool found = false;
+          for (auto& e : sum.byLastCp) {
+            if (e.lastCp == lcp) {
+              if (sb > e.best) {
+                e.best = sb;
+                e.k = static_cast<int>(k);
+              }
+              found = true;
+              break;
+            }
+          }
+          if (!found) sum.byLastCp.push_back({lcp, static_cast<int>(k), sb});
+        }
+      }
+    }
+    return summaries;
   };
 
   for (Choice& choice : choices_) {
     checkCancel();
     if (!choice.states.empty()) continue;
     if (choice.start > 0) {
-      reach(choice, floorAt(choice.start));
+      const auto& summaries = ensureSummaries(choice.start);
+      choice.states.reserve(summaries.size());
+      for (const PrevSummary& sum : summaries) {
+        WalkState state{sum.previous, -1, -INFINITY};
+        if (sum.bestK < 0) {
+          choice.states.push_back(state);
+          continue;
+        }
+        const Choice& before = choices_[sum.previous];
+        if (learned(sum.previous, choice)) {
+          // Match exact tie-breaking across all states, not only >= floor.
+          for (size_t k = 0; k < before.states.size(); k++) {
+            if (before.states[k].best > state.best) {
+              state.best = before.states[k].best;
+              state.back = static_cast<int>(k);
+            }
+          }
+          choice.states.push_back(state);
+          continue;
+        }
+        PairLookup pair = lookupPair(before.id, choice.id, choice.unigramTerm, choice.noPairScore);
+        const double fixedAdd = fixedStep(sum.previous, choice, sum.fixedChar);
+        if (!pair.hasPair && sum.fixedChar) {
+          state.best = sum.bestScore + pair.pairOnlyScore + fixedAdd;
+          state.back = sum.bestK;
+        } else if (!pair.hasPair && sum.simpleSingleChar && !choice.chars.empty()) {
+          const uint32_t b0 = before.chars[0], c0 = choice.chars[0];
+          const double tailLp = charTailLogP(b0, choice.chars);
+          for (const ActiveCharState& ac : sum.byLastCp) {
+            double cScore = cWeight * (charLogP(ac.lastCp, b0, c0) + tailLp);
+            double total = ac.best + pair.pairOnlyScore + fixedAdd + cScore;
+            if (total > state.best || (total == state.best && ac.k < state.back)) {
+              state.best = total;
+              state.back = ac.k;
+            }
+          }
+        } else if (sum.simpleSingleChar && !choice.chars.empty()) {
+          const uint32_t b0 = before.chars[0], c0 = choice.chars[0];
+          const double tailLp = charTailLogP(b0, choice.chars);
+          for (int k : sum.activeKs) {
+            int beforeLast = before.states[k].previous;
+            uint32_t first = beforeLast >= 0 ? choices_[beforeLast].id : opening_;
+            double wordTerm = scoreWithPair(first, before.id, choice.id, pair, choice.unigramTerm);
+            uint32_t lcp = beforeLast >= 0 ? (choices_[beforeLast].chars.empty() ? CharModel::kBoundary : choices_[beforeLast].chars.back())
+                                           : openLastCp;
+            double cScore = cWeight * (charLogP(lcp, b0, c0) + tailLp);
+            double total = before.states[k].best + wordTerm + fixedAdd + cScore;
+            if (total > state.best) {
+              state.best = total;
+              state.back = k;
+            }
+          }
+        } else {
+          for (int k : sum.activeKs) {
+            int beforeLast = before.states[k].previous;
+            uint32_t first = beforeLast >= 0 ? choices_[beforeLast].id : opening_;
+            double wordTerm = scoreWithPair(first, before.id, choice.id, pair, choice.unigramTerm);
+            double cScore = sum.fixedChar ? 0.0 : charScore(beforeLast >= 0 ? &choices_[beforeLast].chars : &openingChars_, before.chars, choice.chars);
+            double total = before.states[k].best + wordTerm + fixedAdd + cScore;
+            if (total > state.best) {
+              state.best = total;
+              state.back = k;
+            }
+          }
+        }
+        choice.states.push_back(state);
+      }
       continue;
     }
     double first = learned(-1, choice)

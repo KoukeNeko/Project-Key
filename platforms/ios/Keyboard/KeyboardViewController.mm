@@ -186,6 +186,7 @@ ProjectKey::Environment &SharedEnvironment() {
       if (englishWords->load(en.fileSystemRepresentation)) {
         SharedEnglishWordsStorage() = englishWords;
         env->isEnglish = [englishWords](const std::string &text) { return englishWords->contains(text); };
+        env->isEnglishPrefix = [englishWords](const std::string &prefix) { return englishWords->hasPrefix(prefix); };
       }
     }
     env->userModel = ProjectKey::NewUserModel();

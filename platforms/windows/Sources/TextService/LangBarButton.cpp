@@ -171,7 +171,7 @@ std::vector<MenuItem> LangBarButton::menuItems() const {
     }
   }
   std::vector<MenuItem> items = InputMenu(simplifiedOffered_, simplified_, fullWidth_, release_, widthOffered_, true,
-                                          FindWindowW(L"ProjectKey.Keyboard", nullptr) != nullptr, game_, ocrOffered);
+                                          FindWindowW(Protocol::kKeyboardClass, nullptr) != nullptr, game_, ocrOffered);
   if (service_ && service_->secure()) {
     std::erase_if(items, [](const MenuItem& item) {
       return item.command == MenuCommand::kSettings || item.command == MenuCommand::kEditPhrases ||
