@@ -274,6 +274,12 @@ endif()
 if(EXISTS "${TRAINED}/bidir.bin")  # optional: PKBM0001 bidirectional MLM
   install(FILES "${TRAINED}/bidir.bin" DESTINATION "${DATA_DIR}")
 endif()
+if(EXISTS "${TRAINED}/reward.bin")  # optional: PKRR0001 reward reranker
+  install(FILES "${TRAINED}/reward.bin" DESTINATION "${DATA_DIR}")
+endif()
+if(EXISTS "${TRAINED}/pkbpe.bin")  # optional: PKBP0001 subword LM reranker
+  install(FILES "${TRAINED}/pkbpe.bin" DESTINATION "${DATA_DIR}")
+endif()
 # Their licenses and sources go with them.
 if(EXISTS "${TRAINED}/data.txt" OR EXISTS "${TRAINED}/bigram.bin")
   install(FILES ../../tools/bigram-trainer/MODELS-NOTICE.txt ../../tools/bigram-trainer/LICENSE-LGPL-2.1.txt DESTINATION "${DATA_DIR}")

@@ -39,6 +39,8 @@ int main(int argc, char** argv) {
   auto chars = std::make_shared<ProjectKey::CharModel>();
   std::shared_ptr<ProjectKey::SentenceModel> sentences;
   std::shared_ptr<ProjectKey::SentenceModel> bidirectional;
+  std::shared_ptr<ProjectKey::SentenceModel> reward;
+  std::shared_ptr<ProjectKey::PKBPEModel> pkbpe;
   if (argc >= 3) {
     bigram = std::make_shared<ProjectKey::Bigram>();
     if (!bigram->load(argv[2])) {
@@ -80,6 +82,32 @@ int main(int argc, char** argv) {
           bidirectional = std::move(modelPtr);
         }
       }
+      if (!std::getenv("PK_NO_REWARD")) {
+        const char* rrOverride = std::getenv("PK_REWARD_PATH");
+        std::string rrPath = rrOverride ? std::string(rrOverride) : (dir + "reward.bin");
+        if (std::FILE* file = std::fopen(rrPath.c_str(), "rb")) {
+          std::fclose(file);
+          auto modelPtr = std::make_shared<ProjectKey::SentenceModel>();
+          if (!modelPtr->load(rrPath) || !modelPtr->isRewardReranker()) {
+            std::cerr << "cannot load " << rrPath << "\n";
+            return 1;
+          }
+          reward = std::move(modelPtr);
+        }
+      }
+      if (!std::getenv("PK_NO_PKBPE")) {
+        const char* pkbpeOverride = std::getenv("PK_PKBPE_PATH");
+        std::string pkbpePath = pkbpeOverride ? std::string(pkbpeOverride) : (dir + "pkbpe.bin");
+        if (std::FILE* file = std::fopen(pkbpePath.c_str(), "rb")) {
+          std::fclose(file);
+          auto modelPtr = std::make_shared<ProjectKey::PKBPEModel>();
+          if (!modelPtr->load(pkbpePath)) {
+            std::cerr << "cannot load " << pkbpePath << "\n";
+            return 1;
+          }
+          pkbpe = std::move(modelPtr);
+        }
+      }
     }
   }
   std::shared_ptr<ProjectKey::PersonalModel> personal;
@@ -103,9 +131,12 @@ int main(int argc, char** argv) {
                                 true, false, false, Formosa::Mandarin::BopomofoKeyboardLayout::StandardLayout(), romanization);
   if (sentences) composer.setSentenceModel(sentences);
   if (bidirectional) composer.setBidirectionalModel(bidirectional);
+  if (reward) composer.setRewardModel(reward);
+  if (pkbpe) composer.setPKBPEModel(pkbpe);
   // PK_DEFER: rerank after the key as a front end does (Composer::refine), timed apart from the
   // key; standard error gets the refine times.
   const bool defer = std::getenv("PK_DEFER") != nullptr;
+  const bool finalOnly = defer && std::getenv("PK_FINAL_ONLY") != nullptr;
   composer.setDeferredRerank(defer);
   std::vector<double> refines, tones;
   // Standard Zhuyin layout only. Include the initial walk and deferred update,
@@ -135,7 +166,7 @@ int main(int argc, char** argv) {
       double keyMs = elapsed.count();
       std::printf("%s%.3f", i == 0 ? "" : ",", elapsed.count());
       if (trace) std::fprintf(trace, "%s\n", text.c_str());
-      if (composer.refinePending()) {
+      if (!finalOnly && composer.refinePending()) {
         start = std::chrono::steady_clock::now();
         composer.refine();
         elapsed = std::chrono::steady_clock::now() - start;
@@ -144,6 +175,9 @@ int main(int argc, char** argv) {
         if (trace) std::fprintf(trace, "\t%s\n", composer.text().c_str());
       }
       if (measureTones && std::string_view(" 3467").find(line[i]) != std::string_view::npos) tones.push_back(keyMs);
+    }
+    if (finalOnly && composer.refinePending()) {
+      composer.refine();
     }
     std::printf("\t%s", composer.text().c_str());
     if (std::getenv("PK_DOUBTFUL")) {
