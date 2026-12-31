@@ -1789,12 +1789,16 @@ void LatticeDecoder::Rerank::applyCandidateScoreDeltas(const std::vector<size_t>
     }
   }
   bool walkInCands = false;
+  double walkModelScore = refSc;
   size_t newBest = best_;
   double newBestScore = -INFINITY, bestDelta = 0.0;
   double newBestModelScore = bestModelScore;
   for (size_t ci = 0; ci < cands.size(); ++ci) {
     const size_t si = cands[ci];
-    if (si == walkScored_) walkInCands = true;
+    if (si == walkScored_) {
+      walkInCands = true;
+      walkModelScore = scores[ci];
+    }
     const double delta = weight * (scores[ci] - refSc);
     fused_[si] += delta;
     if (weight_ > 0.0) lm_[si] += delta / weight_;
@@ -1812,7 +1816,10 @@ void LatticeDecoder::Rerank::applyCandidateScoreDeltas(const std::vector<size_t>
     fused_[walkScored_] += bestDelta;
     if (weight_ > 0.0) lm_[walkScored_] += bestDelta / weight_;
   }
-  if (newBest != best_ && newBestModelScore > bestModelScore) bidirConfirmedBest_ = true;
+  if ((walkInCands && newBestModelScore > walkModelScore) ||
+      (newBest != best_ && newBestModelScore > bestModelScore)) {
+    bidirConfirmedBest_ = true;
+  }
   if (markMultiStage) multiStageRan_ = true;
   best_ = newBest;
 }
