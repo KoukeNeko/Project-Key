@@ -115,6 +115,9 @@ std::vector<std::string> ExpandAlternatives(const std::string& reading) {
   return readings;
 }
 
+// English has no Mandarin reading: those words are english-phrases.txt's.
+std::string EnglishElsewhere(const std::string& word) { return "的「" + word + "」請改加到「英文自訂詞」，否則不會出現"; }
+
 std::pair<int, std::string> FirstBadLine(const std::string& text, const std::string& name, Romanization romanization) {
   std::istringstream lines(text);
   std::string line;
@@ -134,7 +137,14 @@ std::pair<int, std::string> FirstBadLine(const std::string& text, const std::str
     }
     std::string where = name + "第 " + std::to_string(number) + " 行的";
     if (IsRomanized(reading)) {
-      if (PhraseGrid(romanization, reading).empty()) return {number, where + "拼音「" + reading + "」無法辨識，不會出現"};
+      if (PhraseGrid(romanization, reading).empty()) {
+        // Orca Slicer: the second word is no reading, which would have a tone digit or a hyphen.
+        auto english = EnglishPhrases(line);
+        if (name == "自訂詞" && !english.empty() && reading.find_first_of("-012345") == std::string::npos) {
+          return {number, name + "第 " + std::to_string(number) + " 行" + EnglishElsewhere(english[0])};
+        }
+        return {number, where + "拼音「" + reading + "」無法辨識，不會出現"};
+      }
     } else if (!valid) {
       return {number, where + "注音「" + reading + "」無法辨識，不會出現"};
     }
@@ -300,11 +310,10 @@ void ResolveWordOnlyFiles(std::string& phrases, std::string& excluded, std::stri
         out += line + '\n';
         continue;
       }
-      // English has no Mandarin reading: those words are english-phrases.txt's.
       auto fail = [&](const std::string& what) {
         if (err.first) return;
         bool english = &text == &phrases && !EnglishPhrases(word).empty();
-        err = {number, name + "第 " + std::to_string(number) + " 行" + (english ? "的「" + word + "」請改加到「英文自訂詞」，否則不會出現" : what)};
+        err = {number, name + "第 " + std::to_string(number) + " 行" + (english ? EnglishElsewhere(word) : what)};
       };
       if (chars.size() > kMaxSpan) {
         fail("超過 " + std::to_string(kMaxSpan) + " 個字，不會出現");

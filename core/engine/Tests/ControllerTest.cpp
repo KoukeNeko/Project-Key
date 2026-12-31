@@ -4787,6 +4787,27 @@ int main(int argc, char** argv) {
     assert(sent("ji3m/4") == "我用" && sent("mp4cp3cl3") == toned && sent("x86cp3cl3") == "X86很好");
     auto spoken = DictationWords(own);
     assert(std::find(spoken.begin(), spoken.end(), "Orca Slicer") < std::find(spoken.begin(), spoken.end(), "Orca"));
+    // Neither list keeps the other out of the few words the speech models take.
+    std::ofstream(own.userPhrasesPath) << "小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ\n大鍵 ㄉㄚˋ-ㄐㄧㄢˋ\nC++\n";
+    spoken = DictationWords(own);
+    assert(spoken.size() > 5 && spoken[0] == "C++" && spoken[1] == "X86" && spoken[2] == "大鍵" && spoken[3] == "JI3" && spoken[4] == "小鍵");
+    // The file just edited says its problem, whatever the other still holds.
+    auto notice = [&] {
+      assert(typing.handleKey(Press("j")) && typing.panel() && !typing.panel()->segments.empty());
+      std::string said = typing.panel()->segments[0];
+      EscapeAll(typing, typed);
+      return said;
+    };
+    own.userPhrasesStamp.reset();
+    assert(notice().starts_with("自訂詞第 3 行"));
+    write("5090\n");
+    assert(notice().starts_with("英文自訂詞第 1 行"));
+    ReloadUserPhrases(own);  // Windows encrypted the file as it read it, which changed it again
+    std::ofstream(own.userPhrasesPath) << "C++\n";
+    own.userPhrasesStamp.reset();
+    assert(notice().starts_with("自訂詞第 1 行"));
+    std::filesystem::remove(own.userPhrasesPath);
+    write("Orca\n");
 
     settings.set(Setting::kKeyboardLayout, 5);
     Type(typing, "orca");

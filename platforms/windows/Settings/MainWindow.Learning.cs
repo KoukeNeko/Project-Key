@@ -22,7 +22,7 @@ public sealed partial class MainWindow {
 
   // English words for 中英混打 (core/engine EnglishPhrasesPath).
   private async void OnEditEnglishPhrases(object sender, RoutedEventArgs e) {
-    await OpenUserFile(EditEnglishPhrases, "english-phrases.txt", "# 英文自訂詞\n# 每行寫一個英文詞，中英混打時會認成英文，並照這裡的大小寫輸入。\n# 使用範例時，請移除行首的 # 和空格。\n# Orca\n# Orca Slicer\n#\n# 只能用英文字母、數字、半形符號和空格，字母和數字合計至少兩個。\n# 詞中的符號不必輸入，如 Node.js 輸入 nodejs 即可。\n# 按鍵同時能拼成完整注音時，以注音優先。\n# 以 # 開頭的行會略過。存檔後，下次打字時生效。\n", "英文自訂詞");
+    await OpenUserFile(EditEnglishPhrases, "english-phrases.txt", "# 英文自訂詞\n# 每行寫一個英文詞，中英混打時會認成英文，並照這裡的大小寫輸入。\n# 使用範例時，請移除行首的 # 和空格。\n# Orca\n# Orca Slicer\n#\n# 只能用英文字母、數字、半形符號和空格，字母和數字合計至少兩個，其中要有字母。\n# 詞中的符號不必輸入，如 Node.js 輸入 nodejs 即可。\n# 按鍵同時能拼成完整注音時，以注音優先。\n# 以 # 開頭的行會略過。存檔後，下次打字時生效。\n", "英文自訂詞");
   }
 
   // 日's, with kana readings (core/engine JapanesePhrasesPath).

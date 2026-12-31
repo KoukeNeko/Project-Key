@@ -321,7 +321,7 @@ std::string SymbolTablePath(const Environment& env);
 // Loads symbol-keyboard.txt when it changed on disk; never overwrites a broken file.
 void ReloadSymbolTable(Environment& env);
 
-// The user's own words (phrases.txt, then english-phrases.txt), newest first, that the speech model is asked to spell as they do.
+// The user's own words (phrases.txt and english-phrases.txt in turns), newest first, that the speech model is asked to spell as they do.
 std::vector<std::string> DictationWords(const Environment& env);
 
 // OpenCC's table of Traditional characters to Simplified ones (core/data/TSCharacters.txt), each to

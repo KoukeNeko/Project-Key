@@ -877,11 +877,13 @@ void Controller::prepareComposer() {
     env_.englishMode = env_.japaneseMode = false;
   }
   uint64_t loaded = env_.userPhrasesVersion;
+  const auto english = env_.englishPhrasesStamp;
   makeComposer();
-  // The files were just edited: a line they hold to no effect is said once, in the proof row.
+  // The files were just edited: a line they hold to no effect is said once, in the proof row, the edited file's first.
   if (env_.userPhrasesVersion != loaded) {
-    notice_ = env_.lm->userPhrasesProblem();
-    if (notice_.empty() && env_.mixedWords) notice_ = env_.mixedWords->userWordsProblem();
+    const std::string phrases = env_.lm->userPhrasesProblem();
+    const std::string words = env_.mixedWords ? env_.mixedWords->userWordsProblem() : "";
+    notice_ = phrases.empty() || (env_.englishPhrasesStamp != english && !words.empty()) ? words : phrases;
   }
 }
 

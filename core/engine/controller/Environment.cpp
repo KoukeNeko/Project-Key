@@ -5,6 +5,7 @@
 #include <fstream>
 #include <sstream>
 #include <unordered_set>
+#include <utility>
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -291,9 +292,14 @@ std::vector<std::string> DictationWords(const Environment& env) {
     }
     std::erase_if(words, [&](const auto& word) { return blocked.contains(word); });
     std::reverse(words.begin(), words.end());  // the file's newest words are at its end
+    // In turns with the English ones: the speech models take only the first few dozen.
     std::vector<std::string> english = EnglishPhrases(ReadWholeFile(EnglishPhrasesPath(env)));
-    for (auto word = english.rbegin(); word != english.rend(); ++word) {
-      if (!blocked.contains(*word) && seen.insert(*word).second) words.push_back(*word);
+    std::vector<std::string> phrases = std::exchange(words, {});
+    for (size_t i = 0; i < std::max(phrases.size(), english.size()); i++) {
+      if (i < phrases.size()) words.push_back(phrases[i]);
+      if (i >= english.size()) continue;
+      const std::string& word = english[english.size() - 1 - i];
+      if (!blocked.contains(word) && seen.insert(word).second) words.push_back(word);
     }
   }
   // Flywheel: feed recently auto-learned user words into dictation vocabulary biasing as well.
