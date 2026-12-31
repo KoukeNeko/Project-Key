@@ -64,12 +64,12 @@ constexpr size_t kPrefixBudget = 48 + kCacheSlack;
 #else
 constexpr size_t kPrefixBudget = 160;
 #endif
-#if defined(__APPLE__) && TARGET_OS_IOS
+#if (defined(__linux__) || defined(_WIN32)) && (defined(__x86_64__) || defined(_M_X64))
+constexpr size_t kPrefixRows = 64;
+constexpr size_t kRunRows = 64;
+#else
 constexpr size_t kPrefixRows = 32;
 constexpr size_t kRunRows = 32;
-#else
-constexpr size_t kPrefixRows = 128;
-constexpr size_t kRunRows = 128;
 #endif
 #if PK_USE_APPLE_ACCELERATE
 #if TARGET_OS_OSX
@@ -759,15 +759,16 @@ size_t SentenceModel::cacheLimit(const Cache& cache) const {
   if (layers_ <= 12) {
     return cache.cancel && cache.cancel->checkpoint ? kPrefixBudget : kCacheSize + kCacheSlack;
   }
-  // Deeper models (16L/24L): keep 96 INT8-key / FP16-value prefix nodes (~3.6 MiB transient slab, cleared on commit)
-  // so mid-sentence rerank passes do not evict and re-stream the same prefixes.
-  const size_t depthCap = static_cast<size_t>(std::max<int>(96, 1536 / std::max(1, layers_)));
+  // Deeper models (16L/24L): cap persistent prefix nodes so KV/output slabs (including batchRowLimit
+  // transient slots) stay bounded within desktop footprint budgets.
+  const size_t depthCap = static_cast<size_t>(std::max<int>(64, 1280 / std::max(1, layers_)));
   const size_t baseCap = std::min(kCacheSize, depthCap);
   return cache.cancel && cache.cancel->checkpoint ? std::min(kPrefixBudget, baseCap) : baseCap + 16;
 }
 
 size_t SentenceModel::batchRowLimit(const Cache& cache) const {
-  return cache.cancel && cache.cancel->checkpoint ? kPrefixRows : kRunRows;
+  if (layers_ <= 12) return cache.cancel && cache.cancel->checkpoint ? kPrefixRows : kRunRows;
+  return std::min<size_t>(32, kRunRows);
 }
 
 void SentenceModel::assignSlots(Node* const* nodes, int rows, Cache& cache) const {
@@ -2549,10 +2550,11 @@ std::vector<std::vector<double>> SentenceModel::scorePhoneticQueries(
   ScratchBuffer<float>& hidden = buf.hidden;
   ScratchBuffer<float>& maskedA = buf.maskedA;
 
+  const size_t workRows = std::max(static_cast<size_t>(totalRows), Q);
   x.resize(static_cast<size_t>(totalRows) * e);
-  a.resize(static_cast<size_t>(totalRows) * e);
-  out.resize(static_cast<size_t>(totalRows) * e);
-  hidden.resize(static_cast<size_t>(totalRows) * 4 * e);
+  a.resize(workRows * e);
+  out.resize(workRows * e);
+  hidden.resize(workRows * 4 * e);
   maskedA.resize(Q * static_cast<size_t>(e));
   buf.headIn.resize(Q * static_cast<size_t>(e));
   buf.headOut.resize(Q * static_cast<size_t>(e));
@@ -3023,10 +3025,11 @@ std::vector<double> SentenceModel::scoreSequenceRewards(
   ScratchBuffer<float>& out = buf.out;
   ScratchBuffer<float>& hidden = buf.hidden;
   ScratchBuffer<float>& maskedA = buf.maskedA;
+  const size_t workRows = std::max(static_cast<size_t>(totalRows), B);
   x.resize(static_cast<size_t>(totalRows) * e);
-  a.resize(static_cast<size_t>(totalRows) * e);
-  out.resize(static_cast<size_t>(totalRows) * e);
-  hidden.resize(static_cast<size_t>(totalRows) * 4 * e);
+  a.resize(workRows * e);
+  out.resize(workRows * e);
+  hidden.resize(workRows * 4 * e);
   maskedA.resize(B * static_cast<size_t>(e));
   buf.headIn.resize(B * static_cast<size_t>(e));
   buf.headOut.resize(B * static_cast<size_t>(e));

@@ -57,11 +57,10 @@ class Lexicon : public McBopomofo::McBopomofoLM {
   std::vector<std::string> matchingReadings(const std::string& prefix, size_t length) const;
   std::vector<std::string> matchingReadings(const std::vector<FlatLexicon::ReadingConstraint>& pattern,
                                             size_t limit = 0) const;
-  // Fast top-K unigram fetch for wildcard patterns (multi-syllable abbreviated Zhuyin):
-  // reads compact 6-byte entries directly from FlatLexicon without materializing losing readings/words.
-  // Returns false if FlatLexicon is unavailable or user/excluded phrases apply to the prefix.
-  bool matchingTopUnigrams(const std::vector<FlatLexicon::ReadingConstraint>& pattern, size_t topK,
-                           std::vector<std::pair<std::string, Formosa::Gramambular2::LanguageModel::Unigram>>& out);
+  // Selects up to `topK` highest-scoring distinct matching readings from FlatLexicon (plus any matching
+  // user phrases) so wildcard lookups only expand winning readings via getUnigrams().
+  std::vector<std::string> matchingTopReadings(const std::vector<FlatLexicon::ReadingConstraint>& pattern,
+                                               size_t topK) const;
   // Single-syllable reading keys in dictionary order, followed by user keys.
   std::vector<std::string_view> singleReadingsStartingWith(const std::string& prefix) const;
   // Whether `value` is one of the user's own words (loadUserPhrases) for the exact `reading`.

@@ -4,8 +4,10 @@
 
 #include <algorithm>
 #include <bit>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -65,62 +67,68 @@ class FlatLexicon {
     bool anySyllable = false;
   };
 
+  static constexpr const char* kTones[5] = {"", "ˊ", "ˇ", "ˋ", "˙"};
+
   // Single source of truth for matching one syllable against a ReadingConstraint (used by both
   // FlatLexicon's prefix-pruned DFS and Lexicon's fallback / user-phrase matching).
   static bool matchesSyllable(const ReadingConstraint& c, std::string_view syl) {
     if (!c.anyTone) return syl == c.symbols;
     if (syl.size() < c.symbols.size() || syl.substr(0, c.symbols.size()) != c.symbols) return false;
     const std::string_view rest = syl.substr(c.symbols.size());
-    return c.anySyllable || rest.empty() || rest == "ˊ" || rest == "ˇ" || rest == "ˋ" || rest == "˙";
+    if (c.anySyllable) return true;
+    for (const char* mark : kTones) {
+      if (rest == mark) return true;
+    }
+    return false;
   }
 
-  struct TopMatch {
-    uint32_t group = 0;
-    uint32_t word = 0;
-    double score = 0.0;
-  };
-
-  // Collects the top `topK` highest-scoring entries matching `pattern` directly from the compact
+  // Selects up to `topK` highest-scoring distinct matching readings directly from the compact
   // 6-byte `entries_` table without decoding losing reading strings or touching `wordsTable_`.
-  // Returns false if `!loaded()`.
-  bool matchTopEntries(const std::vector<ReadingConstraint>& pattern, size_t topK,
-                       std::vector<TopMatch>& out) const {
+  // Callers expand the returned readings through Lexicon::getUnigrams() so all filtering rules stay in one place.
+  void matchTopReadings(const std::vector<ReadingConstraint>& pattern, size_t topK,
+                        std::vector<std::string>& out) const {
     out.clear();
-    if (!loaded() || pattern.empty() || topK == 0) return false;
-    auto cmpHeap = [](const TopMatch& a, const TopMatch& b) {
+    if (!loaded() || pattern.empty() || topK == 0) return;
+    struct GroupScore {
+      uint32_t group = 0;
+      double score = 0.0;
+    };
+    auto cmpHeap = [](const GroupScore& a, const GroupScore& b) {
       return a.score != b.score ? a.score > b.score : a.group < b.group;
     };
-    out.reserve(topK + 1);
+    std::vector<GroupScore> heap;
+    heap.reserve(topK + 1);
     const size_t totalEntries = entries_.size() / 6;
     const size_t totalScores = scoresCache_.size();
     forEachMatchingGroup(pattern, [&](size_t g) -> bool {
       const uint32_t begin = read<uint32_t>(groups_, g * 8 + 4);
       const uint32_t end = read<uint32_t>(groups_, g * 8 + 12);
-      if (begin > end || end > totalEntries) return true;
+      if (begin >= end || end > totalEntries) return true;
+      double bestScore = -std::numeric_limits<double>::infinity();
       for (uint32_t i = begin; i < end; ++i) {
-        const size_t pos = static_cast<size_t>(i) * 6;
-        const uint16_t sIdx = read<uint16_t>(entries_, pos + 4);
-        if (sIdx >= totalScores) continue;
-        const double sc = scoresCache_[sIdx];
-        if (out.size() == topK && sc <= out.front().score) continue;
-        const uint32_t wId = read<uint32_t>(entries_, pos);
-        if (wId >= words_) continue;
-        TopMatch m{static_cast<uint32_t>(g), wId, sc};
-        if (out.size() < topK) {
-          out.push_back(m);
-          std::push_heap(out.begin(), out.end(), cmpHeap);
-        } else {
-          std::pop_heap(out.begin(), out.end(), cmpHeap);
-          out.back() = m;
-          std::push_heap(out.begin(), out.end(), cmpHeap);
-        }
+        const uint16_t sIdx = read<uint16_t>(entries_, static_cast<size_t>(i) * 6 + 4);
+        if (sIdx < totalScores && scoresCache_[sIdx] > bestScore) bestScore = scoresCache_[sIdx];
+      }
+      if (!std::isfinite(bestScore)) return true;
+      const GroupScore gs{static_cast<uint32_t>(g), bestScore};
+      if (heap.size() < topK) {
+        heap.push_back(gs);
+        std::push_heap(heap.begin(), heap.end(), cmpHeap);
+      } else if (bestScore > heap.front().score) {
+        std::pop_heap(heap.begin(), heap.end(), cmpHeap);
+        heap.back() = gs;
+        std::push_heap(heap.begin(), heap.end(), cmpHeap);
       }
       return true;
     });
-    std::sort(out.begin(), out.end(), [](const TopMatch& a, const TopMatch& b) {
+    std::sort(heap.begin(), heap.end(), [](const GroupScore& a, const GroupScore& b) {
       return a.score != b.score ? a.score > b.score : a.group < b.group;
     });
-    return true;
+    out.reserve(heap.size());
+    std::string reading;
+    for (const auto& gs : heap) {
+      if (decodeReading(gs.group, reading)) out.push_back(reading);
+    }
   }
 
   // Exact prefix-pruned search over sorted symbol-ID groups for a multi-syllable reading pattern
@@ -229,7 +237,6 @@ class FlatLexicon {
   template <class Fn>
   void forEachMatchingGroup(const std::vector<ReadingConstraint>& pattern, Fn&& fn) const {
     const size_t L = pattern.size();
-    static constexpr const char* kTones[5] = {"", "ˇ", "ˊ", "ˋ", "˙"};
     std::vector<std::vector<std::pair<uint16_t, uint16_t>>> symRanges(L);
     for (size_t d = 0; d < L; ++d) {
       const auto& c = pattern[d];
@@ -411,41 +418,42 @@ class FlatLexicon {
         read<uint32_t>(data, 16) != checksum(data.substr(20), pages_, 20)) return false;
     symbols_ = read<uint32_t>(data, 20);
     words_ = read<uint32_t>(data, 24);
+    std::string_view symbolsTable, scores;
     size_t pos = 52, sizeAt = 28;
-    for (auto part : {&symbolsTable_, &groups_, &keys_, &entries_, &wordsTable_, &scores_}) {
+    for (auto part : {&symbolsTable, &groups_, &keys_, &entries_, &wordsTable_, &scores}) {
       const auto size = read<uint32_t>(data, sizeAt);
       if (size > data.size() - pos) return false;
       *part = data.substr(pos, size);
       sizeAt += 4;
       pos += size;
     }
-    if (!(pos == data.size() && symbols_ <= UINT16_MAX && symbols_ < symbolsTable_.size() / 4 &&
+    if (!(pos == data.size() && symbols_ <= UINT16_MAX && symbols_ < symbolsTable.size() / 4 &&
           words_ < wordsTable_.size() / 4 && groups_.size() >= 8 && groups_.size() % 8 == 0 &&
-          keys_.size() % 2 == 0 && entries_.size() % 6 == 0 && scores_.size() % 8 == 0)) {
+          keys_.size() % 2 == 0 && entries_.size() % 6 == 0 && scores.size() % 8 == 0)) {
       return false;
     }
     // Cache the tiny symbols table (~27 KiB) and scores table (~104 KiB) in RAM so binary searches
     // and top-K wildcard scans avoid per-element FileReads lookups.
     const size_t offBytes = (static_cast<size_t>(symbols_) + 1) * sizeof(uint32_t);
     symOffsets_.resize(static_cast<size_t>(symbols_) + 1);
-    std::memcpy(symOffsets_.data(), symbolsTable_.data(), offBytes);
-    const size_t poolBytes = symbolsTable_.size() - offBytes;
+    std::memcpy(symOffsets_.data(), symbolsTable.data(), offBytes);
+    const size_t poolBytes = symbolsTable.size() - offBytes;
     for (size_t i = 0; i < symOffsets_.size(); ++i) {
       if (symOffsets_[i] > poolBytes || (i > 0 && symOffsets_[i] < symOffsets_[i - 1])) {
         symOffsets_.clear();
         return false;
       }
     }
-    symPool_.assign(symbolsTable_.data() + offBytes, poolBytes);
-    scoresCache_.resize(scores_.size() / sizeof(double));
-    if (!scoresCache_.empty()) std::memcpy(scoresCache_.data(), scores_.data(), scores_.size());
+    symPool_.assign(symbolsTable.data() + offBytes, poolBytes);
+    scoresCache_.resize(scores.size() / sizeof(double));
+    if (!scoresCache_.empty()) std::memcpy(scoresCache_.data(), scores.data(), scores.size());
     return true;
   }
 
   McBopomofo::MemoryMappedFile file_;
   FileReads pages_;
   uint32_t symbols_ = 0, words_ = 0;
-  std::string_view symbolsTable_, groups_, keys_, entries_, wordsTable_, scores_;
+  std::string_view groups_, keys_, entries_, wordsTable_;
   std::vector<uint32_t> symOffsets_;
   std::string symPool_;
   std::vector<double> scoresCache_;

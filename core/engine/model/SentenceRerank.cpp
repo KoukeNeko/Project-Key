@@ -83,14 +83,7 @@ LatticeDecoder::Rerank::Rerank(LatticeDecoder& decoder, Walk& walk, const std::v
 }
 
 void LatticeDecoder::Rerank::releaseScratch() {
-  auto& sc = decoder_.sentenceCache_.scratch;
-  ScratchBuffer<float>().swap(sc.x);
-  ScratchBuffer<float>().swap(sc.a);
-  ScratchBuffer<float>().swap(sc.out);
-  ScratchBuffer<float>().swap(sc.hidden);
-  ScratchBuffer<float>().swap(sc.all);
-  ScratchBuffer<float>().swap(sc.widened);
-  ScratchBuffer<float>().swap(sc.maskedA);
+  decoder_.sentenceCache_.scratch.releaseBuffers(/*includeAllWidened=*/true);
 }
 
 void LatticeDecoder::Rerank::run(std::vector<bool>& doubtful, std::vector<SentenceAlternative>& alternatives) {

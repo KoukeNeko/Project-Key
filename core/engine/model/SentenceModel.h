@@ -124,6 +124,26 @@ class SentenceModel {
       std::vector<int8_t> rawTok;
       ScratchBuffer<float> all, widened, maskedA;
       std::vector<float> posRow, headIn, headOut;
+      void releaseBuffers(bool includeAllWidened = true) {
+        ScratchBuffer<float>().swap(x);
+        ScratchBuffer<float>().swap(a);
+        ScratchBuffer<float>().swap(out);
+        ScratchBuffer<float>().swap(hidden);
+        ScratchBuffer<float>().swap(maskedA);
+        if (includeAllWidened) {
+          ScratchBuffer<float>().swap(all);
+          ScratchBuffer<float>().swap(widened);
+        }
+      }
+      void releaseAll() {
+        releaseBuffers(true);
+        std::vector<float>().swap(weights);
+        std::vector<float>().swap(tokRow);
+        std::vector<int8_t>().swap(rawTok);
+        std::vector<float>().swap(posRow);
+        std::vector<float>().swap(headIn);
+        std::vector<float>().swap(headOut);
+      }
     };
     std::unordered_map<std::u32string, Node> nodes;
     // Per-node KV and output storage in contiguous ScratchBuffers so macOS/Windows/Linux return them on clear().
@@ -144,19 +164,7 @@ class SentenceModel {
       ScratchBuffer<float>().swap(keyScaleSlab);
       ScratchBuffer<uint16_t>().swap(valueSlab);
       ScratchBuffer<float>().swap(outputSlab);
-      ScratchBuffer<float>().swap(scratch.all);
-      ScratchBuffer<float>().swap(scratch.widened);
-      ScratchBuffer<float>().swap(scratch.maskedA);
-      ScratchBuffer<float>().swap(scratch.x);
-      ScratchBuffer<float>().swap(scratch.a);
-      ScratchBuffer<float>().swap(scratch.out);
-      ScratchBuffer<float>().swap(scratch.hidden);
-      std::vector<float>().swap(scratch.weights);
-      std::vector<float>().swap(scratch.tokRow);
-      std::vector<int8_t>().swap(scratch.rawTok);
-      std::vector<float>().swap(scratch.posRow);
-      std::vector<float>().swap(scratch.headIn);
-      std::vector<float>().swap(scratch.headOut);
+      scratch.releaseAll();
       freeSlots.clear();
       slotCount = 0;
     }

@@ -1001,66 +1001,60 @@ bool Lexicon::hasUnigrams(const std::string& key) {
   return McBopomofoLM::hasUnigrams(key) || findEmoji(key) != nullptr;
 }
 
-bool Lexicon::matchingTopUnigrams(const std::vector<FlatLexicon::ReadingConstraint>& pattern, size_t topK,
-                                  std::vector<std::pair<std::string, Formosa::Gramambular2::LanguageModel::Unigram>>& out) {
-  out.clear();
-  if (!flat_.loaded() || japanese_ || pattern.empty() || topK == 0 || !userReadings_.empty() ||
-      !excludedPhrasesText_.empty()) {
-    return false;
+namespace {
+
+bool MatchesPattern(const std::vector<FlatLexicon::ReadingConstraint>& pattern, std::string_view key) {
+  size_t start = 0;
+  for (size_t i = 0; i < pattern.size(); ++i) {
+    const size_t end = key.find(kSeparator, start);
+    if ((end == std::string_view::npos) != (i + 1 == pattern.size())) return false;
+    const std::string_view syl = key.substr(start, end == std::string_view::npos ? end : end - start);
+    if (!FlatLexicon::matchesSyllable(pattern[i], syl)) return false;
+    start = end + 1;
   }
-  std::vector<FlatLexicon::TopMatch> top;
-  if (!flat_.matchTopEntries(pattern, topK, top) || top.empty()) return false;
-  out.reserve(top.size());
-  std::string reading;
-  for (const auto& m : top) {
-    if (!flat_.decodeReading(m.group, reading)) continue;
-    const std::string_view valView = flat_.word(m.word);
-    if (valView.empty() || valView == reading) continue;
-    if (IsMacro(valView)) {
-      // Fall back to getUnigrams() so macro expansion and juche_ rules stay in one place.
-      out.clear();
-      return false;
+  return true;
+}
+
+std::string PatternPrefix(const std::vector<FlatLexicon::ReadingConstraint>& pattern) {
+  std::string prefix;
+  for (size_t i = 0; i < pattern.size(); ++i) {
+    if (i) prefix += kSeparator;
+    prefix += pattern[i].symbols;
+    if (pattern[i].anyTone) break;
+  }
+  return prefix;
+}
+
+}  // namespace
+
+std::vector<std::string> Lexicon::matchingTopReadings(const std::vector<FlatLexicon::ReadingConstraint>& pattern,
+                                                      size_t topK) const {
+  if (pattern.empty() || topK == 0) return {};
+  if (!flat_.loaded()) return matchingReadings(pattern);
+  std::vector<std::string> result;
+  flat_.matchTopReadings(pattern, topK, result);
+  if (!userReadings_.empty()) {
+    const std::string prefix = PatternPrefix(pattern);
+    for (auto it = std::lower_bound(userReadings_.begin(), userReadings_.end(), prefix);
+         it != userReadings_.end() && it->starts_with(prefix); ++it) {
+      if (!MatchesPattern(pattern, *it)) continue;
+      if (std::find(result.begin(), result.end(), *it) == result.end()) result.push_back(*it);
     }
-    std::string val(valView);
-    if (IsSimplifiedCharacter(val)) continue;
-    double sc = m.score;
-    if (IsOutsideBig5Character(val)) sc -= kOutsideBig5Penalty;
-    out.emplace_back(reading, Formosa::Gramambular2::LanguageModel::Unigram(std::move(val), sc));
   }
-  return !out.empty();
+  return result;
 }
 
 std::vector<std::string> Lexicon::matchingReadings(const std::vector<FlatLexicon::ReadingConstraint>& pattern,
                                                    size_t limit) const {
   std::vector<std::string> result;
   if (pattern.empty()) return result;
-  auto matchesPattern = [&](std::string_view key) -> bool {
-    size_t start = 0;
-    for (size_t i = 0; i < pattern.size(); ++i) {
-      const size_t end = key.find(kSeparator, start);
-      if ((end == std::string_view::npos) != (i + 1 == pattern.size())) return false;
-      const std::string_view syl = key.substr(start, end == std::string_view::npos ? end : end - start);
-      if (!FlatLexicon::matchesSyllable(pattern[i], syl)) return false;
-      start = end + 1;
-    }
-    return true;
-  };
-  auto buildPrefix = [&]() -> std::string {
-    std::string prefix;
-    for (size_t i = 0; i < pattern.size(); ++i) {
-      if (i) prefix += kSeparator;
-      prefix += pattern[i].symbols;
-      if (pattern[i].anyTone) break;
-    }
-    return prefix;
-  };
   if (flat_.loaded()) {
     flat_.matchReadings(pattern, result, limit);
     if (!userReadings_.empty() && (!limit || result.size() < limit)) {
-      const std::string prefix = buildPrefix();
+      const std::string prefix = PatternPrefix(pattern);
       for (auto it = std::lower_bound(userReadings_.begin(), userReadings_.end(), prefix);
            it != userReadings_.end() && it->starts_with(prefix); ++it) {
-        if (!matchesPattern(*it)) continue;
+        if (!MatchesPattern(pattern, *it)) continue;
         if (std::find(result.begin(), result.end(), *it) == result.end()) {
           result.push_back(*it);
           if (limit && result.size() >= limit) break;
@@ -1069,8 +1063,8 @@ std::vector<std::string> Lexicon::matchingReadings(const std::vector<FlatLexicon
     }
     return result;
   }
-  for (auto& key : matchingReadings(buildPrefix(), pattern.size())) {
-    if (matchesPattern(key)) {
+  for (auto& key : matchingReadings(PatternPrefix(pattern), pattern.size())) {
+    if (MatchesPattern(pattern, key)) {
       result.push_back(std::move(key));
       if (limit && result.size() >= limit) break;
     }
