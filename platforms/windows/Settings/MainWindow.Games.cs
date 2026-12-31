@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using CommunityToolkit.WinUI.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -45,14 +46,21 @@ public sealed partial class MainWindow {
   private static IEnumerable<string> GameKeys(string[] game, int field) =>
     game.Length > field ? game[field].Split(',', StringSplitOptions.RemoveEmptyEntries) : [];
 
-  private static void SetChatKey(string name, string key, bool on) => ChangeGame(name, game => {
-    var keys = GameKeys(game, 2).Where(other => other != key);
-    var others = GameKeys(game, 3).Where(other => other != key);
-    if (on) keys = keys.Append(key);
-    else others = others.Append(key);
-    string[] changed = [game[0], game[1], string.Join(',', keys)];
-    return others.Any() ? [.. changed, string.Join(',', others)] : changed;
-  });
+  private static void SetChatKey(string name, string key, bool on) {
+    using RegistryKey registry = Registry.CurrentUser.CreateSubKey(Key);
+    if (SetGameChatKey(registry.GetValue("GameApps") as string ?? "", name, key, on) is { } changed) {
+      registry.SetValue("GameApps", changed, RegistryValueKind.String);
+    }
+  }
+
+  // The stored list with the key set to open the app's chats or not, null when it is empty: the engine's rule
+  // (Settings/GameApps.cpp).
+  [DllImport("ProjectKeyStats.dll", ExactSpelling = true)]
+  [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
+  [return: MarshalAs(UnmanagedType.LPUTF8Str)]
+  private static extern string? SetGameChatKey([MarshalAs(UnmanagedType.LPUTF8Str)] string stored,
+                                               [MarshalAs(UnmanagedType.LPUTF8Str)] string name,
+                                               [MarshalAs(UnmanagedType.LPUTF8Str)] string key, bool opens);
 
   // Last on the page, in its spacing: no panel of their own, which would take a gap when empty.
   private readonly List<SettingsExpander> gameCards = new();
