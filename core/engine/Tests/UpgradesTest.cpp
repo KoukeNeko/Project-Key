@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "engines/Composer.h"
+#include "engines/zhuyin/ZhuyinModel.h"
 #include "controller/Controller.h"
 #include "KeyOdds.h"
 #include "model/MixedWords.h"
@@ -1798,6 +1799,29 @@ void TestRoute1Models(std::shared_ptr<Lexicon> lm) {
       }
     }
     std::remove(truncPath.c_str());
+  }
+
+  // 6. Pattern-pruned matchingReadings & ZhuyinModel abbreviated wildcard lookup.
+  {
+    using RC = ProjectKey::FlatLexicon::ReadingConstraint;
+    assert(ProjectKey::FlatLexicon::matchesSyllable(RC{"ㄐㄧㄣ", false, false}, "ㄐㄧㄣ"));
+    assert(!ProjectKey::FlatLexicon::matchesSyllable(RC{"ㄐㄧㄣ", false, false}, "ㄐㄧㄣˋ"));
+    assert(ProjectKey::FlatLexicon::matchesSyllable(RC{"ㄐㄧㄣ", true, false}, "ㄐㄧㄣˋ"));
+    assert(!ProjectKey::FlatLexicon::matchesSyllable(RC{"ㄐㄧㄣ", true, false}, "ㄐㄧㄥ"));
+    assert(ProjectKey::FlatLexicon::matchesSyllable(RC{"ㄒ", true, true}, "ㄒㄧㄢˋ"));
+
+    const std::vector<RC> pat{RC{"ㄐㄧㄣ", true, false}, RC{"ㄊㄧㄢ", true, false}};
+    const auto one = lm->matchingReadings(pat, /*limit=*/1);
+    assert(one.size() == 1);
+    const auto all = lm->matchingReadings(pat);
+    assert(!all.empty() && std::find(all.begin(), all.end(), one[0]) != all.end());
+    assert(std::find(all.begin(), all.end(), "ㄐㄧㄣ-ㄊㄧㄢ") != all.end());
+
+    ProjectKey::ZhuyinModel zm(lm, /*abbreviated=*/true, /*fuzzy=*/false);
+    assert(zm.hasUnigrams("ㄒ*-ㄧ*"));
+    const auto wild = zm.getUnigrams("ㄒ*-ㄧ*");
+    assert(!wild.empty());
+    for (size_t i = 1; i < wild.size(); ++i) assert(wild[i - 1].score() >= wild[i].score());
   }
 
   std::printf("  [ok] Route 1 Models (PKBM0003 phonetic, PKRR0001 reward/guard, PKBP0001 BPE/GQA/corrupt headers)\n");

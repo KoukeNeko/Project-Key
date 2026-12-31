@@ -88,6 +88,8 @@ void LatticeDecoder::Rerank::releaseScratch() {
   ScratchBuffer<float>().swap(sc.a);
   ScratchBuffer<float>().swap(sc.out);
   ScratchBuffer<float>().swap(sc.hidden);
+  ScratchBuffer<float>().swap(sc.all);
+  ScratchBuffer<float>().swap(sc.widened);
   ScratchBuffer<float>().swap(sc.maskedA);
 }
 
