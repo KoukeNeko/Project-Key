@@ -117,7 +117,7 @@ if [ -f "$TRAINED/japanese.txt" ]; then cp ../../core/data/japanese-context.bin 
 if [ -f "$TRAINED/models-version.txt" ]; then cp "$TRAINED/models-version.txt" "$APP/Contents/Resources/"; fi
 # Their licenses and sources go with them.
 if [ -f "$TRAINED/data.txt" ] || [ -f "$TRAINED/bigram.bin" ]; then
-  cp ../../tools/bigram-trainer/MODELS-NOTICE.txt ../../tools/bigram-trainer/LICENSE-LGPL-2.1.txt "$APP/Contents/Resources/"
+  cp ../../tools/bigram-trainer/MODELS-NOTICE.txt ../../tools/bigram-trainer/LICENSE-LGPL-2.1.txt ../../LICENSES/Apache-2.0.txt "$APP/Contents/Resources/"
 fi
 
 # The settings app (Sources/SettingsApp): the same settings window, opened without the input menu.

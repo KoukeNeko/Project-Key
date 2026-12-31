@@ -225,8 +225,9 @@ std::string AddOnVersion(const AddOn& addOn) {
 }
 
 std::shared_ptr<ReleasesRow> ModelsRow(XamlWindow& window, ContentControl slot) {
+  std::vector<std::string> required(kModelsRequiredFiles.begin(), kModelsRequiredFiles.end());
   return std::make_shared<ReleasesRow>(
-      ReleasesRow{&window, slot, kModelsReleasePrefix, {"data.txt", "bigram.bin", "chars.bin"}, DownloadedModels()});
+      ReleasesRow{&window, slot, kModelsReleasePrefix, std::move(required), DownloadedModels()});
 }
 
 std::shared_ptr<ReleasesRow> AddOnRow(XamlWindow& window, ContentControl slot, const AddOn& addOn) {

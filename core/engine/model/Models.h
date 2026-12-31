@@ -3,6 +3,7 @@
 // settings windows, which do not link the engine, show the version the engine uses.
 #pragma once
 
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -16,6 +17,12 @@ namespace ProjectKey {
 // Route 1 reranker pack (PKSM0003 16L + PKBM0003 phonetic 24L + PKRR0001 reward 24L + PKBP0001 BPE 20L)
 // so older installed releases never download formats their engine cannot load.
 inline constexpr const char* kModelsReleasePrefix = "modelsv3-";
+
+// Complete modelsv3-* release asset set required before an in-app updater accepts and activates a release.
+inline constexpr std::array<const char*, 10> kModelsRequiredFiles = {
+    "data.txt",   "bigram.bin", "chars.bin",          "sentence.bin",         "bidir.bin",
+    "reward.bin", "pkbpe.bin",  "MODELS-NOTICE.txt",  "LICENSE-LGPL-2.1.txt", "Apache-2.0.txt",
+};
 
 inline bool IsModelsReleaseDate(std::string_view date) {
   if (date.size() != 10) return false;

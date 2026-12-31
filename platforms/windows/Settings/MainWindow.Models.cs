@@ -61,6 +61,11 @@ public sealed partial class MainWindow {
   [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPUTF8Str)]
   private static extern string? ModelsReleasePrefix();
 
+  [System.Runtime.InteropServices.DllImport("ProjectKeyStats.dll", ExactSpelling = true)]
+  [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.AssemblyDirectory)]
+  [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPUTF8Str)]
+  private static extern string? ModelsRequiredFiles();
+
   private static AddOn LoadOcrModel() {
     string[] parts = (OcrModelManifest() ?? throw new InvalidOperationException("OcrModelManifest")).Split('\t');
     return new(UserFolder(parts[0]), parts[1], parts[2..], "移除本機 OCR 模型？",
@@ -109,9 +114,11 @@ public sealed partial class MainWindow {
   // Loaded from core/engine/model/Models.h via ProjectKeyStats.dll.
   private static readonly string ModelsPrefix =
       ModelsReleasePrefix() ?? throw new InvalidOperationException("ModelsReleasePrefix");
+  private static readonly string[] ModelsRequired =
+      (ModelsRequiredFiles() ?? throw new InvalidOperationException("ModelsRequiredFiles")).Split('\t');
 
   internal static Releases ModelsReleases(CommunityToolkit.WinUI.Controls.SettingsCard card) =>
-      new(card, ModelsPrefix, ["data.txt", "bigram.bin", "chars.bin"], DownloadedModels, () => ModelsVersion(ModelsInUse()),
+      new(card, ModelsPrefix, ModelsRequired, DownloadedModels, () => ModelsVersion(ModelsInUse()),
           InstalledModelsText, shown => shown);
 
   // Its version or the newer one offered, and 移除 once one is downloaded.
