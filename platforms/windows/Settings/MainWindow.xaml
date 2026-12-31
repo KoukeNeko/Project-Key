@@ -107,7 +107,7 @@
             <ComboBox x:Name="InterfacePicker" />
           </tk:SettingsCard>
           <TextBlock x:Name="Localized19" Margin="0,0,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="應用程式" />
-          <tk:SettingsCard x:Name="ModePerAppCard" Header="記住各 App 的輸入狀態" Description="切回 App 時恢復輸入語言、繁簡及全半形狀態">
+          <tk:SettingsCard x:Name="ModePerAppCard" Header="記住各 App 的輸入狀態" Description="返回應用程式時，恢復原先的輸入語言、繁簡及全半形狀態">
             <ToggleSwitch x:Name="ModePerApp" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
           <tk:SettingsCard x:Name="ShowModeOnFocusCard" Header="聚焦時顯示輸入模式" Description="切換視窗或點入輸入框時，顯示目前的輸入模式">
@@ -247,11 +247,11 @@
           <tk:SettingsCard x:Name="SimplifiedToggleCard" Header="快捷鍵切換繁簡" Description="繁體中文與簡體中文都啟用時可用">
             <ToggleSwitch x:Name="SimplifiedToggle" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
-          <tk:SettingsCard x:Name="SimplifiedKeyCard" Header="繁簡切換鍵" Description="點擊後按下想設定的組合鍵或功能鍵（Esc 取消）">
+          <tk:SettingsCard x:Name="SimplifiedKeyCard" Header="繁簡切換鍵" Description="點選後按下組合鍵或功能鍵（按 Esc 取消）">
             <ToggleButton x:Name="SimplifiedKeyButton" MinWidth="160" />
           </tk:SettingsCard>
           <TextBlock x:Name="Localized89" Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="全半形" />
-          <tk:SettingsCard x:Name="Localized90" Header="Shift+Space 切換全形" Description="全形時英數與符號打成全形">
+          <tk:SettingsCard x:Name="Localized90" Header="Shift+Space 切換全形" Description="全形模式下，英數字元與符號以全形輸入">
             <ToggleSwitch x:Name="FullWidthToggle" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
           <TextBlock x:Name="Localized93" Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="標點符號" />
@@ -261,14 +261,14 @@
               <x:String>Ctrl</x:String>
             </ComboBox>
           </tk:SettingsCard>
-          <tk:SettingsCard x:Name="HalfWidthPunctuationCard" Header="標點寬度" Description="中文模式的標點打成全形或半形；選「自訂」可逐個指定">
+          <tk:SettingsCard x:Name="HalfWidthPunctuationCard" Header="標點寬度" Description="設定中文模式的標點寬度。選擇「自訂」可逐一設定。">
             <ComboBox x:Name="HalfWidthPunctuation" MinWidth="160">
               <ComboBoxItem x:Name="FullWidthMarksItem" Content="全形" />
               <ComboBoxItem x:Name="HalfWidthMarksItem" Content="半形" />
               <ComboBoxItem x:Name="CustomMarksItem" Content="自訂" />
             </ComboBox>
           </tk:SettingsCard>
-          <tk:SettingsCard x:Name="HalfWidthMarksCard" Header="自訂標點寬度" Description="點標點切換：底色填滿是全形，只填左半是半形"
+          <tk:SettingsCard x:Name="HalfWidthMarksCard" Header="自訂標點寬度" Description="選取符號可切換寬度。底色填滿表示全形，僅填滿左半部表示半形。"
                            Visibility="Collapsed" ContentAlignment="Vertical" HorizontalContentAlignment="Stretch">
             <StackPanel x:Name="HalfWidthMarks" />
           </tk:SettingsCard>
@@ -285,10 +285,10 @@
             </StackPanel>
           </tk:SettingsCard>
           <TextBlock x:Name="Localized95" Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="表情符號" />
-          <tk:SettingsCard x:Name="EmojiListCard" Header="表情符號表" Description="按 ~ 開啟；關閉時直接打出～">
+          <tk:SettingsCard x:Name="EmojiListCard" Header="表情符號表" Description="按 ~ 開啟。停用此功能時，按 ~ 直接輸入～。">
             <ToggleSwitch x:Name="EmojiList" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
-          <tk:SettingsCard x:Name="EmojiKeyCard" Header="表情符號表鍵" Description="點擊後按下想設定的組合鍵或功能鍵（Esc 取消）">
+          <tk:SettingsCard x:Name="EmojiKeyCard" Header="表情符號表鍵" Description="點選後按下組合鍵或功能鍵（按 Esc 取消）">
             <ToggleButton x:Name="EmojiKeyButton" MinWidth="160" />
           </tk:SettingsCard>
           <TextBlock x:Name="Localized100" Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="跨語言轉換（Tab）" />
@@ -310,7 +310,7 @@
           <tk:SettingsCard x:Name="DictationCard" Header="語音輸入（Beta）" Description="按住語音輸入鍵說話，放開後輸入；連按兩下則持續錄音">
             <ToggleSwitch x:Name="Dictation" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
-          <tk:SettingsCard x:Name="DictationKeyCard" Header="語音輸入鍵" Description="點擊後按下想設定的單鍵或組合鍵（Esc 取消）；開啟語音輸入時，這個鍵只用來錄音，App 收不到">
+          <tk:SettingsCard x:Name="DictationKeyCard" Header="語音輸入鍵" Description="點選後按下單鍵或組合鍵（按 Esc 取消）。啟用語音輸入時，此按鍵專供錄音，不會傳送至應用程式。">
             <ToggleButton x:Name="DictationKeyButton" MinWidth="160" />
           </tk:SettingsCard>
           <tk:SettingsCard x:Name="MicrophoneCard" Header="麥克風">
@@ -346,7 +346,7 @@
           <tk:SettingsCard x:Name="OcrCard" Header="啟用螢幕取字（OCR）" Description="框選螢幕區域辨識文字或 QR Code，放開後自動複製到剪貼簿">
             <ToggleSwitch x:Name="Ocr" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
-          <tk:SettingsCard x:Name="OcrKeyCard" Header="螢幕取字快捷鍵" Description="點擊後按下想設定的組合鍵或功能鍵（Esc 取消）">
+          <tk:SettingsCard x:Name="OcrKeyCard" Header="螢幕取字快捷鍵" Description="點選後按下組合鍵或功能鍵（按 Esc 取消）">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <ToggleButton x:Name="OcrKeyButton" MinWidth="160" />
               <Button x:Name="OcrKeyResetButton" Content="重設" />
@@ -499,7 +499,7 @@
             <ToggleSwitch x:Name="NextDoubtful" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
           <TextBlock x:Name="Localized148" Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="操作方式" />
-          <tk:SettingsCard x:Name="Localized149" Header="選字鍵" Description="選字時用這些鍵選取；設為字母時，選字中按這些字母不會接著打字">
+          <tk:SettingsCard x:Name="Localized149" Header="選字鍵" Description="使用指定按鍵選取候選字。選字期間，指定的字母鍵僅用於選字。">
             <ComboBox x:Name="SelectionKeys" MinWidth="160">
               <x:String>123456789</x:String>
               <x:String>asdfghjkl</x:String>
@@ -510,14 +510,14 @@
           <tk:SettingsCard x:Name="CustomSelectionKeysCard" Header="自訂選字鍵" Visibility="Collapsed">
             <TextBox x:Name="CustomSelectionKeys" MinWidth="160" MaxLength="9" PlaceholderText="asdfghjkl" />
           </tk:SettingsCard>
-          <tk:SettingsCard x:Name="KeypadPicksCard" Header="數字鍵盤選字" Description="打字時用數字鍵盤選候選列的字">
+          <tk:SettingsCard x:Name="KeypadPicksCard" Header="數字鍵盤選字" Description="輸入時可使用數字鍵盤選取候選字">
             <ToggleSwitch x:Name="KeypadPicks" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
           <tk:SettingsCard x:Name="Localized153" Header="滾輪捲動候選列" Description="暫不支援" IsEnabled="False">
             <ToggleSwitch x:Name="Localized154" OffContent="關閉" OnContent="開啟" IsOn="False" />
           </tk:SettingsCard>
           <TextBlock x:Name="Localized156" Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="組字與送出" />
-          <tk:SettingsCard x:Name="SpaceActionCard" Header="空白鍵" Description="組字時按空白鍵的動作；注音還沒打完時一律當作一聲，選「無動作」時按 ↓ 選字">
+          <tk:SettingsCard x:Name="SpaceActionCard" Header="空白鍵" Description="設定組字時的空白鍵功能。注音尚未輸入完整時，空白鍵一律輸入第一聲。選擇「無動作」時，按 ↓ 選字。">
             <ComboBox x:Name="SpaceAction" MinWidth="160">
               <ComboBoxItem x:Name="Translated31" Content="選字" />
               <ComboBoxItem x:Name="Translated32" Content="輸入空白" />

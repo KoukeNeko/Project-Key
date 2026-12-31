@@ -127,7 +127,7 @@ public sealed partial class MainWindow {
         if (allowLoneModifier && pendingModifierVk == vk && heldModVks.Count == 0) {
           FinishCapture(vk, 0);
         } else {
-          string preview = heldModVks.Count > 0 ? FormatModifiersPrefix(ModifiersFrom(heldModVks)) + "…" : InterfaceLanguage.Text("請按壓組合鍵");
+          string preview = heldModVks.Count > 0 ? FormatModifiersPrefix(ModifiersFrom(heldModVks)) + "…" : InterfaceLanguage.Text("請按下組合鍵");
           DispatcherQueue.TryEnqueue(() => { if (recording) button.Content = preview; });
         }
         return (IntPtr)1;
@@ -186,7 +186,7 @@ public sealed partial class MainWindow {
         SetButton(false, FormatHotkey(savedVk, savedMods));
         return;
       }
-      button.Content = InterfaceLanguage.Text("請按壓組合鍵");
+      button.Content = InterfaceLanguage.Text("請按下組合鍵");
     };
 
     button.Unchecked += (_, _) => {

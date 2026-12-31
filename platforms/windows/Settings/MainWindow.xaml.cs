@@ -172,8 +172,8 @@ public sealed partial class MainWindow : Window {
       if (emojiVk == 0) emojiVk = DefaultEmojiVk;
       int emojiMods = Read("EmojiModifiers", DefaultEmojiMods) & (ModControl | ModAlt | ModShift);
       EmojiListCard.Description = (emojiVk == DefaultEmojiVk && emojiMods == DefaultEmojiMods)
-          ? InterfaceLanguage.Text("按 ~ 開啟；關閉時直接打出～")
-          : InterfaceLanguage.Text("按 %s 開啟；~ 直接打出～").Replace("%s", FormatHotkey(emojiVk, emojiMods));
+          ? InterfaceLanguage.Text("按 ~ 開啟。停用此功能時，按 ~ 直接輸入～。")
+          : InterfaceLanguage.Text("按 %s 開啟。按 ~ 直接輸入～。").Replace("%s", FormatHotkey(emojiVk, emojiMods));
     }
     EmojiList.Toggled += (_, _) => UpdateEmojiUi();
     BindHotkey(EmojiKeyButton, "EmojiKey", "EmojiModifiers", DefaultEmojiVk, DefaultEmojiMods,

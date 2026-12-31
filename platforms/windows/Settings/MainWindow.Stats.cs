@@ -140,7 +140,7 @@ public sealed partial class MainWindow {
       File.GetAttributes(path);
       ClearStatsButton.IsEnabled = true;
     } catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) {
-      StatsReport.Children.Add(StatText(InterfaceLanguage.Text("尚無統計。開啟後打字，再切回這裡更新。")));
+      StatsReport.Children.Add(StatText(InterfaceLanguage.Text("尚無統計資料。啟用統計並輸入文字後，返回此頁查看更新。")));
       return;
     } catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
       showFailure(InterfaceLanguage.Text("無法讀取檔案。請確認存取權限，關閉占用檔案的程式後重試。"));
