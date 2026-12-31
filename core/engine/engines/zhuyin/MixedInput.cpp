@@ -860,6 +860,7 @@ void ZhuyinComposer::addNumberSpanEdges(KeyRun& run, size_t start, size_t i, boo
   auto& [rawKeys, isDigit, isKept, runStart, N, hasCap, ending, edges, singleZhuyin, hasSingleZhuyin, reorderedAt, reorderedFirst, canStartRun, endsNumber] = run;
   const BopomofoKeyboardLayout* layout = reading_.keyboardLayout();
   const bool contChunk = !trailing && numberChunkStarts[i];
+  const bool afterWord = trailing || (i == 0 && hasCap);  // pass3, or A4, whose A the app typed
   size_t digits = 0;
   bool hasDoubleDot = false;
   for (size_t j = i + 1; j <= N && j - i <= kMaxNumberSpan + 8 && IsNumberKey(rawKeys[j - 1]); j++) {
@@ -873,8 +874,8 @@ void ZhuyinComposer::addNumberSpanEdges(KeyRun& run, size_t start, size_t i, boo
     bool breakBeforeDots = j - i == kMaxNumberSpan && j + 1 < N && rawKeys[j] == '.' && rawKeys[j + 1] == '.';
     bool atLimit = j - i >= kMaxNumberSpan &&
                    (j == N || !IsNumberKey(rawKeys[j]) || std::isdigit(static_cast<unsigned char>(rawKeys[j])));
-    bool lone = trailing ? (digits == 1 && !point && isToneKey(rawKeys[i]))
-                         : (contChunk || isKept[j - 1] || (isDigit[j - 1] && !reading_.isValidKey(rawKeys[j - 1])));  // startsNumber's
+    bool lone = (afterWord && digits == 1 && !point && isToneKey(rawKeys[i])) ||
+                (!trailing && (contChunk || isKept[j - 1] || (isDigit[j - 1] && !reading_.isValidKey(rawKeys[j - 1]))));  // startsNumber's
     bool allowPointEnd = lastPoint || atLimit || breakBeforeDots || (point && ((!trailing && isKept[j - 1]) || hasDoubleDot));
     if (leadingMultiDot) {
       if (!allowPointEnd && point) continue;
@@ -939,7 +940,7 @@ void ZhuyinComposer::addNumberEdges(KeyRun& run, size_t i, bool onlyDigits,
   if (!mixedConfig_.englishEnabled) return;
   bool leadingMultiDot = rawKeys[i] == '.' && i + 1 < N && rawKeys[i + 1] == '.';
   if (!IsNumberKey(rawKeys[i]) || (rawKeys[i] == '.' && !leadingMultiDot) ||
-      (i == 0 && hasCap && !leadingMultiDot) || (i > 0 && isKept[i - 1])) return;
+      (i > 0 && isKept[i - 1])) return;
   if (i > 0 && onlyDigits && !numberChunkStarts[i]) return;
   // 20400 is no 但 with 00 after it, nor 薪水56000 值 with 000; 請打02 has a number after 打.
   size_t first = i;
@@ -1008,7 +1009,7 @@ void ZhuyinComposer::addFormattedNumberEdges(KeyRun& run, size_t i,
   if (!mixedConfig_.englishEnabled) return;
   const std::string& rawKeys = run.rawKeys;
   const size_t N = run.N;
-  if (!std::isdigit(static_cast<unsigned char>(rawKeys[i])) || (i == 0 && run.hasCap) || (i > 0 && run.isKept[i - 1])) {
+  if (!std::isdigit(static_cast<unsigned char>(rawKeys[i])) || (i > 0 && run.isKept[i - 1])) {
     return;
   }
 
