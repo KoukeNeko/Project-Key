@@ -44,14 +44,15 @@ JAPANESE_TAG=japanese-2026-12-07
 for file in japanese.txt japanese-bigram.bin japanese-readings.tsv JAPANESE-NOTICE.txt; do
   curl -fsSL --retry 3 -o "$tmp/$file" "${URL%/*}/$JAPANESE_TAG/$file"
 done
-# Verify every downloaded file inside the staging directory before replacing .cache/.
+# Verify every downloaded file inside the staging directory before moving verified files into .cache/.
 (
   cd "$tmp"
   # Git Bash on Windows has sha256sum but no shasum; macOS has shasum.
   cat ../models.sha256 ../japanese.sha256 | if command -v sha256sum >/dev/null; then sha256sum -c -; else shasum -a 256 -c -; fi
-  # The builds install it with the models; the settings window shows it.
-  echo "${TAG#modelsv3-}" > models-version.txt
 )
-rm -rf .cache
-mv "$tmp" .cache
+mkdir -p .cache
+mv "$tmp"/* .cache/
+# Written last so .cache/models-version.txt only advances once every verified file is in place.
+echo "${TAG#modelsv3-}" > .cache/models-version.txt
+rm -rf "$tmp"
 trap - EXIT

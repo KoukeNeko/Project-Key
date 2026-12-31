@@ -189,7 +189,7 @@ pkbpe.bin
   4 KV heads with GQA, width 768, SwiGLU FFN 2048, RoPE, context 512, 32,768
   Traditional Chinese BPE vocabulary pruned from Gemma 4's tokenizer
   [google/gemma-4-E2B / google/gemma-4-E4B, Apache License 2.0, see
-  Apache-2.0.txt], ~136M parameters, stored as Group-32 symmetric 4-bit
+  Apache-2.0.txt], ~151M parameters, stored as Group-32 symmetric 4-bit
   integers with FP16 scales and row-wise INT8 embeddings in PKBP0001 format).
   Trained on the same strictly 6-gram folded-decontaminated Taiwan Traditional
   Chinese corpus with subword logit and sequence distillation from Apache-2.0
@@ -398,7 +398,7 @@ pkbpe.bin
   子詞因果語言模型重排權重（20 層、GQA 12 查詢頭／4 KV 頭、寬度 768、SwiGLU
   FFN 2048、RoPE、上下文 512、自 Gemma 4 分詞器 [google/gemma-4-E2B／
   google/gemma-4-E4B，Apache License 2.0，條文見 Apache-2.0.txt] 裁切之
-  32,768 繁體中文 BPE 子詞表，約 1.36 億參數，以 Group-32 對稱 4 位元整數搭配
+  32,768 繁體中文 BPE 子詞表，約 1.51 億參數，以 Group-32 對稱 4 位元整數搭配
   FP16 縮放係數及逐列 INT8 詞嵌入儲存為 PKBP0001 格式）。以上列完成折疊 6-gram
   零重疊去污之臺灣繁體中文語料訓練，結合 Apache License 2.0 之 Gemma 4 教師模型
   （google/gemma-4-E2B，https://huggingface.co/google/gemma-4-E2B；

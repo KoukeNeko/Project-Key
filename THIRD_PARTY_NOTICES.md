@@ -612,7 +612,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 可自由替換或刪除；未提供時改用基礎排序。
 
-僅包含詞雙連／三連統計（`bigram.bin`，約 2.67 億字多領域語料 `min_count=4`）、字元三元組統計（`chars.bin`）與四組 Group-32 對稱 4 位元整數量化神經語言模型：`sentence.bin`（16 層、12 頭、寬度 768，約 1.20 億參數，字元級單向 GPT-2 `PKSM0003`）、`bidir.bin`（24 層、12 頭、寬度 768，約 1.77 億參數，注音條件雙向遮罩模型 `PKBM0003`，由 `google-bert/bert-base-chinese` 裁切至 8,726 字詞表並經 Llama-Pro 擴展至 24 層）、`reward.bin`（24 層、12 頭、寬度 768，約 1.77 億參數，判別式整句獎勵重排模型 `PKRR0001`）與 `pkbpe.bin`（20 層、GQA 12Q/4KV、寬度 768、SwiGLU FFN 2048、32,768 繁體中文 BPE 子詞表，約 1.36 億參數，子詞因果重排模型 `PKBP0001`），**不含任何原始訓練文本**。
+僅包含詞雙連／三連統計（`bigram.bin`，約 2.67 億字多領域語料 `min_count=4`）、字元三元組統計（`chars.bin`）與四組 Group-32 對稱 4 位元整數量化神經語言模型：`sentence.bin`（16 層、12 頭、寬度 768，約 1.20 億參數，字元級單向 GPT-2 `PKSM0003`）、`bidir.bin`（24 層、12 頭、寬度 768，約 1.77 億參數，注音條件雙向遮罩模型 `PKBM0003`，由 `google-bert/bert-base-chinese` 裁切至 8,726 字詞表並經 Llama-Pro 擴展至 24 層）、`reward.bin`（24 層、12 頭、寬度 768，約 1.77 億參數，判別式整句獎勵重排模型 `PKRR0001`）與 `pkbpe.bin`（20 層、GQA 12Q/4KV、寬度 768、SwiGLU FFN 2048、32,768 繁體中文 BPE 子詞表，約 1.51 億參數，子詞因果重排模型 `PKBP0001`），**不含任何原始訓練文本**。
 
 訓練語料來自臺灣繁體中文多源混合語料：`chars.bin` 使用下表無額外標註之基礎語料（約 **1.64 億字**）；`bigram.bin`（約 **2.67 億字**）與四組神經整句模型（`sentence.bin`、`bidir.bin`、`reward.bin`、`pkbpe.bin`）另納入標示「`bigram.bin`、四組神經模型」之擴充多領域語料；標示「僅四組神經模型」者只用於神經模型，所有語料皆與評測集完成折疊 6-gram 零重疊去污：
 
