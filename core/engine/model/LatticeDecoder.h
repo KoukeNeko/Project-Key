@@ -18,6 +18,7 @@
 #include "model/CharModel.h"
 #include "model/PersonalModel.h"
 #include "common/ScratchBuffer.h"
+#include "model/PKBPEModel.h"
 #include "model/SentenceModel.h"
 #include "model/UserChoices.h"
 #include "UserOverrideModel.h"
@@ -133,6 +134,7 @@ class LatticeDecoder {
   static constexpr double kSentencePairGap = 5.0;
   static constexpr double kSentenceSkipGap = 3.0;
   static constexpr double kSentenceSwapMargin = 0.05;
+  static constexpr double kMultiStageSwapMargin = 0.35;
   static constexpr double kRareReadingSwap = 6.0;
   static constexpr double kReadingWeight = 0.7;
   static constexpr double kReadingCap = 3.5;
@@ -162,6 +164,9 @@ class LatticeDecoder {
   const std::string& hanBefore() const { return hanBefore_; }
   void setSentenceModel(std::shared_ptr<const SentenceModel> sentences);
   void setBidirectionalModel(std::shared_ptr<const SentenceModel> bidirectional);
+  void setRewardModel(std::shared_ptr<const SentenceModel> reward);
+  void setPKBPEModel(std::shared_ptr<const PKBPEModel> pkbpe);
+  const std::string& rawTextBefore() const { return rawTextBefore_; }
   void setDeferredRerank(bool deferred) { deferRerank_ = deferred; }
   void setUserChoices(std::shared_ptr<UserChoices> userChoices);
   void setProfile(DecodeProfile profile) {
@@ -242,6 +247,9 @@ class LatticeDecoder {
   int64_t userChoicesDay_ = -1;
   std::shared_ptr<const SentenceModel> sentences_;
   std::shared_ptr<const SentenceModel> bidirectional_;
+  std::shared_ptr<const SentenceModel> reward_;
+  std::shared_ptr<const PKBPEModel> pkbpe_;
+  std::string rawTextBefore_;
   bool deferRerank_ = false;
   bool refinePending_ = false;
   mutable SentenceModel::Cache sentenceCache_;

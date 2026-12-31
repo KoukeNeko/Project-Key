@@ -27,6 +27,7 @@
 #include "model/CharModel.h"
 #include "model/Lexicon.h"
 #include "model/MixedWords.h"
+#include "model/PKBPEModel.h"
 #include "model/PersonalModel.h"
 #include "model/SentenceModel.h"
 #include "model/UserChoices.h"
@@ -66,7 +67,9 @@ struct Environment {
   std::shared_ptr<const Bigram> bigram;
   std::shared_ptr<const CharModel> chars;
   std::shared_ptr<const SentenceModel> sentences;      // reranks whole sentences (Composer::setSentenceModel)
-  std::shared_ptr<const SentenceModel> bidirectional;  // optional PKBM0001/PKBM0002 masked LM rescorer (bidir.bin)
+  std::shared_ptr<const SentenceModel> bidirectional;  // optional PKBM0001/PKBM0002/PKBM0003 masked LM rescorer (bidir.bin)
+  std::shared_ptr<const SentenceModel> reward;         // optional PKRR0001 discriminative reward reranker (reward.bin)
+  std::shared_ptr<const PKBPEModel> pkbpe;             // optional PKBP0001 subword causal LM reranker (pkbpe.bin)
   unsigned models = 0;  // counts UseNewestModels loads; controllers make a new composer when it changes
   std::shared_ptr<McBopomofo::UserOverrideModel> userModel;  // replaced by value to clear it
   // 日's, made beside userModel: forgetting a pick clears it whole, which Zhuyin's must outlive.
@@ -102,6 +105,7 @@ struct Environment {
   std::string userPhrasesPath;
   // The versions of the loaded files, phrases.txt and exclude-phrases.txt.
   std::optional<FileVersion> userPhrasesStamp, excludedPhrasesStamp;
+  std::optional<FileVersion> englishPhrasesStamp;                          // english-phrases.txt's, held by mixedWords
   std::optional<FileVersion> japanesePhrasesStamp, japaneseExcludedStamp;  // 日's
   uint64_t userPhrasesVersion = 0;  // changes with each load
   Romanization userPhrasesRomanization = Romanization::kNone;  // the layout's they were read in (Lexicon::loadUserPhrases)
@@ -308,6 +312,8 @@ void ClearPinyinChoices(Environment& env);
 std::string PinyinUserChoicesPath(const Environment& env);
 // exclude-phrases.txt, beside Environment::userPhrasesPath.
 std::string ExcludedPhrasesPath(const Environment& env);
+// The English words 中英混打 takes as English (MixedWords::setUserWords), beside them too, one a line.
+std::string EnglishPhrasesPath(const Environment& env);
 // 日's own words and those it excludes, beside them too, with kana readings ("漢字 か-ん-じ").
 std::string JapanesePhrasesPath(const Environment& env);
 std::string JapaneseExcludedPath(const Environment& env);
@@ -318,7 +324,8 @@ void ReloadLearning(Environment& env);
 // they could be read. Does nothing once attached.
 void AttachLearning(Environment& env, const std::string& folder);
 // Loads Environment::userPhrasesPath into the lexicon when it was written since the last load,
-// or was removed, and likewise 日's (JapanesePhrasesPath) into Environment::japanese once that is read.
+// or was removed, and likewise the English ones into Environment::mixedWords and 日's (JapanesePhrasesPath)
+// into Environment::japanese once that is read.
 void ReloadUserPhrases(Environment& env);
 // symbol-keyboard.txt, beside Environment::userPhrasesPath.
 std::string SymbolTablePath(const Environment& env);
@@ -329,7 +336,7 @@ std::string TextSnippetsPath(const Environment& env);
 // Loads snippets.txt when it changed on disk; never overwrites an unreadable or undecryptable file.
 void ReloadTextSnippets(Environment& env);
 
-// The user's own words (phrases.txt), newest first, that the speech model is asked to spell as they do.
+// The user's own words (phrases.txt and english-phrases.txt in turns), newest first, that the speech model is asked to spell as they do.
 std::vector<std::string> DictationWords(const Environment& env);
 
 // OpenCC's table of Traditional characters to Simplified ones (core/data/TSCharacters.txt), each to

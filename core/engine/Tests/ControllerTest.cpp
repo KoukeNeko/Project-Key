@@ -1700,6 +1700,20 @@ int main(int argc, char** argv) {
   assert(client.panel.caret == 2 && (!client.panelVisible || client.panel.selectedRow == -1));
   EscapeAll(controller, client);
 
+  // Just typed, Space opens the doubtful 城市, but Down and Right the word the typing row shows (#284).
+  settings.set(Setting::kRememberChoices, 0);
+  for (ProjectKey::Key opener : {ProjectKey::Key::kSpace, ProjectKey::Key::kDown, ProjectKey::Key::kRight}) {
+    Type(controller, "ji3ap7183ru.42k7t/6g4tj/6e.4t/6ai6yj3");
+    assert(!client.panel.rows.empty());
+    const std::vector<std::string> shown = client.panel.rows[0];
+    assert(controller.handleKey(Special(opener)));
+    assert(client.panel.selectedRow == 0);
+    if (opener == ProjectKey::Key::kSpace) assert(client.panel.rows[0][0] == "城市" && shown[0] != "城市");
+    else assert(client.panel.rows[0] == shown);
+    EscapeAll(controller, client);
+  }
+  settings.remove(Setting::kRememberChoices);
+
   // Set to the word before the cursor (macOS), the same cursor (今|天) offers the part of 今天
   // before it, 今, and at the end the whole 今天.
   settings.set(Setting::kCandidatePosition, 1);
@@ -4748,6 +4762,112 @@ int main(int argc, char** argv) {
     EscapeAll(controller, client);
   }
 
+  // The user's English words (#282), in english-phrases.txt beside phrases.txt: typed as written there in Zhuyin
+  // and Pinyin, before the bundled words, and read again when only that file changes.
+  {
+    const std::filesystem::path data = std::filesystem::path(__FILE__).parent_path() / "../../data";
+    auto words = std::make_shared<ProjectKey::EnglishWords>();
+    assert(words->load((data / "english-words.txt").string()));
+    Environment own = env;
+    own.mixedWords = std::make_shared<ProjectKey::MixedWords>();
+    assert(own.mixedWords->load((data / "mixed-words").string()));
+    own.isEnglish = [words](const std::string& text) { return words->contains(text); };
+    own.isEnglishPrefix = [words](const std::string& prefix) { return words->hasPrefix(prefix); };
+    const std::string file = EnglishPhrasesPath(own);
+    auto write = [&](const char* text) {
+      std::ofstream(file, std::ios::binary) << text;
+      own.englishPhrasesStamp.reset();  // Windows' clock may not have moved since the last write
+    };
+    FakeClient typed;
+    Controller typing(own, typed);
+    int abbreviated = settings.get(Setting::kAbbreviated);
+    settings.set(Setting::kAbbreviated, 0);
+    auto sent = [&](const char* keys) {
+      typed.committed.clear();
+      Type(typing, keys);
+      assert(typing.handleKey(Special(ProjectKey::Key::kReturn)));
+      return typed.committed;
+    };
+    assert(sent("orca") != "orca" && sent("x86cp3cl3") == "x86很好");
+    const std::string toned = sent("mp4cp3cl3");
+
+    write("\xef\xbb\xbf# 我的詞\r\n  Orca \r\nOrca Slicer\r\nyt-DLP\r\nline\r\nMP4\r\nJI3\r\nX86\r\n");
+    assert(sent("orca") == "Orca" && sent("ji3m/4orca") == "我用Orca" && sent("ji3m/4orca2k7") == "我用Orca的");
+    assert(sent("orca slicer") == "Orca Slicer" && sent("orcaslicer") == "Orca Slicer");
+    assert(sent("open orca") == "open Orca");
+    assert(sent("yt-dlp") == "yt-DLP" && sent("ytdlp") == "yt-DLP");
+    assert(sent("line") == "line");  // not the bundled LINE
+    // Keys that are toned Zhuyin stay so, but for a word that is bundled too.
+    assert(sent("ji3m/4") == "我用" && sent("mp4cp3cl3") == toned && sent("x86cp3cl3") == "X86很好");
+    auto spoken = DictationWords(own);
+    auto orca = std::find(spoken.begin(), spoken.end(), "Orca");
+    assert(orca != spoken.end() && std::find(spoken.begin(), orca, "Orca Slicer") != orca);
+    // Neither list keeps the other out of the few words the speech models take.
+    std::ofstream(own.userPhrasesPath) << "小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ\n大鍵 ㄉㄚˋ-ㄐㄧㄢˋ\nC++\n";
+    spoken = DictationWords(own);
+    assert(spoken.size() > 5 && spoken[0] == "C++" && spoken[1] == "X86" && spoken[2] == "大鍵" && spoken[3] == "JI3" && spoken[4] == "小鍵");
+    // The file just edited says its problem, whatever the other still holds.
+    auto notice = [&] {
+      assert(typing.handleKey(Press("j")) && typing.panel() && !typing.panel()->segments.empty());
+      std::string said = typing.panel()->segments[0];
+      EscapeAll(typing, typed);
+      return said;
+    };
+    own.userPhrasesStamp.reset();
+    assert(notice().starts_with("自訂詞第 3 行"));
+    write("5090\n");
+    assert(notice().starts_with("英文自訂詞第 1 行"));
+
+    std::ofstream(own.userPhrasesPath) << "C++\n";
+    own.userPhrasesStamp.reset();
+    assert(notice().starts_with("自訂詞第 1 行"));
+    std::filesystem::remove(own.userPhrasesPath);
+    write("Orca\n");
+
+    settings.set(Setting::kKeyboardLayout, 5);
+    Type(typing, "orca");
+    assert(typing.panel() && std::any_of(typing.panel()->rows.begin(), typing.panel()->rows.end(), [](const auto& row) {
+      return std::find(row.begin(), row.end(), "Orca") != row.end();
+    }));
+    EscapeAll(typing, typed);
+    settings.set(Setting::kKeyboardLayout, 0);
+
+    // A line that is no such word is said, and the others are still read.
+    const std::string longest(32, 'q'), longer = longest + 'q';
+    for (const char* bad : {"C++", "T恤", "5090", longer.c_str()}) {
+      write((std::string("Orca\n") + bad + "\n").c_str());
+      assert(typing.handleKey(Press("j")));
+      assert(typing.panel() && !typing.panel()->segments.empty() &&
+             typing.panel()->segments[0] == std::string("英文自訂詞第 2 行的「") + bad + "」無法辨識，不會出現");
+      EscapeAll(typing, typed);
+      assert(sent("orca") == "Orca");
+    }
+
+    write(("Q" + longest.substr(1)).c_str());
+    assert(sent(longest.c_str()) == "Q" + longest.substr(1));
+
+    // As Tab reads the keys: the user's words in a phrase, and after a capital the app has typed.
+    write("Rabbit\n.NET\n");
+    ReloadUserPhrases(own);
+    auto resolved = [&](const char* keys, char cap) {
+      return ProjectKey::MixedWords::ResolveEnglish(keys, cap, own.mixedWords.get(), own.isEnglish).value_or("");
+    };
+    assert(resolved("open rabbit", 0) == "open Rabbit" && resolved("open json rabbit", 0) == "open JSON Rabbit");
+    assert(resolved("net", 0) == ".NET" && resolved("et", 'N') == "Net" && resolved("abbit", 'R') == "Rabbit");
+
+    // A file that cannot be read keeps the words it gave, and is read once it can be.
+    write("Orca\n");
+    assert(sent("orca") == "Orca");
+    write("PK-DPAPI-1\n");
+    assert(sent("orca") == "Orca");
+    write("ORCA\n");
+    assert(sent("orca") == "ORCA");
+
+    std::filesystem::remove(file);
+    assert(sent("orca") != "Orca" && sent("line") == "LINE");
+    settings.set(Setting::kAbbreviated, abbreviated);
+  }
+
   // Shift+Space switches full-width: letters, symbols and spaces outside a composition, in 中 and
   // in 英, are typed full-width until it is pressed again.
   KeyEvent shiftSpace = Special(ProjectKey::Key::kSpace);
@@ -5700,7 +5820,8 @@ int main(int argc, char** argv) {
     FakeClient app;
     Controller input(local, app);
     for (auto [keys, sent] : std::vector<std::pair<std::string, std::string>>{
-             {"cl.4", "後"}, {"rum4", "具"}, {"zso3", "餒"}, {"hmji ", "磋"}, {"ji3cl.4", "我後"}}) {
+             {"cl.4", "後"}, {"rum4", "具"}, {"zso3", "餒"}, {"hmji ", "磋"}, {"ji3cl.4", "我後"},
+             {",su3", "你"}, {"oau3", "米"}, {"o1o3", "o1o3"}}) {  // #283: a stray ㄝ or ㄟ goes, an o English took stays
       app.committed.clear();
       Type(input, keys);
       assert(input.handleKey(Special(ProjectKey::Key::kReturn)));
@@ -7324,6 +7445,15 @@ int main(int argc, char** argv) {
       assert(Metrics::PanelY(true, 500, 520, 8, height) + height == 492);
       assert(Metrics::PanelY(false, 500, 520, 8, height) == 528);
     }
+  }
+
+  // Vertical writing: right of the column, left when it does not fit, and neither when both are narrow.
+  assert(Metrics::SideOfLine(300, 300, 254) == Metrics::LineSide::kRight);
+  assert(Metrics::SideOfLine(200, 300, 254) == Metrics::LineSide::kLeft);
+  assert(Metrics::SideOfLine(200, 200, 254) == Metrics::LineSide::kNone);
+  for (int width : {48, 254}) {
+    assert(Metrics::BesideLineX(Metrics::LineSide::kRight, 500, 563, 8, width) == 571);
+    assert(Metrics::BesideLineX(Metrics::LineSide::kLeft, 500, 563, 8, width) + width == 492);
   }
 
   // Panel tail metrics: reserve width for the current total page count's digits, and end the grid

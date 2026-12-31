@@ -1639,7 +1639,7 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply, bool 
     }
     // The windows follow the composition, so they are placed after the document changed.
     HWND window = nullptr;
-    RECT anchor = anchorRect(cookie, target, &window);
+    TextAnchor anchor = anchorRect(cookie, target, &window);
     placeReply(reply, target, &anchor, window);
     target->Release();
   });
@@ -1654,7 +1654,7 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply, bool 
   if (closes) syncOpen(/*leaving=*/false);
 }
 
-void TextService::placeReply(const Protocol::Reply& reply, ITfContext* context, const RECT* anchor, HWND window) {
+void TextService::placeReply(const Protocol::Reply& reply, ITfContext* context, const TextAnchor* anchor, HWND window) {
   const Protocol::Operation* panel = nullptr;
   bool hasWindows = false;
   for (const Protocol::Operation& o : reply.operations) {
@@ -1679,7 +1679,7 @@ void TextService::placeReply(const Protocol::Reply& reply, ITfContext* context, 
   if (hasWindows) place(anchor, window, appDraws);
 }
 
-void TextService::place(const RECT* anchor, HWND window, bool appDraws) {
+void TextService::place(const TextAnchor* anchor, HWND window, bool appDraws) {
   Protocol::Message message{Protocol::Request::kPlace};
   HWND owner = window ? GetAncestor(window, GA_ROOT) : GetForegroundWindow();
   // The field's own window, which the server checks is this process's: in WebView2 and UWP apps
@@ -1689,9 +1689,9 @@ void TextService::place(const RECT* anchor, HWND window, bool appDraws) {
   message.place.clicks = reinterpret_cast<uintptr_t>(clickWindow_);
   message.place.scrolls = true;
   if (reviewing_) message.place.reviewPanel = reviewPanel_;
-  if (anchor && anchor->bottom > anchor->top) {
+  if (anchor && anchor->rect.bottom > anchor->rect.top) {
     // The server draws at physical pixels; an app that is not per-monitor DPI aware measures in its own.
-    POINT corners[2] = {{anchor->left, anchor->top}, {anchor->right, anchor->bottom}};
+    POINT corners[2] = {{anchor->rect.left, anchor->rect.top}, {anchor->rect.right, anchor->rect.bottom}};
     if (owner) {
       for (POINT& corner : corners) LogicalToPhysicalPointForPerMonitorDPI(owner, &corner);
     }
@@ -1700,6 +1700,7 @@ void TextService::place(const RECT* anchor, HWND window, bool appDraws) {
     message.place.top = corners[0].y;
     message.place.right = corners[1].x;
     message.place.bottom = corners[1].y;
+    message.place.verticalText = anchor->verticalText;
   }
   std::optional<Protocol::Reply> reply = engine_.send(message);
   DWORD ownerProcess = 0;
@@ -1746,8 +1747,8 @@ STDMETHODIMP TextService::OnLayoutChange(ITfContext* context, TfLayoutCode code,
   editSession(context, TF_ES_READ, [this, held](TfEditCookie cookie) {
     if (!threadMgr_ || (!windowsShown_ && !dictationShown_)) return;
     HWND window = nullptr;
-    RECT anchor = anchorRect(cookie, held.get(), &window);
-    if (anchor.bottom > anchor.top) place(&anchor, window, false);  // no operations: the windows shown move
+    TextAnchor anchor = anchorRect(cookie, held.get(), &window);
+    if (anchor.rect.bottom > anchor.rect.top) place(&anchor, window, false);  // no operations: the windows shown move
   });
   return S_OK;
 }
@@ -1911,9 +1912,34 @@ void TextService::setComposition(TfEditCookie cookie, ITfContext* context, const
                  (older ? text : Widen(composition.typed)) + separator + Widen(composition.sentence));
 }
 
+// TSF's TSATTRID_Text_VerticalWriting (tsattrs.h), which Word sets on vertical text. An app without
+// it writes horizontally.
+static bool IsVerticalWriting(ITfContext* context, TfEditCookie cookie, ITfRange* range) {
+  static constexpr GUID attributeId = {0x6bba8195, 0x046f, 0x4ea9, {0xb3,0x11,0x97,0xfd,0x66,0xc4,0x27,0x4b}};
+  ITfReadOnlyProperty* property = nullptr;
+  if (context->GetAppProperty(attributeId, &property) != S_OK || !property) return false;
+  VARIANT value{};
+  const bool vertical = property->GetValue(cookie, range, &value) == S_OK && value.vt == VT_BOOL && value.boolVal != VARIANT_FALSE;
+  VariantClear(&value);
+  property->Release();
+  return vertical;
+}
+
+// Whether the app gave no line: horizontal writing needs its height, vertical writing its width.
+static bool IsNoLine(const RECT& rect, bool verticalText) {
+  return verticalText ? rect.right <= rect.left : rect.bottom <= rect.top;
+}
+
+// The caret after the character in `rect`: its right edge, or in vertical writing its bottom edge.
+static void CollapseToTextEnd(RECT& rect, bool verticalText) {
+  if (verticalText) rect.top = rect.bottom;
+  else rect.left = rect.right;
+}
+
 // Anchor the panel before pending Zhuyin without moving the TSF selection.
-RECT TextService::anchorRect(TfEditCookie cookie, ITfContext* context, HWND* window) {
+TextAnchor TextService::anchorRect(TfEditCookie cookie, ITfContext* context, HWND* window) {
   RECT rect{}, field{};
+  bool verticalText = false;
   ITfContextView* view = nullptr;
   if (SUCCEEDED(context->GetActiveView(&view))) {
     view->GetWnd(window);
@@ -1938,16 +1964,17 @@ RECT TextService::anchorRect(TfEditCookie cookie, ITfContext* context, HWND* win
     ITfRange* range = nullptr;
     LONG shifted = 0;
     if (composition_ && SUCCEEDED(composition_->GetRange(&range))) {
+      verticalText = IsVerticalWriting(context, cookie, range);
       range->Collapse(cookie, TF_ANCHOR_START);
       if (panelCaret_ > 0 && SUCCEEDED(range->ShiftEnd(cookie, panelCaret_, &shifted, nullptr)) &&
           shifted == panelCaret_) {
         range->Collapse(cookie, TF_ANCHOR_END);
         rect = rectFor(range);
         // Chromium may only provide geometry for a nonempty range.
-        if (rect.bottom <= rect.top || (!rect.left && !rect.top)) {
+        if (IsNoLine(rect, verticalText) || (!rect.left && !rect.top)) {
           range->ShiftStart(cookie, -previousWidth_, &shifted, nullptr);
           rect = rectFor(range);
-          if (shifted < 0) rect.left = rect.right;
+          if (shifted < 0) CollapseToTextEnd(rect, verticalText);
         }
       } else {
         range->Collapse(cookie, TF_ANCHOR_START);
@@ -1964,14 +1991,20 @@ RECT TextService::anchorRect(TfEditCookie cookie, ITfContext* context, HWND* win
         // screen's corner; the character before the caret has a real one.
         range->Collapse(cookie, TF_ANCHOR_START);
         range->ShiftStart(cookie, -1, &shifted, nullptr);
+        verticalText = IsVerticalWriting(context, cookie, range);
         rect = rectFor(range);
-        if (shifted == -1) rect.left = rect.right;
+        if (shifted == -1) CollapseToTextEnd(rect, verticalText);
         range->Release();
       }
     }
     view->Release();
   }
-  if (composition_ && context == compositionContext_) {
+  // A vertical caret has no height, which below means no position: make it one pixel. CaretTracker
+  // predicts a caret that moves right, so it takes no part.
+  if (verticalText) {
+    if (IsNoLine(rect, verticalText)) rect = {};
+    else rect.bottom = rect.top + 1;
+  } else if (composition_ && context == compositionContext_) {
     auto point = caretTracker_.resolve({double(rect.left), double(rect.top), double(rect.bottom - rect.top)});
     if (point.valid()) {
       rect.left = rect.right = std::lround(point.x);
@@ -1983,11 +2016,11 @@ RECT TextService::anchorRect(TfEditCookie cookie, ITfContext* context, HWND* win
   }
   // A zero-height rect is no position: keep the last real one in the same window.
   if (rect.bottom > rect.top) {
-    lastAnchor_ = rect;
+    lastAnchor_ = {rect, verticalText};
     lastAnchorWindow_ = window ? *window : nullptr;
-    return rect;
+    return lastAnchor_;
   }
-  if (lastAnchor_.bottom > lastAnchor_.top && window && *window == lastAnchorWindow_) return lastAnchor_;
+  if (lastAnchor_.rect.bottom > lastAnchor_.rect.top && window && *window == lastAnchorWindow_) return lastAnchor_;
   rect = {};
   // Apps without a text layout: the system caret.
   GUITHREADINFO info{sizeof(info)};
@@ -1998,7 +2031,7 @@ RECT TextService::anchorRect(TfEditCookie cookie, ITfContext* context, HWND* win
   }
   // Nothing knows the caret: the text field itself (in Chromium, the focused element).
   if (rect.bottom <= rect.top && field.bottom > field.top) rect = {field.left, field.top, field.left, field.bottom};
-  return rect;
+  return {rect};
 }
 
 bool TextService::isTransitory(ITfContext* context) {

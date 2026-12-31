@@ -303,7 +303,7 @@ BOOL PKConsumeClearAllToken(id object) {
 extern "C" intptr_t PKTransformStorage(int32_t, const uint8_t*, intptr_t, uint8_t*);
 
 static NSString *StorageText(const char *key) {
-  NSInteger index = [NSUserDefaults.standardUserDefaults integerForKey:@"InterfaceLanguage"];
+  NSInteger index = [PKDefaults() integerForKey:@"InterfaceLanguage"];
   if (index < 1 || index > 4) {
     NSString *language = NSLocale.preferredLanguages.firstObject;
     index = [language hasPrefix:@"ja"] ? 4 : [language hasPrefix:@"zh-Hans"] ? 2 : [language hasPrefix:@"zh"] ? 1 : 3;
@@ -513,7 +513,7 @@ static void EditUserFile(NSString *name, NSString *header) {
   editor.string = original.empty() ? header : [NSString stringWithUTF8String:original.c_str()];
   scroll.documentView = editor;
   NSAlert *alert = [NSAlert new];
-  alert.messageText = StorageText([name containsString:@"exclude"] ? "排除詞" : "自訂詞");
+  alert.messageText = StorageText([name containsString:@"exclude"] ? "排除詞" : [name hasPrefix:@"english"] ? "英文自訂詞" : "自訂詞");
   alert.accessoryView = scroll;
   [alert addButtonWithTitle:StorageText("儲存")].keyEquivalent = @"";
   [alert addButtonWithTitle:StorageText("取消")];
@@ -530,6 +530,10 @@ void PKEditUserPhrases(void) {
 
 void PKEditExcludedPhrases(void) {
   EditUserFile(@"exclude-phrases.txt", @"# 排除詞\n# 每行寫一個不想在候選列表看到的詞，輸入法會自動推算讀音。\n# 若要指定讀音，請在詞後加一個空格，再寫注音或拼音。\n# 以下三種寫法擇一。使用範例時，請移除行首的 # 和空格。\n# 小鍵\n# 小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ\n# 小鍵 xiao3-jian4\n#\n# 用 - 連接音節，中間不留空格。\n# 注音一聲不標，其他聲調標在音節後，輕聲也放在最後（如 ㄉㄜ˙）。\n# 漢語拼音可跨方案共用，聲調用 1 到 5 表示，5 為輕聲，省略數字則不限聲調。\n# 讀音後可加 @zhuyin 或 @pinyin 限定輸入方式。\n# 選字時按 ⌦ 也能將候選詞加入排除詞清單。\n# 以 # 開頭的行會略過。存檔後，下次打字時生效。\n");
+}
+
+void PKEditEnglishPhrases(void) {
+  EditUserFile(@"english-phrases.txt", @"# 英文自訂詞\n# 每行寫一個英文詞，中英混打時會認成英文，並照這裡的大小寫輸入。\n# 使用範例時，請移除行首的 # 和空格。\n# Orca\n# Orca Slicer\n#\n# 只能用英文字母、數字、半形符號和空格，字母和數字合計至少兩個，其中要有字母。\n# 詞中的符號不必輸入，如 Node.js 輸入 nodejs 即可。\n# 按鍵同時能拼成完整注音時，以注音優先。\n# 以 # 開頭的行會略過。存檔後，下次打字時生效。\n");
 }
 
 void PKEditJapanesePhrases(void) {
@@ -780,7 +784,7 @@ BOOL PKRemoveUserWords(void) {
   ProjectKey::LearningFile::Lock lock(SnippetsFilePath());
   if (!lock) return NO;
   BOOL removed = YES;
-  for (NSString *name in @[ @"phrases.txt", @"exclude-phrases.txt", @"japanese-phrases.txt", @"japanese-exclude-phrases.txt", @(ProjectKey::kTextSnippetsFile), @"typing-stats.txt", @(ProjectKey::kSymbolKeyboardFile) ]) {
+  for (NSString *name in @[ @"phrases.txt", @"exclude-phrases.txt", @"english-phrases.txt", @"japanese-phrases.txt", @"japanese-exclude-phrases.txt", @(ProjectKey::kTextSnippetsFile), @"typing-stats.txt", @(ProjectKey::kSymbolKeyboardFile) ]) {
     NSURL *file = [support URLByAppendingPathComponent:name];
     NSError *error = nil;
     if (![NSFileManager.defaultManager removeItemAtURL:file error:&error] && !(error.domain == NSCocoaErrorDomain && error.code == NSFileNoSuchFileError)) {

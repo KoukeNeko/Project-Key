@@ -132,6 +132,17 @@ std::string_view Bigram::word(uint32_t id) const {
   return {at + sizeof length, length};
 }
 
+bool Bigram::wordEquals(uint32_t id, std::string_view target) const {
+  const size_t need = sizeof(uint16_t) + target.size();
+  const size_t off = offsets_[id];
+  if (off + need > file_.length()) return false;
+  char stackBuf[256];
+  const char* bytes = need <= sizeof(stackBuf) ? reads_.at(file_.data() + off, need, stackBuf) : (file_.data() + off);
+  const uint16_t length = static_cast<uint16_t>(static_cast<unsigned char>(bytes[0]) |
+                                                (static_cast<unsigned char>(bytes[1]) << 8));
+  return length == target.size() && std::memcmp(bytes + sizeof length, target.data(), length) == 0;
+}
+
 uint32_t Bigram::tag(size_t hash) const {
   // Skip unrelated words without touching their mapped pages. Large models
   // need all 32 id bits and still work without the hash shortcut.
@@ -145,7 +156,7 @@ std::optional<uint32_t> Bigram::id(const std::string& value) const {
   const uint32_t fingerprint = tag(hash);
   for (uint32_t i = buckets_[bucket]; i < buckets_[bucket + 1]; ++i) {
     const uint32_t id = entries_[i] ^ fingerprint;
-    if (id < offsets_.size() && word(id) == value) return id;
+    if (id < offsets_.size() && wordEquals(id, value)) return id;
   }
   return std::nullopt;
 }

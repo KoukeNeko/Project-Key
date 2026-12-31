@@ -596,30 +596,56 @@ D2D1_RECT_F CandidateWindow::shownSelectionRect() const {
                      mix(pillFrom_.bottom, pillTo_.bottom));
 }
 
-CandidateWindow::Placement CandidateWindow::placeAt(const PanelContent& content, const RECT& anchor, D2D1_SIZE_F size,
-                                                    int extra, float dpiScale, float proofScale) const {
+CandidateWindow::Placement CandidateWindow::placeAt(const PanelContent& content, const TextAnchor& anchor, D2D1_SIZE_F size,
+                                                    int extra, float dpiScale, float proofScale, int extraWidth) const {
   int width = static_cast<int>(std::ceil(size.width * scale_)), height = static_cast<int>(std::ceil(size.height * scale_));
   if (content.symbolKeyboard && symbolDraggedPos_) {
     RECT frame{symbolDraggedPos_->x, symbolDraggedPos_->y, symbolDraggedPos_->x + width, symbolDraggedPos_->y + height};
-    return {frame, proofBelow_, false};
+    return {frame, proofBelow_, false, Metrics::LineSide::kNone};
   }
-  RECT work = WorkArea(anchor);
+  const RECT& line = anchor.rect;
+  RECT work = WorkArea(line);
   int gap = static_cast<int>(std::lround(kGapToText * dpiScale));
   RECT frame;
-  frame.left = anchor.left - static_cast<int>(std::lround(kAnchorInset * dpiScale));
   int needed = content.symbolKeyboard
                    ? height + extra
                    : PlacementHeight(content.vertical, content.columns, dpiScale,
                                      ProofRowHeight(!content.spelling.empty()) * proofScale, height + extra);
-  bool proofBelow = PlaceAbove(anchor.top - gap - work.top, work.bottom - anchor.bottom - gap, needed);
   bool column = content.vertical && !content.rows.empty();
   bool pagedColumn = column && !content.pageLabel.empty();
-  LONG edge = proofBelow ? anchor.top - gap : anchor.bottom + gap;
+  if (anchor.verticalText) {
+    // As above or below, the side holds what the window grows into: the unfolded grid.
+    bool unfolds = !content.vertical && !content.symbolKeyboard;
+    int grid = unfolds ? static_cast<int>(std::ceil((GridRight(fonts_.columnWidth(), content.columns) + tailWidth()) * scale_)) : 0;
+    Metrics::LineSide side = SideOfLine(work.right - line.right - gap, line.left - gap - work.left,
+                                        std::max({width, grid, extraWidth}));
+    if (side != Metrics::LineSide::kNone) {
+      frame.left = BesideLineX(side, line.left, line.right, gap, width);
+      frame.top = std::max(work.top, std::min<LONG>(line.top, work.bottom - needed));
+      frame.right = frame.left + width;
+      frame.bottom = frame.top + height;
+      return {frame, false, pagedColumn, side};
+    }
+  }
+  bool proofBelow = PlaceAbove(line.top - gap - work.top, work.bottom - line.bottom - gap, needed);
+  frame.left = line.left - static_cast<int>(std::lround(kAnchorInset * dpiScale));
+  LONG edge = proofBelow ? line.top - gap : line.bottom + gap;
   frame.top = edge + CandidateTopOffset(proofBelow, pagedColumn, FullPageHeight(column, content.columns, dpiScale), height);
   frame.left = std::max(work.left, std::min(frame.left, work.right - width));
   frame.right = frame.left + width;
   frame.bottom = frame.top + height;
-  return {frame, proofBelow, pagedColumn};
+  return {frame, proofBelow, pagedColumn, Metrics::LineSide::kNone};
+}
+
+LONG CandidateWindow::proofLeft(const CandidateWindow& column, const TextAnchor& anchor, int width, float dpiScale) {
+  if (column.content_ && column.content_->symbolKeyboard && column.symbolDraggedPos_) return column.placed_.left;
+  if (column.side_ != Metrics::LineSide::kNone) {
+    int gap = static_cast<int>(std::lround(kGapToText * dpiScale));
+    return BesideLineX(column.side_, anchor.rect.left, anchor.rect.right, gap, width);
+  }
+  RECT work = WorkArea(anchor.rect);
+  LONG fromCaret = anchor.rect.left - static_cast<int>(std::lround(kAnchorInset * dpiScale));
+  return std::max(work.left, std::min<LONG>(fromCaret, work.right - width));
 }
 
 // The same content at another place: only the window moves.
@@ -707,8 +733,8 @@ void CandidateWindow::measure(bool wordsChanged, bool cellsChanged) {
   }
 }
 
-void CandidateWindow::show(const PanelContent& content, const RECT& anchor, HWND owner, int appearance, int extra,
-                           float userScale, float proofScale) {
+void CandidateWindow::show(const PanelContent& content, const TextAnchor& anchor, HWND owner, int appearance, int extra,
+                           float userScale, float proofScale, int extraWidth) {
   if (!ensureWindow()) return;
   bool appearanceChanged = useAppearance(appearance);
   uint32_t currentAccent = gTheme.load().accent;
@@ -722,8 +748,8 @@ void CandidateWindow::show(const PanelContent& content, const RECT& anchor, HWND
   bool animating = sliding_ || resizing_ || fading_;
 
   if (sameContent && !appearanceChanged && !themeChanged && !scaleChanged && !animating) {
-    Placement place = placeAt(content, anchor, cachedFitSize_, extra, dpiScale_, lastProofScale_);
-    if (place.proofBelow == proofBelow_) {
+    Placement place = placeAt(content, anchor, cachedFitSize_, extra, dpiScale_, lastProofScale_, extraWidth);
+    if (place.proofBelow == proofBelow_ && place.side == side_) {
       moveTo(place.frame, extra);
       return;
     }
@@ -747,8 +773,11 @@ void CandidateWindow::show(const PanelContent& content, const RECT& anchor, HWND
   scale_ = nextScale;
   dpiScale_ = dpiScale;
   lastProofScale_ = proofScale;
-  Placement place = placeAt(content, anchor, size, extra, dpiScale_, proofScale);
+  Placement place = placeAt(content, anchor, size, extra, dpiScale_, proofScale, extraWidth);
   const RECT& frame = place.frame;
+  // Gliding to the other side would cross the line.
+  animate = animate && place.side == side_;
+  side_ = place.side;
   int width = frame.right - frame.left, height = frame.bottom - frame.top;
   proofBelow_ = place.proofBelow;
   placed_ = frame;
@@ -840,7 +869,8 @@ void CandidateWindow::showBeside(const PanelContent& content, const CandidateWin
     int height = static_cast<int>(std::ceil(cachedFitSize_.height * scale_));
     int gap = static_cast<int>(std::lround(kHintGap * scale_));
     const RECT& next = panel.placed_;
-    RECT frame{next.left, panel.proofBelow_ ? next.top - gap - height : next.bottom + gap, 0, 0};
+    LONG left = panel.side_ == Metrics::LineSide::kLeft ? next.right - width : next.left;
+    RECT frame{left, panel.proofBelow_ ? next.top - gap - height : next.bottom + gap, 0, 0};
     frame.right = frame.left + width;
     frame.bottom = frame.top + height;
     if (SameRect(frame, placed_)) return;
@@ -861,7 +891,7 @@ void CandidateWindow::showBeside(const PanelContent& content, const CandidateWin
   int width = static_cast<int>(std::ceil(size.width * scale_)), height = static_cast<int>(std::ceil(size.height * scale_));
   int gap = static_cast<int>(std::lround(kHintGap * scale_));
   const RECT& next = panel.placed_;
-  placed_.left = next.left;
+  placed_.left = panel.side_ == Metrics::LineSide::kLeft ? next.right - width : next.left;
   placed_.top = panel.proofBelow_ ? next.top - gap - height : next.bottom + gap;
   placed_.right = placed_.left + width;
   placed_.bottom = placed_.top + height;
@@ -878,7 +908,7 @@ void CandidateWindow::showBeside(const PanelContent& content, const CandidateWin
   }
 }
 
-void CandidateWindow::showProof(const PanelContent& proof, CandidateWindow& column, const PanelContent& rows, const RECT& anchor,
+void CandidateWindow::showProof(const PanelContent& proof, CandidateWindow& column, const PanelContent& rows, const TextAnchor& anchor,
                                 HWND owner, int appearance, float proofScale) {
   if (!ensureWindow()) return;
   bool appearanceChanged = useAppearance(appearance);
@@ -893,12 +923,10 @@ void CandidateWindow::showProof(const PanelContent& proof, CandidateWindow& colu
     int width = static_cast<int>(std::ceil(cachedFitSize_.width * scale_));
     int height = static_cast<int>(std::ceil(cachedFitSize_.height * scale_));
     int gap = static_cast<int>(std::lround(kProofWindowGap * dpiScale));
-    column.show(rows, anchor, owner, appearance, height + gap, 1.f, proofScale);
-    RECT work = WorkArea(anchor);
+    column.show(rows, anchor, owner, appearance, height + gap, 1.f, proofScale, width);
+    side_ = column.side_;
     RECT frame;
-    frame.left = (column.content_ && column.content_->symbolKeyboard && column.symbolDraggedPos_)
-                     ? column.placed_.left
-                     : std::max(work.left, std::min(anchor.left - static_cast<int>(std::lround(kAnchorInset * dpiScale)), work.right - width));
+    frame.left = proofLeft(column, anchor, width, dpiScale);
     frame.top = PanelY(column.proofBelow_, column.placed_.top, column.placed_.bottom, gap, height);
     frame.right = frame.left + width;
     frame.bottom = frame.top + height;
@@ -922,12 +950,10 @@ void CandidateWindow::showProof(const PanelContent& proof, CandidateWindow& colu
   lastProofScale_ = proofScale;
   int width = static_cast<int>(std::ceil(size.width * scale_)), height = static_cast<int>(std::ceil(size.height * scale_));
   int gap = static_cast<int>(std::lround(kProofWindowGap * dpiScale));
-  column.show(rows, anchor, owner, appearance, height + gap, 1.f, proofScale);
+  column.show(rows, anchor, owner, appearance, height + gap, 1.f, proofScale, width);
+  side_ = column.side_;
   proofBelow_ = column.proofBelow_;  // on the column's side of the text
-  RECT work = WorkArea(anchor);
-  placed_.left = (column.content_ && column.content_->symbolKeyboard && column.symbolDraggedPos_)
-                     ? column.placed_.left
-                     : std::max(work.left, std::min(anchor.left - static_cast<int>(std::lround(kAnchorInset * dpiScale)), work.right - width));
+  placed_.left = proofLeft(column, anchor, width, dpiScale);
   placed_.top = PanelY(proofBelow_, column.placed_.top, column.placed_.bottom, gap, height);
   placed_.right = placed_.left + width;
   placed_.bottom = placed_.top + height;
@@ -1517,14 +1543,16 @@ LRESULT CALLBACK ModeBadge::WindowProc(HWND hwnd, UINT message, WPARAM wParam, L
 namespace {
 
 // The badge's frame moved beside `rect` when it overlaps it: right of it, or
-// left when the screen ends. Both hang from the text, so their tops already line up.
-POINT Beside(POINT position, SIZE size, const RECT& rect, int gap) {
+// left when the screen ends; left of a window that stands left of a vertical line, away from it.
+// Both hang from the text, so their tops already line up.
+POINT Beside(POINT position, SIZE size, const RECT& rect, int gap, Metrics::LineSide side) {
   RECT badge{position.x, position.y, position.x + size.cx, position.y + size.cy};
   RECT overlap;
   if (!IntersectRect(&overlap, &badge, &rect)) return position;
   RECT work = WorkArea(rect);
-  position.x = rect.right + gap;
-  if (position.x + size.cx > work.right) position.x = rect.left - gap - size.cx;
+  LONG left = rect.left - gap - size.cx, right = rect.right + gap;
+  if (side == Metrics::LineSide::kLeft) position.x = left >= work.left ? left : right;
+  else position.x = right + size.cx <= work.right ? right : left;
   return position;
 }
 
@@ -1594,14 +1622,14 @@ bool ModeBadge::ensureWindow(int material, bool light) {
   return true;
 }
 
-void ModeBadge::show(const std::wstring& label, const RECT& anchor, HWND owner, const RECT* avoid, int appearance) {
+void ModeBadge::show(const std::wstring& label, const TextAnchor& anchor, HWND owner, const RECT* avoid, int appearance) {
   label_ = label;
   dictating_ = leaving_ = false;
   bars_.clear();
   open(anchor, owner, avoid, appearance);
 }
 
-void ModeBadge::showDictation(const std::vector<float>& bars, const std::wstring& label, const RECT& anchor, HWND owner, const RECT* avoid,
+void ModeBadge::showDictation(const std::vector<float>& bars, const std::wstring& label, const TextAnchor& anchor, HWND owner, const RECT* avoid,
                               int appearance) {
   bool showing = dictating_ && !leaving_ && visible();
   bool resized = !showing || label != label_ || bars.empty() != bars_.empty();
@@ -1741,7 +1769,7 @@ void ModeBadge::drawMode(ID2D1RenderTarget* target, float width, wchar_t glyph, 
   if (layer) target->PopLayer();
 }
 
-void ModeBadge::open(const RECT& anchor, HWND owner, const RECT* avoid, int appearance) {
+void ModeBadge::open(const TextAnchor& anchor, HWND owner, const RECT* avoid, int appearance) {
   if (!fonts_.ok()) return;
   if (!factory_ && FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, factory_.GetAddressOf()))) return;
   if (!ensureWindow(MaterialOf(appearance), LightOf(appearance))) return;
@@ -1807,14 +1835,23 @@ void ModeBadge::paint() {
 }
 
 // Under the anchor, above it at the screen's end, beside `avoid` when they overlap.
-void ModeBadge::place(const RECT& anchor, const RECT* avoid) {
+// In vertical writing, beside the line at the caret's height, as the candidate window.
+void ModeBadge::place(const TextAnchor& anchor, const RECT* avoid) {
+  const RECT& line = anchor.rect;
   int gap = static_cast<int>(std::lround(kGapToText * scale_));
-  position_ = {anchor.left, anchor.bottom + gap};
-  if (position_.y + size_.cy > WorkArea(anchor).bottom) position_.y = anchor.top - gap - size_.cy;
-  if (avoid) position_ = Beside(position_, size_, *avoid, gap);
+  RECT work = WorkArea(line);
+  side_ = anchor.verticalText ? SideOfLine(work.right - line.right - gap, line.left - gap - work.left, size_.cx)
+                              : Metrics::LineSide::kNone;
+  if (side_ != Metrics::LineSide::kNone) {
+    position_ = {BesideLineX(side_, line.left, line.right, gap, size_.cx), std::min<LONG>(line.top, work.bottom - size_.cy)};
+  } else {
+    position_ = {line.left, line.bottom + gap};
+    if (position_.y + size_.cy > work.bottom) position_.y = line.top - gap - size_.cy;
+  }
+  if (avoid) position_ = Beside(position_, size_, *avoid, gap, side_);
 }
 
-void ModeBadge::follow(const RECT& anchor, const RECT* avoid) {
+void ModeBadge::follow(const TextAnchor& anchor, const RECT* avoid) {
   if (!visible()) return;
   place(anchor, avoid);
   SetWindowPos(hwnd_, HWND_TOPMOST, position_.x, position_.y, 0, 0, SWP_NOACTIVATE | SWP_NOSIZE);
@@ -1822,7 +1859,7 @@ void ModeBadge::follow(const RECT& anchor, const RECT* avoid) {
 
 void ModeBadge::avoid(const RECT& rect) {
   if (!visible()) return;
-  POINT moved = Beside(position_, size_, rect, static_cast<int>(std::lround(kGapToText * scale_)));
+  POINT moved = Beside(position_, size_, rect, static_cast<int>(std::lround(kGapToText * scale_)), side_);
   if (moved.x == position_.x && moved.y == position_.y) return;
   position_ = moved;
   SetWindowPos(hwnd_, HWND_TOPMOST, position_.x, position_.y, 0, 0, SWP_NOACTIVATE | SWP_NOSIZE);

@@ -65,6 +65,7 @@ class Bigram {
 
  private:
   std::string_view word(uint32_t id) const;
+  bool wordEquals(uint32_t id, std::string_view target) const;
   uint32_t tag(size_t hash) const;
 
   McBopomofo::MemoryMappedFile file_;

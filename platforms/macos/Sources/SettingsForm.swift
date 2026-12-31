@@ -588,7 +588,7 @@ struct SettingsForm: View {
     add(.inputs, "繁體中文", "中文鍵盤\t注音\t鍵盤排列\t大千\t倚天\t許氏\t倚天 26 鍵\tIBM\t拼音（Beta）\t方案\t漢語拼音\t注音二式\t耶魯拼音\t華羅拼音\t通用拼音\t威妥瑪拼音\t國語羅馬字\t拉丁化新文字\t郵政式拼音\t法式拼音\t德式拼音\t雙拼\t微軟\t搜狗\t小鶴\t自然碼\t紫光\t智能 ABC\t拼音加加\t國標")
     add(.inputs, "簡體中文", "中文鍵盤\t與繁體相同\t注音\t鍵盤排列\t大千\t倚天\t許氏\t倚天 26 鍵\tIBM\t拼音（Beta）\t方案\t漢語拼音\t注音二式\t耶魯拼音\t華羅拼音\t通用拼音\t威妥瑪拼音\t國語羅馬字\t拉丁化新文字\t郵政式拼音\t法式拼音\t德式拼音\t雙拼\t微軟\t搜狗\t小鶴\t自然碼\t紫光\t智能 ABC\t拼音加加\t國標")
     add(.inputs, "ㄅ半模式", "注音\t輸入聲調後用方向鍵選字，空白鍵翻頁")
-    add(.inputs, "省略聲調", "注音\tㄕㄉㄜ 直接成「是的」")
+    add(.inputs, "省略聲調", "注音\tㄕㄉㄜ 直接成「是的」；關閉時 ㄞㄋㄧˇ 仍為「愛你」")
     add(.inputs, "送出後重選注音詞（Shift+Backspace）", "注音")
     add(.inputs, "數字鍵選字", "拼音與雙拼\t開啟後無法用數字標聲調")
     add(.inputs, "組字音節上限", "拼音與雙拼\t不限\t2 個音節\t4 個音節\t8 個音節\t16 個音節\t32 個音節\t超過上限時，自動送出前面的完整詞，保留後面的音節供修改")
@@ -668,6 +668,7 @@ struct SettingsForm: View {
     add(.words, "學習紀錄", "個人化學習")
     add(.words, "自訂詞", "中文詞庫\t每行一個詞，可只寫詞或附注音／拼音，如 小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ")
     add(.words, "排除詞", "中文詞庫\t選字時按 ⌦ 也會加入")
+    add(.words, "英文自訂詞", "英文詞庫\t每行一個詞，中英混打時會認成英文，如 Orca")
     add(.words, "日文自訂詞", "日文詞庫\t每行一個詞和讀音，如 漢字 か-ん-じ", japanese != 0)
     add(.words, "日文排除詞", "日文詞庫\t選字時按 ⌦ 也會加入", japanese != 0)
     add(.words, "資料夾", "資料位置\t自訂詞、排除詞與選字紀錄存放處")
@@ -1060,7 +1061,7 @@ struct SettingsForm: View {
         .disabled(!hasZhuyin)
         Toggle(isOn: $omitTones) {
           SettingTitle("省略聲調", color: sentenceLabel)
-          Text(ui("ㄕㄉㄜ 直接成「是的」"))
+          Text(ui("ㄕㄉㄜ 直接成「是的」；關閉時 ㄞㄋㄧˇ 仍為「愛你」"))
         }
         .disabled(!canOmitTones)
         Toggle(isOn: $zhuyinReconversion) { SettingTitle("送出後重選注音詞（Shift+Backspace）") }
@@ -1685,6 +1686,14 @@ struct SettingsForm: View {
       } label: {
         SettingTitle("排除詞")
         Text(ui("選字時按 ⌦ 也會加入"))
+      }
+    }
+    Section(ui("英文詞庫")) {
+      LabeledContent {
+        Button(ui("編輯…")) { PKEditEnglishPhrases() }
+      } label: {
+        SettingTitle("英文自訂詞")
+        Text(ui("每行一個詞，中英混打時會認成英文，如 Orca"))
       }
     }
     if japanese != 0 {
@@ -3591,6 +3600,8 @@ private let interfaceMessages: [String: [String]] = [
   "中文詞庫": ["中文词库", "Chinese dictionary", "中国語辞書"],
   "自訂詞": ["自定义词", "Custom words", "ユーザー単語"],
   "排除詞": ["排除词", "Excluded words", "除外単語"],
+  "英文詞庫": ["英语词库", "English dictionary", "英語辞書"],
+  "英文自訂詞": ["英语自定义词", "Custom English words", "英語の登録単語"],
   "日文詞庫": ["日语词库", "Japanese dictionary", "日本語辞書"],
   "日文自訂詞": ["日语自定义词", "Custom Japanese words", "日本語の登録単語"],
   "日文排除詞": ["日语排除词", "Excluded Japanese words", "日本語の除外単語"],
@@ -3613,7 +3624,7 @@ private let interfaceMessages: [String: [String]] = [
   "拼音與雙拼": ["拼音和双拼", "Pinyin and Shuangpin", "ピンインと双拼"],
   "ㄅ半模式": ["ㄅ半模式", "BoBan mode", "ㄅ半モード"],
   "輸入聲調後用方向鍵選字，空白鍵翻頁": ["输入声调后用方向键选字，空格键翻页", "After a tone, use arrows to select and Space to page", "声調入力後、矢印で選択、スペースでページ移動"],
-  "ㄕㄉㄜ 直接成「是的」": ["ㄕㄉㄜ 直接成“是的”", "Type ㄕㄉㄜ for 是的", "ㄕㄉㄜ で「是的」を入力"],
+  "ㄕㄉㄜ 直接成「是的」；關閉時 ㄞㄋㄧˇ 仍為「愛你」": ["ㄕㄉㄜ 直接成“是的”；关闭时 ㄞㄋㄧˇ 仍为“爱你”", "Type ㄕㄉㄜ for 是的; when off, ㄞㄋㄧˇ is still 愛你", "ㄕㄉㄜ で「是的」を入力。オフでも ㄞㄋㄧˇ は「愛你」"],
   "開啟後無法用數字標聲調": ["开启后无法用数字标声调", "Disables tone numbers", "数字による声調入力は無効になります"],
   "超過上限時，自動送出前面的完整詞，保留後面的音節供修改": ["超过上限时，自动提交前面的完整词，保留后面的音节供修改", "Commit earlier words and keep the latest syllables editable", "先頭の単語を確定し、末尾の音節を編集可能にします"],
   "組字區顯示按下的雙拼鍵，不展開為漢語拼音": ["组字区显示按下的双拼键，不展开为汉语拼音", "Show typed keys instead of expanded Pinyin", "ピンインに展開せず、押したキーを表示します"],
@@ -3693,6 +3704,7 @@ private let interfaceMessages: [String: [String]] = [
   "選過的字之後排在前面": ["选过的字之后排在前面", "Rank previously selected words higher.", "以前選択した単語を優先します"],
   "每行一個詞，可只寫詞或附注音／拼音，如 小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ": ["每行一个词，可只写词或附注音／拼音，如 小键 ㄒㄧㄠˇ-ㄐㄧㄢˋ", "One word per line, optionally followed by Zhuyin or Pinyin, e.g. 小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ", "一行に一語。注音やピンインを追加できます。例：小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ"],
   "選字時按 Delete 也會加入": ["选字时按 Delete 也会添加", "Press Delete during selection to add a word here.", "候補選択中に Delete でも追加できます"],
+  "每行一個詞，中英混打時會認成英文，如 Orca": ["每行一个词，中英混打时会认成英语，如 Orca", "One word per line, recognized as English when Mixed Chinese and English is on, e.g. Orca", "一行に一語。中国語と英語の混在入力で英語として認識します。例：Orca"],
   "每行一個詞和讀音，如 漢字 か-ん-じ": ["每行一个词和读音，如 汉字 か-ん-じ", "One word and reading per line, e.g. 漢字 か-ん-じ", "一行に単語と読みを入力します。例：漢字 か-ん-じ"],
   "自訂詞、排除詞與選字紀錄存放處": ["自定义词、排除词与选字记录存放处", "Stores custom words, exclusions and selection history.", "登録単語、除外単語、選択履歴の保存場所です"],
   "鍵盤排列": ["键盘布局", "Keyboard layout", "キーボード配列"],

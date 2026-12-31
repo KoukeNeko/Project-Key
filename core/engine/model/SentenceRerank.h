@@ -91,6 +91,11 @@ class LatticeDecoder::Rerank {
 
   void tryProposals();
   void applyBidirectional();
+  void applyRewardReranker();
+  void applyPKBPEReranker();
+  void applyCandidateScoreDeltas(const std::vector<size_t>& cands, const std::vector<double>& scores, double weight,
+                                 bool shiftByMin = false, bool markMultiStage = true);
+  bool applyPhoneticBidirectional(const SentenceModel& bidir, const std::vector<uint32_t>& leftPrefix);
   bool applyLocalSpanBidirectional(const SentenceModel& bidir, const std::vector<size_t>& allCands,
                                    const std::vector<uint32_t>& leftPrefix);
   std::vector<Proposal> proposals(const Path& current, const Tokens& currentTokens);
@@ -128,6 +133,8 @@ class LatticeDecoder::Rerank {
   std::vector<bool> runnerUp_;  // retained below unidirectional margin; only bidirectional preference may promote it
   size_t best_ = 0;
   size_t walkScored_ = 0;  // the walk's own, whose words and tokens are kept too
+  bool bidirConfirmedBest_ = false;
+  bool multiStageRan_ = false;  // set only when phonetic bidir, reward, or PKBPE actually scored candidates
   Path walked_;
   Tokens walkedTokens_;
   size_t prefixFrom_ = 0;

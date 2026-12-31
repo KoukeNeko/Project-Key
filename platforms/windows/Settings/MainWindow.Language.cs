@@ -58,6 +58,7 @@ public sealed partial class MainWindow {
     ManageLearning.Content = tr("管理…");
     EditPhrases.Content = tr("編輯…");
     EditExcluded.Content = tr("編輯…");
+    EditEnglishPhrases.Content = tr("編輯…");
     EditJapanesePhrases.Content = tr("編輯…");
     EditJapaneseExcluded.Content = tr("編輯…");
     ShowFolder.Content = tr("顯示");
@@ -148,7 +149,7 @@ public sealed partial class MainWindow {
     BoBanCard.Header = tr("ㄅ半模式");
     BoBanCard.Description = tr("輸入聲調後用方向鍵選字，空白鍵翻頁");
     OmitTonesCard.Header = tr("省略聲調");
-    OmitTonesCard.Description = tr("ㄕㄉㄜ 直接成「是的」");
+    OmitTonesCard.Description = tr("ㄕㄉㄜ 直接成「是的」；關閉時 ㄞㄋㄧˇ 仍為「愛你」");
     Localized41.Text = tr("拼音與雙拼");
     DigitPicksCard.Header = tr("數字鍵選字");
     DigitPicksCard.Description = tr("開啟後無法用數字標聲調");
@@ -360,6 +361,9 @@ public sealed partial class MainWindow {
     Localized165.Header = tr("自訂詞");
     Localized166.Description = tr("選字時按 Delete 也會加入");
     Localized166.Header = tr("排除詞");
+    EnglishWordsTitle.Text = tr("英文詞庫");
+    EnglishPhrasesCard.Description = tr("每行一個詞，中英混打時會認成英文，如 Orca");
+    EnglishPhrasesCard.Header = tr("英文自訂詞");
     Localized167.Text = tr("日文詞庫");
     Localized168.Description = tr("每行一個詞和讀音，如 漢字 か-ん-じ");
     Localized168.Header = tr("日文自訂詞");

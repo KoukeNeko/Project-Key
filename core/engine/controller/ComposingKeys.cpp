@@ -211,7 +211,7 @@ bool Controller::composingDown() {
   settleRefine();  // before the word to list is looked up: the rerank may start it elsewhere
   // A numbered column highlights its first word already, so Down moves on from it.
   if (digitsPick() && rowSegment_ && env_.settings->flag(Setting::kVertical)) startChoosingAtNext();
-  else startChoosingAt(openSegment().value_or(defaultSegment()));
+  else startChoosingAt(shownSegment());
   return true;
 }
 

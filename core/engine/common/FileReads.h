@@ -1,13 +1,12 @@
 // How a model reads its mapped file, and gives the pages back.
 //
-// Reads: a record is read by a read of the file, on Linux and Windows, where a record read through
+// Reads: a record is read by a read of the file, on Linux, macOS desktop and Windows, where a record read through
 // the mapping costs far more memory than the record. On Linux a page fault maps the whole block of the file cache
-// the page is in (2 MB of it since Linux 6.18, 64 KB before); on Windows every page read
-// through the mapping stays in the working set until release(), and one long composition reads many. The lookups of
-// one key land all over a table of 100 MB. A read copies the record out and maps nothing. Elsewhere, and when the
-// file cannot be opened or a read fails, the record is read in the mapping. On Apple platforms (macOS and iOS)
-// records are read directly from the mapping: the pages it maps are clean, so they count in RSS but not in the
-// memory footprint / Jetsam charge Apple enforces, while pread() costs a system call for every lookup.
+// the page is in (2 MB of it since Linux 6.18, 64 KB before); on Windows and macOS desktop every page read
+// through the mapping stays in the working set / RSS until release(), and one long composition reads many. The lookups of
+// one key land all over a table of 100 MB. A read copies the record out and maps nothing (measured on M1 Pro: macOS
+// active RSS drops from 236 MiB to 35.6 MiB with synchronous tone P50 0.30 ms). On iOS, records are read directly from
+// the clean mapping (0 Jetsam charge); elsewhere, and when the file cannot be opened or a read fails, the mapping serves.
 //
 // Each thread caches reads of up to 4 KiB to avoid repeated system calls without locking.
 // The cache is shared across files on that thread.
@@ -46,6 +45,9 @@ __declspec(dllimport) int __stdcall CloseHandle(void* handle);
 #if defined(__linux__) || defined(__APPLE__)
 #include <fcntl.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
 #define PROJECTKEY_FILE_READS 1
 #endif
 
@@ -100,7 +102,7 @@ class FileReads {
   }
   // The `size` bytes the mapping has at `mapped`: read into `buffer`, or else where they are mapped.
   const char* at(const char* mapped, size_t size, char* buffer) const {
-#if defined(PROJECTKEY_FILE_READS) && !defined(__APPLE__)
+#if defined(PROJECTKEY_FILE_READS) && !(defined(__APPLE__) && TARGET_OS_IOS)
 #ifdef _WIN32
     if (!handle_) return mapped;
 #else
@@ -132,15 +134,31 @@ class FileReads {
 #endif
     return mapped;
   }
+  // Reads `size` bytes at `offset` directly from the underlying file into `dst` (bypassing mmap/working set).
+  bool readRange(void* dst, size_t size, int64_t offset) const {
+#ifdef PROJECTKEY_FILE_READS
+#ifdef _WIN32
+    if (!handle_) return false;
+#else
+    if (fd_ < 0) return false;
+#endif
+    return readExact(static_cast<char*>(dst), size, offset);
+#else
+    (void)dst;
+    (void)size;
+    (void)offset;
+    return false;
+#endif
+  }
   // Frees the calling thread's cache of reads, as a composition ends.
   static void DropCache() {
 #ifdef PROJECTKEY_FILE_READS
     ScratchBuffer<BlockSet>().swap(Sets());
 #endif
   }
-  // On Apple platforms (macOS and iOS) composers keep the pages they read when a composition ends, and the front
-  // end gives them back once typing pauses, the keyboard hides, or memory runs short (ReleaseModelPages): they are
-  // clean, so they cost no memory footprint / Jetsam charge, while mapping them back cost every composition and walk.
+  // On Apple platforms composers defer unmapping any fallback-mapped pages until typing pauses, the keyboard
+  // hides, or memory runs short (ReleaseModelPages): clean mapped pages cost no Jetsam charge on iOS, while on
+  // macOS desktop `at()` and Q4 read-streaming already avoid mapping large tables into RSS.
 #if defined(__APPLE__)
   static constexpr bool kComposersKeepPages = true;
 #else
@@ -178,11 +196,7 @@ class FileReads {
 
  private:
 #ifdef PROJECTKEY_FILE_READS
-#if defined(__linux__) || defined(__APPLE__)
-  static constexpr int kSetBits = 5;  // 512 KiB per thread, shared by all model files
-#else
-  static constexpr int kSetBits = 7;  // 2 MiB per thread on Windows
-#endif
+  static constexpr int kSetBits = 5;  // 512 KiB per thread, shared by all model files on Linux/macOS/Windows
   // One composition returns to the same blocks over and over. With a single place for each, blocks that share it
   // evict each other, and a composition reads the file 1.7 times as often.
   static constexpr size_t kSets = size_t{1} << kSetBits, kWays = 4, kBlockSize = 4096;

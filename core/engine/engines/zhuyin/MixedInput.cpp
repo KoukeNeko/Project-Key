@@ -1481,8 +1481,12 @@ void ZhuyinComposer::addPunctuatedEdge(KeyRun& run, size_t i, size_t j, const st
     if (end - start >= 4 && englishOf(full.substr(start, end - start), 0)) zhuyin = false;
     start = end + 1;
   }
-  // As typed, not a brand's case (github.com).
+  // As typed, not a brand's case (github.com), unless the user wrote the word so (X-Ray).
   Edge de;
+  if (compound && mixedConfig_.mixedWords) {
+    auto own = mixedConfig_.mixedWords->userCase(full);
+    if (own && LowercaseAscii(*own) == full) de.mixed.alternatives.push_back(*own);
+  }
   de.from = i;
   de.to = j;
   de.kind = EdgeKind::kEnglish;
@@ -1509,7 +1513,9 @@ void ZhuyinComposer::addWordEdge(KeyRun& run, size_t i, size_t j, const std::str
   // with tones typed, no toneless syllable sits mid-sentence (AI then 課, Go then 寫).
   bool goesOnToneless = !abbreviated_ && !omitTones_ && !cap && j < N && rawKeys[j] != ' ' &&
                         rawKeys[j] != kSoftSpace && !isToneKey(rawKeys[j]);
-  if (isZhuyinOnly(full) && !goesOnToneless) return;
+  // A word only the user has never takes keys that end in a tone: JI3 would be every 我.
+  bool endsToned = isToneKey(full.back()) && mixedConfig_.mixedWords && mixedConfig_.mixedWords->isUserOnly(full);
+  if (isZhuyinOnly(full) && (!goesOnToneless || endsToned)) return;
 
   // If soft space separates words, require each word after soft space to have length >= 2.
   if (hasSoft) {

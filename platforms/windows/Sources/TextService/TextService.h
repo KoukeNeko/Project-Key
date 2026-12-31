@@ -119,7 +119,7 @@ class TextService : public ITfTextInputProcessorEx,
   void publishPreedit(const std::wstring& value);
   void keepComposition(TfEditCookie cookie);
   void setAttribute(TfEditCookie cookie, ITfContext* context, ITfRange* range, TfGuidAtom atom);
-  RECT anchorRect(TfEditCookie cookie, ITfContext* context, HWND* window);
+  TextAnchor anchorRect(TfEditCookie cookie, ITfContext* context, HWND* window);
   std::optional<std::string> textBeforeCaret(ITfContext* context);
   static bool isTransitory(ITfContext* context);
   bool keyboardDisabled(ITfContext* context);
@@ -145,9 +145,9 @@ class TextService : public ITfTextInputProcessorEx,
   void candidateClicked(const Metrics::PanelHit& hit);
   // Tells the server where the windows of the last reply go: `anchor` in the app's coordinates, or
   // none when the document gave no position. Without operations, moves the windows shown.
-  void place(const RECT* anchor, HWND window, bool appDraws);
+  void place(const TextAnchor* anchor, HWND window, bool appDraws);
   // After a reply was applied: where its windows go, for the server, and the candidates for an app that draws them.
-  void placeReply(const Protocol::Reply& reply, ITfContext* context, const RECT* anchor, HWND window);
+  void placeReply(const Protocol::Reply& reply, ITfContext* context, const TextAnchor* anchor, HWND window);
   void hideWindows();
   // Takes the server's clicks on the candidates (Protocol::kClickMessage) on this thread.
   static LRESULT CALLBACK ClickProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
@@ -268,7 +268,7 @@ class TextService : public ITfTextInputProcessorEx,
   ITfContext* layoutContext_ = nullptr;
   DWORD layoutCookie_ = TF_INVALID_COOKIE;
   // The last real position the windows were placed at, and the document window it was in.
-  RECT lastAnchor_{};
+  TextAnchor lastAnchor_{};
   HWND lastAnchorWindow_ = nullptr;
   // The keys the test calls handled, so OnKeyDown and OnKeyUp skip them.
   WPARAM testedDown_ = 0, testedUp_ = 0;

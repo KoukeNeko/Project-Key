@@ -168,6 +168,8 @@ FOUNDATION_EXPORT void PKLaunchSettingsApp(BOOL welcome);
 FOUNDATION_EXPORT void PKEditUserPhrases(void);
 // The same for the words that are never offered (exclude-phrases.txt), as the input menu's 編輯排除詞… does.
 FOUNDATION_EXPORT void PKEditExcludedPhrases(void);
+// English words for 中英混打 (english-phrases.txt).
+FOUNDATION_EXPORT void PKEditEnglishPhrases(void);
 // 日's, with kana readings (japanese-phrases.txt, japanese-exclude-phrases.txt).
 FOUNDATION_EXPORT void PKEditJapanesePhrases(void);
 FOUNDATION_EXPORT void PKEditJapaneseExcludedPhrases(void);

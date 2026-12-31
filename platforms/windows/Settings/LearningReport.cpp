@@ -275,8 +275,8 @@ extern "C" __declspec(dllexport) int RemoveUserDataFiles(const wchar_t* folder) 
     ProjectKey::LearningFile::Lock lock(ProjectKey::Utf8(dir / ProjectKey::kTextSnippetsFile));
     if (!lock) return 0;
     bool ok = true;
-    for (const wchar_t* name : {L"phrases.txt", L"exclude-phrases.txt", L"japanese-phrases.txt",
-                                L"japanese-exclude-phrases.txt", L"snippets.txt", L"symbol-keyboard.txt",
+    for (const wchar_t* name : {L"phrases.txt", L"exclude-phrases.txt", L"english-phrases.txt",
+                                L"japanese-phrases.txt", L"japanese-exclude-phrases.txt", L"snippets.txt", L"symbol-keyboard.txt",
                                 L"personal.txt", L"choices.txt", L"pinyin-choices.txt", L"typing-stats.txt"}) {
       std::error_code removeError;
       std::filesystem::remove(dir / name, removeError);

@@ -166,7 +166,7 @@
               <tk:SettingsCard x:Name="BoBanCard" Header="ㄅ半模式" Description="輸入聲調後用方向鍵選字，空白鍵翻頁">
                 <ToggleSwitch x:Name="BoBan" OffContent="" OnContent="" MinWidth="0" />
               </tk:SettingsCard>
-              <tk:SettingsCard x:Name="OmitTonesCard" Header="省略聲調" Description="ㄕㄉㄜ 直接成「是的」">
+              <tk:SettingsCard x:Name="OmitTonesCard" Header="省略聲調" Description="ㄕㄉㄜ 直接成「是的」；關閉時 ㄞㄋㄧˇ 仍為「愛你」">
                 <ToggleSwitch x:Name="OmitTones" OffContent="" OnContent="" MinWidth="0" />
               </tk:SettingsCard>
             </StackPanel>
@@ -553,6 +553,10 @@
           </tk:SettingsCard>
           <tk:SettingsCard x:Name="Localized166" Header="排除詞" Description="選字時按 Delete 也會加入">
             <Button x:Name="EditExcluded" Click="OnEditExcluded" Content="編輯…" />
+          </tk:SettingsCard>
+          <TextBlock x:Name="EnglishWordsTitle" Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="英文詞庫" />
+          <tk:SettingsCard x:Name="EnglishPhrasesCard" Header="英文自訂詞" Description="每行一個詞，中英混打時會認成英文，如 Orca">
+            <Button x:Name="EditEnglishPhrases" Click="OnEditEnglishPhrases" Content="編輯…" />
           </tk:SettingsCard>
           <TextBlock x:Name="Localized167" Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="日文詞庫" />
           <tk:SettingsCard x:Name="Localized168" Header="日文自訂詞" Description="每行一個詞和讀音，如 漢字 か-ん-じ">

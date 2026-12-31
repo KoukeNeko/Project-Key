@@ -506,6 +506,16 @@ int main() {
     assert(Protocol::ReadMessage(Protocol::WriteMessage(repMsg), decodedRep));
     assert(decodedRep.key.physicalKey == 21 && decodedRep.key.repeat);
 
+    // Vertical writing goes after the repeat flag, which it must not turn on; absent, it is false.
+    Protocol::Message vertical{Protocol::Request::kPlace};
+    vertical.place.verticalText = true;
+    Protocol::Message placed;
+    assert(Protocol::ReadMessage(Protocol::WriteMessage(vertical), placed));
+    assert(placed.place.verticalText && !placed.key.repeat);
+    Protocol::Message horizontal;
+    assert(Protocol::ReadMessage(Protocol::WriteMessage({Protocol::Request::kPlace}), horizontal));
+    assert(!horizontal.place.verticalText);
+
     Protocol::Message symClick{Protocol::Request::kClickSymbol};
     symClick.row = static_cast<int>(Metrics::PanelHit::kSymbolKey);
     symClick.index = 44;

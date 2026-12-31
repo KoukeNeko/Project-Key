@@ -87,6 +87,8 @@ class ZhuyinComposer final : public GridComposer {
   void clear() override;
   void setSentenceModel(std::shared_ptr<const SentenceModel> sentences) override;
   void setBidirectionalModel(std::shared_ptr<const SentenceModel> bidirectional) override;
+  void setRewardModel(std::shared_ptr<const SentenceModel> reward) override;
+  void setPKBPEModel(std::shared_ptr<const PKBPEModel> pkbpe) override;
   void setRerankOpen(bool rerankOpen) override { rerankOpen_ = rerankOpen; }
   void setOpenWord(bool openWord) override { openWord_ = openWord; }
   bool refinePending() const override { return decoder_.refinePending() && !refined_; }
@@ -174,6 +176,9 @@ class ZhuyinComposer final : public GridComposer {
     bool domain = false;
   };
 
+  KeyResult takeReadingKey(char key, bool singleSyllable);
+  KeyResult takeFirstTone();
+  KeyResult dropStraySymbol(KeyResult result);
   KeyResult insertPendingSyllable(const Formosa::Mandarin::BopomofoReadingBuffer& untoned,
                                   const std::string& sylKeys, bool sylOverwritten, bool deferWalk = false);
   bool startsSyllable(char key) const;
@@ -278,6 +283,7 @@ class ZhuyinComposer final : public GridComposer {
   std::vector<SlotMeta> meta_;
   Formosa::Mandarin::BopomofoReadingBuffer reading_;
   bool readingShown_ = false;
+  size_t unbrokenFrom_ = 0;  // each syllable from this slot on was ended by the next one's key
   bool rerankOpen_ = false;
   std::string pendingKeys_;
   std::vector<PendingAlt> pendingAlts_;

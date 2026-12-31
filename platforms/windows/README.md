@@ -71,7 +71,7 @@ platforms\windows\install.ps1    # 安裝到 C:\Program Files\Project Key 並註
 ## 文件與詳細說明
 
 - **完整按鍵表與朗讀程式**：見 [Wiki：完整按鍵表](https://koukeneko.github.io/Project-Key/wiki/keybindings.html)
-- **本機資料保護**：Windows 版使用目前帳戶的 DPAPI 加密中日文自訂詞、排除詞、選字學習紀錄及打字統計。請透過「設定 → 詞庫與學習」編輯詞彙，直接以文字編輯器覆寫加密檔會造成資料遺失。加密檔通常無法直接移至其他帳戶或電腦使用。詳見[隱私權政策](../../PRIVACY.md)。
+- **本機資料保護**：Windows 版使用目前帳戶的 DPAPI 加密中英日文自訂詞、中日文排除詞、選字學習紀錄及打字統計。請透過「設定 → 詞庫與學習」編輯詞彙，直接以文字編輯器覆寫加密檔會造成資料遺失。加密檔通常無法直接移至其他帳戶或電腦使用。詳見[隱私權政策](../../PRIVACY.md)。
 - **Windows 11 外觀材質、TSF／IMM32 差異與測試腳本**：見 [Wiki：macOS 與 Windows 平台細節](https://koukeneko.github.io/Project-Key/wiki/platforms.html)
 - **上下文模型與架構**：見 [Wiki：架構與上下文模型](https://koukeneko.github.io/Project-Key/wiki/engine.html)
 

@@ -41,6 +41,7 @@ class JapaneseRerank {
     }
     if (runs.empty()) return 0;
     auto probabilities = model_.log10Probabilities(runs, cache);
+    if (probabilities.size() != runs.size()) return 0;
     std::vector<double> scores(candidates.size());
     for (size_t i = 0; i < candidates.size(); ++i) {
       scores[i] = -kPathWeight * static_cast<double>(candidates[i].cost - candidates[0].cost) / kCostPerLog10;

@@ -63,7 +63,7 @@ RegistrySettings gSettings;
 std::unique_ptr<Layout::Fonts> gFonts;
 std::atomic<uint64_t> gLastActivityTick{0};
 
-// Give clean read-only model pages back to the OS once typing pauses, matching macOS desktop.
+// Give clean read-only mapped model pages back to the OS once typing pauses, matching macOS desktop.
 void ReleasePagesWhenIdle() {
   constexpr uint64_t kIdleReleaseMs = static_cast<uint64_t>(ProjectKey::kIdleReleaseSeconds) * 1000;
   for (;;) {
@@ -878,6 +878,8 @@ int SelfTest() {
     Composer composer(env.lm, env.bigram, nullptr, Composer::kContextWeight, Composer::kTrigramWeight, env.chars);
     if (env.sentences) composer.setSentenceModel(env.sentences);
     if (env.bidirectional) composer.setBidirectionalModel(env.bidirectional);
+    if (env.reward) composer.setRewardModel(env.reward);
+    if (env.pkbpe) composer.setPKBPEModel(env.pkbpe);
     for (char key : std::string("rup wu0 ")) key == ' ' ? composer.completeWithFirstTone() : composer.typeReadingKey(key);
     auto cp = env.mixedWords->matches("cp", "ㄓˊ");
     if (composer.text() != "今天") failure = "expected 今天, got " + composer.text();
@@ -1001,6 +1003,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
     const char* category = name == "typing-stats.txt" ? "打字統計" :
                            name == "phrases.txt" ? "自訂詞" :
                            name == "exclude-phrases.txt" ? "排除詞" :
+                           name == "english-phrases.txt" ? "英文自訂詞" :
                            name == "japanese-phrases.txt" ? "日文自訂詞" :
                            name == "japanese-exclude-phrases.txt" ? "日文排除詞" :
                            name == "snippets.txt" ? "文字範本" : "學習紀錄";
@@ -1021,7 +1024,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
   ProjectKey::EnsurePinyinLearning(gEnvironment);
   if (!gEnvironment.userPhrasesPath.empty()) {
     std::string data;
-    for (const auto& path : {gEnvironment.userPhrasesPath, ExcludedPhrasesPath(gEnvironment),
+    for (const auto& path : {gEnvironment.userPhrasesPath, ExcludedPhrasesPath(gEnvironment), EnglishPhrasesPath(gEnvironment),
                              JapanesePhrasesPath(gEnvironment), JapaneseExcludedPath(gEnvironment),
                              TextSnippetsPath(gEnvironment)}) {
       if (!LearningFile::Read(path, data, true, LearningFile::Format::Phrases)) Log(L"Cannot load protected phrase file");
