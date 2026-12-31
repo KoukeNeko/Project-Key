@@ -1930,8 +1930,7 @@ void LatticeDecoder::Rerank::applyPKBPEReranker() {
 
   std::vector<double> scores;
   try {
-    scores = pkbpe->scoreCandidates(decoder_.rawTextBefore(), candStrs, /*scoreQuoteOnEmpty=*/true,
-                                    decoder_.sentenceCache_.cancel);
+    scores = pkbpe->scoreCandidates(decoder_.rawTextBefore(), candStrs, decoder_.sentenceCache_.cancel);
   } catch (const BidirTimeout&) {
     return;
   }

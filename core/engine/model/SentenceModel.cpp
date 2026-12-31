@@ -2419,14 +2419,12 @@ std::vector<std::vector<double>> SentenceModel::scorePhoneticSequence(
     const CancelToken* cancel,
     Cache::Scratch* externalScratch) const {
   const size_t compLen = candTokens.size();
-  std::vector<std::vector<double>> results(compLen);
-  for (size_t j = 0; j < compLen; ++j) results[j].assign(candTokens[j].size(), 0.0);
   if (!isLoaded() || !isBidirectional() || (!bidir_->zyEmbW.int8 && bidir_->zyEmbW.rows <= 0) || seq.empty() ||
       zyIds.size() != seq.size() || compLen == 0) {
-    return results;
+    return {};
   }
   const int totalRows = static_cast<int>(std::min(seq.size(), static_cast<size_t>(context_)));
-  if (compStart < 0 || compStart + static_cast<int>(compLen) > totalRows) return results;
+  if (compStart < 0 || compStart + static_cast<int>(compLen) > totalRows) return {};
   if (cancel) {
     if (cancel->isStale()) throw Cancelled{};
     if (cancel->isBidirExpired()) throw BidirTimeout{};
@@ -2840,6 +2838,8 @@ std::vector<std::vector<double>> SentenceModel::scorePhoneticSequence(
   if (ioFailed.load(std::memory_order_relaxed)) return {};
 #endif
 
+  std::vector<std::vector<double>> results(compLen);
+  for (size_t j = 0; j < compLen; ++j) results[j].assign(candTokens[j].size(), 0.0);
   std::vector<double> logits;
   for (size_t j = 0; j < compLen; ++j) {
     const auto& cands = candTokens[j];

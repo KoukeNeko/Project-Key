@@ -987,7 +987,7 @@ void TestPkbmBidirectional(std::shared_ptr<Lexicon> lm, const std::string& dataP
   assert(deferred.text() == "候選自");
 
   // 3. UseNewestModels auto-loads optional bidir.bin and ReleaseModelPages releases it cleanly.
-  std::filesystem::path modelRoot = std::filesystem::temp_directory_path() / "UpgradesTest-bidir-models";
+  std::filesystem::path modelRoot = TestRoot() / "bidir-models";
   std::error_code ec;
   std::filesystem::remove_all(modelRoot, ec);
   std::filesystem::create_directories(modelRoot, ec);
@@ -1555,6 +1555,8 @@ void TestRoute1Models(std::shared_ptr<Lexicon> lm) {
     assert(lp[0][1] > lp[0][0]);
     const double probSum = std::pow(10.0, lp[0][0]) + std::pow(10.0, lp[0][1]);
     assert(std::abs(probSum - 1.0) < 1e-5);
+    assert(p2h->scorePhoneticSequence({}, {}, 0, {}).empty());
+    assert(p2h->scorePhoneticSequence({2, 4, 3}, {0, 2, 0}, 3, {{7, 8}}).empty());
   }
   std::remove(p2hPath.c_str());
 
@@ -1666,7 +1668,7 @@ void TestRoute1Models(std::shared_ptr<Lexicon> lm) {
     assert(pkbpe.load(pkbpPath));
     auto ids = pkbpe.encode("今天好");
     assert(ids.size() == 2 && ids[0] == 6 && ids[1] == 7);  // BPE merged 今+天 -> 今天(6), 好(7)
-    auto sc = pkbpe.scoreCandidates("今", {"今天好", "今天壞"}, /*scoreQuoteOnEmpty=*/false);
+    auto sc = pkbpe.scoreCandidates("今", {"今天好", "今天壞"});
     assert(sc.size() == 2 && std::isfinite(sc[0]) && std::isfinite(sc[1]));
     assert(sc[0] > sc[1] + 0.5);
 
@@ -1675,7 +1677,7 @@ void TestRoute1Models(std::shared_ptr<Lexicon> lm) {
     ProjectKey::CancelToken stale{&active, 1, nullptr, nullptr, nullptr};
     bool threwCancelled = false;
     try {
-      pkbpe.scoreCandidates("今", {"今天好", "今天壞"}, false, &stale);
+      pkbpe.scoreCandidates("今", {"今天好", "今天壞"}, &stale);
     } catch (const ProjectKey::Cancelled&) {
       threwCancelled = true;
     }

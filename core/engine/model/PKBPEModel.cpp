@@ -338,7 +338,6 @@ std::vector<uint32_t> PKBPEModel::encode(std::string_view utf8) const {
 
 std::vector<double> PKBPEModel::scoreCandidates(std::string_view beforeUtf8,
                                                 const std::vector<std::string>& candidates,
-                                                bool scoreQuoteOnEmpty,
                                                 const CancelToken* cancel) const {
   const size_t K = candidates.size();
   std::vector<double> scores(K, 0.0);
@@ -359,7 +358,7 @@ std::vector<double> PKBPEModel::scoreCandidates(std::string_view beforeUtf8,
   } else {
     auto pIds = encode(kPrefixEmpty);
     prefixIds.insert(prefixIds.end(), pIds.begin(), pIds.end());
-    if (scoreQuoteOnEmpty) suffixIds = encode(kCloseQuote);
+    suffixIds = encode(kCloseQuote);
   }
   const int P = static_cast<int>(prefixIds.size());
   if (P >= maxLen_ - 2) return {};

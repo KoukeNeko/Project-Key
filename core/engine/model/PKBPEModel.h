@@ -29,7 +29,6 @@ class PKBPEModel {
   // Returns log10 P(cand | context) for each candidate using shared-prefix KV caching and per-layer streaming.
   std::vector<double> scoreCandidates(std::string_view beforeUtf8,
                                       const std::vector<std::string>& candidates,
-                                      bool scoreQuoteOnEmpty = true,
                                       const CancelToken* cancel = nullptr) const;
 
  private:
