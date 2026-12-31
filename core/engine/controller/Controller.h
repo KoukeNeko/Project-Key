@@ -30,6 +30,9 @@ class ZhuyinComposer;
 class PinyinComposer;
 class JapaneseComposer;
 
+// The layout Setting::kKeyboardLayout names; 大千 for a value it does not know.
+const Formosa::Mandarin::BopomofoKeyboardLayout* KeyboardLayout(int value);
+
 class Controller {
  public:
   // Without personal, it neither ranks by nor learns from Environment::personal (for an app
@@ -98,6 +101,10 @@ class Controller {
   void toggleSimplified();
   // Focus left the document: commit what is composed.
   void deactivate();
+  // 螢幕鍵盤 types text the app takes as it is: what is composed or under review goes in first.
+  void yieldToDirectText() {
+    if (isComposing() || reviewing()) deactivate();
+  }
   // The host owns the document anchor. No preedit is sent during review.
   bool handleReviewableCommit(const KeyEvent& event);
   // chooseAndCommit, its sentence kept for review.
@@ -231,10 +238,15 @@ class Controller {
     std::string keys;
     size_t spaces;
     std::string text;
+    bool snippet = false;
   };
   std::optional<RunOffer> englishRunOffer();
   void showEnglishHint(char deleted);
   void trackZhuyin(const KeyEvent& event);
+  // Text snippets (#275): case-insensitive lookup and Tab expansion.
+  const std::string* findTextSnippet(std::string_view code) const;
+  const std::string* activeCompositionSnippet() const;
+  bool expandCompositionSnippet();
   // The words typed before the English, and the English, for each reading of the keys.
   std::vector<std::pair<std::string, std::string>> englishTyped();
   std::optional<std::string> englishOf(const std::string& typed) const;
@@ -362,7 +374,7 @@ class Controller {
   bool acceptRoman(const KeyEvent& event);
   bool composingSpace(bool empty);
   bool composingDown();
-  bool composingReturn();
+  bool composingReturn(const KeyEvent& event);
   bool composingBackspace();
   bool moveCursor(const KeyEvent& event, bool extending);  // Left, Right, Home and End
   bool typeCharacter(const KeyEvent& event, bool empty);
@@ -537,6 +549,7 @@ class Controller {
   std::vector<int> rowStarts_;
   std::vector<int> columns_;
   bool expanded_ = false;  // several rows shown; collapsed shows only the selection's row
+  bool unfolded_ = false;  // by toggleGrid: a column's candidate window draws no chevron, so only a keyboard's
   int firstRow_ = 0;       // first grid row on screen
   bool shiftAlone_ = false;
   GameMode::Clock::time_point shiftDown_;
@@ -576,15 +589,18 @@ class Controller {
   // What English mode let through since the last other key, so Tab
   // can turn Zhuyin typed in the wrong mode back into a composition.
   std::string englishRun_;
+  std::string englishSnippetRun_;  // non-whitespace ASCII token typed in English mode for snippet expansion
   std::string spacedPrefix_;  // ASCII typed after an automatic space, until an address delimiter
   bool englishHintReplaceable_ = false;
   bool englishHintJapanese_ = false;  // the hint is of 日, not 中
+  bool englishHintSnippet_ = false;   // the hint is a text snippet (#275)
   // The keys behind the composition while it is only typed syllables, so
   // Tab can turn English typed in the wrong mode back into English, and a romanization's Return send them.
   // A whole alphabetic run can outlive the point where the phonetic parser stops accepting keys.
   struct RomanRun {
     std::string keys;
     std::vector<std::string> offers;
+    std::string snippet;  // matched text snippet for roman_.keys, if any
     bool literal = false;
     bool preferred = false;
     bool tabOnly = false;  // English yields first place to an abbreviated Pinyin word.

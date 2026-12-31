@@ -135,7 +135,9 @@ void Controller::fillGrid(PanelContent& content) {
   int row = rowOf(selection_), rows = static_cast<int>(rowStarts_.size());
   // Collapsed: the selection's row. Expanded: up to kExpandedRows rows, scrolled to the selection.
   int first = row, shown = 1;
-  if (env_.settings->flag(Setting::kVertical)) expanded_ = false;  // a column has no grid to unfold
+  if (!expanded_) unfolded_ = false;
+  // A column has no grid to unfold; 螢幕鍵盤 draws its candidates in a row whatever the direction.
+  if (env_.settings->flag(Setting::kVertical) && !unfolded_) expanded_ = false;
   if (expanded_) {
     firstRow_ = std::max(std::min(firstRow_, row), row - kExpandedRows + 1);
     first = firstRow_;
@@ -524,6 +526,13 @@ void Controller::fillTypingRow(PanelContent& panel, const TypingRow& row) const 
 }
 
 std::optional<PanelContent> Controller::conversionHint(const std::string& shown) {
+  if (const std::string* snippet = activeCompositionSnippet()) {
+    PanelContent hint;
+    SayInProof(hint, FormatSnippetPreview(*snippet));
+    hint.keyHint = env_.tabKeycap + " 展開";
+    hint.replacedText = shown;
+    return hint;
+  }
   std::optional<std::pair<InputMode, std::string>> offer = compositionOffer();
   std::string alreadyShown = (capital_ ? std::string(1, capital_) : "") + shown;
   if (!offer || (offer->first == InputMode::kEnglish && offer->second == alreadyShown)) return std::nullopt;

@@ -1786,15 +1786,19 @@ int main() {
       // Prime client binding as a focused field does.
       assert(![oskController handleEvent:Key(@"", 0) client:oskClient]);
 
-      NSMenu *initialMenu = [oskController menu];
-      NSMenuItem *oskItem = [initialMenu itemWithTitle:@"螢幕鍵盤"];
-      assert(ProjectKey::kOnScreenKeyboardInMenu ? oskItem.action == @selector(toggleOnScreenKeyboard:) && oskItem.state == NSControlStateValueOff
-                                                 : oskItem == nil);
+      // By its action, as its title follows the system's language.
+      auto oskItem = [&] {
+        NSMenu *menu = [oskController menu];
+        NSInteger at = [menu indexOfItemWithTarget:nil andAction:@selector(toggleOnScreenKeyboard:)];
+        assert(at >= 0);
+        return [menu itemAtIndex:at];
+      };
+      assert(oskItem().state == NSControlStateValueOff);
       assert(!PKOnScreenKeyboard.shared.visible);
 
       [oskController toggleOnScreenKeyboard:nil];
       assert(PKOnScreenKeyboard.shared.visible);
-      assert(!ProjectKey::kOnScreenKeyboardInMenu || [[oskController menu] itemWithTitle:@"螢幕鍵盤"].state == NSControlStateValueOn);
+      assert(oskItem().state == NSControlStateValueOn);
 
       PKOnScreenKeyboard *osk = PKOnScreenKeyboard.shared;
       // Avoid 今天, which can expand to a date macro.
@@ -1819,9 +1823,46 @@ int main() {
       assert([oskClient.committed isEqualToString:@"電腦Hi"]);
       assert([osk tapKeyWithLabel:@"中"]);
 
+      // The keyboard follows the layout set while it is open: 許氏 types ㄅ with b.
+      [prefs setInteger:2 forKey:PKKeyboardLayoutKey];
+      [oskController activateServer:oskClient];
+      assert([osk tapKeyWithLabel:@"ㄅ"]);
+      assert([oskClient.marked isEqualToString:@"ㄅ"]);
+      [oskController handleEvent:Key(@"\x1b", kVK_Escape) client:oskClient];
+
+      // So does switching 繁簡 to a layout of its own, without the badge too: 大千 types ㄅ with 1.
+      [prefs setBool:YES forKey:PKSimplifiedKey];
+      [prefs setBool:YES forKey:PKSimplifiedToggleKey];
+      [prefs setInteger:0 forKey:PKSimplifiedKeyboardLayoutKey];
+      [prefs setBool:NO forKey:PKShowModeBadgeKey];
+      for (int i = 0; i < 2; i++) {  // whichever of 繁 and 簡 it starts in
+        assert([oskController handleEvent:Key(@"f", kVK_ANSI_F, NSEventModifierFlagControl | NSEventModifierFlagShift) client:oskClient]);
+        assert([osk tapKeyWithLabel:@"ㄅ"]);
+        assert([oskClient.marked isEqualToString:@"ㄅ"]);
+        [oskController handleEvent:Key(@"\x1b", kVK_Escape) client:oskClient];
+      }
+      for (NSString *key in @[ PKSimplifiedKey, PKSimplifiedToggleKey, PKSimplifiedKeyboardLayoutKey, PKShowModeBadgeKey, PKKeyboardLayoutKey ]) {
+        [prefs removeObjectForKey:key];
+      }
+
       [oskController toggleOnScreenKeyboard:nil];
       assert(!PKOnScreenKeyboard.shared.visible);
-      assert(!ProjectKey::kOnScreenKeyboardInMenu || [[oskController menu] itemWithTitle:@"螢幕鍵盤"].state == NSControlStateValueOff);
+      assert(oskItem().state == NSControlStateValueOff);
+
+      // Opened while composing, it takes over the Tab hint beside the candidates too.
+      [prefs setBool:YES forKey:PKTypingCandidatesKey];
+      [prefs setBool:NO forKey:@"MixedInput"];  // which would show the English itself
+      [prefs setBool:YES forKey:@"ZhuyinToEnglish"];
+      Type(oskController, oskClient, @"jam");
+      assert(PKCandidatePanel.hint.visible);
+      NSString *offered = PKCandidatePanel.hint.content.keyHint;
+      [oskController toggleOnScreenKeyboard:nil];
+      PKPanelContent *moved = [osk valueForKeyPath:@"view.panelContent"];
+      assert(!PKCandidatePanel.hint.visible && moved.rows.count && moved.replacedText.length);
+      assert([moved.keyHint isEqualToString:offered]);
+      [oskController handleEvent:Key(@"\x1b", kVK_Escape) client:oskClient];
+      [oskController toggleOnScreenKeyboard:nil];
+      for (NSString *key in @[ PKTypingCandidatesKey, @"MixedInput", @"ZhuyinToEnglish" ]) [prefs removeObjectForKey:key];
       [prefs removeObjectForKey:@"ProofPreview"];
     }
 

@@ -86,6 +86,9 @@
         <NavigationViewItem x:Name="Localized12" Content="詞庫與學習" Tag="WordsPage">
           <NavigationViewItem.Icon><FontIcon Glyph="&#xE82D;" /></NavigationViewItem.Icon>
         </NavigationViewItem>
+        <NavigationViewItem x:Name="SnippetsItem" Content="文字範本" Tag="SnippetsPage">
+          <NavigationViewItem.Icon><FontIcon Glyph="&#xE8A5;" /></NavigationViewItem.Icon>
+        </NavigationViewItem>
         <NavigationViewItem x:Name="Localized13" Content="打字統計" Tag="StatsPage">
           <NavigationViewItem.Icon><FontIcon Glyph="&#xE9D2;" /></NavigationViewItem.Icon>
         </NavigationViewItem>
@@ -566,6 +569,49 @@
           <tk:SettingsCard x:Name="Localized171" Header="資料夾" Description="自訂詞、排除詞與選字紀錄存放處">
             <Button x:Name="ShowFolder" Click="OnShowFolder" Content="顯示" />
           </tk:SettingsCard>
+        </StackPanel>
+        <StackPanel x:Name="SnippetsPage" Spacing="4" Visibility="Collapsed">
+          <TextBlock x:Name="SnippetsGeneralHeading" Margin="0,0,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="一般" />
+          <tk:SettingsCard x:Name="TextSnippetsCard" Header="啟用文字範本" Description="輸入自訂代碼後，按 Tab 展開為完整文字（如住址、信箱或常用句）">
+            <ToggleSwitch x:Name="TextSnippets" OffContent="關閉" OnContent="開啟" />
+          </tk:SettingsCard>
+          <tk:SettingsCard x:Name="TextSnippetsInEnglishCard" Header="英文模式也啟用" Description="在英文模式下輸入代碼時也能按 Tab 展開文字範本">
+            <ToggleSwitch x:Name="TextSnippetsInEnglish" OffContent="關閉" OnContent="開啟" />
+          </tk:SettingsCard>
+          <TextBlock x:Name="SnippetsListHeading" Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="範本清單" />
+          <InfoBar x:Name="SnippetsWarning" Severity="Error" IsClosable="True" />
+          <Grid ColumnSpacing="8" Margin="0,4,0,6">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="SnippetsSearch" Grid.Column="0" PlaceholderText="搜尋代碼或內容…" TextChanged="OnSnippetsSearchChanged" />
+            <Button x:Name="AddSnippetButton" Grid.Column="1" Style="{StaticResource AccentButtonStyle}" Content="新增" Click="OnAddSnippet" />
+            <Button x:Name="ImportSnippetsButton" Grid.Column="2" Content="匯入 CSV…" Click="OnImportSnippetsCsv" />
+            <Button x:Name="MoreSnippetsButton" Grid.Column="3" Content="⋯" AutomationProperties.Name="更多選項">
+              <Button.Flyout>
+                <MenuFlyout>
+                  <MenuFlyoutItem x:Name="ExportSnippetsMenuItem" Text="匯出 CSV…" Click="OnExportSnippetsCsv" />
+                  <MenuFlyoutSeparator />
+                  <MenuFlyoutItem x:Name="ClearSnippetsMenuItem" Text="全部清除…" Click="OnClearSnippets" />
+                </MenuFlyout>
+              </Button.Flyout>
+            </Button>
+          </Grid>
+          <StackPanel x:Name="SnippetsListHost" Spacing="2" />
+          <StackPanel x:Name="SnippetsEmptyPanel" Spacing="8" Padding="24" HorizontalAlignment="Center" Visibility="Collapsed">
+            <TextBlock x:Name="SnippetsEmptyTitle" HorizontalAlignment="Center" Style="{StaticResource SubtitleTextBlockStyle}" Text="尚未建立文字範本" />
+            <TextBlock x:Name="SnippetsEmptyDesc" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       Text="建立代碼與常用文字的對應，例如輸入 ad 按 Tab 即展開為完整住址。" />
+          </StackPanel>
+          <Grid Margin="2,8,2,0">
+            <TextBlock x:Name="SnippetsCountText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" />
+            <TextBlock x:Name="SnippetsEncryptedText" HorizontalAlignment="Right" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       Style="{StaticResource CaptionTextBlockStyle}" Text="本機加密儲存" />
+          </Grid>
         </StackPanel>
         <StackPanel x:Name="StatsPage" Spacing="8" Visibility="Collapsed">
           <tk:SettingsCard x:Name="Localized172" Header="本機打字統計" Description="只計算小鍵收到的按鍵和送出字數。不儲存文字、按鍵順序或上傳資料">

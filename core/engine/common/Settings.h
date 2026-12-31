@@ -111,6 +111,8 @@ enum class Setting {
   kOcrKeepLineBreaks,   // 保留換行: preserve line breaks by default (toggleable per capture in the Toast)
   kOcrQrCode,           // 同時辨識 QR Code: decode QR codes in the selected area
   kOcrEngine,           // 辨識引擎 (OcrEngineMode): 0 系統內建, 1 本機離線模型
+  kTextSnippets,        // 文字範本 (#275): expand user-defined shortcut codes from snippets.txt
+  kTextSnippetsInEnglish,  // 英文模式也啟用: allow snippet expansion in English mode
   kCount,               // not a setting: how many there are, for a platform that registers every default
 };
 

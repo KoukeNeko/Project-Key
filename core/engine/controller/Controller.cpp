@@ -61,18 +61,6 @@ bool MovesInCandidates(const KeyEvent& event) {
   return event.key == Key::kUp || event.key == Key::kDown || event.key == Key::kPageUp || event.key == Key::kPageDown;
 }
 
-// The layout Setting::kKeyboardLayout names; 大千 for a value it does not know.
-const Formosa::Mandarin::BopomofoKeyboardLayout* KeyboardLayout(int value) {
-  using Formosa::Mandarin::BopomofoKeyboardLayout;
-  switch (value) {
-    case 1: return BopomofoKeyboardLayout::ETenLayout();
-    case 2: return BopomofoKeyboardLayout::HsuLayout();
-    case 3: return BopomofoKeyboardLayout::ETen26Layout();
-    case 4: return BopomofoKeyboardLayout::IBMLayout();
-    default: return BopomofoKeyboardLayout::StandardLayout();
-  }
-}
-
 std::string KeysAfter(const std::string& keys, const std::vector<std::string>& sent, bool paired) {
   size_t at = 0;
   for (const std::string& letters : sent) {
@@ -85,6 +73,17 @@ std::string KeysAfter(const std::string& keys, const std::vector<std::string>& s
 }
 
 }  // namespace
+
+const Formosa::Mandarin::BopomofoKeyboardLayout* KeyboardLayout(int value) {
+  using Formosa::Mandarin::BopomofoKeyboardLayout;
+  switch (value) {
+    case 1: return BopomofoKeyboardLayout::ETenLayout();
+    case 2: return BopomofoKeyboardLayout::HsuLayout();
+    case 3: return BopomofoKeyboardLayout::ETen26Layout();
+    case 4: return BopomofoKeyboardLayout::IBMLayout();
+    default: return BopomofoKeyboardLayout::StandardLayout();
+  }
+}
 
 Controller::Controller(Environment& environment, Client& client, bool personal)
     : env_(environment),
@@ -164,6 +163,7 @@ void Controller::makeComposer() {
   int japanese = JapaneseModeActive(env_) ? env_.settings->get(Setting::kJapanese) : 0;
   if (!env_.settings->flag(Setting::kFullWidthToggle)) env_.fullWidth = false;  // turned off while it was on
   ReloadUserPhrases(env_);
+  ReloadTextSnippets(env_);
   ReloadLearning(env_);
   if (env_.lm) env_.lm->setJuche(env_.settings->flag(Setting::kJuche));  // a new composition looks dates up again
   // The composer keeps the words it looked up, so new user phrases need a new one.
@@ -535,6 +535,11 @@ bool Controller::handleKey(const KeyEvent& event) {
       dictation_.escape(std::chrono::steady_clock::now())) {
     shiftAlone_ = false;
     return true;
+  }
+  if (event.chinesePage && fieldLatin_) {
+    exitFieldLatin();
+  } else if (event.chinesePage && env_.englishMode) {
+    switchMode(false);
   }
   if (fieldLatin_) {
     shiftAlone_ = false;
@@ -999,7 +1004,7 @@ bool Controller::handleKeyEvent(const KeyEvent& original) {
   }
   if (env_.englishMode) return typeEnglish(event, undoesCapsLock);
   const bool plainTab = event.key == Key::kTab && !event.shift;
-  if (plainTab && convertComposition()) return true;
+  if (plainTab && (expandCompositionSnippet() || convertComposition())) return true;
   // Accept the highlighted word before tracking the next Zhuyin syllable. Numbered
   // choices take priority over the same keys on the phonetic layout.
   if (choosing_ && boBan() && symbolReading_.empty() && event.key == Key::kCharacter && !event.shift && !event.control &&
@@ -1040,10 +1045,14 @@ bool Controller::offersAt(const Segment& segment) const {
 
 void Controller::updateRomanOffers() {
   roman_.offers.clear();
+  roman_.snippet.clear();
   roman_.preferred = roman_.known = roman_.tabOnly = false;
   const auto& keys = roman_.keys;
-  std::string lower = Lowercase(keys);
   if (keys.empty()) return;
+  if (const std::string* snippet = findTextSnippet(keys)) {
+    roman_.snippet = *snippet;
+  }
+  std::string lower = Lowercase(keys);
   if (lower.find_first_not_of("abcdefghijklmnopqrstuvwxyz") != std::string::npos) {
     if (roman_.literal) {
       roman_.offers.push_back(keys);

@@ -20,6 +20,7 @@
 #include "Common/Layout.h"
 #include "Common/Protocol.h"
 #include "Common/Win.h"
+#include "Server/Panels.h"
 #include "controller/Controller.h"
 
 namespace ProjectKey {
@@ -107,6 +108,7 @@ class Session {
 
  private:
   void place(Protocol::Place& place);
+  Panels::Look look() const;
   void refine(bool polls);
   void fillState(Protocol::Request type);
 

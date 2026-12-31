@@ -66,8 +66,46 @@ using ProjectKey::Key;
 // Dictation and TabEventTap track whichever IMK controller currently holds focus.
 static __weak PKInputController *gFocused, *gDictating;
 static NSTimer *gDictationTimer;
+// A key tapped on the on-screen keyboard while another input source was selected: Project Key is
+// selected for it, and the controller that activates next types it.
+static std::optional<ProjectKey::OskTapResult> gPendingTap;
+static NSTimeInterval gPendingTapAt;
+static int gPendingTapLayout;  // the keyboard layout its key is in
 
 namespace {
+
+using Recovery = ProjectKey::SecureInputRecovery;
+
+Recovery::Source CurrentInputSource() {
+  TISInputSourceRef source = TISCopyCurrentKeyboardInputSource();
+  if (!source) return Recovery::Source::Other;
+  NSString *bundle = (__bridge NSString *)TISGetInputSourceProperty(source, kTISPropertyBundleID);
+  NSString *identifier = (__bridge NSString *)TISGetInputSourceProperty(source, kTISPropertyInputSourceID);
+  CFRelease(source);
+  if ([bundle isEqualToString:PKInputMethodBundleID]) return Recovery::Source::ProjectKey;
+  return [identifier isEqualToString:@"com.apple.keylayout.ABC"] ? Recovery::Source::ABC : Recovery::Source::Other;
+}
+
+void SelectInputMethod() {
+  NSDictionary *filter = @{(__bridge NSString *)kTISPropertyBundleID : PKInputMethodBundleID};
+  NSArray *sources = CFBridgingRelease(TISCreateInputSourceList((__bridge CFDictionaryRef)filter, false));
+  for (id source in sources) {
+    TISInputSourceRef ref = (__bridge TISInputSourceRef)source;
+    CFBooleanRef selectable = (CFBooleanRef)TISGetInputSourceProperty(ref, kTISPropertyInputSourceIsSelectCapable);
+    if (!selectable || !CFBooleanGetValue(selectable)) continue;
+    OSStatus status = TISSelectInputSource(ref);
+    if (status != noErr) {
+      NSLog(@"Project Key: cannot select the input source: %d", (int)status);
+      return;
+    }
+    // Selected from the sandbox, the source shows in the menu while the app in front goes on typing with the old one
+    // until it next becomes active. So Project Key takes its place for a moment. A key panel alone does not do.
+    NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
+    [NSApp activateIgnoringOtherApps:YES];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ [front activateWithOptions:0]; });
+    return;
+  }
+}
 
 // Sandboxed senders can only post distributed notifications with nil userInfo.
 void PostSettingsReply(NSString *name, NSDictionary *info) {
@@ -316,6 +354,10 @@ constexpr bool kDictates = false;
 #endif
 
 ProjectKey::Environment &SharedEnvironment();
+
+void SyncOnScreenKeyboardLayout() {
+  [PKOnScreenKeyboard.shared useLayout:ProjectKey::KeyboardLayoutInUse(SharedEnvironment())];
+}
 
 // Dictation (Setting::kDictation): the microphone records on the main thread while DictationKey is
 // held, and the on-demand helper (Contents/Helpers/ProjectKeySpeech) transcribes on a serial queue
@@ -914,6 +956,7 @@ void PrepareLearning(ProjectKey::Environment *env, BOOL interactive) {
     ProjectKey::AttachLearning(*env, support.fileSystemRepresentation);
     env->userPhrasesPath = [support URLByAppendingPathComponent:@"phrases.txt"].fileSystemRepresentation;
     ProjectKey::ReloadUserPhrases(*env);
+    ProjectKey::ReloadTextSnippets(*env);
   });
 }
 
@@ -1009,7 +1052,7 @@ void SyncCapsLock(bool leaving) {
   }
 }
 
-constexpr NSUInteger kContextLookbackLength = 64;
+constexpr NSUInteger kContextLookbackLength = 80;
 constexpr CGFloat kDefaultLineHeightRatio = 1.2;
 constexpr NSRange kNoReplacementRange = {NSNotFound, 0};
 NSString *const kITerm2BundleIdentifier = @"com.googlecode.iterm2";
@@ -1279,6 +1322,7 @@ class ClientAdapter : public ProjectKey::Client {
       if (panel.symbolKeyboard) {
         [PKOnScreenKeyboard.shared updatePanel:nil];
       } else {
+        oskShown_ = panel;
         [PKOnScreenKeyboard.shared updatePanel:Content(panel)];
         [PKCandidatePanel.shared hide];
         [PKCandidatePanel.proof hide];
@@ -1380,10 +1424,16 @@ class ClientAdapter : public ProjectKey::Client {
   }
 
   void showHint(const ProjectKey::PanelContent &hint) override {
+    if (PKOnScreenKeyboard.shared.visible) {
+      if (!hint.transient) [PKOnScreenKeyboard.shared updatePanel:Content(ProjectKey::OskWithHint(oskShown_, hint))];
+      else if (!hint.segments.empty()) showIndicator(hint.segments[0]);
+      return;
+    }
     if (deferredPanel_) {
       deferredHint_ = hint;
       return;
     }
+    shownHint_ = hint;
     PKPanelContent *content = Content(hint);
     // Beside the window furthest from the text: the proof window whenever visible.
     PKCandidatePanel *far = PKCandidatePanel.proof.visible ? PKCandidatePanel.proof : PKCandidatePanel.shared;
@@ -1392,6 +1442,16 @@ class ClientAdapter : public ProjectKey::Client {
   }
   void hideHint() override {
     deferredHint_.reset();
+    [PKCandidatePanel.hint hide];
+  }
+
+  // The on-screen keyboard was opened over `panel`, which moves into it with the hint beside it.
+  void moveToKeyboard(const ProjectKey::PanelContent &panel) {
+    oskShown_ = panel;
+    const bool hinted = PKCandidatePanel.hint.visible && !shownHint_.transient;
+    [PKOnScreenKeyboard.shared updatePanel:Content(hinted ? ProjectKey::OskWithHint(panel, shownHint_) : panel)];
+    [PKCandidatePanel.shared hide];
+    [PKCandidatePanel.proof hide];
     [PKCandidatePanel.hint hide];
   }
 
@@ -1648,6 +1708,8 @@ class ClientAdapter : public ProjectKey::Client {
   NSUInteger panelCaret_ = 0;
   std::optional<ProjectKey::PanelContent> deferredPanel_;
   std::optional<ProjectKey::PanelContent> deferredHint_;
+  ProjectKey::PanelContent oskShown_;  // what the on-screen keyboard shows, for the hint that follows it
+  ProjectKey::PanelContent shownHint_;  // what PKCandidatePanel.hint shows, for the on-screen keyboard to take over
   bool confirmLayout_ = false;
   bool deferredRetried_ = false;
 };
@@ -1984,6 +2046,7 @@ static bool BrowserClient(NSString *bundle) {
   if (capsOn) gCapsLockClearedToOff = false;
   _controller->setCapsLock(capsOn);
   _controller->showMode();
+  SyncOnScreenKeyboardLayout();
   if (capsOn && !IsSecureInputActive() && !ProjectKey::EnglishModeActive(SharedEnvironment())) {
     SyncCapsLock(/*leaving=*/false);
   }
@@ -1991,6 +2054,22 @@ static bool BrowserClient(NSString *bundle) {
   if (NSBundle.mainBundle.bundleIdentifier) {
     Dictation::Shared().turn(SharedEnvironment().settings->flag(ProjectKey::Setting::kDictation));
     TabEventTap::Shared().sync();
+  }
+  if (gPendingTap) {
+    // shortcut: a tap older than a second is dropped, as no field took Project Key for it. So is one in another
+    // layout than this app's 繁簡 has (ModePerApp), whose key would type another symbol; the keyboard shows the new one.
+    const NSTimeInterval tappedAt = gPendingTapAt;
+    if (NSProcessInfo.processInfo.systemUptime - tappedAt < 1 &&
+        gPendingTapLayout == ProjectKey::KeyboardLayoutInUse(SharedEnvironment())) {
+      ProjectKey::OskTapResult tap = *gPendingTap;
+      __weak PKInputController *weakSelf = self;
+      dispatch_async(dispatch_get_main_queue(), ^{
+        PKInputController *target = weakSelf;
+        // Checked again: work queued ahead of this may have taken the rest of the second.
+        if (target && target == gFocused && NSProcessInfo.processInfo.systemUptime - tappedAt < 1) [target handleOnScreenKeyboardTap:tap];
+      });
+    }
+    gPendingTap.reset();
   }
 }
 
@@ -2138,6 +2217,14 @@ static int InterfaceLanguage() {
   gFocused = self;
   PKOnScreenKeyboard *osk = PKOnScreenKeyboard.shared;
   osk.onTap = ^(const ProjectKey::OskTapResult &tap) {
+    // The tests run without a bundle and must not change the user's input source.
+    if (NSBundle.mainBundle.bundleIdentifier && CurrentInputSource() != Recovery::Source::ProjectKey) {
+      gPendingTap = tap;
+      gPendingTapAt = NSProcessInfo.processInfo.systemUptime;
+      gPendingTapLayout = ProjectKey::KeyboardLayoutInUse(SharedEnvironment());
+      SelectInputMethod();
+      return;
+    }
     PKInputController *target = gFocused;
     if (target) [target handleOnScreenKeyboardTap:tap];
   };
@@ -2148,14 +2235,11 @@ static int InterfaceLanguage() {
   osk.onClosed = ^{
     [PKOnScreenKeyboard.shared updatePanel:nil];
   };
-  const int layout = SharedEnvironment().settings->get(ProjectKey::Setting::kKeyboardLayout);
-  [osk syncLayoutForRomanization:(layout >= 5)];
+  SyncOnScreenKeyboardLayout();
   [osk toggle];
   if (osk.visible) {
     if (_controller->panel() && !_controller->panel()->symbolKeyboard) {
-      [osk updatePanel:Content(*_controller->panel())];
-      [PKCandidatePanel.shared hide];
-      [PKCandidatePanel.proof hide];
+      _client->moveToKeyboard(*_controller->panel());
     } else {
       [osk updatePanel:nil];
     }
@@ -2202,7 +2286,7 @@ static int InterfaceLanguage() {
                    return YES;
                  }
                  if (!tap.directText.empty()) {
-                   if (self->_controller->isComposing() || self->_controller->reviewing()) self->_controller->deactivate();
+                   self->_controller->yieldToDirectText();
                    self->_client->insertText(tap.directText);
                  }
                  return YES;
@@ -2213,6 +2297,7 @@ static int InterfaceLanguage() {
   _client->setClient([self client]);
   [self syncContextPolicy:_client->client];
   _controller->toggleSimplified();
+  SyncOnScreenKeyboardLayout();  // 繁簡 may each have their own
 }
 
 - (void)toggleFullWidth:(id)sender {
@@ -2556,6 +2641,7 @@ static int InterfaceLanguage() {
                             SharedEnvironment().settings->flag(ProjectKey::Setting::kSimplifiedToggle) &&
                             ProjectKey::MatchesShortcut(SimplifiedHotkey(), event.keyCode, event.modifierFlags)) {
                           self->_controller->toggleSimplified();
+                          SyncOnScreenKeyboardLayout();
                           return YES;
                         }
                         if (SharedEnvironment().settings->flag(ProjectKey::Setting::kOcr) &&
@@ -2695,18 +2781,6 @@ void InsertOcrTextIfFocused(NSString *text, PKInputController *origin, uint64_t 
   if (generation != gOcrGeneration.load() || ![PKDefaults() boolForKey:PKOcrKey]) return;
   PKInputController *target = gFocused;
   if (target && origin && target == origin) [target insertOcrText:text];
-}
-
-using Recovery = ProjectKey::SecureInputRecovery;
-
-Recovery::Source CurrentInputSource() {
-  TISInputSourceRef source = TISCopyCurrentKeyboardInputSource();
-  if (!source) return Recovery::Source::Other;
-  NSString *bundle = (__bridge NSString *)TISGetInputSourceProperty(source, kTISPropertyBundleID);
-  NSString *identifier = (__bridge NSString *)TISGetInputSourceProperty(source, kTISPropertyInputSourceID);
-  CFRelease(source);
-  if ([bundle isEqualToString:PKInputMethodBundleID]) return Recovery::Source::ProjectKey;
-  return [identifier isEqualToString:@"com.apple.keylayout.ABC"] ? Recovery::Source::ABC : Recovery::Source::Other;
 }
 
 void CheckSecureInputRecovery() {

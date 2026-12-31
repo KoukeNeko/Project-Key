@@ -1003,7 +1003,7 @@ void Controller::clickCandidate(int row, int index) {
 void Controller::toggleGrid() {
   if (!choosing_ && rowSegment_) startChoosingAt(*rowSegment_);
   if (!choosing_) return;
-  expanded_ = !expanded_;
+  unfolded_ = expanded_ = !expanded_;
   refresh();
 }
 

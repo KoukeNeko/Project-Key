@@ -138,6 +138,7 @@ $tests = @(
   @{ Name = 'GermanKeyboardTest'; Source = "$Core\Tests\GermanKeyboardTest.cpp", "$PSScriptRoot\Tests\CrashReport.cpp" },
   @{ Name = 'ProtocolTest'; Source = "$PSScriptRoot\Tests\ProtocolTest.cpp" },
   @{ Name = 'OcrTest'; Source = "$Core\Tests\OcrTest.cpp" },
+  @{ Name = 'TextSnippetsTest'; Source = "$Core\Tests\TextSnippetsTest.cpp" },
   @{ Name = 'LearningFileTest'; Source = "$PSScriptRoot\Tests\LearningFileTest.cpp" },
   @{ Name = 'LayerStreamTest'; Source = "$PSScriptRoot\Tests\LayerStreamTest.cpp" },
   # KeyOdds.mm is plain C++ (/TP); the wasm bridge is the C ABI the test calls.
@@ -205,7 +206,7 @@ $tests += @{ Name = 'EngineClientTest'; Exe = "$clientTest\ProjectKeyServer.exe"
 # The engine server.
 $serverObjects = @(Compile 'server' @("$PSScriptRoot\Sources\Server\Server.cpp"))
 $sessionObjects = @(Compile 'session' @("$PSScriptRoot\Sources\Server\Session.cpp", "$PSScriptRoot\Sources\Server\RegistrySettings.cpp", "$PSScriptRoot\Sources\Server\Panels.cpp",
-  "$PSScriptRoot\Sources\Server\CandidateWindow.cpp"))
+  "$PSScriptRoot\Sources\Server\CandidateWindow.cpp", "$PSScriptRoot\Sources\Server\KeyboardWindow.cpp"))
 Invoke-Native link.exe @LinkFlags /SUBSYSTEM:WINDOWS /MANIFEST:EMBED "/MANIFESTINPUT:$PSScriptRoot\Sources\Server\ProjectKeyServer.manifest" "/OUT:$Out\ProjectKeyServer.exe" @serverObjects @sessionObjects @commonObjects "$Obj\engine.lib" @LlamaLibs @SystemLibs winhttp.lib version.lib uiautomationcore.lib
 
 # On-demand Shottr-style screen OCR helper (Windows.Media.Ocr + optional local model helper).
@@ -286,7 +287,7 @@ Invoke-Native $dotnet build "$PSScriptRoot\Settings\ProjectKeySettings.csproj" -
   "-p:AdvancedModel=$([bool]$Llama)"
 # The settings window's C++, the engine's own: typing stats, 自訂選字鍵's check, the search and 學習紀錄.
 $reportObjects = @(Compile 'typingreport' @("$PSScriptRoot\Settings\TypingReport.cpp", "$PSScriptRoot\Settings\SelectionKeys.cpp",
-  "$PSScriptRoot\Settings\SettingsSearch.cpp", "$Core\common\SymbolKeyboard.cpp",
+  "$PSScriptRoot\Settings\SettingsSearch.cpp", "$Core\common\SymbolKeyboard.cpp", "$Core\common\TextSnippets.cpp",
   "$PSScriptRoot\Settings\LearningReport.cpp", "$Core\model\LearningRecords.cpp", "$Core\model\UserChoices.cpp", "$Core\model\PersonalModel.cpp"))
 Invoke-Native link.exe @LinkFlags /DLL "/OUT:$Out\Settings\ProjectKeyStats.dll" "/IMPLIB:$Obj\ProjectKeyStats.lib" @reportObjects ole32.lib
 Copy-Item $Icon "$Out\Settings"

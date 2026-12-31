@@ -1098,6 +1098,9 @@ void TextService::keyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOO
   if (takeModifier(press)) return;
   Protocol::Message message{Protocol::Request::kKeyDown, keyEvent(wParam, lParam)};
   message.fieldKind = fieldKind_;
+  const auto tag = static_cast<uint32_t>(GetMessageExtraInfo());
+  message.onScreen = tag == Protocol::kOnScreenKeyTag;
+  message.key.chinesePage = tag == Protocol::kOnScreenChineseKeyTag;
   if (reviewWindow_ && takeReviewKey(press, message.key, eaten)) return;
   message.reviewable = reviewEnabled_ && composition_ && compositionContext_ == context &&
       (wParam == VK_RETURN || wParam == VK_TAB) && clickWindow_ && reviewableField(context);
@@ -2056,12 +2059,13 @@ std::optional<std::string> TextService::textBeforeCaret(ITfContext* context) {
     ITfRange* range = selection.range;
     range->Collapse(cookie, TF_ANCHOR_START);
     LONG shifted = 0;
-    if (SUCCEEDED(range->ShiftStart(cookie, -64, &shifted, nullptr))) {
+    constexpr LONG kLookbackChars = 80;
+    if (SUCCEEDED(range->ShiftStart(cookie, -kLookbackChars, &shifted, nullptr))) {
       read = true;
-      wchar_t buffer[64];
-      while (text.size() < 64) {
+      wchar_t buffer[kLookbackChars];
+      while (text.size() < static_cast<size_t>(kLookbackChars)) {
         ULONG length = 0;
-        if (FAILED(range->GetText(cookie, TF_TF_MOVESTART, buffer, static_cast<ULONG>(64 - text.size()), &length))) {
+        if (FAILED(range->GetText(cookie, TF_TF_MOVESTART, buffer, static_cast<ULONG>(kLookbackChars - text.size()), &length))) {
           read = false;
           break;
         }

@@ -234,6 +234,8 @@ FCITX_CONFIGURATION(
     fcitx::OptionWithAnnotation<AddWordCursor, AddWordCursorI18NAnnotation> addWordCursor{
         this, "AddWordCursor", "加詞後游標", static_cast<AddWordCursor>(Settings::DefaultValue(Setting::kAddWordCursor))};
     fcitx::Option<bool> rememberChoices{this, "RememberChoices", "記住選過的字", DefaultFlag(Setting::kRememberChoices)};
+    fcitx::Option<bool> textSnippets{this, "TextSnippets", "啟用文字範本", DefaultFlag(Setting::kTextSnippets)};
+    fcitx::Option<bool> textSnippetsInEnglish{this, "TextSnippetsInEnglish", "英文模式也啟用", DefaultFlag(Setting::kTextSnippetsInEnglish)};
     fcitx::OptionWithAnnotation<ProofMode, ProofModeI18NAnnotation> proofPreview{
         this, "ProofPreview", "輸入時的整句預覽", static_cast<ProofMode>(Settings::DefaultValue(Setting::kProofPreview))};
     fcitx::OptionWithAnnotation<ProofMode, ProofModeI18NAnnotation> choosingProof{
@@ -344,6 +346,8 @@ class ConfigSettings : public Settings {
       case Setting::kReturnAction: return static_cast<int>(*config_.returnAction);
       case Setting::kAddWordCursor: return static_cast<int>(*config_.addWordCursor);
       case Setting::kRememberChoices: return *config_.rememberChoices;
+      case Setting::kTextSnippets: return *config_.textSnippets;
+      case Setting::kTextSnippetsInEnglish: return *config_.textSnippetsInEnglish;
       case Setting::kEnglishMode: return *config_.englishMode;
       case Setting::kShiftToggle: return *config_.shiftToggle;
       case Setting::kShiftSide: return static_cast<int>(*config_.shiftSide);
@@ -660,6 +664,11 @@ class Session : public fcitx::InputContextProperty, public Client {
   // The Tab hint beside Project Key's window. Fcitx5's panel has one top line, so
   // there the hint takes it over the candidates shown, as without a hint window.
   void showHint(const PanelContent& hint) override {
+    if (panel_.keyboardShown() && panel_.keyboardContent()) {
+      if (!hint.transient) panel_.setKeyboardContent(OskWithHint(*panel_.keyboardContent(), hint));
+      else if (!hint.segments.empty()) showIndicator(hint.segments[0]);
+      return;
+    }
     if (ownPanel()) {
       panel_.showHint(ic_, hint);
       return;
@@ -853,7 +862,9 @@ class Session : public fcitx::InputContextProperty, public Client {
     if (maxChars == fcitx::utf8::INVALID_LENGTH) return {};
     size_t cursor = std::min<size_t>(ic_.surroundingText().cursor(), maxChars);  // in characters
     size_t end = fcitx::utf8::ncharByteLength(text.begin(), cursor);
-    size_t start = cursor > 64 ? fcitx::utf8::ncharByteLength(text.begin(), cursor - 64) : 0;
+    // Keep strictly more than kMaxSnippetCodeBytes (64) characters so WordStarts can inspect the
+    // preceding boundary character even for a maximum-length snippet code.
+    size_t start = cursor > 80 ? fcitx::utf8::ncharByteLength(text.begin(), cursor - 80) : 0;
     return text.substr(start, end - start);
   }
 
@@ -1588,7 +1599,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
     session->controller.setApp(event.inputContext()->program());  // empty when the frontend cannot tell, as for some Wayland apps
     if (event.type() == fcitx::EventType::InputContextFocusIn) session->focused();
     else session->controller.showMode();
-    if (keyboardVisible_) panel_.showKeyboard(*event.inputContext());
+    if (keyboardVisible_) panel_.showKeyboard(*event.inputContext(), KeyboardLayoutInUse(environment_));
     if (unfocusedDictation_) {
       session->controller.insertDictation(*unfocusedDictation_);
       unfocusedDictation_.reset();
@@ -1762,7 +1773,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
       ic->forwardKey(back);
       ic->forwardKey(back, true);
     } else if (!tap.directText.empty()) {
-      if (controller.isComposing() || controller.reviewing()) controller.deactivate();
+      controller.yieldToDirectText();
       session->insertText(tap.directText);
     }
   }
@@ -1893,6 +1904,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
     menu.addAction(fcitx::StatusGroup::InputMethod, &checkAction_);
     checkAction_.update(ic);
     shownFullWidth_ = environment_.fullWidth;
+    if (panel_.keyboardShown()) panel_.useKeyboardLayout(KeyboardLayoutInUse(environment_));  // 繁簡 may each have their own
     ic->updateUserInterface(fcitx::UserInterfaceComponent::StatusArea);
   }
   void runMenuCommand(MenuCommand command, fcitx::InputContext* ic) {
@@ -1923,7 +1935,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
       case MenuCommand::kOnScreenKeyboard:
         keyboardVisible_ = !keyboardVisible_;
         if (keyboardVisible_) {
-          panel_.showKeyboard(*ic, settings_.get(Setting::kKeyboardLayout) >= 5);
+          panel_.showKeyboard(*ic, KeyboardLayoutInUse(environment_));
         } else {
           panel_.hideKeyboard();
         }

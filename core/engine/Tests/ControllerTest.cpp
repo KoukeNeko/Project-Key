@@ -458,11 +458,10 @@ int main(int argc, char** argv) {
   assert(titles(InputMenu(true, true, true, "1.2.3", true)) == "✓簡體中文|✓全形||更新到 1.2.3|設定…|編輯自訂詞…|編輯排除詞…|");
   assert(titles(InputMenu(false, false, false, "", true, false, false, GameState::kOff)) == "全形|遊戲模式（Alpha）||設定…|編輯自訂詞…|編輯排除詞…|");
   assert(titles(InputMenu(false, false, false, "", true, false, false, GameState::kSuspended)) == "全形|✓遊戲模式（Alpha）||設定…|編輯自訂詞…|編輯排除詞…|");
-  const std::string keyboard = kOnScreenKeyboardInMenu ? "螢幕鍵盤|" : "";
   assert(titles(InputMenu(false, false, false, "", false, true, false)) ==
-         keyboard + (kOnScreenKeyboardInMenu ? "|" : "") + "設定…|編輯自訂詞…|編輯排除詞…|");
+         "螢幕鍵盤||設定…|編輯自訂詞…|編輯排除詞…|");
   assert(titles(InputMenu(true, true, true, "1.2.3", true, true, true)) ==
-         "✓簡體中文|✓全形|" + (kOnScreenKeyboardInMenu ? "✓" + keyboard : "") + "|更新到 1.2.3|設定…|編輯自訂詞…|編輯排除詞…|");
+         "✓簡體中文|✓全形|✓螢幕鍵盤||更新到 1.2.3|設定…|編輯自訂詞…|編輯排除詞…|");
 
   for (int mask = 0; mask < 8; ++mask) {
     MemorySettings speech;
@@ -1834,6 +1833,11 @@ int main(int argc, char** argv) {
   assert(client.panel.selection == 0 && client.panel.pageLabel.rfind("1/", 0) == 0);
   assert(controller.handleKey(Special(ProjectKey::Key::kDown)));
   assert(client.panel.rows.size() == 1 && client.panel.selection == 1 && !client.panel.expanded);
+  // 螢幕鍵盤 draws the candidates in a row, and its ⌄ unfolds them.
+  controller.toggleGrid();
+  assert(client.panel.expanded && client.panel.rows.size() > 1);
+  controller.toggleGrid();
+  assert(client.panel.rows.size() == 1 && !client.panel.expanded);
   assert(controller.handleKey(Special(ProjectKey::Key::kRight)));
   assert(client.panel.pageLabel.rfind("2/", 0) == 0 && client.panel.selection == 0);
   assert(controller.handleKey(Special(ProjectKey::Key::kLeft)));
@@ -8201,7 +8205,7 @@ int main(int argc, char** argv) {
 
     DesktopKeyboard keyboard;
     auto measure = [](const std::string& text, float size, bool) { return size * 0.6f * static_cast<float>(text.size()); };
-    keyboard.open(false);
+    keyboard.useLayout(0);
     keyboard.layout(measure);
     auto items = [&](DesktopKeyboard::Hit kind) {
       std::vector<DesktopKeyboard::Item> found;
@@ -8239,9 +8243,6 @@ int main(int argc, char** argv) {
     assert(items(DesktopKeyboard::Hit::kKey).front().y >= keyboard.keysTop());
     keyboard.content.reset();
     keyboard.layout(measure);
-    assert(clickOn(items(DesktopKeyboard::Hit::kLayoutSwitch).at(0)).kind == DesktopKeyboard::Hit::kLayoutSwitch &&
-           keyboard.page == OskPage::kPinyin);
-    clickOn(items(DesktopKeyboard::Hit::kLayoutSwitch).at(0));
     assert(press(0)->keyEvent.characters == "1");
     assert(press(44)->keyEvent.characters == "-");
     assert(press(45)->keyEvent.key == Key::kBackspace);
@@ -8250,18 +8251,84 @@ int main(int argc, char** argv) {
     assert(!press(30) && press(10)->directText == "Q");
     assert(!press(40) && press(10)->directText == "＠");
     assert(!press(40) && keyboard.page == OskPage::kZhuyin);
-    keyboard.open(true);
+    keyboard.useLayout(5);  // 漢語拼音
+    keyboard.layout(measure);
     assert(press(10)->keyEvent.characters == "q");
     assert(!press(41) && !press(41) && keyboard.page == OskPage::kPinyin);
+    assert(!press(41) && keyboard.page == OskPage::kEnglish);
+    keyboard.useLayout(0);  // changed in the settings: 英文 stays, and 中 goes to the layout in use
+    assert(keyboard.page == OskPage::kEnglish);
+    keyboard.layout(measure);
+    assert(!press(41) && keyboard.page == OskPage::kZhuyin);
 
-    auto zhuyinRows = OskMainRows(OskPage::kZhuyin, false);
+    // The proof row puts the reading, or else the cursor, where the typing goes; 獨立輸入視窗's letters take a line.
+    {
+      using Kind = OskProofPart::Kind;
+      PanelContent proof;
+      proof.segments = {"你", "好嗎"};
+      proof.doubtful = {false, true};
+      auto drawn = [&] {
+        std::string row;
+        for (const auto& part : OskProof(proof)) row += part.kind == Kind::kText ? part.text : part.kind == Kind::kReading ? "[" + part.text + "]" : "|";
+        return row;
+      };
+      proof.caret = 3;
+      assert(drawn() == "你好嗎");
+      proof.pendingReading = "ㄇ";
+      assert(drawn() == "你好嗎[ㄇ]");
+      proof.caret = 1;
+      assert(drawn() == "你[ㄇ]好嗎");
+      proof.caret = 2;
+      assert(drawn() == "你好[ㄇ]嗎" && OskProof(proof)[1].doubtful && OskProof(proof)[3].doubtful && !OskProof(proof)[0].doubtful);
+      proof.pendingReading.clear();
+      assert(drawn() == "你好|嗎");
+      proof.caret = 0;
+      assert(drawn() == "|你好嗎");
+      proof.activeSegment = 0;  // choosing: its mark is enough
+      assert(drawn() == "你好嗎");
+      // Ten a letter: what is typed stays in view, the end of the text or the place inside it.
+      auto wide = [](const OskProofPart& part) { return 10.f * Utf16Length(part.text); };
+      proof.activeSegment = -1;
+      proof.caret = 3;
+      assert(OskProofScroll(OskProof(proof), 30, wide) == 0 && OskProofScroll(OskProof(proof), 20, wide) == 10);
+      proof.caret = 1;
+      assert(OskProofScroll(OskProof(proof), 20, wide) == 0);
+      // The reading after the word its candidates are for, and that word when the reading is too far from it.
+      PanelContent opened;
+      opened.segments = {"一", "二", "三", "四", "五"};
+      opened.pendingReading = "ㄏㄠ";
+      opened.caret = 5;
+      opened.activeSegment = 4;
+      assert(OskProofScroll(OskProof(opened), 30, wide) == 40);
+      opened.activeSegment = 1;
+      assert(OskProofScroll(OskProof(opened), 30, wide) == 10);
+      auto letters = [](const std::string& text) { return 10.f * Utf16Length(text); };
+      assert(OskSpellingScroll("nihao", 30, letters) == 20 && OskSpellingScroll("ni‸hao", 30, letters) == 0);
+      // The Tab hint takes the proof row and leaves the candidates.
+      PanelContent hint;
+      hint.segments = {"ja"};
+      hint.replacedText = "你好嗎";
+      hint.keyHint = "Tab 轉換";
+      hint.caret = 2;
+      proof.rows = {{"你好", "你號"}};
+      assert(OskProofHint(proof) != hint.keyHint);
+      proof = OskWithHint(proof, hint);
+      assert(drawn() == "你好嗎 → ja" && OskProofHint(proof) == hint.keyHint && proof.rows[0].size() == 2);
+      keyboard.content = proof;
+      const float height = keyboard.height();
+      keyboard.content->spelling = "ni hao ma";
+      assert(keyboard.height() == height + OskMetrics::kSpellingHeight);
+      keyboard.content.reset();
+    }
+
+    auto zhuyinRows = OskMainRows(OskPage::kZhuyin, false, 0);
     assert(zhuyinRows.size() == OskMetrics::kMainRowCount);
     for (const auto& row : zhuyinRows) assert(row.size() == OskMetrics::kMainColumnCount);
-    assert(OskMainRows(OskPage::kPinyin, false).size() == OskMetrics::kMainRowCount);
-    assert(OskMainRows(OskPage::kEnglish, true)[1][0].label == "Q");
-    assert(OskMainRows(OskPage::kSymbols, false).size() == OskMetrics::kMainRowCount);
-    assert(OskBottomRow(OskPage::kZhuyin, false).size() == 7);
-    assert(OskBottomRow(OskPage::kZhuyin, true).back().label == "送出 ⏎");
+    assert(OskMainRows(OskPage::kPinyin, false, 0).size() == OskMetrics::kMainRowCount);
+    assert(OskMainRows(OskPage::kEnglish, true, 0)[1][0].label == "Q");
+    assert(OskMainRows(OskPage::kSymbols, false, 0).size() == OskMetrics::kMainRowCount);
+    assert(OskBottomRow(OskPage::kZhuyin, false, 0).size() == 7);
+    assert(OskBottomRow(OskPage::kZhuyin, true, 0).back().label == "送出 ⏎");
     assert(!OskIdlePunctuations().empty());
 
     auto findKey = [&](const std::string& label) -> OskKey {
@@ -8270,7 +8337,7 @@ int main(int argc, char** argv) {
           if (key.label == label) return key;
         }
       }
-      for (const auto& key : OskBottomRow(OskPage::kZhuyin, controller.isComposing())) {
+      for (const auto& key : OskBottomRow(OskPage::kZhuyin, controller.isComposing(), 0)) {
         if (key.label == label) return key;
       }
       assert(false && "expected on-screen key not found");
@@ -8285,29 +8352,83 @@ int main(int argc, char** argv) {
     client.committed.clear();
     // Type "今天天氣": ㄐㄧㄣ(space) ㄊㄧㄢ(space) ㄊㄧㄢ(space) ㄑㄧˋ
     for (const std::string& sym : {"ㄐ", "ㄧ", "ㄣ"}) tapOsk(findKey(sym));
-    tapOsk(OskBottomRow(OskPage::kZhuyin, true)[3]);  // Space (tone 1)
+    tapOsk(OskBottomRow(OskPage::kZhuyin, true, 0)[3]);  // Space (tone 1)
     for (const std::string& sym : {"ㄊ", "ㄧ", "ㄢ"}) tapOsk(findKey(sym));
-    tapOsk(OskBottomRow(OskPage::kZhuyin, true)[3]);  // Space (tone 1)
+    tapOsk(OskBottomRow(OskPage::kZhuyin, true, 0)[3]);  // Space (tone 1)
     for (const std::string& sym : {"ㄊ", "ㄧ", "ㄢ"}) tapOsk(findKey(sym));
-    tapOsk(OskBottomRow(OskPage::kZhuyin, true)[3]);  // Space (tone 1)
+    tapOsk(OskBottomRow(OskPage::kZhuyin, true, 0)[3]);  // Space (tone 1)
     for (const std::string& sym : {"ㄑ", "ㄧ", "ˋ"}) tapOsk(findKey(sym));
     assert(controller.isComposing());
-    tapOsk(OskBottomRow(OskPage::kZhuyin, true).back());  // Return (commit)
+    tapOsk(OskBottomRow(OskPage::kZhuyin, true, 0).back());  // Return (commit)
     assert(!controller.isComposing());
     assert(client.committed == "今天天氣");
 
     // Also verify selecting a candidate with Space + clickCandidate using only on-screen taps.
     client.committed.clear();
     for (const std::string& sym : {"ㄊ", "ㄧ", "ㄢ"}) tapOsk(findKey(sym));
-    tapOsk(OskBottomRow(OskPage::kZhuyin, true)[3]);  // Space (tone 1)
+    tapOsk(OskBottomRow(OskPage::kZhuyin, true, 0)[3]);  // Space (tone 1)
     for (const std::string& sym : {"ㄑ", "ㄧ", "ˋ"}) tapOsk(findKey(sym));
-    tapOsk(OskBottomRow(OskPage::kZhuyin, true)[3]);  // Space opens candidates
+    tapOsk(OskBottomRow(OskPage::kZhuyin, true, 0)[3]);  // Space opens candidates
     assert(client.panelVisible && !client.panel.rows.empty() && client.panel.rows[0].size() > 1);
     std::string chosen = client.panel.rows[0][1];
     controller.clickCandidate(0, 1);
-    tapOsk(OskBottomRow(OskPage::kZhuyin, true).back());  // Return (commit)
+    tapOsk(OskBottomRow(OskPage::kZhuyin, true, 0).back());  // Return (commit)
     assert(!controller.isComposing());
     assert(client.committed == chosen);
+
+    // The symbols type themselves in every Zhuyin layout, not only 大千.
+    for (int layout = 0; layout < 5; layout++) {
+      settings.set(Setting::kKeyboardLayout, layout);
+      FakeClient typed;
+      Controller typing(env, typed);
+      keyboard.useLayout(layout);
+      for (const std::string symbol : {"ㄉ", "ㄧ", "ㄢ", "ˋ", "ㄋ", "ㄠ", "ˇ"}) {
+        keyboard.layout(measure);
+        for (const auto& item : items(DesktopKeyboard::Hit::kKey)) {
+          if (item.key.label == symbol) typing.handleKey(clickOn(item).tap->keyEvent);
+        }
+      }
+      typing.handleKey(OskTapForKey(OskBottomRow(OskPage::kZhuyin, true, layout).back(), OskPage::kZhuyin, false).keyEvent);
+      assert(typed.committed == "電腦");
+    }
+
+    // 送出 on the 拼音 page sends the sentence its proof row shows, where the Enter key sends the letters.
+    {
+      const int layout = 5;  // 漢語拼音
+      settings.set(Setting::kKeyboardLayout, layout);
+      const KeyEvent send = OskTapForKey(OskBottomRow(OskPage::kPinyin, true, layout).back(), OskPage::kPinyin, false).keyEvent;
+      KeyEvent enter = send;
+      enter.sendsSentence = false;
+      auto sentBy = [&](const std::string& letters, const KeyEvent& key) {
+        FakeClient typed;
+        Controller typing(env, typed);
+        for (char letter : letters) typing.handleKey(OskTapForKey({std::string(1, letter), "", std::string(1, letter)}, OskPage::kPinyin, false).keyEvent);
+        assert(typing.handleKey(key) && !typing.isComposing());
+        return typed.committed;
+      };
+      assert(sentBy("nihao", send) == "你好" && sentBy("nihao", enter) == "nihao");
+      assert(sentBy("nihaonihaonihaonihaonihao", send) == "你好你好你好你好你好");
+    }
+
+    // Its 注音 and 拼音 pages type Chinese even from 英文 mode, and its other keys follow the page and the layout.
+    {
+      settings.set(Setting::kKeyboardLayout, 5);
+      env.englishMode = true;
+      FakeClient typed;
+      Controller typing(env, typed);
+      typing.handleKey(OskTapForKey({"n", "", "n"}, OskPage::kPinyin, false).keyEvent);
+      assert(!env.englishMode && typing.isComposing());
+      typing.deactivate();
+      // As from a field that takes Latin (To, addresses): the page still types Chinese.
+      typing.setFieldKind(FieldKind::kLatin);
+      typing.handleKey(OskTapForKey({"n", "", "n"}, OskPage::kPinyin, false).keyEvent);
+      assert(typing.isComposing());
+      typing.deactivate();
+      typing.setFieldKind(FieldKind::kNormal);
+      assert(OskBottomRow(OskPage::kSymbols, false, 5)[0].label == "拼音");
+      assert(OskBottomRow(OskPage::kSymbols, false, 0)[0].label == "ㄅㄆㄇ");
+      assert(OskBottomRow(OskPage::kEnglish, false, 0)[4].input == ".");
+    }
 
     settings.set(Setting::kKeyboardLayout, savedLayout);
   }
@@ -10525,6 +10646,145 @@ int main(int argc, char** argv) {
       ReloadSymbolTable(local);
       assert(local.symbolTableLoaded && local.symbolTable && local.symbolTable->problem.empty());
     }
+  }
+
+  // #275: Text snippets (Zhuyin, Pinyin, English mode Tab expansion, settings, privacy, hot reload).
+  {
+    std::filesystem::path dir = TestRoot() / "text-snippets-275";
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    std::filesystem::create_directories(dir);
+    const std::string snippetsPath = Utf8(dir / kTextSnippetsFile);
+    std::string raw;
+    assert(SaveSnippetsFile(snippetsPath, raw,
+                            {{"ad", "台北市信義區市府路 1 號"},
+                             {"sig", "王小明\n產品經理"}},
+                            &raw));
+
+    Environment local = env;
+    local.englishMode = false;
+    local.japaneseMode = false;
+    local.fullWidth = false;
+    local.textSnippets.reset();
+    local.textSnippetsLoaded = false;
+    local.textSnippetsStamp.reset();
+    local.textSnippetsPath = snippetsPath;
+    local.userModel = NewUserModel();
+    local.userPhrasesPath = Utf8(dir / "phrases.txt");
+    MemorySettings prefs;
+    local.settings = &prefs;
+    FakeClient host;
+    Controller ctrl(local, host);
+
+    // Default ON for both Chinese and English modes.
+    assert(prefs.flag(Setting::kTextSnippets));
+    assert(prefs.flag(Setting::kTextSnippetsInEnglish));
+
+    // Zhuyin mode: typing "ad" shows preview hint and Tab expands full text without switching to English.
+    assert(ctrl.handleKey(Press("a")));
+    assert(ctrl.handleKey(Press("d")));
+    assert(host.panelVisible && host.panel.keyHint == "Tab 展開");
+    assert(host.panel.segments == (std::vector<std::string>{"台北市信義區市府路 1 號"}));
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kTab)));
+    assert(host.committed == "台北市信義區市府路 1 號");
+    assert(!local.englishMode && !ctrl.isComposing());
+
+    // Zhuyin mode: multi-line snippet shows single-line preview and inserts full multi-line text.
+    host.committed.clear();
+    assert(ctrl.handleKey(Press("s")) && ctrl.handleKey(Press("i")) && ctrl.handleKey(Press("g")));
+    assert(host.panelVisible && host.panel.keyHint == "Tab 展開");
+    assert(host.panel.segments == (std::vector<std::string>{"王小明 ↵ 產品經理"}));
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kTab)));
+    assert(host.committed == "王小明\n產品經理");
+
+    // Pinyin mode: typing "ad" shows preview hint and Tab expands full text staying in Chinese.
+    prefs.set(Setting::kKeyboardLayout, 5);  // Hanyu Pinyin
+    host.committed.clear();
+    assert(ctrl.handleKey(Press("a")) && ctrl.handleKey(Press("d")));
+    assert(host.panelVisible && host.panel.keyHint == "Tab 展開");
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kTab)));
+    assert(host.committed == "台北市信義區市府路 1 號");
+    assert(!local.englishMode && !ctrl.isComposing());
+    prefs.set(Setting::kKeyboardLayout, 0);
+
+    // English mode: typing "ad" shows preview hint, willHandleTab(false) is true, Tab replaces in place.
+    local.englishMode = true;
+    host.committed.clear();
+    assert(!ctrl.handleKey(Press("a")));  // passed through to app
+    host.committed += "a";
+    assert(!ctrl.handleKey(Press("d")));  // passed through to app
+    host.committed += "d";
+    assert(host.panelVisible && host.panel.keyHint == "Tab 展開");
+    assert(ctrl.willHandleTab(false) && !ctrl.willHandleTab(true));
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kTab)));
+    assert(host.committed == "台北市信義區市府路 1 號");
+    assert(local.englishMode);
+
+    // English mode: word boundary respected ("road" must not trigger "ad").
+    host.committed.clear();
+    assert(!ctrl.handleKey(Press("r")));
+    host.committed += "r";
+    assert(!ctrl.handleKey(Press("o")));
+    host.committed += "o";
+    assert(!ctrl.handleKey(Press("a")));
+    host.committed += "a";
+    assert(!ctrl.handleKey(Press("d")));
+    host.committed += "d";
+    assert(!ctrl.willHandleTab(false));
+    assert(!ctrl.handleKey(Special(ProjectKey::Key::kTab)));
+
+    // Turning off kTextSnippetsInEnglish disables only English mode, keeping Chinese working.
+    prefs.set(Setting::kTextSnippetsInEnglish, 0);
+    host.committed.clear();
+    assert(!ctrl.handleKey(Press("a")));
+    host.committed += "a";
+    assert(!ctrl.handleKey(Press("d")));
+    host.committed += "d";
+    assert(!ctrl.willHandleTab(false));
+    local.englishMode = false;
+    host.committed.clear();
+    assert(ctrl.handleKey(Press("a")) && ctrl.handleKey(Press("d")));
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kTab)));
+    assert(host.committed == "台北市信義區市府路 1 號");
+
+    // Non-personal / secure input disables snippets completely.
+    ctrl.setPersonalEnabled(false);
+    host.committed.clear();
+    assert(ctrl.handleKey(Press("a")) && ctrl.handleKey(Press("d")));
+    assert(!(host.panelVisible && host.panel.keyHint == "Tab 展開"));
+    ctrl.reset();
+    ctrl.setPersonalEnabled(true);
+
+    // Hot reload picks up newly saved snippets on next composition.
+    assert(SaveSnippetsFile(snippetsPath, raw, {{"mail", "test@example.com"}}, &raw));
+    host.committed.clear();
+    assert(ctrl.handleKey(Press("m")) && ctrl.handleKey(Press("a")) && ctrl.handleKey(Press("i")) && ctrl.handleKey(Press("l")));
+    assert(host.panelVisible && host.panel.keyHint == "Tab 展開");
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kTab)));
+    assert(host.committed == "test@example.com");
+
+    // Disabling personal mode mid-composition in Pinyin must block cached roman_.snippet expansion.
+    {
+      prefs.set(Setting::kKeyboardLayout, 5);
+      Controller pinyinCtrl(local, host);
+      host.committed.clear();
+      assert(pinyinCtrl.handleKey(Press("m")) && pinyinCtrl.handleKey(Press("a")) &&
+             pinyinCtrl.handleKey(Press("i")) && pinyinCtrl.handleKey(Press("l")));
+      assert(host.panelVisible && host.panel.keyHint == "Tab 展開");
+      pinyinCtrl.setPersonalEnabled(false);
+      assert(pinyinCtrl.handleKey(Special(ProjectKey::Key::kTab)));
+      assert(host.committed != "test@example.com");
+      pinyinCtrl.reset();
+      prefs.remove(Setting::kKeyboardLayout);
+    }
+
+    // Turning off kTextSnippets disables snippet expansion everywhere.
+    prefs.set(Setting::kTextSnippets, 0);
+    host.committed.clear();
+    assert(ctrl.handleKey(Press("m")) && ctrl.handleKey(Press("a")) && ctrl.handleKey(Press("i")) && ctrl.handleKey(Press("l")));
+    assert(!(host.panelVisible && host.panel.keyHint == "Tab 展開"));
+    ctrl.reset();
+    std::filesystem::remove_all(dir, ec);
   }
 
   std::printf("ControllerTest passed\n");

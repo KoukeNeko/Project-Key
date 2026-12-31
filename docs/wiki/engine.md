@@ -221,4 +221,6 @@ macOS 以主佇列、Linux 以事件迴圈的排程器呼叫 `deliver()`。Windo
 
 桌面版螢幕鍵盤的行為也放在核心。`OnScreenKeyboard.h` 定義四個頁面（注音、拼音、英文、符號）的 4×10 按鍵與底列，並把點擊轉成 `KeyEvent` 或直接輸入的文字，因此點擊與實體鍵盤走同一條 `handleKey` 路徑。`DesktopKeyboard.h` 供 Windows 與 Linux 使用，計算各按鍵、候選與標題列的位置，並判斷點擊命中哪個項目；它不繪圖，文字寬度由平台傳入量測函式。macOS 的面板只使用前者。
 
+注音頁固定以大千的位置排列符號，但每個符號送出的是使用者所選排列（倚天、許氏等）的按鍵，右下角也標示該鍵。選用拼音類排列時改為拼音頁。
+
 來源：[core/engine/OnScreenKeyboard.h:1-43]() [core/engine/OnScreenKeyboard.h:178-222]() [core/engine/DesktopKeyboard.h:11-53]() [core/engine/DesktopKeyboard.h:185-228]()

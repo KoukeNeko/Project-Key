@@ -39,11 +39,13 @@ class Panel {
 
   // The on-screen keyboard, drawn as on macOS (DesktopKeyboard). While it shows, the candidates go
   // in it rather than in the candidate window.
-  // romanized opens it afresh on 拼音's page or else 注音's; without it, as it was.
-  void showKeyboard(fcitx::InputContext& ic, std::optional<bool> romanized = std::nullopt);
+  // keyboardLayout: the engine's, in Setting::kKeyboardLayout's values.
+  void showKeyboard(fcitx::InputContext& ic, int keyboardLayout);
+  void useKeyboardLayout(int keyboardLayout);
   void hideKeyboard();
   bool keyboardShown() const { return keyboard_ && keyboard_->mapped; }
   void setKeyboardContent(const std::optional<PanelContent>& content);
+  const std::optional<PanelContent>& keyboardContent() const { return keys_.content; }
   // A click the keyboard does not handle itself: a tap to type, a candidate, ⌄ or ✕.
   std::function<void(const DesktopKeyboard::Click&)> keyboardClicked;
   bool ok() const { return screen_ != nullptr; }

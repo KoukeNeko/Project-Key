@@ -37,7 +37,8 @@ std::string Diagnostics(bool gtk, bool available, Lookup lookup) {
       "EmojiList", "EnglishToZhuyin", "ZhuyinToEnglish", "TabSwitchesMode", "Dictation", "AutomaticSpeech", "SpeechChinese", "SpeechEnglish", "SpeechJapanese",
       "CandidatePosition", "NextDoubtful", "SelectionKeys", "KeypadPicks", "WheelScroll",
       "SpaceAction", "ReturnAction", "AddWordCursor", "TypingCandidates", "Vertical", "GridColumns", "RowWidth",
-      "Appearance", "ShowModeBadge", "ShowWidthFill", "ProofPreview", "ChoosingProof", "InputWindow", "InputWindowScale", "RememberChoices"};
+      "Appearance", "ShowModeBadge", "ShowWidthFill", "ProofPreview", "ChoosingProof", "InputWindow", "InputWindowScale", "RememberChoices",
+      "TextSnippets", "TextSnippetsInEnglish"};
   if (available) for (const auto& group : Groups()) for (const auto& row : group.rows) {
     if (row.kind != Row::kToggle && row.kind != Row::kChoice && row.kind != Row::kInputMethod) continue;
     std::string_view key(row.key);
