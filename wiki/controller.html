@@ -172,7 +172,7 @@
 <li><code>Tab</code> 的語言轉換與日文假名形式。</li>
 <li>選字中交給 <code>handleChoosing</code>，否則交給 <code>handleComposing</code>。</li>
 </ol>
-<p>第 6 步的正規化有明確目的：大寫鎖定留著不會讓中文模式打出英文，而 AZERTY 這類需要按 Shift 才能打出數字的配置，Shift 會視為字元的一部分。</p>
+<p>第 6 步的正規化有明確目的：大寫鎖定留著不會讓中文模式打出英文；Windows 德語等配置的大寫鎖定會連數字列一起切到上排，中文模式仍依未鎖定時的字元輸入。AZERTY 這類需要按 Shift 才能打出數字的配置，Shift 會視為字元的一部分。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/controller/Controller.cpp#L482-L520" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:482-520</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/controller/Controller.cpp#L662-L807" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.cpp<wbr><span>:662-807</span></a></p>
 <h2 id="組字中的按鍵">組字中的按鍵</h2>
 <p><code>handleComposing</code> 處理沒有開啟候選時的按鍵，再依鍵種交給 <code>composingSpace</code>、<code>composingReturn</code>、<code>moveCursor</code> 或 <code>typeCharacter</code> 等函式。同一個鍵的作用會隨讀音是否完成與引擎種類而變。</p>
