@@ -9365,6 +9365,21 @@ int main(int argc, char** argv) {
       assert(got == expected);
     }
 
+    // The capital still counts once Backspace empties the composition, until Backspace in the app deletes it too.
+    for (const char* first : {"A4", "A1"}) {
+      ctrl.reset();
+      host.committed.clear();
+      typeRaw(first);
+      assert(ctrl.handleKey(Special(ProjectKey::Key::kBackspace)) && host.marked.empty());
+      typeRaw("4");
+      assert(host.committed == "A" && host.marked == "4");
+      assert(ctrl.handleKey(Special(ProjectKey::Key::kBackspace)) && host.marked.empty());
+      assert(!ctrl.handleKey(Special(ProjectKey::Key::kBackspace)));
+      host.committed.clear();
+      typeRaw("4");
+      assert(host.marked == "ˋ");
+    }
+
     // Tab switches to English for unknown Latin / email tokens, but stays in Chinese for pure numbers.
     prefs.set(Setting::kTabSwitchesMode, 1);
     for (const char* token : {"snowlinouo", "snowlinouo@gmail.com"}) {
