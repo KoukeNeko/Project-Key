@@ -281,7 +281,7 @@ class ZhuyinComposer final : public GridComposer {
   std::vector<SlotMeta> meta_;
   Formosa::Mandarin::BopomofoReadingBuffer reading_;
   bool readingShown_ = false;
-  bool cutShort_ = false;  // a key of the open syllable ended the one before it
+  size_t unbrokenFrom_ = 0;  // each syllable from this slot on was ended by the next one's key
   bool rerankOpen_ = false;
   std::string pendingKeys_;
   std::vector<PendingAlt> pendingAlts_;

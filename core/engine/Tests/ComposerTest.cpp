@@ -410,6 +410,12 @@ int main(int argc, char** argv) {
   plain.clear();
   type(plain, "9su3");  // ㄞ is common words (愛)
   assert(plain.readingCount() == 2);
+  // Left by Backspace, it stays, also where another stray joins the syllable after it (ㄥㄇㄧˇ is ㄇㄧㄥˇ).
+  plain.clear();
+  type(plain, ",s");
+  assert(plain.backspace());
+  type(plain, "/au3");
+  assert(plain.readingCount() == 2 && plain.text().starts_with("誒"));
   // Ended on purpose, it stays; so do the words after the cursor.
   plain.clear();
   type(plain, ",");

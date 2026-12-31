@@ -65,8 +65,8 @@ IComposer::KeyResult ZhuyinComposer::completeWithFirstTone() { return dropStrayS
 // English may have taken its key (Q到).
 IComposer::KeyResult ZhuyinComposer::dropStraySymbol(KeyResult result) {
   const size_t cursor = grid_.cursor();
-  if (!cutShort_ || result != KeyResult::kHandled || cursor < 2 || !reading_.isEmpty() || !pendingKeys_.empty() ||
-      meta_[cursor - 1].isMixed || grid_.readings()[cursor - 1][0] == '_') {
+  if (abbreviated_ || omitTones_ || result != KeyResult::kHandled || cursor < unbrokenFrom_ + 2 ||
+      !reading_.isEmpty() || !pendingKeys_.empty() || meta_[cursor - 1].isMixed || grid_.readings()[cursor - 1][0] == '_') {
     return result;
   }
   const std::string& stray = grid_.readings()[cursor - 2];
@@ -142,7 +142,7 @@ IComposer::KeyResult ZhuyinComposer::takeReadingKey(char key, bool singleSyllabl
   }
   // Unless English or a mark took the open syllable's keys, which the tone may give back.
   if (reading_.isEmpty() && !isLiteralRunSlot(grid_.cursor()) && (grid_.cursor() == 0 || !meta_[grid_.cursor() - 1].isMixed)) {
-    cutShort_ = false;
+    unbrokenFrom_ = grid_.cursor();
   }
   if ((readingShown_ || !abbreviated_) && !reading_.isEmpty() && startsSyllable(key)) {
     if (singleSyllable) return KeyResult::kInvalid;
@@ -154,7 +154,6 @@ IComposer::KeyResult ZhuyinComposer::takeReadingKey(char key, bool singleSyllabl
     }
     shown = shown || readingShown_;
     endReading();
-    cutShort_ = !abbreviated_ && !omitTones_;
   }
   if (abbreviated_ && !singleSyllable && !mixed && isToneKey(key) && !reading_.isEmpty() && !reading_.hasToneMarkerOnly()) {
     rejoinAbbreviatedForTone(key);
