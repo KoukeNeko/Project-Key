@@ -61,8 +61,8 @@ curl -fsSL https://github.com/KoukeNeko/Project-Key/releases/latest/download/ins
 
 | 發行版 | 安裝方式 |
 |---|---|
-| Ubuntu 與 Kubuntu 22.04、24.04，Debian 13，Pop!_OS 24.04，Fedora 43 | 透過套件庫安裝 |
-| openSUSE Leap 16.0、Arch 及其衍生版、Gentoo、其他 Debian／Ubuntu／Fedora 版本 | 從原始碼建置，通常需要數分鐘 |
+| Ubuntu 與 Kubuntu 22.04、24.04，Debian 13，Pop!_OS 24.04，Fedora 43（僅限 x86_64） | 透過套件庫安裝 |
+| openSUSE Leap 16.0、Arch 及其衍生版、Gentoo、其他 Debian／Ubuntu／Fedora 版本，以及 ARM64 等其他架構 | 下載建置工具後從原始碼建置，通常需要數分鐘 |
 
 手動設定套件庫、Homebrew 與各桌面的差異，見 [Linux 桌面整合與進階安裝](../wiki/linux-desktop-guide.md)。
 

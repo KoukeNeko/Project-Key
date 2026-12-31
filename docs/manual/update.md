@@ -10,7 +10,8 @@
 | macOS Homebrew | `brew upgrade --cask project-key` |
 | Windows 安裝程式 | 在「更新」頁更新，或執行新版安裝程式 |
 | Windows Scoop | `scoop update project-key` |
-| Linux | 在「更新」頁更新，或再執行一次[安裝指令](install.md#linux) |
+| Linux 安裝指令 | 在「更新」頁更新，或再執行一次[安裝指令](install.md#linux) |
+| Linux Homebrew | 在「更新」頁更新，或執行 `brew upgrade fcitx5-projectkey` 後再執行 `projectkey-link` |
 
 macOS 的選字模型隨程式更新。Windows 與 Linux 可以在「更新」頁單獨下載新的選字模型。
 
@@ -22,11 +23,12 @@ macOS 的選字模型隨程式更新。Windows 與 Linux 可以在「更新」�
 | macOS Homebrew | `brew uninstall --cask project-key` |
 | Windows 安裝程式 | 在「設定 → 應用程式」移除 Project Key |
 | Windows Scoop | `scoop uninstall project-key` |
-| Linux | 執行下方的移除指令 |
+| Linux 安裝指令 | 執行下方的移除指令 |
+| Linux Homebrew | `brew uninstall fcitx5-projectkey` |
 
 macOS 以安裝程式安裝時，兩個 App 位於 `~/Library/Input Methods/ProjectKey.app` 與 `~/Applications/Project Key 設定.app`。
 
-Linux 的移除指令：
+以安裝指令安裝的 Linux 版，移除指令如下：
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/KoukeNeko/Project-Key/main/platforms/linux/uninstall.sh | sh
