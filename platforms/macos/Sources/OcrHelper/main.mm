@@ -2,11 +2,13 @@
 // Runs outside the input method process so Vision and ScreenCaptureKit memory returns to the OS
 // as soon as the Toast disappears. Captures displays in memory, lets the user drag-select a region,
 // runs Apple Vision (VNRecognizeTextRequest + VNDetectBarcodesRequest) or the optional local OCR
-// model helper over OcrProtocol.h, copies/inserts the result, and shows a non-activating Toast
-// with one-click line-break toggling and safe QR URL opening.
+// model helper over OcrProtocol.h, leaves the copying and inserting to the Toast's button, and shows a non-activating Toast
+// with one-click line-break toggling and safe QR URL opening. The Toast grows out of the notch on a
+// display that has one, and floats at the bottom center of any other.
 #import <Carbon/Carbon.h>
 #import <Cocoa/Cocoa.h>
 #import <CoreGraphics/CoreGraphics.h>
+#import <QuartzCore/QuartzCore.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 #import <Vision/Vision.h>
 
@@ -591,20 +593,81 @@ CGImageRef CaptureDisplayImage(NSScreen *screen) {
 - (BOOL)canBecomeMainWindow { return NO; }
 @end
 
+@interface PKOcrFlippedView : NSView
+@end
+
+@implementation PKOcrFlippedView
+- (BOOL)isFlipped { return YES; }  // the Toast is laid out from its top
+@end
+
+@interface PKOcrButton : NSButton
+@end
+
+@implementation PKOcrButton
+- (BOOL)acceptsFirstMouse:(NSEvent *)event {
+  return YES;
+}
+// A borderless button with its own background gets no pressed state from AppKit.
+- (void)mouseDown:(NSEvent *)event {
+  self.alphaValue = 0.6;
+  [super mouseDown:event];  // returns on mouse up
+  self.alphaValue = 1.0;
+}
+@end
+
 @interface PKOcrToastController : NSObject
 - (void)showResult:(OcrResult)result keepBreaks:(BOOL)keepBreaks action:(OcrAction)action
         permission:(BOOL)missingPermission screen:(NSScreen *)screen;
 @end
 
+namespace {
+
+constexpr CGFloat kShoulder = 10;    // concave corner where the notch panel meets the screen edge
+constexpr CGFloat kSpringRoom = 10;  // window slack for the opening spring's overshoot
+constexpr CGFloat kPadding = 14;
+constexpr CGFloat kButtonHeight = 30;
+constexpr CGFloat kButtonGap = 8;
+constexpr CGFloat kIconWidth = 22;  // the status symbol and the space after it
+
+// The notch panel's outline: concave shoulders against the screen edge, round bottom corners. Every
+// size has the same path elements, so Core Animation can morph one into another.
+CGPathRef NewNotchPath(CGFloat midX, CGFloat top, CGSize size, CGFloat shoulder, CGFloat radius) {
+  const CGFloat l = midX - size.width * 0.5, r = midX + size.width * 0.5, b = top - size.height;
+  const CGFloat k = radius * 0.45;  // cubic handle of a quarter circle, measured from the corner
+  CGMutablePathRef path = CGPathCreateMutable();
+  CGPathMoveToPoint(path, nullptr, l - shoulder, top);
+  CGPathAddQuadCurveToPoint(path, nullptr, l, top, l, top - shoulder);
+  CGPathAddLineToPoint(path, nullptr, l, b + radius);
+  CGPathAddCurveToPoint(path, nullptr, l, b + k, l + k, b, l + radius, b);
+  CGPathAddLineToPoint(path, nullptr, r - radius, b);
+  CGPathAddCurveToPoint(path, nullptr, r - k, b, r, b + k, r, b + radius);
+  CGPathAddLineToPoint(path, nullptr, r, top - shoulder);
+  CGPathAddQuadCurveToPoint(path, nullptr, r, top, r + shoulder, top);
+  CGPathCloseSubpath(path);
+  return path;
+}
+
+NSTextField *Label(NSString *string, NSFont *font, NSColor *color) {
+  NSTextField *label = [NSTextField labelWithString:string];
+  label.font = font;
+  label.textColor = color;
+  [label sizeToFit];
+  return label;
+}
+
+}  // namespace
+
 @implementation PKOcrToastController {
   PKOcrToastPanel *_panel;
-  NSTextField *_titleLabel;
-  NSTextField *_previewLabel;
-  NSButton *_toggleButton;
+  NSView *_content;
+  NSScreen *_screen;
   NSTimer *_dismissTimer;
   OcrSessionState _session;
   OcrAction _action;
   BOOL _missingPermission;
+  CGSize _notch;  // zero on a display without one
+  CGSize _shape;  // the open panel's size, without its shoulders
+  CGFloat _radius;
 }
 
 - (NSString *)headerString {
@@ -612,10 +675,270 @@ CGImageRef CaptureDisplayImage(NSScreen *screen) {
   const OcrResult &res = _session.lastResult();
   if (res.empty()) return Tr("未偵測到文字");
   uint32_t chars = CountChars(_session.activeText());
-  if (_action == OcrAction::kCopyAndInsert) return FormatCount("已複製並輸入 %s 字", chars);
-  if (_action == OcrAction::kInsert) return FormatCount("已輸入 %s 字", chars);
-  if (res.kind == OcrKind::kBarcode) return Tr("已複製 QR Code");
-  return FormatCount("已複製 %s 字", chars);
+  if (res.kind == OcrKind::kBarcode) return Tr("已辨識 QR Code");
+  return FormatCount("已辨識 %s 字", chars);
+}
+
+// Whether the text is lost if the Toast goes before its action button is clicked.
+- (BOOL)awaitsAction {
+  return !_missingPermission && !_session.lastResult().empty();
+}
+
+- (NSTimeInterval)holdSeconds {
+  return self.awaitsAction ? 10 : 4.2;
+}
+
+- (BOOL)isBarcode {
+  return _session.lastResult().kind == OcrKind::kBarcode;
+}
+
+- (NSImageView *)statusIcon {
+  BOOL done = !_missingPermission && !_session.lastResult().empty() && !self.isBarcode;
+  NSString *name = _missingPermission               ? @"lock"
+                   : _session.lastResult().empty() ? @"text.viewfinder"
+                   : done                          ? @"checkmark.circle.fill"
+                                                   : @"qrcode";
+  NSImage *image = [[NSImage imageWithSystemSymbolName:name accessibilityDescription:nil]
+      imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithPointSize:14
+                                                                                   weight:NSFontWeightMedium]];
+  NSImageView *view = [NSImageView imageViewWithImage:image];
+  view.contentTintColor = _missingPermission ? NSColor.systemOrangeColor
+                          : done             ? NSColor.systemGreenColor
+                                             : NSColor.labelColor;
+  return view;
+}
+
+- (NSButton *)buttonTitled:(NSString *)title action:(SEL)action primary:(BOOL)primary {
+  NSButton *button = [PKOcrButton buttonWithTitle:title target:self action:action];
+  button.bordered = NO;
+  button.wantsLayer = YES;
+  button.layer.cornerRadius = kButtonHeight * 0.5;
+  // The theme color is darkened for white text where it is chosen (Metrics::Colors::ThemeOf).
+  button.layer.backgroundColor =
+      (primary ? ColorFromRgb(AccentRgb()) : [NSColor colorWithWhite:0.5 alpha:0.24]).CGColor;
+  NSMutableParagraphStyle *centered = [NSMutableParagraphStyle new];
+  centered.alignment = NSTextAlignmentCenter;
+  button.attributedTitle = [[NSAttributedString alloc]
+      initWithString:title
+          attributes:@{
+            NSFontAttributeName : [NSFont systemFontOfSize:13 weight:NSFontWeightMedium],
+            NSForegroundColorAttributeName : primary ? NSColor.whiteColor : NSColor.labelColor,
+            NSParagraphStyleAttributeName : centered,
+          }];
+  return button;
+}
+
+- (NSArray<NSButton *> *)actionButtons {
+  NSMutableArray<NSButton *> *buttons = [NSMutableArray array];
+  const OcrResult &res = _session.lastResult();
+  if (_missingPermission) {
+    [buttons addObject:[self buttonTitled:Tr("要求權限…") action:@selector(onOpenPermission:) primary:YES]];
+    return buttons;
+  }
+  if (res.empty()) return buttons;
+  if (res.canToggleLineBreaks()) {
+    [buttons addObject:[self buttonTitled:Tr(_session.keepLineBreaks() ? "移除換行" : "保留換行")
+                                   action:@selector(onToggleLineBreaks:)
+                                  primary:NO]];
+  }
+  if (!res.openableUrl.empty()) {
+    [buttons addObject:[self buttonTitled:Tr("開啟連結") action:@selector(onOpenUrl:) primary:NO]];
+  }
+  const char *title = _action == OcrAction::kInsert          ? "輸入"
+                      : _action == OcrAction::kCopyAndInsert ? "複製並輸入"
+                                                             : "複製";
+  [buttons addObject:[self buttonTitled:Tr(title) action:@selector(onPerformAction:) primary:YES]];
+  return buttons;
+}
+
+// The recognized text (or why there is none) over its buttons; nil when there is neither.
+- (NSView *)bodyOfWidth:(CGFloat)width buttons:(NSArray<NSButton *> *)buttons {
+  if (!_missingPermission && _session.lastResult().empty()) return nil;
+  NSString *text = _missingPermission
+                       ? Tr("需要「螢幕錄製」權限才能擷取畫面文字，影像僅在本機處理，不會儲存或上傳")
+                       : @(FormatPreview(_session.activeText(), 3, 140).c_str());
+  NSMutableParagraphStyle *style = [NSMutableParagraphStyle new];
+  style.minimumLineHeight = style.maximumLineHeight = 19;
+  NSTextField *preview = [NSTextField wrappingLabelWithString:@""];
+  preview.attributedStringValue = [[NSAttributedString alloc]
+      initWithString:text
+          attributes:@{
+            NSFontAttributeName : [NSFont systemFontOfSize:13],
+            NSForegroundColorAttributeName : _missingPermission ? NSColor.secondaryLabelColor : NSColor.labelColor,
+            NSParagraphStyleAttributeName : style,
+          }];
+  preview.selectable = NO;
+  preview.maximumNumberOfLines = 3;
+  preview.cell.truncatesLastVisibleLine = YES;
+  const CGFloat textWidth = width - kPadding * 2;
+  const CGFloat textHeight = ceil([preview sizeThatFits:NSMakeSize(textWidth, CGFLOAT_MAX)].height);
+  preview.frame = NSMakeRect(kPadding, 0, textWidth, textHeight);
+
+  CGFloat height = textHeight + kPadding;
+  if (buttons.count > 0) {
+    const CGFloat y = textHeight + 12;
+    const CGFloat each = (textWidth - kButtonGap * (buttons.count - 1)) / buttons.count;
+    CGFloat x = kPadding;
+    for (NSButton *button in buttons) {
+      button.frame = NSMakeRect(x, y, each, kButtonHeight);
+      x += each + kButtonGap;
+    }
+    height = y + kButtonHeight + kPadding;
+  }
+  NSView *body = [[PKOcrFlippedView alloc] initWithFrame:NSMakeRect(0, 0, width, height)];
+  [body addSubview:preview];
+  for (NSButton *button in buttons) [body addSubview:button];
+  return body;
+}
+
+// Builds the panel for the current result; again whenever the line breaks are toggled.
+- (void)render {
+  const BOOL notch = _notch.height > 0;
+  const OcrResult &res = _session.lastResult();
+  NSFont *strong = [NSFont systemFontOfSize:13 weight:NSFontWeightSemibold];
+
+  // Beside the camera: what happened on the left, how much on the right. Elsewhere one title.
+  NSTextField *lead = nil, *trail = nil;
+  if (!notch) {
+    lead = Label(self.headerString, strong, NSColor.labelColor);
+  } else if (_missingPermission || res.empty()) {
+    trail = Label(self.headerString, [NSFont systemFontOfSize:13], NSColor.secondaryLabelColor);
+  } else {
+    NSString *verb = Tr("已辨識");
+    lead = Label(verb, strong, NSColor.labelColor);
+    NSString *detail =
+        self.isBarcode ? @"QR Code" : FormatCount("%s 字", CountChars(_session.activeText()));
+    trail = Label(detail, [NSFont monospacedDigitSystemFontOfSize:13 weight:NSFontWeightRegular],
+                  NSColor.secondaryLabelColor);
+  }
+
+  NSArray<NSButton *> *buttons = [self actionButtons];
+  CGFloat widest = 0;
+  for (NSButton *button in buttons) widest = std::max(widest, ceil(button.attributedTitle.size.width) + 20);
+  const CGFloat leadWidth = kIconWidth + lead.frame.size.width;
+  const CGFloat beside = std::max(leadWidth, trail.frame.size.width);
+  CGFloat width = !notch ? std::max<CGFloat>(360, leadWidth + kPadding * 2)
+                         : std::max<CGFloat>(_missingPermission ? 400 : 380,
+                                             _notch.width + (beside + 16 + 8) * 2);  // clear of the camera
+  if (buttons.count > 0) {
+    width = std::max(width, widest * buttons.count + kButtonGap * (buttons.count - 1) + kPadding * 2);
+  }
+  width = ceil(width);
+
+  const CGFloat headerHeight = notch ? _notch.height : 46;
+  const CGFloat bodyTop = notch ? _notch.height + 8 : 40;
+  NSView *body = [self bodyOfWidth:width buttons:buttons];
+  const CGFloat height = body ? bodyTop + body.frame.size.height : headerHeight;
+  _shape = CGSizeMake(width, height);
+  _radius = body ? 24 : 12;
+
+  _content = [[PKOcrFlippedView alloc] initWithFrame:NSMakeRect(0, 0, width, height)];
+  const CGFloat headerMidY = notch ? _notch.height * 0.5 : (body ? 23 : headerHeight * 0.5);
+  NSImageView *icon = [self statusIcon];
+  icon.frame = NSMakeRect(16, headerMidY - 9, 16, 18);
+  [_content addSubview:icon];
+  if (lead) {
+    lead.frameOrigin = NSMakePoint(16 + kIconWidth, headerMidY - lead.frame.size.height * 0.5);
+    [_content addSubview:lead];
+  }
+  if (trail) {
+    trail.frameOrigin = NSMakePoint(width - 16 - trail.frame.size.width, headerMidY - trail.frame.size.height * 0.5);
+    [_content addSubview:trail];
+  }
+  if (body) {
+    body.frameOrigin = NSMakePoint(0, bodyTop);
+    [_content addSubview:body];
+  }
+  [_content addTrackingArea:[[NSTrackingArea alloc]
+                                initWithRect:NSZeroRect
+                                     options:NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways |
+                                             NSTrackingInVisibleRect
+                                       owner:self
+                                    userInfo:nil]];
+
+  if (notch) {
+    const CGFloat windowWidth = width + (kShoulder + kSpringRoom) * 2;
+    const CGFloat windowHeight = height + kSpringRoom;
+    [_panel setFrame:NSMakeRect(NSMidX(_screen.frame) - windowWidth * 0.5, NSMaxY(_screen.frame) - windowHeight,
+                                windowWidth, windowHeight)
+             display:NO];
+    NSView *black = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, windowWidth, windowHeight)];
+    black.wantsLayer = YES;
+    black.layer.backgroundColor = NSColor.blackColor.CGColor;  // the notch's own color
+    CAShapeLayer *mask = [CAShapeLayer layer];
+    CGPathRef path = [self newNotchPathOpen:YES];
+    mask.path = path;
+    CGPathRelease(path);
+    black.layer.mask = mask;
+    _content.wantsLayer = YES;
+    _content.frameOrigin = NSMakePoint(kShoulder + kSpringRoom, kSpringRoom);
+    [black addSubview:_content];
+    _panel.contentView = black;
+    return;
+  }
+
+  NSRect visible = _screen.visibleFrame;
+  [_panel setFrame:NSMakeRect(NSMidX(visible) - width * 0.5, visible.origin.y + 18, width, height) display:NO];
+  if (@available(macOS 26.0, *)) {
+    NSGlassEffectView *glass = [[NSGlassEffectView alloc] initWithFrame:NSMakeRect(0, 0, width, height)];
+    glass.cornerRadius = 24;
+    glass.contentView = _content;
+    _panel.contentView = glass;
+  } else {
+    NSVisualEffectView *effect = [[NSVisualEffectView alloc] initWithFrame:NSMakeRect(0, 0, width, height)];
+    effect.material = NSVisualEffectMaterialPopover;  // follows light and dark
+    effect.state = NSVisualEffectStateActive;
+    effect.wantsLayer = YES;
+    effect.layer.cornerRadius = 24;
+    effect.layer.masksToBounds = YES;
+    [effect addSubview:_content];
+    _panel.contentView = effect;
+  }
+}
+
+// The panel's outline when open, or shrunk back into the notch.
+- (CGPathRef)newNotchPathOpen:(BOOL)open CF_RETURNS_RETAINED {
+  const CGFloat midX = _shape.width * 0.5 + kShoulder + kSpringRoom;
+  const CGFloat top = _shape.height + kSpringRoom;
+  return open ? NewNotchPath(midX, top, _shape, kShoulder, _radius) : NewNotchPath(midX, top, _notch, 0, 10);
+}
+
+// Grows the Toast out of the notch, or shrinks it back; the contents follow the shape.
+- (void)animateNotchOpening:(BOOL)opening completion:(void (^)(void))completion {
+  CAShapeLayer *mask = (CAShapeLayer *)_panel.contentView.layer.mask;
+  [CATransaction begin];
+  [CATransaction setCompletionBlock:completion];
+
+  CABasicAnimation *morph = nil;
+  if (opening) {
+    CASpringAnimation *spring = [CASpringAnimation animationWithKeyPath:@"path"];
+    spring.stiffness = 280;
+    spring.damping = 26;
+    spring.duration = spring.settlingDuration;
+    morph = spring;
+  } else {
+    morph = [CABasicAnimation animationWithKeyPath:@"path"];
+    morph.duration = 0.25;
+    morph.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseIn];
+  }
+  CGPathRef to = [self newNotchPathOpen:opening];
+  morph.fromValue = CFBridgingRelease([self newNotchPathOpen:!opening]);
+  morph.toValue = (__bridge id)to;
+  mask.path = to;
+  [mask addAnimation:morph forKey:@"path"];
+  CGPathRelease(to);
+
+  CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
+  fade.fromValue = @(opening ? 0.0 : 1.0);
+  fade.toValue = @(opening ? 1.0 : 0.0);
+  fade.duration = opening ? 0.2 : 0.08;
+  if (opening) {
+    fade.beginTime = CACurrentMediaTime() + 0.14;
+    fade.fillMode = kCAFillModeBackwards;
+  }
+  _content.alphaValue = opening ? 1.0 : 0.0;
+  [_content.layer addAnimation:fade forKey:@"opacity"];
+  [CATransaction commit];
 }
 
 - (void)scheduleDismiss:(NSTimeInterval)seconds {
@@ -623,19 +946,22 @@ CGImageRef CaptureDisplayImage(NSScreen *screen) {
   _dismissTimer = [NSTimer scheduledTimerWithTimeInterval:seconds
                                                   repeats:NO
                                                     block:^(NSTimer *) {
-                                                      [NSApp terminate:nil];
+                                                      [self dismiss];
                                                     }];
 }
 
+- (void)dismiss {
+  if (_notch.height == 0 || NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
+    [NSApp terminate:nil];
+    return;
+  }
+  [self animateNotchOpening:NO completion:^{ [NSApp terminate:nil]; }];
+}
+
 - (void)onToggleLineBreaks:(id)sender {
-  if (auto updated = _session.toggleLineBreaks()) {
-    if (_action != OcrAction::kInsert) {
-      CopyToClipboard(*updated);
-    }
-    _titleLabel.stringValue = [self headerString];
-    _previewLabel.stringValue = @(FormatPreview(*updated, 3, 140).c_str());
-    _toggleButton.title = Tr(_session.keepLineBreaks() ? "移除換行" : "保留換行");
-    [self scheduleDismiss:4.2];
+  if (_session.toggleLineBreaks()) {
+    [self render];
+    [self scheduleDismiss:self.holdSeconds];
   }
 }
 
@@ -648,9 +974,11 @@ CGImageRef CaptureDisplayImage(NSScreen *screen) {
   [NSApp terminate:nil];
 }
 
-- (void)onInsert:(id)sender {
-  EmitInsert(_session.activeText());
-  [NSApp terminate:nil];
+- (void)onPerformAction:(id)sender {
+  if (_action != OcrAction::kInsert) CopyToClipboard(_session.activeText());
+  if (_action != OcrAction::kCopy) EmitInsert(_session.activeText());
+  [_dismissTimer invalidate];
+  [self dismiss];
 }
 
 - (void)onOpenPermission:(id)sender {
@@ -668,91 +996,37 @@ CGImageRef CaptureDisplayImage(NSScreen *screen) {
   _session.beginRecognize(gen, false);
   _session.complete(gen, std::move(result));
 
-  const OcrResult &res = _session.lastResult();
-  BOOL hasBody = _missingPermission || !res.empty();
-  CGFloat width = 360;
-  CGFloat height = hasBody ? 138 : 52;
-  NSRect visible = (screen ?: NSScreen.mainScreen).visibleFrame;
-  NSRect frame = NSMakeRect(NSMaxX(visible) - width - 18, visible.origin.y + 18, width, height);
+  _screen = screen ?: NSScreen.mainScreen;
+  if (_screen.safeAreaInsets.top > 0) {
+    _notch = CGSizeMake(_screen.frame.size.width - _screen.auxiliaryTopLeftArea.size.width -
+                            _screen.auxiliaryTopRightArea.size.width,
+                        _screen.safeAreaInsets.top);
+  }
 
   _panel = [[PKOcrToastPanel alloc]
-      initWithContentRect:frame
+      initWithContentRect:NSZeroRect
                 styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
                   backing:NSBackingStoreBuffered
                     defer:NO];
-  _panel.level = NSFloatingWindowLevel;
   _panel.opaque = NO;
   _panel.backgroundColor = NSColor.clearColor;
-  _panel.hasShadow = YES;
-  _panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorTransient;
-
-  NSVisualEffectView *bg = [[NSVisualEffectView alloc] initWithFrame:NSMakeRect(0, 0, width, height)];
-  bg.material = NSVisualEffectMaterialHUDWindow;
-  bg.state = NSVisualEffectStateActive;
-  bg.wantsLayer = YES;
-  bg.layer.cornerRadius = 12;
-  bg.layer.masksToBounds = YES;
-  bg.layer.borderWidth = 1;
-  bg.layer.borderColor = [NSColor colorWithWhite:1.0 alpha:0.16].CGColor;
-  _panel.contentView = bg;
-
-  NSView *accentBar = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 4, height)];
-  accentBar.wantsLayer = YES;
-  accentBar.layer.backgroundColor = ColorFromRgb(AccentRgb()).CGColor;
-  [bg addSubview:accentBar];
-
-  _titleLabel = [NSTextField labelWithString:[self headerString]];
-  _titleLabel.font = [NSFont systemFontOfSize:13.5 weight:NSFontWeightSemibold];
-  _titleLabel.frame = NSMakeRect(16, height - 30, width - 28, 20);
-  [bg addSubview:_titleLabel];
-
-  if (hasBody) {
-    NSString *bodyText = _missingPermission
-                             ? Tr("需要「螢幕錄製」權限才能擷取畫面文字，影像僅在本機處理，不會儲存或上傳")
-                             : @(FormatPreview(_session.activeText(), 3, 140).c_str());
-    _previewLabel = [NSTextField wrappingLabelWithString:bodyText];
-    _previewLabel.font = [NSFont systemFontOfSize:12];
-    _previewLabel.textColor = NSColor.secondaryLabelColor;
-    _previewLabel.maximumNumberOfLines = 3;
-    _previewLabel.frame = NSMakeRect(16, 44, width - 28, height - 78);
-    [bg addSubview:_previewLabel];
-
-    __block CGFloat bx = 16;
-    NSButton * (^addBtn)(NSString *, SEL) = ^NSButton *(NSString *title, SEL sel) {
-      NSButton *btn = [NSButton buttonWithTitle:title target:self action:sel];
-      btn.bezelStyle = NSBezelStyleRounded;
-      btn.controlSize = NSControlSizeSmall;
-      [btn sizeToFit];
-      btn.frame = NSMakeRect(bx, 11, btn.frame.size.width + 6, 24);
-      [bg addSubview:btn];
-      bx += btn.frame.size.width + 8;
-      return btn;
-    };
-
-    if (_missingPermission) {
-      addBtn(Tr("要求權限…"), @selector(onOpenPermission:));
-    } else {
-      if (res.canToggleLineBreaks() && _action != OcrAction::kInsert) {
-        _toggleButton = addBtn(Tr(_session.keepLineBreaks() ? "移除換行" : "保留換行"), @selector(onToggleLineBreaks:));
-      }
-      if (!res.openableUrl.empty()) {
-        addBtn(Tr("開啟連結"), @selector(onOpenUrl:));
-      }
-      if (_action == OcrAction::kCopy) {
-        addBtn(Tr("插入"), @selector(onInsert:));
-      }
-    }
+  _panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorTransient |
+                              NSWindowCollectionBehaviorFullScreenAuxiliary;
+  if (_notch.height > 0) {
+    _panel.level = NSStatusWindowLevel;  // above the menu bar
+    _panel.hasShadow = NO;
+    _panel.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+  } else {
+    _panel.level = NSFloatingWindowLevel;
+    _panel.hasShadow = YES;
   }
-
-  NSTrackingArea *hover = [[NSTrackingArea alloc]
-      initWithRect:bg.bounds
-           options:NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways
-             owner:self
-          userInfo:nil];
-  [bg addTrackingArea:hover];
+  [self render];
 
   [_panel orderFrontRegardless];
-  [self scheduleDismiss:4.2];
+  if (_notch.height > 0 && !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
+    [self animateNotchOpening:YES completion:nil];
+  }
+  [self scheduleDismiss:self.holdSeconds];
 }
 
 - (void)mouseEntered:(NSEvent *)event {
@@ -760,7 +1034,7 @@ CGImageRef CaptureDisplayImage(NSScreen *screen) {
 }
 
 - (void)mouseExited:(NSEvent *)event {
-  [self scheduleDismiss:1.5];
+  [self scheduleDismiss:self.awaitsAction ? self.holdSeconds : 1.5];
 }
 
 @end
@@ -901,13 +1175,6 @@ CGImageRef CaptureDisplayImage(NSScreen *screen) {
 
     dispatch_async(dispatch_get_main_queue(), ^{
       if (!result.empty()) {
-        const std::string &text = result.text(keepBreaks);
-        if (action == OcrAction::kCopy || action == OcrAction::kCopyAndInsert) {
-          CopyToClipboard(text);
-        }
-        if (action == OcrAction::kCopyAndInsert || action == OcrAction::kInsert) {
-          EmitInsert(text);
-        }
       }
       self->_toast = [[PKOcrToastController alloc] init];
       [self->_toast showResult:std::move(result) keepBreaks:keepBreaks action:action permission:NO screen:screen];
