@@ -10834,6 +10834,18 @@ int main(int argc, char** argv) {
     assert(typeAndCommit("gj") == "ㄕㄨ");
     assert(typeAndCommit("example.shop") != "example.shop");
 
+    // In abbreviated mode (kZhuyinKeys = 0), lone tone key + Space must be consumed with no space inserted.
+    prefs.set(Setting::kAbbreviated, 1);
+    prefs.set(Setting::kSpaceAction, 1);
+    ctrl.reset();
+    host.committed.clear();
+    host.marked.clear();
+    assert(ctrl.handleKey(Press("6")));
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kSpace)));
+    assert(host.committed.empty());
+    prefs.set(Setting::kSpaceAction, 0);
+    prefs.set(Setting::kAbbreviated, 0);
+
     // 2. Setting::kZhuyinKeys = 1: full ASUS-style reference sequence (inline keys + panel Zhuyin hint).
     prefs.set(Setting::kZhuyinKeys, 1);
     prefs.set(Setting::kProofPreview, 2);  // default off
@@ -10918,6 +10930,14 @@ int main(int argc, char** argv) {
     host.committed.clear();
     typeRaw("go");
     assert(ctrl.handleKey(Special(ProjectKey::Key::kTab)) && host.committed == "go");
+
+    // Raw English runs longer than 64 keys keep every character before a following Chinese syllable.
+    {
+      std::string longRaw;
+      for (int i = 0; i < 22; ++i) longRaw += "uwu";
+      assert(longRaw.size() == 66);
+      assert(typeAndCommit(longRaw + "su3") == longRaw + "你");
+    }
 
     // 4. Proof preview ON (kProofPreview = 0) and separate input window (kInputWindow = 1).
     prefs.set(Setting::kProofPreview, 0);

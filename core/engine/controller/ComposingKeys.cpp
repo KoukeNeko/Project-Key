@@ -129,7 +129,7 @@ bool Controller::composingSpace(bool empty) {
       return true;
     }
     const bool toned = composer_->completeWithFirstTone() != Composer::KeyResult::kInvalid;
-    if (toned || composer_->hasPendingReading()) {
+    if (toned || !(spec_.zhuyinKeys && !japanese_) || composer_->hasPendingReading()) {
       if (!toned) client_.beep();
       else if (boBan()) startChoosingAt(0, /*render=*/false);
       refresh();

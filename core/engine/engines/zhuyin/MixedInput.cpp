@@ -1382,7 +1382,7 @@ void ZhuyinComposer::addUnknownLatinEdges(KeyRun& run, size_t i) const {
   const size_t least = showsKeys() ? 1 : 4;
   if (N - i < least) return;
   size_t end = i;
-  while (end < N && end - i < 64 &&
+  while (end < N && (showsKeys() || end - i < 64) &&
          ((rawKeys[end] >= 'a' && rawKeys[end] <= 'z') || (rawKeys[end] >= '0' && rawKeys[end] <= '9') ||
           (showsKeys() && isZhuyinPunct(rawKeys[end])))) {
     ++end;
