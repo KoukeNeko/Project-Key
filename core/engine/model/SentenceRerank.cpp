@@ -83,7 +83,7 @@ LatticeDecoder::Rerank::Rerank(LatticeDecoder& decoder, Walk& walk, const std::v
 }
 
 void LatticeDecoder::Rerank::releaseScratch() {
-  decoder_.sentenceCache_.scratch.releaseBuffers(/*includeAllWidened=*/true);
+  decoder_.sentenceCache_.scratch.releaseBuffers();
 }
 
 void LatticeDecoder::Rerank::run(std::vector<bool>& doubtful, std::vector<SentenceAlternative>& alternatives) {

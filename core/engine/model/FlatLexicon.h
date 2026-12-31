@@ -67,7 +67,8 @@ class FlatLexicon {
     bool anySyllable = false;
   };
 
-  static constexpr const char* kTones[5] = {"", "ˊ", "ˇ", "ˋ", "˙"};
+  // UTF-8 byte order ("ˇ"=CB 87 < "ˊ"=CB 8A < "ˋ"=CB 8B < "˙"=CB 99) matches dictionary and symbol-ID order.
+  static constexpr const char* kTones[5] = {"", "ˇ", "ˊ", "ˋ", "˙"};
 
   // Single source of truth for matching one syllable against a ReadingConstraint (used by both
   // FlatLexicon's prefix-pruned DFS and Lexicon's fallback / user-phrase matching).

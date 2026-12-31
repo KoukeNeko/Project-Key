@@ -788,7 +788,7 @@ void SentenceModel::assignSlots(Node* const* nodes, int rows, Cache& cache) cons
     const size_t slots = cache.slotCount;
     if (cache.keySlab.capacity() == 0) {
       const size_t limit = cacheLimit(cache);
-      const size_t initial = std::max(slots, limit + batchRowLimit(cache));
+      const size_t initial = std::max(slots, limit + batchRowLimit(cache) + static_cast<size_t>(context_));
       cache.keySlab.reserve(initial * kvStride);
       cache.keyScaleSlab.reserve(initial * ksStride);
       cache.valueSlab.reserve(initial * kvStride);

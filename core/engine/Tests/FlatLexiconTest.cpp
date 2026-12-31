@@ -60,14 +60,12 @@ int main(int argc, char** argv) {
         {RC{"ㄓㄨㄥ", true, false}, RC{"ㄨ", true, true}},
     };
     for (const auto& pat : patterns) {
-      auto expAll = plain.matchingReadings(pat);
-      auto gotAll = compiled.matchingReadings(pat);
-      std::sort(expAll.begin(), expAll.end());
-      std::sort(gotAll.begin(), gotAll.end());
+      const auto expAll = plain.matchingReadings(pat);
+      const auto gotAll = compiled.matchingReadings(pat);
       assert(expAll == gotAll);
       const auto one = compiled.matchingReadings(pat, /*limit=*/1);
       assert(one.size() == (expAll.empty() ? 0u : 1u));
-      if (!one.empty()) assert(std::find(expAll.begin(), expAll.end(), one[0]) != expAll.end());
+      if (!one.empty()) assert(one[0] == expAll[0]);
     }
     const auto topReadings = compiled.matchingTopReadings({RC{"ㄒ", true, true}, RC{"ㄧ", true, true}}, 160);
     assert(!topReadings.empty() && topReadings.size() <= 160);
@@ -89,7 +87,8 @@ int main(int argc, char** argv) {
     }
   }
   const auto user = TestRoot() / "user.txt", excluded = TestRoot() / "excluded.txt";
-  std::ofstream(user) << "測試詞 ㄋㄧˇ-ㄏㄠˇ\n";
+  assert(!plain.hasUnigrams("ㄋㄨㄛˊ-ㄏㄞˋ"));
+  std::ofstream(user) << "測試詞 ㄋㄧˇ-ㄏㄠˇ\n自訂詞 ㄋㄨㄛˊ-ㄏㄞˋ\n";
   std::ofstream(excluded) << "你好 ㄋㄧˇ-ㄏㄠˇ\n";
   compiled.loadUserPhrases(user.string(), excluded.string());
   const auto words = compiled.getUnigrams("ㄋㄧˇ-ㄏㄠˇ");
@@ -98,7 +97,7 @@ int main(int argc, char** argv) {
   {
     using RC = ProjectKey::FlatLexicon::ReadingConstraint;
     const auto topWithUser = compiled.matchingTopReadings({RC{"ㄋ", true, true}, RC{"ㄏ", true, true}}, 160);
-    assert(std::find(topWithUser.begin(), topWithUser.end(), "ㄋㄧˇ-ㄏㄠˇ") != topWithUser.end());
+    assert(std::find(topWithUser.begin(), topWithUser.end(), "ㄋㄨㄛˊ-ㄏㄞˋ") != topWithUser.end());
   }
 
   // Test a different source of the same length and a truncated binary.

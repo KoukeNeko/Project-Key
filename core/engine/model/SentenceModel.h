@@ -124,19 +124,17 @@ class SentenceModel {
       std::vector<int8_t> rawTok;
       ScratchBuffer<float> all, widened, maskedA;
       std::vector<float> posRow, headIn, headOut;
-      void releaseBuffers(bool includeAllWidened = true) {
+      void releaseBuffers() {
         ScratchBuffer<float>().swap(x);
         ScratchBuffer<float>().swap(a);
         ScratchBuffer<float>().swap(out);
         ScratchBuffer<float>().swap(hidden);
         ScratchBuffer<float>().swap(maskedA);
-        if (includeAllWidened) {
-          ScratchBuffer<float>().swap(all);
-          ScratchBuffer<float>().swap(widened);
-        }
+        ScratchBuffer<float>().swap(all);
+        ScratchBuffer<float>().swap(widened);
       }
       void releaseAll() {
-        releaseBuffers(true);
+        releaseBuffers();
         std::vector<float>().swap(weights);
         std::vector<float>().swap(tokRow);
         std::vector<int8_t>().swap(rawTok);
