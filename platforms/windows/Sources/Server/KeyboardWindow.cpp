@@ -49,6 +49,7 @@ void SendTap(const OskTapResult& tap) {
     input.ki.wScan = scan;
     input.ki.dwFlags = flags;
     if (!tap.hasKeyEvent || tap.keyEvent.sendsSentence) input.ki.dwExtraInfo = Protocol::kOnScreenKeyTag;
+    if (tap.keyEvent.chinesePage) input.ki.dwExtraInfo = Protocol::kOnScreenChineseKeyTag;
     events.push_back(input);
   };
   if (tap.hasKeyEvent) {

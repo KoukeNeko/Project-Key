@@ -1055,7 +1055,9 @@ void TextService::keyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOO
   if (takeModifier(press)) return;
   Protocol::Message message{Protocol::Request::kKeyDown, keyEvent(wParam, lParam)};
   message.fieldKind = fieldKind_;
-  message.onScreen = static_cast<uint32_t>(GetMessageExtraInfo()) == Protocol::kOnScreenKeyTag;
+  const auto tag = static_cast<uint32_t>(GetMessageExtraInfo());
+  message.onScreen = tag == Protocol::kOnScreenKeyTag;
+  message.key.chinesePage = tag == Protocol::kOnScreenChineseKeyTag;
   if (reviewWindow_ && takeReviewKey(press, message.key, eaten)) return;
   message.reviewable = reviewEnabled_ && composition_ && compositionContext_ == context &&
       (wParam == VK_RETURN || wParam == VK_TAB) && clickWindow_ && reviewableField(context);

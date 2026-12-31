@@ -549,6 +549,7 @@ bool Controller::handleKey(const KeyEvent& event) {
     }
     return false;
   }
+  if (event.chinesePage && env_.englishMode) switchMode(false);
   if (game_.chatting() && game_.leftChat(client_.pointerHidden())) endChat(/*wrongKey=*/false);
   if (game_.suspended()) {
     shiftAlone_ = false;

@@ -1798,6 +1798,11 @@ int main(int argc, char** argv) {
   assert(client.panel.selection == 0 && client.panel.pageLabel.rfind("1/", 0) == 0);
   assert(controller.handleKey(Special(ProjectKey::Key::kDown)));
   assert(client.panel.rows.size() == 1 && client.panel.selection == 1 && !client.panel.expanded);
+  // 螢幕鍵盤 draws the candidates in a row, and its ⌄ unfolds them.
+  controller.toggleGrid();
+  assert(client.panel.expanded && client.panel.rows.size() > 1);
+  controller.toggleGrid();
+  assert(client.panel.rows.size() == 1 && !client.panel.expanded);
   assert(controller.handleKey(Special(ProjectKey::Key::kRight)));
   assert(client.panel.pageLabel.rfind("2/", 0) == 0 && client.panel.selection == 0);
   assert(controller.handleKey(Special(ProjectKey::Key::kLeft)));
@@ -8252,6 +8257,20 @@ int main(int argc, char** argv) {
       };
       assert(sentBy("nihao", send) == "你好" && sentBy("nihao", enter) == "nihao");
       assert(sentBy("nihaonihaonihaonihaonihao", send) == "你好你好你好你好你好");
+    }
+
+    // Its 注音 and 拼音 pages type Chinese even from 英文 mode, and its other keys follow the page and the layout.
+    {
+      settings.set(Setting::kKeyboardLayout, 5);
+      env.englishMode = true;
+      FakeClient typed;
+      Controller typing(env, typed);
+      typing.handleKey(OskTapForKey({"n", "", "n"}, OskPage::kPinyin, false).keyEvent);
+      assert(!env.englishMode && typing.isComposing());
+      typing.deactivate();
+      assert(OskBottomRow(OskPage::kSymbols, false, 5)[0].label == "拼音");
+      assert(OskBottomRow(OskPage::kSymbols, false, 0)[0].label == "ㄅㄆㄇ");
+      assert(OskBottomRow(OskPage::kEnglish, false, 0)[4].input == ".");
     }
 
     settings.set(Setting::kKeyboardLayout, savedLayout);

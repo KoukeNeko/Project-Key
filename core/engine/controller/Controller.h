@@ -538,6 +538,7 @@ class Controller {
   std::vector<int> rowStarts_;
   std::vector<int> columns_;
   bool expanded_ = false;  // several rows shown; collapsed shows only the selection's row
+  bool unfolded_ = false;  // by toggleGrid: a column's candidate window draws no chevron, so only a keyboard's
   int firstRow_ = 0;       // first grid row on screen
   bool shiftAlone_ = false;
   GameMode::Clock::time_point shiftDown_;
