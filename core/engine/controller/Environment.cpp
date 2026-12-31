@@ -224,12 +224,18 @@ void ReloadUserPhrases(Environment& env) {
   }
   if (!env.mixedWords) return;
   const std::string english = EnglishPhrasesPath(env);
-  if (Stamp stamp = stampOf(english); stamp != env.englishPhrasesStamp) {
-    env.englishPhrasesStamp = stamp;
-    env.refines->cancelAndWait();
-    env.mixedWords->setUserWords(ReadWholeFile(english));
-    env.userPhrasesVersion++;
-  }
+  Stamp stamp = stampOf(english);
+  if (stamp == env.englishPhrasesStamp) return;
+  std::string text;
+  do {
+    stamp = stampOf(english);
+    // Unreadable for now: the words stay as they are, and the next composition tries again.
+    if (!LearningFile::Read(english, text, true, LearningFile::Format::Phrases)) return;
+  } while (stampOf(english) != stamp);  // a plain file this reading encrypted, or one saved meanwhile
+  env.englishPhrasesStamp = stamp;
+  env.refines->cancelAndWait();
+  env.mixedWords->setUserWords(text);
+  env.userPhrasesVersion++;
 }
 
 std::string SymbolTablePath(const Environment& env) {

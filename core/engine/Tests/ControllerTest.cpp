@@ -4786,7 +4786,8 @@ int main(int argc, char** argv) {
     // Keys that are toned Zhuyin stay so, but for a word that is bundled too.
     assert(sent("ji3m/4") == "我用" && sent("mp4cp3cl3") == toned && sent("x86cp3cl3") == "X86很好");
     auto spoken = DictationWords(own);
-    assert(std::find(spoken.begin(), spoken.end(), "Orca Slicer") < std::find(spoken.begin(), spoken.end(), "Orca"));
+    auto orca = std::find(spoken.begin(), spoken.end(), "Orca");
+    assert(orca != spoken.end() && std::find(spoken.begin(), orca, "Orca Slicer") != orca);
     // Neither list keeps the other out of the few words the speech models take.
     std::ofstream(own.userPhrasesPath) << "小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ\n大鍵 ㄉㄚˋ-ㄐㄧㄢˋ\nC++\n";
     spoken = DictationWords(own);
@@ -4802,7 +4803,7 @@ int main(int argc, char** argv) {
     assert(notice().starts_with("自訂詞第 3 行"));
     write("5090\n");
     assert(notice().starts_with("英文自訂詞第 1 行"));
-    ReloadUserPhrases(own);  // Windows encrypted the file as it read it, which changed it again
+
     std::ofstream(own.userPhrasesPath) << "C++\n";
     own.userPhrasesStamp.reset();
     assert(notice().starts_with("自訂詞第 1 行"));
@@ -4818,7 +4819,8 @@ int main(int argc, char** argv) {
     settings.set(Setting::kKeyboardLayout, 0);
 
     // A line that is no such word is said, and the others are still read.
-    for (const char* bad : {"C++", "T恤", "5090"}) {
+    const std::string longest(32, 'q'), longer = longest + 'q';
+    for (const char* bad : {"C++", "T恤", "5090", longer.c_str()}) {
       write((std::string("Orca\n") + bad + "\n").c_str());
       assert(typing.handleKey(Press("j")));
       assert(typing.panel() && !typing.panel()->segments.empty() &&
@@ -4826,6 +4828,26 @@ int main(int argc, char** argv) {
       EscapeAll(typing, typed);
       assert(sent("orca") == "Orca");
     }
+
+    write(("Q" + longest.substr(1)).c_str());
+    assert(sent(longest.c_str()) == "Q" + longest.substr(1));
+
+    // As Tab reads the keys: the user's words in a phrase, and after a capital the app has typed.
+    write("Rabbit\n.NET\n");
+    ReloadUserPhrases(own);
+    auto resolved = [&](const char* keys, char cap) {
+      return ProjectKey::MixedWords::ResolveEnglish(keys, cap, own.mixedWords.get(), own.isEnglish).value_or("");
+    };
+    assert(resolved("open rabbit", 0) == "open Rabbit" && resolved("open json rabbit", 0) == "open JSON Rabbit");
+    assert(resolved("net", 0) == ".NET" && resolved("et", 'N') == "Net" && resolved("abbit", 'R') == "Rabbit");
+
+    // A file that cannot be read keeps the words it gave, and is read once it can be.
+    write("Orca\n");
+    assert(sent("orca") == "Orca");
+    write("PK-DPAPI-1\n");
+    assert(sent("orca") == "Orca");
+    write("ORCA\n");
+    assert(sent("orca") == "ORCA");
 
     std::filesystem::remove(file);
     assert(sent("orca") != "Orca" && sent("line") == "LINE");

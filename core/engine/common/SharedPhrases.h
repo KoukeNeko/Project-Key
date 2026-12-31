@@ -31,7 +31,7 @@ struct SharedPhrase {
 };
 
 // english-phrases.txt: a whole line is a word as 中英混打 writes it (Orca Slicer), found by its letters and digits
-// alone. `problem` is what the first line that is no such word says.
+// alone, up to the 32 keys it reads as one word. `problem` is what the first line that is no such word says.
 inline std::vector<std::string> EnglishPhrases(const std::string& text, std::string* problem = nullptr) {
   std::vector<std::string> words;
   std::istringstream lines(text);
@@ -48,7 +48,7 @@ inline std::vector<std::string> EnglishPhrases(const std::string& text, std::str
       digits += c >= '0' && c <= '9';
       ascii = ascii && c >= ' ' && c <= '~';
     }
-    if (ascii && letters && letters + digits >= 2) {
+    if (ascii && letters && letters + digits >= 2 && letters + digits <= 32) {
       words.push_back(std::move(word));
     } else if (problem && problem->empty()) {
       *problem = "英文自訂詞第 " + std::to_string(number) + " 行的「" + word + "」無法辨識，不會出現";

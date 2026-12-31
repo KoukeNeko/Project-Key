@@ -1209,10 +1209,10 @@ int main(int argc, char** argv) {
     assert(lm->isUserPhrase("ㄌㄧㄣˊ-ㄒㄧㄠˇ-ㄈㄥ", "林曉楓"));
 
     // English has no Mandarin reading, whatever its length; with one given it is a word as any.
-    for (const char* word : {"Orca", "Kubernetes", "Orca Slicer", "Visual Studio"}) {
+    for (const char* word : {"Orca", "Kubernetes", "Orca Slicer", "Visual Studio Code"}) {
       std::ofstream(phrases, std::ios::binary) << word << "\n";
       lm->loadUserPhrases(phrases, "");
-      assert(lm->userPhrasesProblem() == std::string("自訂詞第 1 行的「") + word + "」請改加到「英文自訂詞」，否則不會出現");
+      assert(lm->userPhrasesProblem() == "自訂詞第 1 行請改加到「英文自訂詞」，否則不會出現");
     }
     std::ofstream(phrases, std::ios::binary) << "Orca ou1-kxa3\n";  // a reading misspelled is still said
     lm->loadUserPhrases(phrases, "");

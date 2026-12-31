@@ -299,7 +299,7 @@ BOOL PKConsumeClearAllToken(id object) {
 extern "C" intptr_t PKTransformStorage(int32_t, const uint8_t*, intptr_t, uint8_t*);
 
 static NSString *StorageText(const char *key) {
-  NSInteger index = [NSUserDefaults.standardUserDefaults integerForKey:@"InterfaceLanguage"];
+  NSInteger index = [PKDefaults() integerForKey:@"InterfaceLanguage"];
   if (index < 1 || index > 4) {
     NSString *language = NSLocale.preferredLanguages.firstObject;
     index = [language hasPrefix:@"ja"] ? 4 : [language hasPrefix:@"zh-Hans"] ? 2 : [language hasPrefix:@"zh"] ? 1 : 3;

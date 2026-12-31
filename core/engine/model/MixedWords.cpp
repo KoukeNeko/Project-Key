@@ -256,6 +256,13 @@ std::optional<std::string> MixedWords::ResolveEnglish(
   if (!english && !digits && isEnglish &&
       (isEnglish(keys) || (cap && isEnglish(std::string(1, cap) + typed)))) {
     english = keys;
+    for (size_t pos = 0; mixedWords && keys.find(' ', first) < last && pos < english->size();) {  // the user's own words in it
+      size_t end = std::min(english->find(' ', pos), english->size());
+      std::string word = english->substr(pos, end - pos);
+      std::string cased = mixedWords->userCase(word).value_or(word);
+      english->replace(pos, word.size(), cased);
+      pos += cased.size() + 1;
+    }
   }
   if (!english && mixedWords && keys.find(' ', first) < last) {
     // Word-by-word resolution for phrases containing official-casing tokens (e.g. "open json" -> "open JSON").
@@ -276,7 +283,11 @@ std::optional<std::string> MixedWords::ResolveEnglish(
       bool tokDigits = false;
       for (char c : tok) tokDigits = tokDigits || (c >= '0' && c <= '9');
       bool ok = false;
-      if (!tokDigits && isEnglish) {
+      if (std::optional<std::string> own = mixedWords->userCase(tok)) {
+        rebuilt += *own;
+        ok = true;
+      }
+      if (!ok && !tokDigits && isEnglish) {
         if (isEnglish(tok) || (firstWord && cap && pos == 0 && isEnglish(std::string(1, cap) + tok.substr(1)))) {
           rebuilt += tok;
           ok = true;
@@ -298,7 +309,10 @@ std::optional<std::string> MixedWords::ResolveEnglish(
     }
     if (allOk && anyWord) english = std::move(rebuilt);
   }
-  if (english && cap) (*english)[0] = cap;
+  if (english && cap) {
+    if (std::tolower(static_cast<unsigned char>((*english)[0])) != keys[0]) english = keys;  // .NET after a typed N
+    (*english)[0] = cap;
+  }
   return english;
 }
 
