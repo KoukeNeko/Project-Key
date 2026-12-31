@@ -663,6 +663,7 @@ internal static class InterfaceLanguage {
     ["無法讀取授權內容"] = new[] { "无法读取许可内容", "Unable to read the licenses", "ライセンスを読み込めません" },
     ["檔案可能已損壞，請重新安裝 Project Key"] = new[] { "文件可能已损坏，请重新安装 Project Key", "The file may be damaged. Reinstall Project Key.", "ファイルが壊れている可能性があります。Project Key を再インストールしてください" },
     ["在 GitHub 查看原始檔案"] = new[] { "在 GitHub 查看原始文件", "View the original file on GitHub", "GitHub で元のファイルを見る" },
+    ["螢幕鍵盤"] = new[] { "屏幕键盘", "On-Screen Keyboard", "スクリーンキーボード" },
     ["螢幕取字（OCR）"] = new[] { "屏幕取字（OCR）", "Screen OCR", "画面 OCR" },
     ["螢幕取字"] = new[] { "屏幕取字", "Screen OCR", "画面 OCR" },
     ["啟用螢幕取字（OCR）"] = new[] { "启用屏幕取字（OCR）", "Enable Screen OCR", "画面 OCR を有効にする" },

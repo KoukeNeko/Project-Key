@@ -614,6 +614,7 @@ Project Key 與所用軟體、詞庫、模型的授權條文|Licenses for Projec
 無法讀取授權內容|Unable to read the licenses|ライセンスを読み込めません
 檔案可能已損壞，請重新安裝 Project Key|The file may be damaged. Reinstall Project Key.|ファイルが壊れている可能性があります。Project Key を再インストールしてください
 在 GitHub 查看原始檔案|View the original file on GitHub|GitHub で元のファイルを見る
+螢幕鍵盤|On-Screen Keyboard|スクリーンキーボード
 螢幕取字（OCR）|Screen OCR|画面 OCR
 螢幕取字|Screen OCR|画面 OCR
 啟用螢幕取字（OCR）|Enable Screen OCR|画面 OCR を有効にする

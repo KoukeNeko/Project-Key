@@ -99,10 +99,15 @@ struct Place {
   bool verticalText = false;  // vertical writing: left and right are the column's sides
 };
 
-// The server's window classes: the candidates (the name the IME requirements ask for), and the mode badge.
-// The text service mirrors them in apps whose windows sit above the desktop's (TextService/Mirror.h).
+// The server's window classes: the candidates (the name the IME requirements ask for), the mode badge and 螢幕鍵盤.
+// The text service mirrors the first two in apps whose windows sit above the desktop's (TextService/Mirror.h).
 constexpr const wchar_t* kCandidateClass = L"IME_Candidate_Window";
 constexpr const wchar_t* kBadgeClass = L"ProjectKeyModeBadge";
+constexpr const wchar_t* kKeyboardClass = L"ProjectKey.Keyboard";
+// INPUT's dwExtraInfo on the keys of 螢幕鍵盤 that Message::onScreen is for.
+constexpr uint32_t kOnScreenKeyTag = 0x504B4F53;  // PKOS
+// The tag on the keys of its 注音 and 拼音 pages (KeyEvent::chinesePage).
+constexpr uint32_t kOnScreenChineseKeyTag = 0x504B4F43;  // PKOC
 
 // Posted to Place::clicks: wParam the PanelHit kind in the low byte and reviewPanel above it, lParam its row (high word) and index (low word).
 constexpr const wchar_t* kClickMessage = L"ProjectKeyCandidateClick";
@@ -346,6 +351,7 @@ struct Message {
   bool pollsRefine = false;
   bool contextUnknown = false;  // kKeyDown: the app shows no text before the caret, so an empty context says nothing (Client::knowsTextBeforeCaret)
   FieldKind fieldKind = FieldKind::kNormal;  // kShowMode: semantic kind of the focused field
+  bool onScreen = false;  // kKeyDown: 螢幕鍵盤 sent it (kOnScreenKeyTag): its 送出, or text for the app as it is
   uint32_t version = kVersion;  // as read: the version the text service wrote it in
 };
 
@@ -373,7 +379,8 @@ inline std::string WriteMessage(const Message& m) {
   w.boolean(m.place.scrolls);
   w.boolean(m.key.emojiList);
   const bool hasFieldKind = m.fieldKind != FieldKind::kNormal;
-  const bool hasVerticalText = m.place.verticalText;
+  const bool hasOnScreen = m.onScreen || m.key.chinesePage;
+  const bool hasVerticalText = m.place.verticalText || hasOnScreen;
   const bool hasRepeat = m.key.repeat || hasVerticalText;
   if (m.key.physicalKey || m.reviewable || m.place.reviewPanel || m.pollsRefine || m.contextUnknown || hasFieldKind || hasRepeat) w.u8(m.key.physicalKey);
   if (m.reviewable || m.place.reviewPanel || m.pollsRefine || m.contextUnknown || hasFieldKind || hasRepeat) w.boolean(m.reviewable);
@@ -383,6 +390,8 @@ inline std::string WriteMessage(const Message& m) {
   if (hasFieldKind || hasRepeat) w.u8(static_cast<uint8_t>(m.fieldKind));
   if (hasRepeat) w.boolean(m.key.repeat);
   if (hasVerticalText) w.boolean(m.place.verticalText);
+  if (hasOnScreen) w.boolean(m.onScreen);
+  if (m.key.chinesePage) w.boolean(m.key.chinesePage);
   return w.bytes();
 }
 
@@ -424,6 +433,8 @@ inline bool ReadMessage(const std::string& bytes, Message& m) {
   if (r.more()) m.fieldKind = static_cast<FieldKind>(std::min<uint8_t>(r.u8(), static_cast<uint8_t>(FieldKind::kLatin)));
   if (r.more()) m.key.repeat = r.boolean();
   if (r.more()) m.place.verticalText = r.boolean();  // absent from a text service from before vertical writing
+  if (r.more()) m.onScreen = r.boolean();
+  if (r.more()) m.key.chinesePage = r.boolean();
   return r.ok();
 }
 

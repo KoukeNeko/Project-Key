@@ -57,7 +57,7 @@ bool Controller::handleComposing(const KeyEvent& event) {
       if (empty) return false;
       commitSentence();
       return true;
-    case Key::kReturn: return !empty && composingReturn();
+    case Key::kReturn: return !empty && composingReturn(event);
     case Key::kBackspace: return !empty && composingBackspace();
     case Key::kEscape:
       if (empty) return false;
@@ -87,7 +87,8 @@ bool Controller::acceptRoman(const KeyEvent& event) {
   const bool plainTab = event.key == Key::kTab && !event.shift;
   const bool acceptPreferred = roman_.preferred &&
       (event.key == Key::kSpace || plainTab || (event.key == Key::kTab && roman_.literal) ||
-       (event.key == Key::kReturn && env_.settings->get(Setting::kReturnAction) == 1));
+       (event.key == Key::kReturn &&
+        (env_.settings->get(Setting::kReturnAction) == 1 || (event.sendsSentence && romanized()))));
   if (!selectAnchor_ && (acceptPreferred || (roman_.tabOnly && plainTab))) {
     bool english = plainTab && roman_.known &&
                    (spec_.mixedInput || env_.settings->flag(Setting::kZhuyinToEnglish)) && env_.settings->flag(Setting::kEnglishMode) &&
@@ -215,10 +216,10 @@ bool Controller::composingDown() {
   return true;
 }
 
-bool Controller::composingReturn() {
+bool Controller::composingReturn(const KeyEvent& event) {
   if (selectAnchor_) return addSelectedWord();
   if ((!boBan() && env_.settings->get(Setting::kReturnAction) == 1) ||
-      (progressiveTouch() && !romanized())) {
+      (progressiveTouch() && !romanized()) || (event.sendsSentence && romanized())) {
     commitSentence();
     return true;
   }

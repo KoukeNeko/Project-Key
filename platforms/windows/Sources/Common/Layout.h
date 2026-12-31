@@ -51,9 +51,9 @@ class Fonts {
   // Grid columns a candidate takes, 1 to kMaxGridColumns.
   int span(const std::wstring& candidate) const;
   int span(std::string_view utf8Candidate) const;
+  Microsoft::WRL::ComPtr<IDWriteTextFormat> makeFormat(const wchar_t* family, float size, DWRITE_FONT_WEIGHT weight) const;
 
  private:
-  Microsoft::WRL::ComPtr<IDWriteTextFormat> makeFormat(const wchar_t* family, float size, DWRITE_FONT_WEIGHT weight) const;
   Microsoft::WRL::ComPtr<IDWriteFactory> factory_;
   Microsoft::WRL::ComPtr<IDWriteTextFormat> proof_, candidate_, label_, page_, key_, badge_;
   float cellPadding_ = 0, emWidth_ = 0, columnWidth_ = 0;

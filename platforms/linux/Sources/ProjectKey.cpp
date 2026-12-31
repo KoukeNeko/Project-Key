@@ -660,6 +660,11 @@ class Session : public fcitx::InputContextProperty, public Client {
   // The Tab hint beside Project Key's window. Fcitx5's panel has one top line, so
   // there the hint takes it over the candidates shown, as without a hint window.
   void showHint(const PanelContent& hint) override {
+    if (panel_.keyboardShown() && panel_.keyboardContent()) {
+      if (!hint.transient) panel_.setKeyboardContent(OskWithHint(*panel_.keyboardContent(), hint));
+      else if (!hint.segments.empty()) showIndicator(hint.segments[0]);
+      return;
+    }
     if (ownPanel()) {
       panel_.showHint(ic_, hint);
       return;
@@ -1588,7 +1593,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
     session->controller.setApp(event.inputContext()->program());  // empty when the frontend cannot tell, as for some Wayland apps
     if (event.type() == fcitx::EventType::InputContextFocusIn) session->focused();
     else session->controller.showMode();
-    if (keyboardVisible_) panel_.showKeyboard(*event.inputContext());
+    if (keyboardVisible_) panel_.showKeyboard(*event.inputContext(), KeyboardLayoutInUse(environment_));
     if (unfocusedDictation_) {
       session->controller.insertDictation(*unfocusedDictation_);
       unfocusedDictation_.reset();
@@ -1762,7 +1767,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
       ic->forwardKey(back);
       ic->forwardKey(back, true);
     } else if (!tap.directText.empty()) {
-      if (controller.isComposing() || controller.reviewing()) controller.deactivate();
+      controller.yieldToDirectText();
       session->insertText(tap.directText);
     }
   }
@@ -1893,6 +1898,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
     menu.addAction(fcitx::StatusGroup::InputMethod, &checkAction_);
     checkAction_.update(ic);
     shownFullWidth_ = environment_.fullWidth;
+    if (panel_.keyboardShown()) panel_.useKeyboardLayout(KeyboardLayoutInUse(environment_));  // 繁簡 may each have their own
     ic->updateUserInterface(fcitx::UserInterfaceComponent::StatusArea);
   }
   void runMenuCommand(MenuCommand command, fcitx::InputContext* ic) {
@@ -1923,7 +1929,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
       case MenuCommand::kOnScreenKeyboard:
         keyboardVisible_ = !keyboardVisible_;
         if (keyboardVisible_) {
-          panel_.showKeyboard(*ic, settings_.get(Setting::kKeyboardLayout) >= 5);
+          panel_.showKeyboard(*ic, KeyboardLayoutInUse(environment_));
         } else {
           panel_.hideKeyboard();
         }

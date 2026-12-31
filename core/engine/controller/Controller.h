@@ -30,6 +30,9 @@ class ZhuyinComposer;
 class PinyinComposer;
 class JapaneseComposer;
 
+// The layout Setting::kKeyboardLayout names; 大千 for a value it does not know.
+const Formosa::Mandarin::BopomofoKeyboardLayout* KeyboardLayout(int value);
+
 class Controller {
  public:
   // Without personal, it neither ranks by nor learns from Environment::personal (for an app
@@ -98,6 +101,10 @@ class Controller {
   void toggleSimplified();
   // Focus left the document: commit what is composed.
   void deactivate();
+  // 螢幕鍵盤 types text the app takes as it is: what is composed or under review goes in first.
+  void yieldToDirectText() {
+    if (isComposing() || reviewing()) deactivate();
+  }
   // The host owns the document anchor. No preedit is sent during review.
   bool handleReviewableCommit(const KeyEvent& event);
   // chooseAndCommit, its sentence kept for review.
@@ -362,7 +369,7 @@ class Controller {
   bool acceptRoman(const KeyEvent& event);
   bool composingSpace(bool empty);
   bool composingDown();
-  bool composingReturn();
+  bool composingReturn(const KeyEvent& event);
   bool composingBackspace();
   bool moveCursor(const KeyEvent& event, bool extending);  // Left, Right, Home and End
   bool typeCharacter(const KeyEvent& event, bool empty);
@@ -537,6 +544,7 @@ class Controller {
   std::vector<int> rowStarts_;
   std::vector<int> columns_;
   bool expanded_ = false;  // several rows shown; collapsed shows only the selection's row
+  bool unfolded_ = false;  // by toggleGrid: a column's candidate window draws no chevron, so only a keyboard's
   int firstRow_ = 0;       // first grid row on screen
   bool shiftAlone_ = false;
   GameMode::Clock::time_point shiftDown_;

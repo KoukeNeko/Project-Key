@@ -1754,7 +1754,6 @@ void DrawKeyboardButton(cairo_t* cr, PangoContext* context, const KeyboardPalett
   if (hovered) FillRounded(cr, item.x, item.y, item.w, item.h, 5, p.keyHover);
   Tint color = hovered ? p.text : p.muted;
   std::string label = "✕";
-  if (item.kind == Hit::kLayoutSwitch) label = DesktopKeyboard::MetaFor(keys.page).switchLabel;
   if (item.kind == Hit::kPin) {
     label = keys.pinned ? "釘選" : "浮動";
     if (keys.pinned && !hovered) color = p.soft;
@@ -1846,7 +1845,6 @@ void DrawKeyboardItem(cairo_t* cr, PangoContext* context, const KeyboardPalette&
                       const DesktopKeyboard::Item& item, bool hovered) {
   using Hit = DesktopKeyboard::Hit;
   switch (item.kind) {
-    case Hit::kLayoutSwitch:
     case Hit::kPin:
     case Hit::kClose: return DrawKeyboardButton(cr, context, p, keys, item, hovered);
     case Hit::kExpand: return DrawKeyboardChevron(cr, p, keys, item, hovered);
@@ -1863,7 +1861,7 @@ void DrawKeyboardItem(cairo_t* cr, PangoContext* context, const KeyboardPalette&
 
 }  // namespace
 
-void Panel::showKeyboard(fcitx::InputContext& ic, std::optional<bool> romanized) {
+void Panel::showKeyboard(fcitx::InputContext& ic, int keyboardLayout) {
   auto* screen = screenFor(ic);
   if (!screen) return;
   if (keyboardScreen_ != screen) {
@@ -1889,7 +1887,7 @@ void Panel::showKeyboard(fcitx::InputContext& ic, std::optional<bool> romanized)
     };
     keyboard_->needsCaret = false;
   }
-  if (romanized) keys_.open(*romanized);
+  keys_.useLayout(keyboardLayout);
   keyboardScale_ = screen->scale();
   light_ = light();
   theme_ = ThemeOf(settings_.get(Setting::kThemeColor), accentColor_.value_or(kNoColor), settings_.get(Setting::kCustomThemeColor));
@@ -1901,6 +1899,11 @@ void Panel::showKeyboard(fcitx::InputContext& ic, std::optional<bool> romanized)
   keyboard_->place({x, y, width, height});
   keyboard_->map(ic);
   paintKeyboard();
+}
+
+void Panel::useKeyboardLayout(int keyboardLayout) {
+  keys_.useLayout(keyboardLayout);
+  relayoutKeyboard();
 }
 
 void Panel::hideKeyboard() {
@@ -1967,7 +1970,7 @@ void Panel::paintKeyboard() {
   rule(kChromeHeight);
   if (composing) {
     drawKeyboardProof(cr);
-    rule(kChromeHeight + kProofHeight);
+    rule(candidateTop);
   } else {
     KeyboardText hint(context_, "滑鼠點擊開始輸入", 11.5f, PANGO_WEIGHT_NORMAL, Face::kText);
     hint.draw(cr, width - 12 - hint.width, candidateTop + (kCandRowHeight - hint.height) / 2, p.muted);
@@ -2001,30 +2004,57 @@ void Panel::drawKeyboardProof(cairo_t* cr) {
   using namespace OskMetrics;
   const KeyboardPalette p = KeyboardPaletteOf(light_, theme_);
   const PanelContent& content = *keys_.content;
-  const float top = kChromeHeight;
-  float x = DesktopKeyboard::kProofPadX;
-  for (size_t i = 0; i < content.segments.size(); i++) {
-    const bool active = static_cast<int>(i) == content.activeSegment;
-    const bool doubtful = i < content.doubtful.size() && content.doubtful[i];
-    KeyboardText segment(context_, content.segments[i], 13.5f, PANGO_WEIGHT_NORMAL, Face::kText);
+  float top = kChromeHeight, x = DesktopKeyboard::kProofPadX;
+  const float room = kPanelWidth - 2 * DesktopKeyboard::kProofPadX;
+  cairo_save(cr);
+  cairo_rectangle(cr, x - 1, top, room + 2, keys_.proofHeight());
+  cairo_clip(cr);
+  if (!content.spelling.empty()) {
+    KeyboardText spelling(context_, content.spelling, 12, PANGO_WEIGHT_NORMAL, Face::kText);
+    const float scroll = OskSpellingScroll(content.spelling, room, [this](const std::string& text) {
+      return KeyboardText(context_, text, 12, PANGO_WEIGHT_NORMAL, Face::kText).width;
+    });
+    spelling.draw(cr, x - scroll, top + (kSpellingHeight - spelling.height) / 2 + 2, p.muted);
+    top += kSpellingHeight;
+  }
+  KeyboardText hint(context_, OskProofHint(content), 11, PANGO_WEIGHT_NORMAL, Face::kText);
+  hint.draw(cr, kPanelWidth - DesktopKeyboard::kProofPadX - hint.width, top + (kProofHeight - hint.height) / 2, p.muted);
+  const float rowRoom = room - hint.width - 12;
+  cairo_rectangle(cr, x - 1, top, rowRoom + 2, kProofHeight);
+  cairo_clip(cr);
+  const std::vector<OskProofPart> parts = OskProof(content);
+  x -= OskProofScroll(parts, rowRoom, [this](const OskProofPart& part) {
+    if (part.kind == OskProofPart::Kind::kCursor) return 0.f;
+    if (part.kind == OskProofPart::Kind::kReading) return KeyboardText(context_, part.text, 12, PANGO_WEIGHT_MEDIUM, Face::kText).width + 20;
+    return KeyboardText(context_, part.text, 13.5f, PANGO_WEIGHT_NORMAL, Face::kText).width;
+  });
+  for (const OskProofPart& part : parts) {
+    if (part.kind == OskProofPart::Kind::kCursor) {
+      SetTint(cr, p.soft);
+      cairo_rectangle(cr, x - 0.75f, top + (kProofHeight - 16) / 2, 1.5f, 16);
+      cairo_fill(cr);
+      continue;
+    }
+    if (part.kind == OskProofPart::Kind::kReading) {
+      KeyboardText reading(context_, part.text, 12, PANGO_WEIGHT_MEDIUM, Face::kText);
+      if (&part != &parts.front()) x += 8;
+      DesktopKeyboard::Item pill{DesktopKeyboard::Hit::kNone, x, top + (kProofHeight - (reading.height + 4)) / 2, reading.width + 12, reading.height + 4};
+      FillRounded(cr, pill.x, pill.y, pill.w, pill.h, 4, p.surface);
+      reading.drawCentered(cr, pill, p.soft);
+      x += pill.w + 8;
+      continue;
+    }
+    KeyboardText segment(context_, part.text, 13.5f, PANGO_WEIGHT_NORMAL, Face::kText);
     float y = top + (kProofHeight - segment.height) / 2;
-    segment.draw(cr, x, y, active ? p.soft : p.text);
-    if (active || doubtful) {
-      SetTint(cr, {p.soft.rgb, active ? 1 : 0.7f});
+    segment.draw(cr, x, y, part.active ? p.soft : p.text);
+    if (part.active || part.doubtful) {
+      SetTint(cr, {p.soft.rgb, part.active ? 1 : 0.7f});
       cairo_rectangle(cr, x + 1, y + segment.height + 2, std::max(segment.width - 2, 2.0f), 2);
       cairo_fill(cr);
     }
     x += segment.width;
   }
-  if (!content.pendingReading.empty()) {
-    KeyboardText reading(context_, content.pendingReading, 12, PANGO_WEIGHT_MEDIUM, Face::kText);
-    if (x > DesktopKeyboard::kProofPadX) x += 8;
-    DesktopKeyboard::Item pill{DesktopKeyboard::Hit::kNone, x, top + (kProofHeight - (reading.height + 4)) / 2, reading.width + 12, reading.height + 4};
-    FillRounded(cr, pill.x, pill.y, pill.w, pill.h, 4, p.surface);
-    reading.drawCentered(cr, pill, p.soft);
-  }
-  KeyboardText hint(context_, "點字選詞 · ⏎ 送出", 11, PANGO_WEIGHT_NORMAL, Face::kText);
-  hint.draw(cr, kPanelWidth - DesktopKeyboard::kProofPadX - hint.width, top + (kProofHeight - hint.height) / 2, p.muted);
+  cairo_restore(cr);
 }
 
 }  // namespace ProjectKey

@@ -27,6 +27,9 @@ extern std::atomic<Metrics::Colors::Theme> gTheme;
 
 class ModeBadge;
 
+// Tells screen readers the selected candidate of what `hwnd` shows, when it is not what they last heard (`announced`).
+void AnnounceSelection(HWND hwnd, const PanelContent& content, std::wstring& announced);
+
 class CandidateWindow {
  public:
   explicit CandidateWindow(ModeBadge& badge) : badge_(badge) {}
@@ -78,7 +81,6 @@ class CandidateWindow {
   void applyFade();                      // sets the window's opacity to fadeAlpha
   void paint();
   void tick();
-  void announceSelection();  // to screen readers, when the selected candidate changes
   struct Placement {
     RECT frame;
     bool proofBelow;   // as proofBelow_

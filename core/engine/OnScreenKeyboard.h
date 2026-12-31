@@ -4,11 +4,14 @@
 // Controller::handleKey pipeline as a hardware keyboard.
 #pragma once
 
+#include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
+#include "common/Utf8.h"
 #include "controller/Controller.h"
 
 namespace ProjectKey {
@@ -47,6 +50,7 @@ constexpr float kPanelWidth = 656.0f;
 constexpr float kCornerRadius = 14.0f;
 constexpr float kChromeHeight = 30.0f;
 constexpr float kProofHeight = 34.0f;
+constexpr float kSpellingHeight = 20.0f;  // PanelContent::spelling, over the proof row
 constexpr float kCandRowHeight = 44.0f;
 constexpr float kKeyHeight = 44.0f;
 constexpr float kKeyGap = 5.0f;
@@ -96,21 +100,33 @@ inline std::string OskApplyShift(const std::string& text, bool shifted) {
   return text;
 }
 
+// The page that types with keyboardLayout: 拼音 for the romanizations.
+inline OskPage OskLanguagePage(int keyboardLayout) {
+  return RomanizationOf(keyboardLayout) == Romanization::kNone ? OskPage::kZhuyin : OskPage::kPinyin;
+}
+
+// A Zhuyin symbol's key: keyboardLayout's (Setting::kKeyboardLayout) for it, so the engine reads the symbol
+// shown whichever layout it is set to. The symbols themselves stay in 大千's places.
+inline OskKey OskZhuyinKey(const std::string& symbol, int keyboardLayout) {
+  using Formosa::Mandarin::BopomofoSyllable;
+  std::string input = KeyboardLayout(keyboardLayout)->keySequenceFromSyllable(BopomofoSyllable::FromComposedString(symbol));
+  const bool isTone = symbol == "ˊ" || symbol == "ˇ" || symbol == "ˋ" || symbol == "˙";
+  return {symbol, OskApplyShift(input, true), input, OskKeyAction::kEngineKey, isTone};
+}
+
 // 4 rows of 10 keys for the active page, aligned with platforms/ios/Keyboard/KeyboardViewController.mm.
-inline std::vector<std::vector<OskKey>> OskMainRows(OskPage page, bool shifted) {
+inline std::vector<std::vector<OskKey>> OskMainRows(OskPage page, bool shifted, int keyboardLayout) {
   if (page == OskPage::kZhuyin) {
-    return {
-        {{"ㄅ", "1", "1"}, {"ㄉ", "2", "2"}, {"ˇ", "3", "3", OskKeyAction::kEngineKey, true},
-         {"ˋ", "4", "4", OskKeyAction::kEngineKey, true}, {"ㄓ", "5", "5"},
-         {"ˊ", "6", "6", OskKeyAction::kEngineKey, true}, {"˙", "7", "7", OskKeyAction::kEngineKey, true},
-         {"ㄚ", "8", "8"}, {"ㄞ", "9", "9"}, {"ㄢ", "0", "0"}},
-        {{"ㄆ", "Q", "q"}, {"ㄊ", "W", "w"}, {"ㄍ", "E", "e"}, {"ㄐ", "R", "r"}, {"ㄔ", "T", "t"},
-         {"ㄗ", "Y", "y"}, {"ㄧ", "U", "u"}, {"ㄛ", "I", "i"}, {"ㄟ", "O", "o"}, {"ㄣ", "P", "p"}},
-        {{"ㄇ", "A", "a"}, {"ㄋ", "S", "s"}, {"ㄎ", "D", "d"}, {"ㄑ", "F", "f"}, {"ㄕ", "G", "g"},
-         {"ㄘ", "H", "h"}, {"ㄨ", "J", "j"}, {"ㄜ", "K", "k"}, {"ㄠ", "L", "l"}, {"ㄤ", ";", ";"}},
-        {{"ㄈ", "Z", "z"}, {"ㄌ", "X", "x"}, {"ㄏ", "C", "c"}, {"ㄒ", "V", "v"}, {"ㄖ", "B", "b"},
-         {"ㄙ", "N", "n"}, {"ㄩ", "M", "m"}, {"ㄝ", ",", ","}, {"ㄡ", ".", "."}, {"ㄥ", "/", "/"}},
-    };
+    std::vector<std::vector<OskKey>> rows;
+    for (const std::vector<const char*>& symbols : std::vector<std::vector<const char*>>{
+             {"ㄅ", "ㄉ", "ˇ", "ˋ", "ㄓ", "ˊ", "˙", "ㄚ", "ㄞ", "ㄢ"},
+             {"ㄆ", "ㄊ", "ㄍ", "ㄐ", "ㄔ", "ㄗ", "ㄧ", "ㄛ", "ㄟ", "ㄣ"},
+             {"ㄇ", "ㄋ", "ㄎ", "ㄑ", "ㄕ", "ㄘ", "ㄨ", "ㄜ", "ㄠ", "ㄤ"},
+             {"ㄈ", "ㄌ", "ㄏ", "ㄒ", "ㄖ", "ㄙ", "ㄩ", "ㄝ", "ㄡ", "ㄥ"}}) {
+      auto& row = rows.emplace_back();
+      for (const char* symbol : symbols) row.push_back(OskZhuyinKey(symbol, keyboardLayout));
+    }
+    return rows;
   }
 
   if (page == OskPage::kPinyin) {
@@ -157,19 +173,21 @@ inline std::vector<std::vector<OskKey>> OskMainRows(OskPage page, bool shifted) 
 }
 
 // 7-key bottom row matching Project Key's iOS layout and desktop UI prototype.
-inline std::vector<OskKey> OskBottomRow(OskPage page, bool composing) {
+inline std::vector<OskKey> OskBottomRow(OskPage page, bool composing, int keyboardLayout) {
   const bool isSymbols = page == OskPage::kSymbols;
   const bool isEnglish = page == OskPage::kEnglish;
   const bool isZhuyin = page == OskPage::kZhuyin;
   std::string spaceLabel = composing ? "空白 · 一聲 / 選字" : (isEnglish ? "Space" : "空白");
   std::string comma = isEnglish ? "," : "，";
+  OskKey err = isZhuyin ? OskZhuyinKey("ㄦ", keyboardLayout) : OskKey{"。", "", "。", OskKeyAction::kDirectText, false, true};
+  if (isEnglish) err.label = err.input = ".";  // half-width, as the comma beside Space
+  err.weight = 0.95f;
   return {
-      {isSymbols ? "ㄅㄆㄇ" : "?123", "", "", OskKeyAction::kToggleSymbols, false, true, 1.15f},
+      {!isSymbols ? "?123" : OskLanguagePage(keyboardLayout) == OskPage::kZhuyin ? "ㄅㄆㄇ" : "拼音", "", "", OskKeyAction::kToggleSymbols, false, true, 1.15f},
       {isEnglish ? "中" : "ABC", "", "", OskKeyAction::kToggleEnglish, false, true, 1.05f},
       {comma, "", comma, OskKeyAction::kDirectText, false, true, 0.85f},
       {spaceLabel, "", " ", OskKeyAction::kSpace, false, false, 3.30f},
-      {isZhuyin ? "ㄦ" : "。", isZhuyin ? "-" : "", isZhuyin ? "-" : "。",
-       isZhuyin ? OskKeyAction::kEngineKey : OskKeyAction::kDirectText, false, !isZhuyin, 0.95f},
+      err,
       {"⌫", "", "", OskKeyAction::kBackspace, false, true, 1.25f},
       {composing ? "送出 ⏎" : "⏎", "", "\n", OskKeyAction::kReturn, false, !composing, 1.45f},
   };
@@ -187,6 +205,7 @@ inline OskTapResult OskTapForKey(const OskKey& key, OskPage page, bool shifted) 
       if (key.input.size() == 1 && key.input[0] >= '1' && key.input[0] <= '9') {
         result.keyEvent.digitKey = key.input[0];
       }
+      result.keyEvent.chinesePage = page == OskPage::kZhuyin || page == OskPage::kPinyin;
       result.directText = result.keyEvent.characters;
       return result;
     }
@@ -210,6 +229,7 @@ inline OskTapResult OskTapForKey(const OskKey& key, OskPage page, bool shifted) 
       result.hasKeyEvent = true;
       result.keyEvent.key = Key::kReturn;
       result.keyEvent.characters = "\r";
+      result.keyEvent.sendsSentence = true;
       result.directText = "\n";
       return result;
     }
@@ -219,6 +239,77 @@ inline OskTapResult OskTapForKey(const OskKey& key, OskPage page, bool shifted) 
       return result;
   }
   return result;
+}
+
+// The proof row from left to right, the reading still being typed or else a cursor inside the text at its place.
+struct OskProofPart {
+  enum class Kind { kText, kReading, kCursor } kind = Kind::kText;
+  std::string text;
+  bool active = false, doubtful = false;
+};
+
+inline std::vector<OskProofPart> OskProof(const PanelContent& content) {
+  std::vector<OskProofPart> parts;
+  if (!content.replacedText.empty()) parts.push_back({OskProofPart::Kind::kText, content.replacedText + " → "});
+  size_t length = 0, start = 0;
+  for (const std::string& segment : content.segments) length += Utf16Length(segment);
+  const bool reading = !content.pendingReading.empty();
+  bool placed = !reading && (content.activeSegment >= 0 || content.caret >= length);
+  auto place = [&] {
+    parts.push_back({reading ? OskProofPart::Kind::kReading : OskProofPart::Kind::kCursor, content.pendingReading});
+    placed = true;
+  };
+  for (size_t i = 0; i < content.segments.size(); i++) {
+    const std::u16string text = ToUtf16(content.segments[i]);
+    const bool active = static_cast<int>(i) == content.activeSegment;
+    const bool doubtful = i < content.doubtful.size() && content.doubtful[i];
+    size_t from = 0;
+    if (!placed && content.caret < start + text.size()) {
+      from = content.caret - start;
+      if (from) parts.push_back({OskProofPart::Kind::kText, ToUtf8(text.substr(0, from)), active, doubtful});
+      place();
+    }
+    parts.push_back({OskProofPart::Kind::kText, ToUtf8(text.substr(from)), active, doubtful});
+    start += text.size();
+  }
+  if (!placed) place();
+  return parts;
+}
+
+// At the end of the proof row: what the keyboard's own clicks do, or the key that takes the conversion offered.
+inline std::string OskProofHint(const PanelContent& content) {
+  return content.replacedText.empty() || content.keyHint.empty() ? "點字選詞 · ⏎ 送出" : content.keyHint;
+}
+
+// The Tab hint (Client::showHint) over the candidates `shown`: the keyboard has no window for it beside its own.
+inline PanelContent OskWithHint(const PanelContent& shown, const PanelContent& hint) {
+  PanelContent content = shown;
+  content.segments = hint.segments;
+  content.doubtful = hint.doubtful;
+  content.activeSegment = hint.activeSegment;
+  content.pendingReading = hint.pendingReading;
+  content.caret = hint.caret;
+  content.keyHint = hint.keyHint;
+  content.replacedText = hint.replacedText;
+  return content;
+}
+
+// How far left the keyboard, which does not widen as the candidate window does, moves a proof row or a spelling
+// for what is being typed to stay within `room`: from the word its candidates are for to the reading or the cursor,
+// and that word first when not all of it fits.
+inline float OskProofScroll(const std::vector<OskProofPart>& parts, float room, const std::function<float(const OskProofPart&)>& width) {
+  float x = 0, start = -1, end = 0;
+  for (const OskProofPart& part : parts) {
+    const bool typed = part.active || part.kind != OskProofPart::Kind::kText;
+    if (typed && start < 0) start = x;
+    x += width(part);
+    if (typed || start < 0) end = x;
+  }
+  return std::max(0.f, start < 0 ? end - room : std::min(end - room, start));
+}
+inline float OskSpellingScroll(const std::string& spelling, float room, const std::function<float(const std::string&)>& width) {
+  const size_t cursor = spelling.find("‸");
+  return std::max(0.f, width(cursor == std::string::npos ? spelling : spelling.substr(0, cursor + std::string("‸").size())) - room);
 }
 
 }  // namespace ProjectKey

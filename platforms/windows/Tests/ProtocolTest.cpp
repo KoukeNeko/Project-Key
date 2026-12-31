@@ -51,6 +51,26 @@ int main() {
     assert(Protocol::ReadMessage(Protocol::WriteMessage(show), normal) && normal.fieldKind == FieldKind::kNormal);
   }
   {
+    Protocol::Message text{Protocol::Request::kKeyDown}, decoded;
+    text.onScreen = true;
+    auto bytes = Protocol::WriteMessage(text);
+    assert(Protocol::ReadMessage(bytes, decoded) && decoded.onScreen && !decoded.key.repeat && !decoded.contextUnknown);
+    bytes.pop_back();  // from a text service before it: a key
+    Protocol::Message legacy;
+    assert(Protocol::ReadMessage(bytes, legacy) && !legacy.onScreen);
+  }
+  {
+    // 螢幕鍵盤's fields come after vertical writing's: a text service from before the keyboard ends there.
+    Protocol::Message vertical{Protocol::Request::kKeyDown}, decoded;
+    vertical.place.verticalText = true;
+    assert(Protocol::ReadMessage(Protocol::WriteMessage(vertical), decoded) && decoded.place.verticalText && !decoded.onScreen);
+  }
+  {
+    Protocol::Message page{Protocol::Request::kKeyDown}, decoded;
+    page.key.chinesePage = true;
+    assert(Protocol::ReadMessage(Protocol::WriteMessage(page), decoded) && decoded.key.chinesePage && !decoded.onScreen);
+  }
+  {
     // Use explicit UTF-16 units even when running this test on Linux.
     std::wstring emoji{0xd83d, 0xde00};
     std::wstring prefix = emoji + L"城市與 GitHub ";

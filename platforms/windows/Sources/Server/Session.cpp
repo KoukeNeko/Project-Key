@@ -1,7 +1,5 @@
 #include "Server/Session.h"
 
-#include "Server/Panels.h"
-
 namespace ProjectKey {
 
 // A text setting under HKCU\Software\ProjectKey; empty when there is none.
@@ -76,6 +74,11 @@ std::string Session::answer(Protocol::Message& message) {
 void Session::handle(Protocol::Message& message) {
   switch (message.type) {
     case Protocol::Request::kKeyDown:
+      if (message.onScreen && message.key.key != Key::kReturn) {
+        controller_->yieldToDirectText();
+        break;  // unhandled: the app takes the text itself
+      }
+      message.key.sendsSentence = message.onScreen;
       if (message.reviewable) {
         recorder_.reply.handled = controller_->handleReviewableCommit(message.key);
         recorder_.reply.reviewText = controller_->reviewText();
@@ -118,7 +121,7 @@ void Session::handle(Protocol::Message& message) {
       break;
     case Protocol::Request::kToggleFullWidth: controller_->toggleFullWidth(); break;
     case Protocol::Request::kToggleGame: controller_->toggleGameMode(); break;
-    case Protocol::Request::kToggleKeyboard: Panels::ToggleKeyboard(settings_.get(Setting::kKeyboardLayout) >= 5); break;
+    case Protocol::Request::kToggleKeyboard: Panels::ToggleKeyboard(look()); break;
     case Protocol::Request::kClickCandidate: controller_->clickCandidate(message.row, message.index); break;
     case Protocol::Request::kClickSymbol:
       switch (static_cast<Metrics::PanelHit::Kind>(message.row)) {
@@ -170,14 +173,16 @@ void Session::place(Protocol::Place& place) {
     Panels::Hide(connection_);
     return;
   }
-  const int appearance = settings_.get(Setting::kAppearance);
-  placedAppearance_ = appearance;
-  const float proofScale = settings_.flag(Setting::kInputWindow)
-                               ? Metrics::InputWindowScale(settings_.get(Setting::kInputWindowScale))
-                               : 1.f;
-  Panels::Place(connection_, std::exchange(unplaced_, {}), place, appearance,
-                settings_.get(Setting::kThemeColor), static_cast<uint32_t>(settings_.get(Setting::kCustomThemeColor)),
-                proofScale);
+  const Panels::Look now = look();
+  placedAppearance_ = now.appearance;
+  Panels::Place(connection_, std::exchange(unplaced_, {}), place, now);
+}
+
+Panels::Look Session::look() const {
+  return {settings_.get(Setting::kAppearance), settings_.get(Setting::kThemeColor),
+          static_cast<uint32_t>(settings_.get(Setting::kCustomThemeColor)),
+          settings_.flag(Setting::kInputWindow) ? Metrics::InputWindowScale(settings_.get(Setting::kInputWindowScale)) : 1.f,
+          KeyboardLayoutInUse(environment_)};
 }
 
 void Session::refine(bool polls) {
@@ -201,7 +206,9 @@ void Session::fillState(Protocol::Request type) {
   recorder_.reply.fullWidth = fieldDirect ? false : environment_.fullWidth;
   recorder_.reply.simplified = WritesSimplified(environment_);
   recorder_.reply.simplifiedOffered = SwitchesScript(settings_);
-  recorder_.reply.romanized = RomanizationOf(KeyboardLayoutInUse(environment_)) != Romanization::kNone;
+  const int keyboardLayout = KeyboardLayoutInUse(environment_);
+  Panels::UseKeyboardLayout(keyboardLayout);
+  recorder_.reply.romanized = RomanizationOf(keyboardLayout) != Romanization::kNone;
   recorder_.reply.appearance = placedAppearance_.value_or(settings_.get(Setting::kAppearance));
   recorder_.reply.themeColor = settings_.get(Setting::kThemeColor);
   recorder_.reply.customThemeColor = static_cast<uint32_t>(settings_.get(Setting::kCustomThemeColor));
