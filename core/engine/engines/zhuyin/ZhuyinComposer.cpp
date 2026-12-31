@@ -102,6 +102,7 @@ IComposer::KeyResult ZhuyinComposer::typeReadingKey(char key, bool singleSyllabl
     walk();
     return KeyResult::kHandled;
   }
+  if (reading_.isEmpty()) cutShort_ = false;
   if ((readingShown_ || !abbreviated_) && !reading_.isEmpty() && startsSyllable(key)) {
     if (singleSyllable) return KeyResult::kInvalid;
     if (!readingShown_) showReading(/*ending=*/true);
@@ -112,6 +113,7 @@ IComposer::KeyResult ZhuyinComposer::typeReadingKey(char key, bool singleSyllabl
     }
     shown = shown || readingShown_;
     endReading();
+    cutShort_ = !abbreviated_ && !omitTones_;
   }
   if (abbreviated_ && !singleSyllable && !mixed && isToneKey(key) && !reading_.isEmpty() && !reading_.hasToneMarkerOnly()) {
     rejoinAbbreviatedForTone(key);
@@ -482,6 +484,7 @@ IComposer::KeyResult ZhuyinComposer::insertPendingSyllable(const BopomofoReading
     return KeyResult::kHandled;
   }
   reading_.clear();
+  const bool afterStray = endsInStraySymbol();
   SlotMeta meta{sylKeys, true, sylOverwritten, false, false, {}};
   bool inserted = insertReading(syllable, "", meta);
   if (!inserted && syllable.ends_with("ˊ")) {
@@ -496,6 +499,12 @@ IComposer::KeyResult ZhuyinComposer::insertPendingSyllable(const BopomofoReading
   if (!inserted && abbreviated_ && splitAbbreviatedForTone(sylKeys, sylOverwritten, deferWalk)) {
     return KeyResult::kHandled;
   }
+  if (inserted && afterStray) {
+    const size_t stray = grid_.cursor() - 1;
+    grid_.setCursor(stray);
+    deleteReadingBeforeCursor();
+    grid_.setCursor(stray);
+  }
   if (!inserted) {
     reading_ = untoned;
     showReading();
@@ -508,6 +517,19 @@ IComposer::KeyResult ZhuyinComposer::insertPendingSyllable(const BopomofoReading
   }
   if (!inserted || !deferWalk) walk();
   return inserted ? KeyResult::kHandled : KeyResult::kInvalid;
+}
+
+// Whether the open syllable cut short a lone symbol that is only rare words (ㄝ 誒, ㄟ 欸, ㄥ 鞥): a key hit by
+// mistake (#283). One ended on purpose, or that other words read (ㄞ 愛), stays.
+bool ZhuyinComposer::endsInStraySymbol() const {
+  if (!cutShort_ || grid_.cursor() == 0) return false;
+  const std::string& reading = grid_.readings()[grid_.cursor() - 1];
+  if (reading.back() != kAnyTone ||
+      ComponentCount(BopomofoSyllable::FromComposedString(reading.substr(0, reading.size() - 1))) != 1) {
+    return false;
+  }
+  const auto words = dictionary_->getUnigrams(reading);
+  return std::all_of(words.begin(), words.end(), [](const auto& word) { return word.score() <= Lexicon::kReadingFloor; });
 }
 
 bool ZhuyinComposer::joinPrevious(const BopomofoSyllable& toned, const std::string& sylKeys, bool sylOverwritten) {

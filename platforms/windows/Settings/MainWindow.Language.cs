@@ -147,7 +147,7 @@ public sealed partial class MainWindow {
     BoBanCard.Header = tr("ㄅ半模式");
     BoBanCard.Description = tr("輸入聲調後用方向鍵選字，空白鍵翻頁");
     OmitTonesCard.Header = tr("省略聲調");
-    OmitTonesCard.Description = tr("ㄕㄉㄜ 直接成「是的」");
+    OmitTonesCard.Description = tr("ㄕㄉㄜ 直接成「是的」；關閉時 ㄞㄋㄧˇ 仍為「愛你」");
     Localized41.Text = tr("拼音與雙拼");
     DigitPicksCard.Header = tr("數字鍵選字");
     DigitPicksCard.Description = tr("開啟後無法用數字標聲調");

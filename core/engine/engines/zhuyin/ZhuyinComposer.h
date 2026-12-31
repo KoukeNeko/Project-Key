@@ -177,6 +177,7 @@ class ZhuyinComposer final : public GridComposer {
   KeyResult insertPendingSyllable(const Formosa::Mandarin::BopomofoReadingBuffer& untoned,
                                   const std::string& sylKeys, bool sylOverwritten, bool deferWalk = false);
   bool startsSyllable(char key) const;
+  bool endsInStraySymbol() const;
   bool joinPrevious(const Formosa::Mandarin::BopomofoSyllable& toned,
                     const std::string& sylKeys, bool sylOverwritten);
   void showReading(bool ending = false);
@@ -278,6 +279,7 @@ class ZhuyinComposer final : public GridComposer {
   std::vector<SlotMeta> meta_;
   Formosa::Mandarin::BopomofoReadingBuffer reading_;
   bool readingShown_ = false;
+  bool cutShort_ = false;  // a key of the open syllable ended the one before it
   bool rerankOpen_ = false;
   std::string pendingKeys_;
   std::vector<PendingAlt> pendingAlts_;
