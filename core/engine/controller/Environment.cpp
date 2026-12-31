@@ -112,15 +112,35 @@ bool UseNewestModels(Environment& env, const std::string& bundled, const std::st
   env.bigram = bigram->load(Utf8(dir / "bigram.bin")) ? bigram : nullptr;
   env.chars = chars->load(Utf8(dir / "chars.bin")) ? chars : nullptr;
   // Optional: the bundled one serves when the newest release lacks it, or has one of the other direction.
+  // Keep reward.bin and pkbpe.bin paired with the same release directory as sentence.bin so a downloaded release
+  // never mixes with bundled weights from a different training run.
+  std::filesystem::path sentenceDir = dir;
   auto loadSentences = [&](const char* file, bool bidirectional) -> std::shared_ptr<SentenceModel> {
     for (const std::filesystem::path& from : {dir, Path(bundled)}) {
       auto model = std::make_shared<SentenceModel>();
-      if (model->load(Utf8(from / file)) && model->isBidirectional() == bidirectional) return model;
+      if (model->load(Utf8(from / file)) && (bidirectional ? model->isBidirectional() : model->isCausal())) {
+        if (!bidirectional) sentenceDir = from;
+        return model;
+      }
     }
     return nullptr;
   };
   env.sentences = loadSentences("sentence.bin", false);
   env.bidirectional = loadSentences("bidir.bin", true);
+  env.reward = nullptr;
+  {
+    auto model = std::make_shared<SentenceModel>();
+    if (model->load(Utf8(sentenceDir / "reward.bin")) && model->isRewardReranker()) {
+      env.reward = std::move(model);
+    }
+  }
+  env.pkbpe = nullptr;
+  {
+    auto model = std::make_shared<PKBPEModel>();
+    if (model->load(Utf8(sentenceDir / "pkbpe.bin"))) {
+      env.pkbpe = std::move(model);
+    }
+  }
   FileReads::DropCache();  // what the loads read; typing reads its own
   ++env.models;
   env.userPhrasesStamp.reset();  // the new lexicon has none yet
@@ -144,6 +164,7 @@ void ReleaseModelPages(const Environment& env) {
   if (env.chars) env.chars->releasePages();
   if (env.sentences) env.sentences->releasePages();
   if (env.bidirectional) env.bidirectional->releasePages();
+  if (env.reward) env.reward->releasePages();
   if (env.japanese) env.japanese->releasePages();
   if (env.japaneseBigram) env.japaneseBigram->releasePages();
   if (env.japaneseSentences) env.japaneseSentences->releasePages();

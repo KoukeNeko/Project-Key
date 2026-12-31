@@ -573,7 +573,7 @@ void PinyinComposer::setTextBefore(const std::string& text) {
 }
 
 void PinyinComposer::setSentenceModel(std::shared_ptr<const SentenceModel> sentences) {
-  sentences_ = sentences && sentences->isLoaded() && !sentences->isBidirectional() ? std::move(sentences) : nullptr;
+  sentences_ = sentences && sentences->isCausal() ? std::move(sentences) : nullptr;
   decoder_.setSentenceModel(sentences_);
   walk();
 }

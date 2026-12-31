@@ -1399,7 +1399,7 @@ void ZhuyinComposer::setProfile(Profile profile) {
 }
 
 void ZhuyinComposer::setSentenceModel(std::shared_ptr<const SentenceModel> sentences) {
-  sentences_ = sentences && sentences->isLoaded() && !sentences->isBidirectional() ? sentences : nullptr;
+  sentences_ = sentences && sentences->isCausal() ? sentences : nullptr;
   decoder_.setSentenceModel(sentences_);
   refiner_->setSentenceModel(sentences_);
   walk();
@@ -1411,6 +1411,20 @@ void ZhuyinComposer::setBidirectionalModel(std::shared_ptr<const SentenceModel> 
                        : nullptr;
   decoder_.setBidirectionalModel(bidirectional_);
   refiner_->setBidirectionalModel(bidirectional_);
+  walk();
+}
+
+void ZhuyinComposer::setRewardModel(std::shared_ptr<const SentenceModel> reward) {
+  auto ok = reward && reward->isLoaded() && reward->isRewardReranker() ? std::move(reward) : nullptr;
+  decoder_.setRewardModel(ok);
+  refiner_->setRewardModel(ok);
+  walk();
+}
+
+void ZhuyinComposer::setPKBPEModel(std::shared_ptr<const PKBPEModel> pkbpe) {
+  auto ok = pkbpe && pkbpe->isLoaded() ? std::move(pkbpe) : nullptr;
+  decoder_.setPKBPEModel(ok);
+  refiner_->setPKBPEModel(ok);
   walk();
 }
 

@@ -234,6 +234,8 @@ std::unique_ptr<IComposer> Controller::makeMandarin() const {
   if (learns && userChoices) composer->setUserChoices(userChoices);
   if (env_.sentences) composer->setSentenceModel(env_.sentences);
   if (env_.bidirectional) composer->setBidirectionalModel(env_.bidirectional);
+  if (env_.reward) composer->setRewardModel(env_.reward);
+  if (env_.pkbpe) composer->setPKBPEModel(env_.pkbpe);
   return composer;
 }
 

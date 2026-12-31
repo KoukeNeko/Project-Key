@@ -26,6 +26,7 @@
 #include "model/CharModel.h"
 #include "model/Lexicon.h"
 #include "model/MixedWords.h"
+#include "model/PKBPEModel.h"
 #include "model/PersonalModel.h"
 #include "model/SentenceModel.h"
 #include "model/UserChoices.h"
@@ -65,7 +66,9 @@ struct Environment {
   std::shared_ptr<const Bigram> bigram;
   std::shared_ptr<const CharModel> chars;
   std::shared_ptr<const SentenceModel> sentences;      // reranks whole sentences (Composer::setSentenceModel)
-  std::shared_ptr<const SentenceModel> bidirectional;  // optional PKBM0001/PKBM0002 masked LM rescorer (bidir.bin)
+  std::shared_ptr<const SentenceModel> bidirectional;  // optional PKBM0001/PKBM0002/PKBM0003 masked LM rescorer (bidir.bin)
+  std::shared_ptr<const SentenceModel> reward;         // optional PKRR0001 discriminative reward reranker (reward.bin)
+  std::shared_ptr<const PKBPEModel> pkbpe;             // optional PKBP0001 subword causal LM reranker (pkbpe.bin)
   unsigned models = 0;  // counts UseNewestModels loads; controllers make a new composer when it changes
   std::shared_ptr<McBopomofo::UserOverrideModel> userModel;  // replaced by value to clear it
   // 日's, made beside userModel: forgetting a pick clears it whole, which Zhuyin's must outlive.
