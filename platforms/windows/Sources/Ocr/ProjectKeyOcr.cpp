@@ -1,24 +1,23 @@
 // On-demand Shottr-style screen OCR helper for Windows (ProjectKeyOcr.exe).
 // Launched by ProjectKeyServer.exe on hotkey or menu click, captures the virtual screen in
 // memory, shows a crosshair selection overlay, runs Windows.Media.Ocr (or the optional local
-// OCR model helper via OcrProtocol.h), copies/inserts the post-processed text, and displays a
-// non-activating Direct2D Toast with instant line-break toggling. Exits after the Toast fades
-// so all WinRT/D2D memory returns to the OS.
+// OCR model helper via OcrProtocol.h), copies/inserts the post-processed text, and reports it in a
+// Windows notification with line-break toggling. Exits after the notification leaves the screen
+// so all WinRT memory returns to the OS.
 #include <windows.h>
 #include <windowsx.h>
-#include <d2d1.h>
 #include <dwmapi.h>
-#include <dwrite.h>
 #include <shellapi.h>
-#include <wrl/client.h>
 
 #include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.Data.Xml.Dom.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Globalization.h>
 #include <winrt/Windows.Graphics.Imaging.h>
 #include <winrt/Windows.Media.Ocr.h>
 #include <winrt/Windows.Security.Cryptography.h>
 #include <winrt/Windows.Storage.Streams.h>
+#include <winrt/Windows.UI.Notifications.h>
 
 #include <algorithm>
 #include <cmath>
@@ -33,7 +32,6 @@
 #include <utility>
 #include <vector>
 
-#include "Common/Layout.h"
 #include "Common/Win.h"
 #include "common/InterfaceMessages.h"
 #include "common/PanelMetrics.h"
@@ -45,14 +43,6 @@
 #include "ocr/OcrState.h"
 #include "ocr/QrDecoder.h"
 
-#ifndef DWMWA_WINDOW_CORNER_PREFERENCE
-#define DWMWA_WINDOW_CORNER_PREFERENCE 33
-#endif
-#ifndef DWMWCP_ROUND
-#define DWMWCP_ROUND 2
-#endif
-
-using Microsoft::WRL::ComPtr;
 using namespace ProjectKey;
 using namespace ProjectKey::Ocr;
 
@@ -60,10 +50,13 @@ namespace {
 
 constexpr const wchar_t* kSettingsRegKey = L"Software\\ProjectKey";
 constexpr const wchar_t* kOverlayClass = L"ProjectKeyOcrOverlay";
-constexpr const wchar_t* kToastClass = L"ProjectKeyOcrToast";
-constexpr UINT_PTR kToastDismissTimer = 1;
-constexpr UINT kToastHoldMs = 4200;
-constexpr UINT kToastLeaveMs = 1500;
+constexpr const wchar_t* kAppUserModelId = L"ProjectKey.Ocr";
+// A click or dismissal of the notification: wParam is which showing, lParam the button.
+constexpr const wchar_t* kNotificationGroup = L"ocr";
+constexpr UINT kNotificationMessage = WM_APP + 1;
+constexpr UINT kNotificationTimeoutMs = 30000;  // Do Not Disturb never reports a dismissal
+
+enum class NotificationButton { kNone, kToggleBreaks, kOpenUrl, kInsert };
 
 int ReadDword(const wchar_t* name, int fallback) {
   DWORD value = 0, size = sizeof(value);
@@ -71,19 +64,6 @@ int ReadDword(const wchar_t* name, int fallback) {
     return static_cast<int>(value);
   }
   return fallback;
-}
-
-bool SystemIsLight() {
-  DWORD light = 0, size = sizeof(light);
-  RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme",
-               RRF_RT_REG_DWORD, nullptr, &light, &size);
-  return light != 0;
-}
-
-bool UseLightToast(int appearance) {
-  if (appearance == 4) return true;
-  if (appearance == 5) return SystemIsLight();
-  return false;
 }
 
 uint32_t AccentRgb() {
@@ -94,10 +74,6 @@ uint32_t AccentRgb() {
   BOOL opaque = FALSE;
   if (SUCCEEDED(DwmGetColorizationColor(&color, &opaque))) systemColor = color & 0x00FFFFFFu;
   return Metrics::Colors::ThemeOf(theme, systemColor, custom).accent;
-}
-
-D2D1_COLOR_F ColorFromRgb(uint32_t rgb, float a = 1.0f) {
-  return D2D1::ColorF(((rgb >> 16) & 0xFF) / 255.0f, ((rgb >> 8) & 0xFF) / 255.0f, (rgb & 0xFF) / 255.0f, a);
 }
 
 std::wstring UserDataDir() {
@@ -267,7 +243,6 @@ std::unique_ptr<CapturedScreen> CaptureVirtualScreen() {
 struct OverlayResult {
   bool accepted = false;
   SelectionRect rect;  // relative to CapturedScreen origin (0..width, 0..height)
-  POINT releaseScreenPt{};
   bool invertLineBreaks = false;
 };
 
@@ -485,7 +460,6 @@ LRESULT CALLBACK OverlayProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
         if (st->selection.isValid()) {
           st->result.accepted = true;
           st->result.rect = st->selection;
-          st->result.releaseScreenPt = {st->screen->x + GET_X_LPARAM(lParam), st->screen->y + GET_Y_LPARAM(lParam)};
           st->result.invertLineBreaks = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
         }
         DestroyWindow(hwnd);
@@ -841,34 +815,15 @@ bool RecognizeWithWindowsOcr(uint32_t w, uint32_t h, const std::vector<uint8_t>&
   }
 }
 
-// MARK: Non-Activating Direct2D Toast Notification
+// MARK: Windows Notification
 
-struct ToastButton {
-  enum class Kind { kToggleBreaks, kOpenUrl, kInsert };
-  Kind kind = Kind::kToggleBreaks;
-  std::wstring label;
-  D2D1_RECT_F rect{};
-};
-
-struct ToastState {
+struct NotificationState {
   OcrSessionState session;
   OcrAction action = OcrAction::kCopy;
   HWND targetForeground = nullptr;
   bool engineMissing = false;
   bool copyFailed = false;
   bool insertFailed = false;
-  bool light = false;
-  uint32_t accentRgb = 0x14806f;
-  float dpiScale = 1.0f;
-  bool trackingHover = false;
-  int hoveredButton = -1;
-  std::vector<ToastButton> buttons;
-  ComPtr<ID2D1Factory> d2d;
-  ComPtr<ID2D1HwndRenderTarget> target;
-  ComPtr<IDWriteFactory> dwrite;
-  ComPtr<IDWriteTextFormat> titleFont;
-  ComPtr<IDWriteTextFormat> bodyFont;
-  ComPtr<IDWriteTextFormat> buttonFont;
 
   std::wstring statusHeader() const {
     if (engineMissing) return Tr("尚無可用的 OCR 引擎，請在設定下載並切換至本機離線模型");
@@ -898,240 +853,111 @@ struct ToastState {
     return Widen(FormatPreview(session.activeText(), 3, 140));
   }
 
-  void rebuildButtons(float width, float height) {
-    buttons.clear();
-    const OcrResult& res = session.lastResult();
-    if (res.empty()) return;
-    float x = 16.0f;
-    float btnH = 28.0f;
-    float y = height - btnH - 12.0f;
-    auto push = [&](ToastButton::Kind kind, std::wstring label) {
-      float estW = std::max(72.0f, static_cast<float>(label.size()) * 13.0f + 22.0f);
-      if (x + estW > width - 14.0f) return;
-      buttons.push_back({kind, std::move(label), D2D1::RectF(x, y, x + estW, y + btnH)});
-      x += estW + 8.0f;
-    };
-    if (res.canToggleLineBreaks() && (action != OcrAction::kInsert || insertFailed)) {
-      push(ToastButton::Kind::kToggleBreaks, Tr(session.keepLineBreaks() ? "移除換行" : "保留換行"));
-    }
-    if (!res.openableUrl.empty()) {
-      push(ToastButton::Kind::kOpenUrl, Tr("開啟連結"));
-    }
-    if (action == OcrAction::kCopy) {
-      push(ToastButton::Kind::kInsert, Tr("插入"));
-    }
-  }
 };
 
-void PaintToast(HWND hwnd, ToastState& st) {
-  RECT rc{};
-  GetClientRect(hwnd, &rc);
-  D2D1_SIZE_U px{static_cast<UINT32>(rc.right - rc.left), static_cast<UINT32>(rc.bottom - rc.top)};
-  if (px.width == 0 || px.height == 0) return;
-
-  if (!st.target) {
-    D2D1_RENDER_TARGET_PROPERTIES props = D2D1::RenderTargetProperties();
-    props.dpiX = props.dpiY = 96.0f * st.dpiScale;
-    D2D1_HWND_RENDER_TARGET_PROPERTIES hwndProps = D2D1::HwndRenderTargetProperties(hwnd, px);
-    if (FAILED(st.d2d->CreateHwndRenderTarget(props, hwndProps, &st.target))) return;
-  } else {
-    st.target->Resize(px);
-  }
-
-  float dipW = px.width / st.dpiScale;
-  float dipH = px.height / st.dpiScale;
-  st.rebuildButtons(dipW, dipH);
-
-  D2D1_COLOR_F bg = st.light ? D2D1::ColorF(0.97f, 0.97f, 0.98f, 1.0f) : D2D1::ColorF(0.11f, 0.12f, 0.14f, 1.0f);
-  D2D1_COLOR_F border = st.light ? D2D1::ColorF(0.82f, 0.84f, 0.87f, 1.0f) : D2D1::ColorF(0.24f, 0.27f, 0.31f, 1.0f);
-  D2D1_COLOR_F fg = st.light ? D2D1::ColorF(0.10f, 0.11f, 0.13f, 1.0f) : D2D1::ColorF(0.95f, 0.96f, 0.98f, 1.0f);
-  D2D1_COLOR_F sub = st.light ? D2D1::ColorF(0.32f, 0.35f, 0.40f, 1.0f) : D2D1::ColorF(0.75f, 0.78f, 0.83f, 1.0f);
-  D2D1_COLOR_F accent = ColorFromRgb(st.accentRgb, 1.0f);
-
-  ComPtr<ID2D1SolidColorBrush> borderBrush, fgBrush, subBrush, accentBrush, btnBrush, btnHoverBrush;
-  st.target->CreateSolidColorBrush(border, &borderBrush);
-  st.target->CreateSolidColorBrush(fg, &fgBrush);
-  st.target->CreateSolidColorBrush(sub, &subBrush);
-  st.target->CreateSolidColorBrush(accent, &accentBrush);
-  st.target->CreateSolidColorBrush(st.light ? D2D1::ColorF(0.90f, 0.92f, 0.94f, 1.0f) : D2D1::ColorF(0.18f, 0.20f, 0.24f, 1.0f), &btnBrush);
-  st.target->CreateSolidColorBrush(ColorFromRgb(st.accentRgb, st.light ? 0.18f : 0.34f), &btnHoverBrush);
-
-  st.target->BeginDraw();
-  st.target->Clear(bg);
-  st.target->DrawRectangle(D2D1::RectF(0.5f, 0.5f, dipW - 0.5f, dipH - 0.5f), borderBrush.Get(), 1.0f);
-  st.target->FillRectangle(D2D1::RectF(0.0f, 0.0f, 4.0f, dipH), accentBrush.Get());
-
-  std::wstring header = st.statusHeader();
-  st.target->DrawTextW(header.c_str(), static_cast<UINT32>(header.size()), st.titleFont.Get(),
-                       D2D1::RectF(16.0f, 11.0f, dipW - 14.0f, 34.0f), fgBrush.Get());
-
-  std::wstring body = st.previewBody();
-  if (!body.empty()) {
-    float bodyBottom = st.buttons.empty() ? dipH - 12.0f : dipH - 46.0f;
-    st.target->DrawTextW(body.c_str(), static_cast<UINT32>(body.size()), st.bodyFont.Get(),
-                         D2D1::RectF(16.0f, 36.0f, dipW - 14.0f, bodyBottom), subBrush.Get(),
-                         D2D1_DRAW_TEXT_OPTIONS_CLIP);
-  }
-
-  for (size_t i = 0; i < st.buttons.size(); i++) {
-    const auto& b = st.buttons[i];
-    bool hover = static_cast<int>(i) == st.hoveredButton;
-    D2D1_ROUNDED_RECT rr{b.rect, 6.0f, 6.0f};
-    st.target->FillRoundedRectangle(rr, hover ? btnHoverBrush.Get() : btnBrush.Get());
-    st.target->DrawRoundedRectangle(rr, hover ? accentBrush.Get() : borderBrush.Get(), 1.0f);
-    st.target->DrawTextW(b.label.c_str(), static_cast<UINT32>(b.label.size()), st.buttonFont.Get(),
-                         b.rect, fgBrush.Get());
-  }
-
-  if (st.target->EndDraw() == D2DERR_RECREATE_TARGET) {
-    st.target.Reset();
-  }
+// A desktop app without a package needs its name registered before Windows shows its notifications.
+void RegisterNotifier() {
+  constexpr wchar_t kName[] = L"Project Key";
+  std::wstring key = std::wstring(L"Software\\Classes\\AppUserModelId\\") + kAppUserModelId;
+  RegSetKeyValueW(HKEY_CURRENT_USER, key.c_str(), L"DisplayName", REG_SZ, kName, sizeof(kName));
 }
 
-LRESULT CALLBACK ToastProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
-  auto* st = reinterpret_cast<ToastState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
-  switch (msg) {
-    case WM_NCCREATE: {
-      auto* cs = reinterpret_cast<CREATESTRUCTW*>(lParam);
-      SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(cs->lpCreateParams));
-      return TRUE;
-    }
-    case WM_MOUSEACTIVATE:
-      return MA_NOACTIVATE;
-    case WM_PAINT: {
-      PAINTSTRUCT ps{};
-      BeginPaint(hwnd, &ps);
-      if (st) PaintToast(hwnd, *st);
-      EndPaint(hwnd, &ps);
-      return 0;
-    }
-    case WM_MOUSEMOVE:
-      if (st) {
-        if (!st->trackingHover) {
-          TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, hwnd, 0};
-          TrackMouseEvent(&tme);
-          st->trackingHover = true;
-          KillTimer(hwnd, kToastDismissTimer);
-        }
-        float x = GET_X_LPARAM(lParam) / st->dpiScale;
-        float y = GET_Y_LPARAM(lParam) / st->dpiScale;
-        int hit = -1;
-        for (size_t i = 0; i < st->buttons.size(); i++) {
-          const auto& r = st->buttons[i].rect;
-          if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
-            hit = static_cast<int>(i);
-            break;
-          }
-        }
-        if (hit != st->hoveredButton) {
-          st->hoveredButton = hit;
-          InvalidateRect(hwnd, nullptr, FALSE);
-        }
-      }
-      return 0;
-    case WM_MOUSELEAVE:
-      if (st) {
-        st->trackingHover = false;
-        st->hoveredButton = -1;
-        SetTimer(hwnd, kToastDismissTimer, kToastLeaveMs, nullptr);
-        InvalidateRect(hwnd, nullptr, FALSE);
-      }
-      return 0;
-    case WM_LBUTTONDOWN:
-      if (st) {
-        float x = GET_X_LPARAM(lParam) / st->dpiScale;
-        float y = GET_Y_LPARAM(lParam) / st->dpiScale;
-        for (const auto& b : st->buttons) {
-          if (x >= b.rect.left && x <= b.rect.right && y >= b.rect.top && y <= b.rect.bottom) {
-            if (b.kind == ToastButton::Kind::kToggleBreaks) {
-              if (auto updated = st->session.toggleLineBreaks()) {
-                if (st->action != OcrAction::kInsert || st->insertFailed) {
-                  st->copyFailed = !CopyToClipboard(*updated, hwnd);
-                }
-                SetTimer(hwnd, kToastDismissTimer, kToastHoldMs, nullptr);
-                InvalidateRect(hwnd, nullptr, FALSE);
-              }
-            } else if (b.kind == ToastButton::Kind::kOpenUrl) {
-              const std::string& url = st->session.lastResult().openableUrl;
-              if (!url.empty()) {
-                ShellExecuteW(nullptr, L"open", Widen(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-              }
-              DestroyWindow(hwnd);
-            } else if (b.kind == ToastButton::Kind::kInsert) {
-              std::string text = st->session.activeText();
-              HWND targetFg = st->targetForeground;
-              DestroyWindow(hwnd);
-              if (!InsertTextAtFocus(text, targetFg)) {
-                CopyToClipboard(text);
-              }
-            }
-            return 0;
-          }
-        }
-        DestroyWindow(hwnd);
-      }
-      return 0;
-    case WM_RBUTTONDOWN:
-      DestroyWindow(hwnd);
-      return 0;
-    case WM_TIMER:
-      if (wParam == kToastDismissTimer) DestroyWindow(hwnd);
-      return 0;
-    case WM_DESTROY:
-      KillTimer(hwnd, kToastDismissTimer);
-      PostQuitMessage(0);
-      return 0;
+winrt::Windows::Data::Xml::Dom::XmlDocument NotificationXml(const NotificationState& st) {
+  winrt::Windows::Data::Xml::Dom::XmlDocument xml;
+  xml.LoadXml(LR"(<toast><visual><binding template="ToastGeneric"/></visual><actions/><audio silent="true"/></toast>)");
+  auto binding = xml.SelectSingleNode(L"/toast/visual/binding");
+  auto actions = xml.SelectSingleNode(L"/toast/actions");
+  auto addText = [&](const std::wstring& text) {
+    auto node = xml.CreateElement(L"text");
+    node.AppendChild(xml.CreateTextNode(text));
+    binding.AppendChild(node);
+  };
+  auto addButton = [&](NotificationButton button, const std::wstring& label) {
+    auto node = xml.CreateElement(L"action");
+    node.SetAttribute(L"content", label);
+    node.SetAttribute(L"arguments", std::to_wstring(static_cast<int>(button)));
+    actions.AppendChild(node);
+  };
+
+  addText(st.statusHeader());
+  const OcrResult& res = st.session.lastResult();
+  if (res.empty()) return xml;
+  addText(st.previewBody());
+  if (res.canToggleLineBreaks() && (st.action != OcrAction::kInsert || st.insertFailed)) {
+    addButton(NotificationButton::kToggleBreaks, Tr(st.session.keepLineBreaks() ? "移除換行" : "保留換行"));
   }
-  return DefWindowProcW(hwnd, msg, wParam, lParam);
+  if (!res.openableUrl.empty()) addButton(NotificationButton::kOpenUrl, Tr("開啟連結"));
+  if (st.action == OcrAction::kCopy) addButton(NotificationButton::kInsert, Tr("插入"));
+  return xml;
 }
 
-void ShowToast(HINSTANCE inst, ToastState& st, POINT anchorScreenPt) {
-  if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, st.d2d.GetAddressOf()))) return;
-  if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
-                                 reinterpret_cast<IUnknown**>(st.dwrite.GetAddressOf())))) return;
-  st.dwrite->CreateTextFormat(Layout::kTextFont, nullptr, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL,
-                              DWRITE_FONT_STRETCH_NORMAL, 14.0f, L"zh-TW", &st.titleFont);
-  st.dwrite->CreateTextFormat(Layout::kTextFont, nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
-                              DWRITE_FONT_STRETCH_NORMAL, 13.0f, L"zh-TW", &st.bodyFont);
-  st.dwrite->CreateTextFormat(Layout::kTextFont, nullptr, DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_STYLE_NORMAL,
-                              DWRITE_FONT_STRETCH_NORMAL, 12.5f, L"zh-TW", &st.buttonFont);
-  if (!st.titleFont || !st.bodyFont || !st.buttonFont) return;
-  st.buttonFont->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
-  st.buttonFont->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-
-  WNDCLASSEXW wc{sizeof(wc)};
-  wc.lpfnWndProc = ToastProc;
-  wc.hInstance = inst;
-  wc.lpszClassName = kToastClass;
-  wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-  RegisterClassExW(&wc);
-
-  HMONITOR mon = MonitorFromPoint(anchorScreenPt, MONITOR_DEFAULTTOPRIMARY);
-  MONITORINFO mi{sizeof(mi)};
-  GetMonitorInfoW(mon, &mi);
-  UINT dpi = GetDpiForSystem();
-  st.dpiScale = std::max(1.0f, dpi / 96.0f);
-
-  bool hasBody = !st.session.lastResult().empty();
-  int toastW = static_cast<int>(std::lround(360.0f * st.dpiScale));
-  int toastH = static_cast<int>(std::lround((hasBody ? 142.0f : 52.0f) * st.dpiScale));
-  int margin = static_cast<int>(std::lround(18.0f * st.dpiScale));
-  int x = mi.rcWork.right - toastW - margin;
-  int y = mi.rcWork.bottom - toastH - margin;
-
-  HWND hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, kToastClass, L"", WS_POPUP,
-                              x, y, toastW, toastH, nullptr, nullptr, inst, &st);
-  if (!hwnd) return;
-  DWORD corner = DWMWCP_ROUND;
-  DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corner, sizeof(corner));
-  ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-  UpdateWindow(hwnd);
-  SetTimer(hwnd, kToastDismissTimer, kToastHoldMs, nullptr);
-
+// Shows the notification once and waits for its button, or kNone when it is dismissed or fails.
+NotificationButton WaitForButton(const winrt::Windows::UI::Notifications::ToastNotifier& notifier,
+                                 const NotificationState& st, const winrt::hstring& tag, WPARAM showing) {
+  using namespace winrt::Windows::UI::Notifications;
   MSG msg{};
+  PeekMessageW(&msg, nullptr, 0, 0, PM_NOREMOVE);  // creates the queue the handlers post to
+  DWORD thread = GetCurrentThreadId();
+  auto post = [thread, showing](NotificationButton button) {
+    PostThreadMessageW(thread, kNotificationMessage, showing, static_cast<LPARAM>(button));
+  };
+
+  ToastNotification toast{NotificationXml(st)};
+  toast.Tag(tag);
+  toast.Group(kNotificationGroup);
+  toast.Activated([post](const ToastNotification&, const winrt::Windows::Foundation::IInspectable& args) {
+    auto activated = args.try_as<ToastActivatedEventArgs>();
+    std::wstring argument = activated ? std::wstring(activated.Arguments()) : std::wstring();
+    post(static_cast<NotificationButton>(_wtoi(argument.c_str())));  // the body itself has none: kNone
+  });
+  toast.Dismissed([post](const ToastNotification&, const ToastDismissedEventArgs&) { post(NotificationButton::kNone); });
+  toast.Failed([post](const ToastNotification&, const ToastFailedEventArgs&) { post(NotificationButton::kNone); });
+  notifier.Show(toast);
+
+  UINT_PTR timer = SetTimer(nullptr, 0, kNotificationTimeoutMs, nullptr);
+  NotificationButton button = NotificationButton::kNone;
   while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
-    TranslateMessage(&msg);
+    if (!msg.hwnd && msg.message == kNotificationMessage && msg.wParam == showing) {
+      button = static_cast<NotificationButton>(msg.lParam);
+      break;
+    }
+    if (!msg.hwnd && msg.message == WM_TIMER && msg.wParam == timer) break;
     DispatchMessageW(&msg);
+  }
+  KillTimer(nullptr, timer);
+  return button;
+}
+
+void ShowNotification(NotificationState& st) {
+  using namespace winrt::Windows::UI::Notifications;
+  try {
+    RegisterNotifier();
+    auto notifier = ToastNotificationManager::CreateToastNotifier(kAppUserModelId);
+    // One tag per process, so that leaving does not take down a later capture's notification.
+    winrt::hstring tag{std::to_wstring(GetCurrentProcessId())};
+    ToastNotificationManager::History().Clear(kAppUserModelId);
+    for (WPARAM showing = 1;; showing++) {
+      NotificationButton button = WaitForButton(notifier, st, tag, showing);
+      if (button == NotificationButton::kToggleBreaks) {
+        if (auto updated = st.session.toggleLineBreaks()) {
+          if (st.action != OcrAction::kInsert || st.insertFailed) st.copyFailed = !CopyToClipboard(*updated);
+          continue;  // show the new text
+        }
+      } else if (button == NotificationButton::kOpenUrl) {
+        const std::string& url = st.session.lastResult().openableUrl;
+        if (!url.empty()) ShellExecuteW(nullptr, L"open", Widen(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+      } else if (button == NotificationButton::kInsert) {
+        std::string text = st.session.activeText();
+        SetForegroundWindow(st.targetForeground);  // the click took the focus to the notification
+        if (!InsertTextAtFocus(text, st.targetForeground)) CopyToClipboard(text);
+      }
+      break;
+    }
+    // Nothing answers its buttons once this process is gone.
+    ToastNotificationManager::History().Remove(tag, kNotificationGroup, kAppUserModelId);
+  } catch (const winrt::hresult_error&) {
+    // The text is already copied or typed; there is nowhere else to report this.
+    OutputDebugStringW(L"ProjectKeyOcr: the notification could not be shown\n");
   }
 }
 
@@ -1169,14 +995,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
   OcrEngineMode engineMode = static_cast<OcrEngineMode>(
       std::clamp(ReadDword(L"OcrEngine", Settings::DefaultValue(Setting::kOcrEngine)), 0, 1));
 
-  ToastState toast;
-  toast.action = action;
-  toast.targetForeground = initialForeground;
-  toast.light = UseLightToast(ReadDword(L"Appearance", Settings::DefaultValue(Setting::kAppearance)));
-  toast.accentRgb = AccentRgb();
+  NotificationState notification;
+  notification.action = action;
+  notification.targetForeground = initialForeground;
 
-  uint64_t gen = toast.session.beginCapture(defaultKeepBreaks);
-  toast.session.beginRecognize(gen, pick.invertLineBreaks);
+  uint64_t gen = notification.session.beginCapture(defaultKeepBreaks);
+  notification.session.beginRecognize(gen, pick.invertLineBreaks);
 
   std::vector<uint8_t> cropped = CropBgra(*screen, pick.rect);
   screen.reset();  // release full-screen capture before running OCR
@@ -1205,29 +1029,29 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
   }
 
   OcrOptions opts;
-  opts.keepLineBreaks = toast.session.keepLineBreaks();
+  opts.keepLineBreaks = notification.session.keepLineBreaks();
   opts.detectQrCode = detectQr;
   opts.cleanCjkSpaces = true;
   OcrResult result = BuildResult(blocks, barcodes, opts);
-  toast.engineMissing = !recognized;
-  toast.session.complete(gen, std::move(result));
+  notification.engineMissing = !recognized;
+  notification.session.complete(gen, std::move(result));
 
-  if (!toast.session.lastResult().empty()) {
-    std::string text = toast.session.activeText();
+  if (!notification.session.lastResult().empty()) {
+    std::string text = notification.session.activeText();
     if (action == OcrAction::kCopy || action == OcrAction::kCopyAndInsert) {
-      toast.copyFailed = !CopyToClipboard(text);
+      notification.copyFailed = !CopyToClipboard(text);
     }
     if (action == OcrAction::kCopyAndInsert) {
-      toast.insertFailed = !InsertTextAtFocus(text, initialForeground);
+      notification.insertFailed = !InsertTextAtFocus(text, initialForeground);
     } else if (action == OcrAction::kInsert) {
       if (!InsertTextAtFocus(text, initialForeground)) {
-        toast.insertFailed = true;
-        toast.copyFailed = !CopyToClipboard(text);
+        notification.insertFailed = true;
+        notification.copyFailed = !CopyToClipboard(text);
       }
     }
   }
 
-  ShowToast(inst, toast, pick.releaseScreenPt);
+  ShowNotification(notification);
   if (single) CloseHandle(single);
   return 0;
 }

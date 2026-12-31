@@ -32,6 +32,7 @@ foreach ($language in $languages) { [void]$language.InputMethodTips.Remove($Tip)
 Set-WinUserLanguageList $languages -Force
 Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' 'ProjectKeyServer' -ErrorAction SilentlyContinue
 Remove-Item (Join-Path ([Environment]::GetFolderPath('Programs')) 'Project Key.lnk') -ErrorAction SilentlyContinue
+Remove-Item 'HKCU:\Software\Classes\AppUserModelId\ProjectKey.Ocr' -ErrorAction SilentlyContinue  # ProjectKeyOcr's notification name
 $pwsh = (Get-Process -Id $PID).Path
 # Start-Process fails here only when the administrator prompt is declined or not allowed.
 $quotedScript = '"' + ($PSCommandPath -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"'
