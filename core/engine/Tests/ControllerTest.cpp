@@ -7433,6 +7433,15 @@ int main(int argc, char** argv) {
     }
   }
 
+  // Vertical writing: right of the column, left when it does not fit, and neither when both are narrow.
+  assert(Metrics::SideOfLine(300, 300, 254) == Metrics::LineSide::kRight);
+  assert(Metrics::SideOfLine(200, 300, 254) == Metrics::LineSide::kLeft);
+  assert(Metrics::SideOfLine(200, 200, 254) == Metrics::LineSide::kNone);
+  for (int width : {48, 254}) {
+    assert(Metrics::BesideLineX(Metrics::LineSide::kRight, 500, 563, 8, width) == 571);
+    assert(Metrics::BesideLineX(Metrics::LineSide::kLeft, 500, 563, 8, width) + width == 492);
+  }
+
   // Panel tail metrics: reserve width for the current total page count's digits, and end the grid
   // flush with the last column (no trailing cell gap) so the page label sits tightly beside it.
   {

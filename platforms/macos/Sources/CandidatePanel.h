@@ -28,6 +28,7 @@ FOUNDATION_EXPORT NSColor *PKThemePresetColor(NSInteger choice);
 @property(nonatomic) BOOL showsProof;
 @property(nonatomic, copy, nullable) NSString *spelling;  // a line over the proof row: the letters typed
 @property(nonatomic) CGFloat textSize;  // points of the text being typed into; 0 when the app does not say
+@property(nonatomic) BOOL verticalText;  // vertical writing: the window stands beside the line
 @property(nonatomic, copy, nullable) NSString *keyHint;  // a key and what it does, drawn as a keycap at the end of the proof row
 @property(nonatomic, copy, nullable) NSString *replacedText;  // struck out before the proof text, with an arrow
 // Visible rows of the candidate grid; nil hides the candidate area. Each row
@@ -56,7 +57,8 @@ extern const NSInteger PKMaxGridColumns;
 + (instancetype)shared;
 // Grid columns `candidate` takes, 1 to PKMaxGridColumns.
 + (NSInteger)columnsSpannedBy:(NSString *)candidate;
-// lineRect is the insertion point in screen coordinates.
+// lineRect is the insertion point in screen coordinates. In vertical writing (verticalText) it spans
+// the column from side to side, and its top is the insertion point.
 - (void)show:(PKPanelContent *)content below:(NSRect)lineRect;
 // The proof window sits beyond the candidates, or next to the input line when rows is nil.
 + (instancetype)proof;
@@ -82,7 +84,7 @@ extern const NSInteger PKMaxGridColumns;
 // The 中／英 badge shown under the caret when Shift switches modes; it fades out by itself.
 @interface PKModeIndicator : NSObject
 + (instancetype)shared;
-- (void)show:(NSString *)label below:(NSRect)lineRect;
+- (void)show:(NSString *)label below:(NSRect)lineRect verticalText:(BOOL)verticalText;
 - (void)showRecoveryHint:(NSString *)label;
 @property(nonatomic, readonly) BOOL showingRecoveryHint;
 - (void)hideRecoveryHint;
@@ -91,7 +93,10 @@ extern const NSInteger PKMaxGridColumns;
 @property(nonatomic, readonly) NSRect frame;
 // Dictation (DictationView) in the badge's place: the bars at levels (none while transcribing), then
 // the label. It stays, changing with each call, until hideDictation fades it out.
-- (void)showDictationLevels:(NSArray<NSNumber *> *)levels label:(NSString *)label below:(NSRect)lineRect;
+- (void)showDictationLevels:(NSArray<NSNumber *> *)levels
+                      label:(NSString *)label
+                      below:(NSRect)lineRect
+               verticalText:(BOOL)verticalText;
 - (void)hideDictation;
 // Moves a showing badge out of `rect`, the candidate window's frame.
 - (void)avoid:(NSRect)rect;

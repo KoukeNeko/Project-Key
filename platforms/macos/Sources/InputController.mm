@@ -1078,14 +1078,22 @@ NSString *SafeTerminalTextBeforeCaret(id client, NSUInteger location) {
   return text;
 }
 
-NSRect SafeLineRect(id client, NSUInteger index = 0, CGFloat *textSize = nullptr, BOOL *failed = nullptr) {
+// verticalText: the client writes vertically, where the rect spans the column instead of standing in it.
+NSRect SafeLineRect(id client, NSUInteger index = 0, CGFloat *textSize = nullptr, BOOL *failed = nullptr,
+                    BOOL *verticalText = nullptr) {
   NSRect rect = NSZeroRect;
   id font = nil;
+  BOOL vertical = NO;
   if (failed) *failed = NO;
   if (client) {
     @try {
       id attributes = [client attributesForCharacterIndex:index lineHeightRectangle:&rect];
-      if ([attributes isKindOfClass:NSDictionary.class]) font = attributes[NSFontAttributeName];
+      if ([attributes isKindOfClass:NSDictionary.class]) {
+        font = attributes[NSFontAttributeName];
+        // 0 is vertical text, 1 or nothing horizontal.
+        NSNumber *orientation = attributes[IMKTextOrientationName];
+        vertical = [orientation isKindOfClass:NSNumber.class] && orientation.integerValue == 0;
+      }
     } @catch (NSException *exception) {
       NSLog(@"Project Key: attributesForCharacterIndex failed: %@", exception);
       rect = NSZeroRect;
@@ -1094,8 +1102,10 @@ NSRect SafeLineRect(id client, NSUInteger index = 0, CGFloat *textSize = nullptr
   }
   if (textSize) {
     // shortcut: 1.2 is a typical line height for a font size; refine if apps without fonts look off.
-    *textSize = [font isKindOfClass:NSFont.class] ? [(NSFont *)font pointSize] : NSHeight(rect) / kDefaultLineHeightRatio;
+    CGFloat line = vertical ? NSWidth(rect) : NSHeight(rect);
+    *textSize = [font isKindOfClass:NSFont.class] ? [(NSFont *)font pointSize] : line / kDefaultLineHeightRatio;
   }
+  if (verticalText) *verticalText = vertical;
   return rect;
 }
 
@@ -1135,6 +1145,7 @@ class ClientAdapter : public ProjectKey::Client {
     markedLength_ = 0;
     retake_.reset();
     lastLine_ = sampledLine_ = NSZeroRect;
+    verticalText_ = NO;
     previousCharacter_ = 0;
     panelCaret_ = 0;
     deferredPanel_.reset();
@@ -1385,7 +1396,8 @@ class ClientAdapter : public ProjectKey::Client {
   }
 
   void showIndicator(const std::string &label) override {
-    [PKModeIndicator.shared show:String(label) below:lineRect()];
+    NSRect line = lineRect();  // reads verticalText_
+    [PKModeIndicator.shared show:String(label) below:line verticalText:verticalText_];
     // Only leaving English mode may need to clear a Caps Lock left on by a physical press;
     // wait until after the current action in case Tab is starting a composition in this mode.
     if (!ProjectKey::EnglishModeActive(SharedEnvironment())) {
@@ -1399,7 +1411,8 @@ class ClientAdapter : public ProjectKey::Client {
     if (view.state == ProjectKey::DictationView::kHidden) return [PKModeIndicator.shared hideDictation];
     NSMutableArray<NSNumber *> *levels = [NSMutableArray array];
     for (float bar : view.bars) [levels addObject:@(bar)];
-    [PKModeIndicator.shared showDictationLevels:levels label:String(view.label) below:lineRect()];
+    NSRect line = lineRect();  // reads verticalText_
+    [PKModeIndicator.shared showDictationLevels:levels label:String(view.label) below:line verticalText:verticalText_];
   }
 
   bool dictate(ProjectKey::DictationStep step) override { return [controller_ dictate:step]; }
@@ -1468,6 +1481,7 @@ class ClientAdapter : public ProjectKey::Client {
     if (!panel.showsProof) {
       PKPanelContent *content = Content(panel);
       content.textSize = textSize;
+      content.verticalText = verticalText_;
       [PKCandidatePanel.proof hide];
       [PKCandidatePanel.shared show:content below:line];
       return;
@@ -1480,6 +1494,7 @@ class ClientAdapter : public ProjectKey::Client {
     column.showsProof = false;
     PKPanelContent *proof = Content(sentence), *rows = (panel.rows.empty() && !panel.symbolKeyboard) ? nil : Content(column);
     proof.textSize = rows.textSize = textSize;
+    proof.verticalText = rows.verticalText = verticalText_;
     [PKCandidatePanel.shared show:rows proof:proof below:line];
   }
 
@@ -1493,6 +1508,8 @@ class ClientAdapter : public ProjectKey::Client {
   NSRect lineRect(CGFloat *textSize = nullptr, bool afterLayout = false) {
     NSRect rect = queryLineRect(textSize, afterLayout);
     if (!markedLength_) return rect;
+    // CaretTracker predicts a caret that moves right, so it takes no part in vertical writing.
+    if (verticalText_) return UsableLineRect(rect) ? rect : lastLine_;
     auto point = tracker_.resolve({rect.origin.x, rect.origin.y, rect.size.height});
     if (!point.valid()) return lastLine_;
     rect.origin = NSMakePoint(point.x, point.y);
@@ -1500,7 +1517,28 @@ class ClientAdapter : public ProjectKey::Client {
     return rect;
   }
 
+  // The column at the insertion point, at least a point high so that it counts as a line.
+  NSRect queryColumnRect(CGFloat *textSize) {
+    NSUInteger index = panelCaret_;
+    NSRect rect = SafeLineRect(client, index, textSize);
+    // Some clients have no geometry for the end position: a character before it stands in the column.
+    for (int n = 0; n < 5 && index && NSWidth(rect) <= 0; ++n) {
+      index = [markedText_ rangeOfComposedCharacterSequenceAtIndex:index - 1].location;
+      rect = SafeLineRect(client, index, textSize);
+    }
+    if (NSWidth(rect) <= 0) return NSZeroRect;
+    if (NSHeight(rect) <= 0) {
+      rect.origin.y -= 1;
+      rect.size.height = 1;
+    }
+    if (markedLength_ && UsableLineRect(rect)) lastLine_ = rect;
+    return rect;
+  }
+
   NSRect queryLineRect(CGFloat *textSize, bool afterLayout) {
+    // Only the inline session's attributes tell the direction, and the arithmetic below is horizontal.
+    SafeLineRect(client, 0, nullptr, nullptr, &verticalText_);
+    if (verticalText_) return queryColumnRect(textSize);
     // firstRect takes document offsets, while attributesForCharacterIndex takes
     // offsets within the inline session. A zero-length range asks for the caret.
     if (markedLength_) {
@@ -1602,6 +1640,7 @@ class ClientAdapter : public ProjectKey::Client {
   NSString *markedText_ = nil;
   NSUInteger markedLength_ = 0;
   NSRect lastLine_ = NSZeroRect;
+  BOOL verticalText_ = NO;  // as the client last reported
   NSRect sampledLine_ = NSZeroRect;  // the first check after a key, until the second one
   NSUInteger previousCharacter_ = 0;
   NSUInteger panelCaret_ = 0;

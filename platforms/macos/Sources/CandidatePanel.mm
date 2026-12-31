@@ -254,6 +254,8 @@ NSColor *PKThemePresetColor(NSInteger choice) {
 // Where the rows start, as drawn now.
 - (CGFloat)rowTop;
 - (CGFloat)shownRowTop;
+// The page label and chevron after the first row.
+- (CGFloat)tailWidth;
 // What a click at this point in the window lands on.
 - (PanelHit)hitAt:(NSPoint)location;
 - (BOOL)isDragHandleAt:(NSPoint)location;
@@ -935,6 +937,7 @@ NSColor *PKThemePresetColor(NSInteger choice) {
   NSRect _anchorRect;  // the text line rect this panel was anchored to
   NSRect _target;  // where the last show put the window, before any resize animation ends
   BOOL _aboveText;  // independent of the order of rows inside the window
+  LineSide _lineSide;  // which side of a vertical line
   BOOL _hiding;     // fading out; a show before it ends fades back in
   NSUInteger _fades;  // counts fades, so a fade-out that ends after a show does not order the window out
   NSTimer *_morphTimer;  // resizes the window at _target, with the view's progress
@@ -1127,7 +1130,8 @@ NSColor *PKThemePresetColor(NSInteger choice) {
   NSSize size = [_view fittingSize];
   NSRect next = panel->_target;
   CGFloat y = panel->_aboveText ? NSMaxY(next) + kHintGap : NSMinY(next) - kHintGap - size.height;
-  _target = NSMakeRect(NSMinX(next), y, size.width, size.height);
+  CGFloat x = panel->_lineSide == LineSide::kLeft ? NSMaxX(next) - size.width : NSMinX(next);
+  _target = NSMakeRect(x, y, size.width, size.height);
   [_panel setFrame:_target display:NO];
   [_panel invalidateShadow];
   _view.needsDisplay = YES;
@@ -1200,6 +1204,18 @@ static BOOL PlaceAbove(NSRect line, NSRect visible, CGFloat height) {
   return room < height && NSMaxY(visible) - upper > room;
 }
 
+// The side of a vertical line that has room for `width`; kNone for horizontal writing.
+static LineSide VerticalLineSide(BOOL verticalText, NSRect line, CGFloat width) {
+  if (!verticalText) return LineSide::kNone;
+  NSRect visible = VisibleFrame(line);
+  return SideOfLine(NSMaxX(visible) - NSMaxX(line) - kGapToText, NSMinX(line) - kGapToText - NSMinX(visible),
+                    ceil(width));
+}
+
+static CGFloat BesideX(LineSide side, NSRect line, CGFloat width) {
+  return side == LineSide::kLeft ? NSMinX(line) - kGapToText - width : NSMaxX(line) + kGapToText;
+}
+
 - (void)show:(PKPanelContent *)rows proof:(PKPanelContent *)proof below:(NSRect)lineRect {
   PKCandidatePanel *window = PKCandidatePanel.proof;
   [window useCurrentAppearanceFor:proof];
@@ -1211,10 +1227,15 @@ static BOOL PlaceAbove(NSRect line, NSRect visible, CGFloat height) {
   } else {
     [self hide];
   }
-  BOOL above = rows ? _aboveText : PlaceAbove(lineRect, visible, PlacementHeight(proof, size.height));
+  LineSide side = rows ? _lineSide : VerticalLineSide(proof.verticalText, lineRect, size.width);
+  BOOL above = rows ? _aboveText
+                    : side == LineSide::kNone && PlaceAbove(lineRect, visible, PlacementHeight(proof, size.height));
   CGFloat y = above ? NSMaxY(lineRect) + kGapToText : NSMinY(lineRect) - kGapToText - size.height;
+  if (side != LineSide::kNone) y = MAX(NSMinY(visible), MIN(NSMaxY(lineRect), NSMaxY(visible)) - size.height);
   if (rows) y = above ? NSMaxY(_target) + kProofWindowGap : NSMinY(_target) - kProofWindowGap - size.height;
   CGFloat x = rows ? NSMinX(_target) : MAX(NSMinX(visible), MIN(NSMinX(lineRect) - kAnchorInset, NSMaxX(visible) - size.width));
+  if (side != LineSide::kNone) x = BesideX(side, lineRect, size.width);
+  window->_lineSide = side;
   window->_aboveText = above;
   window->_anchorRect = lineRect;
   window->_target = NSMakeRect(x, y, size.width, size.height);
@@ -1244,7 +1265,15 @@ static BOOL PlaceAbove(NSRect line, NSRect visible, CGFloat height) {
   NSSize size = [_view fittingSize];
   NSRect visible = VisibleFrame(lineRect);
   CGFloat extra = proofSize.height > 0 ? proofSize.height + kProofWindowGap : 0;
-  _aboveText = PlaceAbove(lineRect, visible, PlacementHeight(content, size.height + extra));
+  CGFloat needed = PlacementHeight(content, size.height + extra);
+  // As above or below, the side holds what the window grows into: the unfolded grid.
+  CGFloat grid = content.vertical || content.symbolTabs.count > 0
+                     ? 0
+                     : (GridRight(static_cast<float>(ColumnWidth()), static_cast<int>(content.columns)) + _view.tailWidth) * ScaleFor(content, _view.isProof);
+  LineSide side = VerticalLineSide(content.verticalText, lineRect, MAX(MAX(size.width, proofSize.width), grid));
+  BOOL sideChanged = side != _lineSide;
+  _lineSide = side;
+  _aboveText = side == LineSide::kNone && PlaceAbove(lineRect, visible, needed);
   CGFloat edge = _aboveText ? NSMaxY(lineRect) + kGapToText : NSMinY(lineRect) - kGapToText;
   int fullPage = FullPageHeight(content.vertical, content.columns, ScaleFor(content, _view.isProof));
   BOOL pagedColumn = content.vertical && content.pageLabel != nil;
@@ -1260,11 +1289,18 @@ static BOOL PlaceAbove(NSRect line, NSRect visible, CGFloat height) {
       _view.draggingSymbol = NO;
     }
     frame.origin.x = MAX(NSMinX(visible), MIN(NSMinX(frame), NSMaxX(visible) - MAX(size.width, proofSize.width)));
+    if (side != LineSide::kNone) {
+      CGFloat highest = MIN(NSMaxY(lineRect), NSMaxY(visible));
+      frame.origin.x = BesideX(side, lineRect, size.width);
+      frame.origin.y = MAX(highest, NSMinY(visible) + needed) - size.height;
+    }
   }
   // Snap the anchor immediately, but animate size and selection in local coordinates.
   // The proof is already at its final position, so keep its adjoining edge fixed.
   BOOL pinMaxY = !_aboveText || pagedColumn;
-  from.origin.x = NSMinX(frame);
+  // The edge facing a vertical line stays put; a change of side does not glide across the line.
+  animate = animate && !sideChanged;
+  from.origin.x = side == LineSide::kLeft ? NSMaxX(frame) - NSWidth(from) : NSMinX(frame);
   if (proofSize.height > 0) from.size.height = NSHeight(frame);
   from.origin.y = pinMaxY ? NSMaxY(frame) - NSHeight(from) : NSMinY(frame);
   _anchorRect = lineRect;
@@ -1497,6 +1533,7 @@ static BOOL PlaceAbove(NSRect line, NSRect visible, CGFloat height) {
   NSUInteger _generation, _recoveryGeneration;
   BOOL _glass;
   BOOL _dictating;  // showing dictation, which stays until hideDictation
+  LineSide _lineSide;  // which side of a vertical line
   NSString *_said;  // dictation's state as VoiceOver last heard it
 }
 
@@ -1541,19 +1578,21 @@ static BOOL PlaceAbove(NSRect line, NSRect visible, CGFloat height) {
 
 // The badge's frame moved beside `rect` when it overlaps it: right of it, or
 // left when the screen ends. Both hang from the text, so their tops already line up.
-static NSRect Beside(NSRect badge, NSRect rect) {
+// `side` is the side of a vertical line the badge stands on: it moves further from the line, not onto it.
+static NSRect Beside(NSRect badge, NSRect rect, LineSide side) {
   if (!NSIntersectsRect(badge, rect)) return badge;
   NSScreen *screen = NSScreen.mainScreen;
   for (NSScreen *candidate in NSScreen.screens) {
     if (NSIntersectsRect(rect, candidate.frame)) screen = candidate;
   }
-  badge.origin.x = NSMaxX(rect) + kGapToText;
-  if (NSMaxX(badge) > NSMaxX(screen.visibleFrame)) badge.origin.x = NSMinX(rect) - kGapToText - NSWidth(badge);
+  CGFloat left = NSMinX(rect) - kGapToText - NSWidth(badge), right = NSMaxX(rect) + kGapToText;
+  if (side == LineSide::kLeft) badge.origin.x = left >= NSMinX(screen.visibleFrame) ? left : right;
+  else badge.origin.x = right + NSWidth(badge) <= NSMaxX(screen.visibleFrame) ? right : left;
   return badge;
 }
 
 - (void)avoid:(NSRect)rect {
-  if (_panel.visible) [_panel setFrame:Beside(_panel.frame, rect) display:NO];
+  if (_panel.visible) [_panel setFrame:Beside(_panel.frame, rect, _lineSide) display:NO];
 }
 
 // After ABC takes over, the last IMK caret may belong to a different app.
@@ -1588,7 +1627,10 @@ static NSRect RecoveryFrame(NSRect window, CGFloat width, CGFloat height) {
 }
 
 // Styles the badge, lays out the label after the bars (levels, none when empty), and places it under the line.
-- (void)setLabel:(NSString *)label levels:(NSArray<NSNumber *> *)levels below:(NSRect)lineRect {
+- (void)setLabel:(NSString *)label
+          levels:(NSArray<NSNumber *> *)levels
+           below:(NSRect)lineRect
+    verticalText:(BOOL)verticalText {
   constexpr CGFloat kSide = kBadgeSide;
   BOOL glass = UsesGlass(), light = !glass && UsesLight();
   _labelHost.layer.backgroundColor = glass ? nil : (light ? kLightBackground : kBackground).CGColor;
@@ -1626,7 +1668,12 @@ static NSRect RecoveryFrame(NSRect window, CGFloat width, CGFloat height) {
   CGFloat labelLeft = levels.count ? left + kBarsWidth + kBarLabelGap : 0;
   _label.frame = NSMakeRect(labelLeft, (kSide - NSHeight(_label.frame)) / 2, levels.count ? labelWidth : width, NSHeight(_label.frame));
   NSRect frame;
-  if (HasValidLineRect(lineRect)) {
+  _lineSide = HasValidLineRect(lineRect) ? VerticalLineSide(verticalText, lineRect, width) : LineSide::kNone;
+  if (_lineSide != LineSide::kNone) {
+    NSRect visible = VisibleFrame(lineRect);
+    frame = NSMakeRect(BesideX(_lineSide, lineRect, width),
+                       MAX(NSMinY(visible), MIN(NSMaxY(lineRect), NSMaxY(visible)) - kSide), width, kSide);
+  } else if (HasValidLineRect(lineRect)) {
     frame = NSMakeRect(NSMinX(lineRect), NSMinY(lineRect) - kGapToText - kSide, width, kSide);
     NSScreen *screen = NSScreen.mainScreen;
     for (NSScreen *candidate in NSScreen.screens) {
@@ -1638,8 +1685,8 @@ static NSRect RecoveryFrame(NSRect window, CGFloat width, CGFloat height) {
     NSRect visible = screen ? screen.visibleFrame : NSMakeRect(0, 0, 800, 600);
     frame = NSMakeRect(round(NSMidX(visible) - width / 2), NSMinY(visible) + 48, width, kSide);
   }
-  if (PKCandidatePanel.shared.visible) frame = Beside(frame, PKCandidatePanel.shared.frame);
-  if (PKCandidatePanel.proof.visible) frame = Beside(frame, PKCandidatePanel.proof.frame);
+  if (PKCandidatePanel.shared.visible) frame = Beside(frame, PKCandidatePanel.shared.frame, _lineSide);
+  if (PKCandidatePanel.proof.visible) frame = Beside(frame, PKCandidatePanel.proof.frame, _lineSide);
   [_panel setFrame:frame display:YES];
 }
 
@@ -1712,20 +1759,20 @@ static NSRect RecoveryFrame(NSRect window, CGFloat width, CGFloat height) {
   [self releaseBackingStore];
 }
 
-- (void)show:(NSString *)label below:(NSRect)lineRect {
+- (void)show:(NSString *)label below:(NSRect)lineRect verticalText:(BOOL)verticalText {
   // Skip the mode badge when the app has no valid caret rect (matching Windows) so switching
   // to a window without a focused text field never flashes it at the bottom-left corner.
   if (!HasValidLineRect(lineRect) && ProjectKey::ModeGlyphOf(label.UTF8String ?: "").has_value()) return;
   _dictating = NO;
   [self breathe:NO];
-  [self setLabel:label levels:@[] below:lineRect];
+  [self setLabel:label levels:@[] below:lineRect verticalText:verticalText];
   [self fadeInFor:kBadgeHoldMs / 1000.0];
 }
 
 - (void)showRecoveryHint:(NSString *)label {
   if (_dictating) return;
   [self breathe:NO];
-  [self setLabel:label levels:@[] below:NSZeroRect];
+  [self setLabel:label levels:@[] below:NSZeroRect verticalText:NO];
   [_panel setFrame:RecoveryFrame(FrontWindowFrame(), NSWidth(_panel.frame), NSHeight(_panel.frame)) display:YES];
   [self fadeInFor:4];
   _recoveryGeneration = _generation;
@@ -1739,8 +1786,11 @@ static NSRect RecoveryFrame(NSRect window, CGFloat width, CGFloat height) {
   if (self.showingRecoveryHint) [self hide];
 }
 
-- (void)showDictationLevels:(NSArray<NSNumber *> *)levels label:(NSString *)label below:(NSRect)lineRect {
-  [self setLabel:label levels:levels below:lineRect];
+- (void)showDictationLevels:(NSArray<NSNumber *> *)levels
+                      label:(NSString *)label
+                      below:(NSRect)lineRect
+               verticalText:(BOOL)verticalText {
+  [self setLabel:label levels:levels below:lineRect verticalText:verticalText];
   [self breathe:levels.count == 0];  // transcribing
   // VoiceOver says what dictation is doing as it starts and as it transcribes.
   NSString *said = levels.count ? @"錄音中" : label;
