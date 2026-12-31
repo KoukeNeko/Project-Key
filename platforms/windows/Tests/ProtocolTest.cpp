@@ -60,6 +60,12 @@ int main() {
     assert(Protocol::ReadMessage(bytes, legacy) && !legacy.onScreen);
   }
   {
+    // 螢幕鍵盤's fields come after vertical writing's: a text service from before the keyboard ends there.
+    Protocol::Message vertical{Protocol::Request::kKeyDown}, decoded;
+    vertical.place.verticalText = true;
+    assert(Protocol::ReadMessage(Protocol::WriteMessage(vertical), decoded) && decoded.place.verticalText && !decoded.onScreen);
+  }
+  {
     Protocol::Message page{Protocol::Request::kKeyDown}, decoded;
     page.key.chinesePage = true;
     assert(Protocol::ReadMessage(Protocol::WriteMessage(page), decoded) && decoded.key.chinesePage && !decoded.onScreen);
@@ -519,6 +525,16 @@ int main() {
     Protocol::Message decodedRep;
     assert(Protocol::ReadMessage(Protocol::WriteMessage(repMsg), decodedRep));
     assert(decodedRep.key.physicalKey == 21 && decodedRep.key.repeat);
+
+    // Vertical writing goes after the repeat flag, which it must not turn on; absent, it is false.
+    Protocol::Message vertical{Protocol::Request::kPlace};
+    vertical.place.verticalText = true;
+    Protocol::Message placed;
+    assert(Protocol::ReadMessage(Protocol::WriteMessage(vertical), placed));
+    assert(placed.place.verticalText && !placed.key.repeat);
+    Protocol::Message horizontal;
+    assert(Protocol::ReadMessage(Protocol::WriteMessage({Protocol::Request::kPlace}), horizontal));
+    assert(!horizontal.place.verticalText);
 
     Protocol::Message symClick{Protocol::Request::kClickSymbol};
     symClick.row = static_cast<int>(Metrics::PanelHit::kSymbolKey);

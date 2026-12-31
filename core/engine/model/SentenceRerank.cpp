@@ -88,11 +88,17 @@ void LatticeDecoder::Rerank::run(std::vector<bool>& doubtful, std::vector<Senten
   if (!scorePaths()) return;
   joinDifferences();
   tryProposals();
+  bidirConfirmedBest_ = false;
+  multiStageRan_ = false;
   applyBidirectional();
+  applyRewardReranker();
+  applyPKBPEReranker();
+  const double swapMargin = multiStageRan_ ? kMultiStageSwapMargin : kSentenceSwapMargin;
   size_t chosen = best_;
   if (decoder_.bigram_ && best_ != walkScored_ &&
-      (fused_[best_] - fused_[walkScored_] < kSentenceSwapMargin ||
-       (decoder_.chars_ && !decoder_.lexicon_->isJapanese() && weakReplacement()))) {
+      (fused_[best_] - fused_[walkScored_] < swapMargin ||
+       (decoder_.chars_ && !decoder_.lexicon_->isJapanese() &&
+        !(multiStageRan_ && bidirConfirmedBest_) && weakReplacement()))) {
     chosen = walkScored_;
   }
   walk_.setPath(uniquePaths_[scored_[chosen]].indices);
@@ -500,6 +506,7 @@ bool LatticeDecoder::Rerank::scorePaths() {
   }
 #endif
   lm_ = sentences_.log10Probabilities(encoded, decoder_.sentenceCache_);
+  if (lm_.size() != encoded.size()) return false;
   walked_ = uniquePaths_[scored_[walkScored_]].indices;
   walkedTokens_ = std::move(encoded[walkScored_]);
   for (int c : walked_) walk_.clearRareReading(c);
@@ -535,6 +542,7 @@ bool LatticeDecoder::Rerank::acceptBest(Trials& trials, double margin) {
   std::vector<CandidatePath>& paths = trials.paths;
   if (paths.empty()) return false;
   std::vector<double> lm = sentences_.log10Probabilities(trials.tokens, decoder_.sentenceCache_, /*ephemeral=*/true);
+  if (lm.size() != paths.size()) return false;
   size_t top = 0;
   for (size_t j = 1; j < paths.size(); j++) {
     if (paths[j].adjusted + weight_ * lm[j] > paths[top].adjusted + weight_ * lm[top]) top = j;
@@ -960,6 +968,7 @@ bool LatticeDecoder::Rerank::applyLocalSpanBidirectional(const SentenceModel& bi
   } catch (const BidirTimeout&) {
     return true;
   }
+  if (scores.size() != uniqSeqs.size()) return true;
 
   std::vector<std::vector<double>> clMlm(activeClusters);
   for (size_t k = 0; k < activeClusters; ++k) clMlm[k].assign(1 + clusters[k].alts.size(), 0.0);
@@ -1093,7 +1102,10 @@ bool LatticeDecoder::Rerank::applyLocalSpanBidirectional(const SentenceModel& bi
             if (tok) {
               addPrefix(*tok);
               const double adj = walkScoreOf(composed) - rareSwaps(composed);
-              const double lm = sentences_.log10Probabilities({*tok}, decoder_.sentenceCache_, /*ephemeral=*/true)[0];
+              const std::vector<double> lmVec =
+                  sentences_.log10Probabilities({*tok}, decoder_.sentenceCache_, /*ephemeral=*/true);
+              if (lmVec.size() != 1) return true;
+              const double lm = lmVec[0];
               const double compFused = adj + weight_ * lm + totalBidirDelta;
               if (compFused > fused_[best_] + bestSingleGain) {
                 size_t pathIdx;
@@ -1139,9 +1151,504 @@ bool LatticeDecoder::Rerank::applyLocalSpanBidirectional(const SentenceModel& bi
   return true;
 }
 
+bool LatticeDecoder::Rerank::applyPhoneticBidirectional(const SentenceModel& bidir,
+                                                        const std::vector<uint32_t>& leftPrefix) {
+  const size_t n = walk_.length();
+  const auto& unitReadings = walk_.lattice().unitReadings;
+  if (n == 0 || unitReadings.size() != n) return false;
+  if (scored_.empty() || uniquePaths_[scored_[best_]].text.size() != n) return false;
+
+  constexpr double kP2hWeight = 0.5;
+  constexpr size_t kP2hCtx = 64;
+  constexpr double kP2hRefineMargin = 2.8;
+  constexpr double kP2hLockAlpha = 0.5;
+  constexpr size_t kP2hInject = 8;
+  constexpr double kP2hPass3Weight = 1.5;
+  constexpr double kP2hPass3Gap = 2.5;
+
+  const int maxSeqChars = bidir.context() - 3;  // reserve [CLS], optional [SEP], trailing [SEP]
+  if (static_cast<int>(n) > maxSeqChars) return false;
+
+  std::vector<uint32_t> ctxPrefix;
+  if (!leftPrefix.empty()) {
+    const size_t room = std::min(kP2hCtx, static_cast<size_t>(std::max(0, maxSeqChars - static_cast<int>(n))));
+    const size_t take = std::min(leftPrefix.size(), room);
+    if (take > 0) ctxPrefix.assign(leftPrefix.end() - static_cast<ptrdiff_t>(take), leftPrefix.end());
+  }
+
+  std::vector<bool> unitProtected(n, false);
+  for (const ProtectedSpan& g : protectedSpans_) {
+    for (size_t u = g.start; u < g.start + g.length && u < n; ++u) unitProtected[u] = true;
+  }
+
+  const std::u32string& bestText = uniquePaths_[scored_[best_]].text;
+  std::vector<uint32_t> compZyIds(n, 0);
+  std::vector<bool> isMaskedUnit(n, false);
+  std::vector<int> singleBaseChoice(n, -1);
+  std::vector<std::vector<uint32_t>> candTokens(n);
+
+  auto addCandTok = [&](size_t pos, uint32_t tok) {
+    auto& v = candTokens[pos];
+    if (std::find(v.begin(), v.end(), tok) == v.end()) v.push_back(tok);
+  };
+
+  for (size_t j = 0; j < n; ++j) {
+    const std::string& rd = unitReadings[j];
+    for (int c : startingAt_[j]) {
+      const Walk::Choice& w = choice(c);
+      if (w.length == 1 && w.unitCount == 1 && !w.node->punctuation && !w.node->overridden) {
+        singleBaseChoice[j] = c;
+        break;
+      }
+    }
+    const bool isPunctOrMeta = rd.empty() || rd[0] == '_' || rd.back() == '*';
+    const uint32_t zid = isPunctOrMeta ? 0u : bidir.zhuyinId(rd);
+    if (zid >= 2 && !unitProtected[j]) {
+      compZyIds[j] = zid;
+      isMaskedUnit[j] = true;
+      if (singleBaseChoice[j] >= 0) {
+        const auto& unigrams = choice(singleBaseChoice[j]).node->unigrams();
+        const size_t cap = std::min<size_t>(unigrams.size(), 256);
+        for (size_t k = 0; k < cap; ++k) {
+          if (IsMacro(unigrams[k].rawValue())) continue;
+          auto cps = CharModel::CodePoints(unigrams[k].value());
+          if (cps.size() != 1) continue;
+          if (auto tid = bidir.tokenId(cps[0])) addCandTok(j, *tid);
+        }
+      }
+    } else {
+      compZyIds[j] = (zid >= 2) ? zid : 0u;
+      isMaskedUnit[j] = false;
+    }
+  }
+
+  for (size_t si = 0; si < scored_.size(); ++si) {
+    const std::u32string& txt = uniquePaths_[scored_[si]].text;
+    if (txt.size() != n) continue;
+    for (size_t j = 0; j < n; ++j) {
+      if (!isMaskedUnit[j]) continue;
+      auto tid = bidir.tokenId(txt[j]);
+      addCandTok(j, tid ? *tid : UnreadToken(txt, j));
+    }
+  }
+  for (size_t j = 0; j < n; ++j) {
+    if (!isMaskedUnit[j]) continue;
+    for (int c : startingAt_[j]) {
+      const Walk::Choice& w = choice(c);
+      if (w.node->punctuation) continue;
+      std::u32string wtxt;
+      if (walk_.tracksChars()) wtxt.assign(w.chars.begin(), w.chars.end());
+      else {
+        const auto& sp = walk_.spelling(w);
+        for (size_t i = 0; i < sp.size();) wtxt.push_back(NextCodePoint(sp, i));
+      }
+      if (wtxt.size() != w.length) continue;
+      for (size_t u = 0; u < w.length && j + u < n; ++u) {
+        if (!isMaskedUnit[j + u]) continue;
+        if (auto tid = bidir.tokenId(wtxt[u])) addCandTok(j + u, *tid);
+      }
+    }
+  }
+
+  bool anyMasked = false;
+  for (size_t j = 0; j < n; ++j) {
+    if (isMaskedUnit[j] && !candTokens[j].empty()) {
+      anyMasked = true;
+      break;
+    }
+  }
+  if (!anyMasked) return false;
+
+  std::vector<uint32_t> seq;
+  std::vector<uint32_t> zyIds;
+  seq.reserve(ctxPrefix.size() + n + 3);
+  zyIds.reserve(ctxPrefix.size() + n + 3);
+  seq.push_back(SentenceModel::kStartToken);
+  zyIds.push_back(0);
+  if (!ctxPrefix.empty()) {
+    seq.insert(seq.end(), ctxPrefix.begin(), ctxPrefix.end());
+    zyIds.insert(zyIds.end(), ctxPrefix.size(), 0);
+    seq.push_back(SentenceModel::kEndToken);
+    zyIds.push_back(0);
+  }
+  const int compStart = static_cast<int>(seq.size());
+  for (size_t j = 0; j < n; ++j) {
+    if (isMaskedUnit[j]) {
+      seq.push_back(SentenceModel::kMaskToken);
+    } else {
+      auto tid = bidir.tokenId(bestText[j]);
+      seq.push_back(tid ? *tid : UnreadToken(bestText, j));
+    }
+    zyIds.push_back(compZyIds[j]);
+  }
+  seq.push_back(SentenceModel::kEndToken);
+  zyIds.push_back(0);
+
+  if (decoder_.sentenceCache_.cancel && decoder_.sentenceCache_.cancel->isBidirExpired()) return true;
+
+  std::vector<std::vector<double>> p1;
+  try {
+    p1 = bidir.scorePhoneticSequence(seq, zyIds, compStart, candTokens,
+                                     decoder_.sentenceCache_.cancel, &decoder_.sentenceCache_.scratch);
+  } catch (const BidirTimeout&) {
+    return true;
+  }
+  if (p1.size() != n) return false;
+  for (size_t j = 0; j < n; ++j) {
+    if (p1[j].size() != candTokens[j].size()) return false;
+  }
+
+  // Pass 2: Mask-Predict iterative confidence refinement.
+  std::vector<std::vector<double>> p2hLp = p1;
+  {
+    const double refineMarginLog10 = kP2hRefineMargin / std::log(10.0);
+    std::vector<uint32_t> seq2 = seq;
+    std::vector<bool> locked(n, false);
+    size_t numLocked = 0;
+    for (size_t j = 0; j < n; ++j) {
+      if (!isMaskedUnit[j] || candTokens[j].empty()) continue;
+      double best1 = -INFINITY, best2 = -INFINITY;
+      uint32_t bestTok = candTokens[j][0];
+      for (size_t k = 0; k < candTokens[j].size(); ++k) {
+        const double v = p1[j][k];
+        if (v > best1) {
+          best2 = best1;
+          best1 = v;
+          bestTok = candTokens[j][k];
+        } else if (v > best2) {
+          best2 = v;
+        }
+      }
+      if (candTokens[j].size() == 1 || (best1 - best2) >= refineMarginLog10) {
+        seq2[static_cast<size_t>(compStart) + j] = bestTok;
+        locked[j] = true;
+        ++numLocked;
+      }
+    }
+    if (numLocked > 0) {
+      try {
+        auto p2 = bidir.scorePhoneticSequence(seq2, zyIds, compStart, candTokens,
+                                              decoder_.sentenceCache_.cancel, &decoder_.sentenceCache_.scratch);
+        if (p2.size() == n) {
+          for (size_t j = 0; j < n; ++j) {
+            if (!isMaskedUnit[j] || p2[j].size() != candTokens[j].size()) continue;
+            for (size_t k = 0; k < candTokens[j].size(); ++k) {
+              p2hLp[j][k] = locked[j] ? (kP2hLockAlpha * p1[j][k] + (1.0 - kP2hLockAlpha) * p2[j][k]) : p2[j][k];
+            }
+          }
+        }
+      } catch (const BidirTimeout&) {
+        // Stop immediately once the bidirectional deadline expires so commit join is not missed.
+        return true;
+      }
+    }
+  }
+  if (decoder_.sentenceCache_.cancel && decoder_.sentenceCache_.cancel->isBidirExpired()) return true;
+
+  constexpr double kP2hMissingLogProb = -10.0;
+  auto lookupLp = [&](size_t j, uint32_t tok) -> double {
+    if (!isMaskedUnit[j]) return 0.0;
+    const auto& ct = candTokens[j];
+    for (size_t k = 0; k < ct.size(); ++k) {
+      if (ct[k] == tok) return p2hLp[j][k];
+    }
+    return kP2hMissingLogProb;
+  };
+
+  // Candidate Injection: P2H-guided beam search over lexicon words + top-4 P2H single-char proposals.
+  {
+    std::vector<std::vector<int>> posChoices(n);
+    for (size_t j = 0; j < n; ++j) {
+      posChoices[j] = startingAt_[j];
+      if (!isMaskedUnit[j] || singleBaseChoice[j] < 0 || candTokens[j].empty()) continue;
+      std::vector<size_t> ord(candTokens[j].size());
+      std::iota(ord.begin(), ord.end(), size_t{0});
+      const size_t topK = std::min<size_t>(4, ord.size());
+      std::partial_sort(ord.begin(), ord.begin() + static_cast<ptrdiff_t>(topK), ord.end(),
+                        [&](size_t a, size_t b) { return p2hLp[j][a] > p2hLp[j][b]; });
+      std::unordered_set<uint32_t> hasSingle;
+      for (int c : posChoices[j]) {
+        const Walk::Choice& w = choice(c);
+        if (w.length != 1) continue;
+        std::u32string wtxt;
+        if (walk_.tracksChars() && !w.node->punctuation) wtxt.assign(w.chars.begin(), w.chars.end());
+        else {
+          const auto& sp = walk_.spelling(w);
+          for (size_t i = 0; i < sp.size();) wtxt.push_back(NextCodePoint(sp, i));
+        }
+        if (wtxt.size() == 1) {
+          if (auto tid = bidir.tokenId(wtxt[0])) hasSingle.insert(*tid);
+        }
+      }
+      const auto& unigrams = choice(singleBaseChoice[j]).node->unigrams();
+      const size_t cap = std::min<size_t>(unigrams.size(), 256);
+      for (size_t ti = 0; ti < topK; ++ti) {
+        const uint32_t targetTok = candTokens[j][ord[ti]];
+        if (hasSingle.count(targetTok)) continue;
+        for (size_t k = 0; k < cap; ++k) {
+          if (IsMacro(unigrams[k].rawValue())) continue;
+          auto cps = CharModel::CodePoints(unigrams[k].value());
+          if (cps.size() != 1) continue;
+          auto tid = bidir.tokenId(cps[0]);
+          if (tid && *tid == targetTok) {
+            int newC = walk_.addProposal(singleBaseChoice[j], unigrams[k].value(), unigrams[k].score());
+            throughTotal_.push_back(-INFINITY);
+            posChoices[j].push_back(newC);
+            hasSingle.insert(targetTok);
+            break;
+          }
+        }
+      }
+    }
+
+    struct P2hBeam {
+      Path indices;
+      std::u32string text;
+      double p2hScore = 0.0;
+      double rankScore = 0.0;
+    };
+    constexpr size_t kP2hBeamW = 12;
+    std::vector<std::vector<P2hBeam>> dp(n + 1);
+    dp[0].push_back({{}, U"", 0.0, 0.0});
+    for (size_t pos = 0; pos < n; ++pos) {
+      if (dp[pos].empty()) continue;
+      std::sort(dp[pos].begin(), dp[pos].end(),
+                [](const P2hBeam& a, const P2hBeam& b) { return a.rankScore > b.rankScore; });
+      std::unordered_set<std::u32string> seen;
+      std::vector<P2hBeam> kept;
+      kept.reserve(kP2hBeamW);
+      for (auto& st : dp[pos]) {
+        if (!seen.insert(st.text).second) continue;
+        kept.push_back(std::move(st));
+        if (kept.size() >= kP2hBeamW) break;
+      }
+      dp[pos].swap(kept);
+
+      const ProtectedSpan* exactGuard = nullptr;
+      for (const ProtectedSpan& g : protectedSpans_) {
+        if (g.start == pos) {
+          exactGuard = &g;
+          break;
+        }
+      }
+
+      struct ScoredEdge {
+        int c;
+        size_t len;
+        std::u32string wtxt;
+        double stepP2h;
+        double stepRank;
+      };
+      std::vector<ScoredEdge> edges;
+      edges.reserve(posChoices[pos].size());
+      for (int c : posChoices[pos]) {
+        const Walk::Choice& w = choice(c);
+        if (pos + w.length > n) continue;
+        if (exactGuard && (w.length != exactGuard->length || walk_.spelling(w) != exactGuard->value)) continue;
+        std::u32string wtxt;
+        if (walk_.tracksChars() && !w.node->punctuation) wtxt.assign(w.chars.begin(), w.chars.end());
+        else {
+          const auto& sp = walk_.spelling(w);
+          for (size_t i = 0; i < sp.size();) wtxt.push_back(NextCodePoint(sp, i));
+        }
+        if (wtxt.size() != w.length) continue;
+        double sp2h = 0.0;
+        for (size_t u = 0; u < w.length; ++u) {
+          if (!isMaskedUnit[pos + u]) continue;
+          auto tid = bidir.tokenId(wtxt[u]);
+          sp2h += lookupLp(pos + u, tid ? *tid : SentenceModel::kUnknownToken);
+        }
+        double srank = sp2h + 0.04 * static_cast<double>(w.length - 1) + 0.01 * std::max(-10.0, w.unigramScore);
+        edges.push_back({c, w.length, std::move(wtxt), sp2h, srank});
+      }
+      std::sort(edges.begin(), edges.end(),
+                [](const ScoredEdge& a, const ScoredEdge& b) { return a.stepRank > b.stepRank; });
+      if (edges.size() > 16) edges.resize(16);
+
+      for (const P2hBeam& st : dp[pos]) {
+        for (const ScoredEdge& e : edges) {
+          P2hBeam nxt;
+          nxt.indices = st.indices;
+          nxt.indices.push_back(e.c);
+          nxt.text = st.text + e.wtxt;
+          nxt.p2hScore = st.p2hScore + e.stepP2h;
+          nxt.rankScore = st.rankScore + e.stepRank;
+          dp[pos + e.len].push_back(std::move(nxt));
+        }
+      }
+    }
+
+    if (!dp[n].empty()) {
+      std::sort(dp[n].begin(), dp[n].end(),
+                [](const P2hBeam& a, const P2hBeam& b) { return a.rankScore > b.rankScore; });
+      std::unordered_set<std::u32string> seenEnd;
+      Trials p2hTrials;
+      for (P2hBeam& st : dp[n]) {
+        if (!seenEnd.insert(st.text).second) continue;
+        if (seenText_.count(st.text)) continue;
+        if (!honorsProtected(st.indices)) continue;
+        std::optional<Tokens> toks = encode(st.text);
+        if (!toks) continue;
+        addPrefix(*toks);
+        const double adj = walkScoreOf(st.indices) - rareSwaps(st.indices);
+        p2hTrials.paths.push_back({adj, std::move(st.indices), std::move(st.text)});
+        p2hTrials.tokens.push_back(std::move(*toks));
+        if (p2hTrials.paths.size() >= kP2hInject) break;
+      }
+      if (!p2hTrials.paths.empty()) {
+        std::vector<double> plm =
+            sentences_.log10Probabilities(p2hTrials.tokens, decoder_.sentenceCache_, /*ephemeral=*/true);
+        if (plm.size() == p2hTrials.paths.size()) {
+          for (size_t i = 0; i < p2hTrials.paths.size(); ++i) {
+            if (seenText_.count(p2hTrials.paths[i].text)) continue;
+            const double f = p2hTrials.paths[i].adjusted + weight_ * plm[i];
+            const size_t uIdx = uniquePaths_.size();
+            seenText_[p2hTrials.paths[i].text] = uIdx;
+            scored_.push_back(uIdx);
+            uniquePaths_.push_back(std::move(p2hTrials.paths[i]));
+            lm_.push_back(plm[i]);
+            fused_.push_back(f);
+            runnerUp_.push_back(false);
+          }
+        }
+      }
+    }
+  }
+
+  std::vector<double> candP2h(scored_.size(), 0.0);
+  double minP2h = INFINITY;
+  bool anyValid = false;
+  for (size_t si = 0; si < scored_.size(); ++si) {
+    const std::u32string& txt = uniquePaths_[scored_[si]].text;
+    if (txt.size() != n) continue;
+    double s = 0.0;
+    for (size_t j = 0; j < n; ++j) {
+      if (!isMaskedUnit[j]) continue;
+      auto tid = bidir.tokenId(txt[j]);
+      s += lookupLp(j, tid ? *tid : UnreadToken(txt, j));
+    }
+    candP2h[si] = s;
+    if (s < minP2h) minP2h = s;
+    anyValid = true;
+  }
+  if (!anyValid) return false;
+
+  const double prevBestP2h = candP2h[best_];
+  const double walkP2h = candP2h[walkScored_];
+  size_t bestCand = best_;
+  double bestScore = -INFINITY;
+  for (size_t si = 0; si < scored_.size(); ++si) {
+    if (uniquePaths_[scored_[si]].text.size() != n) continue;
+    const double delta = kP2hWeight * (candP2h[si] - minP2h);
+    fused_[si] += delta;
+    if (weight_ > 0.0) lm_[si] += delta / weight_;
+    if (si != best_ && runnerUp_[si] && candP2h[si] <= prevBestP2h) continue;
+    if (fused_[si] > bestScore) {
+      bestScore = fused_[si];
+      bestCand = si;
+    }
+  }
+  if (candP2h[bestCand] > walkP2h || candP2h[bestCand] > prevBestP2h) bidirConfirmedBest_ = true;
+  multiStageRan_ = true;
+  best_ = bestCand;
+
+  // Pass 3: Joint masked-diff tie-break on top close candidates with full zyIds context.
+  if (scored_.size() >= 2) {
+    std::vector<size_t> topCands;
+    for (size_t si = 0; si < scored_.size(); ++si) {
+      if (uniquePaths_[scored_[si]].text.size() != n) continue;
+      if (si == best_ || fused_[best_] - fused_[si] <= kP2hPass3Gap) topCands.push_back(si);
+    }
+    if (topCands.size() >= 2) {
+      std::sort(topCands.begin(), topCands.end(), [&](size_t a, size_t b) {
+        if (a == best_ || b == best_) return a == best_ && b != best_;
+        return fused_[a] > fused_[b];
+      });
+      if (topCands.size() > 4) topCands.resize(4);
+      std::vector<size_t> diffPos;
+      const std::u32string& topTxt = uniquePaths_[scored_[topCands[0]]].text;
+      for (size_t j = 0; j < n; ++j) {
+        if (!isMaskedUnit[j]) continue;
+        for (size_t k = 1; k < topCands.size(); ++k) {
+          if (uniquePaths_[scored_[topCands[k]]].text[j] != topTxt[j]) {
+            diffPos.push_back(j);
+            break;
+          }
+        }
+      }
+      if (!diffPos.empty() && diffPos.size() <= 4) {
+        struct P3Ref {
+          size_t ci;
+          size_t dpPos;
+          size_t uniqIdx;
+          uint32_t tok;
+        };
+        std::unordered_map<std::u32string, size_t> uniqMap;
+        std::vector<std::vector<uint32_t>> uniqSeqs;
+        std::vector<P3Ref> refs;
+        for (size_t ci = 0; ci < topCands.size(); ++ci) {
+          const std::u32string& txt = uniquePaths_[scored_[topCands[ci]]].text;
+          std::vector<uint32_t> baseSeq = seq;
+          for (size_t j = 0; j < n; ++j) {
+            auto tid = bidir.tokenId(txt[j]);
+            baseSeq[static_cast<size_t>(compStart) + j] = tid ? *tid : UnreadToken(txt, j);
+          }
+          for (size_t dpPos : diffPos) {
+            std::vector<uint32_t> mseq = baseSeq;
+            const uint32_t tok = mseq[static_cast<size_t>(compStart) + dpPos];
+            mseq[static_cast<size_t>(compStart) + dpPos] = SentenceModel::kMaskToken;
+            std::u32string key(mseq.begin(), mseq.end());
+            auto [it, ins] = uniqMap.emplace(std::move(key), uniqSeqs.size());
+            if (ins) uniqSeqs.push_back(std::move(mseq));
+            refs.push_back({ci, dpPos, it->second, tok});
+          }
+        }
+        if (uniqSeqs.size() <= 8) {
+          std::vector<std::vector<std::vector<double>>> uniqScores(uniqSeqs.size());
+          bool okP3 = true;
+          for (size_t u = 0; u < uniqSeqs.size() && okP3; ++u) {
+            try {
+              uniqScores[u] = bidir.scorePhoneticSequence(uniqSeqs[u], zyIds, compStart, candTokens,
+                                                          decoder_.sentenceCache_.cancel,
+                                                          &decoder_.sentenceCache_.scratch);
+              if (uniqScores[u].size() != n) okP3 = false;
+            } catch (const BidirTimeout&) {
+              okP3 = false;
+            }
+          }
+          if (okP3) {
+            std::vector<double> p3Score(topCands.size(), 0.0);
+            for (const P3Ref& r : refs) {
+              const auto& ct = candTokens[r.dpPos];
+              bool found = false;
+              for (size_t k = 0; k < ct.size(); ++k) {
+                if (ct[k] == r.tok) {
+                  p3Score[r.ci] += uniqScores[r.uniqIdx][r.dpPos][k];
+                  found = true;
+                  break;
+                }
+              }
+              if (!found) p3Score[r.ci] += kP2hMissingLogProb;
+            }
+            applyCandidateScoreDeltas(topCands, p3Score, kP2hPass3Weight, /*shiftByMin=*/true);
+          }
+        }
+      }
+    }
+  }
+  return true;
+}
+
 void LatticeDecoder::Rerank::applyBidirectional() {
   const SentenceModel* bidir = decoder_.bidirectional_.get();
-  if (!bidir || scored_.size() < 2) return;
+  if (!bidir) return;
+  if (bidir->hasPhoneticEmbeddings() && !walk_.lattice().isRomanized &&
+      walk_.lattice().unitReadings.size() == walk_.length()) {
+    walk_.checkCancel();
+    const std::vector<uint32_t> bidirBefore = decoder_.tokensBefore(*bidir);
+    if (applyPhoneticBidirectional(*bidir, bidirBefore)) return;
+  }
+  if (scored_.size() < 2) return;
   walk_.checkCancel();
 
   const size_t targetLen = uniquePaths_[scored_[best_]].text.size();
@@ -1261,41 +1768,180 @@ void LatticeDecoder::Rerank::applyBidirectional() {
   } catch (const BidirTimeout&) {
     return;
   }
+  if (scores.size() != uniqSeqs.size()) return;
   std::vector<double> candMlm(cands.size(), 0.0);
   for (const Ref& r : refs) candMlm[r.candIdx] += scores[r.uniqIdx][r.tgtIdx];
 
-  // Shift by minMlm so every scored candidate gets a non-negative bonus >= 0.
-  // Pairwise differences among cands stay exact while excluded lower-scoring paths cannot overtake them.
-  const double minMlm = *std::min_element(candMlm.begin(), candMlm.end());
-  double bestMlm = minMlm;
+  applyCandidateScoreDeltas(cands, candMlm, kBidirectionalWeight, /*shiftByMin=*/true, /*markMultiStage=*/false);
+}
+
+void LatticeDecoder::Rerank::applyCandidateScoreDeltas(const std::vector<size_t>& cands,
+                                                       const std::vector<double>& scores,
+                                                       double weight, bool shiftByMin, bool markMultiStage) {
+  if (scores.size() != cands.size() || cands.empty()) return;
+  const double refSc = shiftByMin ? *std::min_element(scores.begin(), scores.end())
+                                  : *std::max_element(scores.begin(), scores.end());
+  double bestModelScore = refSc;
   for (size_t ci = 0; ci < cands.size(); ++ci) {
     if (cands[ci] == best_) {
-      bestMlm = candMlm[ci];
+      bestModelScore = scores[ci];
       break;
     }
   }
-  size_t bestCand = best_;
-  double bestScore = -INFINITY, bestDelta = 0.0;
+  bool walkInCands = false;
+  double walkModelScore = refSc;
+  size_t newBest = best_;
+  double newBestScore = -INFINITY, bestDelta = 0.0;
+  double newBestModelScore = bestModelScore;
   for (size_t ci = 0; ci < cands.size(); ++ci) {
-    const size_t j = cands[ci];
-    const double delta = kBidirectionalWeight * (candMlm[ci] - minMlm);
-    fused_[j] += delta;
-    if (weight_ > 0.0) lm_[j] += delta / weight_;
-    // A runner-up that missed the unidirectional margin may win only if bidir actually favors it over best_.
-    if (j != best_ && runnerUp_[j] && candMlm[ci] <= bestMlm) continue;
-    if (fused_[j] > bestScore) {
-      bestScore = fused_[j];
+    const size_t si = cands[ci];
+    if (si == walkScored_) {
+      walkInCands = true;
+      walkModelScore = scores[ci];
+    }
+    const double delta = weight * (scores[ci] - refSc);
+    fused_[si] += delta;
+    if (weight_ > 0.0) lm_[si] += delta / weight_;
+    // A runner-up that missed the unidirectional margin may win only if this stage favors it over best_.
+    if (si != best_ && runnerUp_[si] && scores[ci] <= bestModelScore) continue;
+    if (fused_[si] > newBestScore) {
+      newBestScore = fused_[si];
       bestDelta = delta;
-      bestCand = j;
+      newBest = si;
+      newBestModelScore = scores[ci];
     }
   }
   if (!walkInCands) {
-    // The walk was not compared, so the bonus says nothing against it: the winner keeps the lead over it
-    // that it had before, which is what the swap guards in run() judge.
+    // The walk was not compared, so the delta says nothing against it: the winner keeps its prior lead over it.
     fused_[walkScored_] += bestDelta;
     if (weight_ > 0.0) lm_[walkScored_] += bestDelta / weight_;
   }
-  best_ = bestCand;
+  if ((walkInCands && newBestModelScore > walkModelScore) ||
+      (newBest != best_ && newBestModelScore > bestModelScore)) {
+    bidirConfirmedBest_ = true;
+  }
+  if (markMultiStage) multiStageRan_ = true;
+  best_ = newBest;
+}
+
+void LatticeDecoder::Rerank::applyRewardReranker() {
+  const SentenceModel* reward = decoder_.reward_.get();
+  if (!reward || !reward->isRewardReranker() || scored_.size() < 2) return;
+  walk_.checkCancel();
+
+  constexpr double kRewardWeight = 1.5;
+  constexpr double kRewardGap = 8.0;
+  constexpr size_t kRewardTopK = 6;
+  constexpr size_t kRewardCtx = 48;
+
+  std::vector<size_t> cands;
+  cands.reserve(scored_.size());
+  for (size_t si = 0; si < scored_.size(); ++si) {
+    if (si == best_ || fused_[best_] - fused_[si] <= kRewardGap) cands.push_back(si);
+  }
+  if (cands.size() < 2) return;
+  std::sort(cands.begin(), cands.end(), [&](size_t a, size_t b) {
+    if (a == best_ || b == best_) return a == best_ && b != best_;
+    return fused_[a] > fused_[b];
+  });
+  if (cands.size() > kRewardTopK) cands.resize(kRewardTopK);
+
+  const std::vector<uint32_t> leftAll = decoder_.tokensBefore(*reward);
+  std::vector<std::vector<uint32_t>> seqs;
+  std::vector<int> compStarts, compLens;
+  seqs.reserve(cands.size());
+  compStarts.reserve(cands.size());
+  compLens.reserve(cands.size());
+  for (size_t si : cands) {
+    const std::u32string& txt = uniquePaths_[scored_[si]].text;
+    const int cl = static_cast<int>(txt.size());
+    if (cl <= 0 || cl > reward->context() - 2) return;
+    const int maxC = std::min<int>(static_cast<int>(kRewardCtx), reward->context() - cl - 3);
+    std::vector<uint32_t> seq;
+    seq.reserve(static_cast<size_t>(cl + std::max(0, maxC) + 3));
+    seq.push_back(SentenceModel::kStartToken);
+    int cs = 1;
+    if (!leftAll.empty() && maxC > 0) {
+      const size_t take = std::min(leftAll.size(), static_cast<size_t>(maxC));
+      seq.insert(seq.end(), leftAll.end() - static_cast<ptrdiff_t>(take), leftAll.end());
+      seq.push_back(SentenceModel::kEndToken);
+      cs = static_cast<int>(seq.size());
+    }
+    for (size_t j = 0; j < txt.size(); ++j) {
+      auto tid = reward->tokenId(txt[j]);
+      seq.push_back(tid ? *tid : UnreadToken(txt, j));
+    }
+    seq.push_back(SentenceModel::kEndToken);
+    seqs.push_back(std::move(seq));
+    compStarts.push_back(cs);
+    compLens.push_back(cl);
+  }
+  if (decoder_.sentenceCache_.cancel && decoder_.sentenceCache_.cancel->isBidirExpired()) return;
+
+  std::vector<double> scores;
+  try {
+    scores = reward->scoreSequenceRewards(seqs, compStarts, compLens, decoder_.sentenceCache_.cancel,
+                                          &decoder_.sentenceCache_.scratch);
+  } catch (const BidirTimeout&) {
+    return;
+  }
+  applyCandidateScoreDeltas(cands, scores, kRewardWeight);
+}
+
+void LatticeDecoder::Rerank::applyPKBPEReranker() {
+  const PKBPEModel* pkbpe = decoder_.pkbpe_.get();
+  if (!pkbpe || !pkbpe->isLoaded() || scored_.size() < 2) return;
+  walk_.checkCancel();
+
+  constexpr double kPkbpeWeight = 1.5;
+  constexpr double kPkbpeTrigger = 6.0;
+  constexpr double kPkbpeGap = 10.0;
+  constexpr size_t kPkbpeTopK = 6;
+
+  std::vector<size_t> cands;
+  cands.reserve(scored_.size());
+  double secondBest = -INFINITY;
+  for (size_t si = 0; si < scored_.size(); ++si) {
+    if (si != best_ && fused_[si] > secondBest) secondBest = fused_[si];
+    if (si == best_ || fused_[best_] - fused_[si] <= kPkbpeGap) cands.push_back(si);
+  }
+  if (cands.size() < 2) return;
+  if (fused_[best_] - secondBest > kPkbpeTrigger) return;
+
+  std::sort(cands.begin(), cands.end(), [&](size_t a, size_t b) {
+    if (a == best_ || b == best_) return a == best_ && b != best_;
+    return fused_[a] > fused_[b];
+  });
+  if (cands.size() > kPkbpeTopK) cands.resize(kPkbpeTopK);
+
+  std::vector<std::string> candStrs;
+  candStrs.reserve(cands.size());
+  for (size_t si : cands) {
+    const std::u32string& txt = uniquePaths_[scored_[si]].text;
+    std::string utf8;
+    utf8.reserve(txt.size() * 3);
+    for (char32_t cp : txt) AppendUtf8(utf8, static_cast<uint32_t>(cp));
+    candStrs.push_back(std::move(utf8));
+  }
+  if (decoder_.sentenceCache_.cancel && decoder_.sentenceCache_.cancel->isBidirExpired()) return;
+
+  // Release SentenceModel's transient activation buffers before PKBPE allocates its own buffers.
+  {
+    auto& sc = decoder_.sentenceCache_.scratch;
+    ScratchBuffer<float>().swap(sc.x);
+    ScratchBuffer<float>().swap(sc.a);
+    ScratchBuffer<float>().swap(sc.out);
+    ScratchBuffer<float>().swap(sc.hidden);
+    ScratchBuffer<float>().swap(sc.maskedA);
+  }
+
+  std::vector<double> scores;
+  try {
+    scores = pkbpe->scoreCandidates(decoder_.rawTextBefore(), candStrs, decoder_.sentenceCache_.cancel);
+  } catch (const BidirTimeout&) {
+    return;
+  }
+  applyCandidateScoreDeltas(cands, scores, kPkbpeWeight);
 }
 
 // Compare only the region that changed. A fluent suffix can mask an
@@ -1358,6 +2004,7 @@ bool LatticeDecoder::Rerank::weakReplacement() const {
   if (!alt || at >= walkedTokens_.size() || at >= static_cast<size_t>(sentences_.context() - 1)) return false;
   const double gain = sentences_.log10Next(walkedTokens_, at, *alt, decoder_.sentenceCache_) -
                       sentences_.log10Next(walkedTokens_, at, walkedTokens_[at], decoder_.sentenceCache_);
+  if (!std::isfinite(gain)) return true;
   // 在/再 proposals bypass the normal gain check. When local models
   // disagree with that proposal, require positive evidence at the edit.
   bool forcedPair = (fromText == "在" && toText == "再") || (fromText == "再" && toText == "在");

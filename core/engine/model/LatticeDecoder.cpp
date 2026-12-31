@@ -20,8 +20,8 @@ namespace {
 constexpr double kDoubtfulScoreGap = 0.75;
 constexpr size_t kWordsRankedByFollowing = 18;  // two pages, so right context can promote a second-page candidate
 constexpr size_t kFollowingMemoSize = 256;
-constexpr size_t kSentenceBeforeLength = 62;
-constexpr size_t kRecurrenceBeforeLength = 64;
+constexpr size_t kSentenceBeforeLength = 112;
+constexpr size_t kRecurrenceBeforeLength = 112;
 
 std::unordered_set<uint64_t> ExtractRecurrenceBigrams(const std::string& text) {
   std::unordered_set<uint64_t> pairs;
@@ -73,6 +73,16 @@ LatticeDecoder::LatticeDecoder(std::shared_ptr<Lexicon> lexicon, std::shared_ptr
 
 void LatticeDecoder::setTextBefore(const std::string& text) {
   std::lock_guard<std::mutex> lock(refineMutex_);
+  // Retain at most kSentenceBeforeLength (112) UTF-8 code points before the caret.
+  {
+    size_t rawStart = text.size();
+    for (size_t count = 0; rawStart > 0 && count < kSentenceBeforeLength; ++count) {
+      size_t at = rawStart - 1;
+      while (at > 0 && (static_cast<unsigned char>(text[at]) & 0xC0) == 0x80) --at;
+      rawStart = at;
+    }
+    rawTextBefore_ = text.substr(rawStart);
+  }
   size_t start = text.size();
   for (size_t count = 0; start > 0 && count < kSentenceBeforeLength; count++) {
     size_t at = start - 1;
@@ -106,7 +116,7 @@ void LatticeDecoder::setTextBefore(const std::string& text) {
 
 void LatticeDecoder::setSentenceModel(std::shared_ptr<const SentenceModel> sentences) {
   std::lock_guard<std::mutex> lock(refineMutex_);
-  sentences_ = sentences && sentences->isLoaded() && !sentences->isBidirectional() ? std::move(sentences) : nullptr;
+  sentences_ = sentences && sentences->isCausal() ? std::move(sentences) : nullptr;
   sentenceCache_.clear();
   followingMemo_.clear();
   forgetRefined();
@@ -117,6 +127,18 @@ void LatticeDecoder::setBidirectionalModel(std::shared_ptr<const SentenceModel> 
   bidirectional_ = bidirectional && bidirectional->isLoaded() && bidirectional->isBidirectional()
                        ? std::move(bidirectional)
                        : nullptr;
+  forgetRefined();
+}
+
+void LatticeDecoder::setRewardModel(std::shared_ptr<const SentenceModel> reward) {
+  std::lock_guard<std::mutex> lock(refineMutex_);
+  reward_ = reward && reward->isLoaded() && reward->isRewardReranker() ? std::move(reward) : nullptr;
+  forgetRefined();
+}
+
+void LatticeDecoder::setPKBPEModel(std::shared_ptr<const PKBPEModel> pkbpe) {
+  std::lock_guard<std::mutex> lock(refineMutex_);
+  pkbpe_ = pkbpe && pkbpe->isLoaded() ? std::move(pkbpe) : nullptr;
   forgetRefined();
 }
 
@@ -135,6 +157,8 @@ std::shared_ptr<LatticeDecoder> LatticeDecoder::newRefiner() const {
   fresh->profile_ = profile_;
   fresh->sentences_ = sentences_;
   fresh->bidirectional_ = bidirectional_;
+  fresh->reward_ = reward_;
+  fresh->pkbpe_ = pkbpe_;
   fresh->userChoices_ = userChoices_;
   return fresh;
 }
@@ -143,6 +167,7 @@ void LatticeDecoder::clearMemory() {
   std::lock_guard<std::mutex> lock(refineMutex_);
   hanBefore_.clear();
   sentenceBefore_.clear();
+  rawTextBefore_.clear();
   recurBigrams_.clear();
   refinePending_ = false;
   forgetRefined();
@@ -440,8 +465,7 @@ bool LatticeDecoder::rankSegmentFollowing(size_t segmentIndex, std::vector<std::
   }
   auto found = followingMemo_.find(key);
   if (found == followingMemo_.end() && tried.size() > 1) {
-    if (followingMemo_.size() >= kFollowingMemoSize) followingMemo_.clear();
-    sentences_->log10Probabilities(tried, sentenceCache_);  // leaves each one's states in the cache for log10Next
+    if (sentences_->log10Probabilities(tried, sentenceCache_).size() != tried.size()) return false;
     std::vector<double> rest(tried.size());
     for (size_t k = 0; k < tried.size(); k++) {
       rest[k] = sentences_->log10Next(tried[k], pending.after, followingPathTokens_[pending.after], sentenceCache_);
@@ -449,12 +473,11 @@ bool LatticeDecoder::rankSegmentFollowing(size_t segmentIndex, std::vector<std::
         rest[k] += sentences_->log10Next(tried[k], j, tried[k][j], sentenceCache_);
       }
     }
+    if (std::any_of(rest.begin(), rest.end(), [](double v) { return std::isnan(v); })) return false;
+    if (followingMemo_.size() >= kFollowingMemoSize) followingMemo_.clear();
     found = followingMemo_.emplace(std::move(key), std::move(rest)).first;
   }
-  if (found == followingMemo_.end() ||
-      std::any_of(found->second.begin(), found->second.end(), [](double rest) { return std::isnan(rest); })) {
-    return false;
-  }
+  if (found == followingMemo_.end()) return false;
 
   std::vector<double> scores;
   scores.reserve(triedWord.size());

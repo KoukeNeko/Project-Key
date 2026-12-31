@@ -506,7 +506,7 @@ public sealed partial class MainWindow : Window {
     await SendToServer(32);  // Protocol.h: Request::kReloadOcr unregisters OCR hotkey on default reset
     if (result != ContentDialogResult.Secondary) return;
     try {
-      foreach (string name in new[] { "phrases.txt", "exclude-phrases.txt", "japanese-phrases.txt", "japanese-exclude-phrases.txt", "symbol-keyboard.txt", "personal.txt", "choices.txt", "pinyin-choices.txt", "typing-stats.txt" }) {
+      foreach (string name in new[] { "phrases.txt", "exclude-phrases.txt", "english-phrases.txt", "japanese-phrases.txt", "japanese-exclude-phrases.txt", "symbol-keyboard.txt", "personal.txt", "choices.txt", "pinyin-choices.txt", "typing-stats.txt" }) {
         // File.Delete does nothing for a file that is not there, but throws for a folder that is not.
         if (Directory.Exists(UserDataFolder())) File.Delete(Path.Combine(UserDataFolder(), name));
       }

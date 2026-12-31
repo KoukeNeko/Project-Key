@@ -547,7 +547,7 @@ std::string PinyinComposer::popFront(size_t count) {
   recentSinglePicks_.clear();
   undoStack_.clear();
   decoder_.popRefined(cutAtom);
-  setTextBefore(decoder_.hanBefore() + text);
+  setTextBefore(decoder_.rawTextBefore() + text);
   walk();
   return text;
 }
@@ -573,7 +573,7 @@ void PinyinComposer::setTextBefore(const std::string& text) {
 }
 
 void PinyinComposer::setSentenceModel(std::shared_ptr<const SentenceModel> sentences) {
-  sentences_ = sentences && sentences->isLoaded() && !sentences->isBidirectional() ? std::move(sentences) : nullptr;
+  sentences_ = sentences && sentences->isCausal() ? std::move(sentences) : nullptr;
   decoder_.setSentenceModel(sentences_);
   walk();
 }
@@ -583,6 +583,18 @@ void PinyinComposer::setBidirectionalModel(std::shared_ptr<const SentenceModel> 
                        ? std::move(bidirectional)
                        : nullptr;
   decoder_.setBidirectionalModel(bidirectional_);
+  walk();
+}
+
+void PinyinComposer::setRewardModel(std::shared_ptr<const SentenceModel> reward) {
+  auto ok = reward && reward->isLoaded() && reward->isRewardReranker() ? std::move(reward) : nullptr;
+  decoder_.setRewardModel(std::move(ok));
+  walk();
+}
+
+void PinyinComposer::setPKBPEModel(std::shared_ptr<const PKBPEModel> pkbpe) {
+  auto ok = pkbpe && pkbpe->isLoaded() ? std::move(pkbpe) : nullptr;
+  decoder_.setPKBPEModel(std::move(ok));
   walk();
 }
 

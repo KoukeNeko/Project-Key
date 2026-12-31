@@ -87,6 +87,10 @@ foreach(test ComposerTest ControllerTest GermanKeyboardTest JapaneseEval RefineR
   add_executable(${test} "${CORE}/Tests/${test}.cpp")
   target_link_libraries(${test} engine)
 endforeach()
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/../ios/Keyboard/KeyOdds.mm" "${CMAKE_CURRENT_BINARY_DIR}/KeyOdds.cpp" COPYONLY)
+add_executable(UpgradesTest "${CORE}/Tests/UpgradesTest.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/../../tools/wasm/wasm_bridge.cpp" "${CMAKE_CURRENT_BINARY_DIR}/KeyOdds.cpp")
+target_include_directories(UpgradesTest PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../ios/Keyboard")
+target_link_libraries(UpgradesTest engine)
 add_executable(OcrTest "${CORE}/Tests/OcrTest.cpp" "${CORE}/ocr/OcrPostProcess.cpp" "${CORE}/ocr/QrDecoder.cpp" ${QUIRC_SOURCES})
 target_include_directories(OcrTest PRIVATE "${CORE}")
 add_executable(PoolStressTest "${CORE}/Tests/PoolStressTest.cpp")
@@ -273,6 +277,12 @@ if(EXISTS "${TRAINED}/sentence.bin")  # optional: tools/lm-trainer
 endif()
 if(EXISTS "${TRAINED}/bidir.bin")  # optional: PKBM0001 bidirectional MLM
   install(FILES "${TRAINED}/bidir.bin" DESTINATION "${DATA_DIR}")
+endif()
+if(EXISTS "${TRAINED}/reward.bin")  # optional: PKRR0001 reward reranker
+  install(FILES "${TRAINED}/reward.bin" DESTINATION "${DATA_DIR}")
+endif()
+if(EXISTS "${TRAINED}/pkbpe.bin")  # optional: PKBP0001 subword LM reranker
+  install(FILES "${TRAINED}/pkbpe.bin" DESTINATION "${DATA_DIR}")
 endif()
 # Their licenses and sources go with them.
 if(EXISTS "${TRAINED}/data.txt" OR EXISTS "${TRAINED}/bigram.bin")

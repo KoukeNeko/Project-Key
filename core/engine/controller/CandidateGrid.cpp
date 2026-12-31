@@ -23,6 +23,7 @@ constexpr char kKeySymbols[] = "_punctuation_list_";  // and the key: the readin
 void ReloadAfterEdit(Environment& env) {
   env.userPhrasesStamp.reset();
   env.excludedPhrasesStamp.reset();
+  env.englishPhrasesStamp.reset();
   env.japanesePhrasesStamp.reset();
   env.japaneseExcludedStamp.reset();
   ReloadUserPhrases(env);
@@ -418,6 +419,13 @@ size_t Controller::defaultSegment() const {
     if (!romanized() && roman_.offers.empty() && segment.doubtful) return segment.start;
   }
   return composer_->segments().back().start;
+}
+
+size_t Controller::shownSegment() const {
+  if (std::optional<size_t> open = openSegment()) return *open;
+  const auto& segments = composer_->segments();
+  if (!segments.empty() && !cursorMoved_ && composer_->cursor() == composer_->readingCount()) return segments.back().start;
+  return defaultSegment();
 }
 
 bool Controller::choosingPrefix() const {
@@ -1148,7 +1156,7 @@ bool Controller::pickHighlighted() {
 }
 
 void Controller::startChoosingAtNext() {
-  startChoosingAt(openSegment().value_or(defaultSegment()), /*render=*/false);
+  startChoosingAt(shownSegment(), /*render=*/false);
   if (!choosing_) return;
   selection_ = std::min(static_cast<int>(candidates_.size()) - 1, selection_ + 1);
   refresh();

@@ -15,6 +15,9 @@ for test in ComposerTest ControllerTest GermanKeyboardTest; do
   "$BUILD/$test" "$MCB/Source/Data/data.txt"
 done
 # shellcheck disable=SC2086
+c++ $CXXFLAGS -I../../platforms/ios/Keyboard $ENGINE ../../tools/wasm/wasm_bridge.cpp -x c++ ../../platforms/ios/Keyboard/KeyOdds.mm -x none "$CORE/Tests/UpgradesTest.cpp" $LIBS -framework Accelerate -o "$BUILD/UpgradesTest"
+"$BUILD/UpgradesTest" "$MCB/Source/Data/data.txt" "../../core/data/mixed-words"
+# shellcheck disable=SC2086
 c++ $CXXFLAGS "$CORE/ocr/OcrPostProcess.cpp" "$CORE/ocr/QrDecoder.cpp" "$CORE/Tests/OcrTest.cpp" $QUIRC_OBJS -o "$BUILD/OcrTest"
 "$BUILD/OcrTest"
 # IMKControllerTest loads the dictionaries beside its executable, as the app does in Resources.

@@ -75,7 +75,7 @@ void Session::handle(Protocol::Message& message) {
   switch (message.type) {
     case Protocol::Request::kKeyDown:
       if (message.onScreen && message.key.key != Key::kReturn) {
-        if (controller_->isComposing() || controller_->reviewing()) controller_->deactivate();
+        controller_->yieldToDirectText();
         break;  // unhandled: the app takes the text itself
       }
       message.key.sendsSentence = message.onScreen;

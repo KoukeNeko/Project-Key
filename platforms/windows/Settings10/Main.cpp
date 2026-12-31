@@ -795,7 +795,7 @@ void SettingsWindow::BuildInputs() {
   Group(page, "注音");
   auto boBan = Toggle(), omitTones = Toggle();
   cards_[L"BoBan"] = AddCard(page, "ㄅ半模式", "輸入聲調後用方向鍵選字，空白鍵翻頁", boBan);
-  cards_[L"OmitTones"] = AddCard(page, "省略聲調", "ㄕㄉㄜ 直接成「是的」", omitTones);
+  cards_[L"OmitTones"] = AddCard(page, "省略聲調", "ㄕㄉㄜ 直接成「是的」；關閉時 ㄞㄋㄧˇ 仍為「愛你」", omitTones);
   Group(page, "拼音與雙拼");
   auto digitPicks = Toggle(), shuangpinKeys = Toggle();
   cards_[L"DigitPicks"] = AddCard(page, "數字鍵選字", "開啟後無法用數字標聲調", digitPicks);
@@ -1370,6 +1370,9 @@ void SettingsWindow::BuildWords(const wchar_t* editFile) {
        "# 自訂詞彙\n# 每行寫一個詞，輸入法會自動推算讀音。若讀音不符，可在詞後加一個空格，再寫注音或拼音。\n# 以下三種寫法擇一。使用範例時，請移除行首的 # 和空格。\n# 小鍵\n# 小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ\n# 小鍵 xiao3-jian4\n#\n# 用 - 連接音節，中間不留空格。\n# 注音一聲不標，其他聲調標在音節後，輕聲也放在最後（如 ㄉㄜ˙）。\n# 漢語拼音可跨方案共用，聲調用 1 到 5 表示，5 為輕聲，省略數字則不限聲調。\n# 讀音後可加 @zhuyin 或 @pinyin 限定輸入方式。\n# 加 @nospeech 停用語音提示，或加 @ja=と-う-きょ-う 指定日文讀音。\n# 加 @key=tokyo 可自訂縮寫。按 Ctrl+Shift+; 後可用縮寫、倉頡或速成查詞。\n# 以 # 開頭的行會略過。存檔後，下次打字時生效。\n");
   file(page, "排除詞", "選字時按 Delete 也會加入", L"exclude-phrases.txt",
        "# 排除詞\n# 每行寫一個不想在候選列表看到的詞，輸入法會自動推算讀音。\n# 若要指定讀音，請在詞後加一個空格，再寫注音或拼音。\n# 以下三種寫法擇一。使用範例時，請移除行首的 # 和空格。\n# 小鍵\n# 小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ\n# 小鍵 xiao3-jian4\n#\n# 用 - 連接音節，中間不留空格。\n# 注音一聲不標，其他聲調標在音節後，輕聲也放在最後（如 ㄉㄜ˙）。\n# 漢語拼音可跨方案共用，聲調用 1 到 5 表示，5 為輕聲，省略數字則不限聲調。\n# 讀音後可加 @zhuyin 或 @pinyin 限定輸入方式。\n# 選字時按 Delete 也能將候選詞加入排除詞清單。\n# 以 # 開頭的行會略過。存檔後，下次打字時生效。\n");
+  Group(page, "英文詞庫");
+  file(page, "英文自訂詞", "每行一個詞，中英混打時會認成英文，如 Orca", L"english-phrases.txt",
+       "# 英文自訂詞\n# 每行寫一個英文詞，中英混打時會認成英文，並照這裡的大小寫輸入。\n# 使用範例時，請移除行首的 # 和空格。\n# Orca\n# Orca Slicer\n#\n# 只能用英文字母、數字、半形符號和空格，字母和數字合計至少兩個，其中要有字母。\n# 詞中的符號不必輸入，如 Node.js 輸入 nodejs 即可。\n# 按鍵同時能拼成完整注音時，以注音優先。\n# 以 # 開頭的行會略過。存檔後，下次打字時生效。\n");
   Group(page, "日文詞庫");
   file(page, "日文自訂詞", "每行一個詞和讀音，如 漢字 か-ん-じ", L"japanese-phrases.txt",
        "# 每行一個日文詞：詞、空白、平假名讀音\n# 讀音的假名以 - 連接，中間不留空白\n# 例：漢字 か-ん-じ\n# 存檔後，下一次打字就會用到；# 開頭的行不會讀入\n");
@@ -1602,7 +1605,7 @@ fire_and_forget SettingsWindow::Restore() {
   co_await SendToServer(Request::kReloadOcr);     // which drops OCR hotkey, off by default
   if (result != ContentDialogResult::Secondary) co_return;
   bool failed = false;
-  for (const wchar_t* name : {L"phrases.txt", L"exclude-phrases.txt", L"japanese-phrases.txt", L"japanese-exclude-phrases.txt",
+  for (const wchar_t* name : {L"phrases.txt", L"exclude-phrases.txt", L"english-phrases.txt", L"japanese-phrases.txt", L"japanese-exclude-phrases.txt",
                               L"symbol-keyboard.txt", L"personal.txt", L"choices.txt", L"pinyin-choices.txt", L"typing-stats.txt"}) {
     std::error_code error;
     fs::remove(UserData() / name, error);

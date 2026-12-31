@@ -27,6 +27,9 @@ class TonelessIndex;
 
 class Lexicon : public McBopomofo::McBopomofoLM {
  public:
+  // At or below it is a rare reading: FLOOR = -6.8 in tools/bigram-trainer/supplement.py, but not scored ones like
+  // 血 ㄒㄩㄝˋ (-6.62).
+  static constexpr double kReadingFloor = -6.75;
   // With McBopomofo's input macros (InputMacro.h) as the local date and time they stand for.
   Lexicon();
   bool hasFlatLexicon() const { return flat_.loaded(); }

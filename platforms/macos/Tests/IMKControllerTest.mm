@@ -21,6 +21,10 @@
 #include <fstream>
 #include <initializer_list>
 
+extern void PKSetOcrPermissionHooksForTest(BOOL (^grantedHook)(void), BOOL (^requestHook)(void),
+                                           NSString *statusNotificationName);
+extern void PKHandleOcrPermissionNotificationForTest(BOOL requested);
+
 @interface PKInputController : IMKInputController
 - (BOOL)willInterceptTabWithShift:(BOOL)shift;
 - (BOOL)syncCapsLockUnlessComposing;
@@ -43,6 +47,7 @@
 @property(nonatomic) BOOL throwOnSelectedRange;
 @property(nonatomic) BOOL caretAtStart;
 @property(nonatomic) BOOL throwOnLineRect;
+@property(nonatomic) BOOL verticalText;
 @property(nonatomic) BOOL returnNonAttributedSubstring;
 @property(nonatomic) BOOL terminalView;  // iTerm2's: ignores setMarkedText's replacement range, and sends DEL on
 @property(nonatomic) BOOL slateEditor;  // Discord's: see setMarkedText
@@ -154,7 +159,7 @@ constexpr NSUInteger kTerminalWidth = 80;
 - (NSDictionary *)attributesForCharacterIndex:(NSUInteger)index lineHeightRectangle:(NSRect *)rect {
   if (_throwOnLineRect) [NSException raise:NSGenericException format:@"simulated lineRect failure"];
   *rect = _lineRectForIndex ? _lineRectForIndex(index) : NSMakeRect(200, 600, 0, 20);
-  return @{};
+  return _verticalText ? @{IMKTextOrientationName : @0} : @{};
 }
 - (NSArray *)validAttributesForMarkedText {
   return _terminalView ? @[ NSUnderlineStyleAttributeName ]
@@ -370,25 +375,25 @@ static void CheckModeIndicatorAnchor() {
   assert(!badge.visible);
 
   for (NSRect invalid : {NSZeroRect, NSMakeRect(0, 0, 0, 20), NSMakeRect(200, 600, 0, 0)}) {
-    [badge show:@"ㄅ繁" below:invalid];
+    [badge show:@"ㄅ繁" below:invalid verticalText:NO];
     assert(!badge.visible);
   }
-  [badge show:@"ａ" below:NSZeroRect];
+  [badge show:@"ａ" below:NSZeroRect verticalText:NO];
   assert(!badge.visible);
 
   NSRect line = NSMakeRect(NSMidX(screen), NSMidY(screen), 0, 20);
-  [badge show:@"ㄅ繁" below:line];
+  [badge show:@"ㄅ繁" below:line verticalText:NO];
   assert(badge.visible && NSMinX(badge.frame) == NSMinX(line) && NSMaxY(badge.frame) < NSMinY(line));
   [badge hide];
 
   // Negative coordinates on a secondary display to the left of the primary screen are still valid.
   NSRect leftDisplay = NSMakeRect(-400, NSMidY(screen), 0, 20);
-  [badge show:@"ㄅ繁" below:leftDisplay];
+  [badge show:@"ㄅ繁" below:leftDisplay verticalText:NO];
   assert(badge.visible && NSMinX(badge.frame) == -400);
   [badge hide];
 
   // Non-mode messages and dictation still appear at a fallback anchor instead of (0, 0).
-  [badge show:@"未下載語音模型" below:NSZeroRect];
+  [badge show:@"未下載語音模型" below:NSZeroRect verticalText:NO];
   assert(badge.visible && NSMinX(badge.frame) > NSMinX(screen) && NSMinY(badge.frame) >= NSMinY(screen) + 48);
   [badge hide];
 
@@ -397,17 +402,50 @@ static void CheckModeIndicatorAnchor() {
   [badge hideRecoveryHint];
   assert(!badge.visible);
   [badge showRecoveryHint:@"Switch back"];
-  [badge show:@"ㄅ繁" below:line];
+  [badge show:@"ㄅ繁" below:line verticalText:NO];
   assert(!badge.showingRecoveryHint);
   [badge hideRecoveryHint];
   assert(badge.visible);  // A late cancellation must not dismiss a newer badge.
   [badge hide];
 
-  [badge showDictationLevels:@[@0.5] label:@"" below:NSZeroRect];
+  [badge showDictationLevels:@[@0.5] label:@"" below:NSZeroRect verticalText:NO];
   [badge showRecoveryHint:@"Switch back"];
   [badge hideRecoveryHint];
   assert(badge.visible && NSMinX(badge.frame) > NSMinX(screen) && NSMinY(badge.frame) >= NSMinY(screen) + 48);
   [badge hide];
+}
+
+// Vertical writing: the windows stand beside the column, right of it until the screen ends.
+static void CheckVerticalPlacement() {
+  NSRect screen = NSScreen.mainScreen.visibleFrame;
+  PKCandidatePanel *panel = PKCandidatePanel.shared;
+  auto target = [&] { return [[panel valueForKey:@"target"] rectValue]; };
+  PKPanelContent *row = [PKPanelContent new];
+  row.columns = 6;
+  row.rows = @[@[@"一", @"二"]];
+  row.verticalText = YES;
+  PKPanelContent *proof = [PKPanelContent new];
+  proof.showsProof = YES;
+  proof.segments = @[@"一"];
+  proof.pendingReading = @"";
+  proof.columns = 6;
+  proof.verticalText = YES;
+  NSRect line = NSMakeRect(NSMinX(screen) + 40, NSMidY(screen), 40, 1);
+  [panel show:row proof:proof below:line];
+  assert(NSMinX(target()) > NSMaxX(line) && NSMaxY(target()) == NSMaxY(line));
+  NSRect sentence = [[PKCandidatePanel.proof valueForKey:@"target"] rectValue];
+  assert(NSMinX(sentence) == NSMinX(target()) && NSMaxY(sentence) < NSMinY(target()));
+  line.origin.x = NSMaxX(screen) - 80;
+  [panel show:row proof:proof below:line];
+  assert(NSMaxX(target()) < NSMinX(line));
+  sentence = [[PKCandidatePanel.proof valueForKey:@"target"] rectValue];
+  assert(NSMaxX(sentence) == NSMaxX(target()));
+  line.origin.x = NSMaxX(screen) - 50;  // no room right of the column even for the badge
+  [PKModeIndicator.shared show:@"ㄅ繁" below:line verticalText:YES];
+  assert(NSMaxX(PKModeIndicator.shared.frame) < NSMinX(line));
+  [PKModeIndicator.shared hide];
+  [PKCandidatePanel.proof hide];
+  [panel hide];
 }
 
 int main() {
@@ -418,6 +456,7 @@ int main() {
     }
     [NSApplication sharedApplication];
     CheckCandidateAnchor();
+    CheckVerticalPlacement();
     CheckSecureInputRecovery();
     CheckModeIndicatorAnchor();
     // These steps choose after the cursor; macOS defaults to before it.
@@ -1551,9 +1590,75 @@ int main() {
     assert(![controller willInterceptTabWithShift:NO]);
     assert(![controller handleInterceptedTabWithShift:NO]);
 
-    // Bare test executables have no bundle identifier: Tab intercept service stays inactive.
+    // Bare test executables have no bundle identifier: Tab intercept and OCR permission services stay inactive.
     PKStartInputServices();
     assert(!PKTabEventTapActive());
+    {
+      NSString *prefix = [PKInputMethodBundleID stringByAppendingString:@"."];
+      assert([PKQueryOcrPermissionNotification hasPrefix:prefix]);
+      assert([PKRequestOcrPermissionNotification hasPrefix:prefix]);
+      assert([PKOcrPermissionStatusNotification hasPrefix:prefix]);
+      assert(![PKQueryOcrPermissionNotification isEqualToString:PKRequestOcrPermissionNotification]);
+      assert(![PKQueryOcrPermissionNotification isEqualToString:PKOcrPermissionStatusNotification]);
+      assert(![PKRequestOcrPermissionNotification isEqualToString:PKOcrPermissionStatusNotification]);
+
+      __block BOOL queryObserved = NO;
+      id observer = [NSDistributedNotificationCenter.defaultCenter
+          addObserverForName:PKQueryOcrPermissionNotification
+                      object:nil
+                       queue:NSOperationQueue.mainQueue
+                  usingBlock:^(NSNotification *) { queryObserved = YES; }];
+      PKQueryOcrPermission();
+      NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:1.0];
+      while (!queryObserved && [deadline timeIntervalSinceNow] > 0) {
+        [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+      }
+      [NSDistributedNotificationCenter.defaultCenter removeObserver:observer];
+      assert(queryObserved);
+
+      // Verify the reply path and JSON payload keys ("granted", "requested") for both query and request
+      // on a test-scoped notification channel so live Settings windows never receive synthetic states.
+      NSString *testStatusNotification =
+          [NSString stringWithFormat:@"%@.TestOcrPermissionStatus.%d", PKInputMethodBundleID, getpid()];
+      auto checkReply = ^(BOOL requested, BOOL expectedGranted) {
+        __block BOOL hookCalled = NO;
+        __block NSDictionary *reply = nil;
+        PKSetOcrPermissionHooksForTest(
+            requested ? ^BOOL { assert(false && "query hook must not run for request"); return NO; }
+                      : ^BOOL { hookCalled = YES; return expectedGranted; },
+            requested ? ^BOOL { hookCalled = YES; return expectedGranted; }
+                      : ^BOOL { assert(false && "request hook must not run for query"); return NO; },
+            testStatusNotification);
+        id statusObserver = [NSDistributedNotificationCenter.defaultCenter
+            addObserverForName:testStatusNotification
+                        object:nil
+                         queue:NSOperationQueue.mainQueue
+                    usingBlock:^(NSNotification *note) {
+                      NSString *json = [note.object isKindOfClass:NSString.class] ? note.object : nil;
+                      if (!json) return;
+                      NSData *data = [json dataUsingEncoding:NSUTF8StringEncoding];
+                      id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+                      if ([parsed isKindOfClass:NSDictionary.class]) reply = parsed;
+                    }];
+        PKHandleOcrPermissionNotificationForTest(requested);
+        NSDate *replyDeadline = [NSDate dateWithTimeIntervalSinceNow:1.0];
+        while (!reply && [replyDeadline timeIntervalSinceNow] > 0) {
+          [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+        }
+        [NSDistributedNotificationCenter.defaultCenter removeObserver:statusObserver];
+        PKSetOcrPermissionHooksForTest(nil, nil, nil);
+        assert(hookCalled);
+        assert(reply != nil);
+        assert([reply[@"granted"] isKindOfClass:NSNumber.class]);
+        assert([reply[@"requested"] isKindOfClass:NSNumber.class]);
+        assert([reply[@"granted"] boolValue] == expectedGranted);
+        assert([reply[@"requested"] boolValue] == requested);
+      };
+      checkReply(NO, NO);
+      checkReply(NO, YES);
+      checkReply(YES, NO);
+      checkReply(YES, YES);
+    }
 
     // Hotkey matching helpers: lone modifiers (distinguishing left/right), function keys, and combos.
     {

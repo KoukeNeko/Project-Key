@@ -6,6 +6,7 @@
 #include <sstream>
 
 #include "model/Reading.h"
+#include "common/SharedPhrases.h"
 #include "common/Utf8.h"
 
 namespace ProjectKey {
@@ -126,7 +127,25 @@ void MixedWords::rebuildOfficialKeyIndex() {
   sortedOfficialKeys_.clear();
   sortedOfficialKeys_.reserve(officialCases_.size());
   for (const auto& [key, _] : officialCases_) sortedOfficialKeys_.push_back(key);
+  for (const auto& [key, _] : userCases_) sortedOfficialKeys_.push_back(key);
   std::sort(sortedOfficialKeys_.begin(), sortedOfficialKeys_.end());
+}
+
+void MixedWords::setUserWords(const std::string& text) {
+  userCases_.clear();
+  userWordsProblem_.clear();
+  for (const std::string& word : EnglishPhrases(text, &userWordsProblem_)) userCases_[NormalizeLatin(word)] = word;
+  rebuildOfficialKeyIndex();
+}
+
+std::optional<std::string> MixedWords::userCase(const std::string& latin) const {
+  auto it = userCases_.find(NormalizeLatin(latin));
+  return it == userCases_.end() ? std::nullopt : std::optional(it->second);
+}
+
+bool MixedWords::isUserOnly(const std::string& latin) const {
+  std::string key = NormalizeLatin(latin);
+  return userCases_.contains(key) && !officialCases_.contains(key);
 }
 
 bool MixedWords::loadFile(const std::string& path) {
@@ -179,6 +198,7 @@ bool MixedWords::load(const std::string& path) {
 std::optional<std::string> MixedWords::officialCase(const std::string& latin) const {
   std::string key = NormalizeLatin(latin);
   if (key.empty()) return std::nullopt;
+  if (auto own = userCase(key)) return own;
   auto it = officialCases_.find(key);
   if (it == officialCases_.end()) return std::nullopt;
   return it->second;
@@ -236,6 +256,13 @@ std::optional<std::string> MixedWords::ResolveEnglish(
   if (!english && !digits && isEnglish &&
       (isEnglish(keys) || (cap && isEnglish(std::string(1, cap) + typed)))) {
     english = keys;
+    for (size_t pos = 0; mixedWords && keys.find(' ', first) < last && pos < english->size();) {  // the user's own words in it
+      size_t end = std::min(english->find(' ', pos), english->size());
+      std::string word = english->substr(pos, end - pos);
+      std::string cased = mixedWords->userCase(word).value_or(word);
+      english->replace(pos, word.size(), cased);
+      pos += cased.size() + 1;
+    }
   }
   if (!english && mixedWords && keys.find(' ', first) < last) {
     // Word-by-word resolution for phrases containing official-casing tokens (e.g. "open json" -> "open JSON").
@@ -256,7 +283,11 @@ std::optional<std::string> MixedWords::ResolveEnglish(
       bool tokDigits = false;
       for (char c : tok) tokDigits = tokDigits || (c >= '0' && c <= '9');
       bool ok = false;
-      if (!tokDigits && isEnglish) {
+      if (std::optional<std::string> own = mixedWords->userCase(tok)) {
+        rebuilt += *own;
+        ok = true;
+      }
+      if (!ok && !tokDigits && isEnglish) {
         if (isEnglish(tok) || (firstWord && cap && pos == 0 && isEnglish(std::string(1, cap) + tok.substr(1)))) {
           rebuilt += tok;
           ok = true;
@@ -278,7 +309,10 @@ std::optional<std::string> MixedWords::ResolveEnglish(
     }
     if (allOk && anyWord) english = std::move(rebuilt);
   }
-  if (english && cap) (*english)[0] = cap;
+  if (english && cap) {
+    if (std::tolower(static_cast<unsigned char>((*english)[0])) != keys[0]) english = keys;  // .NET after a typed N
+    (*english)[0] = cap;
+  }
   return english;
 }
 

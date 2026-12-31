@@ -8,6 +8,13 @@
 
 namespace ProjectKey {
 
+// Where the text being typed is, for placing the windows. In vertical writing the line is a column:
+// left and right are its sides, and the caret is its top.
+struct TextAnchor {
+  RECT rect{};
+  bool verticalText = false;
+};
+
 inline std::wstring Widen(const std::string& s) {
   if (s.empty()) return {};
   int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);

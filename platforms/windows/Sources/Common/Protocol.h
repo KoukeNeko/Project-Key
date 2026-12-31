@@ -96,6 +96,7 @@ struct Place {
   uint64_t clicks = 0;     // the text service's window that takes clicks on the candidates (kClickMessage)
   bool scrolls = false;    // it takes the wheel too (kScrolled); absent from text services from before it
   uint32_t reviewPanel = 0;  // Nonzero only for clicks on a specific review preview.
+  bool verticalText = false;  // vertical writing: left and right are the column's sides
 };
 
 // The server's window classes: the candidates (the name the IME requirements ask for), the mode badge and 螢幕鍵盤.
@@ -378,7 +379,9 @@ inline std::string WriteMessage(const Message& m) {
   w.boolean(m.place.scrolls);
   w.boolean(m.key.emojiList);
   const bool hasFieldKind = m.fieldKind != FieldKind::kNormal;
-  const bool hasRepeat = m.key.repeat || m.onScreen || m.key.chinesePage;
+  const bool hasOnScreen = m.onScreen || m.key.chinesePage;
+  const bool hasVerticalText = m.place.verticalText || hasOnScreen;
+  const bool hasRepeat = m.key.repeat || hasVerticalText;
   if (m.key.physicalKey || m.reviewable || m.place.reviewPanel || m.pollsRefine || m.contextUnknown || hasFieldKind || hasRepeat) w.u8(m.key.physicalKey);
   if (m.reviewable || m.place.reviewPanel || m.pollsRefine || m.contextUnknown || hasFieldKind || hasRepeat) w.boolean(m.reviewable);
   if (m.place.reviewPanel || m.pollsRefine || m.contextUnknown || hasFieldKind || hasRepeat) w.u32(m.place.reviewPanel);
@@ -386,7 +389,8 @@ inline std::string WriteMessage(const Message& m) {
   if (m.contextUnknown || hasFieldKind || hasRepeat) w.boolean(m.contextUnknown);
   if (hasFieldKind || hasRepeat) w.u8(static_cast<uint8_t>(m.fieldKind));
   if (hasRepeat) w.boolean(m.key.repeat);
-  if (m.onScreen || m.key.chinesePage) w.boolean(m.onScreen);
+  if (hasVerticalText) w.boolean(m.place.verticalText);
+  if (hasOnScreen) w.boolean(m.onScreen);
   if (m.key.chinesePage) w.boolean(m.key.chinesePage);
   return w.bytes();
 }
@@ -428,6 +432,7 @@ inline bool ReadMessage(const std::string& bytes, Message& m) {
   if (r.more()) m.contextUnknown = r.boolean();  // absent from a text service from before it: the context counts as known
   if (r.more()) m.fieldKind = static_cast<FieldKind>(std::min<uint8_t>(r.u8(), static_cast<uint8_t>(FieldKind::kLatin)));
   if (r.more()) m.key.repeat = r.boolean();
+  if (r.more()) m.place.verticalText = r.boolean();  // absent from a text service from before vertical writing
   if (r.more()) m.onScreen = r.boolean();
   if (r.more()) m.key.chinesePage = r.boolean();
   return r.ok();

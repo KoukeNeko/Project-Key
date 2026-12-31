@@ -233,6 +233,8 @@ std::unique_ptr<IComposer> Controller::makeMandarin() const {
   if (learns && userChoices) composer->setUserChoices(userChoices);
   if (env_.sentences) composer->setSentenceModel(env_.sentences);
   if (env_.bidirectional) composer->setBidirectionalModel(env_.bidirectional);
+  if (env_.reward) composer->setRewardModel(env_.reward);
+  if (env_.pkbpe) composer->setPKBPEModel(env_.pkbpe);
   return composer;
 }
 
@@ -533,6 +535,11 @@ bool Controller::handleKey(const KeyEvent& event) {
     shiftAlone_ = false;
     return true;
   }
+  if (event.chinesePage && fieldLatin_) {
+    exitFieldLatin();
+  } else if (event.chinesePage && env_.englishMode) {
+    switchMode(false);
+  }
   if (fieldLatin_) {
     shiftAlone_ = false;
     dictation_.interrupt();
@@ -549,7 +556,6 @@ bool Controller::handleKey(const KeyEvent& event) {
     }
     return false;
   }
-  if (event.chinesePage && env_.englishMode) switchMode(false);
   if (game_.chatting() && game_.leftChat(client_.pointerHidden())) endChat(/*wrongKey=*/false);
   if (game_.suspended()) {
     shiftAlone_ = false;
@@ -877,9 +883,14 @@ void Controller::prepareComposer() {
     env_.englishMode = env_.japaneseMode = false;
   }
   uint64_t loaded = env_.userPhrasesVersion;
+  const auto english = env_.englishPhrasesStamp;
   makeComposer();
-  // The files were just edited: a line they hold to no effect is said once, in the proof row.
-  if (env_.userPhrasesVersion != loaded) notice_ = env_.lm->userPhrasesProblem();
+  // The files were just edited: a line they hold to no effect is said once, in the proof row, the edited file's first.
+  if (env_.userPhrasesVersion != loaded) {
+    const std::string phrases = env_.lm->userPhrasesProblem();
+    const std::string words = env_.mixedWords ? env_.mixedWords->userWordsProblem() : "";
+    notice_ = phrases.empty() || (env_.englishPhrasesStamp != english && !words.empty()) ? words : phrases;
+  }
 }
 
 bool Controller::normalizeKey(KeyEvent& event) {

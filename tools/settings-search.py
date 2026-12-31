@@ -109,6 +109,8 @@ def walk(span, page, group="", conditions=()):
             settings.append((page, title, "\\t".join([group, *text]), devices, conditions))
         elif line.strip() == "TypingStatsView()":
             walk(declared("private struct TypingStatsView"), page)
+        elif line.strip() == "QuickAddInputMethodRow()":
+            walk(declared("private struct QuickAddInputMethodRow"), page, group, conditions)
         elif line.strip() in ("zhuyinOptions", "pinyinOptions"):
             walk(declared(f"private var {line.strip()}:"), page)
 

@@ -42,10 +42,10 @@ struct Windows {
   uint64_t shownFor = 0;        // the connection whose windows show
   HWND clicks = nullptr;        // its text service's window for clicks
   HWND owner = nullptr;
-  RECT anchor{};                // the text the candidates are for, or would be with the keyboard closed
+  TextAnchor anchor{};          // the text the candidates are for, or would be with the keyboard closed
   int appearance = 0;
   float proofScale = 1.f;
-  RECT dictationAnchor{};       // where dictation showed when it started
+  TextAnchor dictationAnchor{};     // where dictation showed when it started
   HWND dictationOwner = nullptr;
 };
 
@@ -102,7 +102,7 @@ LRESULT CALLBACK WorkProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
 }
 
 // Keep the candidates closest to the text in either layout.
-void ShowPanel(Windows& w, const PanelContent& content, const RECT& anchor, HWND owner) {
+void ShowPanel(Windows& w, const PanelContent& content, const TextAnchor& anchor, HWND owner) {
   bool hasBody = !content.rows.empty() || content.symbolKeyboard;
   if (!content.showsProof || !hasBody) {
     w.proof.hide();
@@ -118,7 +118,7 @@ void ShowPanel(Windows& w, const PanelContent& content, const RECT& anchor, HWND
   w.proof.showProof(proof, w.candidates, rows, anchor, owner, w.appearance, w.proofScale);
 }
 
-RECT FallbackAnchor(HWND owner) {
+TextAnchor FallbackAnchor(HWND owner) {
   RECT area{};
   HMONITOR monitor = owner ? MonitorFromWindow(owner, MONITOR_DEFAULTTONEAREST) : nullptr;
   MONITORINFO info{sizeof(info)};
@@ -133,18 +133,18 @@ RECT FallbackAnchor(HWND owner) {
     if (IntersectRect(&clipped, &window, &area)) {
       LONG x = clipped.left + (clipped.right - clipped.left) / 2;
       LONG bottom = std::max(clipped.top + 20, clipped.bottom - 48);
-      return {x, bottom - 20, x, bottom};
+      return {{x, bottom - 20, x, bottom}};
     }
   }
   LONG x = area.left + (area.right - area.left) / 2;
   LONG bottom = std::max(area.top + 20, area.bottom - 48);
-  return {x, bottom - 20, x, bottom};
+  return {{x, bottom - 20, x, bottom}};
 }
 
 void Show(Windows& w, uint64_t connection, const std::vector<Protocol::Operation>& operations, const Protocol::Place& place) {
   static const UINT clickMessage = RegisterWindowMessageW(Protocol::kClickMessage);
-  RECT anchorRect{place.left, place.top, place.right, place.bottom};
-  const RECT* anchor = place.anchored && anchorRect.bottom > anchorRect.top ? &anchorRect : nullptr;
+  TextAnchor placed{{place.left, place.top, place.right, place.bottom}, place.verticalText};
+  const TextAnchor* anchor = place.anchored && placed.rect.bottom > placed.rect.top ? &placed : nullptr;
   HWND owner = reinterpret_cast<HWND>(static_cast<uintptr_t>(place.window));
   if (!owner) owner = GetForegroundWindow();
   w.shownFor = connection;
@@ -221,8 +221,8 @@ void Show(Windows& w, uint64_t connection, const std::vector<Protocol::Operation
   } else if (hint && hint->op == Protocol::Op::kShowHint && !hint->panel.transient && w.keyboard.content()) {
     w.keyboard.setContent(OskWithHint(*w.keyboard.content(), hint->panel));
   } else if (hint && hint->op == Protocol::Op::kShowHint && hint->panel.transient && !hint->panel.segments.empty()) {
-    const RECT* badgeAnchor = anchor;
-    RECT fallback{};
+    const TextAnchor* badgeAnchor = anchor;
+    TextAnchor fallback{};
     if (!badgeAnchor) {
       fallback = FallbackAnchor(owner);
       badgeAnchor = &fallback;
@@ -232,8 +232,8 @@ void Show(Windows& w, uint64_t connection, const std::vector<Protocol::Operation
     w.hint.hide();
   }
   if (indicator) {
-    const RECT* badgeAnchor = anchor;
-    RECT fallback{};
+    const TextAnchor* badgeAnchor = anchor;
+    TextAnchor fallback{};
     if (!badgeAnchor && !ModeGlyphOf(indicator->text).has_value()) {
       fallback = FallbackAnchor(owner);
       badgeAnchor = &fallback;

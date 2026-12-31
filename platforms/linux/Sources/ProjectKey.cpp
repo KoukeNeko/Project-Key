@@ -1767,7 +1767,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
       ic->forwardKey(back);
       ic->forwardKey(back, true);
     } else if (!tap.directText.empty()) {
-      if (controller.isComposing() || controller.reviewing()) controller.deactivate();
+      controller.yieldToDirectText();
       session->insertText(tap.directText);
     }
   }

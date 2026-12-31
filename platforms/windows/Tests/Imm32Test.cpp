@@ -45,6 +45,12 @@ std::wstring gText;  // what the window was given
 
 std::atomic<bool> gAsked{false};  // the text service is active: it asks for the state first
 std::atomic<bool> gEnglish{false};
+std::atomic<bool> gGameForcedOn{false};  // simulates a game with explicit "on" in GameApps
+std::atomic<int> gGameState{static_cast<int>(GameState::kNotOffered)};
+std::atomic<int> gShowModeCount{0};
+std::atomic<bool> gLastShowModeManaged{false};
+std::atomic<int> gOpenTrueCount{0};
+std::atomic<int> gDeactivateCount{0};
 std::string gComposed;  // the pipe thread's
 
 void Commit(Protocol::Reply& reply, const std::string& text) {
@@ -75,11 +81,32 @@ Protocol::Reply Answer(const Protocol::Message& message) {
   } else if (message.type == Protocol::Request::kShift && !message.down) {
     if (!gComposed.empty()) Commit(reply, gComposed);
     gEnglish = !gEnglish;
+  } else if (message.type == Protocol::Request::kShowMode) {
+    gLastShowModeManaged = message.down;
+    gShowModeCount++;
+    if (gGameForcedOn) {
+      gGameState = static_cast<int>(GameState::kSuspended);
+    } else if (gGameState == static_cast<int>(GameState::kSuspended) && message.down) {
+      gGameState = static_cast<int>(GameState::kOff);
+    }
+  } else if (message.type == Protocol::Request::kOpen) {
+    if (message.down && gGameState == static_cast<int>(GameState::kSuspended)) {
+      gOpenTrueCount++;
+      gGameState = static_cast<int>(GameState::kChatting);
+    } else if (!message.down && gGameState == static_cast<int>(GameState::kChatting)) {
+      gGameState = static_cast<int>(GameState::kSuspended);
+    }
+  } else if (message.type == Protocol::Request::kDeactivate) {
+    gDeactivateCount++;
+    if (!gComposed.empty()) Commit(reply, gComposed);
+    if (gGameState == static_cast<int>(GameState::kChatting)) gGameState = static_cast<int>(GameState::kSuspended);
   } else if (message.type == Protocol::Request::kReset) {
     gComposed.clear();
   }
-  reply.englishMode = gEnglish;
-  reply.japanese = !gEnglish;
+  const auto game = static_cast<GameState>(gGameState.load());
+  reply.game = game;
+  reply.englishMode = game == GameState::kSuspended ? true : gEnglish.load();
+  reply.japanese = game == GameState::kSuspended ? false : !gEnglish.load();
   return reply;
 }
 
@@ -257,6 +284,43 @@ int main() {
   passed &= Types("Tab converts it and switches to English", {'G', 'G', VK_TAB}, L"GG");
   passed &= Types("Shift commits it and switches to English", {'G', 'G', VK_SHIFT}, L"ッg");
   passed &= Types("Enter still commits after switching back", {'G', 'G', VK_RETURN}, L"ッg");
+
+  // SDL3 (Minecraft 26.3) detaches IMM32 during gameplay and re-attaches it on focused text fields (including
+  // custom UI dialogs opened without a chat key).
+  gGameForcedOn = true;
+  gGameState = static_cast<int>(GameState::kSuspended);
+  gShowModeCount = 0;
+  gLastShowModeManaged = false;
+  gOpenTrueCount = 0;
+  gDeactivateCount = 0;
+  ImmAssociateContext(gWindow, nullptr);  // SDL_StopTextInput
+  Pump(milliseconds(150));
+  ImmAssociateContextEx(gWindow, nullptr, IACE_DEFAULT);  // SDL_StartTextInput on a custom UI EditBox
+  Pump(milliseconds(150));
+  const bool sdlForcedEntered = gShowModeCount > 0 && gLastShowModeManaged && gOpenTrueCount > 0 &&
+                                gGameState == static_cast<int>(GameState::kChatting);
+  std::printf("  SDL3 custom UI (forced on): %s (showMode=%d managed=%d open=%d game=%d)\n",
+              sdlForcedEntered ? "ok" : "FAILED", gShowModeCount.load(), (int)gLastShowModeManaged.load(),
+              gOpenTrueCount.load(), gGameState.load());
+  passed &= sdlForcedEntered;
+  passed &= Types("SDL3 custom UI types immediately when forced on", {'G', 'G', VK_RETURN}, L"ッg");
+  ImmAssociateContext(gWindow, nullptr);  // SDL_StopTextInput leaving custom UI
+  Pump(milliseconds(150));
+  const bool sdlLeft = gDeactivateCount > 0 && gGameState == static_cast<int>(GameState::kSuspended);
+  std::printf("  SDL3 custom UI leave: %s (deactivate=%d game=%d)\n",
+              sdlLeft ? "ok" : "FAILED", gDeactivateCount.load(), gGameState.load());
+  passed &= sdlLeft;
+
+  gGameForcedOn = false;
+  gShowModeCount = 0;
+  gLastShowModeManaged = false;
+  ImmAssociateContextEx(gWindow, nullptr, IACE_DEFAULT);  // SDL_StartTextInput (auto mode)
+  Pump(milliseconds(150));
+  const bool sdlAutoOff = gShowModeCount > 0 && gLastShowModeManaged && gGameState == static_cast<int>(GameState::kOff);
+  std::printf("  SDL3 custom UI (auto): %s (showMode=%d managed=%d game=%d)\n",
+              sdlAutoOff ? "ok" : "FAILED", gShowModeCount.load(), (int)gLastShowModeManaged.load(), gGameState.load());
+  passed &= sdlAutoOff;
+
   std::puts(passed ? "Imm32Test passed" : "Imm32Test FAILED");
   ExitProcess(passed ? 0 : 1);  // the text service's threads may still run
 }

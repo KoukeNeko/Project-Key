@@ -101,6 +101,10 @@ class Controller {
   void toggleSimplified();
   // Focus left the document: commit what is composed.
   void deactivate();
+  // 螢幕鍵盤 types text the app takes as it is: what is composed or under review goes in first.
+  void yieldToDirectText() {
+    if (isComposing() || reviewing()) deactivate();
+  }
   // The host owns the document anchor. No preedit is sent during review.
   bool handleReviewableCommit(const KeyEvent& event);
   // chooseAndCommit, its sentence kept for review.
@@ -389,6 +393,8 @@ class Controller {
   // The rows of candidates_ the panel shows, the selection's row labeled, as rowStarts_ packs them.
   void fillGrid(PanelContent& content);
   size_t defaultSegment() const;
+  // What Down and Right open: the word the typing row shows, not a doubtful one elsewhere (#284).
+  size_t shownSegment() const;
   // Pinyin advances through unconfirmed words until the user explicitly moves the cursor.
   bool choosingPrefix() const;
   // The target shared by the typing row and the keys that open it.

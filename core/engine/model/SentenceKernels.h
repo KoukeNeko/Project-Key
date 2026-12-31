@@ -1,7 +1,10 @@
-// The arithmetic of SentenceModel.cpp, its only user: halves and int8 weights widened, matrix products, GELU,
-// layer norm and log-sum-exp, each in AVX2, AVX-512, NEON or plain C++ as the processor has it. In an anonymous
-// namespace, so that the compiler inlines them into the model's loops as it does its own functions.
+// Shared arithmetic kernels for SentenceModel and PKBPEModel: halves, int8 and Q4 weights widened,
+// matrix products, GELU, layer norm and log-sum-exp, each in AVX2, AVX-512, NEON or plain C++.
+// Functions live in an inline named namespace so the linker deduplicates static tables like Halves()
+// across translation units and unused helpers emit no -Wunused-function warnings.
 #pragma once
+
+#include "common/ScratchBuffer.h"
 
 #include <algorithm>
 #include <bit>
@@ -57,8 +60,9 @@
 
 namespace ProjectKey {
 
-namespace {
+namespace Kernels {
 
+constexpr size_t kQ4BlockBytes = 18;  // 2-byte FP16 scale + 16-byte packed 32x4-bit weights (low=0..15, high=16..31)
 #if !PK_USE_APPLE_ACCELERATE
 constexpr int kMatMulKTile = 256;  // K-tile keeping 16-col FP16/INT8 weight strip inside 32 KiB L1D
 #endif
@@ -66,7 +70,7 @@ constexpr float kLayerNormEps = 1e-5f;
 constexpr float kGeluSqrt2OverPi = 0.7978845608f;
 constexpr float kGeluCoeff = 0.044715f;
 
-float HalfToFloat(uint16_t h) {
+inline float HalfToFloat(uint16_t h) {
   uint32_t sign = (h & 0x8000u) << 16, exponent = (h >> 10) & 0x1f, mantissa = h & 0x3ff, bits;
   if (exponent == 0) {
     if (mantissa == 0) {
@@ -88,7 +92,7 @@ float HalfToFloat(uint16_t h) {
 }
 
 // The nearest half, ties to even as F16C and NEON round (Fabian Giesen's float_to_half_fast3_rtne).
-uint16_t FloatToHalf(float f) {
+inline uint16_t FloatToHalf(float f) {
   uint32_t bits = std::bit_cast<uint32_t>(f);
   const uint32_t sign = bits & 0x80000000u;
   bits ^= sign;
@@ -110,7 +114,7 @@ uint16_t FloatToHalf(float f) {
 inline uint16_t Q4ScaleBits(const uint8_t* blk) { return static_cast<uint16_t>(blk[0] | blk[1] << 8); }
 
 // HalfToFloat of every half, so the matrix products can widen the weights as they read them.
-const float* Halves() {
+inline const float* Halves() {
   static const std::vector<float> table = [] {
     std::vector<float> values(1 << 16);
     for (size_t h = 0; h < values.size(); h++) values[h] = HalfToFloat(static_cast<uint16_t>(h));
@@ -133,7 +137,7 @@ struct CpuFeatures {
   bool avx512dq = false;
 };
 
-const CpuFeatures& X86Features() {
+inline const CpuFeatures& X86Features() {
   static const CpuFeatures features = [] {
     CpuFeatures f;
 #if defined(_MSC_VER)
@@ -176,7 +180,7 @@ PK_TARGET_AVX2_FMA inline float HorizontalSum256(__m256 v) {
   return _mm_cvtss_f32(sum1);
 }
 
-PK_TARGET_AVX2_FMA void AddScaledAvx2(float* PK_RESTRICT y, const float* PK_RESTRICT row, float a, int n) {
+PK_TARGET_AVX2_FMA inline void AddScaledAvx2(float* PK_RESTRICT y, const float* PK_RESTRICT row, float a, int n) {
   __m256 va = _mm256_set1_ps(a);
   int i = 0;
   for (; i + 16 <= n; i += 16) {
@@ -195,7 +199,7 @@ PK_TARGET_AVX2_FMA void AddScaledAvx2(float* PK_RESTRICT y, const float* PK_REST
   for (; i < n; i++) y[i] += a * row[i];
 }
 
-PK_TARGET_AVX2_FMA float DotProductAvx2(const float* PK_RESTRICT a, const float* PK_RESTRICT b, int n) {
+PK_TARGET_AVX2_FMA inline float DotProductAvx2(const float* PK_RESTRICT a, const float* PK_RESTRICT b, int n) {
   __m256 acc0 = _mm256_setzero_ps();
   __m256 acc1 = _mm256_setzero_ps();
   int i = 0;
@@ -211,7 +215,29 @@ PK_TARGET_AVX2_FMA float DotProductAvx2(const float* PK_RESTRICT a, const float*
   return dot;
 }
 
-PK_TARGET_F16C void WidenFp16RowF16c(const uint16_t* PK_RESTRICT src, float* PK_RESTRICT dst, int count,
+PK_TARGET_AVX2_FMA inline float DotProductInt8KeyAvx2(const float* PK_RESTRICT q, const int8_t* PK_RESTRICT k,
+                                                      float scale, int n) {
+  __m256 acc0 = _mm256_setzero_ps();
+  __m256 acc1 = _mm256_setzero_ps();
+  int i = 0;
+  for (; i + 16 <= n; i += 16) {
+    __m128i q16 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(k + i));
+    __m256 k0 = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(q16));
+    __m256 k1 = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_srli_si128(q16, 8)));
+    acc0 = _mm256_fmadd_ps(_mm256_loadu_ps(q + i), k0, acc0);
+    acc1 = _mm256_fmadd_ps(_mm256_loadu_ps(q + i + 8), k1, acc1);
+  }
+  for (; i + 8 <= n; i += 8) {
+    __m128i q8 = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(k + i));
+    __m256 k0 = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(q8));
+    acc0 = _mm256_fmadd_ps(_mm256_loadu_ps(q + i), k0, acc0);
+  }
+  float dot = HorizontalSum256(_mm256_add_ps(acc0, acc1));
+  for (; i < n; i++) dot += q[i] * static_cast<float>(k[i]);
+  return dot * scale;
+}
+
+PK_TARGET_F16C inline void WidenFp16RowF16c(const uint16_t* PK_RESTRICT src, float* PK_RESTRICT dst, int count,
                                      const float* PK_RESTRICT halves) {
   int i = 0;
   for (; i + 8 <= count; i += 8) {
@@ -221,7 +247,7 @@ PK_TARGET_F16C void WidenFp16RowF16c(const uint16_t* PK_RESTRICT src, float* PK_
   for (; i < count; i++) dst[i] = halves[src[i]];
 }
 
-PK_TARGET_F16C void NarrowFp16RowF16c(const float* PK_RESTRICT src, uint16_t* PK_RESTRICT dst, int count) {
+PK_TARGET_F16C inline void NarrowFp16RowF16c(const float* PK_RESTRICT src, uint16_t* PK_RESTRICT dst, int count) {
   int i = 0;
   for (; i + 8 <= count; i += 8) {
     _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + i), _mm256_cvtps_ph(_mm256_loadu_ps(src + i), _MM_FROUND_TO_NEAREST_INT));
@@ -229,7 +255,7 @@ PK_TARGET_F16C void NarrowFp16RowF16c(const float* PK_RESTRICT src, uint16_t* PK
   for (; i < count; i++) dst[i] = FloatToHalf(src[i]);
 }
 
-PK_TARGET_AVX2_FMA void DequantizeInt8RowAvx2(const int8_t* PK_RESTRICT src, float scale, float* PK_RESTRICT dst,
+PK_TARGET_AVX2_FMA inline void DequantizeInt8RowAvx2(const int8_t* PK_RESTRICT src, float scale, float* PK_RESTRICT dst,
                                               int count) {
   __m256 vscale = _mm256_set1_ps(scale);
   int i = 0;
@@ -241,7 +267,7 @@ PK_TARGET_AVX2_FMA void DequantizeInt8RowAvx2(const int8_t* PK_RESTRICT src, flo
   for (; i < count; i++) dst[i] = static_cast<float>(src[i]) * scale;
 }
 
-PK_TARGET_F16C void AddScaledFp16Avx2(float* PK_RESTRICT y, const uint16_t* PK_RESTRICT row, float a, int n,
+PK_TARGET_F16C inline void AddScaledFp16Avx2(float* PK_RESTRICT y, const uint16_t* PK_RESTRICT row, float a, int n,
                                       const float* PK_RESTRICT halves) {
   __m256 va = _mm256_set1_ps(a);
   int i = 0;
@@ -261,7 +287,7 @@ PK_TARGET_F16C void AddScaledFp16Avx2(float* PK_RESTRICT y, const uint16_t* PK_R
   for (; i < n; i++) y[i] += a * halves[row[i]];
 }
 
-PK_TARGET_AVX2_FMA void LayerNormRowAvx2(const float* xr, int n, const float* PK_RESTRICT w,
+PK_TARGET_AVX2_FMA inline void LayerNormRowAvx2(const float* xr, int n, const float* PK_RESTRICT w,
                                          const float* PK_RESTRICT b, float* yr, float eps = kLayerNormEps) {
   __m256 sumV = _mm256_setzero_ps();
   int i = 0;
@@ -320,7 +346,7 @@ PK_TARGET_AVX2_FMA inline __m256 FastExpNegAvx2(__m256 x) {
   return _mm256_and_ps(mask, _mm256_mul_ps(p, pow2));
 }
 
-PK_TARGET_AVX2_FMA double SumExpNegAvx2(const float* PK_RESTRICT logits, float most, int count) {
+PK_TARGET_AVX2_FMA inline double SumExpNegAvx2(const float* PK_RESTRICT logits, float most, int count) {
   __m256 vmost = _mm256_set1_ps(most);
   __m256 acc = _mm256_setzero_ps();
   int i = 0;
@@ -364,7 +390,7 @@ PK_TARGET_F16C void MatMulStrip16Fp16Avx2(const float* PK_RESTRICT x, int in, in
   }
 }
 
-PK_TARGET_F16C void MatMulBlockFp16Avx2(const float* PK_RESTRICT x, int rows, int in, int out,
+PK_TARGET_F16C inline void MatMulBlockFp16Avx2(const float* PK_RESTRICT x, int rows, int in, int out,
                                         const uint16_t* PK_RESTRICT w, const float* PK_RESTRICT bias,
                                         float* PK_RESTRICT y, int from, int to, const float* PK_RESTRICT halves) {
   int col = from;
@@ -501,7 +527,7 @@ PK_TARGET_512 void ProjectTile(const float* x, int in, int out, const int8_t* w,
 }
 
 // The columns from `from` on in tiles of 64 (a cache line of each weight row) and 32; returns the first one left.
-int MatMulBlockInt8Avx512(const float* x, int rows, int in, int out, const int8_t* w, const float* bias, float* y,
+inline int MatMulBlockInt8Avx512(const float* x, int rows, int in, int out, const int8_t* w, const float* bias, float* y,
                           int from, int to) {
   for (int width; (width = std::min(64, to - from)) >= 32; from += width & ~31) {
     ForRowTiles<kZmmRows>(rows, [&]<int R>(int r) {
@@ -554,7 +580,7 @@ PK_TARGET_AVX2_FMA void MatMulStrip16Int8Avx2(const float* PK_RESTRICT x, int in
   }
 }
 
-PK_TARGET_AVX2_FMA void MatMulBlockInt8Avx2(const float* PK_RESTRICT x, int rows, int in, int out,
+PK_TARGET_AVX2_FMA inline void MatMulBlockInt8Avx2(const float* PK_RESTRICT x, int rows, int in, int out,
                                             const int8_t* PK_RESTRICT w,
                                             const float* PK_RESTRICT bias, float* PK_RESTRICT y, int from, int to) {
   int col = from;
@@ -651,7 +677,7 @@ PK_TARGET_512 void MatMulTile32Fp32Avx512(const float* PK_RESTRICT x, int in, in
 
 // The columns of one Q4 group as floats, for kLen rows `stride` bytes apart. A row has only 16 weight values,
 // so each is scaled once and looked up by its 4 bits.
-PK_TARGET_512 void UnpackQ4TileAvx512(const uint8_t* PK_RESTRICT blk, size_t stride, int kLen, float* PK_RESTRICT dst,
+PK_TARGET_512 inline void UnpackQ4TileAvx512(const uint8_t* PK_RESTRICT blk, size_t stride, int kLen, float* PK_RESTRICT dst,
                                       const float* PK_RESTRICT halves) {
   const __m512 levels = _mm512_setr_ps(-8, -7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7);
   for (int kk = 0; kk < kLen; ++kk, blk += stride, dst += 32) {
@@ -700,7 +726,7 @@ PK_TARGET_AVX2_FMA void MatMulTile16Fp32Avx2(const float* PK_RESTRICT x, int in,
   }
 }
 
-PK_TARGET_AVX2_FMA void MatMulBlockQ4Avx2(const float* PK_RESTRICT x, int rows, int in, int out,
+PK_TARGET_AVX2_FMA inline void MatMulBlockQ4Avx2(const float* PK_RESTRICT x, int rows, int in, int out,
                                           const uint8_t* PK_RESTRICT q4, const float* PK_RESTRICT bias,
                                           float* PK_RESTRICT y, int from, int to, const float* PK_RESTRICT halves) {
   // Unpack each 128x32 Q4 tile (16 KiB, L1D-resident) once and reuse scaled FP32 weights across all rows.
@@ -777,7 +803,7 @@ PK_TARGET_F16C void MatMulTransposedTileFp16Avx2(const float* PK_RESTRICT x, int
   }
 }
 
-PK_TARGET_F16C void MatMulTransposedBlockFp16Avx2(const float* PK_RESTRICT x, int rows, int in, int out,
+PK_TARGET_F16C inline void MatMulTransposedBlockFp16Avx2(const float* PK_RESTRICT x, int rows, int in, int out,
                                                   const uint16_t* PK_RESTRICT w, float* PK_RESTRICT y, int from, int to,
                                                   const float* PK_RESTRICT halves) {
   int b = 0;
@@ -889,7 +915,7 @@ PK_TARGET_512DQ void VocabTile(const float* x, int in, int out, const int8_t* w,
 }
 
 // The words from `from` on; returns the first one left.
-int VocabBlockAvx512(const float* x, int rows, int in, int out, const int8_t* w, const float* scales, float* y,
+inline int VocabBlockAvx512(const float* x, int rows, int in, int out, const int8_t* w, const float* scales, float* y,
                      int from, int to) {
   constexpr int kWords = 12;  // every tile below divides it
   for (; from + kWords <= to; from += kWords) {
@@ -904,7 +930,7 @@ int VocabBlockAvx512(const float* x, int rows, int in, int out, const int8_t* w,
   return from;
 }
 
-PK_TARGET_AVX2_FMA void MatMulTransposedBlockInt8Avx2(const float* PK_RESTRICT x, int rows, int in, int out,
+PK_TARGET_AVX2_FMA inline void MatMulTransposedBlockInt8Avx2(const float* PK_RESTRICT x, int rows, int in, int out,
                                                       const int8_t* PK_RESTRICT w, const float* PK_RESTRICT scales,
                                                       float* PK_RESTRICT y, int from, int to) {
   if (in % 8 == 0 && X86Features().avx512dq) from = VocabBlockAvx512(x, rows, in, out, w, scales, y, from, to);
@@ -934,7 +960,7 @@ PK_TARGET_AVX2_FMA void MatMulTransposedBlockInt8Avx2(const float* PK_RESTRICT x
   }
 }
 
-PK_TARGET_AVX2_FMA void GeluAvx2(float* PK_RESTRICT data, int n) {
+PK_TARGET_AVX2_FMA inline void GeluAvx2(float* PK_RESTRICT data, int n) {
   const __m256 vhalf = _mm256_set1_ps(0.5f);
   const __m256 vone = _mm256_set1_ps(1.0f);
   const __m256 vnegone = _mm256_set1_ps(-1.0f);
@@ -970,7 +996,7 @@ PK_TARGET_AVX2_FMA void GeluAvx2(float* PK_RESTRICT data, int n) {
 #endif
 
 #if PK_HAS_NEON
-void AddScaledNeon(float* PK_RESTRICT y, const float* PK_RESTRICT row, float a, int n) {
+inline void AddScaledNeon(float* PK_RESTRICT y, const float* PK_RESTRICT row, float a, int n) {
   float32x4_t va = vdupq_n_f32(a);
   int i = 0;
   for (; i + 8 <= n; i += 8) {
@@ -981,7 +1007,7 @@ void AddScaledNeon(float* PK_RESTRICT y, const float* PK_RESTRICT row, float a, 
   for (; i < n; i++) y[i] += a * row[i];
 }
 
-void AddScaledFp16Neon(float* PK_RESTRICT y, const uint16_t* PK_RESTRICT row, float a, int n,
+inline void AddScaledFp16Neon(float* PK_RESTRICT y, const uint16_t* PK_RESTRICT row, float a, int n,
                        const float* PK_RESTRICT halves) {
   float32x4_t va = vdupq_n_f32(a);
   int i = 0;
@@ -997,7 +1023,7 @@ void AddScaledFp16Neon(float* PK_RESTRICT y, const uint16_t* PK_RESTRICT row, fl
   for (; i < n; i++) y[i] += a * halves[row[i]];
 }
 
-float DotProductNeon(const float* PK_RESTRICT a, const float* PK_RESTRICT b, int n) {
+inline float DotProductNeon(const float* PK_RESTRICT a, const float* PK_RESTRICT b, int n) {
   float32x4_t acc0 = vdupq_n_f32(0.0f);
   float32x4_t acc1 = vdupq_n_f32(0.0f);
   int i = 0;
@@ -1011,7 +1037,32 @@ float DotProductNeon(const float* PK_RESTRICT a, const float* PK_RESTRICT b, int
   return dot;
 }
 
-void LayerNormRowNeon(const float* xr, int n, const float* PK_RESTRICT w, const float* PK_RESTRICT b, float* yr,
+inline float DotProductInt8KeyNeon(const float* PK_RESTRICT q, const int8_t* PK_RESTRICT k, float scale, int n) {
+  float32x4_t acc0 = vdupq_n_f32(0.0f);
+  float32x4_t acc1 = vdupq_n_f32(0.0f);
+  float32x4_t acc2 = vdupq_n_f32(0.0f);
+  float32x4_t acc3 = vdupq_n_f32(0.0f);
+  int i = 0;
+  for (; i + 16 <= n; i += 16) {
+    int8x16_t q8 = vld1q_s8(k + i);
+    int16x8_t lo = vmovl_s8(vget_low_s8(q8));
+    int16x8_t hi = vmovl_s8(vget_high_s8(q8));
+    acc0 = vfmaq_f32(acc0, vld1q_f32(q + i), vcvtq_f32_s32(vmovl_s16(vget_low_s16(lo))));
+    acc1 = vfmaq_f32(acc1, vld1q_f32(q + i + 4), vcvtq_f32_s32(vmovl_s16(vget_high_s16(lo))));
+    acc2 = vfmaq_f32(acc2, vld1q_f32(q + i + 8), vcvtq_f32_s32(vmovl_s16(vget_low_s16(hi))));
+    acc3 = vfmaq_f32(acc3, vld1q_f32(q + i + 12), vcvtq_f32_s32(vmovl_s16(vget_high_s16(hi))));
+  }
+  for (; i + 8 <= n; i += 8) {
+    int16x8_t q16 = vmovl_s8(vld1_s8(k + i));
+    acc0 = vfmaq_f32(acc0, vld1q_f32(q + i), vcvtq_f32_s32(vmovl_s16(vget_low_s16(q16))));
+    acc1 = vfmaq_f32(acc1, vld1q_f32(q + i + 4), vcvtq_f32_s32(vmovl_s16(vget_high_s16(q16))));
+  }
+  float dot = vaddvq_f32(vaddq_f32(vaddq_f32(acc0, acc1), vaddq_f32(acc2, acc3)));
+  for (; i < n; i++) dot += q[i] * static_cast<float>(k[i]);
+  return dot * scale;
+}
+
+inline void LayerNormRowNeon(const float* xr, int n, const float* PK_RESTRICT w, const float* PK_RESTRICT b, float* yr,
                       float eps = kLayerNormEps) {
   float32x4_t sum0 = vdupq_n_f32(0.0f);
   float32x4_t sum1 = vdupq_n_f32(0.0f);
@@ -1059,9 +1110,6 @@ void LayerNormRowNeon(const float* xr, int n, const float* PK_RESTRICT w, const 
   }
   for (; i < n; i++) yr[i] = (xr[i] - mean) * scale * w[i] + b[i];
 }
-#endif
-
-#if PK_ARM_NEON
 
 inline float32x4_t FastExpNegNeon(float32x4_t x) {
   const float32x4_t vMin = vdupq_n_f32(-87.3365f);
@@ -1090,7 +1138,7 @@ inline float32x4_t FastExpNegNeon(float32x4_t x) {
   return vreinterpretq_f32_u32(vandq_u32(mask, vreinterpretq_u32_f32(vmulq_f32(p, pow2))));
 }
 
-double SumExpNegNeon(const float* PK_RESTRICT logits, float most, int count) {
+inline double SumExpNegNeon(const float* PK_RESTRICT logits, float most, int count) {
   float32x4_t vmost = vdupq_n_f32(most);
   float32x4_t acc = vdupq_n_f32(0.0f);
   int i = 0;
@@ -1101,8 +1149,11 @@ double SumExpNegNeon(const float* PK_RESTRICT logits, float most, int count) {
   for (; i < count; i++) sum += std::exp(static_cast<double>(logits[i] - most));
   return sum;
 }
+#endif
 
-void GeluNeon(float* PK_RESTRICT data, int n) {
+#if PK_ARM_NEON
+
+inline void GeluNeon(float* PK_RESTRICT data, int n) {
   const float32x4_t vhalf = vdupq_n_f32(0.5f);
   const float32x4_t vone = vdupq_n_f32(1.0f);
   const float32x4_t vnegone = vdupq_n_f32(-1.0f);
@@ -1166,7 +1217,7 @@ void MatMulStrip8Fp16Neon(const float* PK_RESTRICT x, int in, int out, const uin
   }
 }
 
-void MatMulBlockFp16Neon(const float* PK_RESTRICT x, int rows, int in, int out, const uint16_t* PK_RESTRICT w,
+inline void MatMulBlockFp16Neon(const float* PK_RESTRICT x, int rows, int in, int out, const uint16_t* PK_RESTRICT w,
                          const float* PK_RESTRICT bias, float* PK_RESTRICT y, int from, int to,
                          const float* PK_RESTRICT halves) {
   int col = from;
@@ -1224,7 +1275,7 @@ void MatMulStrip8Int8Neon(const float* PK_RESTRICT x, int in, int out, const int
   }
 }
 
-void MatMulBlockInt8Neon(const float* PK_RESTRICT x, int rows, int in, int out, const int8_t* PK_RESTRICT w,
+inline void MatMulBlockInt8Neon(const float* PK_RESTRICT x, int rows, int in, int out, const int8_t* PK_RESTRICT w,
                          const float* PK_RESTRICT scales, const float* PK_RESTRICT bias, float* PK_RESTRICT y,
                          int from, int to) {
   int col = from;
@@ -1296,7 +1347,7 @@ void MatMulStrip32Q4Neon(const float* PK_RESTRICT x, int in, int out, const uint
   }
 }
 
-void MatMulBlockQ4Neon(const float* PK_RESTRICT x, int rows, int in, int out, const uint8_t* PK_RESTRICT q4,
+inline void MatMulBlockQ4Neon(const float* PK_RESTRICT x, int rows, int in, int out, const uint8_t* PK_RESTRICT q4,
                        const float* PK_RESTRICT bias, float* PK_RESTRICT y, int from, int to,
                        const float* PK_RESTRICT halves) {
   for (int col = from; col + 32 <= to; col += 32) {
@@ -1347,7 +1398,7 @@ void MatMulTransposedTileFp16Neon(const float* PK_RESTRICT x, int in, int out, c
   }
 }
 
-void MatMulTransposedBlockFp16Neon(const float* PK_RESTRICT x, int rows, int in, int out,
+inline void MatMulTransposedBlockFp16Neon(const float* PK_RESTRICT x, int rows, int in, int out,
                                    const uint16_t* PK_RESTRICT w, float* PK_RESTRICT y, int from, int to,
                                    const float* PK_RESTRICT halves) {
   int b = 0;
@@ -1413,7 +1464,7 @@ void MatMulTransposedTileInt8Neon(const float* PK_RESTRICT x, int in, int out, c
   }
 }
 
-void MatMulTransposedBlockInt8Neon(const float* PK_RESTRICT x, int rows, int in, int out,
+inline void MatMulTransposedBlockInt8Neon(const float* PK_RESTRICT x, int rows, int in, int out,
                                    const int8_t* PK_RESTRICT w, const float* PK_RESTRICT scales,
                                    float* PK_RESTRICT y, int from, int to) {
   int b = 0;
@@ -1444,7 +1495,7 @@ void MatMulTransposedBlockInt8Neon(const float* PK_RESTRICT x, int rows, int in,
 #endif
 
 // y[0..n) += a * row[0..n), the loop every portable matrix product spends its time in.
-void AddScaled(float* PK_RESTRICT y, const float* PK_RESTRICT row, float a, int n) {
+inline void AddScaled(float* PK_RESTRICT y, const float* PK_RESTRICT row, float a, int n) {
 #if PK_X86_SIMD
   if (X86Features().avx2Fma) {
     AddScaledAvx2(y, row, a, n);
@@ -1458,7 +1509,7 @@ void AddScaled(float* PK_RESTRICT y, const float* PK_RESTRICT row, float a, int 
 }
 
 #if !PK_USE_APPLE_ACCELERATE
-void AddScaledFp16(float* PK_RESTRICT y, const uint16_t* PK_RESTRICT row, float a, int n) {
+inline void AddScaledFp16(float* PK_RESTRICT y, const uint16_t* PK_RESTRICT row, float a, int n) {
 #if PK_X86_SIMD
   if (X86Features().avx2Fma && X86Features().f16c) {
     AddScaledFp16Avx2(y, row, a, n, Halves());
@@ -1473,7 +1524,7 @@ void AddScaledFp16(float* PK_RESTRICT y, const uint16_t* PK_RESTRICT row, float 
 }
 #endif
 
-float DotProduct(const float* PK_RESTRICT a, const float* PK_RESTRICT b, int n) {
+inline float DotProduct(const float* PK_RESTRICT a, const float* PK_RESTRICT b, int n) {
 #if PK_X86_SIMD
   if (X86Features().avx2Fma) return DotProductAvx2(a, b, n);
 #elif PK_HAS_NEON
@@ -1484,11 +1535,21 @@ float DotProduct(const float* PK_RESTRICT a, const float* PK_RESTRICT b, int n) 
   return dot;
 }
 
-#if !PK_USE_APPLE_ACCELERATE
-double SumExpNeg(const float* PK_RESTRICT logits, float most, int count) {
+inline float DotProductInt8Key(const float* PK_RESTRICT q, const int8_t* PK_RESTRICT k, float scale, int n) {
+#if PK_X86_SIMD
+  if (X86Features().avx2Fma) return DotProductInt8KeyAvx2(q, k, scale, n);
+#elif PK_HAS_NEON
+  return DotProductInt8KeyNeon(q, k, scale, n);
+#endif
+  float sum = 0.0f;
+  for (int i = 0; i < n; ++i) sum += q[i] * static_cast<float>(k[i]);
+  return sum * scale;
+}
+
+inline double SumExpNeg(const float* PK_RESTRICT logits, float most, int count) {
 #if PK_X86_SIMD
   if (X86Features().avx2Fma) return SumExpNegAvx2(logits, most, count);
-#elif PK_ARM_NEON
+#elif PK_HAS_NEON
   return SumExpNegNeon(logits, most, count);
 #endif
   double sum = 0.0;
@@ -1496,7 +1557,8 @@ double SumExpNeg(const float* PK_RESTRICT logits, float most, int count) {
   return sum;
 }
 
-void GeluRange(float* PK_RESTRICT data, int n) {
+#if !PK_USE_APPLE_ACCELERATE
+inline void GeluRange(float* PK_RESTRICT data, int n) {
 #if PK_X86_SIMD
   if (X86Features().avx2Fma) {
     GeluAvx2(data, n);
@@ -1513,7 +1575,7 @@ void GeluRange(float* PK_RESTRICT data, int n) {
 }
 #endif
 
-void WidenFp16Row(const uint16_t* src, float* dst, int count) {
+inline void WidenFp16Row(const uint16_t* src, float* dst, int count) {
 #if (PK_USE_APPLE_ACCELERATE && defined(__aarch64__)) || PK_ARM_NEON
   int i = 0;
   for (; i + 8 <= count; i += 8) {
@@ -1537,7 +1599,7 @@ void WidenFp16Row(const uint16_t* src, float* dst, int count) {
 #endif
 }
 
-void NarrowFp16Row(const float* src, uint16_t* dst, int count) {
+inline void NarrowFp16Row(const float* src, uint16_t* dst, int count) {
 #if (PK_USE_APPLE_ACCELERATE && defined(__aarch64__)) || PK_ARM_NEON
   int i = 0;
   for (; i + 8 <= count; i += 8) {
@@ -1556,7 +1618,7 @@ void NarrowFp16Row(const float* src, uint16_t* dst, int count) {
 #endif
 }
 
-void DequantizeInt8Row(const int8_t* src, float scale, float* dst, int count) {
+inline void DequantizeInt8Row(const int8_t* src, float scale, float* dst, int count) {
 #if PK_HAS_NEON
   int i = 0;
   float32x4_t vscale = vdupq_n_f32(scale);
@@ -1587,14 +1649,13 @@ void DequantizeInt8Row(const int8_t* src, float scale, float* dst, int count) {
 #endif
 }
 
-#if PK_USE_APPLE_ACCELERATE
-void DequantizeQ4Row(const uint8_t* PK_RESTRICT src, int cols, float* PK_RESTRICT dst) {
+inline void DequantizeQ4Row(const uint8_t* PK_RESTRICT src, int cols, float* PK_RESTRICT dst) {
   const int groups = cols >> 5;
 #if PK_HAS_NEON
   const uint8x16_t mask0f = vdupq_n_u8(0x0F);
   const int8x16_t bias8 = vdupq_n_s8(8);
   for (int g = 0; g < groups; ++g) {
-    const uint8_t* blk = src + static_cast<size_t>(g) * 18;
+    const uint8_t* blk = src + static_cast<size_t>(g) * kQ4BlockBytes;
     const float32x4_t vscale = vcvt_f32_f16(vreinterpret_f16_u16(vdup_n_u16(Q4ScaleBits(blk))));
     const uint8x16_t packed = vld1q_u8(blk + 2);
     const int8x16_t lo = vsubq_s8(vreinterpretq_s8_u8(vandq_u8(packed, mask0f)), bias8);
@@ -1616,7 +1677,7 @@ void DequantizeQ4Row(const uint8_t* PK_RESTRICT src, int cols, float* PK_RESTRIC
 #else
   const float* halves = Halves();
   for (int g = 0; g < groups; ++g) {
-    const uint8_t* blk = src + static_cast<size_t>(g) * 18;
+    const uint8_t* blk = src + static_cast<size_t>(g) * kQ4BlockBytes;
     const float s = halves[Q4ScaleBits(blk)];
     float* out = dst + static_cast<size_t>(g) * 32;
     for (int i = 0; i < 16; ++i) {
@@ -1627,9 +1688,63 @@ void DequantizeQ4Row(const uint8_t* PK_RESTRICT src, int cols, float* PK_RESTRIC
   }
 #endif
 }
-#endif
 
-void LayerNormRow(const float* xr, int n, const float* w, const float* b, float* yr, float eps = kLayerNormEps) {
+inline void MatMulColsRangeQ4(const float* x, int rows, int in, int out, const uint8_t* q4, const float* bias,
+                              float* y, int from, int to) {
+  if (from >= to) return;
+#if PK_USE_APPLE_ACCELERATE
+  if (__builtin_available(macOS 13.3, iOS 16.4, *)) {
+    const int cols = to - from;
+    const int groups = out >> 5;
+    const int gFrom = from >> 5;
+    const size_t rowQ4Bytes = static_cast<size_t>(groups) * kQ4BlockBytes;
+    constexpr int kTileIn = 128;  // bounds per-thread tile to <= 512 KiB on Apple Silicon AMX
+    ScratchBuffer<float> tile(static_cast<size_t>(std::min(in, kTileIn)) * cols);
+    for (int k0 = 0; k0 < in; k0 += kTileIn) {
+      const int kCnt = std::min(kTileIn, in - k0);
+      for (int ki = 0; ki < kCnt; ++ki) {
+        DequantizeQ4Row(q4 + static_cast<size_t>(k0 + ki) * rowQ4Bytes + static_cast<size_t>(gFrom) * kQ4BlockBytes,
+                        cols, tile.data() + static_cast<size_t>(ki) * cols);
+      }
+      cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans, rows, cols, kCnt, 1.0f, x + k0, in, tile.data(), cols,
+                  k0 == 0 ? 0.0f : 1.0f, y + from, out);
+    }
+    if (bias) {
+      for (int r = 0; r < rows; ++r) {
+        float* yr = y + static_cast<size_t>(r) * out + from;
+        vDSP_vadd(yr, 1, bias + from, 1, yr, 1, static_cast<vDSP_Length>(cols));
+      }
+    }
+    return;
+  }
+#elif PK_X86_SIMD
+  if (X86Features().avx2Fma) {
+    MatMulBlockQ4Avx2(x, rows, in, out, q4, bias, y, from, to, Halves());
+    return;
+  }
+#elif PK_ARM_NEON
+  MatMulBlockQ4Neon(x, rows, in, out, q4, bias, y, from, to, Halves());
+  return;
+#endif
+  const int groups = out >> 5;
+  float row[32];
+  for (int col = from; col + 32 <= to; col += 32) {
+    const int g = col >> 5;
+    for (int b = 0; b < rows; ++b) {
+      float* dst = y + static_cast<size_t>(b) * out + col;
+      if (bias) std::copy_n(bias + col, 32, dst);
+      else std::fill_n(dst, 32, 0.0f);
+    }
+    for (int k = 0; k < in; ++k) {
+      DequantizeQ4Row(q4 + (static_cast<size_t>(k) * groups + g) * kQ4BlockBytes, 32, row);
+      for (int b = 0; b < rows; ++b) {
+        AddScaled(y + static_cast<size_t>(b) * out + col, row, x[static_cast<size_t>(b) * in + k], 32);
+      }
+    }
+  }
+}
+
+inline void LayerNormRow(const float* xr, int n, const float* w, const float* b, float* yr, float eps = kLayerNormEps) {
 #if PK_X86_SIMD
   if (X86Features().avx2Fma) {
     LayerNormRowAvx2(xr, n, w, b, yr, eps);
@@ -1651,14 +1766,14 @@ void LayerNormRow(const float* xr, int n, const float* w, const float* b, float*
 }
 
 #if PK_USE_APPLE_ACCELERATE
-void LayerNorm(const float* x, int rows, int n, const std::vector<float>& w, const std::vector<float>& b, float* y) {
+inline void LayerNorm(const float* x, int rows, int n, const std::vector<float>& w, const std::vector<float>& b, float* y) {
   for (int r = 0; r < rows; r++) {
     LayerNormRow(x + static_cast<size_t>(r) * n, n, w.data(), b.data(), y + static_cast<size_t>(r) * n);
   }
 }
 #endif
 
-void MergeLogSumExp(double& rowMax, double& rowSum, double tileMax, double tileSum) {
+inline void MergeLogSumExp(double& rowMax, double& rowSum, double tileMax, double tileSum) {
   if (rowSum == 0.0) {
     rowMax = tileMax;
     rowSum = tileSum;
@@ -1670,6 +1785,8 @@ void MergeLogSumExp(double& rowMax, double& rowSum, double tileMax, double tileS
   }
 }
 
-}  // namespace
+}  // namespace Kernels
+
+using namespace Kernels;
 
 }  // namespace ProjectKey
