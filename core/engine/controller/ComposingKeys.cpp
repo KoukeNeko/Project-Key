@@ -270,6 +270,7 @@ bool Controller::composingBackspace() {
   } else {
     composer_->backspace();
   }
+  if (composer_->isEmpty()) zhuyinKeys_.clear();  // what is typed next still follows capital_
   typed_ = !cursorMoved_;
   refresh();
   return true;
@@ -318,7 +319,7 @@ void Controller::beginComposition() {
   // English mode, which the app types itself (#74).
   if (recentText_.empty()) recentText_ = before;
   composer_->setTextBefore(before);
-  if (capital_ && zhuyinComposer()) zhuyinComposer()->setLeadingCapital(capital_);
+  if (zhuyinComposer()) zhuyinComposer()->setLeadingCapital(capital_);
   if (capital_) {
     recentText_ = std::string(1, capital_);  // what the app typed right before the composition
     boundaryOnly_ = false;

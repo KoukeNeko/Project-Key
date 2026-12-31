@@ -9337,6 +9337,17 @@ int main(int argc, char** argv) {
              {"rtx5090", "rtx5090"},
              {"rx7800xt", "rx7800xt"},
              {"asdf1234", "asdf1234"},
+             // Digits after capitals the app typed, unless they spell Zhuyin.
+             {"CT111", "CT111"},
+             {"ji3CT111", "我CT111"},
+             {"CT111su3", "CT111你"},
+             {"CT122u03", "CT12點"},
+             {"CT2026-12-27", "CT2026-12-27"},
+             {"RTX5090", "RTX5090"},
+             {"A4", "A4"},
+             {"A45j3", "A4主"},
+             {"T1u3", "T比"},
+             {"A284", "A大"},
              {"ji3g4snowlinouo", "我是snowlinouo"},
              {"snowlinouoji3", "snowlinouo我"},
              {"sucl3", "你好"},
@@ -9352,6 +9363,21 @@ int main(int argc, char** argv) {
                      keys.c_str(), got.c_str(), expected.c_str());
       }
       assert(got == expected);
+    }
+
+    // The capital still counts once Backspace empties the composition, until Backspace in the app deletes it too.
+    for (const char* first : {"A4", "A1"}) {
+      ctrl.reset();
+      host.committed.clear();
+      typeRaw(first);
+      assert(ctrl.handleKey(Special(ProjectKey::Key::kBackspace)) && host.marked.empty());
+      typeRaw("4");
+      assert(host.committed == "A" && host.marked == "4");
+      assert(ctrl.handleKey(Special(ProjectKey::Key::kBackspace)) && host.marked.empty());
+      assert(!ctrl.handleKey(Special(ProjectKey::Key::kBackspace)));
+      host.committed.clear();
+      typeRaw("4");
+      assert(host.marked == "ˋ");
     }
 
     // Tab switches to English for unknown Latin / email tokens, but stays in Chinese for pure numbers.
