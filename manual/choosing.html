@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>選字與修正 · Project Key 使用手冊</title>
+<meta name="description" content="可以先打完整句，再回頭修正選錯的詞，不需要逐字確認。">
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/manual/choosing.html">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F2F0EA">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Project Key 使用手冊">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/manual/choosing.html">
+<meta property="og:title" content="選字與修正">
+<meta property="og:description" content="可以先打完整句，再回頭修正選錯的詞，不需要逐字確認。">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Project Key 中文輸入法">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="../theme.js"></script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+<header class="top">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="tree">目錄</button>
+  <a class="brand" href="../"><img src="../icon.svg" alt="" width="24" height="24">Project Key</a>
+  <nav class="books" aria-label="文件"><a class="wiki" href="../manual/" aria-current=true>使用手冊</a><a class="wiki" href="../wiki/">Wiki</a></nav>
+  <button class="find" type="button">搜尋 <kbd>/</kbd></button>
+  <a class="gh" href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a>
+  <button class="theme" type="button" aria-label="暗色模式"></button>
+</header>
+<div class="cols">
+  <nav class="tree" id="tree" aria-label="Project Key 使用手冊頁面">
+    <ul><li><a href="./">使用手冊</a></li><li><a href="install.html">安裝與加入輸入法</a><ul><li><a href="first-sentence.html">打出第一句話</a></li></ul></li><li><a href="typing.html">輸入文字</a><ul><li><a href="zhuyin.html">注音</a></li><li><a href="pinyin.html">拼音與雙拼</a></li><li><a href="english.html">中英混打</a></li><li><a href="punctuation.html">標點、符號與表情</a></li><li><a href="japanese.html">日文（Beta）</a></li></ul></li><li><a href="choosing.html" aria-current="page">選字與修正</a><ul><li><a href="words.html">自訂詞與學習</a></li></ul></li><li><a href="tools.html">其他功能</a><ul><li><a href="voice.html">語音輸入（Beta）</a></li><li><a href="games.html">遊戲模式（Alpha）</a></li></ul></li><li><a href="settings.html">調整設定</a></li><li><a href="troubleshooting.html">疑難排解</a></li><li><a href="update.html">更新、移除與個人資料</a></li><li><a href="next.html">下一版的功能</a></li></ul>
+    <p class="stamp">適用版本 <a href="https://github.com/KoukeNeko/Project-Key/releases/tag/v0.21.5">0.21.5</a></p>
+  </nav>
+  <main id="main">
+    
+    <article>
+<h1>選字與修正</h1>
+<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#修正一個詞">修正一個詞</a></li><li class="h2"><a href="#檢查可能選錯的詞">檢查可能選錯的詞</a></li><li class="h2"><a href="#候選視窗的按鍵">候選視窗的按鍵</a></li><li class="h2"><a href="#送出後重選">送出後重選</a></li></ul></details>
+<p>可以先打完整句，再回頭修正選錯的詞，不需要逐字確認。</p>
+<h2 id="修正一個詞">修正一個詞</h2>
+<p>假設句子中的「程式」被轉成「城市」：</p>
+<ol>
+<li>用 <code>←</code>、<code>→</code> 移動游標。Windows 與 Linux 移到「城市」前面，macOS 移到「城市」後面。</li>
+<li>按 <code>↓</code> 開啟候選字。</li>
+<li>按「程式」對應的數字鍵。</li>
+<li>按 <code>Enter</code> 送出整句。</li>
+</ol>
+<p>兩種系統的差異來自「組字與選字」頁的「選字起點」，可以改成自己習慣的方式。</p>
+<h2 id="檢查可能選錯的詞">檢查可能選錯的詞</h2>
+<p>Project Key 會判斷哪些詞可能選錯。開啟候選字後，按 <code>Tab</code> 跳到下一個這樣的詞，按 <code>Shift+Tab</code> 回到上一個。選完一個詞後，也會自動跳到下一個。拼音不適用。</p>
+<p>想在輸入時就看到標示，請到「外觀與顯示」頁，將「整句預覽」的「輸入時」改為「有可疑字時」。候選視窗上方會列出整句，並在可能選錯的詞加上底線。</p>
+<h2 id="候選視窗的按鍵">候選視窗的按鍵</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>按鍵</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>1</code>–<code>9</code></td>
+<td>選取該編號的候選字。每列預設 6 個</td>
+</tr>
+<tr>
+<td><code>←</code>、<code>→</code></td>
+<td>移動選取</td>
+</tr>
+<tr>
+<td><code>↓</code>、<code>↑</code></td>
+<td>展開並移到下一列、上一列</td>
+</tr>
+<tr>
+<td><code>Enter</code></td>
+<td>選取反白的候選字</td>
+</tr>
+<tr>
+<td><code>Shift+Enter</code></td>
+<td>修正讀音，適用於注音</td>
+</tr>
+<tr>
+<td><code>Esc</code></td>
+<td>收合或關閉候選字，返回組字</td>
+</tr>
+</tbody>
+</table></div>
+<p>「候選字排列」設為直式時，<code>↑</code>、<code>↓</code> 移動選取，<code>←</code>、<code>→</code> 翻頁，沒有展開的格線。</p>
+<p>也可以用滑鼠點選。候選字的加入、排除與忘記，見<a href="words.html">自訂詞與學習</a>。</p>
+<h2 id="送出後重選">送出後重選</h2>
+<p>已經送出才發現選錯時，可以重選。這項功能適用於繁體注音的整句輸入，預設關閉，請先在「中文」頁開啟「送出後重選注音詞（Shift+Backspace）」。</p>
+<ol>
+<li>以 <code>Enter</code> 或 <code>Tab</code> 送出後，在 10 秒內按 <code>Shift+Backspace</code>。</li>
+<li>按 <code>Ctrl+←</code>、<code>Ctrl+→</code> 切換詞語，macOS 為 <code>⌥←</code>、<code>⌥→</code>。</li>
+<li>用方向鍵選字，按 <code>Enter</code> 確認。按 <code>Esc</code> 保留原文。</li>
+</ol>
+<p>程式必須提供游標前的文字，部分程式無法使用。</p>
+
+    </article>
+    <nav class="near" aria-label="前後頁"><a class="prev" rel="prev" href="japanese.html"><small>上一頁</small>日文（Beta）</a><a class="next" rel="next" href="words.html"><small>下一頁</small>自訂詞與學習</a></nav>
+  </main>
+  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#修正一個詞">修正一個詞</a></li><li class="h2"><a href="#檢查可能選錯的詞">檢查可能選錯的詞</a></li><li class="h2"><a href="#候選視窗的按鍵">候選視窗的按鍵</a></li><li class="h2"><a href="#送出後重選">送出後重選</a></li></ul></nav>
+</div>
+<dialog class="view" aria-label="架構圖">
+  <form method="dialog"><button>關閉</button></form>
+  <div></div>
+</dialog>
+<dialog class="search" aria-label="搜尋Project Key 使用手冊">
+  <form method="dialog"><input type="search" aria-label="搜尋" placeholder="搜尋" autocomplete="off" spellcheck="false" autofocus><button>關閉</button></form>
+  <p role="status"></p>
+  <ol></ol>
+</dialog>
+</body>
+</html>

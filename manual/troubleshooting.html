@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>疑難排解 · Project Key 使用手冊</title>
+<meta name="description" content="結束「系統設定」，在終端機執行下列指令清除清單的快取，再重新開啟「系統設定 → 鍵盤 → 輸入方式」。系統會重建這份清單。">
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/manual/troubleshooting.html">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F2F0EA">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Project Key 使用手冊">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/manual/troubleshooting.html">
+<meta property="og:title" content="疑難排解">
+<meta property="og:description" content="結束「系統設定」，在終端機執行下列指令清除清單的快取，再重新開啟「系統設定 → 鍵盤 → 輸入方式」。系統會重建這份清單。">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Project Key 中文輸入法">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="../theme.js"></script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+<header class="top">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="tree">目錄</button>
+  <a class="brand" href="../"><img src="../icon.svg" alt="" width="24" height="24">Project Key</a>
+  <nav class="books" aria-label="文件"><a class="wiki" href="../manual/" aria-current=true>使用手冊</a><a class="wiki" href="../wiki/">Wiki</a></nav>
+  <button class="find" type="button">搜尋 <kbd>/</kbd></button>
+  <a class="gh" href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a>
+  <button class="theme" type="button" aria-label="暗色模式"></button>
+</header>
+<div class="cols">
+  <nav class="tree" id="tree" aria-label="Project Key 使用手冊頁面">
+    <ul><li><a href="./">使用手冊</a></li><li><a href="install.html">安裝與加入輸入法</a><ul><li><a href="first-sentence.html">打出第一句話</a></li></ul></li><li><a href="typing.html">輸入文字</a><ul><li><a href="zhuyin.html">注音</a></li><li><a href="pinyin.html">拼音與雙拼</a></li><li><a href="english.html">中英混打</a></li><li><a href="punctuation.html">標點、符號與表情</a></li><li><a href="japanese.html">日文（Beta）</a></li></ul></li><li><a href="choosing.html">選字與修正</a><ul><li><a href="words.html">自訂詞與學習</a></li></ul></li><li><a href="tools.html">其他功能</a><ul><li><a href="voice.html">語音輸入（Beta）</a></li><li><a href="games.html">遊戲模式（Alpha）</a></li></ul></li><li><a href="settings.html">調整設定</a></li><li><a href="troubleshooting.html" aria-current="page">疑難排解</a></li><li><a href="update.html">更新、移除與個人資料</a></li><li><a href="next.html">下一版的功能</a></li></ul>
+    <p class="stamp">適用版本 <a href="https://github.com/KoukeNeko/Project-Key/releases/tag/v0.21.5">0.21.5</a></p>
+  </nav>
+  <main id="main">
+    
+    <article>
+<h1>疑難排解</h1>
+<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#安裝與切換">安裝與切換</a></li><li class="h3"><a href="#macos-的輸入方式清單沒有-project-key">macOS 的輸入方式清單沒有 Project Key</a></li><li class="h3"><a href="#windows-封鎖安裝程式">Windows 封鎖安裝程式</a></li><li class="h3"><a href="#linux-安裝後沒有候選視窗">Linux 安裝後沒有候選視窗</a></li><li class="h2"><a href="#輸入">輸入</a></li><li class="h3"><a href="#打出來的是英文">打出來的是英文</a></li><li class="h3"><a href="#英文或數字變得很寬">英文或數字變得很寬</a></li><li class="h3"><a href="#按逗號出現注音-ㄝ">按逗號出現注音 ㄝ</a></li><li class="h3"><a href="#數字變成中文">數字變成中文</a></li><li class="h3"><a href="#按-tab-沒有轉換語言">按 Tab 沒有轉換語言</a></li><li class="h3"><a href="#windows-遊戲中無法輸入">Windows 遊戲中無法輸入</a></li><li class="h2"><a href="#詞庫與學習">詞庫與學習</a></li><li class="h3"><a href="#選過的字沒有被記住">選過的字沒有被記住</a></li><li class="h3"><a href="#macos-無法讀取詞庫">macOS 無法讀取詞庫</a></li><li class="h3"><a href="#linux-出現鑰匙圈通知">Linux 出現鑰匙圈通知</a></li><li class="h2"><a href="#回報問題">回報問題</a></li></ul></details>
+<h2 id="安裝與切換">安裝與切換</h2>
+<h3 id="macos-的輸入方式清單沒有-project-key">macOS 的輸入方式清單沒有 Project Key</h3>
+<p>結束「系統設定」，在終端機執行下列指令清除清單的快取，再重新開啟「系統設定 → 鍵盤 → 輸入方式」。系統會重建這份清單。</p>
+<pre><code>cd &quot;$(getconf DARWIN_USER_CACHE_DIR)com.apple.Keyboard-Settings.extension&quot; &amp;&amp;
+  rm -f com.apple.IntlDataCache.le com.apple.IntlDataCache.le.kbdx
+</code></pre>
+<h3 id="windows-封鎖安裝程式">Windows 封鎖安裝程式</h3>
+<p>見<a href="install.html#核對-windows-安裝檔">核對 Windows 安裝檔</a>。</p>
+<h3 id="linux-安裝後沒有候選視窗">Linux 安裝後沒有候選視窗</h3>
+<ol>
+<li>登出再登入。GNOME 在登入時才載入擴充功能，首次安裝與每次更新後都需要。</li>
+<li>在 Fcitx5 的 Project Key 選單執行「檢查 Project Key 安裝」，依通知處理。</li>
+<li>仍無法顯示時，再執行一次<a href="install.html#linux">安裝指令</a>，它會修復設定。</li>
+</ol>
+<p>各桌面的支援情形見 <a href="../wiki/linux-desktop-guide.html">Linux 桌面整合與進階安裝</a>。</p>
+<h2 id="輸入">輸入</h2>
+<h3 id="打出來的是英文">打出來的是英文</h3>
+<p>單按 <code>Shift</code> 切換回中文。經常誤觸時，可在「快捷鍵」頁將「切換語言的 Shift」限定為左側或右側，或關閉「單按 Shift 切換語言」。</p>
+<h3 id="英文或數字變得很寬">英文或數字變得很寬</h3>
+<p>目前是全形。按 <code>Shift+Space</code> 或從輸入法選單切換回半形。不需要全形時，可在「快捷鍵」頁關閉「Shift+Space 切換全形」。</p>
+<h3 id="按逗號出現注音-ㄝ">按逗號出現注音 ㄝ</h3>
+<p>注音鍵盤的標點要搭配 <code>Shift</code> 或 <code>Ctrl</code>，見<a href="punctuation.html#注音模式的標點">注音模式的標點</a>。</p>
+<h3 id="數字變成中文">數字變成中文</h3>
+<p>按鍵正好拼成注音時以中文優先，例如 <code>284</code> 為「大」。從候選字的最後選取數字，或使用數字鍵盤。見<a href="english.html#輸入數字">輸入數字</a>。</p>
+<h3 id="按-tab-沒有轉換語言">按 Tab 沒有轉換語言</h3>
+<p>英文轉中文需要程式提供游標前的文字，部分終端機與舊式視窗無法使用。也請確認「快捷鍵」頁的「英文轉中文或日文」已開啟。</p>
+<h3 id="windows-遊戲中無法輸入">Windows 遊戲中無法輸入</h3>
+<p>Project Key 可能正在使用遊戲模式，工作列圖示會顯示 X。按聊天鍵後再按右 <code>Shift</code>，或關閉<a href="games.html">遊戲模式</a>。</p>
+<h2 id="詞庫與學習">詞庫與學習</h2>
+<h3 id="選過的字沒有被記住">選過的字沒有被記住</h3>
+<p>確認「詞庫與學習」頁的「記住選過的字」已開啟。單字需要有上下文才會記錄。</p>
+<p>macOS 與 Windows 的密碼管理員等敏感程式不會學習，Windows 上在沙盒中執行的市集 App 也不會。Linux 上標示為密碼或敏感內容的輸入欄不會學習。</p>
+<h3 id="macos-無法讀取詞庫">macOS 無法讀取詞庫</h3>
+<p>詞庫以鑰匙圈中的金鑰加密。在「詞庫與學習」頁按「授權存取鑰匙圈…」重新授權。請勿刪除鑰匙圈中的 <code>Project Key Local Storage</code>，刪除後無法再讀取既有的詞庫。</p>
+<h3 id="linux-出現鑰匙圈通知">Linux 出現鑰匙圈通知</h3>
+<p>桌面必須提供 Secret Service，例如 GNOME Keyring。鑰匙圈無法使用時，新的紀錄可能無法儲存。</p>
+<h2 id="回報問題">回報問題</h2>
+<ol>
+<li>開啟設定的「關於 → 自我診斷」。</li>
+<li>確認內容後，按「複製診斷資訊」。</li>
+<li>到 <a href="https://github.com/KoukeNeko/Project-Key/issues/new/choose">GitHub Issues</a> 貼上，並寫下重現步驟、使用的程式，以及預期與實際的結果。</li>
+</ol>
+<p>診斷資訊包含版本、執行環境與輸入設定，不含輸入內容、詞庫、學習紀錄或檔案路徑。</p>
+
+    </article>
+    <nav class="near" aria-label="前後頁"><a class="prev" rel="prev" href="settings.html"><small>上一頁</small>調整設定</a><a class="next" rel="next" href="update.html"><small>下一頁</small>更新、移除與個人資料</a></nav>
+  </main>
+  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#安裝與切換">安裝與切換</a></li><li class="h3"><a href="#macos-的輸入方式清單沒有-project-key">macOS 的輸入方式清單沒有 Project Key</a></li><li class="h3"><a href="#windows-封鎖安裝程式">Windows 封鎖安裝程式</a></li><li class="h3"><a href="#linux-安裝後沒有候選視窗">Linux 安裝後沒有候選視窗</a></li><li class="h2"><a href="#輸入">輸入</a></li><li class="h3"><a href="#打出來的是英文">打出來的是英文</a></li><li class="h3"><a href="#英文或數字變得很寬">英文或數字變得很寬</a></li><li class="h3"><a href="#按逗號出現注音-ㄝ">按逗號出現注音 ㄝ</a></li><li class="h3"><a href="#數字變成中文">數字變成中文</a></li><li class="h3"><a href="#按-tab-沒有轉換語言">按 Tab 沒有轉換語言</a></li><li class="h3"><a href="#windows-遊戲中無法輸入">Windows 遊戲中無法輸入</a></li><li class="h2"><a href="#詞庫與學習">詞庫與學習</a></li><li class="h3"><a href="#選過的字沒有被記住">選過的字沒有被記住</a></li><li class="h3"><a href="#macos-無法讀取詞庫">macOS 無法讀取詞庫</a></li><li class="h3"><a href="#linux-出現鑰匙圈通知">Linux 出現鑰匙圈通知</a></li><li class="h2"><a href="#回報問題">回報問題</a></li></ul></nav>
+</div>
+<dialog class="view" aria-label="架構圖">
+  <form method="dialog"><button>關閉</button></form>
+  <div></div>
+</dialog>
+<dialog class="search" aria-label="搜尋Project Key 使用手冊">
+  <form method="dialog"><input type="search" aria-label="搜尋" placeholder="搜尋" autocomplete="off" spellcheck="false" autofocus><button>關閉</button></form>
+  <p role="status"></p>
+  <ol></ol>
+</dialog>
+</body>
+</html>

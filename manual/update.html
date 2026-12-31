@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>更新、移除與個人資料 · Project Key 使用手冊</title>
+<meta name="description" content="有新版本時，輸入法選單會顯示更新提示。也可以到設定的「更新」頁查看。">
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/manual/update.html">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F2F0EA">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Project Key 使用手冊">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/manual/update.html">
+<meta property="og:title" content="更新、移除與個人資料">
+<meta property="og:description" content="有新版本時，輸入法選單會顯示更新提示。也可以到設定的「更新」頁查看。">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Project Key 中文輸入法">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="../theme.js"></script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+<header class="top">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="tree">目錄</button>
+  <a class="brand" href="../"><img src="../icon.svg" alt="" width="24" height="24">Project Key</a>
+  <nav class="books" aria-label="文件"><a class="wiki" href="../manual/" aria-current=true>使用手冊</a><a class="wiki" href="../wiki/">Wiki</a></nav>
+  <button class="find" type="button">搜尋 <kbd>/</kbd></button>
+  <a class="gh" href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a>
+  <button class="theme" type="button" aria-label="暗色模式"></button>
+</header>
+<div class="cols">
+  <nav class="tree" id="tree" aria-label="Project Key 使用手冊頁面">
+    <ul><li><a href="./">使用手冊</a></li><li><a href="install.html">安裝與加入輸入法</a><ul><li><a href="first-sentence.html">打出第一句話</a></li></ul></li><li><a href="typing.html">輸入文字</a><ul><li><a href="zhuyin.html">注音</a></li><li><a href="pinyin.html">拼音與雙拼</a></li><li><a href="english.html">中英混打</a></li><li><a href="punctuation.html">標點、符號與表情</a></li><li><a href="japanese.html">日文（Beta）</a></li></ul></li><li><a href="choosing.html">選字與修正</a><ul><li><a href="words.html">自訂詞與學習</a></li></ul></li><li><a href="tools.html">其他功能</a><ul><li><a href="voice.html">語音輸入（Beta）</a></li><li><a href="games.html">遊戲模式（Alpha）</a></li></ul></li><li><a href="settings.html">調整設定</a></li><li><a href="troubleshooting.html">疑難排解</a></li><li><a href="update.html" aria-current="page">更新、移除與個人資料</a></li><li><a href="next.html">下一版的功能</a></li></ul>
+    <p class="stamp">適用版本 <a href="https://github.com/KoukeNeko/Project-Key/releases/tag/v0.21.5">0.21.5</a></p>
+  </nav>
+  <main id="main">
+    
+    <article>
+<h1>更新、移除與個人資料</h1>
+<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#更新">更新</a></li><li class="h2"><a href="#移除">移除</a></li><li class="h2"><a href="#刪除個人資料">刪除個人資料</a></li><li class="h2"><a href="#移到另一台電腦">移到另一台電腦</a></li><li class="h2"><a href="#隱私">隱私</a></li></ul></details>
+<h2 id="更新">更新</h2>
+<p>有新版本時，輸入法選單會顯示更新提示。也可以到設定的「更新」頁查看。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>安裝方式</th>
+<th>更新方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>macOS 安裝程式</td>
+<td>在「更新」頁下載並安裝</td>
+</tr>
+<tr>
+<td>macOS Homebrew</td>
+<td><code>brew upgrade --cask project-key</code></td>
+</tr>
+<tr>
+<td>Windows 安裝程式</td>
+<td>在「更新」頁更新，或執行新版安裝程式</td>
+</tr>
+<tr>
+<td>Windows Scoop</td>
+<td><code>scoop update project-key</code></td>
+</tr>
+<tr>
+<td>Linux 安裝指令</td>
+<td>在「更新」頁更新，或再執行一次<a href="install.html#linux">安裝指令</a></td>
+</tr>
+<tr>
+<td>Linux Homebrew</td>
+<td>在「更新」頁更新，或執行 <code>brew upgrade fcitx5-projectkey</code> 後再執行 <code>projectkey-link</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>macOS 的選字模型隨程式更新。Windows 與 Linux 可以在「更新」頁單獨下載新的選字模型。</p>
+<h2 id="移除">移除</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>安裝方式</th>
+<th>移除方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>macOS 安裝程式</td>
+<td>從輸入方式清單移除 Project Key，再刪除下列兩個 App</td>
+</tr>
+<tr>
+<td>macOS Homebrew</td>
+<td><code>brew uninstall --cask project-key</code></td>
+</tr>
+<tr>
+<td>Windows 安裝程式</td>
+<td>在「設定 → 應用程式」移除 Project Key</td>
+</tr>
+<tr>
+<td>Windows Scoop</td>
+<td><code>scoop uninstall project-key</code></td>
+</tr>
+<tr>
+<td>Linux 安裝指令</td>
+<td>執行下方的移除指令</td>
+</tr>
+<tr>
+<td>Linux Homebrew</td>
+<td><code>brew uninstall fcitx5-projectkey</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>macOS 以安裝程式安裝時，兩個 App 位於 <code>~/Library/Input Methods/ProjectKey.app</code> 與 <code>~/Applications/Project Key 設定.app</code>。</p>
+<p>以安裝指令安裝的 Linux 版，移除指令如下：</p>
+<pre><code>curl -fsSL https://raw.githubusercontent.com/KoukeNeko/Project-Key/main/platforms/linux/uninstall.sh | sh
+</code></pre>
+<p>它會保留 Fcitx5 本身。</p>
+<h2 id="刪除個人資料">刪除個人資料</h2>
+<p>更新與移除都會保留設定、自訂詞與選字紀錄。要全部刪除時，請在移除前到設定的「關於 → 恢復原廠設定」，選擇「一併刪除資料」。這個動作無法復原。</p>
+<p>已經移除程式時，依 Wiki 的<a href="../wiki/settings-and-privacy.html#解除安裝後移除本機資料">解除安裝後移除本機資料</a>手動刪除。</p>
+<h2 id="移到另一台電腦">移到另一台電腦</h2>
+<p>詞庫檔案以目前帳戶的金鑰加密，複製到另一台電腦後無法讀取。請在設定中開啟「自訂詞」，複製文字後貼到新電腦的同一處。</p>
+<h2 id="隱私">隱私</h2>
+<p>輸入的文字、詞庫、學習紀錄與錄音都不會傳出裝置。桌面版只在檢查更新、開啟設定視窗與下載檔案時連線到 GitHub。詳見<a href="../wiki/settings-and-privacy.html#網路連線">網路連線</a>與<a href="https://github.com/KoukeNeko/Project-Key/blob/main/PRIVACY.md">隱私權政策</a>。</p>
+
+    </article>
+    <nav class="near" aria-label="前後頁"><a class="prev" rel="prev" href="troubleshooting.html"><small>上一頁</small>疑難排解</a><a class="next" rel="next" href="next.html"><small>下一頁</small>下一版的功能</a></nav>
+  </main>
+  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#更新">更新</a></li><li class="h2"><a href="#移除">移除</a></li><li class="h2"><a href="#刪除個人資料">刪除個人資料</a></li><li class="h2"><a href="#移到另一台電腦">移到另一台電腦</a></li><li class="h2"><a href="#隱私">隱私</a></li></ul></nav>
+</div>
+<dialog class="view" aria-label="架構圖">
+  <form method="dialog"><button>關閉</button></form>
+  <div></div>
+</dialog>
+<dialog class="search" aria-label="搜尋Project Key 使用手冊">
+  <form method="dialog"><input type="search" aria-label="搜尋" placeholder="搜尋" autocomplete="off" spellcheck="false" autofocus><button>關閉</button></form>
+  <p role="status"></p>
+  <ol></ol>
+</dialog>
+</body>
+</html>

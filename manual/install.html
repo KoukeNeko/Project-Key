@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>安裝與加入輸入法 · Project Key 使用手冊</title>
+<meta name="description" content="安裝檔都在 GitHub 的最新發行版。請只從這裡或下列套件管理員取得。">
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/manual/install.html">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F2F0EA">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Project Key 使用手冊">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/manual/install.html">
+<meta property="og:title" content="安裝與加入輸入法">
+<meta property="og:description" content="安裝檔都在 GitHub 的最新發行版。請只從這裡或下列套件管理員取得。">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Project Key 中文輸入法">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="../theme.js"></script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+<header class="top">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="tree">目錄</button>
+  <a class="brand" href="../"><img src="../icon.svg" alt="" width="24" height="24">Project Key</a>
+  <nav class="books" aria-label="文件"><a class="wiki" href="../manual/" aria-current=true>使用手冊</a><a class="wiki" href="../wiki/">Wiki</a></nav>
+  <button class="find" type="button">搜尋 <kbd>/</kbd></button>
+  <a class="gh" href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a>
+  <button class="theme" type="button" aria-label="暗色模式"></button>
+</header>
+<div class="cols">
+  <nav class="tree" id="tree" aria-label="Project Key 使用手冊頁面">
+    <ul><li><a href="./">使用手冊</a></li><li><a href="install.html" aria-current="page">安裝與加入輸入法</a><ul><li><a href="first-sentence.html">打出第一句話</a></li></ul></li><li><a href="typing.html">輸入文字</a><ul><li><a href="zhuyin.html">注音</a></li><li><a href="pinyin.html">拼音與雙拼</a></li><li><a href="english.html">中英混打</a></li><li><a href="punctuation.html">標點、符號與表情</a></li><li><a href="japanese.html">日文（Beta）</a></li></ul></li><li><a href="choosing.html">選字與修正</a><ul><li><a href="words.html">自訂詞與學習</a></li></ul></li><li><a href="tools.html">其他功能</a><ul><li><a href="voice.html">語音輸入（Beta）</a></li><li><a href="games.html">遊戲模式（Alpha）</a></li></ul></li><li><a href="settings.html">調整設定</a></li><li><a href="troubleshooting.html">疑難排解</a></li><li><a href="update.html">更新、移除與個人資料</a></li><li><a href="next.html">下一版的功能</a></li></ul>
+    <p class="stamp">適用版本 <a href="https://github.com/KoukeNeko/Project-Key/releases/tag/v0.21.5">0.21.5</a></p>
+  </nav>
+  <main id="main">
+    
+    <article>
+<h1>安裝與加入輸入法</h1>
+<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#macos">macOS</a></li><li class="h2"><a href="#windows">Windows</a></li><li class="h3"><a href="#核對-windows-安裝檔">核對 Windows 安裝檔</a></li><li class="h2"><a href="#linux">Linux</a></li><li class="h2"><a href="#下一步">下一步</a></li></ul></details>
+<p>安裝檔都在 <a href="https://github.com/KoukeNeko/Project-Key/releases/latest">GitHub 的最新發行版</a>。請只從這裡或下列套件管理員取得。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>平台</th>
+<th>需求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>macOS</td>
+<td>macOS 13 以上，Apple 晶片</td>
+</tr>
+<tr>
+<td>Windows</td>
+<td>Windows 10 1809 以上，x64 或 ARM64</td>
+</tr>
+<tr>
+<td>Linux</td>
+<td>Fcitx5，發行版支援見<a href="#linux">下方</a></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="macos">macOS</h2>
+<ol>
+<li>下載 <code>.pkg</code> 並開啟，依安裝程式的指示完成安裝。</li>
+<li>在歡迎視窗按「加入」，系統詢問時按「允許」。</li>
+<li>從選單列的輸入法選單選擇 Project Key。</li>
+</ol>
+<p>也可以用 Homebrew 安裝：</p>
+<pre><code>brew install --cask koukeneko/tap/project-key
+</code></pre>
+<p>沒有看到歡迎視窗時，可在「系統設定 → 鍵盤 → 輸入方式」手動加入 Project Key。</p>
+<h2 id="windows">Windows</h2>
+<ol>
+<li>在「設定 → 系統 → 系統資訊」查看「系統類型」，確認電腦是 x64 或 ARM。</li>
+<li>下載檔名含 <code>windows-x64-setup.exe</code> 或 <code>windows-arm64-setup.exe</code> 的安裝程式。</li>
+<li><a href="#核對-windows-安裝檔">核對檔案</a>後執行，並在 Windows 要求管理員權限時同意。</li>
+<li>按 <code>Win</code>＋<code>空白鍵</code> 切換到 Project Key。安裝程式已自動加入輸入法。</li>
+</ol>
+<p>已安裝 Scoop 時，可改用：</p>
+<pre><code>scoop bucket add koukeneko https://github.com/KoukeNeko/scoop-bucket
+scoop install koukeneko/project-key
+</code></pre>
+<h3 id="核對-windows-安裝檔">核對 Windows 安裝檔</h3>
+<p>Windows 安裝檔目前沒有數位簽章，下載或執行時可能出現警告。執行前請在 PowerShell 計算檔案的 SHA-256：</p>
+<pre><code>Get-FileHash &quot;$HOME\Downloads\ProjectKey-*-setup*.exe&quot; | Format-List Path, Hash
+</code></pre>
+<p>將 <code>Hash</code> 與發行頁「Files · 檔案」表格的 SHA-256 比對，英文大小寫不影響結果。兩者不同時請勿執行，刪除檔案後重新下載。</p>
+<ul>
+<li><strong>Windows 已保護您的電腦</strong>（SmartScreen）　核對無誤後，按「其他資訊」，再按「仍要執行」。公司或學校管理的電腦可能沒有這個選項。</li>
+<li><strong>智慧型應用程式控制</strong>（Windows 11）　這項功能可能直接封鎖未簽章的程式，而且無法為單一程式設定例外。改用 Scoop 也可能遭到封鎖。不建議為了安裝 Project Key 關閉這項保護。</li>
+</ul>
+<h2 id="linux">Linux</h2>
+<p>以一般使用者執行，不加 <code>sudo</code>。需要管理員權限時，安裝程式會詢問密碼。</p>
+<pre><code>curl -fsSL https://github.com/KoukeNeko/Project-Key/releases/latest/download/install.sh | sh
+</code></pre>
+<p>安裝程式會設定 Fcitx5 並加入 Project Key。<strong>使用 GNOME 時，請登出再登入</strong>，候選視窗才會正常顯示。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>發行版</th>
+<th>安裝方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ubuntu 與 Kubuntu 22.04、24.04，Debian 13，Pop!_OS 24.04，Fedora 43（僅限 x86_64）</td>
+<td>透過套件庫安裝</td>
+</tr>
+<tr>
+<td>openSUSE Leap 16.0、Arch 及其衍生版、Gentoo、其他 Debian／Ubuntu／Fedora 版本，以及 ARM64 等其他架構</td>
+<td>下載建置工具後從原始碼建置，通常需要數分鐘</td>
+</tr>
+</tbody>
+</table></div>
+<p>手動設定套件庫、Homebrew 與各桌面的差異，見 <a href="../wiki/linux-desktop-guide.html">Linux 桌面整合與進階安裝</a>。</p>
+<h2 id="下一步">下一步</h2>
+<p>切換到 Project Key 後，<a href="first-sentence.html">打出第一句話</a>。</p>
+
+    </article>
+    <nav class="near" aria-label="前後頁"><a class="prev" rel="prev" href="./"><small>上一頁</small>使用手冊</a><a class="next" rel="next" href="first-sentence.html"><small>下一頁</small>打出第一句話</a></nav>
+  </main>
+  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#macos">macOS</a></li><li class="h2"><a href="#windows">Windows</a></li><li class="h3"><a href="#核對-windows-安裝檔">核對 Windows 安裝檔</a></li><li class="h2"><a href="#linux">Linux</a></li><li class="h2"><a href="#下一步">下一步</a></li></ul></nav>
+</div>
+<dialog class="view" aria-label="架構圖">
+  <form method="dialog"><button>關閉</button></form>
+  <div></div>
+</dialog>
+<dialog class="search" aria-label="搜尋Project Key 使用手冊">
+  <form method="dialog"><input type="search" aria-label="搜尋" placeholder="搜尋" autocomplete="off" spellcheck="false" autofocus><button>關閉</button></form>
+  <p role="status"></p>
+  <ol></ol>
+</dialog>
+</body>
+</html>

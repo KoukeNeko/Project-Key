@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>調整設定 · Project Key 使用手冊</title>
+<meta name="description" content="從輸入法選單開啟設定。Linux 也可以從應用程式選單開啟「Project Key 設定」。變更會立即儲存，多數項目從下一次組字開始生效。">
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/manual/settings.html">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F2F0EA">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Project Key 使用手冊">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/manual/settings.html">
+<meta property="og:title" content="調整設定">
+<meta property="og:description" content="從輸入法選單開啟設定。Linux 也可以從應用程式選單開啟「Project Key 設定」。變更會立即儲存，多數項目從下一次組字開始生效。">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Project Key 中文輸入法">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="../theme.js"></script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+<header class="top">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="tree">目錄</button>
+  <a class="brand" href="../"><img src="../icon.svg" alt="" width="24" height="24">Project Key</a>
+  <nav class="books" aria-label="文件"><a class="wiki" href="../manual/" aria-current=true>使用手冊</a><a class="wiki" href="../wiki/">Wiki</a></nav>
+  <button class="find" type="button">搜尋 <kbd>/</kbd></button>
+  <a class="gh" href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a>
+  <button class="theme" type="button" aria-label="暗色模式"></button>
+</header>
+<div class="cols">
+  <nav class="tree" id="tree" aria-label="Project Key 使用手冊頁面">
+    <ul><li><a href="./">使用手冊</a></li><li><a href="install.html">安裝與加入輸入法</a><ul><li><a href="first-sentence.html">打出第一句話</a></li></ul></li><li><a href="typing.html">輸入文字</a><ul><li><a href="zhuyin.html">注音</a></li><li><a href="pinyin.html">拼音與雙拼</a></li><li><a href="english.html">中英混打</a></li><li><a href="punctuation.html">標點、符號與表情</a></li><li><a href="japanese.html">日文（Beta）</a></li></ul></li><li><a href="choosing.html">選字與修正</a><ul><li><a href="words.html">自訂詞與學習</a></li></ul></li><li><a href="tools.html">其他功能</a><ul><li><a href="voice.html">語音輸入（Beta）</a></li><li><a href="games.html">遊戲模式（Alpha）</a></li></ul></li><li><a href="settings.html" aria-current="page">調整設定</a></li><li><a href="troubleshooting.html">疑難排解</a></li><li><a href="update.html">更新、移除與個人資料</a></li><li><a href="next.html">下一版的功能</a></li></ul>
+    <p class="stamp">適用版本 <a href="https://github.com/KoukeNeko/Project-Key/releases/tag/v0.21.5">0.21.5</a></p>
+  </nav>
+  <main id="main">
+    
+    <article>
+<h1>調整設定</h1>
+<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#常見的調整">常見的調整</a></li><li class="h2"><a href="#恢復預設值">恢復預設值</a></li></ul></details>
+<p>從輸入法選單開啟設定。Linux 也可以從應用程式選單開啟「Project Key 設定」。變更會立即儲存，多數項目從下一次組字開始生效。</p>
+<p>側邊欄頂端可以搜尋設定的名稱與說明。</p>
+<h2 id="常見的調整">常見的調整</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>想要的結果</th>
+<th>頁面</th>
+<th>設定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>改變注音排列或拼音方案</td>
+<td>中文</td>
+<td>輸入方式</td>
+</tr>
+<tr>
+<td>逐字選字</td>
+<td>中文</td>
+<td>ㄅ半模式</td>
+</tr>
+<tr>
+<td>不用 <code>Shift</code> 切換語言，或只用其中一側</td>
+<td>快捷鍵</td>
+<td>單按 Shift 切換語言、切換語言的 Shift</td>
+</tr>
+<tr>
+<td>用 <code>Caps Lock</code> 切換英文</td>
+<td>英文</td>
+<td>Caps Lock 切換英文</td>
+</tr>
+<tr>
+<td>用 <code>Shift</code> 或 <code>Ctrl</code> 輸入標點</td>
+<td>快捷鍵</td>
+<td>標點組合鍵</td>
+</tr>
+<tr>
+<td><code>\</code> 鍵輸入反斜線</td>
+<td>快捷鍵</td>
+<td>\ 鍵輸入反斜線</td>
+</tr>
+<tr>
+<td>空白鍵輸入空格，不開啟候選字</td>
+<td>組字與選字</td>
+<td>空白鍵</td>
+</tr>
+<tr>
+<td>用 <code>asdf</code> 等字母選字</td>
+<td>組字與選字</td>
+<td>選字鍵</td>
+</tr>
+<tr>
+<td>改變從游標哪一側選字</td>
+<td>組字與選字</td>
+<td>選字起點</td>
+</tr>
+<tr>
+<td>打字時不顯示候選字</td>
+<td>外觀與顯示</td>
+<td>輸入時顯示候選字</td>
+</tr>
+<tr>
+<td>候選字改為直式</td>
+<td>外觀與顯示</td>
+<td>候選字排列</td>
+</tr>
+<tr>
+<td>改變顏色或深淺色</td>
+<td>外觀與顯示</td>
+<td>主題色、外觀</td>
+</tr>
+<tr>
+<td>標示可能選錯的詞</td>
+<td>外觀與顯示</td>
+<td>整句預覽</td>
+</tr>
+<tr>
+<td>切換程式時恢復各自的語言</td>
+<td>一般設定</td>
+<td>記住各 App 的輸入狀態</td>
+</tr>
+<tr>
+<td>介面改用其他語言</td>
+<td>一般設定</td>
+<td>介面語言</td>
+</tr>
+</tbody>
+</table></div>
+<p>項目呈現灰色或沒有出現時，通常是它依附的功能沒有開啟。例如日文輸入關閉時，不會顯示「日文隱私模式」。</p>
+<p>所有設定與預設值見 Wiki 的<a href="../wiki/settings-and-privacy.html">設定、隱私與本機資料</a>。</p>
+<h2 id="恢復預設值">恢復預設值</h2>
+<p>在「關於」頁按「恢復原廠設定」，有兩個選項：</p>
+<ul>
+<li><strong>恢復設定</strong>　只將設定改回預設值，保留詞庫與學習紀錄。</li>
+<li><strong>一併刪除資料</strong>　同時刪除自訂詞、排除詞、選字紀錄與打字統計，<strong>無法復原</strong>。</li>
+</ul>
+
+    </article>
+    <nav class="near" aria-label="前後頁"><a class="prev" rel="prev" href="games.html"><small>上一頁</small>遊戲模式（Alpha）</a><a class="next" rel="next" href="troubleshooting.html"><small>下一頁</small>疑難排解</a></nav>
+  </main>
+  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#常見的調整">常見的調整</a></li><li class="h2"><a href="#恢復預設值">恢復預設值</a></li></ul></nav>
+</div>
+<dialog class="view" aria-label="架構圖">
+  <form method="dialog"><button>關閉</button></form>
+  <div></div>
+</dialog>
+<dialog class="search" aria-label="搜尋Project Key 使用手冊">
+  <form method="dialog"><input type="search" aria-label="搜尋" placeholder="搜尋" autocomplete="off" spellcheck="false" autofocus><button>關閉</button></form>
+  <p role="status"></p>
+  <ol></ol>
+</dialog>
+</body>
+</html>

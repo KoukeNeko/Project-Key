@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>日文（Beta） · Project Key 使用手冊</title>
+<meta name="description" content="在設定的「日文」頁，將「日文輸入（Beta）」設為下列其中一種：">
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/manual/japanese.html">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F2F0EA">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Project Key 使用手冊">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/manual/japanese.html">
+<meta property="og:title" content="日文（Beta）">
+<meta property="og:description" content="在設定的「日文」頁，將「日文輸入（Beta）」設為下列其中一種：">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Project Key 中文輸入法">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="../theme.js"></script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+<header class="top">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="tree">目錄</button>
+  <a class="brand" href="../"><img src="../icon.svg" alt="" width="24" height="24">Project Key</a>
+  <nav class="books" aria-label="文件"><a class="wiki" href="../manual/" aria-current=true>使用手冊</a><a class="wiki" href="../wiki/">Wiki</a></nav>
+  <button class="find" type="button">搜尋 <kbd>/</kbd></button>
+  <a class="gh" href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a>
+  <button class="theme" type="button" aria-label="暗色模式"></button>
+</header>
+<div class="cols">
+  <nav class="tree" id="tree" aria-label="Project Key 使用手冊頁面">
+    <ul><li><a href="./">使用手冊</a></li><li><a href="install.html">安裝與加入輸入法</a><ul><li><a href="first-sentence.html">打出第一句話</a></li></ul></li><li><a href="typing.html">輸入文字</a><ul><li><a href="zhuyin.html">注音</a></li><li><a href="pinyin.html">拼音與雙拼</a></li><li><a href="english.html">中英混打</a></li><li><a href="punctuation.html">標點、符號與表情</a></li><li><a href="japanese.html" aria-current="page">日文（Beta）</a></li></ul></li><li><a href="choosing.html">選字與修正</a><ul><li><a href="words.html">自訂詞與學習</a></li></ul></li><li><a href="tools.html">其他功能</a><ul><li><a href="voice.html">語音輸入（Beta）</a></li><li><a href="games.html">遊戲模式（Alpha）</a></li></ul></li><li><a href="settings.html">調整設定</a></li><li><a href="troubleshooting.html">疑難排解</a></li><li><a href="update.html">更新、移除與個人資料</a></li><li><a href="next.html">下一版的功能</a></li></ul>
+    <p class="stamp">適用版本 <a href="https://github.com/KoukeNeko/Project-Key/releases/tag/v0.21.5">0.21.5</a></p>
+  </nav>
+  <main id="main">
+    
+    <article>
+<h1>日文（Beta）</h1>
+<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#開啟日文輸入">開啟日文輸入</a></li><li class="h2"><a href="#輸入與變換">輸入與變換</a></li><li class="h2"><a href="#調整文節">調整文節</a></li><li class="h2"><a href="#轉為假名或英數">轉為假名或英數</a></li><li class="h2"><a href="#補全與重新變換">補全與重新變換</a></li><li class="h2"><a href="#不留下紀錄">不留下紀錄</a></li></ul></details>
+<h2 id="開啟日文輸入">開啟日文輸入</h2>
+<p>在設定的「日文」頁，將「日文輸入（Beta）」設為下列其中一種：</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>選項</th>
+<th>輸入「し」的方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>羅馬字</td>
+<td><code>shi</code></td>
+</tr>
+<tr>
+<td>注音</td>
+<td><code>ㄒㄧ</code></td>
+</tr>
+<tr>
+<td>JIS かな</td>
+<td><code>d</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>開啟後，單按 <code>Shift</code> 會切換到上次使用的語言，連按可輪流切換到日文。</p>
+<h2 id="輸入與變換">輸入與變換</h2>
+<p>輸入時會直接轉為漢字。按 <code>Space</code> 開啟候選並移到下一個，按 <code>Shift+Space</code> 移到上一個，按 <code>Enter</code> 確認。</p>
+<p>習慣先看到假名再變換時，請開啟「日文傳統變換」。之後按 <code>Space</code> 才會轉為漢字。</p>
+<h2 id="調整文節">調整文節</h2>
+<p>開啟候選後：</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>按鍵</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Tab</code>、<code>Shift+Tab</code></td>
+<td>移到下一個、上一個文節</td>
+</tr>
+<tr>
+<td><code>Shift+←</code>、<code>Shift+→</code></td>
+<td>縮短、延長目前的文節</td>
+</tr>
+<tr>
+<td><code>Esc</code></td>
+<td>返回假名</td>
+</tr>
+</tbody>
+</table></div>
+<p>例如要輸入「苦離」：輸入 <code>kuri</code> 並按 <code>Space</code>，用 <code>Shift+←</code> 縮短到「く」，選「苦」，再按 <code>Space</code> 選「離」，最後按 <code>Enter</code>。</p>
+<h2 id="轉為假名或英數">轉為假名或英數</h2>
+<p>組字時按下列按鍵，可以轉換整段文字：</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>按鍵</th>
+<th>結果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>F6</code></td>
+<td>平假名</td>
+</tr>
+<tr>
+<td><code>F7</code></td>
+<td>全形片假名</td>
+</tr>
+<tr>
+<td><code>F8</code></td>
+<td>半形片假名</td>
+</tr>
+<tr>
+<td><code>F9</code>、<code>F10</code></td>
+<td>全形英數、半形英數，適用於羅馬字</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="補全與重新變換">補全與重新變換</h2>
+<ul>
+<li><strong>補全</strong>　輸入至少兩個假名後按 <code>Shift+Tab</code>。例如 <code>きょう</code> 可以查看日期。</li>
+<li><strong>重新變換</strong>　剛送出日文時，按 <code>Shift+Backspace</code> 重新選字。程式必須提供游標前的文字。</li>
+</ul>
+<h2 id="不留下紀錄">不留下紀錄</h2>
+<p>開啟「日文隱私模式」後，輸入日文時不學習選字，也不計入打字統計，並停用重新變換。</p>
+
+    </article>
+    <nav class="near" aria-label="前後頁"><a class="prev" rel="prev" href="punctuation.html"><small>上一頁</small>標點、符號與表情</a><a class="next" rel="next" href="choosing.html"><small>下一頁</small>選字與修正</a></nav>
+  </main>
+  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#開啟日文輸入">開啟日文輸入</a></li><li class="h2"><a href="#輸入與變換">輸入與變換</a></li><li class="h2"><a href="#調整文節">調整文節</a></li><li class="h2"><a href="#轉為假名或英數">轉為假名或英數</a></li><li class="h2"><a href="#補全與重新變換">補全與重新變換</a></li><li class="h2"><a href="#不留下紀錄">不留下紀錄</a></li></ul></nav>
+</div>
+<dialog class="view" aria-label="架構圖">
+  <form method="dialog"><button>關閉</button></form>
+  <div></div>
+</dialog>
+<dialog class="search" aria-label="搜尋Project Key 使用手冊">
+  <form method="dialog"><input type="search" aria-label="搜尋" placeholder="搜尋" autocomplete="off" spellcheck="false" autofocus><button>關閉</button></form>
+  <p role="status"></p>
+  <ol></ol>
+</dialog>
+</body>
+</html>

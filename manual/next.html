@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>下一版的功能 · Project Key 使用手冊</title>
+<meta name="description" content="以下是 0.21.5 之後已合併、尚未發行的功能，依 2027-01-01 的開發版本整理。正式發行前，名稱與預設值仍可能改變。">
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/manual/next.html">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F2F0EA">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Project Key 使用手冊">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/manual/next.html">
+<meta property="og:title" content="下一版的功能">
+<meta property="og:description" content="以下是 0.21.5 之後已合併、尚未發行的功能，依 2027-01-01 的開發版本整理。正式發行前，名稱與預設值仍可能改變。">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Project Key 中文輸入法">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="../theme.js"></script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+<header class="top">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="tree">目錄</button>
+  <a class="brand" href="../"><img src="../icon.svg" alt="" width="24" height="24">Project Key</a>
+  <nav class="books" aria-label="文件"><a class="wiki" href="../manual/" aria-current=true>使用手冊</a><a class="wiki" href="../wiki/">Wiki</a></nav>
+  <button class="find" type="button">搜尋 <kbd>/</kbd></button>
+  <a class="gh" href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a>
+  <button class="theme" type="button" aria-label="暗色模式"></button>
+</header>
+<div class="cols">
+  <nav class="tree" id="tree" aria-label="Project Key 使用手冊頁面">
+    <ul><li><a href="./">使用手冊</a></li><li><a href="install.html">安裝與加入輸入法</a><ul><li><a href="first-sentence.html">打出第一句話</a></li></ul></li><li><a href="typing.html">輸入文字</a><ul><li><a href="zhuyin.html">注音</a></li><li><a href="pinyin.html">拼音與雙拼</a></li><li><a href="english.html">中英混打</a></li><li><a href="punctuation.html">標點、符號與表情</a></li><li><a href="japanese.html">日文（Beta）</a></li></ul></li><li><a href="choosing.html">選字與修正</a><ul><li><a href="words.html">自訂詞與學習</a></li></ul></li><li><a href="tools.html">其他功能</a><ul><li><a href="voice.html">語音輸入（Beta）</a></li><li><a href="games.html">遊戲模式（Alpha）</a></li></ul></li><li><a href="settings.html">調整設定</a></li><li><a href="troubleshooting.html">疑難排解</a></li><li><a href="update.html">更新、移除與個人資料</a></li><li><a href="next.html" aria-current="page">下一版的功能</a></li></ul>
+    <p class="stamp">適用版本 <a href="https://github.com/KoukeNeko/Project-Key/releases/tag/v0.21.5">0.21.5</a></p>
+  </nav>
+  <main id="main">
+    
+    <article>
+<h1>下一版的功能</h1>
+<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#新功能">新功能</a></li><li class="h3"><a href="#文字範本">文字範本</a></li><li class="h3"><a href="#螢幕取字-ocr">螢幕取字（OCR）</a></li><li class="h3"><a href="#螢幕鍵盤">螢幕鍵盤</a></li><li class="h3"><a href="#英文自訂詞">英文自訂詞</a></li><li class="h3"><a href="#鍵盤式符號表">鍵盤式符號表</a></li><li class="h3"><a href="#獨立輸入視窗縮放">獨立輸入視窗縮放</a></li><li class="h2"><a href="#中英混打">中英混打</a></li><li class="h2"><a href="#標點">標點</a></li><li class="h2"><a href="#選字與組字">選字與組字</a></li><li class="h2"><a href="#各平台的修正">各平台的修正</a></li><li class="h2"><a href="#預設值變更">預設值變更</a></li></ul></details>
+<p>以下是 0.21.5 之後已合併、尚未發行的功能，依 2027-01-01 的開發版本整理。正式發行前，名稱與預設值仍可能改變。</p>
+<h2 id="新功能">新功能</h2>
+<h3 id="文字範本">文字範本</h3>
+<p>在「文字範本」頁新增代碼與對應的文字，例如地址、信箱或常用句。輸入代碼後按 <code>Tab</code>，就會展開為完整文字。預設開啟，英文模式也能使用。</p>
+<ul>
+<li>代碼限 1 到 64 個半形英數或符號，不可含空白，不分大小寫。</li>
+<li>範本可以有多行，最多 5,000 筆，加密儲存在本機。</li>
+<li>可以匯入兩欄的 CSV（代碼、內容）。匯入前會顯示預覽，並可選擇略過或覆蓋重複的代碼，或取代全部範本。也可以匯出 CSV。</li>
+</ul>
+<p>日文模式、密碼欄位與暫停學習的程式不會展開範本。</p>
+<h3 id="螢幕取字-ocr">螢幕取字（OCR）</h3>
+<p>框選螢幕上的區域，辨識其中的文字與 QR Code。預設關閉，請在「螢幕取字」頁開啟。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>平台</th>
+<th>預設快捷鍵</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Windows、Linux</td>
+<td><code>Ctrl+Shift+O</code></td>
+</tr>
+<tr>
+<td>macOS</td>
+<td><code>⌥⇧2</code>，需要「螢幕錄製」權限</td>
+</tr>
+</tbody>
+</table></div>
+<p>結果預設複製到剪貼簿，也可以輸入到游標處，或同時執行兩者。影像只在本機辨識，不會上傳。QR Code 中的網址不會自動開啟。</p>
+<h3 id="螢幕鍵盤">螢幕鍵盤</h3>
+<p>從輸入法選單開啟，用滑鼠輸入注音、拼音、英文與標點，並直接點選候選字。鍵盤依目前的排列顯示。Windows 上無法輸入到以系統管理員身分執行的程式。</p>
+<h3 id="英文自訂詞">英文自訂詞</h3>
+<p>在「詞庫與學習」頁加入中英混打沒有認出的英文詞，並保留指定的大小寫。例如加入 <code>Orca</code> 後，輸入 <code>orca</code> 會得到 <code>Orca</code>。寫法見<a href="../wiki/settings-and-privacy.html#英文自訂詞">英文自訂詞</a>。</p>
+<h3 id="鍵盤式符號表">鍵盤式符號表</h3>
+<p>在「快捷鍵」頁開啟「鍵盤式符號表」後，按 <code>`</code> 會顯示依鍵盤排列的符號，按 <code>Tab</code> 切換頁面。各鍵的符號可以自訂，也可以新增分頁。預設關閉，沿用清單式符號表。</p>
+<h3 id="獨立輸入視窗縮放">獨立輸入視窗縮放</h3>
+<p>使用「獨立輸入視窗」時，可在「外觀與顯示」頁將它縮放為 80% 到 200%。候選字視窗的大小不變。</p>
+<h2 id="中英混打">中英混打</h2>
+<ul>
+<li><strong>帳號與電子郵件</strong>　<code>test.123@gmail.com</code>、<code>john_doe</code>、<code>MyPassWord</code>、<code>rtx5090</code> 等文字可以完整輸入。</li>
+<li><strong>密碼欄位</strong>　直接輸入半形英數，不組字、不學習，也不計入統計。</li>
+<li><strong>電子郵件、登入與數字欄位</strong>　進入時暫時改為英數，離開後恢復。Windows 與 Linux 可按 <code>Shift</code> 切換回中文，macOS 目前只能辨識密碼欄位。</li>
+<li><strong>連續標點與數字</strong>　可以直接輸入 <code>...</code>、<code>---</code>、<code>2026-12-27</code>、<code>0912-345-678</code>、<code>1,000</code>，以及 <code>-_-</code> 等顏文字。</li>
+<li><strong>英文打到一半</strong>　輸入 <code>github</code> 等已知英文時，途中不再跳出注音。中途按 <code>Shift</code> 切換到英文，已輸入的字母也會保留。</li>
+</ul>
+<h2 id="標點">標點</h2>
+<ul>
+<li><strong>直接輸入標點</strong>　按 <code>`</code> 後再按標點鍵，例如 <code>,</code> 為「，」、<code>.</code> 為「。」，不必從清單選取。</li>
+<li><strong>拼音與雙拼</strong>　<code>/</code> 輸入「、」，<code>&lt;</code>、<code>&gt;</code> 輸入「《」「》」，<code>&quot;</code> 依前文輸入上引號或下引號。</li>
+<li><strong>標點寬度</strong>　注音的「標點組合鍵」設為 <code>Ctrl</code> 時，<code>Shift</code> 打出的 <code>&lt;</code>、<code>&gt;</code>、<code>&quot;</code>、<code>?</code>、<code>:</code>、<code>!</code> 也會依「標點寬度」輸出，預設為全形。例如時間會打成 <code>8：30</code>；要維持 <code>8:30</code>，請在「自訂」將「：」設為半形。</li>
+</ul>
+<p>德文等非美式鍵盤也能以 <code>AltGr</code> 或 <code>Option</code> 輸入中文標點，並支援死鍵開啟符號表。</p>
+<h2 id="選字與組字">選字與組字</h2>
+<ul>
+<li><strong><code>↓</code> 與句尾的 <code>→</code></strong>　剛打完一句時，改為開啟最後一個詞，與畫面上的候選列一致。要從可能選錯的詞開始，請按 <code>Space</code>，或開啟候選字後按 <code>Tab</code>。</li>
+<li><strong>誤按的注音</strong>　單獨的 <code>ㄝ</code>、<code>ㄟ</code>、<code>ㄥ</code> 後面直接接著另一個音節時，視為誤按並移除。</li>
+<li><strong>拼音選字</strong>　改善未標聲調時的選字。在專案的 900 句測試中，整句正確率由 81.7% 提高到 84.2%。</li>
+<li><strong>直書</strong>　候選視窗改為顯示在文字旁邊，不再遮住下方的句子。適用於 Windows 與 macOS，程式須提供文字方向。</li>
+</ul>
+<h2 id="各平台的修正">各平台的修正</h2>
+<ul>
+<li><strong>Windows</strong>　舊版 Minecraft 可以載入 Project Key，並改善 Minecraft 26.3 的聊天判斷與重複送出的問題。候選字視窗在 WinUI 3 程式中不再閃爍，安裝與移除時不再顯示 PowerShell 視窗。</li>
+<li><strong>macOS</strong>　輸入密碼後若系統仍停在 ABC，會顯示提示。Discord 桌面版按 <code>Tab</code> 轉換後，不再留下原本的按鍵。</li>
+<li><strong>Caps Lock 切換英文</strong>　用 <code>Shift</code> 切換到英文時，不再一併開啟大寫鎖定。</li>
+<li><strong>德文等鍵盤的 Caps Lock</strong>　在 Windows 開啟大寫鎖定時，中文模式的數字與標點鍵不再變成上排符號，可以正常輸入注音與聲調。</li>
+</ul>
+<h2 id="預設值變更">預設值變更</h2>
+<ul>
+<li>「Shift+Space 切換全形」與「顯示全半形底色」改為預設關閉。</li>
+<li>遊戲模式改為預設關閉。可在「遊戲模式（Alpha）」頁開啟，Windows 10 在「一般設定」頁。</li>
+</ul>
+<p>自行變更過的設定不受影響。</p>
+
+    </article>
+    <nav class="near" aria-label="前後頁"><a class="prev" rel="prev" href="update.html"><small>上一頁</small>更新、移除與個人資料</a></nav>
+  </main>
+  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#新功能">新功能</a></li><li class="h3"><a href="#文字範本">文字範本</a></li><li class="h3"><a href="#螢幕取字-ocr">螢幕取字（OCR）</a></li><li class="h3"><a href="#螢幕鍵盤">螢幕鍵盤</a></li><li class="h3"><a href="#英文自訂詞">英文自訂詞</a></li><li class="h3"><a href="#鍵盤式符號表">鍵盤式符號表</a></li><li class="h3"><a href="#獨立輸入視窗縮放">獨立輸入視窗縮放</a></li><li class="h2"><a href="#中英混打">中英混打</a></li><li class="h2"><a href="#標點">標點</a></li><li class="h2"><a href="#選字與組字">選字與組字</a></li><li class="h2"><a href="#各平台的修正">各平台的修正</a></li><li class="h2"><a href="#預設值變更">預設值變更</a></li></ul></nav>
+</div>
+<dialog class="view" aria-label="架構圖">
+  <form method="dialog"><button>關閉</button></form>
+  <div></div>
+</dialog>
+<dialog class="search" aria-label="搜尋Project Key 使用手冊">
+  <form method="dialog"><input type="search" aria-label="搜尋" placeholder="搜尋" autocomplete="off" spellcheck="false" autofocus><button>關閉</button></form>
+  <p role="status"></p>
+  <ol></ol>
+</dialog>
+</body>
+</html>

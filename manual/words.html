@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>自訂詞與學習 · Project Key 使用手冊</title>
+<meta name="description" content="人名、地名與專業術語可以加入自訂詞，之後會列入候選字。注音、拼音與雙拼共用同一份中文自訂詞。">
+<link rel="canonical" href="https://koukeneko.github.io/Project-Key/manual/words.html">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F2F0EA">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Project Key 使用手冊">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://koukeneko.github.io/Project-Key/manual/words.html">
+<meta property="og:title" content="自訂詞與學習">
+<meta property="og:description" content="人名、地名與專業術語可以加入自訂詞，之後會列入候選字。注音、拼音與雙拼共用同一份中文自訂詞。">
+<meta property="og:image" content="https://koukeneko.github.io/Project-Key/og.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Project Key 中文輸入法">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="../theme.js"></script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+<header class="top">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="tree">目錄</button>
+  <a class="brand" href="../"><img src="../icon.svg" alt="" width="24" height="24">Project Key</a>
+  <nav class="books" aria-label="文件"><a class="wiki" href="../manual/" aria-current=true>使用手冊</a><a class="wiki" href="../wiki/">Wiki</a></nav>
+  <button class="find" type="button">搜尋 <kbd>/</kbd></button>
+  <a class="gh" href="https://github.com/KoukeNeko/Project-Key">GitHub ↗</a>
+  <button class="theme" type="button" aria-label="暗色模式"></button>
+</header>
+<div class="cols">
+  <nav class="tree" id="tree" aria-label="Project Key 使用手冊頁面">
+    <ul><li><a href="./">使用手冊</a></li><li><a href="install.html">安裝與加入輸入法</a><ul><li><a href="first-sentence.html">打出第一句話</a></li></ul></li><li><a href="typing.html">輸入文字</a><ul><li><a href="zhuyin.html">注音</a></li><li><a href="pinyin.html">拼音與雙拼</a></li><li><a href="english.html">中英混打</a></li><li><a href="punctuation.html">標點、符號與表情</a></li><li><a href="japanese.html">日文（Beta）</a></li></ul></li><li><a href="choosing.html">選字與修正</a><ul><li><a href="words.html" aria-current="page">自訂詞與學習</a></li></ul></li><li><a href="tools.html">其他功能</a><ul><li><a href="voice.html">語音輸入（Beta）</a></li><li><a href="games.html">遊戲模式（Alpha）</a></li></ul></li><li><a href="settings.html">調整設定</a></li><li><a href="troubleshooting.html">疑難排解</a></li><li><a href="update.html">更新、移除與個人資料</a></li><li><a href="next.html">下一版的功能</a></li></ul>
+    <p class="stamp">適用版本 <a href="https://github.com/KoukeNeko/Project-Key/releases/tag/v0.21.5">0.21.5</a></p>
+  </nav>
+  <main id="main">
+    
+    <article>
+<h1>自訂詞與學習</h1>
+<details class="files here"><summary>本頁目錄</summary><ul><li class="h2"><a href="#打字時加入">打字時加入</a></li><li class="h2"><a href="#在設定中編輯">在設定中編輯</a></li><li class="h2"><a href="#排除不要的候選字">排除不要的候選字</a></li><li class="h2"><a href="#選字學習">選字學習</a></li><li class="h2"><a href="#用倉頡碼或縮寫查詢">用倉頡碼或縮寫查詢</a></li></ul></details>
+<p>人名、地名與專業術語可以加入自訂詞，之後會列入候選字。注音、拼音與雙拼共用同一份中文自訂詞。</p>
+<h2 id="打字時加入">打字時加入</h2>
+<ul>
+<li><strong>從候選字加入</strong>　反白候選字後按 <code>+</code>。</li>
+<li><strong>從句子加入</strong>　組字時按住 <code>Shift</code>，用 <code>←</code>、<code>→</code> 選取兩個以上的字，再按 <code>Enter</code>。</li>
+</ul>
+<p>加入後立即按 <code>Backspace</code> 可以復原。</p>
+<h2 id="在設定中編輯">在設定中編輯</h2>
+<p>到「詞庫與學習」頁開啟「自訂詞」。每行寫一個詞，儲存後從下一次組字開始生效。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>寫法</th>
+<th>效果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>小鍵</code></td>
+<td>由輸入法推算讀音</td>
+</tr>
+<tr>
+<td><code>小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ</code></td>
+<td>指定注音</td>
+</tr>
+<tr>
+<td><code>小鍵 xiao3-jian4</code></td>
+<td>指定漢語拼音</td>
+</tr>
+</tbody>
+</table></div>
+<p>指定讀音時，音節之間以 <code>-</code> 連接。讀音後面還能加上標記，例如只用於注音的 <code>@zhuyin</code>，完整寫法見 Wiki 的<a href="../wiki/settings-and-privacy.html#自訂詞與排除詞">自訂詞與排除詞</a>。</p>
+<p>詞庫檔案經過加密，請不要直接修改資料夾中的檔案。</p>
+<h2 id="排除不要的候選字">排除不要的候選字</h2>
+<p>反白候選字後，按兩次 <code>Delete</code>（macOS 為 <code>⌦</code>），它就不再出現。立即按 <code>Backspace</code> 可以復原，之後則到「詞庫與學習」頁的「排除詞」刪除。</p>
+<h2 id="選字學習">選字學習</h2>
+<p>Project Key 預設會記住選過的字，之後排在前面。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>想做的事</th>
+<th>作法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>忘記一筆紀錄</td>
+<td>反白候選字後按 <code>Alt+Backspace</code>（macOS 為 <code>⌥⌫</code>）</td>
+</tr>
+<tr>
+<td>查看、搜尋或清除紀錄</td>
+<td>「詞庫與學習」頁的「學習紀錄」</td>
+</tr>
+<tr>
+<td>停止學習</td>
+<td>關閉「記住選過的字」。既有紀錄會保留，但不再使用</td>
+</tr>
+</tbody>
+</table></div>
+<p>在 macOS 與 Windows 使用密碼管理員等敏感程式時，學習會自動暫停。Linux 則依程式是否將輸入欄標示為密碼或敏感內容判斷。完整條件見 Wiki 的<a href="../wiki/settings-and-privacy.html#學習何時暫停">學習何時暫停</a>。</p>
+<h2 id="用倉頡碼或縮寫查詢">用倉頡碼或縮寫查詢</h2>
+<p>已有自訂詞時，可以在中文模式、尚未組字時按 <code>Ctrl+Shift+;</code>，以字形或縮寫查詢。</p>
+<ol>
+<li>輸入每個字的倉頡碼或速成碼，字與字之間不用分隔。</li>
+<li>有多個相符的詞時，按 <code>Tab</code> 切換。</li>
+<li>按 <code>Space</code> 或 <code>Enter</code> 送出，按 <code>Esc</code> 取消。</li>
+</ol>
+<p>要使用縮寫，請在自訂詞的讀音後加上 <code>@key=</code>。例如 <code>東京 dong1-jing1 @key=tokyo</code> 可用 <code>tokyo</code> 找到「東京」。縮寫只能使用小寫英文字母，最多 64 個。</p>
+
+    </article>
+    <nav class="near" aria-label="前後頁"><a class="prev" rel="prev" href="choosing.html"><small>上一頁</small>選字與修正</a><a class="next" rel="next" href="tools.html"><small>下一頁</small>其他功能</a></nav>
+  </main>
+  <nav class="toc" aria-label="本頁目錄"><p>本頁目錄</p><ul><li class="h2"><a href="#打字時加入">打字時加入</a></li><li class="h2"><a href="#在設定中編輯">在設定中編輯</a></li><li class="h2"><a href="#排除不要的候選字">排除不要的候選字</a></li><li class="h2"><a href="#選字學習">選字學習</a></li><li class="h2"><a href="#用倉頡碼或縮寫查詢">用倉頡碼或縮寫查詢</a></li></ul></nav>
+</div>
+<dialog class="view" aria-label="架構圖">
+  <form method="dialog"><button>關閉</button></form>
+  <div></div>
+</dialog>
+<dialog class="search" aria-label="搜尋Project Key 使用手冊">
+  <form method="dialog"><input type="search" aria-label="搜尋" placeholder="搜尋" autocomplete="off" spellcheck="false" autofocus><button>關閉</button></form>
+  <p role="status"></p>
+  <ol></ol>
+</dialog>
+</body>
+</html>
