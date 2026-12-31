@@ -22,6 +22,7 @@
 #include "controller/Controller.h"
 #include "KeyOdds.h"
 #include "model/MixedWords.h"
+#include "model/PKBPEModel.h"
 #include "model/SentenceRerank.h"
 #include "model/UserChoices.h"
 #include "../../platforms/macos/Sources/DiagLog.h"
@@ -1489,6 +1490,241 @@ void TestPkbmBidirectional(std::shared_ptr<Lexicon> lm, const std::string& dataP
   std::printf("  [ok] PKBM0001 Bidirectional MLM (exact softmax, wide SIMD, CancelToken, Composer/UseNewestModels) + PKSM0003 Q4\n");
 }
 
+void TestRoute1Models(std::shared_ptr<Lexicon> lm) {
+  auto writeU32 = [](std::ofstream& out, uint32_t v) {
+    out.write(reinterpret_cast<const char*>(&v), sizeof(v));
+  };
+  auto writeF32 = [](std::ofstream& out, const std::vector<float>& v) {
+    out.write(reinterpret_cast<const char*>(v.data()), static_cast<std::streamsize>(v.size() * sizeof(float)));
+  };
+  auto writeZeroI8 = [&](std::ofstream& out, size_t rows, size_t cols) {
+    writeF32(out, std::vector<float>(rows, 1.0f));
+    std::vector<int8_t> z(rows * cols, 0);
+    out.write(reinterpret_cast<const char*>(z.data()), static_cast<std::streamsize>(z.size()));
+  };
+  auto writeZeroQ4 = [](std::ofstream& out, size_t rows, size_t cols) {
+    std::vector<uint8_t> z(rows * (cols / 32) * 18, 0);
+    out.write(reinterpret_cast<const char*>(z.data()), static_cast<std::streamsize>(z.size()));
+  };
+
+  const uint32_t vocab = 9, layers = 1, heads = 2, embd = 32, context = 16;
+  const std::vector<std::string> chars = {"今", "天", "字", "自"};
+  std::vector<uint32_t> cp(vocab, 0);
+  for (size_t i = 0; i < chars.size(); ++i) cp[5 + i] = ProjectKey::CharModel::CodePoints(chars[i])[0];
+
+  // 1. PKBM0003: Phonetic-conditioned Q4 bidirectional model.
+  const std::string p2hPath = TempPath("UpgradesTest-pkbm3.bin");
+  {
+    std::ofstream out(p2hPath, std::ios::binary);
+    out.write("PKBM0003", 8);
+    for (uint32_t v : {vocab, layers, heads, embd, context, SentenceModel::kFlagBidirectional}) writeU32(out, v);
+    out.write(reinterpret_cast<const char*>(cp.data()), static_cast<std::streamsize>(cp.size() * sizeof(uint32_t)));
+    writeZeroI8(out, vocab, embd);
+    writeF32(out, std::vector<float>(context * embd, 0.0f));
+    writeF32(out, std::vector<float>(embd, 1.0f)); writeF32(out, std::vector<float>(embd, 0.0f));
+    writeZeroQ4(out, embd, 3 * embd); writeF32(out, std::vector<float>(3 * embd, 0.0f));
+    writeZeroQ4(out, embd, embd);     writeF32(out, std::vector<float>(embd, 0.0f));
+    writeF32(out, std::vector<float>(embd, 1.0f)); writeF32(out, std::vector<float>(embd, 0.0f));
+    writeZeroQ4(out, embd, 4 * embd); writeF32(out, std::vector<float>(4 * embd, 0.0f));
+    writeZeroQ4(out, 4 * embd, embd); writeF32(out, std::vector<float>(embd, 0.0f));
+    writeF32(out, std::vector<float>(embd, 1.0f)); writeF32(out, std::vector<float>(embd, 0.0f));
+    writeZeroQ4(out, embd, embd);     writeF32(out, std::vector<float>(embd, 0.0f));
+    writeF32(out, std::vector<float>(embd, 1.0f)); writeF32(out, std::vector<float>(embd, 0.0f));
+    std::vector<float> outB(vocab, 0.0f);
+    outB[8] = 2.0f;  // favor "自" (token 8) over "字" (token 7)
+    writeF32(out, outB);
+    std::string zyBlob;
+    for (const char* z : {"<PAD>", "<UNK_ZY>", "ㄗˋ", "ㄉㄜ˙"}) {
+      zyBlob.append(z);
+      zyBlob.push_back('\0');
+    }
+    writeU32(out, 4u);
+    writeU32(out, static_cast<uint32_t>(zyBlob.size()));
+    out.write(zyBlob.data(), static_cast<std::streamsize>(zyBlob.size()));
+    writeZeroI8(out, 4, embd);
+  }
+  {
+    auto p2h = std::make_shared<SentenceModel>();
+    assert(p2h->load(p2hPath));
+    assert(p2h->isLoaded() && p2h->isBidirectional() && !p2h->isCausal() && !p2h->isRewardReranker());
+    assert(p2h->hasPhoneticEmbeddings() && p2h->formatVersion() == 6);
+    assert(p2h->zhuyinId("ㄗˋ") == 2);
+    assert(p2h->zhuyinId("˙ㄉㄜ") == 3);  // leading neutral tone normalized to trailing
+    auto lp = p2h->scorePhoneticSequence({2, 4, 3}, {0, 2, 0}, 1, {{7, 8}});
+    assert(lp.size() == 1 && lp[0].size() == 2);
+    assert(lp[0][1] > lp[0][0]);
+    const double probSum = std::pow(10.0, lp[0][0]) + std::pow(10.0, lp[0][1]);
+    assert(std::abs(probSum - 1.0) < 1e-5);
+  }
+  std::remove(p2hPath.c_str());
+
+  // 2. PKRR0001: Reward reranker + strict rejection as bidir.bin / sentence.bin (P1-6).
+  const std::string pkrrPath = TempPath("UpgradesTest-pkrr1.bin");
+  {
+    std::ofstream out(pkrrPath, std::ios::binary);
+    out.write("PKRR0001", 8);
+    for (uint32_t v : {vocab, layers, heads, embd, context, SentenceModel::kFlagBidirectional}) writeU32(out, v);
+    out.write(reinterpret_cast<const char*>(cp.data()), static_cast<std::streamsize>(cp.size() * sizeof(uint32_t)));
+    writeZeroI8(out, vocab, embd);
+    writeF32(out, std::vector<float>(context * embd, 0.0f));
+    writeF32(out, std::vector<float>(embd, 1.0f)); writeF32(out, std::vector<float>(embd, 0.0f));
+    writeZeroQ4(out, embd, 3 * embd); writeF32(out, std::vector<float>(3 * embd, 0.0f));
+    writeZeroQ4(out, embd, embd);     writeF32(out, std::vector<float>(embd, 0.0f));
+    writeF32(out, std::vector<float>(embd, 1.0f)); writeF32(out, std::vector<float>(embd, 0.0f));
+    writeZeroQ4(out, embd, 4 * embd); writeF32(out, std::vector<float>(4 * embd, 0.0f));
+    writeZeroQ4(out, 4 * embd, embd); writeF32(out, std::vector<float>(embd, 0.0f));
+    writeF32(out, std::vector<float>(embd, 1.0f)); writeF32(out, std::vector<float>(embd, 0.0f));
+    writeZeroQ4(out, embd, embd);     writeF32(out, std::vector<float>(embd, 0.0f));
+    writeF32(out, std::vector<float>(embd, 1.0f)); writeF32(out, std::vector<float>(embd, 0.0f));
+    writeF32(out, std::vector<float>(embd, 0.0f));
+    writeF32(out, {1.25f});
+    writeF32(out, std::vector<float>(embd, 0.0f));
+    writeF32(out, {0.5f});
+  }
+  {
+    auto reward = std::make_shared<SentenceModel>();
+    assert(reward->load(pkrrPath));
+    assert(reward->isLoaded() && reward->isRewardReranker());
+    assert(!reward->isBidirectional() && !reward->isCausal() && !reward->hasPhoneticEmbeddings());
+    assert(reward->formatVersion() == 7);
+    auto rw = reward->scoreSequenceRewards({{2, 5, 6, 3}}, {1}, {2});
+    assert(rw.size() == 1);
+    const double expected = 1.25 + 2.0 * 0.5 / std::sqrt(2.0);
+    assert(std::abs(rw[0] - expected) < 1e-4);
+    // Must not crash or run masked MLM on a reward model.
+    auto masked = reward->scoreMaskedQueries({{2, 4, 3}}, {1}, {{7, 8}});
+    assert(masked.size() == 1 && masked[0][0] == 0.0 && masked[0][1] == 0.0);
+  }
+  std::remove(pkrrPath.c_str());
+
+  // 3. PKBP0001: BPE tokenizer, GQA scoring, cancellation, and corrupt-header rejection (P0-3).
+  const std::string pkbpPath = TempPath("UpgradesTest-pkbp1.bin");
+  auto writePkbp = [&](const std::string& path, uint32_t v, uint32_t l, uint32_t h, uint32_t kvh,
+                       uint32_t e, uint32_t ffn, uint32_t maxL, uint32_t tokNOverride = 0,
+                       bool truncateOffsets = false) {
+    std::ofstream out(path, std::ios::binary);
+    out.write("PKBP0001", 8);
+    uint32_t hdr[8] = {v, l, h, kvh, e, ffn, maxL, 0u};
+    out.write(reinterpret_cast<const char*>(hdr), sizeof(hdr));
+    float theta = 10000.0f;
+    out.write(reinterpret_cast<const char*>(&theta), sizeof(theta));
+    const std::vector<std::string> toks = {"<pad>", "<eos>", "<bos>", "<unk>", "今", "天", "今天", "好", "壞", "<0xE4>"};
+    const uint32_t tokN = tokNOverride ? tokNOverride : static_cast<uint32_t>(toks.size());
+    const uint32_t mergeN = 1;
+    writeU32(out, tokN);
+    writeU32(out, mergeN);
+    for (const std::string& t : toks) {
+      uint16_t len = static_cast<uint16_t>(t.size());
+      out.write(reinterpret_cast<const char*>(&len), sizeof(len));
+      out.write(t.data(), static_cast<std::streamsize>(len));
+    }
+    auto writeStr16 = [&](const std::string& s) {
+      uint16_t len = static_cast<uint16_t>(s.size());
+      out.write(reinterpret_cast<const char*>(&len), sizeof(len));
+      out.write(s.data(), static_cast<std::streamsize>(len));
+    };
+    writeStr16("今");
+    writeStr16("天");
+    // INT8 embeddings: favor "好" (id 7) along dim 0 when hFinal[0] > 0.
+    std::vector<float> scales(v, 1.0f);
+    std::vector<int8_t> emb(static_cast<size_t>(v) * e, 0);
+    scales[6] = 1.0f / 127.0f;
+    emb[6 * e] = 127;  // "今天" has non-zero dim 0 so RMSNorm preserves sign
+    scales[7] = 4.0f / 127.0f;
+    emb[7 * e] = 127;  // "好" has higher dot product with +dim0 than "壞"
+    writeF32(out, scales);
+    out.write(reinterpret_cast<const char*>(emb.data()), static_cast<std::streamsize>(emb.size()));
+    const uint64_t offTablePos = static_cast<uint64_t>(out.tellp());
+    const uint64_t layerStart = offTablePos + static_cast<uint64_t>(l + 1) * sizeof(uint64_t);
+    const uint32_t headDim = h ? (e / h) : 0;
+    const uint32_t qkvDim = e + 2 * kvh * headDim;
+    const uint64_t layerBytes =
+        2ull * e * sizeof(float) +
+        (static_cast<uint64_t>(e) * (qkvDim / 32) + static_cast<uint64_t>(e) * (e / 32) +
+         static_cast<uint64_t>(e) * ((2 * ffn) / 32) + static_cast<uint64_t>(ffn) * (e / 32)) *
+            18ull;
+    std::vector<uint64_t> offsets(l + 1);
+    for (uint32_t i = 0; i <= l; ++i) offsets[i] = layerStart + i * layerBytes + (truncateOffsets ? 4096ull : 0ull);
+    out.write(reinterpret_cast<const char*>(offsets.data()),
+              static_cast<std::streamsize>(offsets.size() * sizeof(uint64_t)));
+    for (uint32_t i = 0; i < l; ++i) {
+      writeF32(out, std::vector<float>(e, 1.0f));
+      writeF32(out, std::vector<float>(e, 1.0f));
+      writeZeroQ4(out, e, qkvDim);
+      writeZeroQ4(out, e, e);
+      writeZeroQ4(out, e, 2 * ffn);
+      writeZeroQ4(out, ffn, e);
+    }
+    writeF32(out, std::vector<float>(e, 1.0f));
+  };
+  writePkbp(pkbpPath, 10, 1, 2, 1, 32, 32, 32);
+  {
+    ProjectKey::PKBPEModel pkbpe;
+    assert(pkbpe.load(pkbpPath));
+    auto ids = pkbpe.encode("今天好");
+    assert(ids.size() == 2 && ids[0] == 6 && ids[1] == 7);  // BPE merged 今+天 -> 今天(6), 好(7)
+    auto sc = pkbpe.scoreCandidates("今", {"今天好", "今天壞"}, /*scoreQuoteOnEmpty=*/false);
+    assert(sc.size() == 2 && std::isfinite(sc[0]) && std::isfinite(sc[1]));
+    assert(sc[0] > sc[1] + 0.5);
+
+    // Cancellation throws Cancelled on stale CancelToken.
+    std::atomic<uint64_t> active{2};
+    ProjectKey::CancelToken stale{&active, 1, nullptr, nullptr, nullptr};
+    bool threwCancelled = false;
+    try {
+      pkbpe.scoreCandidates("今", {"今天好", "今天壞"}, false, &stale);
+    } catch (const ProjectKey::Cancelled&) {
+      threwCancelled = true;
+    }
+    assert(threwCancelled);
+  }
+  std::remove(pkbpPath.c_str());
+
+  // Corrupt PKBP0001 headers must all fail cleanly without allocating or throwing.
+  const std::string badPkbp = TempPath("UpgradesTest-pkbp-bad.bin");
+  auto expectBad = [&](uint32_t v, uint32_t l, uint32_t h, uint32_t kvh, uint32_t e, uint32_t ffn,
+                       uint32_t maxL, uint32_t tokNOverride = 0, bool trunc = false) {
+    {
+      std::ofstream out(badPkbp, std::ios::binary);
+      out.write("PKBP0001", 8);
+      uint32_t hdr[8] = {v, l, h, kvh, e, ffn, maxL, 0u};
+      out.write(reinterpret_cast<const char*>(hdr), sizeof(hdr));
+      float theta = 10000.0f;
+      out.write(reinterpret_cast<const char*>(&theta), sizeof(theta));
+      writeU32(out, tokNOverride ? tokNOverride : 10u);
+      writeU32(out, 0u);
+      if (trunc) {
+        std::vector<uint8_t> pad(128, 0);
+        out.write(reinterpret_cast<const char*>(pad.data()), static_cast<std::streamsize>(pad.size()));
+      }
+    }
+    ProjectKey::PKBPEModel m;
+    assert(!m.load(badPkbp) && !m.isLoaded());
+    std::remove(badPkbp.c_str());
+  };
+  expectBad(10, 1, 2, 1, 32, 32, 0);          // maxLen == 0
+  expectBad(0x7FFFFFFFu, 1, 2, 1, 32, 32, 32); // huge vocab
+  expectBad(10, 1, 4, 1, 32, 32, 32);          // qkvDim = 48 (not % 32)
+  expectBad(10, 1, 2, 1, 32, 32, 32, 20);      // tokN > vocab
+  writePkbp(badPkbp, 10, 1, 2, 1, 32, 32, 32, 0, /*truncateOffsets=*/true);
+  {
+    ProjectKey::PKBPEModel m;
+    assert(!m.load(badPkbp) && !m.isLoaded());
+  }
+  std::remove(badPkbp.c_str());
+
+  // 4. LatticeDecoder::setTextBefore truncates unbounded rawTextBefore_ to <= 112 UTF-8 chars.
+  {
+    ProjectKey::LatticeDecoder dec(lm);
+    std::string longText;
+    for (int i = 0; i < 300; ++i) longText += "中";
+    dec.setTextBefore(longText);
+    assert(ProjectKey::CharModel::CodePoints(dec.rawTextBefore()).size() == 112);
+  }
+
+  std::printf("  [ok] Route 1 Models (PKBM0003 phonetic, PKRR0001 reward/guard, PKBP0001 BPE/GQA/corrupt headers)\n");
+}
+
 void TestWasmBridge(const std::string& dataPath, const std::string& mixedPath) {
   assert(pk_init(dataPath.c_str(), mixedPath.c_str()) == 1);
   for (char c : std::string("rup wu0 ")) assert(pk_type_key(c) == 1);
@@ -1521,7 +1757,8 @@ int main(int argc, char** argv) {
   TestTypingRowClickTakesShownWord(lm);
   TestContextAwareKeyOdds(lm);
   TestPkbmBidirectional(lm, argv[1]);
+  TestRoute1Models(lm);
   TestWasmBridge(argv[1], argv[2]);
-  std::printf("UpgradesTest passed (all 10 suites)!\n");
+  std::printf("UpgradesTest passed (all 11 suites)!\n");
   return 0;
 }
