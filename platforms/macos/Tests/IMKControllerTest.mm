@@ -440,6 +440,7 @@ static void CheckVerticalPlacement() {
   assert(NSMaxX(target()) < NSMinX(line));
   sentence = [[PKCandidatePanel.proof valueForKey:@"target"] rectValue];
   assert(NSMaxX(sentence) == NSMaxX(target()));
+  line.origin.x = NSMaxX(screen) - 50;  // no room right of the column even for the badge
   [PKModeIndicator.shared show:@"ㄅ繁" below:line verticalText:YES];
   assert(NSMaxX(PKModeIndicator.shared.frame) < NSMinX(line));
   [PKModeIndicator.shared hide];

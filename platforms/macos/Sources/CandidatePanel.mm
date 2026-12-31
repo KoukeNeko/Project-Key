@@ -1234,7 +1234,7 @@ static CGFloat BesideX(LineSide side, NSRect line, CGFloat width) {
   if (side != LineSide::kNone) y = MAX(NSMinY(visible), MIN(NSMaxY(lineRect), NSMaxY(visible)) - size.height);
   if (rows) y = above ? NSMaxY(_target) + kProofWindowGap : NSMinY(_target) - kProofWindowGap - size.height;
   CGFloat x = rows ? NSMinX(_target) : MAX(NSMinX(visible), MIN(NSMinX(lineRect) - kAnchorInset, NSMaxX(visible) - size.width));
-  if (side != LineSide::kNone) x = BesideX(side, lineRect, size.width);
+  if (side != LineSide::kNone && !(rows && _hasSymbolDraggedOrigin)) x = BesideX(side, lineRect, size.width);
   window->_lineSide = side;
   window->_aboveText = above;
   window->_anchorRect = lineRect;

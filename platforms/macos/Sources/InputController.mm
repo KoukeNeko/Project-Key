@@ -1526,7 +1526,9 @@ class ClientAdapter : public ProjectKey::Client {
       index = [markedText_ rangeOfComposedCharacterSequenceAtIndex:index - 1].location;
       rect = SafeLineRect(client, index, textSize);
     }
-    if (NSWidth(rect) <= 0) return NSZeroRect;
+    // A zero origin is no position, which raising it to a point high would hide.
+    if (NSWidth(rect) <= 0 || NSEqualPoints(rect.origin, NSZeroPoint)) return NSZeroRect;
+    if (index < panelCaret_) rect.size.height = 0;  // the insertion point is under that character
     if (NSHeight(rect) <= 0) {
       rect.origin.y -= 1;
       rect.size.height = 1;

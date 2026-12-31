@@ -924,6 +924,7 @@ void CandidateWindow::showProof(const PanelContent& proof, CandidateWindow& colu
     int height = static_cast<int>(std::ceil(cachedFitSize_.height * scale_));
     int gap = static_cast<int>(std::lround(kProofWindowGap * dpiScale));
     column.show(rows, anchor, owner, appearance, height + gap, 1.f, proofScale, width);
+    side_ = column.side_;
     RECT frame;
     frame.left = proofLeft(column, anchor, width, dpiScale);
     frame.top = PanelY(column.proofBelow_, column.placed_.top, column.placed_.bottom, gap, height);
@@ -950,6 +951,7 @@ void CandidateWindow::showProof(const PanelContent& proof, CandidateWindow& colu
   int width = static_cast<int>(std::ceil(size.width * scale_)), height = static_cast<int>(std::ceil(size.height * scale_));
   int gap = static_cast<int>(std::lround(kProofWindowGap * dpiScale));
   column.show(rows, anchor, owner, appearance, height + gap, 1.f, proofScale, width);
+  side_ = column.side_;
   proofBelow_ = column.proofBelow_;  // on the column's side of the text
   placed_.left = proofLeft(column, anchor, width, dpiScale);
   placed_.top = PanelY(proofBelow_, column.placed_.top, column.placed_.bottom, gap, height);
