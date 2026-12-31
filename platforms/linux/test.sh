@@ -12,6 +12,7 @@ if [ ! -f "$LEXICON" ]; then LEXICON="$MCB/Source/Data/data.txt"; fi
 for test in ComposerTest ControllerTest GermanKeyboardTest; do
   "$BUILD/$test" "$MCB/Source/Data/data.txt"
 done
+"$BUILD/UpgradesTest" "$MCB/Source/Data/data.txt" "../../core/data/mixed-words"
 "$BUILD/OcrTest"
 "$BUILD/RowsTest"
 "$BUILD/DictationShortcutTest"
