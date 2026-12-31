@@ -15,6 +15,7 @@
 #include <string>
 
 #include "Common/Layout.h"
+#include "Common/Win.h"
 #include "common/Client.h"
 #include "common/Settings.h"
 
@@ -30,13 +31,14 @@ class CandidateWindow {
  public:
   explicit CandidateWindow(ModeBadge& badge) : badge_(badge) {}
   ~CandidateWindow();
-  // Reserve extra pixels for the proof window when choosing a side.
-  void show(const PanelContent& content, const RECT& anchor, HWND owner, int appearance, int extra = 0,
-            float userScale = 1.f, float proofScale = 1.f);
+  // Reserve extra pixels for the proof window when choosing a side: `extra` in height, and in
+  // vertical writing `extraWidth`, the width it needs beside the line.
+  void show(const PanelContent& content, const TextAnchor& anchor, HWND owner, int appearance, int extra = 0,
+            float userScale = 1.f, float proofScale = 1.f, int extraWidth = 0);
   // The Tab hint's own window: next to `panel`, on the side away from the text.
   void showBeside(const PanelContent& content, const CandidateWindow& panel, HWND owner, int appearance);
   // Place the proof beyond the candidates.
-  void showProof(const PanelContent& proof, CandidateWindow& column, const PanelContent& rows, const RECT& anchor, HWND owner,
+  void showProof(const PanelContent& proof, CandidateWindow& column, const PanelContent& rows, const TextAnchor& anchor, HWND owner,
                  int appearance, float proofScale = 1.f);
   // Moves a visible proof window to stay aligned with `column` while the user drags it.
   void followPanel(const CandidateWindow& column);
@@ -81,9 +83,12 @@ class CandidateWindow {
     RECT frame;
     bool proofBelow;   // as proofBelow_
     bool pagedColumn;  // 直式 with a page label under its column
+    Metrics::LineSide side;  // as side_
   };
-  Placement placeAt(const PanelContent& content, const RECT& anchor, D2D1_SIZE_F size, int extra, float dpiScale,
-                    float proofScale) const;
+  Placement placeAt(const PanelContent& content, const TextAnchor& anchor, D2D1_SIZE_F size, int extra, float dpiScale,
+                    float proofScale, int extraWidth) const;
+  // The proof window's left edge: beside the line as `column` is, else from the caret.
+  static LONG proofLeft(const CandidateWindow& column, const TextAnchor& anchor, int width, float dpiScale);
   void moveTo(const RECT& frame, int extra);
   // Lays out what differs from the last content_: labels, page label, words and cells.
   void measure(bool wordsChanged, bool cellsChanged);
@@ -123,6 +128,7 @@ class CandidateWindow {
   CachedLine pageLine_;
   float reservedPageWidth_ = 0;
   bool proofBelow_ = false;  // window above the text: proof row last, next to the text
+  Metrics::LineSide side_ = Metrics::LineSide::kNone;  // which side of a vertical line
   RECT placed_{};            // where the last show put the window, before any resize animation ends
   int material_ = 0;    // the system material that shows through: 1 Acrylic, 2 Mica, 3 Mica Alt, or 0 none
   bool light_ = false;  // drawn in Colors::Light
@@ -163,17 +169,17 @@ class ModeBadge {
  public:
   ~ModeBadge();
   // appearance is the candidate window's (Setting::kAppearance), so the two match.
-  void show(const std::wstring& label, const RECT& anchor, HWND owner, const RECT* avoid, int appearance);
+  void show(const std::wstring& label, const TextAnchor& anchor, HWND owner, const RECT* avoid, int appearance);
   // Dictation (DictationView) in its place: the bars (none while transcribing), then the label. It
   // stays, changing with each call, until hideDictation fades it out.
-  void showDictation(const std::vector<float>& bars, const std::wstring& label, const RECT& anchor, HWND owner, const RECT* avoid,
+  void showDictation(const std::vector<float>& bars, const std::wstring& label, const TextAnchor& anchor, HWND owner, const RECT* avoid,
                      int appearance);
   void hideDictation();
   bool dictating() const { return dictating_ && !leaving_ && visible(); }
   // Moves a showing badge out of `rect`, the candidate window's frame.
   void avoid(const RECT& rect);
   // Moves a showing badge to a new anchor without restarting its fade.
-  void follow(const RECT& anchor, const RECT* avoid);
+  void follow(const TextAnchor& anchor, const RECT* avoid);
   void hide();
   void close();  // as the candidate window's
   bool visible() const { return hwnd_ && IsWindowVisible(hwnd_) && !cloaked_; }
@@ -181,13 +187,13 @@ class ModeBadge {
  private:
   static LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
   bool ensureWindow(int material, bool light);
-  void open(const RECT& anchor, HWND owner, const RECT* avoid, int appearance);
+  void open(const TextAnchor& anchor, HWND owner, const RECT* avoid, int appearance);
   float contentWidth() const;
   void drawContent(ID2D1RenderTarget* target, float width, ID2D1Brush* text) const;
   void drawMode(ID2D1RenderTarget* target, float width, wchar_t glyph, float fill, ID2D1Geometry* clip) const;
   // Dictation transcribing (no bars), its label breathing (BreathAlpha) unless windows do not animate.
   bool breathes() const;
-  void place(const RECT& anchor, const RECT* avoid);
+  void place(const TextAnchor& anchor, const RECT* avoid);
   void render();
   void present(BYTE alpha);
   void paint();
@@ -207,6 +213,7 @@ class ModeBadge {
   HBITMAP bitmap_ = nullptr;
   HGDIOBJ oldBitmap_ = nullptr;
   POINT position_{};
+  Metrics::LineSide side_ = Metrics::LineSide::kNone;  // as the candidate window's
   float scale_ = 1;
   SIZE size_{};
   std::wstring label_;

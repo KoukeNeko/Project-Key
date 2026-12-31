@@ -224,6 +224,21 @@ inline int PanelY(bool above, int lineTop, int lineBottom, int gap, int height) 
   return above ? lineTop - gap - height : lineBottom + gap;
 }
 
+// Vertical writing: the line is a column, so windows stand beside it; above and below would cover
+// the rest of the sentence. The right side holds the columns already read and is preferred.
+// kNone (no room on either side, or horizontal writing): above or below as usual.
+enum class LineSide { kNone, kRight, kLeft };
+
+inline LineSide SideOfLine(int roomRight, int roomLeft, int needed) {
+  if (roomRight >= needed) return LineSide::kRight;
+  return roomLeft >= needed ? LineSide::kLeft : LineSide::kNone;
+}
+
+// Each window keeps the edge that faces the line, whatever its width.
+inline int BesideLineX(LineSide side, int lineLeft, int lineRight, int gap, int width) {
+  return side == LineSide::kLeft ? lineLeft - gap - width : lineRight + gap;
+}
+
 inline float PageLineWidth(float labelWidth) {
   return kCellSide + labelWidth + kCellSide;
 }
