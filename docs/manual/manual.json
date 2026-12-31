@@ -1,0 +1,14 @@
+{
+  "version": "0.21.5",
+  "pages": [
+    ["overview", []],
+    ["install", ["first-sentence"]],
+    ["typing", ["zhuyin", "pinyin", "english", "punctuation", "japanese"]],
+    ["choosing", ["words"]],
+    ["tools", ["voice", "games"]],
+    ["settings", []],
+    ["troubleshooting", []],
+    ["update", []],
+    ["next", []]
+  ]
+}

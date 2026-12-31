@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Build the wiki site from docs/wiki into the wiki/ folder of a gh-pages checkout.
+"""Build the wiki and the user manual into the wiki/ and manual/ folders of a gh-pages checkout.
 
-docs/wiki/wiki.json gives the page tree and the commit the pages describe. A page cites source as
+docs/wiki/wiki.json and docs/manual/manual.json give the page tree, and the commit the wiki describes or the
+release the manual does. A page links to the other book as ../wiki/page.md#heading. A wiki page cites source as
 [path:10-20]() or [path](): the link goes to that commit on GitHub, and the build fails when the
 file or the lines do not exist there, or when a link to another page or heading is broken.
 licenses.md is only the opening of its page: THIRD_PARTY_NOTICES.md, which the settings windows show too,
@@ -10,7 +11,7 @@ The palette and theme switch are gh-pages' own theme.css and theme.js, one level
 
 Usage:
   pip install markdown-it-py==4.4.0
-  python3 tools/wiki/build.py ../site/wiki
+  python3 tools/wiki/build.py ../site
 """
 
 import functools
@@ -26,10 +27,14 @@ from urllib.parse import unquote
 from markdown_it import MarkdownIt
 
 ROOT = Path(__file__).resolve().parents[2]
-PAGES = ROOT / "docs/wiki"
 ASSETS = Path(__file__).resolve().parent / "assets"
 REPO = "https://github.com/KoukeNeko/Project-Key"
-SITE = "https://koukeneko.github.io/Project-Key/wiki/"
+SITE = "https://koukeneko.github.io/Project-Key/"
+# folder -> name, and its og:image with the size and description
+BOOKS = {
+    "wiki": ("Project Key Wiki", ("wiki/og.png", 1280, 640, "Project Key Wiki：使用說明與開發文件")),
+    "manual": ("Project Key 使用手冊", ("og.png", 1280, 640, "Project Key 中文輸入法")),
+}
 CITE = re.compile(r"(?P<path>[^:]+?)(?::(?P<start>\d+)(?:-(?P<end>\d+))?)?")
 
 errors: list[str] = []
@@ -57,9 +62,9 @@ def line_count(commit: str, path: str) -> int | None:
     return len(git("show", f"{commit}:{path}").stdout.splitlines())
 
 
-def source_url(commit: str, cite: str, page: str) -> str:
+def source_url(commit: str | None, cite: str, page: str) -> str:
     m = CITE.fullmatch(cite)
-    lines = line_count(commit, m["path"]) if m else None
+    lines = line_count(commit, m["path"]) if m and commit else None
     if lines is None:
         errors.append(f"{page}: no such file: {cite}")
         return REPO
@@ -93,16 +98,16 @@ def plain(inline) -> str:
 
 
 class Page:
-    def __init__(self, slug: str, commit: str):
-        self.slug = slug
+    def __init__(self, book: str, slug: str, commit: str | None):
+        self.book, self.slug = book, slug
         self.href = "./" if slug == "overview" else f"{slug}.html"
         self.title, self.description = "", ""
         self.headings: list[tuple[str, str, str]] = []  # tag, id, text
         self.cited: dict[str, str] = {}  # path -> url
         self.sections: list[list[str]] = []  # id, heading, text
         self.links: list[str] = []
-        self.files = [f"docs/wiki/{slug}.md"]  # what the page is made from
-        source = (PAGES / f"{slug}.md").read_text(encoding="utf-8")
+        self.files = [f"docs/{book}/{slug}.md"]  # what the page is made from
+        source = (ROOT / self.files[0]).read_text(encoding="utf-8")
         if slug == "licenses":
             source += notices()
             self.files.append("THIRD_PARTY_NOTICES.md")
@@ -131,7 +136,7 @@ class Page:
                         tokens[i - 1].attrSet("class", "src")
                 self.resolve_links(token, commit)
         if not self.title:
-            sys.exit(f"{slug}.md has no # title")
+            sys.exit(f"{self.files[0]} has no # title")
 
         def fence(tokens, i, options, env):
             code = html.escape(tokens[i].content)
@@ -144,7 +149,7 @@ class Page:
         md.renderer.rules["table_close"] = lambda *a: "</table></div>\n"
         self.body = md.renderer.render(tokens, md.options, {})
 
-    def resolve_links(self, inline, commit: str) -> None:
+    def resolve_links(self, inline, commit: str | None) -> None:
         for j, child in enumerate(inline.children):
             if child.type != "link_open":
                 continue
@@ -153,15 +158,18 @@ class Page:
                 label = inline.children[j + 1]
                 cite = label.content
                 label.type, label.content = "html_inline", cite_html(cite)
-                url = source_url(commit, cite, self.slug)
+                url = source_url(commit, cite, self.files[0])
                 child.attrSet("href", url)
                 child.attrSet("class", "cite")
                 self.cited.setdefault(cite.split(":")[0], url.split("#")[0])
-            elif m := re.fullmatch(r"([\w-]*)(?:\.md)?(?:#(.*))?", href):
-                target = m[1] or self.slug
-                self.links.append(target + (f"#{m[2]}" if m[2] else ""))
+            elif m := re.fullmatch(r"(?:\.\./(\w+)/)?([\w-]*)(?:\.md)?(?:#(.*))?", href):
+                target = m[2] or self.slug
+                heading = f"#{m[3]}" if m[3] else ""
+                self.links.append(f"{m[1] or self.book}/{target}{heading}")
                 page = "./" if target == "overview" else f"{target}.html"
-                child.attrSet("href", (page if m[1] else "") + (f"#{m[2]}" if m[2] else ""))
+                if m[1]:
+                    page = f"../{m[1]}/{page.removeprefix('./')}"
+                child.attrSet("href", (page if m[2] else "") + heading)
 
 
 def tree_html(tree: list[tuple[Page, list[Page]]], current: Page) -> str:
@@ -176,49 +184,72 @@ def tree_html(tree: list[tuple[Page, list[Page]]], current: Page) -> str:
     return f"<ul>{''.join(rows)}</ul>"
 
 
-def main() -> None:
-    out = Path(sys.argv[1])
-    config = json.loads((PAGES / "wiki.json").read_text(encoding="utf-8"))
-    commit = config["commit"]
-    dated = git("show", "-s", "--format=%cs", commit)
-    if dated.returncode:
-        sys.exit(f"commit {commit} is not in this clone")
+def read_book(book: str) -> tuple[list[tuple[Page, list[Page]]], str]:
+    """The page tree and the line under it: the commit the wiki describes, or the release the manual does."""
+    config = json.loads((ROOT / f"docs/{book}/{book}.json").read_text(encoding="utf-8"))
+    commit = config.get("commit")
+    if commit:
+        dated = git("show", "-s", "--format=%cs", commit)
+        if dated.returncode:
+            sys.exit(f"commit {commit} is not in this clone")
+        stamp = f'索引於 {dated.stdout.decode().strip()}<br><a href="{REPO}/tree/{commit}">{commit[:7]}</a>'
+    else:
+        stamp = f'適用版本 <a href="{REPO}/releases/tag/v{config["version"]}">{config["version"]}</a>'
     tree = [
-        (Page(slug, commit), [Page(child, commit) for child in children])
+        (Page(book, slug, commit), [Page(book, child, commit) for child in children])
         for slug, children in config["pages"]
     ]
-    pages = [p for parent, children in tree for p in (parent, *children)]
+    unlisted = {f.stem for f in (ROOT / "docs" / book).glob("*.md")} - {p.slug for p in flat(tree)}
+    errors.extend(f"{slug}.md is not in {book}.json" for slug in sorted(unlisted))
+    return tree, stamp
 
-    unlisted = {f.stem for f in PAGES.glob("*.md")} - {p.slug for p in pages}
-    errors.extend(f"{slug}.md is not in wiki.json" for slug in sorted(unlisted))
-    targets = {p.slug for p in pages} | {f"{p.slug}#{ident}" for p in pages for _, ident, _ in p.headings}
-    errors.extend(f"{p.slug}: broken link: {link}" for p in pages for link in p.links if link not in targets)
+
+def flat(tree: list[tuple[Page, list[Page]]]) -> list[Page]:
+    return [p for parent, children in tree for p in (parent, *children)]
+
+
+def main() -> None:
+    books = {book: read_book(book) for book in BOOKS}
+    pages = [p for tree, _ in books.values() for p in flat(tree)]
+    targets = {f"{p.book}/{p.slug}" for p in pages} | {f"{p.book}/{p.slug}#{ident}" for p in pages for _, ident, _ in p.headings}
+    errors.extend(f"{p.files[0]}: broken link: {link}" for p in pages for link in p.links if link not in targets)
     if errors:
         sys.exit("\n".join(errors))
+    for book, (tree, stamp) in books.items():
+        write_book(book, tree, stamp, Path(sys.argv[1]) / book)
 
+
+def write_book(book: str, tree: list[tuple[Page, list[Page]]], stamp: str, out: Path) -> None:
+    pages = flat(tree)
+    name, (image, width, height, alt) = BOOKS[book]
+    site = f"{SITE}{book}/"
     if out.exists():
         shutil.rmtree(out)
-    shutil.copytree(ASSETS, out, ignore=shutil.ignore_patterns("page.html"))
+    unused = ["page.html"] if image == f"{book}/og.png" else ["page.html", "og.png"]
+    shutil.copytree(ASSETS, out, ignore=shutil.ignore_patterns(*unused))
     template = (ASSETS / "page.html").read_text(encoding="utf-8")
     for i, page in enumerate(pages):
         toc = "".join(f'<li class="{tag}"><a href="#{ident}">{html.escape(text)}</a></li>' for tag, ident, text in page.headings if tag in ("h2", "h3"))
         near = [(pages[i - 1], "prev", "上一頁") if i else None, (pages[i + 1], "next", "下一頁") if i + 1 < len(pages) else None]
+        cited = "".join(f'<li><a class="cite" href="{url}">{cite_html(path)}</a></li>' for path, url in sorted(page.cited.items()))
         values = {
+            "site": name,
+            "image": SITE + image,
+            "width": str(width),
+            "height": str(height),
+            "alt": alt,
+            "books": "".join(f'<a class="wiki" href="../{b}/"{" aria-current=true" if b == book else ""}>{BOOKS[b][0].removeprefix("Project Key ")}</a>' for b in reversed(BOOKS)),
+            "stamp": stamp,
             "title": html.escape(page.title),
             "description": html.escape(page.description),
-            "url": SITE + page.href.removeprefix("./"),
+            "url": site + page.href.removeprefix("./"),
             "tree": tree_html(tree, page),
             "body": page.body.replace("</h1>", f'</h1>\n<details class="files here"><summary>本頁目錄</summary><ul>{toc}</ul></details>', 1),
-            "files": "".join(f'<li><a class="cite" href="{url}">{cite_html(path)}</a></li>' for path, url in sorted(page.cited.items())),
-            "count": str(len(page.cited)),
+            "files": f'<details class="files"><summary>相關原始檔 <small>{len(page.cited)}</small></summary><ul>{cited}</ul></details>' if cited else "",
             "toc": toc,
             "near": "".join(f'<a class="{rel}" rel="{rel}" href="{p.href}"><small>{label}</small>{html.escape(p.title)}</a>' for p, rel, label in filter(None, near)),
-            "commit": commit,
-            "short": commit[:7],
-            "date": dated.stdout.decode().strip(),
         }
-        name = "index.html" if page.slug == "overview" else page.href
-        (out / name).write_text(re.sub(r"\{\{(\w+)\}\}", lambda m, values=values: values[m[1]], template), encoding="utf-8")
+        (out / ("index.html" if page.slug == "overview" else page.href)).write_text(re.sub(r"\{\{(\w+)\}\}", lambda m, values=values: values[m[1]], template), encoding="utf-8")
 
     index = [[p.href + (f"#{ident}" if ident else ""), p.title, heading, text.strip()] for p in pages for ident, heading, text in p.sections]
     (out / "search.json").write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -226,7 +257,7 @@ def main() -> None:
     for page in pages:
         changed = git("log", "-1", "--format=%cs", "--", *page.files).stdout.decode().strip()
         lastmod = f"<lastmod>{changed}</lastmod>" if changed else ""  # a page not committed yet has no date
-        urls += f"  <url><loc>{SITE}{page.href.removeprefix('./')}</loc>{lastmod}</url>\n"
+        urls += f"  <url><loc>{site}{page.href.removeprefix('./')}</loc>{lastmod}</url>\n"
     (out / "sitemap.xml").write_text(f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{urls}</urlset>\n', encoding="utf-8")
     print(f"{len(pages)} pages, {len(index)} sections -> {out}")
 
