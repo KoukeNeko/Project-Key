@@ -105,6 +105,8 @@ constexpr const wchar_t* kBadgeClass = L"ProjectKeyModeBadge";
 constexpr const wchar_t* kKeyboardClass = L"ProjectKey.Keyboard";
 // INPUT's dwExtraInfo on the keys of 螢幕鍵盤 that Message::onScreen is for.
 constexpr uint32_t kOnScreenKeyTag = 0x504B4F53;  // PKOS
+// The tag on the keys of its 注音 and 拼音 pages (KeyEvent::chinesePage).
+constexpr uint32_t kOnScreenChineseKeyTag = 0x504B4F43;  // PKOC
 
 // Posted to Place::clicks: wParam the PanelHit kind in the low byte and reviewPanel above it, lParam its row (high word) and index (low word).
 constexpr const wchar_t* kClickMessage = L"ProjectKeyCandidateClick";
@@ -376,7 +378,7 @@ inline std::string WriteMessage(const Message& m) {
   w.boolean(m.place.scrolls);
   w.boolean(m.key.emojiList);
   const bool hasFieldKind = m.fieldKind != FieldKind::kNormal;
-  const bool hasRepeat = m.key.repeat || m.onScreen;
+  const bool hasRepeat = m.key.repeat || m.onScreen || m.key.chinesePage;
   if (m.key.physicalKey || m.reviewable || m.place.reviewPanel || m.pollsRefine || m.contextUnknown || hasFieldKind || hasRepeat) w.u8(m.key.physicalKey);
   if (m.reviewable || m.place.reviewPanel || m.pollsRefine || m.contextUnknown || hasFieldKind || hasRepeat) w.boolean(m.reviewable);
   if (m.place.reviewPanel || m.pollsRefine || m.contextUnknown || hasFieldKind || hasRepeat) w.u32(m.place.reviewPanel);
@@ -384,7 +386,8 @@ inline std::string WriteMessage(const Message& m) {
   if (m.contextUnknown || hasFieldKind || hasRepeat) w.boolean(m.contextUnknown);
   if (hasFieldKind || hasRepeat) w.u8(static_cast<uint8_t>(m.fieldKind));
   if (hasRepeat) w.boolean(m.key.repeat);
-  if (m.onScreen) w.boolean(m.onScreen);
+  if (m.onScreen || m.key.chinesePage) w.boolean(m.onScreen);
+  if (m.key.chinesePage) w.boolean(m.key.chinesePage);
   return w.bytes();
 }
 
@@ -426,6 +429,7 @@ inline bool ReadMessage(const std::string& bytes, Message& m) {
   if (r.more()) m.fieldKind = static_cast<FieldKind>(std::min<uint8_t>(r.u8(), static_cast<uint8_t>(FieldKind::kLatin)));
   if (r.more()) m.key.repeat = r.boolean();
   if (r.more()) m.onScreen = r.boolean();
+  if (r.more()) m.key.chinesePage = r.boolean();
   return r.ok();
 }
 

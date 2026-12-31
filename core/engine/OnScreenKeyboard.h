@@ -180,9 +180,10 @@ inline std::vector<OskKey> OskBottomRow(OskPage page, bool composing, int keyboa
   std::string spaceLabel = composing ? "空白 · 一聲 / 選字" : (isEnglish ? "Space" : "空白");
   std::string comma = isEnglish ? "," : "，";
   OskKey err = isZhuyin ? OskZhuyinKey("ㄦ", keyboardLayout) : OskKey{"。", "", "。", OskKeyAction::kDirectText, false, true};
+  if (isEnglish) err.label = err.input = ".";  // half-width, as the comma beside Space
   err.weight = 0.95f;
   return {
-      {isSymbols ? "ㄅㄆㄇ" : "?123", "", "", OskKeyAction::kToggleSymbols, false, true, 1.15f},
+      {!isSymbols ? "?123" : OskLanguagePage(keyboardLayout) == OskPage::kZhuyin ? "ㄅㄆㄇ" : "拼音", "", "", OskKeyAction::kToggleSymbols, false, true, 1.15f},
       {isEnglish ? "中" : "ABC", "", "", OskKeyAction::kToggleEnglish, false, true, 1.05f},
       {comma, "", comma, OskKeyAction::kDirectText, false, true, 0.85f},
       {spaceLabel, "", " ", OskKeyAction::kSpace, false, false, 3.30f},
@@ -204,6 +205,7 @@ inline OskTapResult OskTapForKey(const OskKey& key, OskPage page, bool shifted) 
       if (key.input.size() == 1 && key.input[0] >= '1' && key.input[0] <= '9') {
         result.keyEvent.digitKey = key.input[0];
       }
+      result.keyEvent.chinesePage = page == OskPage::kZhuyin || page == OskPage::kPinyin;
       result.directText = result.keyEvent.characters;
       return result;
     }

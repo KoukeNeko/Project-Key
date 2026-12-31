@@ -60,6 +60,11 @@ int main() {
     assert(Protocol::ReadMessage(bytes, legacy) && !legacy.onScreen);
   }
   {
+    Protocol::Message page{Protocol::Request::kKeyDown}, decoded;
+    page.key.chinesePage = true;
+    assert(Protocol::ReadMessage(Protocol::WriteMessage(page), decoded) && decoded.key.chinesePage && !decoded.onScreen);
+  }
+  {
     // Use explicit UTF-16 units even when running this test on Linux.
     std::wstring emoji{0xd83d, 0xde00};
     std::wstring prefix = emoji + L"城市與 GitHub ";
