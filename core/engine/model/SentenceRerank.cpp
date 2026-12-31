@@ -1559,7 +1559,10 @@ bool LatticeDecoder::Rerank::applyPhoneticBidirectional(const SentenceModel& bid
       if (si == best_ || fused_[best_] - fused_[si] <= kP2hPass3Gap) topCands.push_back(si);
     }
     if (topCands.size() >= 2) {
-      std::sort(topCands.begin(), topCands.end(), [&](size_t a, size_t b) { return fused_[a] > fused_[b]; });
+      std::sort(topCands.begin(), topCands.end(), [&](size_t a, size_t b) {
+        if (a == best_ || b == best_) return a == best_ && b != best_;
+        return fused_[a] > fused_[b];
+      });
       if (topCands.size() > 4) topCands.resize(4);
       std::vector<size_t> diffPos;
       const std::u32string& topTxt = uniquePaths_[scored_[topCands[0]]].text;
@@ -1623,21 +1626,7 @@ bool LatticeDecoder::Rerank::applyPhoneticBidirectional(const SentenceModel& bid
                 }
               }
             }
-            const double minP3 = *std::min_element(p3Score.begin(), p3Score.end());
-            size_t newBest = best_;
-            double newBestScore = -INFINITY;
-            for (size_t ci = 0; ci < topCands.size(); ++ci) {
-              const size_t si = topCands[ci];
-              const double d3 = kP2hPass3Weight * (p3Score[ci] - minP3);
-              fused_[si] += d3;
-              if (weight_ > 0.0) lm_[si] += d3 / weight_;
-              if (fused_[si] > newBestScore) {
-                newBestScore = fused_[si];
-                newBest = si;
-              }
-            }
-            if (newBest != best_) bidirConfirmedBest_ = true;
-            best_ = newBest;
+            applyCandidateScoreDeltas(topCands, p3Score, kP2hPass3Weight, /*shiftByMin=*/true);
           }
         }
       }
@@ -1818,29 +1807,41 @@ void LatticeDecoder::Rerank::applyBidirectional() {
 
 void LatticeDecoder::Rerank::applyCandidateScoreDeltas(const std::vector<size_t>& cands,
                                                        const std::vector<double>& scores,
-                                                       double weight) {
+                                                       double weight, bool shiftByMin) {
   if (scores.size() != cands.size() || cands.empty()) return;
-  const double maxSc = *std::max_element(scores.begin(), scores.end());
+  const double refSc = shiftByMin ? *std::min_element(scores.begin(), scores.end())
+                                  : *std::max_element(scores.begin(), scores.end());
+  double bestModelScore = refSc;
+  for (size_t ci = 0; ci < cands.size(); ++ci) {
+    if (cands[ci] == best_) {
+      bestModelScore = scores[ci];
+      break;
+    }
+  }
   bool walkInCands = false;
   size_t newBest = best_;
   double newBestScore = -INFINITY, bestDelta = 0.0;
+  double newBestModelScore = bestModelScore;
   for (size_t ci = 0; ci < cands.size(); ++ci) {
     const size_t si = cands[ci];
     if (si == walkScored_) walkInCands = true;
-    const double delta = weight * (scores[ci] - maxSc);
+    const double delta = weight * (scores[ci] - refSc);
     fused_[si] += delta;
     if (weight_ > 0.0) lm_[si] += delta / weight_;
+    // A runner-up that missed the unidirectional margin may win only if this stage favors it over best_.
+    if (si != best_ && runnerUp_[si] && scores[ci] <= bestModelScore) continue;
     if (fused_[si] > newBestScore) {
       newBestScore = fused_[si];
       bestDelta = delta;
       newBest = si;
+      newBestModelScore = scores[ci];
     }
   }
   if (!walkInCands) {
     fused_[walkScored_] += bestDelta;
     if (weight_ > 0.0) lm_[walkScored_] += bestDelta / weight_;
   }
-  if (newBest != best_) bidirConfirmedBest_ = true;
+  if (newBest != best_ && newBestModelScore > bestModelScore) bidirConfirmedBest_ = true;
   multiStageRan_ = true;
   best_ = newBest;
 }
@@ -1861,7 +1862,10 @@ void LatticeDecoder::Rerank::applyRewardReranker() {
     if (si == best_ || fused_[best_] - fused_[si] <= kRewardGap) cands.push_back(si);
   }
   if (cands.size() < 2) return;
-  std::sort(cands.begin(), cands.end(), [&](size_t a, size_t b) { return fused_[a] > fused_[b]; });
+  std::sort(cands.begin(), cands.end(), [&](size_t a, size_t b) {
+    if (a == best_ || b == best_) return a == best_ && b != best_;
+    return fused_[a] > fused_[b];
+  });
   if (cands.size() > kRewardTopK) cands.resize(kRewardTopK);
 
   const std::vector<uint32_t> leftAll = decoder_.tokensBefore(*reward);
@@ -1926,7 +1930,10 @@ void LatticeDecoder::Rerank::applyPKBPEReranker() {
   if (cands.size() < 2) return;
   if (fused_[best_] - secondBest > kPkbpeTrigger) return;
 
-  std::sort(cands.begin(), cands.end(), [&](size_t a, size_t b) { return fused_[a] > fused_[b]; });
+  std::sort(cands.begin(), cands.end(), [&](size_t a, size_t b) {
+    if (a == best_ || b == best_) return a == best_ && b != best_;
+    return fused_[a] > fused_[b];
+  });
   if (cands.size() > kPkbpeTopK) cands.resize(kPkbpeTopK);
 
   std::vector<std::string> candStrs;

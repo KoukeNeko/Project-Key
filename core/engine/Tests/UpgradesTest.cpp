@@ -1743,14 +1743,16 @@ void TestRoute1Models(std::shared_ptr<Lexicon> lm) {
     {
       SentenceModel m;
       assert(m.load(truncPath) && m.isCausal());
-      // Truncate file on disk after load to simulate a mid-session streaming I/O failure (POSIX allows
-      // truncating an open file; Windows disallows external write sharing on open model handles).
-      std::error_code truncEc;
-      std::filesystem::resize_file(truncPath, 64, truncEc);
-      if (!truncEc) {
-        SentenceModel::Cache cache;
-        auto scores = m.log10Probabilities({{5, 6}}, cache);
-        assert(scores.empty());
+      // Only truncate an open model file when read-streaming is active; truncating an active mmap on
+      // POSIX triggers SIGBUS on the next page fault rather than a short read.
+      if (m.isReadStreaming()) {
+        std::error_code truncEc;
+        std::filesystem::resize_file(truncPath, 64, truncEc);
+        if (!truncEc) {
+          SentenceModel::Cache cache;
+          auto scores = m.log10Probabilities({{5, 6}}, cache);
+          assert(scores.empty());
+        }
       }
     }
     std::remove(truncPath.c_str());

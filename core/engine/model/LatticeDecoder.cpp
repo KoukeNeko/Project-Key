@@ -465,8 +465,7 @@ bool LatticeDecoder::rankSegmentFollowing(size_t segmentIndex, std::vector<std::
   }
   auto found = followingMemo_.find(key);
   if (found == followingMemo_.end() && tried.size() > 1) {
-    if (followingMemo_.size() >= kFollowingMemoSize) followingMemo_.clear();
-    sentences_->log10Probabilities(tried, sentenceCache_);  // leaves each one's states in the cache for log10Next
+    if (sentences_->log10Probabilities(tried, sentenceCache_).size() != tried.size()) return false;
     std::vector<double> rest(tried.size());
     for (size_t k = 0; k < tried.size(); k++) {
       rest[k] = sentences_->log10Next(tried[k], pending.after, followingPathTokens_[pending.after], sentenceCache_);
@@ -474,12 +473,11 @@ bool LatticeDecoder::rankSegmentFollowing(size_t segmentIndex, std::vector<std::
         rest[k] += sentences_->log10Next(tried[k], j, tried[k][j], sentenceCache_);
       }
     }
+    if (std::any_of(rest.begin(), rest.end(), [](double v) { return std::isnan(v); })) return false;
+    if (followingMemo_.size() >= kFollowingMemoSize) followingMemo_.clear();
     found = followingMemo_.emplace(std::move(key), std::move(rest)).first;
   }
-  if (found == followingMemo_.end() ||
-      std::any_of(found->second.begin(), found->second.end(), [](double rest) { return std::isnan(rest); })) {
-    return false;
-  }
+  if (found == followingMemo_.end()) return false;
 
   std::vector<double> scores;
   scores.reserve(triedWord.size());

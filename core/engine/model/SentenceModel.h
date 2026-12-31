@@ -77,6 +77,7 @@ class SentenceModel {
   bool isCausal() const { return layers_ > 0 && bidir_ == nullptr; }
   bool isBidirectional() const { return bidir_ != nullptr && !bidir_->outB.empty(); }
   bool isRewardReranker() const { return bidir_ != nullptr && !bidir_->clsProjW.empty(); }
+  bool isReadStreaming() const { return readStream_; }
   bool hasPhoneticEmbeddings() const { return isBidirectional() && (bidir_->zyEmbW.int8 != nullptr || bidir_->zyEmbW.rows > 0); }
   uint32_t zhuyinId(std::string_view zy) const;
   int context() const { return context_; }
