@@ -911,7 +911,12 @@ NotificationButton WaitForButton(const winrt::Windows::UI::Notifications::ToastN
     post(static_cast<NotificationButton>(_wtoi(argument.c_str())));  // the body itself has none: kNone
   });
   toast.Dismissed([post](const ToastNotification&, const ToastDismissedEventArgs&) { post(NotificationButton::kNone); });
-  toast.Failed([post](const ToastNotification&, const ToastFailedEventArgs&) { post(NotificationButton::kNone); });
+  toast.Failed([post](const ToastNotification&, const ToastFailedEventArgs& args) {
+    wchar_t message[80];
+    swprintf_s(message, L"ProjectKeyOcr: the notification failed, 0x%08X\n", static_cast<unsigned>(args.ErrorCode().value));
+    OutputDebugStringW(message);
+    post(NotificationButton::kNone);
+  });
   notifier.Show(toast);
 
   UINT_PTR timer = SetTimer(nullptr, 0, kNotificationTimeoutMs, nullptr);
