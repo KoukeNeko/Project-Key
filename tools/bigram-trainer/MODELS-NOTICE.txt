@@ -75,24 +75,25 @@ bigram.bin, chars.bin
   No source text is included. These two files are licensed under CC BY-SA 4.0.
 
 sentence.bin
-  Character-level GPT-2 weights (12 layers, 8 heads, width 512, about 42.3M
-  parameters, stored as Group-32 symmetric 4-bit integers with FP16 scales
-  and row-wise INT8 token embeddings in PKSM0003 format) trained
-  with tools/lm-trainer on the sources above and the ones below. Starting from
-  a multi-domain Taiwan Traditional Chinese corpus (strictly 6-gram folded-
-  decontaminated against all evaluation sets), it was distilled from a larger
-  120M teacher and refined with engine-aligned listwise distillation toward a
-  super-teacher combining Gemma 4 E4B (google/gemma-4-E4B,
-  https://huggingface.co/google/gemma-4-E4B, by Google DeepMind, under the
-  Apache License 2.0 according to its model card,
-  https://ai.google.dev/gemma/docs/gemma_4_license) and Breeze-7B-Instruct-v1_0
+  Character-level GPT-2 weights (16 layers, 12 heads, width 768, context 128,
+  about 120M parameters, stored as Group-32 symmetric 4-bit integers with FP16
+  scales and row-wise INT8 token embeddings in PKSM0003 format) trained with
+  tools/lm-trainer on the sources above and the ones below. Starting from a
+  multi-domain Taiwan Traditional Chinese corpus (strictly 6-gram folded-
+  decontaminated against all evaluation sets), it was refined with engine-
+  aligned listwise distillation toward Apache-2.0 teachers — Gemma 4 E4B
+  (google/gemma-4-E4B, https://huggingface.co/google/gemma-4-E4B, by Google
+  DeepMind, under the Apache License 2.0 according to its model card,
+  https://ai.google.dev/gemma/docs/gemma_4_license), Gemma 4 31B
+  (google/gemma-4-31B, https://huggingface.co/google/gemma-4-31B, by Google
+  DeepMind, Apache License 2.0), and Breeze-7B-Instruct-v1_0
   (MediaTek-Research/Breeze-7B-Instruct-v1_0,
-  https://huggingface.co/MediaTek-Research/Breeze-7B-Instruct-v1_0, by MediaTek
-  Research, under the Apache License 2.0), followed by orthogonal domain-
-  balanced refinement (wiki, academic, prose, legal/gov) and WiSE-FT weight
-  averaging. Gemma and Breeze only scored candidate sentences: no text they
-  wrote was trained on (other than the rewritten Legislative Yuan Gazette
-  passages already listed above), and neither model is included.
+  https://huggingface.co/MediaTek-Research/Breeze-7B-Instruct-v1_0, by
+  MediaTek Research, under the Apache License 2.0) — followed by hard-error
+  on-policy refinement and WiSE-FT weight averaging. Teachers only scored
+  candidate sentences: no text they wrote was trained on (other than the
+  rewritten Legislative Yuan Gazette passages already listed above), and no
+  teacher model is included.
   - Blog and personal site texts from 毛哥EM資訊密技 (https://emtech.cc/),
     elvismao.com (https://elvismao.com/zh-Hant/), and Chinese Wikipedia
     Template:User_Edit_Mr.
@@ -139,31 +140,64 @@ sentence.bin
   No source text is included. This file is licensed under CC BY-SA 4.0.
 
 bidir.bin
-  Character-level bidirectional masked language model weights (16 layers, 12
-  heads, width 768, ~102M parameters, 8,726-character vocabulary matching
-  sentence.bin, stored as Group-32 symmetric 4-bit integers with FP16 scales
-  and row-wise INT8 embeddings in PKBM0002 format, exported by
-  tools/lm-trainer/export_bidir.py). Initialized from
+  Character-level phonetic-conditioned bidirectional masked language model
+  weights (24 layers, 12 heads, width 768, context 128, ~177M parameters,
+  8,726-character vocabulary matching sentence.bin plus Zhuyin syllable
+  conditioning, stored as Group-32 symmetric 4-bit integers with FP16 scales
+  and row-wise INT8 embeddings in PKBM0003 format). Initialized from
   google-bert/bert-base-chinese
   (https://huggingface.co/google-bert/bert-base-chinese, under the Apache
   License 2.0), restricted to Project Key's 8,726-character vocabulary, adapted
   on the publishable Taiwan Traditional Chinese corpus listed above (strictly
-  6-gram folded-decontaminated against all evaluation sets), expanded from 12
-  to 16 layers via frozen-base Llama-Pro depth expansion (4 zero-initialized
-  layers trained with masked language modeling on the same corpus), and refined
-  with Group-32 INT4 quantization-aware training (QAT), engine-aligned listwise
-  reranking distillation toward a 3-way Apache-2.0 teacher ensemble —
+  6-gram folded-decontaminated against all evaluation sets), expanded in depth
+  to 24 layers via Llama-Pro expansion, and refined with Group-32 INT4
+  quantization-aware training (QAT), phonetic-conditioned masked modeling,
+  engine-aligned listwise reranking distillation toward Apache-2.0 teachers —
   Breeze-7B-Base-v1_0 (MediaTek-Research/Breeze-7B-Base-v1_0,
   https://huggingface.co/MediaTek-Research/Breeze-7B-Base-v1_0, by MediaTek
   Research, Apache License 2.0), Taiwan-LLM-7B-v2.1-base
   (yentinglin/Taiwan-LLM-7B-v2.1-base,
   https://huggingface.co/yentinglin/Taiwan-LLM-7B-v2.1-base, Apache License
-  2.0), and Gemma 4 E4B (google/gemma-4-E4B,
+  2.0), Gemma 4 E4B (google/gemma-4-E4B,
   https://huggingface.co/google/gemma-4-E4B, by Google DeepMind, Apache License
+  2.0), and Gemma 4 31B (google/gemma-4-31B,
+  https://huggingface.co/google/gemma-4-31B, by Google DeepMind, Apache License
   2.0) — and WiSE-FT weight averaging. Teachers only scored candidate
   sentences: no text they wrote was trained on (other than the rewritten
   Legislative Yuan Gazette passages already listed above), and no teacher model
   is included.
+  No source text is included. This file is licensed under CC BY-SA 4.0.
+
+reward.bin
+  Discriminative sequence reward reranker weights (24 layers, 12 heads, width
+  768, context 128, ~177M parameters, 8,726-character vocabulary, stored as
+  Group-32 symmetric 4-bit integers with FP16 scales and row-wise INT8
+  embeddings in PKRR0001 format). Initialized from the adapted 24-layer
+  bidirectional backbone above (derived from google-bert/bert-base-chinese,
+  Apache License 2.0) and trained with listwise preference distillation on
+  on-policy candidate sets from the same strictly 6-gram folded-decontaminated
+  Taiwan Traditional Chinese corpus, scored by Gemma 4 31B
+  (google/gemma-4-31B, Apache License 2.0) and Gemma 4 E4B
+  (google/gemma-4-E4B, Apache License 2.0). Teachers only scored candidate
+  sentences and no teacher model is included.
+  No source text is included. This file is licensed under CC BY-SA 4.0.
+
+pkbpe.bin
+  Subword causal language model reranker weights (20 layers, 12 query heads /
+  4 KV heads with GQA, width 768, SwiGLU FFN 2048, RoPE, context 512, 32,768
+  Traditional Chinese BPE vocabulary pruned from Gemma 4's tokenizer
+  [google/gemma-4-E2B / google/gemma-4-E4B, Apache License 2.0], ~136M
+  parameters, stored as Group-32 symmetric 4-bit integers with FP16 scales and
+  row-wise INT8 embeddings in PKBP0001 format). Trained on the same strictly
+  6-gram folded-decontaminated Taiwan Traditional Chinese corpus with subword
+  logit and sequence distillation from Apache-2.0 Gemma 4 teachers
+  (google/gemma-4-E2B, https://huggingface.co/google/gemma-4-E2B;
+  google/gemma-4-E4B, https://huggingface.co/google/gemma-4-E4B; and
+  google/gemma-4-31B, https://huggingface.co/google/gemma-4-31B, by Google
+  DeepMind, Apache License 2.0), followed by on-policy listwise reranking
+  refinement and WiSE-FT / Model Soup weight averaging. Teachers only provided
+  probabilities/scores on the corpus above: no text they wrote was trained on,
+  and no teacher model is included.
   No source text is included. This file is licensed under CC BY-SA 4.0.
 
 data.txt
@@ -272,18 +306,19 @@ bigram.bin、chars.bin
   不含原文。這兩個檔案以 CC BY-SA 4.0 授權。
 
 sentence.bin
-  字元級 GPT-2 權重（12 層、8 頭、寬度 512，約 4,230 萬參數，以 Group-32 對稱
-  4 位元整數搭配 FP16 縮放係數及逐列 INT8 詞嵌入儲存為 PKSM0003 格式），以
-  tools/lm-trainer 訓練，訓練語料為上列來源加上以下
-  來源（皆對評測集完成折疊 6-gram 零重疊去污）。經由 120M 教師蒸餾後，再以引擎
-  對齊之候選清單蒸餾微調，結合 Gemma 4 E4B（google/gemma-4-E4B，
-  https://huggingface.co/google/gemma-4-E4B，Google DeepMind，依其模型說明
-  採 Apache License 2.0，https://ai.google.dev/gemma/docs/gemma_4_license）與
-  Breeze-7B-Instruct-v1_0（MediaTek-Research/Breeze-7B-Instruct-v1_0，
+  字元級 GPT-2 權重（16 層、12 頭、寬度 768、上下文 128，約 1.20 億參數，以
+  Group-32 對稱 4 位元整數搭配 FP16 縮放係數及逐列 INT8 詞嵌入儲存為 PKSM0003
+  格式），以 tools/lm-trainer 訓練，訓練語料為上列來源加上以下來源（皆對評測集
+  完成折疊 6-gram 零重疊去污）。經引擎對齊之候選清單蒸餾與困難誤判回流微調，結
+  合 Apache License 2.0 教師模型 Gemma 4 E4B（google/gemma-4-E4B，
+  https://huggingface.co/google/gemma-4-E4B，Google DeepMind，依其模型說明採
+  Apache License 2.0，https://ai.google.dev/gemma/docs/gemma_4_license）、
+  Gemma 4 31B（google/gemma-4-31B，https://huggingface.co/google/gemma-4-31B，
+  Google DeepMind，Apache License 2.0）與 Breeze-7B-Instruct-v1_0
+  （MediaTek-Research/Breeze-7B-Instruct-v1_0，
   https://huggingface.co/MediaTek-Research/Breeze-7B-Instruct-v1_0，聯發創新
-  基地，Apache License 2.0）之評分，最後以跨領域（維基、學術、散文、法政）正交
-  平衡語料微調並以 WiSE-FT 加權平均。Gemma 與 Breeze 只為候選句評分（除上列已
-  記載之公報改寫文本外），不隨附模型本體。
+  基地，Apache License 2.0）之評分，最後以 WiSE-FT 加權平均。教師模型只為候選
+  句評分（除上列已記載之公報改寫文本外），不隨附模型本體。
   - 毛哥EM資訊密技（https://emtech.cc/）、elvismao.com
     （https://elvismao.com/zh-Hant/）與中文維基百科 Template:User_Edit_Mr.
     （https://zh.wikipedia.org/zh-tw/Template:User_Edit_Mr.）之文章與介紹文字，
@@ -323,23 +358,47 @@ sentence.bin
   不含原文。這個檔案以 CC BY-SA 4.0 授權。
 
 bidir.bin
-  字元級雙向遮罩語言模型權重（16 層、12 頭、寬度 768，約 1.02 億參數，與
-  sentence.bin 共用 8,726 字詞表，以 Group-32 對稱 4 位元整數搭配 FP16 縮放係數
-  及逐列 INT8 詞嵌入儲存為 PKBM0002 格式，由 tools/lm-trainer/export_bidir.py 匯
-  出）。起始權重來自 google-bert/bert-base-chinese
+  字元級注音條件雙向遮罩語言模型權重（24 層、12 頭、寬度 768、上下文 128，約
+  1.77 億參數，與 sentence.bin 共用 8,726 字詞表並加入注音音節條件，以 Group-32
+  對稱 4 位元整數搭配 FP16 縮放係數及逐列 INT8 詞嵌入儲存為 PKBM0003 格式）。
+  起始權重來自 google-bert/bert-base-chinese
   （https://huggingface.co/google-bert/bert-base-chinese，Apache License 2.0），
   裁切至 Project Key 8,726 字詞表後，以上列可公開散布之臺灣繁體中文語料（與所有
-  評測集折疊 6-gram 零重疊）進行語域適應，再以凍結基底之 Llama-Pro 深度擴展自
-  12 層擴增至 16 層（新增 4 層零初始化區塊進行遮罩語言模型續訓），並以 Group-32
-  INT4 量化感知訓練（QAT）、引擎對齊候選清單蒸餾與 WiSE-FT 加權平均微調；候選評
-  分結合三組 Apache License 2.0 教師模型：Breeze-7B-Base-v1_0
-  （MediaTek-Research/Breeze-7B-Base-v1_0，
+  評測集折疊 6-gram 零重疊）進行語域適應與 Llama-Pro 深度擴展至 24 層，並以
+  Group-32 INT4 量化感知訓練（QAT）、注音條件遮罩建模、引擎對齊候選清單蒸餾與
+  WiSE-FT 加權平均微調；候選評分結合 Apache License 2.0 教師模型：
+  Breeze-7B-Base-v1_0（MediaTek-Research/Breeze-7B-Base-v1_0，
   https://huggingface.co/MediaTek-Research/Breeze-7B-Base-v1_0，聯發創新基地）、
   Taiwan-LLM-7B-v2.1-base（yentinglin/Taiwan-LLM-7B-v2.1-base，
-  https://huggingface.co/yentinglin/Taiwan-LLM-7B-v2.1-base）與 Gemma 4 E4B
+  https://huggingface.co/yentinglin/Taiwan-LLM-7B-v2.1-base）、Gemma 4 E4B
   （google/gemma-4-E4B，https://huggingface.co/google/gemma-4-E4B，Google
-  DeepMind）。教師模型僅用於候選句評分（除上列已記載之公報改寫文本外），不隨附
-  模型本體。
+  DeepMind）與 Gemma 4 31B（google/gemma-4-31B，
+  https://huggingface.co/google/gemma-4-31B，Google DeepMind）。教師模型僅用於
+  候選句評分（除上列已記載之公報改寫文本外），不隨附模型本體。
+  不含原文。這個檔案以 CC BY-SA 4.0 授權。
+
+reward.bin
+  判別式整句獎勵重排模型權重（24 層、12 頭、寬度 768、上下文 128，約 1.77 億
+  參數，8,726 字詞表，以 Group-32 對稱 4 位元整數搭配 FP16 縮放係數及逐列 INT8
+  詞嵌入儲存為 PKRR0001 格式）。自上列經臺灣語料適應之 24 層雙向骨幹（衍生自
+  google-bert/bert-base-chinese，Apache License 2.0）初始化，以上列完成折疊
+  6-gram 零重疊去污語料之實跑候選清單，結合 Gemma 4 31B（google/gemma-4-31B，
+  Apache License 2.0）與 Gemma 4 E4B（google/gemma-4-E4B，Apache License 2.0）
+  評分進行清單排序蒸餾。教師模型僅用於候選句評分，不隨附模型本體。
+  不含原文。這個檔案以 CC BY-SA 4.0 授權。
+
+pkbpe.bin
+  子詞因果語言模型重排權重（20 層、GQA 12 查詢頭／4 KV 頭、寬度 768、SwiGLU
+  FFN 2048、RoPE、上下文 512、自 Gemma 4 分詞器 [google/gemma-4-E2B／
+  google/gemma-4-E4B，Apache License 2.0] 裁切之 32,768 繁體中文 BPE 子詞表，
+  約 1.36 億參數，以 Group-32 對稱 4 位元整數搭配 FP16 縮放係數及逐列 INT8 詞嵌
+  入儲存為 PKBP0001 格式）。以上列完成折疊 6-gram 零重疊去污之臺灣繁體中文語料訓
+  練，結合 Apache License 2.0 之 Gemma 4 教師模型（google/gemma-4-E2B，
+  https://huggingface.co/google/gemma-4-E2B；google/gemma-4-E4B，
+  https://huggingface.co/google/gemma-4-E4B；google/gemma-4-31B，
+  https://huggingface.co/google/gemma-4-31B，Google DeepMind）進行子詞對數機率
+  與候選清單蒸餾，並以 WiSE-FT 與 Model Soup 權重平均定版。教師模型僅提供上述
+  語料之機率分布與候選評分，未使用其生成文本訓練，亦不隨附模型本體。
   不含原文。這個檔案以 CC BY-SA 4.0 授權。
 
 data.txt
@@ -380,10 +439,10 @@ data.txt
 
 Government press releases and announcements / 政府新聞稿與公告
 
-Used for bigram.bin, chars.bin and sentence.bin. Each line names the
+Used for bigram.bin, chars.bin, sentence.bin, bidir.bin, reward.bin and pkbpe.bin. Each line names the
 providing agency, then its datasets with their data.gov.tw dataset numbers
 (https://data.gov.tw/dataset/<number>).
-用於 bigram.bin、chars.bin 與 sentence.bin。每行為提供機關與其資料集，括號內
+用於 bigram.bin、chars.bin、sentence.bin、bidir.bin、reward.bin 與 pkbpe.bin。每行為提供機關與其資料集，括號內
 為政府資料開放平臺的資料集編號（https://data.gov.tw/dataset/<編號>）。
 
 資料來源：下列提供機關與資料集（政府資料開放平臺 data.gov.tw），依政府資料

@@ -62,7 +62,7 @@ platforms\windows\install.ps1    # 安裝到 C:\Program Files\Project Key 並註
 
 ### 句子模型記憶體（Windows）
 
-逐層串流是指每層計算完成即歸還該層的權重頁並預取下一層，避免整份權重檔常駐於工作集。Windows 預設在打字期間保留精簡雙 Q4 模型（`sentence.bin` 與 `bidir.bin`）的唯讀權重頁，以消除重排時的軟缺頁延遲，並於閒置 60 秒後統一歸還作業系統。可在啟動引擎前以環境變數 `PROJECTKEY_LAYER_STREAM` 變更：設為 `1` 時兩個模型都改為逐層串流（壓低工作集），設為 `0` 或未設定時保留至閒置。
+Q4 神經模型（`sentence.bin`、`bidir.bin`、`reward.bin`、`pkbpe.bin`）預設以零 mmap 單緩衝區隨機讀取串流載入權重，避免整份權重檔常駐於工作集並消除軟缺頁延遲。若需將字元級模型（`sentence.bin`、`bidir.bin`、`reward.bin`）切回傳統記憶體映射模式，可在啟動引擎前設 `PROJECTKEY_READ_STREAM=0`（`pkbpe.bin` 固定維持單緩衝區串流）；於傳統映射模式下，另可透過 `PROJECTKEY_LAYER_STREAM=1` 啟用逐層歸還權重頁。
 
 ## 測試
 
