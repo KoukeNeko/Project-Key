@@ -83,8 +83,8 @@ class XamlWindow {
 
   // false keeps the window open (WM_CLOSE).
   std::function<bool()> canClose;
-  // Another window took the foreground.
-  std::function<void()> deactivated;
+  // The window took the foreground, or another one did.
+  std::function<void()> activated, deactivated;
 
   // For the message loop.
   static bool PreTranslate(MSG* message);
@@ -147,6 +147,13 @@ std::filesystem::path UserData();
 // Opens a file, folder or URL as Explorer would; false when nothing opened it.
 bool Open(const std::wstring& target);
 bool CopyText(HWND owner, const std::wstring& text);
+
+struct PickedFile {
+  std::optional<std::wstring> path;  // none when canceled
+  bool failed = false;
+};
+// Asks for a file of the kind, such as *.csv: one to open or, with saveAs, the name offered, one to save.
+PickedFile PickFile(HWND owner, const hstring& label, const wchar_t* kind, const wchar_t* saveAs = nullptr);
 
 TextBlock Text(const hstring& text, const Style& style = nullptr);
 

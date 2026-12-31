@@ -3,6 +3,7 @@
 #pragma once
 
 #include "Releases.h"
+#include "common/GameApps.h"
 #include "common/TextSnippets.h"
 
 #include <winrt/Windows.Data.Json.h>
@@ -53,6 +54,7 @@ class SettingsWindow : public XamlWindow {
   void BuildJapanese();
   void BuildGeneral();
   void BuildMode();
+  void BuildGames();
   void BuildVoice();
   void BuildOcr();
   void BuildWindow();
@@ -95,6 +97,13 @@ class SettingsWindow : public XamlWindow {
                                    int defaultMods, bool allowLoneModifier, std::function<void()> changed = nullptr,
                                    bool allowGlobalKeys = false);
   void StopKeyRecording();
+
+  // MainGames.cpp.
+  void ChangeGames(const std::function<void(std::vector<GameApp>&)>& change);
+  void ShowGames();
+  Grid GameRow(const GameApp& game);
+  StackPanel ChatKeys(const GameApp& game);
+  void AddGame(Button from);
 
   // MainReports.cpp.
   void LoadStats();
@@ -163,6 +172,9 @@ class SettingsWindow : public XamlWindow {
   ToggleSwitch traditional_{nullptr}, simplified_{nullptr};
   ComboBox japanese_{nullptr}, statsShape_{nullptr}, statsLegends_{nullptr};
   StackPanel statsReport_{nullptr}, updateWhatsNew_{nullptr}, releaseHistory_{nullptr};
+  StackPanel games_{nullptr};
+  TextBlock noGames_{nullptr};
+  std::optional<std::wstring> shownGames_;  // GameApps as games_ shows it; none: to be drawn again
   StackPanel snippetsList_{nullptr}, snippetsEmpty_{nullptr};
   TextBox snippetsSearch_{nullptr};
   TextBlock snippetsStatus_{nullptr}, snippetsCount_{nullptr};

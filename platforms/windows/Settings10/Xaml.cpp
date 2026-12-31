@@ -4,6 +4,7 @@
 #include <windowsx.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <shobjidl.h>
 #include <windows.ui.xaml.hosting.desktopwindowxamlsource.h>
 
 #include <algorithm>
@@ -512,7 +513,7 @@ LRESULT XamlWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
       break;
     case WM_ACTIVATE:
       if (root) Find<StackPanel>(L"CaptionButtons").Opacity(LOWORD(wParam) == WA_INACTIVE ? 0.4 : 1);
-      if (LOWORD(wParam) == WA_INACTIVE && deactivated) deactivated();
+      if (auto& changed = LOWORD(wParam) == WA_INACTIVE ? deactivated : activated) changed();
       break;
     case WM_COMMAND:
       if (!edit_ || reinterpret_cast<HWND>(lParam) != edit_) break;
@@ -711,6 +712,27 @@ bool CopyText(HWND owner, const std::wstring& text) {
   }
   CloseClipboard();
   return copied;
+}
+
+PickedFile PickFile(HWND owner, const hstring& label, const wchar_t* kind, const wchar_t* saveAs) {
+  com_ptr<IFileDialog> dialog;
+  HRESULT hr = CoCreateInstance(saveAs ? CLSID_FileSaveDialog : CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
+                                saveAs ? IID_IFileSaveDialog : IID_IFileOpenDialog, dialog.put_void());
+  if (FAILED(hr) || !dialog) return {std::nullopt, true};
+  COMDLG_FILTERSPEC filter{label.c_str(), kind};
+  dialog->SetFileTypes(1, &filter);
+  dialog->SetDefaultExtension(kind + 2);  // after *.
+  if (saveAs) dialog->SetFileName(saveAs);
+  hr = dialog->Show(owner);
+  if (hr == HRESULT_FROM_WIN32(ERROR_CANCELLED)) return {std::nullopt, false};
+  if (FAILED(hr)) return {std::nullopt, true};
+  com_ptr<IShellItem> item;
+  if (FAILED(dialog->GetResult(item.put())) || !item) return {std::nullopt, true};
+  PWSTR path = nullptr;
+  if (FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) || !path) return {std::nullopt, true};
+  std::wstring result(path);
+  CoTaskMemFree(path);
+  return {std::move(result), false};
 }
 
 std::optional<Version> VersionOf(const std::filesystem::path& dll) {

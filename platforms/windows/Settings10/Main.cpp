@@ -127,6 +127,9 @@ constexpr wchar_t kMarkup[] = LR"(
     <NavigationViewItem x:Name="ModeItem" Tag="ModePage">
       <NavigationViewItem.Icon><FontIcon Glyph="&#xE8C1;" /></NavigationViewItem.Icon>
     </NavigationViewItem>
+    <NavigationViewItem x:Name="GamesItem" Tag="GamesPage">
+      <NavigationViewItem.Icon><FontIcon Glyph="&#xE7FC;" /></NavigationViewItem.Icon>
+    </NavigationViewItem>
     <NavigationViewItem x:Name="VoiceItem" Tag="VoicePage" Visibility="Collapsed">
       <NavigationViewItem.Icon><FontIcon Glyph="&#xE720;" /></NavigationViewItem.Icon>
     </NavigationViewItem>
@@ -164,6 +167,7 @@ constexpr wchar_t kMarkup[] = LR"(
       <StackPanel x:Name="JapanesePage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="GeneralPage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="ModePage" Spacing="12" Visibility="Collapsed" />
+      <StackPanel x:Name="GamesPage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="VoicePage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="OcrPage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="ChoosePage" Spacing="12" Visibility="Collapsed" />
@@ -181,8 +185,8 @@ constexpr wchar_t kMarkup[] = LR"(
 // The pane's entries and their names.
 constexpr std::pair<const wchar_t*, const char*> kNavigation[] = {
     {L"LanguagesHeader", "語言"}, {L"InputsItem", "中文"},     {L"EnglishItem", "英文"},     {L"JapaneseItem", "日文"},
-    {L"SharedHeader", "共用設定"}, {L"GeneralItem", "一般設定"}, {L"ModeItem", "快捷鍵"},     {L"VoiceItem", "語音輸入"},
-    {L"OcrItem", "螢幕取字"},
+    {L"SharedHeader", "共用設定"}, {L"GeneralItem", "一般設定"}, {L"ModeItem", "快捷鍵"},     {L"GamesItem", "遊戲模式（Alpha）"},
+    {L"VoiceItem", "語音輸入"}, {L"OcrItem", "螢幕取字"},
     {L"ChooseItem", "組字與選字"}, {L"WindowItem", "外觀與顯示"}, {L"PersonalHeader", "個人化"}, {L"WordsItem", "詞庫與學習"},
     {L"SnippetsItem", "文字範本"},
     {L"StatsItem", "打字統計"},   {L"SystemHeader", "系統"},     {L"UpdatesItem", "更新"},     {L"AboutItem", "關於"},
@@ -310,6 +314,7 @@ SettingsWindow::SettingsWindow(const wchar_t* editFile) : XamlWindow(kSettingsCl
   BuildJapanese();
   BuildGeneral();
   BuildMode();
+  BuildGames();
   BuildVoice();
   BuildOcr();
   BuildWindow();
@@ -323,6 +328,7 @@ SettingsWindow::SettingsWindow(const wchar_t* editFile) : XamlWindow(kSettingsCl
   BindSearch();
   pages.SelectedItem(Find<NavigationViewItem>(editFile ? L"WordsItem" : L"InputsItem"));
 
+  activated = [this] { ShowGames(); };  // one may have been played since
   deactivated = [this] { StopKeyRecording(); };
   canClose = [this] {
     StopKeyRecording();
@@ -882,10 +888,31 @@ void SettingsWindow::BuildGeneral() {
   Bind(modePerApp, L"ModePerApp", false);
   Bind(showModeOnFocus, L"ShowModeOnFocus", true);
   Bind(juche, L"Juche", false);
-  Group(page, "遊戲");
+}
+
+void SettingsWindow::BuildGames() {
+  StackPanel page = BeginPage(L"GamesItem");
   auto gameMode = Toggle();
   AddCard(page, "遊戲模式（Alpha）", "在遊戲中停用輸入法，僅於聊天時恢復。此功能仍在 Alpha 測試階段，部分遊戲可能偵測有誤。", gameMode);
   Bind(gameMode, L"GameMode", false);
+  TextBlock chatHint = Text(L"", StyleNamed(L"Secondary"));
+  page.Children().Append(chatHint);
+  Group(page, "遊戲");
+  Button addGame = TextButton("加入遊戲…");
+  addGame.Click([this, addGame](auto&&, auto&&) { AddGame(addGame); });
+  page.Children().Append(addGame);
+  noGames_ = Text(L"", StyleNamed(L"Secondary"));
+  page.Children().Append(noGames_);
+  games_ = StackPanel();
+  games_.Spacing(4);
+  page.Children().Append(games_);
+  Localize([this, chatHint] {
+    chatHint.Text(Tr("按下遊戲的聊天鍵後開始輸入，按 Enter 傳送或按 Esc 取消後結束。單按右 Shift 也可開始或結束輸入。"));
+    noGames_.Text(Tr("執行過的遊戲會自動列於此處。若遊戲未自動列出，請按「加入遊戲…」並選擇其執行檔。"));
+    shownGames_.reset();
+    ShowGames();
+  });
+  showDefaults_.push_back([this] { ShowGames(); });
 }
 
 static void Slide(const Media::TranslateTransform& what, double to, bool animated) {

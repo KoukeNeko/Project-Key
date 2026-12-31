@@ -31,7 +31,7 @@ Windows 有兩個設定程式：Windows 11 使用 WinUI 3，Windows 10 使用 XA
 
 ## 設定頁與儲存
 
-主視窗以左側導覽分頁，兩個程式的頁面相同：中文、英文、日文、一般設定、快捷鍵、語音輸入、組字與選字、外觀與顯示、詞庫與學習、打字統計、更新、關於。語音輸入頁只在建置時加入語音模型支援才出現。遊戲模式（Alpha）頁目前僅 Windows 11 的設定程式提供；Windows 10 的設定程式只在一般設定頁提供開關，沒有遊戲清單。
+主視窗以左側導覽分頁，兩個程式的頁面相同：中文、英文、日文、一般設定、快捷鍵、遊戲模式（Alpha）、語音輸入、組字與選字、外觀與顯示、詞庫與學習、打字統計、更新、關於。語音輸入頁只在建置時加入語音模型支援才出現。
 
 ```mermaid
 flowchart TD
@@ -47,7 +47,7 @@ flowchart TD
 
 設定沒有「套用」按鈕。`Bind` 把控制項接到登錄檔數值，變更時立即寫入，伺服器收到通知後更新快取。需要伺服器立刻動作的事項才經由具名管道送出，例如清除選字紀錄與重新載入模型；等待時間以兩秒為限。
 
-兩個程式都依職責拆分主視窗的程式碼。`Settings` 的 `MainWindow` 分成 `Hotkeys`、`Search`、`Models`、`Updates`、`Learning`、`Stats`、`Punctuation`、`Games`、`Licenses` 等部分類別檔案；`Settings10` 對應為 `Main.cpp`、`MainKeys.cpp`、`MainUpdates.cpp`、`MainLearning.cpp`、`MainReports.cpp`、`MainLicenses.cpp` 與 `Releases.cpp`。
+兩個程式都依職責拆分主視窗的程式碼。`Settings` 的 `MainWindow` 分成 `Hotkeys`、`Search`、`Models`、`Updates`、`Learning`、`Stats`、`Punctuation`、`Games`、`Licenses` 等部分類別檔案；`Settings10` 對應為 `Main.cpp`、`MainKeys.cpp`、`MainGames.cpp`、`MainUpdates.cpp`、`MainLearning.cpp`、`MainReports.cpp`、`MainLicenses.cpp` 與 `Releases.cpp`。
 
 錄製快捷鍵時，設定視窗會加上 `ProjectKeyRecordingKey` 視窗屬性。文字服務看到這個屬性便讓按鍵直接通過，避免想錄製的按鍵先被輸入法處理。
 
