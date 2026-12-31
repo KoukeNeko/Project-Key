@@ -122,8 +122,9 @@ class FlatLexicon {
       }
       return true;
     });
+    // Restore dictionary (group) order so equal-score words keep the exact reading order of a full scan.
     std::sort(heap.begin(), heap.end(), [](const GroupScore& a, const GroupScore& b) {
-      return a.score != b.score ? a.score > b.score : a.group < b.group;
+      return a.group < b.group;
     });
     out.reserve(heap.size());
     std::string reading;

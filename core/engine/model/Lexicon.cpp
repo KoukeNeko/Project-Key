@@ -1030,7 +1030,7 @@ std::string PatternPrefix(const std::vector<FlatLexicon::ReadingConstraint>& pat
 std::vector<std::string> Lexicon::matchingTopReadings(const std::vector<FlatLexicon::ReadingConstraint>& pattern,
                                                       size_t topK) const {
   if (pattern.empty() || topK == 0) return {};
-  if (!flat_.loaded()) return matchingReadings(pattern);
+  if (!flat_.loaded() || !excludedPhrasesText_.empty()) return matchingReadings(pattern);
   std::vector<std::string> result;
   flat_.matchTopReadings(pattern, topK, result);
   if (!userReadings_.empty()) {

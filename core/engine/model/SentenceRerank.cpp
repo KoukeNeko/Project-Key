@@ -1593,7 +1593,6 @@ bool LatticeDecoder::Rerank::applyPhoneticBidirectional(const SentenceModel& bid
         };
         std::unordered_map<std::u32string, size_t> uniqMap;
         std::vector<std::vector<uint32_t>> uniqSeqs;
-        std::vector<int> uniqSeqIdx;
         std::vector<int> uniqQueryPos;
         std::vector<std::vector<uint32_t>> uniqTargets;
         std::vector<P3Ref> refs;
@@ -1614,7 +1613,6 @@ bool LatticeDecoder::Rerank::applyPhoneticBidirectional(const SentenceModel& bid
             key.append(mseq.begin(), mseq.end());
             auto [it, ins] = uniqMap.emplace(std::move(key), uniqSeqs.size());
             if (ins) {
-              uniqSeqIdx.push_back(static_cast<int>(uniqSeqs.size()));
               uniqQueryPos.push_back(compStart + static_cast<int>(dpPos));
               uniqTargets.push_back(candTokens[dpPos]);
               uniqSeqs.push_back(std::move(mseq));
@@ -1624,12 +1622,32 @@ bool LatticeDecoder::Rerank::applyPhoneticBidirectional(const SentenceModel& bid
         }
         if (uniqSeqs.size() <= 8) {
           std::vector<std::vector<double>> uniqScores;
+          uniqScores.reserve(uniqSeqs.size());
           bool okP3 = true;
+          // Cap total rows per batched Pass-3 call to keep peak activation scratch bounded on long sentences.
+          constexpr size_t kMaxPass3BatchRows = 128;
+          const size_t seqLen = uniqSeqs.empty() ? 0 : uniqSeqs[0].size();
+          const size_t chunkMax = std::max<size_t>(1, seqLen ? kMaxPass3BatchRows / seqLen : uniqSeqs.size());
           try {
-            uniqScores = bidir.scorePhoneticQueries(uniqSeqs, zyIds, uniqSeqIdx, uniqQueryPos, uniqTargets,
-                                                    decoder_.sentenceCache_.cancel,
-                                                    &decoder_.sentenceCache_.scratch);
-            if (uniqScores.size() != uniqSeqs.size()) okP3 = false;
+            for (size_t off = 0; off < uniqSeqs.size() && okP3; off += chunkMax) {
+              const size_t cnt = std::min(chunkMax, uniqSeqs.size() - off);
+              std::vector<std::vector<uint32_t>> subSeqs(uniqSeqs.begin() + static_cast<ptrdiff_t>(off),
+                                                         uniqSeqs.begin() + static_cast<ptrdiff_t>(off + cnt));
+              std::vector<int> subIdx(cnt);
+              for (size_t j = 0; j < cnt; ++j) subIdx[j] = static_cast<int>(j);
+              std::vector<int> subPos(uniqQueryPos.begin() + static_cast<ptrdiff_t>(off),
+                                      uniqQueryPos.begin() + static_cast<ptrdiff_t>(off + cnt));
+              std::vector<std::vector<uint32_t>> subTargets(uniqTargets.begin() + static_cast<ptrdiff_t>(off),
+                                                            uniqTargets.begin() + static_cast<ptrdiff_t>(off + cnt));
+              auto part = bidir.scorePhoneticQueries(subSeqs, zyIds, subIdx, subPos, subTargets,
+                                                     decoder_.sentenceCache_.cancel,
+                                                     &decoder_.sentenceCache_.scratch);
+              if (part.size() != cnt) {
+                okP3 = false;
+                break;
+              }
+              for (auto& row : part) uniqScores.push_back(std::move(row));
+            }
           } catch (const BidirTimeout&) {
             okP3 = false;
           }

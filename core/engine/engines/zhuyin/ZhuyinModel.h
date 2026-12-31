@@ -196,22 +196,15 @@ class ZhuyinModel : public Formosa::Gramambular2::LanguageModel {
     }
     std::vector<std::pair<std::string, Unigram>> found;
     // For abbreviated wildcard lookups (e.g. "ㄒ*", "ㄒ*-ㄧ*", "ㄒ*-ㄧㄢ*"), pre-select the top 160
-    // highest-scoring distinct readings from FlatLexicon, then expand every word through getUnigrams()
-    // so simplified/Big5/macro/emoji/user-phrase filtering stays identical across all paths.
+    // highest-scoring distinct readings from FlatLexicon (in dictionary order), then expand every word
+    // through getUnigrams() so simplified/Big5/macro/emoji/user-phrase rules stay identical across all paths.
     constexpr size_t kWildcardTopReadings = 160;
-    auto collect = [&](const std::vector<std::string>& readings) {
-      for (const auto& toned : readings) {
-        for (Unigram& unigram : lm_->getUnigrams(toned)) {
-          if (unigram.value() != toned) found.emplace_back(toned, std::move(unigram));
-        }
+    const auto readings =
+        hasWildcard ? lm_->matchingTopReadings(pattern, kWildcardTopReadings) : lm_->matchingReadings(pattern);
+    for (const auto& toned : readings) {
+      for (Unigram& unigram : lm_->getUnigrams(toned)) {
+        if (unigram.value() != toned) found.emplace_back(toned, std::move(unigram));
       }
-    };
-    if (hasWildcard) {
-      collect(lm_->matchingTopReadings(pattern, kWildcardTopReadings));
-      // If user exclusions removed every word in the top-K readings, fall back to the full matching set.
-      if (found.empty()) collect(lm_->matchingReadings(pattern));
-    } else {
-      collect(lm_->matchingReadings(pattern));
     }
     std::stable_sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.second.score() > b.second.score(); });
     // A partial syllable may match thousands of entries. Keep the current

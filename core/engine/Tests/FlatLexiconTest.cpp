@@ -82,7 +82,9 @@ int main(int argc, char** argv) {
     const auto wComp = zmComp.getUnigrams("ㄒ*-ㄧ*");
     assert(!wPlain.empty() && !wComp.empty());
     // Top-scoring words must match identically between plain and compiled top-160 readings.
-    for (size_t i = 0; i < std::min<size_t>(20, std::min(wPlain.size(), wComp.size())); ++i) {
+    const size_t checkCount = std::min<size_t>(20, wPlain.size());
+    assert(wComp.size() >= checkCount);
+    for (size_t i = 0; i < checkCount; ++i) {
       assert(wPlain[i].value() == wComp[i].value() && wPlain[i].score() == wComp[i].score());
     }
   }
