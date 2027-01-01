@@ -2136,6 +2136,8 @@ static bool BrowserClient(NSString *bundle) {
 static NSString *MenuModeStatusTitle(const ProjectKey::Environment &env, int language) {
   const char *mode = ProjectKey::EnglishModeActive(env)    ? "英文"
                      : ProjectKey::JapaneseModeActive(env) ? "日文"
+                     : ProjectKey::CangjieModeActive(env)
+                         ? (env.settings->get(ProjectKey::Setting::kCangjie) == 2 ? "速成" : "倉頡")
                      : ProjectKey::WritesSimplified(env)   ? "簡體中文"
                                                            : "繁體中文";
   std::string title = Interface::Translate(mode, language);

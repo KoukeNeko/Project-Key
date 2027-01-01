@@ -79,6 +79,11 @@ Fcitx5 沒有執行|Fcitx5 is not running|Fcitx5 が起動していません
 啟用|Enable|有効にする
 Caps Lock 切換英文|Switch to English with Caps Lock|Caps Lock で英語に切り替え
 整段英文優先|Prefer English phrases|英語フレーズを優先
+倉頡輸入（Beta）|Cangjie input (Beta)|倉頡入力（ベータ）
+倉頡|Cangjie|倉頡
+速成|Quick|速成
+倉頡（最多 5 碼）|Cangjie (up to 5 keys)|倉頡（最大 5 キー）
+速成（首尾 2 碼）|Quick (first and last keys)|速成（最初と最後の 2 キー）
 日文設定|Japanese settings|日本語設定
 日文輸入（Beta）|Japanese input (Beta)|日本語入力（ベータ）
 日文隱私模式|Private mode|プライベートモード
@@ -180,6 +185,7 @@ Space 選字　　Enter 送出　　單按 Shift 切換語言|Space: choose    E
 關閉後，切換語言時會略過英文|Skip English when disabled|オフの場合は英語をスキップします
 切換英文與上次使用的語言。關閉 Shift 切換時可輪流切換所有語言|Switch between English and the previous language. Cycle through all languages if Shift switching is off.|英語と前の言語を切り替えます。Shift 切り替えがオフの場合は全言語を順番に切り替えます
 開頭可當注音時，「up next」列在「next」前|Rank “up next” before “next” when the first letters also match Zhuyin.|先頭が注音としても読める場合に「next」より「up next」を優先します
+以倉頡字根輸入中文，啟用後可按 Shift 或 Caps Lock 切換|Type Chinese with Cangjie radicals. When enabled, press Caps Lock or Shift to switch.|倉頡の字根で中国語を入力します。有効にすると、Shift または Caps Lock で切り替えられます
 以羅馬字、注音或かな輸入日文，模式錯誤時可按 Tab 轉換|Use Romaji, Zhuyin or kana to enter Japanese. Press Tab to correct the input mode.|ローマ字、注音、かなで日本語を入力。入力モードを間違えたら Tab で変換します
 停用日文選字學習、打字統計和再變換|Disable Japanese learning, statistics and reconversion.|日本語の学習、統計、再変換を無効にします
 先顯示假名，按空白鍵才轉換漢字|Show kana first and press Space to convert to kanji.|かなを表示してからスペースで漢字に変換します
@@ -465,6 +471,7 @@ Acrylic 透出後方視窗；Mica 與 Mica Alt 帶入桌布色調|Acrylic shows 
 右 ⇧|Right ⇧|右 ⇧
 跨語言轉換（⇥）|Language conversion (⇥)|言語変換（⇥）
 切換英文與上次使用的語言。關閉 ⇧ 切換時可輪流切換所有語言|Switch between English and the previous language. Cycle through all languages if ⇧ switching is off.|英語と前の言語を切り替えます。⇧ 切り替えがオフの場合は全言語を順番に切り替えます
+以倉頡字根輸入中文，啟用後可按 ⇧ 或 ⇪ 切換|Type Chinese with Cangjie radicals. When enabled, press ⇪ or ⇧ to switch.|倉頡の字根で中国語を入力します。有効にすると、⇧ または ⇪ で切り替えられます
 以羅馬字、注音或かな輸入日文，模式錯誤時可按 ⇥ 轉換|Use Romaji, Zhuyin or kana to enter Japanese. Press ⇥ to correct the input mode.|ローマ字、注音、かなで日本語を入力。入力モードを間違えたら ⇥ で変換します
 用英文輸入 ji3，按 ⇥ 成「我」，開日文時 kitte 成「切手」|Type ji3 in English and press ⇥ for 我, or kitte for 切手 with Japanese enabled.|英語で ji3 と入力し ⇥ で「我」に変換。日本語が有効なら kitte で「切手」に変換します
 中文或日文（羅馬字）模式打的 hello 按 ⇥ 成英文，注音也列入候選|Press ⇥ to convert hello to English in Chinese or Romaji mode. Zhuyin is also offered.|中国語・ローマ字モードで hello を ⇥ で英語に変換。注音も候補に表示します

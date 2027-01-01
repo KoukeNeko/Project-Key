@@ -149,6 +149,13 @@
               <ToggleSwitch x:Name="Simplified" AutomationProperties.Name="簡體中文" OffContent="" OnContent="" MinWidth="0" />
             </StackPanel>
           </tk:SettingsCard>
+          <tk:SettingsCard x:Name="CangjieCard" Header="倉頡輸入（Beta）" Description="以倉頡字根輸入中文，啟用後可按 Shift 或 Caps Lock 切換">
+            <ComboBox x:Name="Cangjie" MinWidth="160">
+              <ComboBoxItem x:Name="CangjieOff" Content="關閉" />
+              <ComboBoxItem x:Name="CangjieFull" Content="倉頡（最多 5 碼）" />
+              <ComboBoxItem x:Name="CangjieQuick" Content="速成（首尾 2 碼）" />
+            </ComboBox>
+          </tk:SettingsCard>
           <Grid ColumnSpacing="16" RowSpacing="16" Margin="0,20,0,0" SizeChanged="ArrangeInputGroups">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*" />

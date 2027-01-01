@@ -96,7 +96,7 @@ int main() {
     auto packet = Protocol::WriteReply(review);
     assert(Protocol::ReadReply(packet, read));
     assert(read.reviewText == review.reviewText && read.replacement == review.replacement);
-    packet.pop_back();  // a server from before 遊戲模式
+    packet.resize(packet.size() - 5);  // a server from before 遊戲模式, and 倉頡 after it
     read = {};
     assert(Protocol::ReadReply(packet, read) && read.replacement == review.replacement && read.game == GameState::kNotOffered);
     packet.pop_back();
@@ -140,7 +140,8 @@ int main() {
   hint.panel.keyHint = "Tab";
   reply.operations = {{Protocol::Op::kInsertText, "ㄅ"}, compose, show, hint, {Protocol::Op::kHideHint}};
   std::string bytes = Protocol::WriteReply(reply);
-  bytes.resize(bytes.size() - 9);  // as a server from before 遊戲模式: the review's two empty texts and the game's state
+  // As a server from before 遊戲模式: without the review's two empty texts, the game's state and 倉頡.
+  bytes.resize(bytes.size() - 13);
   Protocol::Reply read;
   assert(Protocol::ReadReply(bytes, read) && read.handled && read.englishMode && read.appearance == 2);
   assert(read.operations.size() == 5 && read.operations[0].text == "ㄅ");
@@ -151,6 +152,17 @@ int main() {
   assert(read.operations[4].op == Protocol::Op::kHideHint && read.simplified && read.update == "0.10.1" &&
          !read.simplifiedOffered && read.romanized && read.themeColor == 8 && read.customThemeColor == 0xd4a017 &&
          read.capsLockSwitch && read.refine && read.japanese && !read.widthOffered);
+  assert(read.cangjie == 0);
+  // 倉 comes after the review's texts, which are written empty then: a text service from before it reads those and stops.
+  for (std::string review : {"", "我們"}) {
+    Protocol::Reply cangjie = reply;
+    cangjie.cangjie = 2;
+    cangjie.reviewText = review;
+    Protocol::Reply readCangjie, older;
+    std::string tail = Protocol::WriteReply(cangjie);
+    assert(Protocol::ReadReply(tail, readCangjie) && readCangjie.cangjie == 2 && readCangjie.reviewText == review && readCangjie.replacement.empty());
+    assert(Protocol::ReadReply(tail.substr(0, tail.size() - 4), older) && older.cangjie == 0 && older.reviewText == review);
+  }
   bytes.pop_back();
   Protocol::Reply withoutWidthFlag;
   assert(Protocol::ReadReply(bytes, withoutWidthFlag) && withoutWidthFlag.japanese && withoutWidthFlag.widthOffered);
@@ -200,7 +212,7 @@ int main() {
   // A text service of version 4 reads operations without lengths, and refuses any other version; one of
   // version 5 on refuses a server that draws nothing for it, from before 5.
   std::string old = Protocol::WriteReply(reply, 4);
-  assert(old.size() + 4 * reply.operations.size() == bytes.size() + 3 + 9 && old[0] == 4);
+  assert(old.size() + 4 * reply.operations.size() == bytes.size() + 3 + 13 && old[0] == 4);
   assert(!Protocol::ReadReply(old, read));
   // A newer server: its version, and an operation this one does not know, skipped by its length.
   Protocol::Reply newer = reply;

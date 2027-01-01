@@ -1313,6 +1313,8 @@ bool RowEnabled(const Row& row, Value value) {
   const bool simplifiedZhuyin = layout == "與繁體相同" ? traditionalZhuyin : zhuyin(layout);
   const auto japanese = value("Japanese");
   const bool japaneseOn = !japanese.empty() && japanese != "關閉";
+  const auto cangjie = value("Cangjie");
+  const bool cangjieOn = !cangjie.empty() && cangjie != "關閉";
   const bool traditional = on("TraditionalChinese"), simplified = on("Simplified");
   const bool englishMode = on("EnglishMode"), fullWidthToggle = on("FullWidthToggle");
   const bool boBan = on("BoBan"), abbreviated = on("Abbreviated"), omitTones = on("OmitTones"), mixedInput = on("MixedInput");
@@ -1322,7 +1324,7 @@ bool RowEnabled(const Row& row, Value value) {
   const bool onlyTraditional = traditional && !simplified && !japaneseOn;
   const bool onlySimplified = simplified && !traditional && !japaneseOn;
   const bool canSwitchScript = traditional && simplified;
-  const bool canShift = englishMode || (chinese && japaneseOn);
+  const bool canShift = englishMode || (chinese && (japaneseOn || cangjieOn));
   const bool canRemember = canShift || fullWidthToggle || canSwitchScript;
   const bool hasZhuyin = (traditional && traditionalZhuyin) || (simplified && simplifiedZhuyin);
   const bool hasPinyin = (traditional && !traditionalZhuyin) || (simplified && !simplifiedZhuyin);
@@ -1334,7 +1336,8 @@ bool RowEnabled(const Row& row, Value value) {
   const bool canZhuyinToEnglish = !mixedInputActive;
   const bool doubtfulInput = zhuyinSentence || japaneseOn;
   const bool sentenceInput = chineseSentence || japaneseOn;
-  const bool canPickByKeypad = sentenceInput && typingCandidates;
+  const bool canPickByKeypad = (sentenceInput && typingCandidates) || (chinese && cangjieOn);
+  const bool returnActs = sentenceInput || (chinese && cangjieOn);
   // End generated rules
   if (key == "TraditionalChinese") return !onlyTraditional;
   if (key == "Simplified") return !onlySimplified;
@@ -1349,12 +1352,13 @@ bool RowEnabled(const Row& row, Value value) {
   if (key == "BoBan") return hasZhuyin;
   if (key == "SpaceAction" || key == "ZhuyinReconversion") return zhuyinSentence;
   if (key == "OmitTones") return canOmitTones;
-  if (key == "FuzzySounds" || key == "HalfWidthPunctuation" || key == "HalfWidthMarks" || key == "BackslashKey" || key == "CjkSpacing") return chinese;
+  if (key == "FuzzySounds" || key == "HalfWidthPunctuation" || key == "HalfWidthMarks" || key == "BackslashKey" || key == "CjkSpacing" || key == "Cangjie") return chinese;
   if (key == "Abbreviated" || key == "MixedInput") return chineseSentence;
   if (key == "ZhuyinKeys") return canShowZhuyinKeys;
   if (key == "KeypadPicks") return canPickByKeypad;
   if (key == kCustomSelectionKeys) return value("SelectionKeys") == "自訂";
-  if (key == "CandidatePosition" || key == "TypingCandidates" || key == "ReturnAction" || key == "AddWordCursor") return sentenceInput;
+  if (key == "CandidatePosition" || key == "TypingCandidates" || key == "AddWordCursor") return sentenceInput;
+  if (key == "ReturnAction") return returnActs;
   if (key == "NextDoubtful") return doubtfulInput;
   if (key == "ProofPreview" || key == "ChoosingProof") return doubtfulInput && !on("InputWindow");
   if (key == "SpeechChinese" || key == "SpeechEnglish" || key == "SpeechJapanese") return !on("AutomaticSpeech");  // kept for when it is off
@@ -1509,6 +1513,7 @@ inline const std::vector<Group>& Groups() {
            {Row::kInputMethod, "KeyboardLayout", "輸入方式", nullptr, {}, {}, nullptr, &methods},
            {Row::kToggle, "Simplified", "簡體中文", "與繁體中文都開啟時預設輸出簡體，可用選單或快捷鍵切回繁體"},
            {Row::kInputMethod, "SimplifiedKeyboardLayout", "輸入方式", nullptr, {}, {}, "Simplified", &simplifiedMethods},
+           {Row::kChoice, "Cangjie", "倉頡輸入（Beta）", "以倉頡字根輸入中文，啟用後可按 Shift 或 Caps Lock 切換", {"關閉", "倉頡", "速成"}, {"關閉", "倉頡（最多 5 碼）", "速成（首尾 2 碼）"}},
            Row::Heading("注音", Row::Section::Zhuyin),
            {Row::kToggle, "BoBan", "ㄅ半模式", "輸入聲調後用方向鍵選字，空白鍵翻頁"},
            {Row::kToggle, "OmitTones", "省略聲調", "ㄕㄉㄜ 直接成「是的」；關閉時 ㄞㄋㄧˇ 仍為「愛你」"},

@@ -246,6 +246,7 @@ class TextService : public ITfTextInputProcessorEx,
   LangBarButton* langBar_ = nullptr;
   bool englishMode_ = false;
   bool japanese_ = false;  // Reply::japanese
+  int cangjie_ = 0;        // Reply::cangjie
   bool widthOffered_ = true;
   bool fullWidth_ = false;
   bool simplified_ = false;

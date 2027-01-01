@@ -168,8 +168,9 @@ inline std::optional<ModeGlyph> ModeGlyphOf(const std::string& label) {
     suffix.erase(0, 3);
   }
   if (mode == "あ" && suffix.empty()) return ModeGlyph{"あ", fill};
-  if (mode != "Ａ" && mode != "ａ" && mode != "ㄅ" && mode != "拼") return std::nullopt;
+  if (mode != "Ａ" && mode != "ａ" && mode != "ㄅ" && mode != "拼" && mode != "倉" && mode != "速") return std::nullopt;
   if (!suffix.empty() && suffix != "簡" && suffix != "繁") return std::nullopt;
+  if (mode == "倉" || mode == "速") return ModeGlyph{mode, fill};  // the script is the Chinese ones' glyph: these name the method
   return ModeGlyph{mode == "Ａ" ? "A" : mode == "ａ" ? "a" : suffix == "簡" ? "簡" : "繁", fill};
 }
 

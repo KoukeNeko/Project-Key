@@ -469,8 +469,9 @@ struct Reply {
   bool japanese = false;        // 日 mode (JapaneseModeActive), so the button shows あ; last, likewise
   std::vector<Operation> operations;
   std::string reviewText, replacement;
-  // 遊戲模式 in this app; last, absent from older servers. Suspended, the reply says 英 whatever the mode is.
+  // 遊戲模式 in this app; absent from older servers. Suspended, the reply says 英 whatever the mode is.
   GameState game = GameState::kNotOffered;
+  int cangjie = 0;  // in 倉 mode, Setting::kCangjie (1 倉, 2 速), 0 otherwise; last, likewise
 };
 
 // In `version`, the one the text service wrote its message in, or kVersion if newer.
@@ -523,6 +524,7 @@ inline std::string WriteReply(const Reply& reply, uint32_t version = kVersion) {
   w.str(reply.reviewText);
   w.str(reply.replacement);
   w.u8(static_cast<uint8_t>(reply.game));
+  w.i32(reply.cangjie);
   return w.bytes();
 }
 
@@ -572,6 +574,7 @@ inline bool ReadReply(const std::string& bytes, Reply& reply) {
   if (r.more()) reply.widthOffered = r.boolean();
   if (r.more()) { reply.reviewText = r.str(); reply.replacement = r.str(); }
   if (r.more()) reply.game = static_cast<GameState>(std::min<uint8_t>(r.u8(), static_cast<uint8_t>(GameState::kChatting)));
+  if (r.more()) reply.cangjie = r.i32();
   for (Operation& o : reply.operations) o.panel.columns = reply.columns;
   return r.ok();
 }

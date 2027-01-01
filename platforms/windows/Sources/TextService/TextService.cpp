@@ -267,6 +267,7 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* threadMgr, TfClientId clientI
   if (std::optional<Protocol::Reply> reply = engine_.send({Protocol::Request::kState})) {
     englishMode_ = reply->englishMode;
     japanese_ = reply->japanese;
+    cangjie_ = reply->cangjie;
     capsLockSwitch_ = reply->capsLockSwitch;
     fullWidth_ = reply->fullWidth;
     simplified_ = reply->simplified;
@@ -1553,7 +1554,7 @@ HRESULT TextService::editSession(ITfContext* context, DWORD flags, std::function
 
 bool TextService::applyState(const Protocol::Reply& reply, bool deferClose) {
   bool closes = false;
-  if (reply.englishMode != englishMode_ || reply.japanese != japanese_ || reply.fullWidth != fullWidth_ || reply.simplified != simplified_ ||
+  if (reply.englishMode != englishMode_ || reply.japanese != japanese_ || reply.cangjie != cangjie_ || reply.fullWidth != fullWidth_ || reply.simplified != simplified_ ||
       reply.widthOffered != widthOffered_ || reply.simplifiedOffered != simplifiedOffered_ || reply.update != update_ ||
       reply.game != game_) {
     // The light is out as a game takes the keys, and from then on the game's to switch.
@@ -1561,6 +1562,7 @@ bool TextService::applyState(const Protocol::Reply& reply, bool deferClose) {
     game_ = reply.game;
     englishMode_ = reply.englishMode;
     japanese_ = reply.japanese;
+    cangjie_ = reply.cangjie;
     fullWidth_ = reply.fullWidth;
     simplified_ = reply.simplified;
     widthOffered_ = reply.widthOffered;
@@ -1591,7 +1593,7 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply, bool 
   }
   // Mode and dictation replies still have to reach the language bar and app.
   if (reviewing_ && !reviewReply &&
-      (reply.englishMode || reply.japanese || reply.simplified || reply.fullWidth != fullWidth_ ||
+      (reply.englishMode || reply.japanese || reply.cangjie || reply.simplified || reply.fullWidth != fullWidth_ ||
        !checkReview(context))) finishReview();
   if (reviewing_ && std::any_of(reply.operations.begin(), reply.operations.end(),
       [](const auto& op) { return op.op == Protocol::Op::kHidePanel; })) finishReview();
@@ -2110,7 +2112,7 @@ void TextService::showSettings() {
 }
 
 void TextService::updateLangBar() {
-  if (langBar_) langBar_->update(englishMode_, japanese_, fullWidth_, simplified_, simplifiedOffered_, widthOffered_, update_, game_);
+  if (langBar_) langBar_->update(englishMode_, japanese_, cangjie_, fullWidth_, simplified_, simplifiedOffered_, widthOffered_, update_, game_);
 }
 
 // Never turn Caps Lock on synthetically: Shift/Tab/focus switches must not emit VK_CAPITAL.

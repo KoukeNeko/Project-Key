@@ -11,6 +11,7 @@
 #include "controller/PhraseIndex.h"
 #include "controller/LearningStore.h"
 #include "controller/Typing.h"
+#include "engines/cangjie/CangjieTable.h"
 #include "engines/japanese/JapaneseComposer.h"
 #include "engines/pinyin/PinyinComposer.h"
 #include "engines/zhuyin/ZhuyinComposer.h"
@@ -429,6 +430,7 @@ void Controller::reset() {
   dictation_.interrupt();
   dropRefine();
   composer_->clear();
+  cangjieKeys_.clear();
   choosing_ = false;
   clearTransientState();
   recentText_.clear();
@@ -488,7 +490,7 @@ void Controller::flushDictation() {
     dictated_.clear();
     return;
   }
-  if (dictated_.empty() || !composer_->isEmpty() || choosing_) return;
+  if (dictated_.empty() || !composer_->isEmpty() || !cangjieKeys_.empty() || choosing_) return;
   std::string text = std::exchange(dictated_, {});
   client_.insertText(text);
   rememberCommitted(text);
@@ -533,8 +535,8 @@ bool Controller::handleKey(const KeyEvent& event) {
     return false;
   }
   // Escape takes back a composition or a row first, then dictation (including in Latin fields).
-  if (event.key == Key::kEscape && !event.control && !event.alt && !event.win && composer_->isEmpty() && !symbolKeyboard_ &&
-      dictation_.escape(std::chrono::steady_clock::now())) {
+  if (event.key == Key::kEscape && !event.control && !event.alt && !event.win && composer_->isEmpty() && cangjieKeys_.empty() &&
+      !symbolKeyboard_ && dictation_.escape(std::chrono::steady_clock::now())) {
     shiftAlone_ = false;
     return true;
   }
@@ -843,6 +845,180 @@ bool Controller::lookupKey(const KeyEvent& event) {
   return true;
 }
 
+// MARK: 倉
+
+bool Controller::handleCangjie(const KeyEvent& event) {
+  using Method = CangjieTable::Method;
+  const Method method = env_.settings->get(Setting::kCangjie) == 2 ? Method::kQuick : Method::kCangjie;
+  const bool open = !cangjieKeys_.empty();
+  const bool plain = !event.shift && !event.control && !event.alt && !event.win;
+  const char c = SingleCharacter(event);
+  auto search = [&] {
+    candidates_ = CangjieTable::Candidates(method, cangjieKeys_);
+    pack(candidates_, &rowStarts_, &columns_);
+    selection_ = firstRow_ = 0;
+    expanded_ = false;
+    showCangjie();
+  };
+  // A letter is a root, up to the longest code.
+  if (event.key == Key::kCharacter && plain && !event.numpad && CangjieTable::IsKey(c)) {
+    if (open && cangjieKeys_.size() >= CangjieTable::MaxKeys(method)) {
+      client_.beep();
+      return true;
+    }
+    // What sendComposed spaces the character from (Setting::kCjkSpacing), as the first key of a composition reads it.
+    if (!open && recentText_.empty() && env_.settings->flag(Setting::kCjkSpacing)) recentText_ = client_.textBeforeCaret();
+    if (!open) cangjieSetting_ = env_.settings->get(Setting::kCangjie);
+    cangjieKeys_ += c;
+    search();
+    return true;
+  }
+  if (!open) return handleCangjieIdle(event);
+
+  const bool listed = !candidates_.empty();
+  const int count = static_cast<int>(candidates_.size());
+  const int row = listed ? rowOf(selection_) : 0, rows = static_cast<int>(rowStarts_.size());
+  const int column = listed ? columns_[selection_] : 0;
+  Key key = event.key;
+  if (env_.settings->flag(Setting::kVertical)) {  // a column: ↑↓ go along it, ←→ to the columns beside it
+    if (key == Key::kDown) key = Key::kRight;
+    else if (key == Key::kUp && selection_ > 0) key = Key::kLeft;
+    else if (key == Key::kLeft) key = expanded_ ? Key::kUp : Key::kPageUp;
+    else if (key == Key::kRight) key = Key::kDown;
+  }
+  // Keys of the grid, as handleChoosing has them; with no character to move among they go nowhere.
+  bool moved = true;
+  if (plain) {
+    switch (key) {
+      case Key::kLeft:
+        if (listed) selection_ = std::max(0, selection_ - 1);
+        break;
+      case Key::kRight:
+        if (listed) selection_ = std::min(count - 1, selection_ + 1);
+        break;
+      case Key::kDown:
+        if (listed && row + 1 < rows) {
+          expanded_ = true;  // Down opens the grid and moves down in the same column
+          selection_ = indexInRow(row + 1, column);
+        }
+        break;
+      case Key::kUp:
+        if (!listed) break;
+        if (expanded_ && row > 0) selection_ = indexInRow(row - 1, column);
+        else if (expanded_) expanded_ = false;
+        else if (row > 0) selection_ = rowStarts_[row - 1];
+        break;
+      case Key::kPageDown:
+        if (listed) selection_ = expanded_ ? indexInRow(std::min(rows - 1, row + kExpandedRows), column) : rowStarts_[(row + 1) % rows];
+        break;
+      case Key::kPageUp:
+        if (listed) selection_ = expanded_ ? indexInRow(std::max(0, row - kExpandedRows), column) : rowStarts_[std::max(row - 1, 0)];
+        break;
+      default:
+        moved = false;
+    }
+    if (moved) {
+      showCangjie();
+      return true;
+    }
+  }
+  // Space picks the selected character; a code that spells none is no word to send, so it beeps.
+  if (event.key == Key::kSpace && plain) {
+    if (listed) pickCangjie(selection_);
+    else client_.beep();
+    return true;
+  }
+  // Return sends the letters as typed, or with 送出整句 the selected character, as Tab does.
+  const bool unmodified = !event.control && !event.alt && !event.win;  // Shift changes nothing in these, as in 中
+  if (event.key == Key::kReturn && unmodified) {
+    if (listed && env_.settings->get(Setting::kReturnAction) == 1) {
+      pickCangjie(selection_);
+      return true;
+    }
+    const std::string letters = cangjieKeys_;
+    endCangjie(/*send=*/false);
+    insertText(letters);
+    rememberCommitted(letters);
+    return true;
+  }
+  if (event.key == Key::kBackspace && unmodified) {
+    if (cangjieKeys_.size() == 1) {
+      endCangjie(/*send=*/false);
+    } else {
+      cangjieKeys_.pop_back();
+      search();
+    }
+    return true;
+  }
+  if (event.key == Key::kEscape && unmodified) {
+    endCangjie(/*send=*/false);
+    return true;
+  }
+  // The digit key, or with 數字鍵盤選字 the keypad's, picks from the row that has the labels.
+  if (event.key == Key::kCharacter && !event.shift && c >= '1' && c <= '9' && (!event.numpad || env_.settings->flag(Setting::kKeypadPicks))) {
+    const int index = listed ? rowStarts_[row] + (c - '1') : -1;
+    if (listed && index < rowEnd(row)) pickCangjie(index);
+    else client_.beep();
+    return true;
+  }
+  // Anything else sends the selected character first, then is typed as it would be with no code open; a code that
+  // spells nothing is dropped.
+  endCangjie(/*send=*/true);
+  return handleCangjieIdle(event);
+}
+
+bool Controller::handleCangjieIdle(const KeyEvent& event) {
+  const char key = event.key == Key::kSpace ? ' ' : event.key == Key::kCharacter ? SingleCharacter(event) : 0;
+  if (!key) return false;  // a key of the app's: arrows, Return, Backspace, a character of another layout
+  if (!event.numpad && !(key == '\\' && env_.settings->flag(Setting::kBackslashKey))) {
+    if (std::string mark(CangjieTable::Punctuation(key)); !mark.empty()) {
+      if (std::string half = HalfWidthPunctuation(mark); !half.empty() && TypesHalfWidth(*env_.settings, half)) mark = half;
+      insertText(mark);
+      rememberCommitted(mark);
+      return true;
+    }
+  }
+  recentText_.clear();
+  if (typeFullWidth(key)) return true;
+  if (env_.appTypesUnhandledKeys) return false;
+  insertText(std::string(1, key));
+  return true;
+}
+
+void Controller::showCangjie() {
+  Composition composition;
+  composition.text = CangjieTable::Radicals(cangjieKeys_);
+  composition.caret = Utf16Length(composition.text);
+  client_.setComposition(composition);
+  if (candidates_.empty()) {
+    hidePanel();
+    return;
+  }
+  PanelContent content;
+  content.columns = columns();
+  fillGrid(content);
+  showPanel(content);
+}
+
+void Controller::pickCangjie(int index) {
+  selection_ = index;
+  endCangjie(/*send=*/true);
+}
+
+void Controller::endCangjie(bool send) {
+  if (cangjieKeys_.empty()) return;
+  const std::string text = send && !candidates_.empty() ? candidates_[selection_] : "";
+  cangjieKeys_.clear();
+  candidates_.clear();
+  rowStarts_.clear();
+  columns_.clear();
+  selection_ = firstRow_ = 0;
+  expanded_ = false;
+  hidePanel();
+  if (text.empty()) client_.setComposition(Composition{});
+  else sendComposed(text);
+}
+
 // Let ordinary Zhuyin reading keys and non-ASCII literals keep typing without stalling on a deferred sentence rerank.
 bool Controller::defersRefine(const KeyEvent& event) const {
   if (choosing_ || env_.englishMode || japanese_ || romanized() || composer_->isEmpty() ||
@@ -882,7 +1058,8 @@ void Controller::prepareComposer() {
   InputMode now = CurrentMode(env_);
   if (now != InputMode::kChinese && !(now == InputMode::kEnglish && env_.systemSwitch) &&
       !SwitchesMode(*env_.settings, Setting::kShiftToggle) && !SwitchesMode(*env_.settings, Setting::kCapsLockToggle)) {
-    env_.englishMode = env_.japaneseMode = false;
+    endCangjie(/*send=*/false);
+    env_.englishMode = env_.japaneseMode = env_.cangjieMode = false;
   }
   uint64_t loaded = env_.userPhrasesVersion;
   const auto english = env_.englishPhrasesStamp;
@@ -923,6 +1100,11 @@ bool Controller::normalizeKey(KeyEvent& event) {
 
 bool Controller::handleKeyEvent(const KeyEvent& original) {
   if (!env_.lm) return false;  // no dictionary loaded, even the bundled one: the keys go to the app
+  // 倉 was turned off, or changed to or from 速成, with a code open: the roots on screen are no code of what the key is
+  // typed in.
+  if (!cangjieKeys_.empty() && (CurrentMode(env_) != InputMode::kCangjie || cangjieSetting_ != env_.settings->get(Setting::kCangjie))) {
+    endCangjie(/*send=*/false);
+  }
   // On German/European layouts ; requires Shift (Shift+,), so Ctrl+; arrives as Ctrl+Shift+; on both
   // initial press (physicalKey 51) and key repeat (physicalKey 0). US Ctrl+Shift+; normally reports ":"
   // across Windows, macOS, and Linux, or ";" from physical key 39 when a platform leaves Shift out under
@@ -980,7 +1162,9 @@ bool Controller::handleKeyEvent(const KeyEvent& original) {
   if (deadSymbol) event.dead = false;
   const bool undoesCapsLock = normalizeKey(event);
 
-  if (event.emojiList && !env_.englishMode && !choosing_ && !composer_->hasPendingReading() && openSymbolList("_emoji_groups_alone")) {
+  // 倉 has no composition for what is picked to go into.
+  if (event.emojiList && !env_.englishMode && CurrentMode(env_) != InputMode::kCangjie && !choosing_ &&
+      !composer_->hasPendingReading() && openSymbolList("_emoji_groups_alone")) {
     return true;
   }
   // Ctrl 輸入標點: it goes on as Shift's punctuation does, the Ctrl in the event keeping the key from typing Zhuyin.
@@ -1005,6 +1189,14 @@ bool Controller::handleKeyEvent(const KeyEvent& original) {
     return true;
   }
   if (env_.englishMode) return typeEnglish(event, undoesCapsLock);
+  if (CurrentMode(env_) == InputMode::kCangjie) {
+    const bool handled = handleCangjie(event);
+    if (!handled) {
+      recentText_.clear();
+      rememberTypedKey(event);
+    }
+    return handled;
+  }
   const bool plainTab = event.key == Key::kTab && !event.shift;
   if (plainTab && (expandCompositionSnippet() || convertComposition())) return true;
   // Accept the highlighted word before tracking the next Zhuyin syllable. Numbered
@@ -1253,6 +1445,7 @@ std::vector<std::string> Controller::nextWordPredictions(const std::string& text
 
 void Controller::commit(std::string_view suffix, bool recoverEnglish) {
   endLookup();
+  endCangjie(/*send=*/true);
   symbolKeyboard_.reset();
   if (roman_.preferred && !composer_->isEmpty()) {
     sendRoman(roman_.offers.front() + std::string(suffix));

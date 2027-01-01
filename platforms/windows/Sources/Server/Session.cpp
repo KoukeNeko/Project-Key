@@ -215,10 +215,12 @@ void Session::fillState(Protocol::Request type) {
   recorder_.reply.capsLockSwitch = passwordField ? false : SwitchesMode(settings_, Setting::kCapsLockToggle);
   recorder_.reply.refine = type == Protocol::Request::kRefine ? awaitingRefine_ : controller_->canRefine();
   recorder_.reply.japanese = fieldDirect ? false : JapaneseModeActive(environment_);
+  recorder_.reply.cangjie = !fieldDirect && CangjieModeActive(environment_) ? settings_.get(Setting::kCangjie) : 0;
   recorder_.reply.game = controller_->gameState();
   if (recorder_.reply.game == GameState::kSuspended) {  // as an English keyboard, to an older text service too
     recorder_.reply.englishMode = true;
     recorder_.reply.japanese = false;
+    recorder_.reply.cangjie = 0;
   }
   fillHostState(recorder_.reply);
 }

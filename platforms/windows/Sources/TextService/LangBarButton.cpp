@@ -156,7 +156,7 @@ STDMETHODIMP LangBarButton::GetTooltipString(BSTR* tooltip) {
     *tooltip = SysAllocString(tr("遊戲模式（Alpha）").c_str());
     return *tooltip ? S_OK : E_OUTOFMEMORY;
   }
-  auto mode = tr(englishMode_ ? "英文" : japanese_ ? "日文" : simplified_ ? "簡體中文" : "繁體中文");
+  auto mode = tr(englishMode_ ? "英文" : japanese_ ? "日文" : cangjie_ == 2 ? "速成" : cangjie_ ? "倉頡" : simplified_ ? "簡體中文" : "繁體中文");
   *tooltip = SysAllocString((mode + L" · " + tr(fullWidth_ ? "全形" : "半形") + L" · " + tr("按 Shift 切換")).c_str());
   return *tooltip ? S_OK : E_OUTOFMEMORY;
 }
@@ -253,12 +253,12 @@ STDMETHODIMP LangBarButton::OnMenuSelect(UINT id) {
 }
 
 STDMETHODIMP LangBarButton::GetIcon(HICON* icon) {
-  *icon = game_ == GameState::kSuspended ? MakeIcon(L"X", std::nullopt) : MakeIcon(englishMode_ ? L"A" : japanese_ ? L"あ" : simplified_ ? L"簡" : L"繁", fullWidth_);
+  *icon = game_ == GameState::kSuspended ? MakeIcon(L"X", std::nullopt) : MakeIcon(englishMode_ ? L"A" : japanese_ ? L"あ" : cangjie_ == 2 ? L"速" : cangjie_ ? L"倉" : simplified_ ? L"簡" : L"繁", fullWidth_);
   return *icon ? S_OK : E_FAIL;
 }
 
 STDMETHODIMP LangBarButton::GetText(BSTR* text) {
-  *text = SysAllocString(game_ == GameState::kSuspended ? L"X" : englishMode_ ? L"英" : japanese_ ? L"日" : L"中");
+  *text = SysAllocString(game_ == GameState::kSuspended ? L"X" : englishMode_ ? L"英" : japanese_ ? L"日" : cangjie_ == 2 ? L"速" : cangjie_ ? L"倉" : L"中");
   return *text ? S_OK : E_OUTOFMEMORY;
 }
 
@@ -280,9 +280,10 @@ STDMETHODIMP LangBarButton::UnadviseSink(DWORD cookie) {
   return S_OK;
 }
 
-void LangBarButton::update(bool englishMode, bool japanese, bool fullWidth, bool simplified, bool simplifiedOffered, bool widthOffered, const std::string& release, GameState game) {
+void LangBarButton::update(bool englishMode, bool japanese, int cangjie, bool fullWidth, bool simplified, bool simplifiedOffered, bool widthOffered, const std::string& release, GameState game) {
   englishMode_ = englishMode;
   japanese_ = japanese;
+  cangjie_ = cangjie;
   fullWidth_ = fullWidth;
   simplified_ = simplified;
   simplifiedOffered_ = simplifiedOffered;

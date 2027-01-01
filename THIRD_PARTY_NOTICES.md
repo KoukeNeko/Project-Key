@@ -576,11 +576,13 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### 倉頡五代字碼
 
-- **用途**：以倉頡碼查詢自訂詞
+- **用途**：倉頡與速成輸入，以及以倉頡碼查詢自訂詞
 - **授權條款**：可自由散布
 - **著作權**：chinesecj.com（倉頡之友‧馬來西亞）、Roy Hiu-yueng Chan、Caius Chance、Yu Yuwei、Wen-Yen Chuang
 - **來源**：<https://github.com/mike-fabian/ibus-table-chinese>
 - **授權條文**：[`LicenseRef-Cangjie5.txt`](LICENSES/LicenseRef-Cangjie5.txt)
+
+倉頡與速成輸入的候選字依本專案訓練語料的單字頻率排序，不採用字碼表本身的頻率。
 
 ## 詞庫與模型
 

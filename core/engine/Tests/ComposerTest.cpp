@@ -10,9 +10,14 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <map>
+#include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
+#include "engines/cangjie/CangjieTable.h"
 #include "engines/Composer.h"
 #include "engines/GlideDecoder.h"
 #include "controller/Controller.h"
@@ -2316,6 +2321,141 @@ int main(int argc, char** argv) {
     assert(run("najiujiba").find("那就寄") == 0);
     assert(py.choose(py.segments()[1], "記"));
     assert(run("najiujiba").find("那就記") == 0);
+  }
+
+  // 倉頡 and 速成 (CangjieTable): the codes of characters everyone knows, what a code lists and in which order, and
+  // over every code of one to five letters, that Quick's are the first and last letters of Cangjie's.
+  {
+    using ProjectKey::CangjieTable;
+    using Method = CangjieTable::Method;
+    auto list = [](Method method, const std::string& keys) { return CangjieTable::Candidates(method, keys); };
+    auto first = [&](Method method, const std::string& keys) {
+      std::vector<std::string> found = list(method, keys);
+      return found.empty() ? std::string() : found.front();
+    };
+    for (const auto& [keys, word] : std::vector<std::pair<std::string, std::string>>{
+             {"a", "日"}, {"b", "月"}, {"m", "一"}, {"ab", "明"}, {"onf", "你"}, {"vnd", "好"}, {"csh", "分"}, {"yrf", "京"},
+             {"dw", "東"}, {"hqi", "我"}, {"jr", "古"}, {"mr", "石"}, {"oiar", "倉"}, {"wlooo", "眾"}, {"xa", "曰"}}) {
+      assert(first(Method::kCangjie, keys) == word);
+      const auto found = list(Method::kCangjie, keys);
+      assert(std::find(found.begin(), found.end(), word) != found.end());
+    }
+    // Quick: the first and last letters, a lone one for itself.
+    for (const auto& [keys, word] : std::vector<std::pair<std::string, std::string>>{
+             {"a", "日"}, {"b", "月"}, {"ab", "明"}, {"of", "你"}, {"vd", "好"}, {"dw", "東"}, {"wo", "眾"}, {"hu", "自"}, {"oa", "會"}}) {
+      assert(first(Method::kQuick, keys) == word);
+    }
+    for (const auto& [keys, word] : std::vector<std::pair<std::string, std::string>>{{"oiar", "倉"}, {"csh", "分"}, {"onf", "你"}}) {
+      const auto found = list(Method::kQuick, std::string{keys.front(), keys.back()});
+      assert(std::find(found.begin(), found.end(), word) != found.end());  // whatever its code's length
+    }
+    assert((list(Method::kCangjie, "a") == std::vector<std::string>{"日", "曰"}));
+    assert((list(Method::kQuick, "a") == std::vector<std::string>{"日", "曰"}) && list(Method::kQuick, "b") == std::vector<std::string>{"月"});
+    // What is used most comes first, and a Traditional character before its Simplified one.
+    auto place = [&](Method method, const std::string& keys, const std::string& word) {
+      const auto found = list(method, keys);
+      return std::find(found.begin(), found.end(), word) - found.begin();
+    };
+    assert(place(Method::kQuick, "oa", "會") < place(Method::kQuick, "oa", "儲") && place(Method::kQuick, "oa", "儲") < place(Method::kQuick, "oa", "储"));
+    assert(place(Method::kQuick, "oi", "傳") < place(Method::kQuick, "oi", "传"));
+    assert(place(Method::kCangjie, "ab", "明") < place(Method::kCangjie, "ab", "冐"));
+    assert(list(Method::kQuick, "hu").size() > 400);
+    // No code: nothing, rather than a prefix's or a neighbor's.
+    for (const char* keys : {"", "z", "xx", "A", "a1", "a b", "abcdef", "日"}) assert(list(Method::kCangjie, keys).empty());
+    for (const char* keys : {"", "z", "abc", "A", "a1", "日"}) assert(list(Method::kQuick, keys).empty());
+    assert(CangjieTable::MaxKeys(Method::kCangjie) == 5 && CangjieTable::MaxKeys(Method::kQuick) == 2);
+    assert(CangjieTable::IsKey('a') && CangjieTable::IsKey('z') && !CangjieTable::IsKey('A') && !CangjieTable::IsKey('1') && !CangjieTable::IsKey('`'));
+    // The roots on the key caps; what is no letter stays.
+    assert(CangjieTable::Radicals("abc") == "日月金" && CangjieTable::Radicals("xz") == "難重" && CangjieTable::Radicals("a1") == "日1" &&
+           CangjieTable::Radicals("").empty() && CangjieTable::Radicals("oiar") == "人戈日口");
+    std::set<std::string> roots;
+    for (char key = 'a'; key <= 'z'; key++) roots.insert(CangjieTable::Radicals(std::string(1, key)));
+    assert(roots.size() == 26);
+    // Marks: full-width ones for the keys that have them.
+    assert(CangjieTable::Punctuation(',') == "，" && CangjieTable::Punctuation('.') == "。" && CangjieTable::Punctuation('?') == "？" &&
+           CangjieTable::Punctuation('[') == "「" && CangjieTable::Punctuation(']') == "」" && CangjieTable::Punctuation('\'') == "、" &&
+           CangjieTable::Punctuation('a').empty() && CangjieTable::Punctuation('5').empty() && CangjieTable::Punctuation(' ').empty());
+
+    // Every code of one to five letters. Whatever a code lists is single characters, none twice, none of the private use
+    // area (which draws as a box); Quick's codes list what Cangjie's codes that start and end with those letters do;
+    // and one order of use holds for all the lists together.
+    std::map<std::string, std::set<std::string>> quick;
+    std::unordered_map<std::string, int> id;
+    std::vector<std::vector<int>> after;
+    std::vector<int> before;
+    auto note = [&](const std::vector<std::string>& found) {
+      int previous = -1;
+      for (const std::string& word : found) {
+        auto [at, added] = id.emplace(word, static_cast<int>(id.size()));
+        if (added) {
+          after.emplace_back();
+          before.push_back(0);
+        }
+        if (previous >= 0) {
+          after[previous].push_back(at->second);
+          before[at->second]++;
+        }
+        previous = at->second;
+      }
+    };
+    size_t codes = 0, entries = 0;
+    std::string keys;
+    std::function<void()> sweep = [&] {
+      for (char key = 'a'; key <= 'z'; key++) {
+        keys.push_back(key);
+        const std::vector<std::string> found = list(Method::kCangjie, keys);
+        if (!found.empty()) {
+          codes++;
+          entries += found.size();
+          assert(std::set<std::string>(found.begin(), found.end()).size() == found.size());
+          for (const std::string& word : found) {
+            size_t at = 0;
+            const char32_t cp = ProjectKey::NextCodePoint(word, at);
+            assert(at == word.size() && cp != 0xfffd && cp > 0x20 && !(cp >= 0xe000 && cp <= 0xf8ff));
+            quick[keys.size() == 1 ? keys : std::string{keys.front(), keys.back()}].insert(word);
+          }
+          note(found);
+        }
+        if (keys.size() < CangjieTable::kMaxKeys) sweep();
+        keys.pop_back();
+      }
+    };
+    sweep();
+    assert(codes > 50000 && entries > 64000);
+    std::vector<std::string> quickKeys;  // all 26 + 26 * 26 of them
+    for (char a = 'a'; a <= 'z'; a++) {
+      quickKeys.push_back(std::string(1, a));
+      for (char b = 'a'; b <= 'z'; b++) quickKeys.push_back(std::string{a, b});
+    }
+    size_t quickCodes = 0;
+    for (const std::string& code : quickKeys) {
+      const std::vector<std::string> found = list(Method::kQuick, code);
+      const std::set<std::string> distinct(found.begin(), found.end());
+      assert(distinct.size() == found.size());
+      const auto expected = quick.find(code);
+      assert((expected == quick.end()) == found.empty());
+      if (expected != quick.end()) {
+        assert(distinct == expected->second);
+        quickCodes++;
+        note(found);
+      }
+    }
+    assert(quickCodes == quick.size() && quickCodes > 600);
+    // The order holds if no character has to be both before and after another: every list can be laid out in one line.
+    std::vector<int> ready;
+    for (int at = 0; at < static_cast<int>(before.size()); at++) {
+      if (!before[at]) ready.push_back(at);
+    }
+    size_t placed = 0;
+    while (!ready.empty()) {
+      const int at = ready.back();
+      ready.pop_back();
+      placed++;
+      for (int next : after[at]) {
+        if (!--before[next]) ready.push_back(next);
+      }
+    }
+    assert(placed == id.size());
   }
 
   // CharModel::continuations() must decompose probability(first, second, next) identically

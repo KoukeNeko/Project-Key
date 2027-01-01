@@ -33,7 +33,7 @@ SPDX-FileCopyrightText = "2000-2018 Kevin Atkinson and contributors listed in co
 SPDX-License-Identifier = "LicenseRef-SCOWL"
 
 [[annotations]]
-path = ["core/data/cangjie5.inc"]
+path = ["core/data/cangjie5.inc", "core/data/cangjie-input.inc"]
 precedence = "override"
 SPDX-FileCopyrightText = "chinesecj.com, Roy Hiu-yueng Chan, Caius Chance, Yu Yuwei and Wen-Yen Chuang"
 SPDX-License-Identifier = "LicenseRef-Cangjie5"

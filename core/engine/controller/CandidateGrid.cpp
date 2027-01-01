@@ -1004,9 +1004,10 @@ void Controller::pickFromTypingRow(int index) {
 void Controller::clickCandidate(int row, int index) {
   // From the window, or on Windows from any app through the server's pipe: anything may come.
   if (row < 0 || index < 0) return;
+  const bool cangjie = !cangjieKeys_.empty();  // 倉's candidates are the list with no word chosen
   // The row shown while typing is not candidates_, which holds the last word chosen, if any:
   // pickFromTypingRow checks the index against the row it opens.
-  if (!choosing_) {
+  if (!choosing_ && !cangjie) {
     if (row == 0 && rowSegment_) pickFromTypingRow(index);
     return;
   }
@@ -1016,25 +1017,27 @@ void Controller::clickCandidate(int row, int index) {
   if (shown >= static_cast<int>(rowStarts_.size())) return;
   int at = rowStarts_[shown] + index;
   if (at >= rowEnd(shown)) return;
-  pick(at);
+  cangjie ? pickCangjie(at) : pick(at);
 }
 
 void Controller::toggleGrid() {
-  if (!choosing_ && rowSegment_) startChoosingAt(*rowSegment_);
-  if (!choosing_) return;
+  const bool cangjie = !cangjieKeys_.empty();
+  if (!choosing_ && !cangjie && rowSegment_) startChoosingAt(*rowSegment_);
+  if (!choosing_ && !cangjie) return;
   expanded_ = !expanded_;
-  refresh();
+  cangjie ? showCangjie() : refresh();
 }
 
 bool Controller::scrollCandidates(int rows) {
   if (!env_.settings->flag(Setting::kWheelScroll)) return false;
-  if (!choosing_ && rowSegment_) startChoosingAt(*rowSegment_);
-  if (!choosing_) return false;
+  const bool cangjie = !cangjieKeys_.empty();
+  if (!choosing_ && !cangjie && rowSegment_) startChoosingAt(*rowSegment_);
+  if (!choosing_ && !cangjie) return false;
   int row = rowOf(selection_);
   int to = std::clamp(row + rows, 0, static_cast<int>(rowStarts_.size()) - 1);
   if (to == row) return false;
   selection_ = expanded_ ? indexInRow(to, columns_[selection_]) : rowStarts_[to];
-  refresh();
+  cangjie ? showCangjie() : refresh();
   return true;
 }
 

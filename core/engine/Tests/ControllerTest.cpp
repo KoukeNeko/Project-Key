@@ -37,6 +37,7 @@
 #endif
 
 #include "controller/Controller.h"
+#include "engines/cangjie/CangjieTable.h"
 #include "engines/japanese/JapaneseComposer.h"
 #include "Mandarin/Mandarin.h"
 #include "controller/InPlaceReview.h"
@@ -134,7 +135,8 @@ class FakeClient : public Client {
   void showHint(const PanelContent& content) override { hint = content; }
   void hideHint() override { hint.reset(); }
   void showIndicator(const std::string& label) override { indicator = label; }
-  void beep() override {}
+  int beeps = 0;
+  void beep() override { beeps++; }
   int textBeforeCaretCalls = 0;
   std::string textBeforeCaret() override {
     textBeforeCaretCalls++;
@@ -2794,6 +2796,412 @@ int main(int argc, char** argv) {
     assert(!kana.empty() && !jp.handleKey(control(",")) && jpClient.committed == kana && jpClient.marked.empty());
   }
   settings.set(Setting::kControlPunctuation, 0);
+
+  // 倉 and 速成 (Setting::kCangjie), in an environment of their own.
+  {
+    using Method = CangjieTable::Method;
+    MemorySettings prefs;
+    Environment local = env;
+    local.settings = &prefs;
+    local.englishMode = local.japaneseMode = local.cangjieMode = false;
+    local.shiftWalk.reset();
+    local.typedIn = local.typedBefore = InputMode::kChinese;
+    local.appModes.clear();
+    local.modeApp.clear();
+    local.appTraditional.reset();
+    FakeClient host;
+    Controller input(local, host);
+    auto isCangjie = [&] { return host.indicator.rfind("倉", 0) == 0 || host.indicator.rfind("速", 0) == 0; };
+    auto enter = [&] {  // Shift's taps go on through the modes until the badge says 倉
+      for (int taps = 0; taps < 4 && !isCangjie(); taps++) TapShift(input);
+      assert(isCangjie() && !input.englishMode());
+    };
+    auto press = [&](ProjectKey::Key key) { return input.handleKey(Special(key)); };
+    // What a code sends, with Space.
+    auto sent = [&](const std::string& keys) {
+      host.committed.clear();
+      Type(input, keys);
+      assert(press(ProjectKey::Key::kSpace));
+      return std::exchange(host.committed, {});
+    };
+
+    // Off, Shift goes between 中 and 英 and no key is a root.
+    TapShift(input);
+    assert(input.englishMode() && host.indicator == "ａ半");
+    TapShift(input);
+    assert(!input.englishMode() && host.indicator == "ㄅ半");
+    Type(input, "a");
+    assert(host.marked != "日" && !host.marked.empty());
+    EscapeAll(input, host);
+
+    // On: 中, 英, 倉 in the order of Shift's taps, and the badge says the mode.
+    prefs.set(Setting::kCangjie, 1);
+    TapShift(input);
+    assert(input.englishMode() && host.indicator == "ａ半");
+    TapShift(input);
+    assert(!input.englishMode() && host.indicator == "倉半");
+    TapShift(input);
+    assert(host.indicator == "ㄅ半");
+    enter();
+
+    // A root shows as its key's, the candidates as the grid lists them, and Space sends the first.
+    Type(input, "a");
+    assert(host.marked == "日" && host.panelVisible && input.isComposing() && host.committed.empty());
+    assert(host.panel.rows.size() == 1 && (host.panel.rows[0] == std::vector<std::string>{"日", "曰"}));
+    assert(host.panel.selectedRow == 0 && host.panel.selection == 0 && host.panel.labels == "123456789" && host.panel.pageLabel.empty());
+    assert(press(ProjectKey::Key::kSpace));
+    assert(host.committed == "日" && host.marked.empty() && !host.panelVisible && !input.isComposing());
+    assert(sent("ab") == "明" && sent("onf") == "你" && sent("vnd") == "好" && sent("oiar") == "倉" && sent("wlooo") == "眾");
+    host.committed.clear();
+    Type(input, "oiar ab ");  // one after another
+    assert(host.committed == "倉明" && host.marked.empty());
+    Type(input, "ab");
+    assert(host.marked == "日月" && host.panel.rows[0][0] == "明");
+
+    // A digit sends the candidate it labels, of the row that has the labels; one past the row beeps and waits.
+    EscapeAll(input, host);
+    host.committed.clear();
+    Type(input, "a");
+    assert(input.handleKey(Press("2")) && host.committed == "曰" && host.marked.empty() && !input.isComposing());
+    host.committed.clear();
+    Type(input, "a");
+    int beeps = host.beeps;
+    assert(input.handleKey(Press("3")) && host.beeps == beeps + 1 && host.marked == "日" && host.committed.empty() && input.isComposing());
+    assert(input.handleKey(Press("1")) && host.committed == "日");
+
+    // Backspace takes back a root, and the last one takes the composition away; with none open it is the app's.
+    host.committed.clear();
+    Type(input, "ab");
+    assert(press(ProjectKey::Key::kBackspace) && host.marked == "日" && host.panelVisible && host.panel.rows[0][0] == "日");
+    assert(press(ProjectKey::Key::kBackspace) && host.marked.empty() && !host.panelVisible && !input.isComposing() && host.committed.empty());
+    assert(!press(ProjectKey::Key::kBackspace) && !press(ProjectKey::Key::kLeft) && !press(ProjectKey::Key::kReturn));
+    // Escape drops the code, sending nothing; with none open it goes on to the app.
+    Type(input, "abc");
+    assert(host.marked == "日月金" && press(ProjectKey::Key::kEscape));
+    assert(host.marked.empty() && !host.panelVisible && host.committed.empty() && !input.isComposing());
+    assert(!press(ProjectKey::Key::kEscape));
+
+    // Return sends the letters as typed; with 送出整句, the selected character.
+    Type(input, "ab");
+    assert(press(ProjectKey::Key::kReturn) && host.committed == "ab" && host.marked.empty() && !host.panelVisible);
+    host.committed.clear();
+    prefs.set(Setting::kReturnAction, 1);
+    Type(input, "ab");
+    assert(press(ProjectKey::Key::kReturn) && host.committed == "明" && host.marked.empty());
+    prefs.remove(Setting::kReturnAction);
+    host.committed.clear();
+
+    // A code no character has shows its roots and no candidates; Space beeps and keeps it, Return sends its letters.
+    Type(input, "xx");
+    assert(host.marked == "難難" && !host.panelVisible && input.isComposing());
+    beeps = host.beeps;
+    assert(press(ProjectKey::Key::kSpace) && host.beeps == beeps + 1 && host.marked == "難難" && host.committed.empty());
+    Type(input, "a");  // and a root after it makes another code, which may have characters
+    assert(host.marked == "難難日" && !host.panelVisible);
+    assert(press(ProjectKey::Key::kBackspace) && press(ProjectKey::Key::kReturn) && host.committed == "xx");
+    host.committed.clear();
+    // No code is longer than five letters; the sixth beeps and is not typed.
+    Type(input, "abcde");
+    beeps = host.beeps;
+    assert(input.handleKey(Press("f")) && host.beeps == beeps + 1 && host.marked == "日月金木水");
+    EscapeAll(input, host);
+
+    // A mark sends what is chosen, then types full-width as Chinese input methods do; with none open it is the mark.
+    host.committed.clear();
+    for (const auto& [key, mark] : std::vector<std::pair<std::string, std::string>>{
+             {",", "，"}, {".", "。"}, {";", "；"}, {"'", "、"}, {"[", "「"}, {"]", "」"}, {"{", "『"}, {"}", "』"}, {"\\", "、"}}) {
+      assert(input.handleKey(Press(key)) && host.committed == mark);
+      host.committed.clear();
+    }
+    for (const auto& [key, mark] : std::vector<std::pair<std::string, std::string>>{
+             {"?", "？"}, {"!", "！"}, {":", "："}, {"(", "（"}, {")", "）"}, {"<", "《"}, {">", "》"}, {"~", "～"}}) {
+      assert(input.handleKey(Shifted(key)) && host.committed == mark);
+      host.committed.clear();
+    }
+    Type(input, "a");
+    assert(input.handleKey(Press(",")) && host.committed == "日，" && host.marked.empty() && !host.panelVisible);
+    host.committed.clear();
+    prefs.set(Setting::kHalfWidthPunctuation, 1);  // marks with a half-width form type it; 「 and 、 have none
+    for (const auto& [key, mark] : std::vector<std::pair<std::string, std::string>>{{",", ","}, {".", "."}, {";", ";"}, {"'", "、"}, {"[", "「"}}) {
+      assert(input.handleKey(Press(key)) && host.committed == mark);
+      host.committed.clear();
+    }
+    assert(input.handleKey(Shifted("?")) && host.committed == "?");
+    prefs.remove(Setting::kHalfWidthPunctuation);
+    host.committed.clear();
+
+    // What is no root or mark types as itself, or goes to the app where that is what the platform has it type.
+    assert(input.handleKey(Press("5")) && input.handleKey(Shifted("A")) && input.handleKey(Special(ProjectKey::Key::kSpace)) &&
+           host.committed == "5A " && !input.isComposing());
+    host.committed.clear();
+    local.appTypesUnhandledKeys = true;
+    assert(!input.handleKey(Press("5")) && !input.handleKey(Shifted("A")) && !press(ProjectKey::Key::kSpace) && host.committed.empty());
+    assert(input.handleKey(Press(",")) && host.committed == "，");  // a mark is the input method's on every platform
+    host.committed.clear();
+    local.appTypesUnhandledKeys = false;
+    // With a code open, such a key sends the character first.
+    Type(input, "a");
+    assert(input.handleKey(Shifted("A")) && host.committed == "日A" && host.marked.empty());
+    host.committed.clear();
+    Type(input, "a");
+    assert(!press(ProjectKey::Key::kTab) && host.committed == "日" && host.marked.empty() && !host.panelVisible);
+    host.committed.clear();
+    Type(input, "a");
+    assert(!input.handleKey(control("c")) && host.committed == "日" && host.marked.empty() && !input.isComposing());
+    host.committed.clear();
+    Type(input, "xx");  // a code with no character is dropped
+    assert(input.handleKey(Press(",")) && host.committed == "，" && host.marked.empty() && !input.isComposing());
+    host.committed.clear();
+
+    // Full-width (Shift+Space) is the digits', the space's and the marks'; the letters stay roots.
+    input.toggleFullWidth();
+    assert(input.handleKey(Press("5")) && input.handleKey(Press(",")) && host.committed == "５，");
+    assert(sent("a") == "日");
+    input.toggleFullWidth();
+    host.committed.clear();
+
+    // 中英間加空格: the character is spaced from the English letter before it, and from nothing after a Han one.
+    input.reset();
+    prefs.set(Setting::kCjkSpacing, 1);
+    host.committed = "A";
+    Type(input, "a ");
+    assert(host.committed == "A 日");
+    Type(input, "b ");
+    assert(host.committed == "A 日月");
+    prefs.remove(Setting::kCjkSpacing);
+    input.reset();
+    host.committed.clear();
+
+    // 速成: two letters at most, the first and last of the code, most used first; the grid goes by rows.
+    prefs.set(Setting::kCangjie, 2);
+    input.showMode();
+    assert(host.indicator == "速半");
+    const std::vector<std::string> all = CangjieTable::Candidates(Method::kQuick, "hu");
+    assert(all.size() > 400);
+    assert(sent("of") == "你" && sent("vd") == "好" && sent("ab") == "明" && sent("a") == "日");
+    Type(input, "hu");
+    assert(host.marked == "竹山" && host.panel.rows.size() == 1 && host.panel.rows[0][0] == all[0] && host.panel.pageLabel.rfind("1/", 0) == 0);
+    const size_t per = host.panel.rows[0].size();
+    assert(per >= 2 && host.panel.rows[0] == std::vector<std::string>(all.begin(), all.begin() + per));
+    beeps = host.beeps;
+    assert(input.handleKey(Press("a")) && host.beeps == beeps + 1 && host.marked == "竹山");  // a third letter
+    assert(press(ProjectKey::Key::kRight) && host.panel.selection == 1 && press(ProjectKey::Key::kLeft) && host.panel.selection == 0);
+    assert(press(ProjectKey::Key::kLeft) && host.panel.selection == 0);
+    assert(press(ProjectKey::Key::kDown) && host.panel.expanded && host.panel.rows.size() > 1 && host.panel.selectedRow == 1);
+    assert(host.panel.rows[1][host.panel.selection] == all[per]);
+    assert(press(ProjectKey::Key::kUp) && host.panel.expanded && host.panel.selectedRow == 0);
+    assert(press(ProjectKey::Key::kUp) && !host.panel.expanded);
+    assert(press(ProjectKey::Key::kPageDown) && host.panel.rows.size() == 1 && host.panel.rows[0][0] == all[per]);
+    assert(press(ProjectKey::Key::kPageUp) && host.panel.rows[0][0] == all[0]);
+    assert(press(ProjectKey::Key::kPageDown) && input.handleKey(Press("2")) && host.committed == all[per + 1] && host.marked.empty());
+    host.committed.clear();
+    Type(input, "hu");
+    assert(press(ProjectKey::Key::kRight) && press(ProjectKey::Key::kRight) && press(ProjectKey::Key::kSpace) && host.committed == all[2]);
+    host.committed.clear();
+    // Past the last candidate the selection stops; the first is where the grid starts again.
+    Type(input, "hu");
+    for (size_t i = 0; i < all.size() + 3; i++) press(ProjectKey::Key::kRight);
+    assert(press(ProjectKey::Key::kSpace) && host.committed == all.back());
+    host.committed.clear();
+    // Vertical: a column, ↑↓ along it and ←→ to the columns beside it, which → unfolds and ← from the first folds.
+    prefs.set(Setting::kVertical, 1);
+    Type(input, "hu");
+    assert(host.panel.vertical && host.panel.rows[0].size() == 6 && host.panel.rows[0][0] == all[0]);
+    assert(press(ProjectKey::Key::kDown) && host.panel.selection == 1 && press(ProjectKey::Key::kUp) && host.panel.selection == 0);
+    assert(press(ProjectKey::Key::kUp) && host.panel.selection == 0);
+    assert(press(ProjectKey::Key::kRight) && host.panel.expanded && host.panel.selectedRow == 1 && host.panel.rows[1][0] == all[6]);
+    assert(press(ProjectKey::Key::kLeft) && host.panel.selectedRow == 0 && press(ProjectKey::Key::kLeft) && !host.panel.expanded);
+    assert(press(ProjectKey::Key::kDown) && press(ProjectKey::Key::kSpace) && host.committed == all[1]);
+    host.committed.clear();
+    prefs.remove(Setting::kVertical);
+    prefs.set(Setting::kCangjie, 1);
+    input.showMode();
+    assert(host.indicator == "倉半");
+
+    // A click on the candidates' window picks as a digit does.
+    Type(input, "a");
+    input.clickCandidate(0, 1);
+    assert(host.committed == "曰" && host.marked.empty() && !input.isComposing());
+    host.committed.clear();
+
+    // Leaving 倉 with a code open sends its character, as focus leaving does.
+    Type(input, "ab");
+    TapShift(input);
+    assert(host.committed == "明" && host.marked.empty() && !host.panelVisible && !input.isComposing() && !isCangjie());
+    host.committed.clear();
+    enter();
+    Type(input, "ab");
+    input.deactivate();
+    assert(host.committed == "明" && host.marked.empty() && !input.isComposing());
+    host.committed.clear();
+    Type(input, "xx");  // and one that spells nothing sends nothing
+    input.deactivate();
+    assert(host.committed.empty() && host.marked.empty() && !input.isComposing());
+    // Two taps with nothing typed between go on to the mode after.
+    TapShift(input);
+    TapShift(input);
+    assert(!isCangjie());
+
+    // Each app keeps its mode (Setting::kModePerApp), 倉 as 日 and 英.
+    enter();
+    prefs.set(Setting::kModePerApp, 1);
+    input.setApp("one");
+    input.showMode();
+    assert(isCangjie());
+    input.setApp("two");
+    input.showMode();
+    assert(host.indicator == "ㄅ半");
+    assert(input.handleKey(Press("a")) && host.marked != "日");
+    EscapeAll(input, host);
+    input.setApp("one");
+    input.showMode();
+    assert(host.indicator == "倉半");
+    assert(sent("a") == "日");
+    input.setApp("two");
+    input.showMode();
+    assert(host.indicator == "ㄅ半");
+    prefs.remove(Setting::kModePerApp);
+    input.setApp("");
+    input.showMode();
+
+    // Caps Lock, as the only switch, goes 中, 英, 倉.
+    enter();
+    prefs.set(Setting::kShiftToggle, 0);
+    prefs.set(Setting::kCapsLockToggle, 1);
+    input.handleCapsLock(true);
+    assert(!isCangjie());  // from 倉 to 中
+    input.handleCapsLock(false);
+    assert(input.englishMode() && host.indicator == "ａ半");
+    input.handleCapsLock(true);
+    assert(isCangjie() && !input.englishMode());
+    prefs.remove(Setting::kShiftToggle);
+    prefs.remove(Setting::kCapsLockToggle);
+
+    // 倉 writes Chinese: with 日 alone on it is off, and no tap reaches it.
+    assert(!prefs.flag(Setting::kSimplified) && isCangjie());
+    prefs.set(Setting::kJapanese, 1);
+    prefs.set(Setting::kTraditionalChinese, 0);
+    assert(CurrentMode(local) != InputMode::kCangjie);
+    for (int i = 0; i < 3; ++i) {
+      TapShift(input);
+      assert(CurrentMode(local) != InputMode::kCangjie && !isCangjie());
+    }
+    prefs.remove(Setting::kTraditionalChinese);
+    prefs.remove(Setting::kJapanese);
+    enter();
+    host.committed.clear();
+
+    // Turned off, in 倉 or with a code open, the keys are Zhuyin's again and the roots are gone.
+    Type(input, "ab");
+    prefs.set(Setting::kCangjie, 0);
+    assert(input.handleKey(Press("a")) && host.marked != "日月" && host.marked.find("日") == std::string::npos && !host.panelVisible);
+    assert(host.committed.empty());
+    EscapeAll(input, host);
+    assert(!input.isComposing());
+    prefs.set(Setting::kCangjie, 1);
+    enter();
+    host.committed.clear();
+
+    // A reset, which every focus change is on Linux, forgets the code: the next one starts afresh, and dictation goes in.
+    Type(input, "ab");
+    input.reset();
+    assert(!input.isComposing() && !host.panelVisible && host.committed.empty());
+    Type(input, "a");
+    assert(host.marked == "日" && press(ProjectKey::Key::kSpace) && host.committed == "日");
+    host.committed.clear();
+
+    // 倉頡 changed to 速成 with a code open, or the other way: the code was the other method's, so it is dropped.
+    Type(input, "onf");
+    prefs.set(Setting::kCangjie, 2);
+    assert(input.handleKey(Press("a")) && host.marked == "日" && host.committed.empty());
+    prefs.set(Setting::kCangjie, 1);
+    Type(input, "b");
+    assert(host.marked == "月" && host.committed.empty());
+    EscapeAll(input, host);
+
+    // Shift with Return and Escape does what they do alone, as in 中.
+    auto shifted = [](ProjectKey::Key key) {
+      KeyEvent event = Special(key);
+      event.shift = true;
+      return event;
+    };
+    Type(input, "ab");
+    assert(input.handleKey(shifted(ProjectKey::Key::kEscape)) && host.marked.empty() && host.committed.empty() && !input.isComposing());
+    Type(input, "ab");
+    assert(input.handleKey(shifted(ProjectKey::Key::kReturn)) && host.committed == "ab" && host.marked.empty());
+    host.committed.clear();
+
+    // 繁/簡 switched with a code open shows the candidates in the other script at once.
+    local.simplified = LoadSimplified((std::filesystem::path(__FILE__).parent_path() / "../../data/TSCharacters.txt").string());
+    prefs.set(Setting::kSimplified, 1);
+    prefs.set(Setting::kTraditional, 1);
+    Type(input, "wirm");
+    assert(host.panel.rows[0][0] == "國");
+    input.toggleSimplified();
+    assert(host.panel.rows[0][0] == "国" && host.marked == "田戈口一" && press(ProjectKey::Key::kSpace) && host.committed == "国");
+    prefs.remove(Setting::kSimplified);
+    prefs.remove(Setting::kTraditional);
+    host.committed.clear();
+
+    // Letters as 選字鍵 stay roots here: the candidates are labelled and picked by digits.
+    prefs.set(Setting::kSelectionKeys, 1);
+    Type(input, "ab");
+    assert(host.marked == "日月" && host.panel.labels == "123456789" && input.handleKey(Press("1")) && host.committed == "明");
+    prefs.remove(Setting::kSelectionKeys);
+    host.committed.clear();
+
+    // The marks follow 中's settings: ＼ or \ by kBackslashKey, and each mark's width.
+    const std::string comma(CangjieTable::Punctuation(','));
+    assert(input.handleKey(Press(",")) && host.committed == comma && HalfWidthPunctuation(comma) == ",");
+    host.committed.clear();
+    prefs.set(Setting::kHalfWidthPunctuation, 1);
+    assert(input.handleKey(Press(",")) && host.committed == ",");
+    host.committed.clear();
+    prefs.remove(Setting::kHalfWidthPunctuation);
+    prefs.set(Setting::kBackslashKey, 1);
+    assert(sent("ab") == "明");
+    input.handleKey(Press("\\"));
+    assert((host.committed.empty() || host.committed == "\\") && host.marked.empty());
+    prefs.remove(Setting::kBackslashKey);
+    host.committed.clear();
+
+    // A password or an address field types directly, after the open code's character, and 倉 is back in the next field.
+    for (FieldKind kind : {FieldKind::kPassword, FieldKind::kLatin}) {
+      Type(input, "ab");
+      input.setFieldKind(kind);
+      assert(host.committed == "明" && host.marked.empty() && !input.isComposing());
+      assert(!input.handleKey(Press("a")) && host.marked.empty() && !host.panelVisible);
+      input.setFieldKind(FieldKind::kNormal);
+      input.showMode();
+      assert(isCangjie() && sent("a") == "日");
+    }
+
+    // A game's chat is typed in 倉 as it was, and 英 switched to in it does not outlast it.
+    prefs.set(Setting::kGameMode, 1);
+    input.setApp("game.exe", true);
+    input.showMode();
+    assert(input.gameState() == GameState::kSuspended && !input.handleKey(Press("a")) && host.marked.empty());
+    input.toggleMode();
+    assert(input.gameState() == GameState::kChatting && isCangjie() && sent("ab") == "明");
+    input.handleShift(true, ShiftKey::kLeft);
+    input.handleShift(false, ShiftKey::kLeft);
+    assert(CurrentMode(local) != InputMode::kCangjie);
+    input.deactivate();
+    assert(CurrentMode(local) == InputMode::kCangjie);
+    prefs.remove(Setting::kGameMode);
+    input.setApp("");
+    input.showMode();
+    assert(isCangjie());
+    // Both switches turned off with a code open: there is no way back to 倉, so its roots go and the keys are Zhuyin's.
+    Type(input, "ab");
+    prefs.set(Setting::kShiftToggle, 0);
+    prefs.set(Setting::kCapsLockToggle, 0);
+    press(ProjectKey::Key::kSpace);
+    assert(host.marked.empty() && !host.panelVisible && !input.isComposing() && host.committed.find("明") == std::string::npos);
+    assert(input.handleKey(Press("u")) && host.marked == "ㄧ");
+    EscapeAll(input, host);
+    assert(!input.isComposing() && CurrentMode(local) == InputMode::kChinese);
+  }
 
   // Without the badge, switching still switches but shows nothing.
   settings.set(Setting::kShowModeBadge, 0);
@@ -7206,6 +7614,21 @@ int main(int argc, char** argv) {
   assert((controller.candidates() == std::vector<std::string>{"表情", "動物"}) && controller.panel()->selection == 1);
   assert(controller.handleKey(Press("2")) && controller.handleKey(Press("1")) && client.marked == "我～～🐶");
   EscapeAll(controller, client);
+  // 倉 has no composition to pick into, so the key is the app's there, after the code's character.
+  {
+    MemorySettings prefs;
+    prefs.set(Setting::kCangjie, 1);
+    prefs.set(Setting::kEmojiList, 1);
+    Environment local = env;
+    local.settings = &prefs;
+    local.englishMode = local.japaneseMode = false;
+    local.cangjieMode = true;
+    FakeClient host;
+    Controller input(local, host);
+    assert(!input.handleKey(emojiKey) && !host.panelVisible && !input.isComposing());
+    Type(input, "ab");
+    assert(!input.handleKey(emojiKey) && host.committed == "明" && !host.panelVisible && !input.isComposing());
+  }
   settings.set(Setting::kEmojiList, 1);
   env.lm->loadEmoji("");
   std::filesystem::remove(emojiPath);

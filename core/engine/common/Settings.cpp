@@ -58,6 +58,7 @@ int Settings::DefaultValue(Setting setting) {
     case Setting::kBackslashKey:
     case Setting::kSymbolKeyboard:
     case Setting::kCjkSpacing:
+    case Setting::kCangjie:
     case Setting::kZhuyinReconversion:
     case Setting::kGameMode:
     case Setting::kOcr:
@@ -113,6 +114,7 @@ const char* Settings::Name(Setting setting) {
     case Setting::kBackslashKey: return "BackslashKey";
     case Setting::kSymbolKeyboard: return "SymbolKeyboard";
     case Setting::kCjkSpacing: return "CjkSpacing";
+    case Setting::kCangjie: return "Cangjie";
     case Setting::kZhuyinReconversion: return "ZhuyinReconversion";
     case Setting::kFullWidthToggle: return "FullWidthToggle";
     case Setting::kCapsLockToggle: return "CapsLockToggle";

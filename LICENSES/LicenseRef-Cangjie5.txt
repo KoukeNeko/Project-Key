@@ -1,5 +1,6 @@
 
-The offline personal phrase index uses single-character codes extracted from
+The offline personal phrase index and the Cangjie and Quick input method use
+single-character codes extracted from
 ibus-table-chinese's cangjie5 table (Debian ibus-table-cangjie5). The table
 is listed as freely redistributable without restriction in the package copyright.
 Copyright chinesecj.com (倉頡之友‧馬來西亞), Roy Hiu-yueng Chan,

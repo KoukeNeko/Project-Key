@@ -71,6 +71,7 @@ void Controller::showMode(bool managesKeyboard) {
       const auto& mode = it->second;
       env_.englishMode = mode.language == InputMode::kEnglish;
       env_.japaneseMode = mode.language == InputMode::kJapanese && env_.settings->flag(Setting::kJapanese) && loadJapanese(true);
+      env_.cangjieMode = mode.language == InputMode::kCangjie && CangjieOn(*env_.settings);
       env_.fullWidth = mode.fullWidth;
       env_.appTraditional = mode.traditional;
     }
@@ -126,6 +127,7 @@ void Controller::restoreModeBeforeChat() {
   env_.beforeChat.reset();
   env_.englishMode = before.language == InputMode::kEnglish;
   env_.japaneseMode = before.language == InputMode::kJapanese;
+  env_.cangjieMode = before.language == InputMode::kCangjie;
   env_.fullWidth = before.fullWidth;
   env_.shiftWalk.reset();
 }
@@ -156,6 +158,7 @@ bool Controller::setJapaneseMode(bool japanese) {
   commit();
   if (japanese && !loadJapanese(/*pairs=*/true)) return false;
   env_.japaneseMode = japanese;
+  if (japanese) env_.cangjieMode = false;
   makeComposer();
   return true;
 }
@@ -164,6 +167,8 @@ void Controller::setMode(InputMode mode) {
   finishReview(false);  // its candidates are for 中's keys
   endLookup();
   closeSymbolKeyboard();
+  endCangjie(/*send=*/true);
+  env_.cangjieMode = mode == InputMode::kCangjie && CangjieOn(*env_.settings);
   if (mode == InputMode::kJapanese && env_.settings->flag(Setting::kJapanese)) {
     env_.japaneseMode = loadJapanese(/*pairs=*/true);
   } else {
@@ -224,9 +229,13 @@ void Controller::handleCapsLock(std::optional<bool> on) {
   }
   InputMode now = CurrentMode(env_);
   InputMode target;
-  if (env_.settings->flag(Setting::kJapanese) && ChineseOn(*env_.settings) && !SwitchesMode(*env_.settings, Setting::kShiftToggle)) {
-    // Without the Shift switch it is the only way to 日: 中, 英, 日 in turn.
-    target = now == InputMode::kChinese ? InputMode::kEnglish : now == InputMode::kEnglish ? InputMode::kJapanese : InputMode::kChinese;
+  const bool others = env_.settings->flag(Setting::kJapanese) || CangjieOn(*env_.settings);
+  if (others && ChineseOn(*env_.settings) && !SwitchesMode(*env_.settings, Setting::kShiftToggle)) {
+    // Without the Shift switch it is the only way to 日 and 倉: 中, 英, 日, 倉 in turn.
+    std::vector<InputMode> cycle = {InputMode::kChinese, InputMode::kEnglish};
+    if (env_.settings->flag(Setting::kJapanese)) cycle.push_back(InputMode::kJapanese);
+    if (CangjieOn(*env_.settings)) cycle.push_back(InputMode::kCangjie);
+    target = cycle[(std::ranges::find(cycle, now) - cycle.begin() + 1) % cycle.size()];
   } else {
     // Between 英 and the other mode, 中 or 日 as last typed in, like the system's Caps Lock switch to and from ABC.
     target = now != InputMode::kEnglish ? InputMode::kEnglish : modeBeforeEnglish();
@@ -330,7 +339,8 @@ void Controller::toggleSimplified() {
   if (env_.appTraditional) env_.appTraditional = WritesSimplified(env_);
   else env_.settings->set(Setting::kTraditional, WritesSimplified(*env_.settings));
   showModeBadge();
-  if (!composer_->isEmpty()) refresh();  // the composition shows in the other script
+  if (!cangjieKeys_.empty()) showCangjie();
+  else if (!composer_->isEmpty()) refresh();  // the composition shows in the other script
 }
 
 void Controller::toggleMode() {
@@ -352,6 +362,7 @@ void Controller::toggleMode() {
   if (ChineseOn(*env_.settings)) modes.push_back(InputMode::kChinese);
   if (env_.settings->flag(Setting::kEnglishMode)) modes.push_back(InputMode::kEnglish);
   if (env_.settings->flag(Setting::kJapanese)) modes.push_back(InputMode::kJapanese);
+  if (CangjieOn(*env_.settings)) modes.push_back(InputMode::kCangjie);
   auto at = [](const std::vector<InputMode>& list, InputMode mode) { return std::ranges::find(list, mode) - list.begin(); };
   InputMode now = CurrentMode(env_);
   if (env_.shiftWalk && (!std::ranges::count(modes, env_.shiftWalk->first) || !std::ranges::count(modes, env_.shiftWalk->second))) env_.shiftWalk.reset();

@@ -112,6 +112,7 @@ public sealed partial class MainWindow : Window {
     Bind(ShowModeOnFocus, "ShowModeOnFocus", true);
     Bind(ShowWidthFill, "ShowWidthFill", false);
     Bind(ShowModeBadge, "ShowModeBadge", true);
+    Bind(Cangjie, "Cangjie", 0);
     Bind(Japanese, "Japanese", 0);
     Bind(JapanesePrivate, "JapanesePrivate", false);
     Bind(JapaneseTraditional, "JapaneseTraditional", false);
@@ -211,7 +212,7 @@ public sealed partial class MainWindow : Window {
   private void UpdateAvailability() {
     bool traditionalZhuyin = InputMethod.SelectedIndex == 0;
     bool simplifiedZhuyin = SimplifiedInputMethod.SelectedIndex == 0 ? traditionalZhuyin : SimplifiedInputMethod.SelectedIndex == 1;
-    bool japaneseOn = Japanese.SelectedIndex > 0;
+    bool japaneseOn = Japanese.SelectedIndex > 0, cangjieOn = Cangjie.SelectedIndex > 0;
     bool traditional = TraditionalChinese.IsOn, simplified = Simplified.IsOn;
     bool englishMode = EnglishMode.IsOn, fullWidthToggle = FullWidthToggle.IsOn;
     bool boBan = BoBan.IsOn, abbreviated = Abbreviated.IsOn, omitTones = OmitTones.IsOn, mixedInput = MixedInput.IsOn;
@@ -221,7 +222,7 @@ public sealed partial class MainWindow : Window {
     bool onlyTraditional = traditional && !simplified && !japaneseOn;
     bool onlySimplified = simplified && !traditional && !japaneseOn;
     bool canSwitchScript = traditional && simplified;
-    bool canShift = englishMode || (chinese && japaneseOn);
+    bool canShift = englishMode || (chinese && (japaneseOn || cangjieOn));
     bool canRemember = canShift || fullWidthToggle || canSwitchScript;
     bool hasZhuyin = (traditional && traditionalZhuyin) || (simplified && simplifiedZhuyin);
     bool hasPinyin = (traditional && !traditionalZhuyin) || (simplified && !simplifiedZhuyin);
@@ -233,7 +234,8 @@ public sealed partial class MainWindow : Window {
     bool canZhuyinToEnglish = !mixedInputActive;
     bool doubtfulInput = zhuyinSentence || japaneseOn;
     bool sentenceInput = chineseSentence || japaneseOn;
-    bool canPickByKeypad = sentenceInput && typingCandidates;
+    bool canPickByKeypad = (sentenceInput && typingCandidates) || (chinese && cangjieOn);
+    bool returnActs = sentenceInput || (chinese && cangjieOn);
     // End generated rules
     TraditionalChinese.IsEnabled = !onlyTraditional;
     Simplified.IsEnabled = !onlySimplified;
@@ -241,7 +243,7 @@ public sealed partial class MainWindow : Window {
     if (Japanese.Items.Count > 0 && Japanese.ContainerFromIndex(0) is ComboBoxItem off) off.IsEnabled = chinese;
     ShiftToggleCard.IsEnabled = canShift;
     ShiftSideCard.IsEnabled = canShift && ShiftToggle.IsOn;
-    HalfWidthPunctuationCard.IsEnabled = HalfWidthMarksCard.IsEnabled = BackslashKeyCard.IsEnabled = CjkSpacingCard.IsEnabled = chinese;
+    HalfWidthPunctuationCard.IsEnabled = HalfWidthMarksCard.IsEnabled = BackslashKeyCard.IsEnabled = CjkSpacingCard.IsEnabled = CangjieCard.IsEnabled = chinese;
     SymbolKeyboardEditCard.IsEnabled = SymbolKeyboard.IsOn;
     ZhuyinReconversionCard.IsEnabled = chinese;
     JapanesePrivateCard.Visibility = JapaneseTraditionalCard.Visibility = japaneseOn ? Visibility.Visible : Visibility.Collapsed;
@@ -272,8 +274,9 @@ public sealed partial class MainWindow : Window {
     AbbreviatedCard.IsEnabled = MixedInputCard.IsEnabled = chineseSentence;
     ZhuyinKeysCard.IsEnabled = canShowZhuyinKeys;
     SpaceActionCard.IsEnabled = zhuyinSentence;
-    CandidatePositionCard.IsEnabled = ReturnActionCard.IsEnabled = AddWordCursorCard.IsEnabled = TypingCandidatesCard.IsEnabled = sentenceInput;
+    CandidatePositionCard.IsEnabled = AddWordCursorCard.IsEnabled = TypingCandidatesCard.IsEnabled = sentenceInput;
     KeypadPicksCard.IsEnabled = canPickByKeypad;
+    ReturnActionCard.IsEnabled = returnActs;
     NextDoubtfulCard.IsEnabled = doubtfulInput;
     ProofPreviewCard.IsEnabled = ChoosingProofCard.IsEnabled = doubtfulInput && !InputWindow.IsOn;
     InputWindowScaleCard.IsEnabled = InputWindow.IsOn;
@@ -284,7 +287,7 @@ public sealed partial class MainWindow : Window {
     foreach (var toggle in new[] { TraditionalChinese, Simplified, SimplifiedToggle, ShiftToggle, EnglishMode, BoBan, Abbreviated, OmitTones, MixedInput, FullWidthToggle,
                                  SymbolKeyboard, Dictation, Ocr, TextSnippets, TypingCandidates, InputWindow, ZhuyinToEnglish, EnglishToZhuyin, ShowModeBadge })
       toggle.Toggled += (_, _) => UpdateAvailability();
-    foreach (var box in new[] { Japanese, InputMethod, SimplifiedInputMethod, Vertical })
+    foreach (var box in new[] { Cangjie, Japanese, InputMethod, SimplifiedInputMethod, Vertical })
       box.SelectionChanged += (_, _) => UpdateAvailability();
     Japanese.DropDownOpened += (_, _) => UpdateAvailability();
     languageRefresh.Add(UpdateAvailability);

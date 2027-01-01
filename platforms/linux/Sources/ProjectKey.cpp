@@ -142,6 +142,9 @@ FCITX_CONFIG_ENUM_NAME_WITH_I18N(Appearance, N_("深色"), N_("模糊"), N_("淺
 // Setting::kJapanese's numbers: what 日 is typed in.
 enum class Japanese { Off, Romaji, Zhuyin, Kana };
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(Japanese, N_("關閉"), N_("羅馬字"), N_("注音"), N_("かな"));
+// Setting::kCangjie's numbers: what 倉 is typed in.
+enum class Cangjie { Off, Cangjie, Quick };
+FCITX_CONFIG_ENUM_NAME_WITH_I18N(Cangjie, N_("關閉"), N_("倉頡"), N_("速成"));
 // Setting::kSpeechChinese, kSpeechEnglish and kSpeechJapanese's numbers: what dictation listens with (SettingsRows::kSpeechModels).
 enum class SpeechModelChoice { BlackBear, Qwen3ASR };
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(SpeechModelChoice, N_("台灣黑熊"), N_("Qwen3-ASR"));
@@ -261,6 +264,8 @@ FCITX_CONFIGURATION(
     fcitx::Option<bool> showModeOnFocus{this, "ShowModeOnFocus", "聚焦時顯示輸入模式", DefaultFlag(Setting::kShowModeOnFocus)};
     fcitx::Option<bool> showWidthFill{this, "ShowWidthFill", "顯示全半形底色", DefaultFlag(Setting::kShowWidthFill)};
     fcitx::Option<bool> showModeBadge{this, "ShowModeBadge", "顯示切換提示", DefaultFlag(Setting::kShowModeBadge)};
+    fcitx::OptionWithAnnotation<Cangjie, CangjieI18NAnnotation> cangjie{
+        this, "Cangjie", "倉頡輸入（Beta）", static_cast<Cangjie>(Settings::DefaultValue(Setting::kCangjie))};
     fcitx::OptionWithAnnotation<Japanese, JapaneseI18NAnnotation> japanese{
         this, "Japanese", "日文輸入（Beta）", static_cast<Japanese>(Settings::DefaultValue(Setting::kJapanese))};
     fcitx::Option<bool> japanesePrivate{this, "JapanesePrivate", "日文隱私模式", DefaultFlag(Setting::kJapanesePrivate)};
@@ -369,6 +374,7 @@ class ConfigSettings : public Settings {
       case Setting::kShowModeOnFocus: return *config_.showModeOnFocus;
       case Setting::kShowWidthFill: return *config_.showWidthFill;
       case Setting::kShowModeBadge: return *config_.showModeBadge;
+      case Setting::kCangjie: return static_cast<int>(*config_.cangjie);
       case Setting::kJapanese: return static_cast<int>(*config_.japanese);
       case Setting::kJapanesePrivate: return *config_.japanesePrivate;
       case Setting::kJapaneseTraditional: return *config_.japaneseTraditional;
@@ -1625,7 +1631,13 @@ class Engine : public fcitx::InputMethodEngineV2 {
   std::string subMode(const fcitx::InputMethodEntry&, fcitx::InputContext& ic) override {
     Session* session = ic.propertyFor(&factory_);
     if (session && session->controller.englishMode()) return "英";
-    return ProjectKey::EnglishModeActive(environment_) ? "英" : ProjectKey::JapaneseModeActive(environment_) ? "日" : "中";
+    switch (ProjectKey::CurrentMode(environment_)) {
+      case ProjectKey::InputMode::kEnglish: return "英";
+      case ProjectKey::InputMode::kJapanese: return "日";
+      case ProjectKey::InputMode::kCangjie: return ProjectKey::CangjieName(*environment_.settings);
+      case ProjectKey::InputMode::kChinese: break;
+    }
+    return "中";
   }
   std::string subModeLabelImpl(const fcitx::InputMethodEntry&, fcitx::InputContext& ic) override {
     Session* session = ic.propertyFor(&factory_);

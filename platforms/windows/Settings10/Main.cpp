@@ -392,13 +392,15 @@ Card SettingsWindow::AddCard(Panel parent, const char* header, const char* descr
   card.grid.Children().Append(card.text);
   card.grid.Children().Append(card.slot);
   parent.Children().Append(card.grid);
+  // A button is read by its own text, which a name would replace.
+  bool named = header && (control.try_as<ToggleSwitch>() || control.try_as<ComboBox>() || control.try_as<TextBox>());
   if (header) {
     settings_.push_back({header, Find<NavigationViewItem>(page_->first), card, {header, page_->second, group_, description ? description : ""}});
     if (auto element = control.try_as<FrameworkElement>()) AddOptions(card, {to_string(unbox_value_or<hstring>(element.Tag(), L""))});
   }
-  Localize([card, header, description, toggle = control.try_as<ToggleSwitch>()] {
+  Localize([card, header, description, control, named] {
     if (header) card.header.Text(Tr(header));
-    if (header && toggle) Automation::AutomationProperties::SetName(toggle, Tr(header));  // for screen readers
+    if (named) Automation::AutomationProperties::SetName(control, Tr(header));
     if (description) card.description.Text(Tr(description));
     card.header.Visibility(card.header.Text().empty() ? Visibility::Collapsed : Visibility::Visible);
     card.description.Visibility(card.description.Text().empty() ? Visibility::Collapsed : Visibility::Visible);
@@ -826,6 +828,10 @@ void SettingsWindow::BuildInputs() {
   traditionalSelectors_ = traditionalSelectors;
   simplifiedSelectors_ = simplifiedSelectors;
   Localize([card = simplifiedCard] { ToolTipService::SetToolTip(card.grid, box_value(Tr("與繁體中文都開啟時預設輸出簡體，可用選單或快捷鍵切回繁體"))); });
+
+  auto cangjie = Combo({"關閉", "倉頡（最多 5 碼）", "速成（首尾 2 碼）"});
+  cards_[L"Cangjie"] = AddCard(page, "倉頡輸入（Beta）", "以倉頡字根輸入中文，啟用後可按 Shift 或 Caps Lock 切換", cangjie);
+  Bind(cangjie, L"Cangjie", 0);
 
   Group(page, "注音");
   auto boBan = Toggle(), omitTones = Toggle();
@@ -1551,7 +1557,7 @@ void SettingsWindow::BindAvailability() {
     bool traditionalZhuyin = combos_.at(L"KeyboardLayout").SelectedIndex() == 0;
     int simplifiedMethod = combos_.at(L"SimplifiedKeyboardLayout").SelectedIndex();  // after 與繁體相同
     bool simplifiedZhuyin = simplifiedMethod == 0 ? traditionalZhuyin : simplifiedMethod == 1;
-    bool japaneseOn = japanese_.SelectedIndex() > 0;
+    bool japaneseOn = japanese_.SelectedIndex() > 0, cangjieOn = combos_.at(L"Cangjie").SelectedIndex() > 0;
     bool traditional = on(L"TraditionalChinese"), simplified = on(L"Simplified");
     bool englishMode = on(L"EnglishMode"), fullWidthToggle = on(L"FullWidthToggle");
     bool boBan = on(L"BoBan"), abbreviated = on(L"Abbreviated"), omitTones = on(L"OmitTones"), mixedInput = on(L"MixedInput");
@@ -1561,7 +1567,7 @@ void SettingsWindow::BindAvailability() {
     bool onlyTraditional = traditional && !simplified && !japaneseOn;
     bool onlySimplified = simplified && !traditional && !japaneseOn;
     bool canSwitchScript = traditional && simplified;
-    bool canShift = englishMode || (chinese && japaneseOn);
+    bool canShift = englishMode || (chinese && (japaneseOn || cangjieOn));
     bool canRemember = canShift || fullWidthToggle || canSwitchScript;
     bool hasZhuyin = (traditional && traditionalZhuyin) || (simplified && simplifiedZhuyin);
     bool hasPinyin = (traditional && !traditionalZhuyin) || (simplified && !simplifiedZhuyin);
@@ -1573,7 +1579,8 @@ void SettingsWindow::BindAvailability() {
     bool canZhuyinToEnglish = !mixedInputActive;
     bool doubtfulInput = zhuyinSentence || japaneseOn;
     bool sentenceInput = chineseSentence || japaneseOn;
-    bool canPickByKeypad = sentenceInput && typingCandidates;
+    bool canPickByKeypad = (sentenceInput && typingCandidates) || (chinese && cangjieOn);
+    bool returnActs = sentenceInput || (chinese && cangjieOn);
     // End generated rules
     traditional_.IsEnabled(!onlyTraditional);
     simplified_.IsEnabled(!onlySimplified);
@@ -1613,6 +1620,7 @@ void SettingsWindow::BindAvailability() {
     card(L"BackslashKey").Enable(chinese);
     card(L"SymbolKeyboardEdit").Enable(on(L"SymbolKeyboard"));
     card(L"CjkSpacing").Enable(chinese);
+    card(L"Cangjie").Enable(chinese);
     card(L"ZhuyinReconversion").Enable(chinese);
     card(L"EnglishPhraseFirst").Show(on(L"ZhuyinToEnglish") || mixedInputActive);
     card(L"TabSwitchesMode").Enable(englishMode && (on(L"ZhuyinToEnglish") || mixedInputActive || on(L"EnglishToZhuyin")));
@@ -1624,7 +1632,8 @@ void SettingsWindow::BindAvailability() {
     for (const wchar_t* name : {L"Abbreviated", L"MixedInput"}) card(name).Enable(chineseSentence);
     card(L"ZhuyinKeys").Enable(canShowZhuyinKeys);
     card(L"SpaceAction").Enable(zhuyinSentence);
-    for (const wchar_t* name : {L"CandidatePosition", L"ReturnAction", L"AddWordCursor", L"TypingCandidates"}) card(name).Enable(sentenceInput);
+    for (const wchar_t* name : {L"CandidatePosition", L"AddWordCursor", L"TypingCandidates"}) card(name).Enable(sentenceInput);
+    card(L"ReturnAction").Enable(returnActs);
     card(L"KeypadPicks").Enable(canPickByKeypad);
     card(L"NextDoubtful").Enable(doubtfulInput);
     card(L"ProofPreview").Enable(doubtfulInput && !on(L"InputWindow"));
@@ -1637,7 +1646,7 @@ void SettingsWindow::BindAvailability() {
                               L"InputWindow", L"ZhuyinToEnglish", L"EnglishToZhuyin", L"ShowModeBadge"}) {
     if (auto toggle = toggles_.find(name); toggle != toggles_.end()) toggle->second.Toggled([update](auto&&, auto&&) { update(); });
   }
-  for (const wchar_t* name : {L"Japanese", L"KeyboardLayout", L"SimplifiedKeyboardLayout", L"Vertical"}) {
+  for (const wchar_t* name : {L"Cangjie", L"Japanese", L"KeyboardLayout", L"SimplifiedKeyboardLayout", L"Vertical"}) {
     combos_.at(name).SelectionChanged([update](auto&&, auto&&) { update(); });
   }
   japanese_.DropDownOpened([update](auto&&, auto&&) { update(); });
