@@ -663,7 +663,7 @@ struct SettingsForm: View {
     add(.choose, "自訂選字鍵", "操作方式\tasdfghjkl", selectionKeys == 3)
     add(.choose, "數字鍵盤選字", "操作方式\t輸入時可使用數字鍵盤選取候選字")
     add(.choose, "滾輪捲動候選列", "操作方式\t在候選視窗上捲動時逐列移動")
-    add(.choose, "空白鍵", "組字與送出\t選字\t輸入空白\t送出整句\t無動作\t設定組字時的空白鍵功能。注音尚未輸入完整時，空白鍵一律輸入第一聲。選擇「無動作」時，按 ↓ 選字。")
+    add(.choose, "空白鍵", "組字與送出\t選字\t輸入空白\t送出整句\t無動作\t插入空白，繼續組字\t設定組字時的空白鍵功能。注音尚未輸入完整時，空白鍵一律輸入第一聲。選擇「無動作」時，按 ↓ 選字。")
     add(.choose, "Enter 鍵", "組字與送出\t原樣送出\t送出整句\t組字時按 Enter 的動作；送出整句會把沒加聲調的音節也換成字")
     add(.choose, "加詞後游標", "組字與送出\t移到選取尾端\t移到句尾\t停在原地\t組字時用 ⇧+方向鍵加入自訂詞後的游標位置")
     add(.words, "記住選過的字", "個人化學習\t選過的字之後排在前面")
@@ -817,7 +817,7 @@ struct SettingsForm: View {
     choice(PKSelectionKeysKey, selectionKeys, [0: "123456789", 1: "asdfghjkl", 2: "asdfgzxcvb", 3: "自訂"])
     flag(PKKeypadPicksKey, keypadPicks)
     flag(PKWheelScrollKey, wheelScroll)
-    choice(PKSpaceActionKey, spaceAction, [0: "選字", 1: "輸入空白", 2: "送出整句", 3: "無動作"])
+    choice(PKSpaceActionKey, spaceAction, [0: "選字", 1: "輸入空白", 2: "送出整句", 3: "無動作", 4: "插入空白，繼續組字"])
     choice(PKReturnActionKey, returnAction, [0: "原樣送出", 1: "送出整句"])
     choice(PKAddWordCursorKey, addWordCursor, [0: "移到選取尾端", 1: "移到句尾", 2: "停在原地"])
     flag(PKRememberChoicesKey, rememberChoices)
@@ -1641,6 +1641,7 @@ struct SettingsForm: View {
         Text(ui("輸入空白")).tag(1)
         Text(ui("送出整句")).tag(2)
         Text(ui("無動作")).tag(3)
+        Text(ui("插入空白，繼續組字")).tag(4)
       } label: {
         SettingTitle("空白鍵", color: sentenceLabel)
         Text(ui("設定組字時的空白鍵功能。注音尚未輸入完整時，空白鍵一律輸入第一聲。選擇「無動作」時，按 ↓ 選字。"))
@@ -3764,6 +3765,7 @@ private let interfaceMessages: [String: [String]] = [
   "輸入空白": ["输入空格", "Insert space", "スペースを入力"],
   "送出整句": ["提交整句", "Commit sentence", "文全体を確定"],
   "無動作": ["无动作", "Do nothing", "何もしない"],
+  "插入空白，繼續組字": ["插入空格，继续组字", "Insert space and keep composing", "スペースを挿入して入力を続ける"],
   "原樣送出": ["原样提交", "Commit as typed", "そのまま確定"],
   "移到選取尾端": ["移到选取尾端", "End of selection", "選択範囲の末尾"],
   "移到句尾": ["移到句尾", "End of sentence", "文末"],

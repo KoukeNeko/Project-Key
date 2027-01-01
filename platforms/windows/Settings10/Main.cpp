@@ -1372,7 +1372,7 @@ void SettingsWindow::BuildChoose() {
   cards_[L"KeypadPicks"] = AddCard(page, "數字鍵盤選字", "輸入時可使用數字鍵盤選取候選字", keypadPicks);
   AddCard(page, "滾輪捲動候選列", "暫不支援", wheel).Enable(false);
   Group(page, "組字與送出");
-  auto spaceAction = Combo({"選字", "輸入空白", "送出整句", "無動作"});
+  auto spaceAction = Combo({"選字", "輸入空白", "送出整句", "無動作", "插入空白，繼續組字"});
   auto returnAction = Combo({"原樣送出", "送出整句"});
   auto addWordCursor = Combo({"移到選取尾端", "移到句尾", "停在原地"});
   cards_[L"SpaceAction"] = AddCard(page, "空白鍵", "設定組字時的空白鍵功能。注音尚未輸入完整時，空白鍵一律輸入第一聲。選擇「無動作」時，按 ↓ 選字。", spaceAction);
