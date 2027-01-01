@@ -305,9 +305,13 @@ and was trained on:
 
 ## Cangjie 5 character codes
 
-The offline personal phrase index uses single-character codes extracted from
+The offline personal phrase index and the 倉頡 / 速成 input method use
+single-character codes extracted from
 ibus-table-chinese's cangjie5 table (Debian ibus-table-cangjie5). The table
 is listed as freely redistributable without restriction in the package copyright.
+The input method orders each code's characters by their unigram frequency in
+the project's own training corpus (see `tools/compile-cangjie-input.py`); the
+table's own frequency column is not used.
 Copyright chinesecj.com (倉頡之友‧馬來西亞), Roy Hiu-yueng Chan,
 2008 Caius Chance, Yu Yuwei and Wen-Yen Chuang.
 Source: https://github.com/mike-fabian/ibus-table-chinese
