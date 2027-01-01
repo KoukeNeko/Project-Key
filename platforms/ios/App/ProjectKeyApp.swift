@@ -3,6 +3,11 @@ import SwiftUI
 
 @main
 struct ProjectKeyApp: App {
+  // KeepKeyboardLayout (core/engine/controller/Environment.h), which a keyboard without full access cannot save.
+  init() {
+    if sharedDefaults?.integer(forKey: "KeyboardLayout") == 23 { sharedDefaults?.set(18, forKey: "KeyboardLayout") }
+  }
+
   var body: some Scene {
     WindowGroup { ContentView() }
   }
