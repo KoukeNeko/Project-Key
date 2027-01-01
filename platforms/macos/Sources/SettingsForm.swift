@@ -604,7 +604,7 @@ struct SettingsForm: View {
     add(.english, "啟用", "英文\t關閉後，切換語言時會略過英文")
     add(.english, "⇪ 切換英文", "英文\t切換英文與上次使用的語言。關閉 ⇧ 切換時可輪流切換所有語言", englishMode)
     add(.english, "整段英文優先", "英文\t開頭可當注音時，「up next」列在「next」前", zhuyinToEnglish || mixedInputActive)
-    add(.japanese, "日文輸入（Beta）", "日文\t關閉\t羅馬字（shi：し）\t注音（ㄒㄧ：し）\tJIS かな（d：し）\t多一個「あ」模式：打羅馬字、注音或かな成假名與漢字，打錯中、日模式時按 ⇥ 轉換")
+    add(.japanese, "日文輸入（Beta）", "日文\t關閉\t羅馬字（shi：し）\t注音（ㄒㄧ：し）\tJIS かな（d：し）\t以羅馬字、注音或かな輸入日文，模式錯誤時可按 ⇥ 轉換")
     add(.japanese, "日文隱私模式", "日文", japaneseOn)
     add(.japanese, "日文傳統變換", "日文\t先顯示假名，按空白鍵才轉換漢字", japaneseOn)
     add(.mode, "單按 ⇧ 切換語言", "切換語言\t單按回到上次使用的語言，連按可輪流切換已啟用的語言")
@@ -1211,7 +1211,7 @@ struct SettingsForm: View {
         Text(ui("JIS かな（d：し）")).tag(3)
       } label: {
         SettingTitle("日文輸入（Beta）")
-        Text(ui("多一個「あ」模式：打羅馬字、注音或かな成假名與漢字，打錯中、日模式時按 ⇥ 轉換"))
+        Text(ui("以羅馬字、注音或かな輸入日文，模式錯誤時可按 ⇥ 轉換"))
       }
       if japaneseOn {
         Toggle(isOn: $japanesePrivate) { SettingTitle("日文隱私模式") }
@@ -3669,7 +3669,7 @@ private let interfaceMessages: [String: [String]] = [
   "切換英文與上次使用的語言。關閉 Shift 切換時可輪流切換所有語言": ["切换英语与上次使用的语言。关闭 Shift 切换时可轮流切换所有语言", "Switch between English and the previous language. Cycle through all languages if Shift switching is off.", "英語と前の言語を切り替えます。Shift 切り替えがオフの場合は全言語を順番に切り替えます"],
   "開頭可當注音時，「up next」列在「next」前": ["开头可当注音时，“up next”列在“next”前", "Rank “up next” before “next” when the first letters also match Zhuyin.", "先頭が注音としても読める場合に「next」より「up next」を優先します"],
   "以倉頡字根輸入中文，啟用後可按 Shift 或 Caps Lock 切換": ["以仓颉字根输入中文，启用后可按 Shift 或 Caps Lock 切换", "Type Chinese with Cangjie radicals. When enabled, press Caps Lock or Shift to switch.", "倉頡の字根で中国語を入力します。有効にすると、Shift または Caps Lock で切り替えられます"],
-  "多一個「あ」模式：打羅馬字、注音或かな成假名與漢字，打錯中、日模式時按 Tab 轉換": ["多一个“あ”模式：打罗马字、注音或かな成假名与汉字，打错中、日模式时按 Tab 转换", "Use Romaji, Zhuyin or kana to enter Japanese. Press Tab to correct the input mode.", "ローマ字、注音、かなで日本語を入力。入力モードを間違えたら Tab で変換します"],
+  "以羅馬字、注音或かな輸入日文，模式錯誤時可按 Tab 轉換": ["以罗马字、注音或かな输入日语，模式错误时可按 Tab 转换", "Use Romaji, Zhuyin or kana to enter Japanese. Press Tab to correct the input mode.", "ローマ字、注音、かなで日本語を入力。入力モードを間違えたら Tab で変換します"],
   "停用日文選字學習、打字統計和再變換": ["停用日语选字学习、打字统计和再变换", "Disable Japanese learning, statistics and reconversion.", "日本語の学習、統計、再変換を無効にします"],
   "先顯示假名，按空白鍵才轉換漢字": ["先显示假名，按空格键才转换汉字", "Show kana first and press Space to convert to kanji.", "かなを表示してからスペースで漢字に変換します"],
   "單按回到上次使用的語言，連按可輪流切換已啟用的語言": ["轻按回到上次使用的语言，连按可轮流切换已启用的语言", "Tap to return to the previous language. Tap repeatedly to cycle through enabled languages.", "一度押すと前の言語に戻り、連打すると有効な言語を順に切り替えます"],
@@ -3954,7 +3954,7 @@ private let interfaceMessages: [String: [String]] = [
   "跨語言轉換（⇥）": ["跨语言转换（⇥）", "Language conversion (⇥)", "言語変換（⇥）"],
   "切換英文與上次使用的語言。關閉 ⇧ 切換時可輪流切換所有語言": ["切换英语与上次使用的语言。关闭 ⇧ 切换时可轮流切换所有语言", "Switch between English and the previous language. Cycle through all languages if ⇧ switching is off.", "英語と前の言語を切り替えます。⇧ 切り替えがオフの場合は全言語を順番に切り替えます"],
   "以倉頡字根輸入中文，啟用後可按 ⇧ 或 ⇪ 切換": ["以仓颉字根输入中文，启用后可按 ⇧ 或 ⇪ 切换", "Type Chinese with Cangjie radicals. When enabled, press ⇪ or ⇧ to switch.", "倉頡の字根で中国語を入力します。有効にすると、⇧ または ⇪ で切り替えられます"],
-  "多一個「あ」模式：打羅馬字、注音或かな成假名與漢字，打錯中、日模式時按 ⇥ 轉換": ["多一个“あ”模式：打罗马字、注音或かな成假名与汉字，打错中、日模式时按 ⇥ 转换", "Use Romaji, Zhuyin or kana to enter Japanese. Press ⇥ to correct the input mode.", "ローマ字、注音、かなで日本語を入力。入力モードを間違えたら ⇥ で変換します"],
+  "以羅馬字、注音或かな輸入日文，模式錯誤時可按 ⇥ 轉換": ["以罗马字、注音或かな输入日语，模式错误时可按 ⇥ 转换", "Use Romaji, Zhuyin or kana to enter Japanese. Press ⇥ to correct the input mode.", "ローマ字、注音、かなで日本語を入力。入力モードを間違えたら ⇥ で変換します"],
   "用英文輸入 ji3，按 ⇥ 成「我」，開日文時 kitte 成「切手」": ["用英语输入 ji3，按 ⇥ 成“我”，开日语时 kitte 成“切手”", "Type ji3 in English and press ⇥ for 我, or kitte for 切手 with Japanese enabled.", "英語で ji3 と入力し ⇥ で「我」に変換。日本語が有効なら kitte で「切手」に変換します"],
   "中文或日文（羅馬字）模式打的 hello 按 ⇥ 成英文，注音也列入候選": ["中文或日语（罗马字）模式打的 hello 按 ⇥ 成英语，注音也列入候选", "Press ⇥ to convert hello to English in Chinese or Romaji mode. Zhuyin is also offered.", "中国語・ローマ字モードで hello を ⇥ で英語に変換。注音も候補に表示します"],
   "組字時用 ⇧+方向鍵加入自訂詞後的游標位置": ["组字时用 ⇧+方向键添加自定义词后的光标位置", "Cursor position after adding a word with ⇧ and arrow keys.", "⇧ と矢印で単語を追加した後のカーソル位置です"],
