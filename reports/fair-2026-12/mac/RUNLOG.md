@@ -274,7 +274,7 @@ projectkey, bopomola, lingxi and vchewing runs have no figures; their memory com
 
 - Every second, `ps -axo pid=,rss=,lstart=,comm=` finds the processes of each input method by executable path, so a process
   that restarts is picked up under its new pid. The log records RSS and phys_footprint, the "Memory" figure Activity Monitor shows,
-  read with `proc_pid_rusage(RUSAGE_INFO_V2)`. It agreed with `footprint -p` (13.98 MB vs 13 MB for McBopomofo).
+  read with `proc_pid_rusage(RUSAGE_INFO_V2)`.
 - Processes: projectkey `ProjectKey`; bopomola `shanjie` (善解輸入法.app); lingxi `0c`, `0c-server` and its `python3` engine;
   zingime `ZingIME`, `ZingIME-reranker`; vchewing `vChewing`; mcbopomofo and plainbopomofo share `McBopomofo`; chewing
   `ChaozhuyinMacOS` and its `java`; bpmhalf `BopomofoHalf`; apple `TCIM_Extension` (TCIM.app/Contents/PlugIns).

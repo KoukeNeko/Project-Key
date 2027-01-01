@@ -78,18 +78,6 @@
           "cer": 0.0539311241065627,
           "adjudicated": 206
         },
-        "mcbopomofo": {
-          "right": 111,
-          "accuracy": 0.37,
-          "wilson95": [
-            0.317331727411966,
-            0.42595544515761796
-          ],
-          "strict": 107,
-          "char_errors": 436,
-          "cer": 0.14165042235217673,
-          "adjudicated": 111
-        },
         "ruhi": {
           "right": 114,
           "accuracy": 0.38,
@@ -113,18 +101,6 @@
           "char_errors": 340,
           "cer": 0.11046133853151396,
           "adjudicated": 153
-        },
-        "vchewing": {
-          "right": 114,
-          "accuracy": 0.38,
-          "wilson95": [
-            0.3269187515484564,
-            0.43611556159269804
-          ],
-          "strict": 111,
-          "char_errors": 485,
-          "cer": 0.15756985055230668,
-          "adjudicated": 114
         },
         "zhiyin": {
           "right": 156,
@@ -216,18 +192,6 @@
           "cer": 0.0539311241065627,
           "adjudicated": 206
         },
-        "mcbopomofo": {
-          "right": 111,
-          "accuracy": 0.37,
-          "wilson95": [
-            0.317331727411966,
-            0.42595544515761796
-          ],
-          "strict": 107,
-          "char_errors": 436,
-          "cer": 0.14165042235217673,
-          "adjudicated": 111
-        },
         "ruhi": {
           "right": 114,
           "accuracy": 0.38,
@@ -251,18 +215,6 @@
           "char_errors": 340,
           "cer": 0.11046133853151396,
           "adjudicated": 153
-        },
-        "vchewing": {
-          "right": 114,
-          "accuracy": 0.38,
-          "wilson95": [
-            0.3269187515484564,
-            0.43611556159269804
-          ],
-          "strict": 111,
-          "char_errors": 485,
-          "cer": 0.15756985055230668,
-          "adjudicated": 114
         },
         "zhiyin": {
           "right": 156,
@@ -356,18 +308,6 @@
           "cer": 0.06744487678339818,
           "adjudicated": 108
         },
-        "mcbopomofo": {
-          "right": 71,
-          "accuracy": 0.5144927536231884,
-          "wilson95": [
-            0.431849676423751,
-            0.5963508231449084
-          ],
-          "strict": 70,
-          "char_errors": 125,
-          "cer": 0.1621271076523995,
-          "adjudicated": 71
-        },
         "ruhi": {
           "right": 69,
           "accuracy": 0.5,
@@ -391,18 +331,6 @@
           "char_errors": 104,
           "cer": 0.13488975356679636,
           "adjudicated": 81
-        },
-        "vchewing": {
-          "right": 72,
-          "accuracy": 0.5217391304347826,
-          "wilson95": [
-            0.4389418665071303,
-            0.6033588828458587
-          ],
-          "strict": 71,
-          "char_errors": 136,
-          "cer": 0.17639429312581065,
-          "adjudicated": 72
         },
         "zhiyin": {
           "right": 102,
@@ -494,18 +422,6 @@
           "cer": 0.059334298118668596,
           "adjudicated": 72
         },
-        "mcbopomofo": {
-          "right": 31,
-          "accuracy": 0.2605042016806723,
-          "wilson95": [
-            0.19001720967211327,
-            0.34597006596680463
-          ],
-          "strict": 29,
-          "char_errors": 204,
-          "cer": 0.1476121562952243,
-          "adjudicated": 31
-        },
         "ruhi": {
           "right": 34,
           "accuracy": 0.2857142857142857,
@@ -529,18 +445,6 @@
           "char_errors": 158,
           "cer": 0.11432706222865413,
           "adjudicated": 60
-        },
-        "vchewing": {
-          "right": 33,
-          "accuracy": 0.2773109243697479,
-          "wilson95": [
-            0.20480378736638083,
-            0.3637457847189288
-          ],
-          "strict": 31,
-          "char_errors": 218,
-          "cer": 0.1577424023154848,
-          "adjudicated": 33
         },
         "zhiyin": {
           "right": 54,
@@ -632,18 +536,6 @@
           "cer": 0.034594594594594595,
           "adjudicated": 26
         },
-        "mcbopomofo": {
-          "right": 9,
-          "accuracy": 0.20930232558139536,
-          "wilson95": [
-            0.11422834165954368,
-            0.3520564283482792
-          ],
-          "strict": 8,
-          "char_errors": 107,
-          "cer": 0.11567567567567567,
-          "adjudicated": 9
-        },
         "ruhi": {
           "right": 11,
           "accuracy": 0.2558139534883721,
@@ -667,18 +559,6 @@
           "char_errors": 78,
           "cer": 0.08432432432432432,
           "adjudicated": 12
-        },
-        "vchewing": {
-          "right": 9,
-          "accuracy": 0.20930232558139536,
-          "wilson95": [
-            0.11422834165954368,
-            0.3520564283482792
-          ],
-          "strict": 9,
-          "char_errors": 131,
-          "cer": 0.14162162162162162,
-          "adjudicated": 9
         },
         "zhiyin": {
           "right": 0,
@@ -814,29 +694,6 @@
     },
     {
       "a": "projectkey",
-      "b": "mcbopomofo",
-      "a_only": 124,
-      "b_only": 3,
-      "accuracy_diff": 0.4033333333333333,
-      "accuracy_diff95": [
-        0.3433333333333333,
-        0.46
-      ],
-      "error_ratio": 0.35978835978835977,
-      "error_ratio95": [
-        0.28888888888888886,
-        0.4326923076923077
-      ],
-      "cer_diff": -0.1055880441845354,
-      "cer_diff95": [
-        -0.12022542266750157,
-        -0.09157959434542103
-      ],
-      "mcnemar_p": 4.014360227832145e-33,
-      "mcnemar_p_holm": 3.61292420504893e-32
-    },
-    {
-      "a": "projectkey",
       "b": "ruhi",
       "a_only": 122,
       "b_only": 4,
@@ -883,29 +740,6 @@
     },
     {
       "a": "projectkey",
-      "b": "vchewing",
-      "a_only": 120,
-      "b_only": 2,
-      "accuracy_diff": 0.3933333333333333,
-      "accuracy_diff95": [
-        0.33666666666666667,
-        0.45
-      ],
-      "error_ratio": 0.3655913978494624,
-      "error_ratio95": [
-        0.2958579881656805,
-        0.4367816091954023
-      ],
-      "cer_diff": -0.12150747238466536,
-      "cer_diff95": [
-        -0.13875917278185457,
-        -0.10463121783876501
-      ],
-      "mcnemar_p": 2.8226910747425425e-33,
-      "mcnemar_p_holm": 2.8226910747425425e-32
-    },
-    {
-      "a": "projectkey",
       "b": "zhiyin",
       "a_only": 87,
       "b_only": 11,
@@ -936,10 +770,8 @@
       "chiakey": 0.4633333333333333,
       "gouge": 0.5566666666666666,
       "lingxi": 0.6866666666666666,
-      "mcbopomofo": 0.37,
       "ruhi": 0.38,
       "taipo": 0.51,
-      "vchewing": 0.38,
       "zhiyin": 0.52
     },
     "collected": {
@@ -949,10 +781,8 @@
       "chiakey": 0.4633333333333333,
       "gouge": 0.5566666666666666,
       "lingxi": 0.6866666666666666,
-      "mcbopomofo": 0.37,
       "ruhi": 0.38,
       "taipo": 0.51,
-      "vchewing": 0.38,
       "zhiyin": 0.52
     }
   }

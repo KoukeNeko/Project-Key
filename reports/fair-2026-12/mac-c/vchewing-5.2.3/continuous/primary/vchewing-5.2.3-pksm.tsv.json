@@ -9,29 +9,6 @@
   "executed_rows": 5700,
   "started": "2026-12-26T01:24:46+08:00",
   "finished": "2026-12-26T01:25:40+08:00",
-  "memory": {
-    "total_peak_rss_mb": 311.35,
-    "total_peak_footprint_mb": 227.04,
-    "total_lifetime_max_footprint_mb": 260.31,
-    "processes": [
-      {
-        "process": "reranker",
-        "peak_rss_mb": 186.73,
-        "peak_footprint_mb": 141.2,
-        "lifetime_max_footprint_mb": 174.47,
-        "samples": 260
-      },
-      {
-        "process": "vChewingDebuggable",
-        "peak_rss_mb": 124.62,
-        "peak_footprint_mb": 85.84,
-        "lifetime_max_footprint_mb": 85.84,
-        "samples": 937
-      }
-    ],
-    "invocations": 1,
-    "wall_seconds": 54.33
-  },
   "environment": {
     "applicationSupportPath": "/Users/doeshing/Library/Containers/org.atelierInmu.vChewing.vChewingDebuggable/Data/Library/Application Support",
     "bundleIdentifier": "org.atelierInmu.vChewing.vChewingDebuggable",
@@ -55,7 +32,6 @@
   "request_summary": {
     "caseCount": 5700,
     "chineseModeLimit": 0,
-    "effectivenessRate": 100,
     "furiousTyping": "off",
     "keyboardParser": 0,
     "keyboardParserName": "Standard",
@@ -65,29 +41,6 @@
     "pcb": false,
     "rerankTimeoutMilliseconds": 10000,
     "useExternalReranker": true
-  },
-  "debuggable_summary": {
-    "total": 5700,
-    "dpCorrect": 3125,
-    "correct": 3128,
-    "changedFromDP": 3,
-    "correctedByRerank": 3,
-    "regressedByRerank": 0,
-    "rerankScheduledCases": 9,
-    "rerankAppliedCases": 6,
-    "rerankTimeoutCases": 3,
-    "rerankCircuitOpenCases": 0,
-    "outcomeCounts": {
-      "applied(selected: 0)": 3,
-      "applied(selected: 1)": 1,
-      "applied(selected: 2)": 1,
-      "applied(selected: 3)": 1,
-      "failed(timeout)": 3,
-      "none": 5691
-    },
-    "meanInputMilliseconds": 6.66,
-    "meanTotalMilliseconds": 9.25,
-    "maxTotalMilliseconds": 2303.63
   },
   "sha256": {
     "fresh-2026-12-c-written.tsv": "0cc6ad9d177cf104c988e0673dd1a4228ec23c2a6faea10a27b3f5d01adf56ba",

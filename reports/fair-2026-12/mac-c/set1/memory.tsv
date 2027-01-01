@@ -1198,13 +1198,6 @@ typed	lingxi	0c-update	97149	10.1	5.3	1
 typed	lingxi	0c-update	97290	13.2	8.4	1
 typed	lingxi	0c-update	97297	12.0	7.2	1
 typed	lingxi	0c-update	97303	10.6	5.8	1
-primary	vchewing	vChewing	97487	131.6	58.4	7825
-context	vchewing	vChewing	97487	133.4	70.2	7832
-typed	vchewing	vChewing	97487	138.5	85.2	7836
-primary	mcbopomofo	McBopomofo	45587	74.0	13.7	7890
-context	mcbopomofo	McBopomofo	45587	36.3	13.7	616
-typed	mcbopomofo	McBopomofo	45587	36.4	13.7	520
-primary	plainbopomofo	McBopomofo	75424	97.6	31.6	1481
 primary	apple	TCIM_Extension	80712	132.3	22.4	6967
 context	apple	TCIM_Extension	80712	124.6	23.6	2897
 primary	taipo	Taipo	20824	67.3	37.5	7445

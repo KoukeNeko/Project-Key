@@ -90,18 +90,6 @@
           "cer": 0.019432127576818357,
           "adjudicated": 4796
         },
-        "mcbopomofo": {
-          "right": 2975,
-          "accuracy": 0.5219298245614035,
-          "wilson95": [
-            0.5089517263365333,
-            0.534878383914994
-          ],
-          "strict": 2927,
-          "char_errors": 4713,
-          "cer": 0.07332555425904318,
-          "adjudicated": 2975
-        },
         "ruhi": {
           "right": 2959,
           "accuracy": 0.5191228070175439,
@@ -125,18 +113,6 @@
           "char_errors": 2647,
           "cer": 0.04118241929210424,
           "adjudicated": 4062
-        },
-        "vchewing": {
-          "right": 3077,
-          "accuracy": 0.5398245614035088,
-          "wilson95": [
-            0.5268631299727361,
-            0.5527323502440377
-          ],
-          "strict": 3022,
-          "char_errors": 4843,
-          "cer": 0.07534811357448463,
-          "adjudicated": 3077
         },
         "zhiyin": {
           "right": 3101,
@@ -240,18 +216,6 @@
           "cer": 0.016602228792358426,
           "adjudicated": 249
         },
-        "mcbopomofo": {
-          "right": 162,
-          "accuracy": 0.54,
-          "wilson95": [
-            0.4834517093547498,
-            0.5955368529315322
-          ],
-          "strict": 154,
-          "char_errors": 257,
-          "cer": 0.058448942460768705,
-          "adjudicated": 162
-        },
         "ruhi": {
           "right": 153,
           "accuracy": 0.51,
@@ -275,18 +239,6 @@
           "char_errors": 158,
           "cer": 0.03593359108483057,
           "adjudicated": 214
-        },
-        "vchewing": {
-          "right": 166,
-          "accuracy": 0.5533333333333333,
-          "wilson95": [
-            0.4967552375839196,
-            0.6085628454644562
-          ],
-          "strict": 156,
-          "char_errors": 264,
-          "cer": 0.0600409370025017,
-          "adjudicated": 166
         },
         "zhiyin": {
           "right": 100,
@@ -390,18 +342,6 @@
           "cer": 0.018327974276527333,
           "adjudicated": 255
         },
-        "mcbopomofo": {
-          "right": 181,
-          "accuracy": 0.6033333333333334,
-          "wilson95": [
-            0.5470046174408554,
-            0.657049168465373
-          ],
-          "strict": 180,
-          "char_errors": 184,
-          "cer": 0.059163987138263666,
-          "adjudicated": 181
-        },
         "ruhi": {
           "right": 160,
           "accuracy": 0.5333333333333333,
@@ -425,18 +365,6 @@
           "char_errors": 126,
           "cer": 0.04051446945337621,
           "adjudicated": 209
-        },
-        "vchewing": {
-          "right": 185,
-          "accuracy": 0.6166666666666667,
-          "wilson95": [
-            0.5605031387181294,
-            0.6698801679501927
-          ],
-          "strict": 184,
-          "char_errors": 175,
-          "cer": 0.05627009646302251,
-          "adjudicated": 185
         },
         "zhiyin": {
           "right": 178,
@@ -540,18 +468,6 @@
           "cer": 0.014269725797425853,
           "adjudicated": 262
         },
-        "mcbopomofo": {
-          "right": 175,
-          "accuracy": 0.5833333333333334,
-          "wilson95": [
-            0.5268355960118954,
-            0.6377239087511918
-          ],
-          "strict": 170,
-          "char_errors": 193,
-          "cer": 0.05400111919418019,
-          "adjudicated": 175
-        },
         "ruhi": {
           "right": 178,
           "accuracy": 0.5933333333333334,
@@ -575,18 +491,6 @@
           "char_errors": 147,
           "cer": 0.041130386121992164,
           "adjudicated": 210
-        },
-        "vchewing": {
-          "right": 184,
-          "accuracy": 0.6133333333333333,
-          "wilson95": [
-            0.5571245193580237,
-            0.6666764071197748
-          ],
-          "strict": 179,
-          "char_errors": 197,
-          "cer": 0.055120313374370455,
-          "adjudicated": 184
         },
         "zhiyin": {
           "right": 167,
@@ -690,18 +594,6 @@
           "cer": 0.006919528446950282,
           "adjudicated": 280
         },
-        "mcbopomofo": {
-          "right": 137,
-          "accuracy": 0.45666666666666667,
-          "wilson95": [
-            0.40120290213404886,
-            0.5132261553891458
-          ],
-          "strict": 136,
-          "char_errors": 289,
-          "cer": 0.07406458226550487,
-          "adjudicated": 137
-        },
         "ruhi": {
           "right": 128,
           "accuracy": 0.4266666666666667,
@@ -725,18 +617,6 @@
           "char_errors": 103,
           "cer": 0.026396719630958482,
           "adjudicated": 224
-        },
-        "vchewing": {
-          "right": 138,
-          "accuracy": 0.46,
-          "wilson95": [
-            0.40446314706846787,
-            0.5165482906452503
-          ],
-          "strict": 136,
-          "char_errors": 307,
-          "cer": 0.0786776012301384,
-          "adjudicated": 138
         },
         "zhiyin": {
           "right": 144,
@@ -840,18 +720,6 @@
           "cer": 0.01637392080976481,
           "adjudicated": 258
         },
-        "mcbopomofo": {
-          "right": 166,
-          "accuracy": 0.5533333333333333,
-          "wilson95": [
-            0.4967552375839196,
-            0.6085628454644562
-          ],
-          "strict": 166,
-          "char_errors": 218,
-          "cer": 0.06490026793688598,
-          "adjudicated": 166
-        },
         "ruhi": {
           "right": 162,
           "accuracy": 0.54,
@@ -875,18 +743,6 @@
           "char_errors": 120,
           "cer": 0.03572491813039595,
           "adjudicated": 214
-        },
-        "vchewing": {
-          "right": 162,
-          "accuracy": 0.54,
-          "wilson95": [
-            0.4834517093547498,
-            0.5955368529315322
-          ],
-          "strict": 161,
-          "char_errors": 218,
-          "cer": 0.06490026793688598,
-          "adjudicated": 162
         },
         "zhiyin": {
           "right": 177,
@@ -990,18 +846,6 @@
           "cer": 0.022103658536585365,
           "adjudicated": 240
         },
-        "mcbopomofo": {
-          "right": 116,
-          "accuracy": 0.38666666666666666,
-          "wilson95": [
-            0.3333235928802251,
-            0.4428754806419763
-          ],
-          "strict": 115,
-          "char_errors": 328,
-          "cer": 0.08333333333333333,
-          "adjudicated": 116
-        },
         "ruhi": {
           "right": 122,
           "accuracy": 0.4066666666666667,
@@ -1025,18 +869,6 @@
           "char_errors": 137,
           "cer": 0.03480691056910569,
           "adjudicated": 215
-        },
-        "vchewing": {
-          "right": 124,
-          "accuracy": 0.41333333333333333,
-          "wilson95": [
-            0.35904872975468016,
-            0.4698093852917091
-          ],
-          "strict": 120,
-          "char_errors": 337,
-          "cer": 0.08561991869918699,
-          "adjudicated": 124
         },
         "zhiyin": {
           "right": 124,
@@ -1140,18 +972,6 @@
           "cer": 0.007334963325183374,
           "adjudicated": 279
         },
-        "mcbopomofo": {
-          "right": 182,
-          "accuracy": 0.6066666666666667,
-          "wilson95": [
-            0.550375270835491,
-            0.6602608952612607
-          ],
-          "strict": 181,
-          "char_errors": 195,
-          "cer": 0.05959657701711491,
-          "adjudicated": 182
-        },
         "ruhi": {
           "right": 185,
           "accuracy": 0.6166666666666667,
@@ -1175,18 +995,6 @@
           "char_errors": 80,
           "cer": 0.02444987775061125,
           "adjudicated": 240
-        },
-        "vchewing": {
-          "right": 171,
-          "accuracy": 0.57,
-          "wilson95": [
-            0.5134411603148373,
-            0.6247888236861557
-          ],
-          "strict": 170,
-          "char_errors": 217,
-          "cer": 0.066320293398533,
-          "adjudicated": 171
         },
         "zhiyin": {
           "right": 179,
@@ -1290,18 +1098,6 @@
           "cer": 0.030846295808067494,
           "adjudicated": 220
         },
-        "mcbopomofo": {
-          "right": 95,
-          "accuracy": 0.31666666666666665,
-          "wilson95": [
-            0.26662835031328325,
-            0.3713407392079249
-          ],
-          "strict": 93,
-          "char_errors": 415,
-          "cer": 0.10941207487476931,
-          "adjudicated": 95
-        },
         "ruhi": {
           "right": 93,
           "accuracy": 0.31,
@@ -1325,18 +1121,6 @@
           "char_errors": 223,
           "cer": 0.05879251252306881,
           "adjudicated": 169
-        },
-        "vchewing": {
-          "right": 97,
-          "accuracy": 0.3233333333333333,
-          "wilson95": [
-            0.27292539570782065,
-            0.37820845419443444
-          ],
-          "strict": 94,
-          "char_errors": 452,
-          "cer": 0.11916688636962826,
-          "adjudicated": 97
         },
         "zhiyin": {
           "right": 101,
@@ -1440,18 +1224,6 @@
           "cer": 0.013329469718922052,
           "adjudicated": 265
         },
-        "mcbopomofo": {
-          "right": 173,
-          "accuracy": 0.5766666666666667,
-          "wilson95": [
-            0.5201332667749924,
-            0.6312614776070479
-          ],
-          "strict": 165,
-          "char_errors": 222,
-          "cer": 0.06432917994784121,
-          "adjudicated": 173
-        },
         "ruhi": {
           "right": 172,
           "accuracy": 0.5733333333333334,
@@ -1475,18 +1247,6 @@
           "char_errors": 135,
           "cer": 0.03911909591422776,
           "adjudicated": 217
-        },
-        "vchewing": {
-          "right": 160,
-          "accuracy": 0.5333333333333333,
-          "wilson95": [
-            0.4768149071419254,
-            0.5890088947633094
-          ],
-          "strict": 151,
-          "char_errors": 262,
-          "cer": 0.07592002318168647,
-          "adjudicated": 160
         },
         "zhiyin": {
           "right": 149,
@@ -1590,18 +1350,6 @@
           "cer": 0.01014760147601476,
           "adjudicated": 272
         },
-        "mcbopomofo": {
-          "right": 199,
-          "accuracy": 0.6633333333333333,
-          "wilson95": [
-            0.6080919968616336,
-            0.7144446324740172
-          ],
-          "strict": 199,
-          "char_errors": 140,
-          "cer": 0.04305043050430504,
-          "adjudicated": 199
-        },
         "ruhi": {
           "right": 195,
           "accuracy": 0.65,
@@ -1625,18 +1373,6 @@
           "char_errors": 111,
           "cer": 0.03413284132841329,
           "adjudicated": 228
-        },
-        "vchewing": {
-          "right": 194,
-          "accuracy": 0.6466666666666666,
-          "wilson95": [
-            0.5910330286618123,
-            0.698591699721221
-          ],
-          "strict": 194,
-          "char_errors": 160,
-          "cer": 0.04920049200492005,
-          "adjudicated": 194
         },
         "zhiyin": {
           "right": 193,
@@ -1740,18 +1476,6 @@
           "cer": 0.03564547206165703,
           "adjudicated": 216
         },
-        "mcbopomofo": {
-          "right": 131,
-          "accuracy": 0.43666666666666665,
-          "wilson95": [
-            0.3816939926758483,
-            0.4932407837042054
-          ],
-          "strict": 131,
-          "char_errors": 288,
-          "cer": 0.09248554913294797,
-          "adjudicated": 131
-        },
         "ruhi": {
           "right": 147,
           "accuracy": 0.49,
@@ -1775,18 +1499,6 @@
           "char_errors": 160,
           "cer": 0.05138086062941554,
           "adjudicated": 197
-        },
-        "vchewing": {
-          "right": 154,
-          "accuracy": 0.5133333333333333,
-          "wilson95": [
-            0.4569640163215099,
-            0.569365504440584
-          ],
-          "strict": 154,
-          "char_errors": 237,
-          "cer": 0.07610789980732177,
-          "adjudicated": 154
         },
         "zhiyin": {
           "right": 162,
@@ -1890,18 +1602,6 @@
           "cer": 0.02104499274310595,
           "adjudicated": 255
         },
-        "mcbopomofo": {
-          "right": 143,
-          "accuracy": 0.4766666666666667,
-          "wilson95": [
-            0.42080166144151315,
-            0.5331216772248225
-          ],
-          "strict": 143,
-          "char_errors": 252,
-          "cer": 0.09143686502177069,
-          "adjudicated": 143
-        },
         "ruhi": {
           "right": 152,
           "accuracy": 0.5066666666666667,
@@ -1925,18 +1625,6 @@
           "char_errors": 122,
           "cer": 0.04426705370101597,
           "adjudicated": 222
-        },
-        "vchewing": {
-          "right": 177,
-          "accuracy": 0.59,
-          "wilson95": [
-            0.5335482145302328,
-            0.6441760506139014
-          ],
-          "strict": 177,
-          "char_errors": 212,
-          "cer": 0.07692307692307693,
-          "adjudicated": 177
         },
         "zhiyin": {
           "right": 206,
@@ -2040,18 +1728,6 @@
           "cer": 0.012808783165599268,
           "adjudicated": 263
         },
-        "mcbopomofo": {
-          "right": 158,
-          "accuracy": 0.5266666666666666,
-          "wilson95": [
-            0.4701880390816568,
-            0.5824710024425311
-          ],
-          "strict": 157,
-          "char_errors": 212,
-          "cer": 0.06465385788350107,
-          "adjudicated": 158
-        },
         "ruhi": {
           "right": 148,
           "accuracy": 0.49333333333333335,
@@ -2075,18 +1751,6 @@
           "char_errors": 92,
           "cer": 0.028057334553217444,
           "adjudicated": 236
-        },
-        "vchewing": {
-          "right": 163,
-          "accuracy": 0.5433333333333333,
-          "wilson95": [
-            0.4867738446108542,
-            0.5987970978659511
-          ],
-          "strict": 162,
-          "char_errors": 213,
-          "cer": 0.06495882891125343,
-          "adjudicated": 163
         },
         "zhiyin": {
           "right": 186,
@@ -2190,18 +1854,6 @@
           "cer": 0.01252783964365256,
           "adjudicated": 265
         },
-        "mcbopomofo": {
-          "right": 209,
-          "accuracy": 0.6966666666666667,
-          "wilson95": [
-            0.6424315609994408,
-            0.7459288702414449
-          ],
-          "strict": 203,
-          "char_errors": 132,
-          "cer": 0.036748329621380846,
-          "adjudicated": 209
-        },
         "ruhi": {
           "right": 202,
           "accuracy": 0.6733333333333333,
@@ -2225,18 +1877,6 @@
           "char_errors": 109,
           "cer": 0.030345211581291758,
           "adjudicated": 229
-        },
-        "vchewing": {
-          "right": 200,
-          "accuracy": 0.6666666666666666,
-          "wilson95": [
-            0.6115124564374689,
-            0.7176065530887056
-          ],
-          "strict": 194,
-          "char_errors": 176,
-          "cer": 0.04899777282850779,
-          "adjudicated": 200
         },
         "zhiyin": {
           "right": 165,
@@ -2340,18 +1980,6 @@
           "cer": 0.013278855975485188,
           "adjudicated": 268
         },
-        "mcbopomofo": {
-          "right": 169,
-          "accuracy": 0.5633333333333334,
-          "wilson95": [
-            0.5067592162957946,
-            0.6183060073241518
-          ],
-          "strict": 169,
-          "char_errors": 199,
-          "cer": 0.06775621382362955,
-          "adjudicated": 169
-        },
         "ruhi": {
           "right": 174,
           "accuracy": 0.58,
@@ -2375,18 +2003,6 @@
           "char_errors": 111,
           "cer": 0.03779366700715015,
           "adjudicated": 227
-        },
-        "vchewing": {
-          "right": 175,
-          "accuracy": 0.5833333333333334,
-          "wilson95": [
-            0.5268355960118954,
-            0.6377239087511918
-          ],
-          "strict": 172,
-          "char_errors": 184,
-          "cer": 0.06264896152536602,
-          "adjudicated": 175
         },
         "zhiyin": {
           "right": 188,
@@ -2490,18 +2106,6 @@
           "cer": 0.02232019840176357,
           "adjudicated": 247
         },
-        "mcbopomofo": {
-          "right": 157,
-          "accuracy": 0.5233333333333333,
-          "wilson95": [
-            0.4668783227751775,
-            0.5791983385584868
-          ],
-          "strict": 157,
-          "char_errors": 242,
-          "cer": 0.06668503720033067,
-          "adjudicated": 157
-        },
         "ruhi": {
           "right": 158,
           "accuracy": 0.5266666666666666,
@@ -2525,18 +2129,6 @@
           "char_errors": 106,
           "cer": 0.029209148525764672,
           "adjudicated": 232
-        },
-        "vchewing": {
-          "right": 158,
-          "accuracy": 0.5266666666666666,
-          "wilson95": [
-            0.4701880390816568,
-            0.5824710024425311
-          ],
-          "strict": 158,
-          "char_errors": 271,
-          "cer": 0.07467621934417194,
-          "adjudicated": 158
         },
         "zhiyin": {
           "right": 151,
@@ -2640,18 +2232,6 @@
           "cer": 0.021033653846153848,
           "adjudicated": 248
         },
-        "mcbopomofo": {
-          "right": 143,
-          "accuracy": 0.4766666666666667,
-          "wilson95": [
-            0.42080166144151315,
-            0.5331216772248225
-          ],
-          "strict": 133,
-          "char_errors": 294,
-          "cer": 0.08834134615384616,
-          "adjudicated": 143
-        },
         "ruhi": {
           "right": 147,
           "accuracy": 0.49,
@@ -2675,18 +2255,6 @@
           "char_errors": 151,
           "cer": 0.04537259615384615,
           "adjudicated": 210
-        },
-        "vchewing": {
-          "right": 167,
-          "accuracy": 0.5566666666666666,
-          "wilson95": [
-            0.5000873803805711,
-            0.6118130828583282
-          ],
-          "strict": 161,
-          "char_errors": 278,
-          "cer": 0.08353365384615384,
-          "adjudicated": 167
         },
         "zhiyin": {
           "right": 165,
@@ -2790,18 +2358,6 @@
           "cer": 0.026629570747217807,
           "adjudicated": 248
         },
-        "mcbopomofo": {
-          "right": 168,
-          "accuracy": 0.56,
-          "wilson95": [
-            0.5034220379912525,
-            0.6150608054381704
-          ],
-          "strict": 168,
-          "char_errors": 217,
-          "cer": 0.08624801271860096,
-          "adjudicated": 168
-        },
         "ruhi": {
           "right": 169,
           "accuracy": 0.5633333333333334,
@@ -2825,18 +2381,6 @@
           "char_errors": 116,
           "cer": 0.046104928457869634,
           "adjudicated": 216
-        },
-        "vchewing": {
-          "right": 188,
-          "accuracy": 0.6266666666666667,
-          "wilson95": [
-            0.5706551324362654,
-            0.6794753148036272
-          ],
-          "strict": 188,
-          "char_errors": 198,
-          "cer": 0.07869634340222575,
-          "adjudicated": 188
         },
         "zhiyin": {
           "right": 210,
@@ -2940,18 +2484,6 @@
           "cer": 0.0539311241065627,
           "adjudicated": 206
         },
-        "mcbopomofo": {
-          "right": 111,
-          "accuracy": 0.37,
-          "wilson95": [
-            0.317331727411966,
-            0.42595544515761796
-          ],
-          "strict": 107,
-          "char_errors": 436,
-          "cer": 0.14165042235217673,
-          "adjudicated": 111
-        },
         "ruhi": {
           "right": 114,
           "accuracy": 0.38,
@@ -2975,18 +2507,6 @@
           "char_errors": 340,
           "cer": 0.11046133853151396,
           "adjudicated": 153
-        },
-        "vchewing": {
-          "right": 114,
-          "accuracy": 0.38,
-          "wilson95": [
-            0.3269187515484564,
-            0.43611556159269804
-          ],
-          "strict": 111,
-          "char_errors": 485,
-          "cer": 0.15756985055230668,
-          "adjudicated": 114
         },
         "zhiyin": {
           "right": 156,
@@ -3092,18 +2612,6 @@
           "cer": 0.028873420984789896,
           "adjudicated": 1609
         },
-        "mcbopomofo": {
-          "right": 1191,
-          "accuracy": 0.6437837837837838,
-          "wilson95": [
-            0.6216846997821267,
-            0.6652869813459005
-          ],
-          "strict": 1183,
-          "char_errors": 995,
-          "cer": 0.08550313654722007,
-          "adjudicated": 1191
-        },
         "ruhi": {
           "right": 1180,
           "accuracy": 0.6378378378378379,
@@ -3127,18 +2635,6 @@
           "char_errors": 644,
           "cer": 0.05534072355418063,
           "adjudicated": 1423
-        },
-        "vchewing": {
-          "right": 1214,
-          "accuracy": 0.6562162162162162,
-          "wilson95": [
-            0.6342689786226532,
-            0.6775160433547898
-          ],
-          "strict": 1203,
-          "char_errors": 1006,
-          "cer": 0.08644839735326974,
-          "adjudicated": 1214
         },
         "zhiyin": {
           "right": 1472,
@@ -3242,18 +2738,6 @@
           "cer": 0.018321659112759237,
           "adjudicated": 2535
         },
-        "mcbopomofo": {
-          "right": 1491,
-          "accuracy": 0.4909450115245308,
-          "wilson95": [
-            0.4731879790794996,
-            0.5087249220882469
-          ],
-          "strict": 1463,
-          "char_errors": 2617,
-          "cer": 0.0718857299821453,
-          "adjudicated": 1491
-        },
         "ruhi": {
           "right": 1502,
           "accuracy": 0.4945670069147185,
@@ -3277,18 +2761,6 @@
           "char_errors": 1419,
           "cer": 0.038978162340337866,
           "adjudicated": 2154
-        },
-        "vchewing": {
-          "right": 1573,
-          "accuracy": 0.517945340796839,
-          "wilson95": [
-            0.5001627235912368,
-            0.5356826177308657
-          ],
-          "strict": 1540,
-          "char_errors": 2671,
-          "cer": 0.07336904271391292,
-          "adjudicated": 1573
         },
         "zhiyin": {
           "right": 1629,
@@ -3392,18 +2864,6 @@
           "cer": 0.015154315283681389,
           "adjudicated": 652
         },
-        "mcbopomofo": {
-          "right": 293,
-          "accuracy": 0.36039360393603936,
-          "wilson95": [
-            0.3281187267214367,
-            0.3939815688354421
-          ],
-          "strict": 281,
-          "char_errors": 1101,
-          "cer": 0.06782480133062281,
-          "adjudicated": 293
-        },
         "ruhi": {
           "right": 277,
           "accuracy": 0.34071340713407133,
@@ -3427,18 +2887,6 @@
           "char_errors": 584,
           "cer": 0.03597609807182899,
           "adjudicated": 485
-        },
-        "vchewing": {
-          "right": 290,
-          "accuracy": 0.35670356703567035,
-          "wilson95": [
-            0.32452031602316517,
-            0.3902346128964505
-          ],
-          "strict": 279,
-          "char_errors": 1166,
-          "cer": 0.0718289903283435,
-          "adjudicated": 290
         },
         "zhiyin": {
           "right": 0,
@@ -3597,29 +3045,6 @@
     },
     {
       "a": "projectkey",
-      "b": "mcbopomofo",
-      "a_only": 2206,
-      "b_only": 49,
-      "accuracy_diff": 0.37842105263157894,
-      "accuracy_diff95": [
-        0.36543859649122806,
-        0.3914035087719298
-      ],
-      "error_ratio": 0.20844036697247706,
-      "error_ratio95": [
-        0.1928020565552699,
-        0.2242820792439113
-      ],
-      "cer_diff": -0.062123687281213535,
-      "cer_diff95": [
-        -0.06444402763449936,
-        -0.05981780265612995
-      ],
-      "mcnemar_p": 0.0,
-      "mcnemar_p_holm": 0.0
-    },
-    {
-      "a": "projectkey",
       "b": "ruhi",
       "a_only": 2241,
       "b_only": 68,
@@ -3666,29 +3091,6 @@
     },
     {
       "a": "projectkey",
-      "b": "vchewing",
-      "a_only": 2137,
-      "b_only": 82,
-      "accuracy_diff": 0.3605263157894737,
-      "accuracy_diff95": [
-        0.3468421052631579,
-        0.37350877192982457
-      ],
-      "error_ratio": 0.21654593976362943,
-      "error_ratio95": [
-        0.20030234315948603,
-        0.23333333333333334
-      ],
-      "cer_diff": -0.064146246596655,
-      "cer_diff95": [
-        -0.06675027433767049,
-        -0.06152698797427053
-      ],
-      "mcnemar_p": 0.0,
-      "mcnemar_p_holm": 0.0
-    },
-    {
-      "a": "projectkey",
       "b": "zhiyin",
       "a_only": 2133,
       "b_only": 102,
@@ -3720,10 +3122,8 @@
       "chiakey": 0.6878947368421052,
       "gouge": 0.7077192982456141,
       "lingxi": 0.8414035087719298,
-      "mcbopomofo": 0.5219298245614035,
       "ruhi": 0.5191228070175439,
       "taipo": 0.7126315789473684,
-      "vchewing": 0.5398245614035088,
       "zhiyin": 0.5440350877192982
     },
     "written": {
@@ -3734,10 +3134,8 @@
       "chiakey": 0.6948888888888889,
       "gouge": 0.7077777777777778,
       "lingxi": 0.8402222222222222,
-      "mcbopomofo": 0.5111111111111112,
       "ruhi": 0.508,
       "taipo": 0.7162222222222223,
-      "vchewing": 0.5404444444444445,
       "zhiyin": 0.5448888888888889
     },
     "collected": {
@@ -3748,10 +3146,8 @@
       "chiakey": 0.6616666666666666,
       "gouge": 0.7075,
       "lingxi": 0.8458333333333333,
-      "mcbopomofo": 0.5625,
       "ruhi": 0.5608333333333333,
       "taipo": 0.6991666666666667,
-      "vchewing": 0.5375,
       "zhiyin": 0.5408333333333334
     }
   }

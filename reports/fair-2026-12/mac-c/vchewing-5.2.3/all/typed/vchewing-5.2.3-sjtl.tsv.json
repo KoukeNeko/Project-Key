@@ -9,29 +9,6 @@
   "executed_rows": 316,
   "started": "2026-12-26T01:21:34+08:00",
   "finished": "2026-12-26T01:23:51+08:00",
-  "memory": {
-    "total_peak_rss_mb": 304.99,
-    "total_peak_footprint_mb": 237.14,
-    "total_lifetime_max_footprint_mb": 239.52,
-    "processes": [
-      {
-        "process": "reranker",
-        "peak_rss_mb": 190.89,
-        "peak_footprint_mb": 152.31,
-        "lifetime_max_footprint_mb": 179.5,
-        "samples": 408
-      },
-      {
-        "process": "vChewingDebuggable",
-        "peak_rss_mb": 111.14,
-        "peak_footprint_mb": 60.02,
-        "lifetime_max_footprint_mb": 60.02,
-        "samples": 432
-      }
-    ],
-    "invocations": 36,
-    "wall_seconds": 137.09
-  },
   "environment": {
     "applicationSupportPath": "/Users/doeshing/Library/Containers/org.atelierInmu.vChewing.vChewingDebuggable/Data/Library/Application Support",
     "bundleIdentifier": "org.atelierInmu.vChewing.vChewingDebuggable",
@@ -55,7 +32,6 @@
   "request_summary": {
     "caseCount": 79,
     "chineseModeLimit": 0,
-    "effectivenessRate": 100,
     "furiousTyping": "off",
     "keyboardParser": 0,
     "keyboardParserName": "Standard",
@@ -65,39 +41,6 @@
     "pcb": false,
     "rerankTimeoutMilliseconds": 10000,
     "useExternalReranker": true
-  },
-  "debuggable_summary": {
-    "total": 5700,
-    "dpCorrect": 3147,
-    "correct": 3992,
-    "changedFromDP": 1643,
-    "correctedByRerank": 882,
-    "regressedByRerank": 37,
-    "rerankScheduledCases": 5700,
-    "rerankAppliedCases": 5335,
-    "rerankTimeoutCases": 365,
-    "rerankCircuitOpenCases": 0,
-    "outcomeCounts": {
-      "applied(selected: 0)": 3692,
-      "applied(selected: 1)": 597,
-      "applied(selected: 10)": 28,
-      "applied(selected: 11)": 26,
-      "applied(selected: 12)": 11,
-      "applied(selected: 13)": 3,
-      "applied(selected: 14)": 6,
-      "applied(selected: 2)": 279,
-      "applied(selected: 3)": 213,
-      "applied(selected: 4)": 125,
-      "applied(selected: 5)": 132,
-      "applied(selected: 6)": 71,
-      "applied(selected: 7)": 34,
-      "applied(selected: 8)": 49,
-      "applied(selected: 9)": 69,
-      "failed(timeout)": 365
-    },
-    "meanInputMilliseconds": 9.15,
-    "meanTotalMilliseconds": 1250.79,
-    "maxTotalMilliseconds": 2292.37
   },
   "sha256": {
     "fresh-2026-12-c-written-typed.tsv": "c794ea675d79e077dc04ded16a09d89b38e4c513ca8fe50d3366830471f254d3",
