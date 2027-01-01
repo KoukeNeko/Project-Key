@@ -185,7 +185,7 @@ int main() {
     std::filesystem::remove(target);
   }
   {
-    // Format v3 (Route 1 four-model pack) uses modelsv3- and requires the complete v3 asset set.
+    // Format v3 (three-model pack) uses modelsv3- and requires the complete v3 asset set.
     std::vector<ModelsFile> req;
     for (const char* name : ProjectKey::kModelsRequiredFiles) {
       req.push_back({name, "sha256:aaa", std::string("https://example.com/") + name, 1});

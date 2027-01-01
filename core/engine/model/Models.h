@@ -14,14 +14,15 @@ namespace ProjectKey {
 
 // GitHub release tag prefix for downloadable dictionary and context models (tools/bigram-trainer/fetch-models.sh).
 // Bumped from "modelsv2-" to "modelsv3-" (not starting with "models-" or "modelsv2-") for the multi-stage
-// Route 1 reranker pack (PKSM0003 16L + PKBM0003 phonetic 24L + PKRR0001 reward 24L + PKBP0001 BPE 20L)
+// three-model reranker pack (PKSM0003 16L + PKBM0003 phonetic 24L + PKBP0002 dual-head BPE 20L)
 // so older installed releases never download formats their engine cannot load.
 inline constexpr const char* kModelsReleasePrefix = "modelsv3-";
 
 // Complete modelsv3-* release asset set required before an in-app updater accepts and activates a release.
-inline constexpr std::array<const char*, 10> kModelsRequiredFiles = {
-    "data.txt",   "bigram.bin", "chars.bin",          "sentence.bin",         "bidir.bin",
-    "reward.bin", "pkbpe.bin",  "MODELS-NOTICE.txt",  "LICENSE-LGPL-2.1.txt", "Apache-2.0.txt",
+inline constexpr std::array<const char*, 9> kModelsRequiredFiles = {
+    "data.txt",          "bigram.bin",          "chars.bin",
+    "sentence.bin",      "bidir.bin",           "pkbpe.bin",
+    "MODELS-NOTICE.txt", "LICENSE-LGPL-2.1.txt", "Apache-2.0.txt",
 };
 
 inline bool IsModelsReleaseDate(std::string_view date) {

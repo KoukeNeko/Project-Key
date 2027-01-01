@@ -283,7 +283,7 @@ endif()
 if(EXISTS "${TRAINED}/reward.bin")  # optional: PKRR0001 reward reranker
   install(FILES "${TRAINED}/reward.bin" DESTINATION "${DATA_DIR}")
 endif()
-if(EXISTS "${TRAINED}/pkbpe.bin")  # optional: PKBP0001 subword LM reranker
+if(EXISTS "${TRAINED}/pkbpe.bin")  # optional: PKBP0001/0002 subword reranker
   install(FILES "${TRAINED}/pkbpe.bin" DESTINATION "${DATA_DIR}")
 endif()
 # Their licenses and sources go with them.

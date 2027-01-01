@@ -607,14 +607,14 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 - **用途**：依前後文選字
 - **授權條款**：CC-BY-SA-4.0
-- **檔案位置**：`bigram.bin`、`chars.bin`、`sentence.bin`、`bidir.bin`、`reward.bin`、`pkbpe.bin`
+- **檔案位置**：`bigram.bin`、`chars.bin`、`sentence.bin`、`bidir.bin`、`pkbpe.bin`
 - **授權條文**：[`MODELS-NOTICE.txt`](tools/bigram-trainer/MODELS-NOTICE.txt)、[`CC-BY-SA-4.0.txt`](LICENSES/CC-BY-SA-4.0.txt)
 
 可自由替換或刪除；未提供時改用基礎排序。
 
-僅包含詞雙連／三連統計（`bigram.bin`，約 2.67 億字多領域語料 `min_count=4`）、字元三元組統計（`chars.bin`）與四組 Group-32 對稱 4 位元整數量化神經語言模型：`sentence.bin`（16 層、12 頭、寬度 768，約 1.20 億參數，字元級單向 GPT-2 `PKSM0003`）、`bidir.bin`（24 層、12 頭、寬度 768，約 1.77 億參數，注音條件雙向遮罩模型 `PKBM0003`，由 `google-bert/bert-base-chinese` 裁切至 8,726 字詞表並經 Llama-Pro 擴展至 24 層）、`reward.bin`（24 層、12 頭、寬度 768，約 1.77 億參數，判別式整句獎勵重排模型 `PKRR0001`）與 `pkbpe.bin`（20 層、GQA 12Q/4KV、寬度 768、SwiGLU FFN 2048、32,768 繁體中文 BPE 子詞表，約 1.51 億參數，子詞因果重排模型 `PKBP0001`），**不含任何原始訓練文本**。
+僅包含詞雙連／三連統計（`bigram.bin`，約 2.67 億字多領域語料 `min_count=4`）、字元三元組統計（`chars.bin`）與三組 Group-32 對稱 4 位元整數量化神經語言模型：`sentence.bin`（16 層、12 頭、寬度 768，約 1.20 億參數，字元級單向 GPT-2 `PKSM0003`）、`bidir.bin`（24 層、12 頭、寬度 768，約 1.77 億參數，注音條件雙向遮罩模型 `PKBM0003`，由 `google-bert/bert-base-chinese` 裁切至 8,726 字詞表並經 Llama-Pro 擴展至 24 層）與 `pkbpe.bin`（20 層、GQA 12Q/4KV、寬度 768、SwiGLU FFN 2048、32,768 繁體中文 BPE 子詞表，含雙頭判別式獎勵投影層共約 1.51 億參數，雙頭子詞因果暨獎勵重排模型 `PKBP0002`），**不含任何原始訓練文本**。
 
-訓練語料來自臺灣繁體中文多源混合語料：`chars.bin` 使用下表無額外標註之基礎語料（約 **1.64 億字**）；`bigram.bin`（約 **2.67 億字**）與四組神經整句模型（`sentence.bin`、`bidir.bin`、`reward.bin`、`pkbpe.bin`）另納入標示「`bigram.bin`、四組神經模型」之擴充多領域語料；標示「僅四組神經模型」者只用於神經模型，所有語料皆與評測集完成折疊 6-gram 零重疊去污：
+訓練語料來自臺灣繁體中文多源混合語料：`chars.bin` 使用下表無額外標註之基礎語料（約 **1.64 億字**）；`bigram.bin`（約 **2.67 億字**）與三組神經整句模型（`sentence.bin`、`bidir.bin`、`pkbpe.bin`）另納入標示「`bigram.bin`、三組神經模型」之擴充多領域語料；標示「僅三組神經模型」者只用於神經模型，所有語料皆與評測集完成折疊 6-gram 零重疊去污：
 
 | 類別 | 資料集／來源名稱 | 上游來源連結 | 授權條款（SPDX） | 用途與處理說明 |
 |---|---|---|---|---|
@@ -627,19 +627,19 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | **Hugging Face 模型（改寫與評分）** | `MediaTek-Research/Breeze-7B-Instruct-v1_0` | <https://huggingface.co/MediaTek-Research/Breeze-7B-Instruct-v1_0> | `Apache-2.0` | 聯發創新基地模型；用於將立法院公報段落改寫為臺灣日常口語文本，並為 `sentence.bin` 候選句評分（不隨附模型本體） |
 | **政府開放資料** | 立法院公報（資料提供者：立法院） | <https://ppg.ly.gov.tw>（經 [g0v 立法院 API](https://v2.ly.govapi.tw) 取得） | 政府資料開放授權條款第 1 版（與 `CC-BY-4.0` 相容） | 國會議事與近期公報文本，原典及改寫口語文本均有納入 |
 | **政府開放資料** | 政府機關的新聞稿與公告（20 個提供機關、48 個資料集，清單見 [`MODELS-NOTICE.txt`](tools/bigram-trainer/MODELS-NOTICE.txt)） | <https://data.gov.tw> | 政府資料開放授權條款第 1 版（與 `CC-BY-4.0` 相容） | 約 2,760 萬字，發布日期在 2026-11-07 之前；任一來源不超過這部分文字的 20% |
-| **作者授權語料**（`bigram.bin`、四組神經模型） | 毛哥EM資訊密技、`elvismao.com`、中文維基百科 `Template:User_Edit_Mr.` | <https://emtech.cc/>、<https://elvismao.com/zh-Hant/>、<https://zh.wikipedia.org/zh-tw/Template:User_Edit_Mr.> | 作者本人授權用於模型訓練（維基百科條目另採 `CC-BY-SA-4.0`） | 由作者毛哥EM（Elvis Dragon Mao，<https://github.com/elvisdragonmao>）授權納入之現代科技與設計教學語料 |
-| **Hugging Face 資料集**（`bigram.bin`、四組神經模型） | `wikimedia/wikipedia`（`20231101.zh` 第二、第三分片）與中文維基姊妹計畫（Wikibooks、Wikivoyage、Wikinews） | <https://huggingface.co/datasets/wikimedia/wikipedia>、<https://dumps.wikimedia.org/> | `CC-BY-SA-4.0`（Wikinews 為 `CC-BY-2.5`／`CC-BY-4.0`） | 維基媒體貢獻者；以 OpenCC 轉為臺灣正體 |
-| **政府開放資料**（`bigram.bin`、四組神經模型） | 《重編國語辭典修訂本》（`dict_revised_2015_20260929`）、《國語辭典簡編本》（`dict_concised_2014_20260929`），中華民國教育部 | <https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/dict_reviseddict_download.html>、<https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/dict_concised_download.html> | `CC-BY-ND-3.0-TW` | 釋義與例句（不含單獨成行的詞目） |
-| **字幕語料**（`bigram.bin`、四組神經模型） | OPUS OpenSubtitles v2018 繁體中文（`zh_tw`） | <https://opus.nlpl.eu/legacy/OpenSubtitles-v2018.php>，字幕取自 <http://www.opensubtitles.org/> | OPUS 未標示授權；依其要求附上來源連結並引用 P. Lison and J. Tiedemann, 2016, *OpenSubtitles2016: Extracting Large Parallel Corpora from Movie and TV Subtitles*, LREC 2016 | 口語對白，僅保留以常用字為主的句子 |
-| **語音轉錄語料**（`bigram.bin`、四組神經模型） | YODAS2 臺灣華語語音轉錄（`espnet/yodas2`） | <https://huggingface.co/datasets/espnet/yodas2> | `CC-BY-3.0` | 繁體中文口語轉錄文本，僅保留常用字為主之臺灣正體語句 |
-| **開源技術文件**（`bigram.bin`、四組神經模型） | 開源軟體與開發者繁體中文技術文件（MDN Web Docs、Python、Rust Book、Godot、VS Code、Chromium、AOSP、Laravel、React、Rails、Elixir School、Astro、Hexo、Node.js、Roslyn、Gitea、tldr、MozTW、McBopomofo） | 見各上游開源專案官方文件站點 | 各專案原有開源或創用 CC 文件授權（`CC-BY-SA-4.0`、`CC-BY-4.0`、`CC-BY-3.0`、`MIT`、`Apache-2.0`、`BSD` 等） | 繁體中文技術教學與說明文本，僅供統計與模型權重訓練，不含原文 |
-| **聊天訊息**（`bigram.bin`、四組神經模型） | g0v Slack `#rand0m` 頻道 | <https://g0v-slack-archive.g0v.ronny.tw/index/channel/CGU1SLHNH> | `CC0-1.0`（頻道說明） | 標註不釋出的訊息不採用 |
-| **例句語料**（僅四組神經模型） | Tatoeba 繁體中文華語例句（`cmn_sentences` 匯出檔） | <https://tatoeba.org> | `CC-BY-2.0-FR` | Tatoeba 貢獻者；日常例句 |
-| **程式產生**（僅四組神經模型） | [`tools/lm-trainer/colloquial.py`](tools/lm-trainer/colloquial.py) 寫出的句子 | 本專案 | `LicenseRef-MITNC-1.0` | 的／得／地、在／再等功能詞的口語句型 |
-| **Hugging Face 模型（蒸餾、分詞表與評分）**（僅四組神經模型） | `google/gemma-4-E2B`、`google/gemma-4-E4B`、`google/gemma-4-31B`（Gemma 4，Google DeepMind） | <https://huggingface.co/google/gemma-4-E2B>、<https://huggingface.co/google/gemma-4-E4B>、<https://huggingface.co/google/gemma-4-31B> | `Apache-2.0`（依模型說明，<https://ai.google.dev/gemma/docs/gemma_4_license>） | 僅用於上述去污語料之機率分布蒸餾與候選句評分（`gemma-4-E2B` 僅用於 `pkbpe.bin`，其 32,768 繁體中文 BPE 子詞表亦裁切自 Gemma 4 分詞器）；未使用其生成文本訓練，模型本身不隨附 |
+| **作者授權語料**（`bigram.bin`、三組神經模型） | 毛哥EM資訊密技、`elvismao.com`、中文維基百科 `Template:User_Edit_Mr.` | <https://emtech.cc/>、<https://elvismao.com/zh-Hant/>、<https://zh.wikipedia.org/zh-tw/Template:User_Edit_Mr.> | 作者本人授權用於模型訓練（維基百科條目另採 `CC-BY-SA-4.0`） | 由作者毛哥EM（Elvis Dragon Mao，<https://github.com/elvisdragonmao>）授權納入之現代科技與設計教學語料 |
+| **Hugging Face 資料集**（`bigram.bin`、三組神經模型） | `wikimedia/wikipedia`（`20231101.zh` 第二、第三分片）與中文維基姊妹計畫（Wikibooks、Wikivoyage、Wikinews） | <https://huggingface.co/datasets/wikimedia/wikipedia>、<https://dumps.wikimedia.org/> | `CC-BY-SA-4.0`（Wikinews 為 `CC-BY-2.5`／`CC-BY-4.0`） | 維基媒體貢獻者；以 OpenCC 轉為臺灣正體 |
+| **政府開放資料**（`bigram.bin`、三組神經模型） | 《重編國語辭典修訂本》（`dict_revised_2015_20260929`）、《國語辭典簡編本》（`dict_concised_2014_20260929`），中華民國教育部 | <https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/dict_reviseddict_download.html>、<https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/dict_concised_download.html> | `CC-BY-ND-3.0-TW` | 釋義與例句（不含單獨成行的詞目） |
+| **字幕語料**（`bigram.bin`、三組神經模型） | OPUS OpenSubtitles v2018 繁體中文（`zh_tw`） | <https://opus.nlpl.eu/legacy/OpenSubtitles-v2018.php>，字幕取自 <http://www.opensubtitles.org/> | OPUS 未標示授權；依其要求附上來源連結並引用 P. Lison and J. Tiedemann, 2016, *OpenSubtitles2016: Extracting Large Parallel Corpora from Movie and TV Subtitles*, LREC 2016 | 口語對白，僅保留以常用字為主的句子 |
+| **語音轉錄語料**（`bigram.bin`、三組神經模型） | YODAS2 臺灣華語語音轉錄（`espnet/yodas2`） | <https://huggingface.co/datasets/espnet/yodas2> | `CC-BY-3.0` | 繁體中文口語轉錄文本，僅保留常用字為主之臺灣正體語句 |
+| **開源技術文件**（`bigram.bin`、三組神經模型） | 開源軟體與開發者繁體中文技術文件（MDN Web Docs、Python、Rust Book、Godot、VS Code、Chromium、AOSP、Laravel、React、Rails、Elixir School、Astro、Hexo、Node.js、Roslyn、Gitea、tldr、MozTW、McBopomofo） | 見各上游開源專案官方文件站點 | 各專案原有開源或創用 CC 文件授權（`CC-BY-SA-4.0`、`CC-BY-4.0`、`CC-BY-3.0`、`MIT`、`Apache-2.0`、`BSD` 等） | 繁體中文技術教學與說明文本，僅供統計與模型權重訓練，不含原文 |
+| **聊天訊息**（`bigram.bin`、三組神經模型） | g0v Slack `#rand0m` 頻道 | <https://g0v-slack-archive.g0v.ronny.tw/index/channel/CGU1SLHNH> | `CC0-1.0`（頻道說明） | 標註不釋出的訊息不採用 |
+| **例句語料**（僅三組神經模型） | Tatoeba 繁體中文華語例句（`cmn_sentences` 匯出檔） | <https://tatoeba.org> | `CC-BY-2.0-FR` | Tatoeba 貢獻者；日常例句 |
+| **程式產生**（僅三組神經模型） | [`tools/lm-trainer/colloquial.py`](tools/lm-trainer/colloquial.py) 寫出的句子 | 本專案 | `LicenseRef-MITNC-1.0` | 的／得／地、在／再等功能詞的口語句型 |
+| **Hugging Face 模型（蒸餾、分詞表與評分）**（僅三組神經模型） | `google/gemma-4-E2B`、`google/gemma-4-E4B`、`google/gemma-4-31B`（Gemma 4，Google DeepMind） | <https://huggingface.co/google/gemma-4-E2B>、<https://huggingface.co/google/gemma-4-E4B>、<https://huggingface.co/google/gemma-4-31B> | `Apache-2.0`（依模型說明，<https://ai.google.dev/gemma/docs/gemma_4_license>） | 僅用於上述去污語料之機率分布蒸餾與候選句評分（`gemma-4-E2B` 僅用於 `pkbpe.bin`，其 32,768 繁體中文 BPE 子詞表亦裁切自 Gemma 4 分詞器）；未使用其生成文本訓練，模型本身不隨附 |
 | **Hugging Face 模型（評分）**（僅 `bidir.bin`） | `MediaTek-Research/Breeze-7B-Base-v1_0`（聯發創新基地） | <https://huggingface.co/MediaTek-Research/Breeze-7B-Base-v1_0> | `Apache-2.0` | 只為 `bidir.bin` 清單蒸餾之候選句評分；未使用其寫出的文字訓練，模型本身不隨附 |
 | **Hugging Face 模型（評分）**（僅 `bidir.bin`） | `yentinglin/Taiwan-LLM-7B-v2.1-base` | <https://huggingface.co/yentinglin/Taiwan-LLM-7B-v2.1-base> | `Apache-2.0` | 只為 `bidir.bin` 清單蒸餾之候選句評分；未使用其寫出的文字訓練，模型本身不隨附 |
-| **Hugging Face 模型（起始權重）**（僅 `bidir.bin`、`reward.bin`） | `google-bert/bert-base-chinese` | <https://huggingface.co/google-bert/bert-base-chinese> | `Apache-2.0` | 作為 `bidir.bin` 與 `reward.bin` 起始權重，裁切至 Project Key 8,726 字詞表後經 Llama-Pro 擴展至 24 層，以臺灣繁體中文語料微調與 INT4 量化感知訓練 |
+| **Hugging Face 模型（起始權重）**（僅 `bidir.bin`） | `google-bert/bert-base-chinese` | <https://huggingface.co/google-bert/bert-base-chinese> | `Apache-2.0` | 作為 `bidir.bin` 起始權重，裁切至 Project Key 8,726 字詞表後經 Llama-Pro 擴展至 24 層，以臺灣繁體中文語料微調與 INT4 量化感知訓練 |
 
 ### 日文語言模型
 

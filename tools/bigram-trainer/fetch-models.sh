@@ -19,13 +19,13 @@
 #    (GitHub's latest release) never finds it:
 #    gh release create modelsv3-YYYY-MM-DD --prerelease --latest=false --title "Models v3 YYYY-MM-DD" \
 #      .cache/data.txt .cache/bigram.bin .cache/chars.bin .cache/sentence.bin .cache/bidir.bin \
-#      .cache/reward.bin .cache/pkbpe.bin MODELS-NOTICE.txt LICENSE-LGPL-2.1.txt ../../LICENSES/Apache-2.0.txt
+#      .cache/pkbpe.bin MODELS-NOTICE.txt LICENSE-LGPL-2.1.txt ../../LICENSES/Apache-2.0.txt
 #    From then on the settings windows offer it to anyone with older models: they take the newest
 #    modelsv3-* release with the complete v3 pack, check each file against the SHA-256
 #    GitHub lists, and the engine switches to it (core/engine/model/Models.h). The models' file formats
 #    must stay readable by the releases already installed; a format change needs a new tag prefix.
 # 3. Set TAG below to the new tag, so new installs bundle it, update the checksums with
-#    (cd .cache && shasum -a 256 data.txt bigram.bin chars.bin sentence.bin bidir.bin reward.bin pkbpe.bin) > models.sha256
+#    (cd .cache && shasum -a 256 data.txt bigram.bin chars.bin sentence.bin bidir.bin pkbpe.bin) > models.sha256
 #    and commit both.
 # 日's files (japanese.py, JAPANESE-NOTICE.txt) are a release of their own, $JAPANESE_TAG with
 # japanese.sha256, which the update check does not look at: they change only with a new program.
@@ -37,7 +37,7 @@ tmp=.cache.tmp.$$
 trap 'rm -rf "$tmp"' EXIT
 rm -rf "$tmp"
 mkdir -p "$tmp"
-for file in data.txt bigram.bin chars.bin sentence.bin bidir.bin reward.bin pkbpe.bin; do
+for file in data.txt bigram.bin chars.bin sentence.bin bidir.bin pkbpe.bin; do
   curl -fsSL --retry 3 -o "$tmp/$file" "$URL/$file"
 done
 JAPANESE_TAG=japanese-2026-12-07
@@ -52,6 +52,7 @@ done
 )
 mkdir -p .cache
 mv "$tmp"/* .cache/
+rm -f .cache/reward.bin
 # Written last so .cache/models-version.txt only advances once every verified file is in place.
 echo "${TAG#modelsv3-}" > .cache/models-version.txt
 rm -rf "$tmp"

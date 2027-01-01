@@ -169,38 +169,24 @@ bidir.bin
   No source text is included. This file is licensed under CC BY-SA 4.0; the
   upstream Apache License 2.0 text is included in Apache-2.0.txt.
 
-reward.bin
-  Discriminative sequence reward reranker weights (24 layers, 12 heads, width
-  768, context 128, ~177M parameters, 8,726-character vocabulary, stored as
-  Group-32 symmetric 4-bit integers with FP16 scales and row-wise INT8
-  embeddings in PKRR0001 format). Initialized from the adapted 24-layer
-  bidirectional backbone above (derived from google-bert/bert-base-chinese,
-  Apache License 2.0, see Apache-2.0.txt) and trained with listwise preference
-  distillation on on-policy candidate sets from the same strictly 6-gram
-  folded-decontaminated Taiwan Traditional Chinese corpus, scored by Gemma 4 31B
-  (google/gemma-4-31B, Apache License 2.0) and Gemma 4 E4B
-  (google/gemma-4-E4B, Apache License 2.0). Teachers only scored candidate
-  sentences and no teacher model is included.
-  No source text is included. This file is licensed under CC BY-SA 4.0; the
-  upstream Apache License 2.0 text is included in Apache-2.0.txt.
-
 pkbpe.bin
-  Subword causal language model reranker weights (20 layers, 12 query heads /
-  4 KV heads with GQA, width 768, SwiGLU FFN 2048, RoPE, context 512, 32,768
-  Traditional Chinese BPE vocabulary pruned from Gemma 4's tokenizer
-  [google/gemma-4-E2B / google/gemma-4-E4B, Apache License 2.0, see
-  Apache-2.0.txt], ~151M parameters, stored as Group-32 symmetric 4-bit
-  integers with FP16 scales and row-wise INT8 embeddings in PKBP0001 format).
-  Trained on the same strictly 6-gram folded-decontaminated Taiwan Traditional
-  Chinese corpus with subword logit and sequence distillation from Apache-2.0
-  Gemma 4 teachers (google/gemma-4-E2B,
+  Dual-head subword causal language model and discriminative sequence/token
+  reward reranker weights (20 layers, 12 query heads / 4 KV heads with GQA,
+  width 768, SwiGLU FFN 2048, RoPE, context 512, 32,768 Traditional Chinese BPE
+  vocabulary pruned from Gemma 4's tokenizer [google/gemma-4-E2B /
+  google/gemma-4-E4B, Apache License 2.0, see Apache-2.0.txt], ~151M parameters
+  including the dual-head discriminative reward projection, stored as Group-32
+  symmetric 4-bit integers with FP16 scales and row-wise INT8 embeddings in
+  PKBP0002 format). Trained on the same strictly 6-gram folded-decontaminated
+  Taiwan Traditional Chinese corpus with subword logit and sequence distillation
+  from Apache-2.0 Gemma 4 teachers (google/gemma-4-E2B,
   https://huggingface.co/google/gemma-4-E2B; google/gemma-4-E4B,
   https://huggingface.co/google/gemma-4-E4B; and google/gemma-4-31B,
   https://huggingface.co/google/gemma-4-31B, by Google DeepMind, Apache License
-  2.0), followed by on-policy listwise reranking refinement and WiSE-FT /
-  Model Soup weight averaging. Teachers only provided probabilities/scores on
-  the corpus above: no text they wrote was trained on, and no teacher model is
-  included.
+  2.0), followed by on-policy listwise dual-head reranking with Group-32 Q4 /
+  INT8-embed quantization-aware training (QAT) and WiSE-FT weight averaging.
+  Teachers only provided probabilities/scores on the corpus above: no text they
+  wrote was trained on, and no teacher model is included.
   No source text is included. This file is licensed under CC BY-SA 4.0; the
   upstream Apache License 2.0 text is included in Apache-2.0.txt.
 
@@ -382,31 +368,20 @@ bidir.bin
   不含原文。這個檔案以 CC BY-SA 4.0 授權，上游 Apache License 2.0 條文見
   Apache-2.0.txt。
 
-reward.bin
-  判別式整句獎勵重排模型權重（24 層、12 頭、寬度 768、上下文 128，約 1.77 億
-  參數，8,726 字詞表，以 Group-32 對稱 4 位元整數搭配 FP16 縮放係數及逐列 INT8
-  詞嵌入儲存為 PKRR0001 格式）。自上列經臺灣語料適應之 24 層雙向骨幹（衍生自
-  google-bert/bert-base-chinese，Apache License 2.0，條文見 Apache-2.0.txt）
-  初始化，以上列完成折疊 6-gram 零重疊去污語料之實跑候選清單，結合 Gemma 4 31B
-  （google/gemma-4-31B，Apache License 2.0）與 Gemma 4 E4B
-  （google/gemma-4-E4B，Apache License 2.0）評分進行清單排序蒸餾。教師模型僅用
-  於候選句評分，不隨附模型本體。
-  不含原文。這個檔案以 CC BY-SA 4.0 授權，上游 Apache License 2.0 條文見
-  Apache-2.0.txt。
-
 pkbpe.bin
-  子詞因果語言模型重排權重（20 層、GQA 12 查詢頭／4 KV 頭、寬度 768、SwiGLU
-  FFN 2048、RoPE、上下文 512、自 Gemma 4 分詞器 [google/gemma-4-E2B／
-  google/gemma-4-E4B，Apache License 2.0，條文見 Apache-2.0.txt] 裁切之
-  32,768 繁體中文 BPE 子詞表，約 1.51 億參數，以 Group-32 對稱 4 位元整數搭配
-  FP16 縮放係數及逐列 INT8 詞嵌入儲存為 PKBP0001 格式）。以上列完成折疊 6-gram
-  零重疊去污之臺灣繁體中文語料訓練，結合 Apache License 2.0 之 Gemma 4 教師模型
-  （google/gemma-4-E2B，https://huggingface.co/google/gemma-4-E2B；
-  google/gemma-4-E4B，https://huggingface.co/google/gemma-4-E4B；
-  google/gemma-4-31B，https://huggingface.co/google/gemma-4-31B，Google
-  DeepMind）進行子詞對數機率與候選清單蒸餾，並以 WiSE-FT 與 Model Soup 權重平均
-  定版。教師模型僅提供上述語料之機率分布與候選評分，未使用其生成文本訓練，亦不隨
-  附模型本體。
+  雙頭子詞因果語言模型暨判別式整句／詞元獎勵重排權重（20 層、GQA 12 查詢頭／
+  4 KV 頭、寬度 768、SwiGLU FFN 2048、RoPE、上下文 512、自 Gemma 4 分詞器
+  [google/gemma-4-E2B／google/gemma-4-E4B，Apache License 2.0，條文見
+  Apache-2.0.txt] 裁切之 32,768 繁體中文 BPE 子詞表，含雙頭判別式獎勵投影層
+  共約 1.51 億參數，以 Group-32 對稱 4 位元整數搭配 FP16 縮放係數及逐列 INT8
+  詞嵌入儲存為 PKBP0002 格式）。以上列完成折疊 6-gram 零重疊去污之臺灣繁體中文
+  語料訓練，結合 Apache License 2.0 之 Gemma 4 教師模型（google/gemma-4-E2B，
+  https://huggingface.co/google/gemma-4-E2B；google/gemma-4-E4B，
+  https://huggingface.co/google/gemma-4-E4B；google/gemma-4-31B，
+  https://huggingface.co/google/gemma-4-31B，Google DeepMind）進行子詞對數機率
+  與候選清單蒸餾，再以 Group-32 Q4／INT8 詞嵌入量化感知訓練（QAT）聯合微調雙頭
+  重排與 WiSE-FT 權重平均定版。教師模型僅提供上述語料之機率分布與候選評分，未使
+  用其生成文本訓練，亦不隨附模型本體。
   不含原文。這個檔案以 CC BY-SA 4.0 授權，上游 Apache License 2.0 條文見
   Apache-2.0.txt。
 
@@ -448,10 +423,10 @@ data.txt
 
 Government press releases and announcements / 政府新聞稿與公告
 
-Used for bigram.bin, chars.bin, sentence.bin, bidir.bin, reward.bin and pkbpe.bin. Each line names the
+Used for bigram.bin, chars.bin, sentence.bin, bidir.bin and pkbpe.bin. Each line names the
 providing agency, then its datasets with their data.gov.tw dataset numbers
 (https://data.gov.tw/dataset/<number>).
-用於 bigram.bin、chars.bin、sentence.bin、bidir.bin、reward.bin 與 pkbpe.bin。每行為提供機關與其資料集，括號內
+用於 bigram.bin、chars.bin、sentence.bin、bidir.bin 與 pkbpe.bin。每行為提供機關與其資料集，括號內
 為政府資料開放平臺的資料集編號（https://data.gov.tw/dataset/<編號>）。
 
 資料來源：下列提供機關與資料集（政府資料開放平臺 data.gov.tw），依政府資料
