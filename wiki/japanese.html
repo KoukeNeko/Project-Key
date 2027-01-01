@@ -180,7 +180,7 @@
 </tr>
 </tbody>
 </table></div>
-<p>每個候選清單只取代反白的讀音範圍。候選先列該範圍的詞，再列專名與日期時間，最後列同一起點的較短詞；選了較短的詞後會接著處理剩下的部分。鄰近文節的詞性已知時，<code>rankByContext</code> 以連接成本微調前 12 個候選，遇到自訂詞就停止，避免改變使用者指定的順序。</p>
+<p>每個候選清單只取代反白的讀音範圍。候選先列該範圍的詞，日期與時間排在前三個詞之後，接著列其餘詞與專名，最後列同一起點的較短詞；選了較短的詞後會接著處理剩下的部分。鄰近文節的詞性已知時，<code>rankByContext</code> 以連接成本微調前 12 個候選，遇到自訂詞就停止，避免改變使用者指定的順序。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/controller/CandidateGrid.cpp#L77-L133" class="cite">core/<wbr>engine/<wbr>controller/<wbr>CandidateGrid.cpp<wbr><span>:77-133</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/controller/ComposingKeys.cpp#L118-L127" class="cite">core/<wbr>engine/<wbr>controller/<wbr>ComposingKeys.cpp<wbr><span>:118-127</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/engines/japanese/JapaneseComposer.cpp#L683-L818" class="cite">core/<wbr>engine/<wbr>engines/<wbr>japanese/<wbr>JapaneseComposer.cpp<wbr><span>:683-818</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/engines/japanese/JapaneseComposer.cpp#L1052-L1058" class="cite">core/<wbr>engine/<wbr>engines/<wbr>japanese/<wbr>JapaneseComposer.cpp<wbr><span>:1052-1058</span></a></p>
 <h2 id="字形轉換與補全">字形轉換與補全</h2>
 <p><code>F6</code> 到 <code>F10</code> 轉換整段組字：平假名、片假名、半形片假名、全形英數與半形英數。英數形式取自輸入時保存的字母，所以只有羅馬字輸入支援 <code>F9</code> 與 <code>F10</code>。轉換結果暫存在控制器的 <code>kanaForm_</code>，<code>Enter</code> 送出，<code>Esc</code> 還原，其他按鍵則回到原來的詞再執行。</p>
