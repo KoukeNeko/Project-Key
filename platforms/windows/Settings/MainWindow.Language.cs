@@ -194,7 +194,7 @@ public sealed partial class MainWindow {
     EnglishPhraseFirst.OffContent = tr("關閉");
     EnglishPhraseFirst.OnContent = tr("開啟");
     Localized72.Text = tr("日文設定");
-    Localized73.Description = tr("多一個「あ」模式：打羅馬字、注音或かな成假名與漢字，打錯中、日模式時按 Tab 轉換");
+    Localized73.Description = tr("以羅馬字、注音或かな輸入日文，模式錯誤時可按 Tab 轉換");
     Localized73.Header = tr("日文輸入（Beta）");
     JapanesePrivateCard.Description = tr("停用日文選字學習、打字統計和再變換");
     JapanesePrivateCard.Header = tr("日文隱私模式");
