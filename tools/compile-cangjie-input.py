@@ -12,6 +12,7 @@ says nothing. Speed-typing (速成) needs no table of its own: its codes are the
 import re
 import struct
 import sys
+from pathlib import Path
 
 PRIVATE_USE = (0xE000, 0xF8FF)
 
@@ -22,7 +23,7 @@ def han(cp):
 
 def frequencies(path):
     """The probability chars.bin (CharModel's file) gives each character alone."""
-    data = open(path, "rb").read()
+    data = Path(path).read_bytes()
     if data[:8] != b"PKCH0001":
         sys.exit(f"{path}: not a CharModel file")
     count = struct.unpack_from("<I", data, 8)[0]
@@ -35,8 +36,7 @@ def frequencies(path):
 
 def entries(path):
     rows, seen, on = [], set(), False
-    for line in open(path, encoding="utf-8"):
-        line = line.rstrip("\n")
+    for line in Path(path).read_text(encoding="utf-8").split("\n"):
         if line.startswith("BEGIN_TABLE"):
             on = True
             continue
@@ -58,7 +58,7 @@ def main():
     rows = entries(sys.argv[1])
     probabilities = frequencies(sys.argv[2])
     first = {}  # where the source first lists a character
-    for at, (code, cp) in enumerate(rows):
+    for at, (_, cp) in enumerate(rows):
         first.setdefault(cp, at)
     order = sorted(first, key=lambda cp: (
         0 if han(cp) and probabilities.get(cp, 0) > 0 else 1 if han(cp) else 2,
