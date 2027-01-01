@@ -90,7 +90,7 @@
 
 `test-security.py` 確認模型來源必須指定完整的 commit SHA，下載只接受 HTTPS，轉向其他主機時移除 `Authorization` 標頭，並且不讀取 XML 外部實體。修改 `tools/https_download.py` 或下載工具時，要手動執行這組測試。
 
-來源：[tools/check-dictionary.py:104-166]() [tools/settings-search.py:1-22]() [tools/test-contributors.py:15-39]() [tools/test-dictionary-pipeline.py:46-227]() [tools/test-security.py:17-50]() [tools/https_download.py:1-23]()
+來源：[tools/check-dictionary.py:104-166]() [tools/settings-search.py:1-22]() [tools/test-contributors.py:15-44]() [tools/test-dictionary-pipeline.py:46-227]() [tools/test-security.py:17-50]() [tools/https_download.py:1-23]()
 
 ## CI 工作
 
