@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Writes core/engine/model/Big5Table.inc: the 2-byte Big5 (CP950) to Unicode BMP lookup table,
 covering all 89 lead bytes (0xA1..0xF9) x 157 trail bytes (0x40..0x7E, 0xA1..0xFE).
 
@@ -10,8 +9,11 @@ import sys
 
 
 def main():
+    if len(sys.argv) != 2:
+        sys.exit("Usage: generate_table.py <out.inc>")
     trail_bytes = list(range(0x40, 0x7F)) + list(range(0xA1, 0xFF))
-    assert len(trail_bytes) == 157
+    if len(trail_bytes) != 157:
+        sys.exit(f"unexpected trail byte count: {len(trail_bytes)}")
     table = []
     mapped = 0
     for hi in range(0xA1, 0xFA):
@@ -28,7 +30,8 @@ def main():
                     cp = ord(ch) if len(ch) == 1 else 0
                 except UnicodeDecodeError:
                     cp = 0
-            assert 0 <= cp <= 0xFFFF
+            if not (0 <= cp <= 0xFFFF):
+                sys.exit(f"code point out of BMP range: {cp:#x}")
             if cp:
                 mapped += 1
             table.append(cp)
