@@ -1705,6 +1705,60 @@ int main(int argc, char** argv) {
     assert(host.committed.empty());
     EscapeAll(input, host);
     assert(!input.isComposing());
+    prefs.set(Setting::kCangjie, 1);
+    enter();
+    host.committed.clear();
+
+    // A reset, which every focus change is on Linux, forgets the code: the next one starts afresh, and dictation goes in.
+    Type(input, "ab");
+    input.reset();
+    assert(!input.isComposing() && !host.panelVisible && host.committed.empty());
+    Type(input, "a");
+    assert(host.marked == "日" && press(ProjectKey::Key::kSpace) && host.committed == "日");
+    host.committed.clear();
+
+    // 倉頡 changed to 速成 with a code open, or the other way: the code was the other method's, so it is dropped.
+    Type(input, "onf");
+    prefs.set(Setting::kCangjie, 2);
+    assert(input.handleKey(Press("a")) && host.marked == "日" && host.committed.empty());
+    prefs.set(Setting::kCangjie, 1);
+    Type(input, "b");
+    assert(host.marked == "月" && host.committed.empty());
+    EscapeAll(input, host);
+
+    // Shift with Return and Escape does what they do alone, as in 中.
+    auto shifted = [](ProjectKey::Key key) {
+      KeyEvent event = Special(key);
+      event.shift = true;
+      return event;
+    };
+    Type(input, "ab");
+    assert(input.handleKey(shifted(ProjectKey::Key::kEscape)) && host.marked.empty() && host.committed.empty() && !input.isComposing());
+    Type(input, "ab");
+    assert(input.handleKey(shifted(ProjectKey::Key::kReturn)) && host.committed == "ab" && host.marked.empty());
+    host.committed.clear();
+
+    // 繁/簡 switched with a code open shows the candidates in the other script at once.
+    local.simplified = LoadSimplified((std::filesystem::path(__FILE__).parent_path() / "../../data/TSCharacters.txt").string());
+    prefs.set(Setting::kSimplified, 1);
+    prefs.set(Setting::kTraditional, 1);
+    Type(input, "wirm");
+    assert(host.panel.rows[0][0] == "國");
+    input.toggleSimplified();
+    assert(host.panel.rows[0][0] == "国" && host.marked == "田戈口一" && press(ProjectKey::Key::kSpace) && host.committed == "国");
+    prefs.remove(Setting::kSimplified);
+    prefs.remove(Setting::kTraditional);
+    host.committed.clear();
+
+    // Both switches turned off with a code open: there is no way back to 倉, so its roots go and the keys are Zhuyin's.
+    Type(input, "ab");
+    prefs.set(Setting::kShiftToggle, 0);
+    prefs.set(Setting::kCapsLockToggle, 0);
+    press(ProjectKey::Key::kSpace);
+    assert(host.marked.empty() && !host.panelVisible && !input.isComposing() && host.committed.find("明") == std::string::npos);
+    assert(input.handleKey(Press("u")) && host.marked == "ㄧ");
+    EscapeAll(input, host);
+    assert(!input.isComposing() && CurrentMode(local) == InputMode::kChinese);
   }
 
   // Without the badge, switching still switches but shows nothing.
@@ -5027,6 +5081,21 @@ int main(int argc, char** argv) {
   assert((controller.candidates() == std::vector<std::string>{"表情", "動物"}) && controller.panel()->selection == 1);
   assert(controller.handleKey(Press("2")) && controller.handleKey(Press("1")) && client.marked == "～～🐶");
   EscapeAll(controller, client);
+  // 倉 has no composition to pick into, so the key is the app's there, after the code's character.
+  {
+    MemorySettings prefs;
+    prefs.set(Setting::kCangjie, 1);
+    prefs.set(Setting::kEmojiList, 1);
+    Environment local = env;
+    local.settings = &prefs;
+    local.englishMode = local.japaneseMode = false;
+    local.cangjieMode = true;
+    FakeClient host;
+    Controller input(local, host);
+    assert(!input.handleKey(emojiKey) && !host.panelVisible && !input.isComposing());
+    Type(input, "ab");
+    assert(!input.handleKey(emojiKey) && host.committed == "明" && !host.panelVisible && !input.isComposing());
+  }
   settings.set(Setting::kEmojiList, 1);
   env.lm->loadEmoji("");
   std::filesystem::remove(emojiPath);

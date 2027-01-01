@@ -211,7 +211,8 @@ void Controller::toggleSimplified() {
   if (env_.appTraditional) env_.appTraditional = WritesSimplified(env_);
   else env_.settings->set(Setting::kTraditional, WritesSimplified(*env_.settings));
   showModeBadge();
-  if (!composer_->isEmpty()) refresh();  // the composition shows in the other script
+  if (!cangjieKeys_.empty()) showCangjie();
+  else if (!composer_->isEmpty()) refresh();  // the composition shows in the other script
 }
 
 void Controller::toggleMode() {

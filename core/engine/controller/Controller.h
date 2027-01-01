@@ -227,6 +227,7 @@ class Controller {
   // characters they spell as the candidate grid's candidates_, with the first selected. The letters are the only
   // composition: composer_ stays empty.
   std::string cangjieKeys_;
+  int cangjieSetting_ = 0;  // Setting::kCangjie as the code was begun
   bool handleCangjie(const KeyEvent& event);
   // What a key does while no code is open: a letter opens one, a mark types as Chinese ones do, the rest as itself.
   bool handleCangjieIdle(const KeyEvent& event);

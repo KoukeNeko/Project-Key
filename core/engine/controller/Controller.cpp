@@ -386,6 +386,7 @@ void Controller::reset() {
   dictation_.interrupt();
   dropRefine();
   composer_->clear();
+  cangjieKeys_.clear();
   choosing_ = false;
   clearTransientState();
   recentText_.clear();
@@ -642,6 +643,7 @@ bool Controller::handleCangjie(const KeyEvent& event) {
     }
     // What sendComposed spaces the character from (Setting::kCjkSpacing), as the first key of a composition reads it.
     if (!open && recentText_.empty() && env_.settings->flag(Setting::kCjkSpacing)) recentText_ = client_.textBeforeCaret();
+    if (!open) cangjieSetting_ = env_.settings->get(Setting::kCangjie);
     cangjieKeys_ += c;
     search();
     return true;
@@ -702,7 +704,8 @@ bool Controller::handleCangjie(const KeyEvent& event) {
     return true;
   }
   // Return sends the letters as typed, or with 送出整句 the selected character, as Tab does.
-  if (event.key == Key::kReturn && plain) {
+  const bool unmodified = !event.control && !event.alt && !event.win;  // Shift changes nothing in these, as in 中
+  if (event.key == Key::kReturn && unmodified) {
     if (listed && env_.settings->get(Setting::kReturnAction) == 1) {
       pickCangjie(selection_);
       return true;
@@ -713,7 +716,7 @@ bool Controller::handleCangjie(const KeyEvent& event) {
     rememberCommitted(letters);
     return true;
   }
-  if (event.key == Key::kBackspace && !event.control && !event.alt && !event.win) {
+  if (event.key == Key::kBackspace && unmodified) {
     if (cangjieKeys_.size() == 1) {
       endCangjie(/*send=*/false);
     } else {
@@ -722,7 +725,7 @@ bool Controller::handleCangjie(const KeyEvent& event) {
     }
     return true;
   }
-  if (event.key == Key::kEscape && plain) {
+  if (event.key == Key::kEscape && unmodified) {
     endCangjie(/*send=*/false);
     return true;
   }
@@ -795,8 +798,11 @@ void Controller::endCangjie(bool send) {
 
 bool Controller::handleKeyEvent(const KeyEvent& original) {
   if (!env_.lm) return false;  // no dictionary loaded, even the bundled one: the keys go to the app
-  // 倉 was turned off with a code open: the roots on screen are no composition of the mode the key is typed in.
-  if (!cangjieKeys_.empty() && CurrentMode(env_) != InputMode::kCangjie) endCangjie(/*send=*/false);
+  // 倉 was turned off, or changed to or from 速成, with a code open: the roots on screen are no code of what the key is
+  // typed in.
+  if (!cangjieKeys_.empty() && (CurrentMode(env_) != InputMode::kCangjie || cangjieSetting_ != env_.settings->get(Setting::kCangjie))) {
+    endCangjie(/*send=*/false);
+  }
   if (lookup_ || (original.control && original.shift && !original.alt && !original.win &&
                   (original.characters == ";" || original.characters == ":") && personal_ &&
                   CurrentMode(env_) == InputMode::kChinese && composer_->isEmpty() && !associated_ &&
@@ -843,6 +849,7 @@ bool Controller::handleKeyEvent(const KeyEvent& original) {
     // With both switches turned off, there is no way back to 中.
     if (CurrentMode(env_) != InputMode::kChinese && !SwitchesMode(*env_.settings, Setting::kShiftToggle) &&
         !SwitchesMode(*env_.settings, Setting::kCapsLockToggle)) {
+      endCangjie(/*send=*/false);
       env_.englishMode = env_.japaneseMode = env_.cangjieMode = false;
     }
     uint64_t loaded = env_.userPhrasesVersion;
@@ -883,7 +890,9 @@ bool Controller::handleKeyEvent(const KeyEvent& original) {
     event.shift = false;
   }
 
-  if (event.emojiList && !env_.englishMode && !choosing_ && !composer_->hasPendingReading() && openSymbolList("_emoji_groups_alone")) {
+  // 倉 has no composition for what is picked to go into.
+  if (event.emojiList && !env_.englishMode && CurrentMode(env_) != InputMode::kCangjie && !choosing_ &&
+      !composer_->hasPendingReading() && openSymbolList("_emoji_groups_alone")) {
     return true;
   }
   // Ctrl 輸入標點: it goes on as Shift's punctuation does, the Ctrl in the event keeping the key from typing Zhuyin.
