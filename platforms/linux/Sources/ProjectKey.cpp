@@ -117,8 +117,8 @@ enum class SimplifiedKeyboardLayout { Same, PROJECTKEY_LAYOUTS };
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(SimplifiedKeyboardLayout, N_("與繁體相同"), PROJECTKEY_LAYOUT_NAMES);
 enum class PunctuationWidth { Full, Half, Custom };  // Setting::kHalfWidthPunctuation
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(PunctuationWidth, N_("全形"), N_("半形"), N_("自訂"));
-enum class SpaceAction { Choose, Space, Commit, Nothing };  // Setting::kSpaceAction
-FCITX_CONFIG_ENUM_NAME_WITH_I18N(SpaceAction, N_("選字"), N_("輸入空白"), N_("送出整句"), N_("無動作"));
+enum class SpaceAction { Choose, Space, Commit, Nothing, Insert };  // Setting::kSpaceAction
+FCITX_CONFIG_ENUM_NAME_WITH_I18N(SpaceAction, N_("選字"), N_("輸入空白"), N_("送出整句"), N_("無動作"), N_("插入空白，繼續組字"));
 enum class ReturnAction { AsShown, Commit };  // Setting::kReturnAction
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(ReturnAction, N_("原樣送出"), N_("送出整句"));
 enum class AddWordCursor { SelectionEnd, CompositionEnd, Stay };  // Setting::kAddWordCursor

@@ -256,7 +256,7 @@ std::wstring SettingsWindow::DiagnosticsReport() {
   choice(L"SpeechJapanese", legacySpeech == 2 ? 1 : legacySpeech, {L"台灣黑熊", L"Qwen3-ASR"});
   choice(L"CandidatePosition", 0, {L"游標後", L"游標前"});
   choice(L"SelectionKeys", 0, {L"123456789", L"asdfghjkl", L"asdfgzxcvb", L"自訂"});
-  choice(L"SpaceAction", 0, {L"選字", L"輸入空白", L"送出整句", L"無動作"});
+  choice(L"SpaceAction", 0, {L"選字", L"輸入空白", L"送出整句", L"無動作", L"插入空白，繼續組字"});
   choice(L"ReturnAction", 0, {L"原樣送出", L"送出整句"});
   choice(L"AddWordCursor", 0, {L"移到選取尾端", L"移到句尾", L"停在原地"});
   choice(L"Vertical", 0, {L"橫式", L"直式"});

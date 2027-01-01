@@ -373,6 +373,7 @@ class Controller {
   // Sends the English a romanization's keys are taken for, when this key accepts it.
   bool acceptRoman(const KeyEvent& event);
   bool composingSpace(bool empty);
+  bool spacesEnglish() const;  // whether Space goes on with the English phrase before it
   bool composingDown();
   bool composingReturn(const KeyEvent& event);
   bool composingBackspace();
@@ -398,8 +399,10 @@ class Controller {
   // The rows of candidates_ the panel shows, the selection's row labeled, as rowStarts_ packs them.
   void fillGrid(PanelContent& content);
   size_t defaultSegment() const;
-  // What Down and Right open: the word the typing row shows, not a doubtful one elsewhere (#284).
-  size_t shownSegment() const;
+  // What Down and Right open: the word the typing row shows, not a doubtful one elsewhere (#284). None with only spaces.
+  std::optional<size_t> shownSegment() const;
+  // The last segment, or the word before the spaces at the end, which have nothing to choose (#311).
+  size_t lastWordStart() const;
   // Pinyin advances through unconfirmed words until the user explicitly moves the cursor.
   bool choosingPrefix() const;
   // The target shared by the typing row and the keys that open it.

@@ -93,10 +93,10 @@ bool ZhuyinComposer::insertSpaceSlot() {
   return insertReading(std::string(kLiteral) + " ", "", SlotMeta{std::string(1, kSoftSpace), true, false, false, false, {}});
 }
 
-bool ZhuyinComposer::insertEnglishSpace() {
+bool ZhuyinComposer::insertEnglishSpace(bool repeats) {
   if (!mixedActive() || grid_.cursor() != meta_.size() || !trailingPureEnglish()) return false;
   // Consume repeated Space without inserting another separator or opening candidates.
-  if (meta_.back().rawKeys == std::string(1, kSoftSpace)) return true;
+  if (!repeats && meta_.back().rawKeys == std::string(1, kSoftSpace)) return true;
   // Keep the separator editable while allowing the next word to join an English phrase.
   if (!insertSpaceSlot()) return false;
   runnerUps_.clear();
@@ -1576,7 +1576,7 @@ void ZhuyinComposer::addWordEdge(KeyRun& run, size_t i, size_t j, const std::str
     for (size_t ws = 0; ws <= typed.size();) {
       size_t we = typed.find(' ', ws);
       if (we == std::string::npos) we = typed.size();
-      if (we - ws < 2) {
+      if (we - ws == 1) {  // none between repeated spaces
         shortWord = true;
         break;
       }
@@ -1596,6 +1596,11 @@ void ZhuyinComposer::addWordEdge(KeyRun& run, size_t i, size_t j, const std::str
       size_t we = typed.find(' ', ws);
       if (we == std::string::npos) we = typed.size();
       std::string tok = typed.substr(ws, we - ws);
+      if (tok.empty()) {  // a repeated space
+        assembled += ' ';
+        ws = we + 1;
+        continue;
+      }
       std::optional<std::string> w = englishOf(tok, 0);
       if (!w) {
         allWords = false;
@@ -1777,7 +1782,8 @@ void ZhuyinComposer::addEnglishEdges(KeyRun& run, size_t i) const {
     if (j - i > kMaxDomainLength) break;
     if (lastCh == ' ' || lastCh == kSoftSpace || lastCh == '.' || (lastCh == '-' && j != N)) continue;
     std::string typed = ReplaceSoftSpaces(rawKeys.substr(i, j - i));
-    if (typed.find("  ") != std::string::npos) break;
+    // Only soft spaces repeat within a phrase (insertEnglishSpace).
+    if (typed.find("  ") != std::string::npos && rawKeys.find(' ', i) < j) break;
     if (typed.size() + (cap ? 1 : 0) < 2) continue;
     if (typed.find_first_of(".-") != std::string::npos) addPunctuatedEdge(run, i, j, typed, cap);
     else addWordEdge(run, i, j, typed, cap);

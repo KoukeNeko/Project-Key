@@ -1613,7 +1613,7 @@ inline const std::vector<Group>& Groups() {
            {Row::kToggle, "WheelScroll", "滾輪捲動候選列", "在候選視窗上捲動時逐列移動"},
            {Row::kHeading, "", "組字與送出"},
            {Row::kChoice, "SpaceAction", "空白鍵", "設定組字時的空白鍵功能。注音尚未輸入完整時，空白鍵一律輸入第一聲。選擇「無動作」時，按 ↓ 選字。",
-            {"選字", "輸入空白", "送出整句", "無動作"}},
+            {"選字", "輸入空白", "送出整句", "無動作", "插入空白，繼續組字"}},
            {Row::kChoice, "ReturnAction", "Enter 鍵", "組字時按 Enter 的動作；送出整句會把沒加聲調的音節也換成字", {"原樣送出", "送出整句"}},
            {Row::kChoice, "AddWordCursor", "加詞後游標", "組字時用 Shift+方向鍵加入自訂詞後的游標位置", {"移到選取尾端", "移到句尾", "停在原地"}},
        }},

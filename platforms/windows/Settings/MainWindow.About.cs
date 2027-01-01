@@ -114,7 +114,7 @@ public sealed partial class MainWindow {
     Choice("SpeechJapanese", legacySpeech == 2 ? 1 : legacySpeech, ["台灣黑熊", "Qwen3-ASR"]);
     Choice("CandidatePosition", 0, ["游標後", "游標前"]);
     Choice("SelectionKeys", 0, ["123456789", "asdfghjkl", "asdfgzxcvb", "自訂"]);
-    Choice("SpaceAction", 0, ["選字", "輸入空白", "送出整句", "無動作"]);
+    Choice("SpaceAction", 0, ["選字", "輸入空白", "送出整句", "無動作", "插入空白，繼續組字"]);
     Choice("ReturnAction", 0, ["原樣送出", "送出整句"]);
     Choice("AddWordCursor", 0, ["移到選取尾端", "移到句尾", "停在原地"]);
     Choice("Vertical", 0, ["橫式", "直式"]);

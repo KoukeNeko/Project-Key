@@ -585,9 +585,7 @@ void Controller::showEnglishHint(char deleted) {
 void Controller::trackZhuyin(const KeyEvent& event) {
   char c = SingleCharacter(event);
   bool englishSpace = !choosing_ && !event.shift && !event.control && !event.numpad &&
-                      event.key == Key::kSpace && !japanese_ && !boBan() &&
-                      env_.settings->get(Setting::kSpaceAction) == 0 && zhuyinComposer() &&
-                      zhuyinComposer()->trailingPureEnglish();
+                      event.key == Key::kSpace && spacesEnglish();
   bool mixedCapital = !choosing_ && event.shift && !event.control && !event.numpad && !env_.fullWidth &&
                       !composer_->isEmpty() && c >= 'A' && c <= 'Z' && zhuyinComposer() &&
                       zhuyinComposer()->acceptsMixedCapital(c);

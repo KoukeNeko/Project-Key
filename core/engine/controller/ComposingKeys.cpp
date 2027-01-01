@@ -101,6 +101,12 @@ bool Controller::acceptRoman(const KeyEvent& event) {
   return false;
 }
 
+bool Controller::spacesEnglish() const {
+  if (japanese_ || boBan() || !zhuyinComposer() || !zhuyinComposer()->trailingPureEnglish()) return false;
+  const int action = env_.settings->get(Setting::kSpaceAction);
+  return action == 0 || (action == 4 && !env_.fullWidth);
+}
+
 bool Controller::composingSpace(bool empty) {
   // Space accepts the sentence. The first tone is 1, and Down opens the candidates. With numbered
   // words, it first goes through them one at a time.
@@ -142,8 +148,7 @@ bool Controller::composingSpace(bool empty) {
     refresh();
     return true;
   }
-  if (!japanese_ && !romanized() && !boBan() && env_.settings->get(Setting::kSpaceAction) == 0 &&
-      zhuyinComposer() && zhuyinComposer()->trailingPureEnglish() && zhuyinComposer()->insertEnglishSpace()) {
+  if (spacesEnglish() && zhuyinComposer()->insertEnglishSpace(env_.settings->get(Setting::kSpaceAction) == 4)) {
     typed_ = true;
     refresh();
     return true;
@@ -180,6 +185,12 @@ bool Controller::composingSpace(bool empty) {
       break;
     case 3:  // 無動作
       break;
+    case 4:  // 插入空白，繼續組字
+      if (composer_->insertLiteral(env_.fullWidth ? FullWidth(' ') : std::string(" "))) {
+        zhuyinEdited_ = true;  // zhuyinKeys_ has no such space: what Tab made of them would drop it
+        refresh();
+      }
+      break;
     default:
       startChoosingAt(defaultSegment());
   }
@@ -215,7 +226,7 @@ bool Controller::composingDown() {
   settleRefine();  // before the word to list is looked up: the rerank may start it elsewhere
   // A numbered column highlights its first word already, so Down moves on from it.
   if (digitsPick() && rowSegment_ && env_.settings->flag(Setting::kVertical)) startChoosingAtNext();
-  else startChoosingAt(shownSegment());
+  else if (std::optional<size_t> start = shownSegment()) startChoosingAt(*start);
   return true;
 }
 
