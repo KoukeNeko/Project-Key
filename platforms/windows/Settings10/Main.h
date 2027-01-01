@@ -160,6 +160,8 @@ class SettingsWindow : public XamlWindow {
   // Puts each bound control back to its default once the settings are gone, without writing it.
   std::vector<std::function<void()>> showDefaults_;
   bool quiet_ = false;  // the window, not the user, changes a control: nothing is written
+  // 自我診斷's [Settings]: every switch and picker bound, as what is stored now, else what its control shows.
+  std::vector<std::pair<std::wstring, std::function<std::wstring()>>> reported_;
   // The bound controls, and the cards BindAvailability enables or hides, by their settings' names.
   std::map<std::wstring, ToggleSwitch> toggles_;
   std::map<std::wstring, ComboBox> combos_;
