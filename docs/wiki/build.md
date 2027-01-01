@@ -65,7 +65,7 @@ McBopomofo 是必要相依元件，由 macOS、Linux 與 iOS 的建置指令碼�
 
 `settings-rules.py` 將設定項目之間的規則產生到各平台的設定程式碼。產生結果已提交到儲存庫，一般建置不會執行，CI 以 `--check` 檢查是否過期。`settings-search.py` 以同樣方式產生 macOS 設定視窗的搜尋清單，`licenses.py` 則從 `THIRD_PARTY_NOTICES.md` 產生設定視窗的授權內容。
 
-來源：[tools/compile-lexicon.py:11-71]() [tools/fetch-contributors.py:102-171]() [platforms/macos/build.sh:90-94]() [platforms/linux/CMakeLists.txt:222-226]() [tools/settings-rules.py:9-48]() [tools/settings-search.py:1-16]()
+來源：[tools/compile-lexicon.py:11-71]() [tools/fetch-contributors.py:101-169]() [platforms/macos/build.sh:90-94]() [platforms/linux/CMakeLists.txt:222-226]() [tools/settings-rules.py:9-48]() [tools/settings-search.py:1-16]()
 
 ## macOS
 
