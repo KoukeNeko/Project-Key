@@ -989,6 +989,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
   // The pool a key's sentence model waits on, as the thread that waits.
   const bool backgroundRefine = ExperimentFlag(L"BackgroundRefine");
   SentenceModel::SetWorkerStart(PrioritizeTypingThread, backgroundRefine);
+  KeepKeyboardLayout(gSettings);  // before the models load: install.ps1 opens a settings window meanwhile
   // The installed models, or newer ones the settings app downloaded.
   if (!UseNewestModels()) {
     Log(L"cannot load data.txt");

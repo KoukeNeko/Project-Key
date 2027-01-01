@@ -1479,6 +1479,7 @@ inline const Row kCheckForUpdatesRow{Row::kToggle, "CheckForUpdates", "自動檢
 // A page of the settings window, listed in its sidebar under its icon (a theme's icon name).
 inline constexpr char kInputSettings[] = "中文";
 inline constexpr char kLearning[] = "詞庫與學習";
+inline constexpr char kStatistics[] = "打字統計";  // left out of 自我診斷
 
 struct Group {
   const char* title;
@@ -1534,7 +1535,7 @@ inline const std::vector<Group>& Groups() {
       {"日文", "あ",
        {
            {Row::kHeading, "", "日文設定"},
-           {Row::kChoice, "Japanese", "日文輸入（Beta）", "多一個「あ」模式：打羅馬字、注音或かな成假名與漢字，打錯中、日模式時按 Tab 轉換", {"關閉", "羅馬字", "注音", "かな"}, {"關閉", "羅馬字（shi：し）", "注音（ㄒㄧ：し）", "JIS かな（d：し）"}},
+           {Row::kChoice, "Japanese", "日文輸入（Beta）", "以羅馬字、注音或かな輸入日文，模式錯誤時可按 Tab 轉換", {"關閉", "羅馬字", "注音", "かな"}, {"關閉", "羅馬字（shi：し）", "注音（ㄒㄧ：し）", "JIS かな（d：し）"}},
            {Row::kToggle, "JapanesePrivate", "日文隱私模式", "停用日文選字學習、打字統計和再變換"},
            {Row::kToggle, "JapaneseTraditional", "日文傳統變換", "先顯示假名，按空白鍵才轉換漢字"},
        }},
@@ -1661,7 +1662,7 @@ inline const std::vector<Group>& Groups() {
            {Row::kToggle, "TextSnippetsInEnglish", "英文模式也啟用", "在英文模式下輸入代碼時也能按 Tab 展開文字範本", {}, {}, "TextSnippets"},
            {Row::kSnippets, "", "範本清單"},
        }},
-      {"打字統計", "x-office-spreadsheet-symbolic",
+      {kStatistics, "x-office-spreadsheet-symbolic",
        {
            {Row::kToggle, "TypingStats", "本機打字統計", "只計算小鍵收到的按鍵和送出字數。不儲存文字、按鍵順序或上傳資料"},
            {Row::kChoice, "SwitchLife", "單鍵敲擊提醒", "各鍵累計達到指定次數時提醒，僅供估算",

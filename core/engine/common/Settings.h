@@ -32,7 +32,7 @@ enum class Setting {
   kGridColumns,         // candidates per row: 0 to 3 for 6 to 9 columns
   kRowWidth,            // 候選列寬度: 0 自動, the row shown folded packs its candidates at their own width; 1 固定, always on the grid's
   kKeyboardLayout,      // 0 大千, 1 倚天, 2 許氏, 3 倚天 26 鍵, 4 IBM; from 5 the romanizations in Romanization's
-                        // order: 5 漢語拼音 to 15 德式拼音, then 16 微軟雙拼 to 23 國標雙拼
+                        // order: 5 漢語拼音 to 15 德式拼音, then 16 微軟雙拼 to 22 拼音加加雙拼
   kDictation,           // 語音輸入: holding the right Alt (Option) key records, and what was said is typed (SpeechModel.h)
   kSimplified,          // 簡體中文: the switch between 繁 and 簡 is offered, and what goes to the app is Simplified (SimplifiedClient) unless kTraditional
   kSimplifiedToggle,    // the platform's shortcut switches kTraditional

@@ -602,7 +602,7 @@ struct SettingsForm: View {
     add(.english, "啟用", "英文\t關閉後，切換語言時會略過英文")
     add(.english, "⇪ 切換英文", "英文\t切換英文與上次使用的語言。關閉 ⇧ 切換時可輪流切換所有語言", englishMode)
     add(.english, "整段英文優先", "英文\t開頭可當注音時，「up next」列在「next」前", zhuyinToEnglish || mixedInputActive)
-    add(.japanese, "日文輸入（Beta）", "日文\t關閉\t羅馬字（shi：し）\t注音（ㄒㄧ：し）\tJIS かな（d：し）\t多一個「あ」模式：打羅馬字、注音或かな成假名與漢字，打錯中、日模式時按 ⇥ 轉換")
+    add(.japanese, "日文輸入（Beta）", "日文\t關閉\t羅馬字（shi：し）\t注音（ㄒㄧ：し）\tJIS かな（d：し）\t以羅馬字、注音或かな輸入日文，模式錯誤時可按 ⇥ 轉換")
     add(.japanese, "日文隱私模式", "日文", japaneseOn)
     add(.japanese, "日文傳統變換", "日文\t先顯示假名，按空白鍵才轉換漢字", japaneseOn)
     add(.mode, "單按 ⇧ 切換語言", "切換語言\t單按回到上次使用的語言，連按可輪流切換已啟用的語言")
@@ -735,7 +735,7 @@ struct SettingsForm: View {
   @State private var diagnosticReport = ""
   @State private var copyStatus = ""
 
-  // Only typed switches and known options. Never serialize the defaults domain.
+  // Every switch and picker of the window but 打字統計's. Never serialize the defaults domain: its text may be personal.
   private func diagnostics() -> String {
     #if arch(arm64)
     let arch = "arm64"
@@ -746,80 +746,88 @@ struct SettingsForm: View {
     var lines = ["Project Key Diagnostics v1", "Version: \(currentVersion)",
                  "Platform: macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion) \(arch)",
                  "Framework: InputMethodKit", "", "[Settings]"]
-    func choice(_ key: String, _ index: Int, _ options: [String]) {
-      lines.append(key + ": " + (options.indices.contains(index) ? options[index] : "unknown"))
+    func flag(_ key: String, _ value: Bool) { lines.append("\(key): \(value)") }
+    // An option by its text; a number none of them has, as it is.
+    func choice(_ key: String, _ value: Int, _ options: [Int: String]) { lines.append("\(key): \(options[value] ?? String(value))") }
+    var layouts = [-1: "與繁體相同"]
+    for method in Self.inputMethods {
+      for (index, layout) in method.layouts.enumerated() {
+        layouts[method.first + index] = method.name == "雙拼" ? layout + method.name : layout
+      }
     }
-    let layouts = Self.inputMethods.flatMap { method in
-      method.layouts.map { method.first == 16 ? $0 + "雙拼" : $0 }
-    }
-    choice("KeyboardLayout", keyboardLayout, layouts)
-    if simplifiedKeyboardLayout == -1 { lines.append("SimplifiedKeyboardLayout: 與繁體相同") }
-    else { choice("SimplifiedKeyboardLayout", simplifiedKeyboardLayout, layouts) }
-    lines.append("CompositionLimit: \(compositionLimit)")
-    lines.append("InputWindowScale: \(inputWindowScale)")
-    let flags: [(String, Bool)] = [
-      ("TraditionalChinese", traditional),
-      ("Simplified", simplified),
-      ("EnglishMode", englishMode),
-      ("BoBan", boBan),
-      ("OmitTones", omitTones),
-      ("DigitPicks", digitPicks),
-      ("ShuangpinKeys", shuangpinKeys),
-      ("Abbreviated", abbreviated),
-      ("FuzzySounds", fuzzySounds),
-      ("MixedInput", mixedInput),
-      ("ZhuyinKeys", zhuyinKeys),
-      ("CjkSpacing", cjkSpacing),
-      ("ZhuyinReconversion", zhuyinReconversion),
-      ("CapsLockToggle", capsLockToggle),
-      ("EnglishPhraseFirst", englishPhraseFirst),
-      ("JapanesePrivate", japanesePrivate),
-      ("JapaneseTraditional", japaneseTraditional),
-      ("ModePerApp", modePerApp),
-      ("ShowModeOnFocus", showModeOnFocus),
-      ("Juche", juche),
-      ("ShiftToggle", shiftToggle),
-      ("SimplifiedToggle", simplifiedToggle),
-      ("FullWidthToggle", fullWidthToggle),
-      ("BackslashKey", backslashKey),
-      ("SymbolKeyboard", symbolKeyboard),
-      ("EmojiList", emojiList),
-      ("EnglishToZhuyin", englishToZhuyin),
-      ("ZhuyinToEnglish", zhuyinToEnglish),
-      ("TabSwitchesMode", tabSwitchesMode),
-      ("Dictation", dictation),
-      ("NextDoubtful", nextDoubtful),
-      ("KeypadPicks", keypadPicks),
-      ("TypingCandidates", typingCandidates),
-      ("ShowModeBadge", showModeBadge),
-      ("ShowWidthFill", showWidthFill),
-      ("InputWindow", inputWindow),
-      ("RememberChoices", rememberChoices),
-      ("TextSnippets", textSnippets),
-      ("TextSnippetsInEnglish", textSnippetsInEnglish),
-      ("WheelScroll", wheelScroll),
-      ("TabIntercept", tabIntercept),
-    ]
-    for (key, value) in flags { lines.append("\(key): \(value)") }
-    choice("Japanese", japanese, ["關閉", "羅馬字", "注音", "かな"])
-    choice("ShiftSide", shiftSide, ["左右皆可", "左 Shift", "右 Shift"])
-    choice("ControlPunctuation", controlPunctuation, ["Shift", "Ctrl"])
-    choice("HalfWidthPunctuation", halfWidthPunctuation, ["全形", "半形", "自訂"])
-    choice("AutomaticSpeech", automaticSpeech ? 1 : 0, ["關閉", "開啟"])
-    choice("SpeechChinese", speechChinese, ["台灣黑熊", "Qwen3-ASR"])
-    choice("SpeechEnglish", speechEnglish, ["台灣黑熊", "Qwen3-ASR"])
-    choice("SpeechJapanese", speechJapanese, ["台灣黑熊", "Qwen3-ASR"])
-    choice("CandidatePosition", candidatePosition, ["游標後", "游標前"])
-    choice("SelectionKeys", selectionKeys, ["123456789", "asdfghjkl", "asdfgzxcvb", "自訂"])
-    choice("SpaceAction", spaceAction, ["選字", "輸入空白", "送出整句", "無動作", "插入空白，繼續組字"])
-    choice("ReturnAction", returnAction, ["原樣送出", "送出整句"])
-    choice("AddWordCursor", addWordCursor, ["移到選取尾端", "移到句尾", "停在原地"])
-    choice("Vertical", vertical, ["橫式", "直式"])
-    choice("GridColumns", gridColumns, ["6", "7", "8", "9"])
-    choice("RowWidth", rowWidth, ["自動", "固定"])
-    choice("ProofPreview", proofPreview, ["永遠", "有可疑字時", "關閉"])
-    choice("ChoosingProof", choosingProof, ["永遠", "有可疑字時", "關閉"])
-    choice("Appearance", appearance, ["深色", "LiquidGlass", "淺色", "自動"])
+    // Generated by tools/settings-search.py (report)
+    flag(PKTraditionalChineseKey, traditional)
+    choice(PKKeyboardLayoutKey, keyboardLayout, layouts)
+    flag(PKSimplifiedKey, simplified)
+    choice(PKSimplifiedKeyboardLayoutKey, simplifiedKeyboardLayout, layouts)
+    flag(PKBoBanKey, boBan)
+    flag(PKOmitTonesKey, omitTones)
+    flag("ZhuyinReconversion", zhuyinReconversion)
+    flag(PKDigitPicksKey, digitPicks)
+    choice(PKCompositionLimitKey, compositionLimit, [0: "不限", 2: "2 個音節", 4: "4 個音節", 8: "8 個音節", 16: "16 個音節", 32: "32 個音節"])
+    flag(PKShuangpinKeysKey, shuangpinKeys)
+    flag(PKAbbreviatedKey, abbreviated)
+    flag(PKFuzzySoundsKey, fuzzySounds)
+    flag(PKMixedInputKey, mixedInput)
+    flag(PKZhuyinKeysKey, zhuyinKeys)
+    flag(PKCjkSpacingKey, cjkSpacing)
+    flag(PKEnglishModeKey, englishMode)
+    flag(PKCapsLockToggleKey, capsLockToggle)
+    flag(PKEnglishPhraseFirstKey, englishPhraseFirst)
+    choice(PKJapaneseKey, japanese, [0: "關閉", 1: "羅馬字（shi：し）", 2: "注音（ㄒㄧ：し）", 3: "JIS かな（d：し）"])
+    flag("JapanesePrivate", japanesePrivate)
+    flag("JapaneseTraditional", japaneseTraditional)
+    flag(PKShiftToggleKey, shiftToggle)
+    choice(PKShiftSideKey, shiftSide, [0: "左右皆可", 1: "左 ⇧", 2: "右 ⇧"])
+    flag(PKSimplifiedToggleKey, simplifiedToggle)
+    flag(PKFullWidthToggleKey, fullWidthToggle)
+    choice(PKControlPunctuationKey, controlPunctuation, [0: "⇧", 1: "⌃"])
+    choice(PKHalfWidthPunctuationKey, halfWidthPunctuation, [0: "全形", 1: "半形", 2: "自訂"])
+    flag(PKBackslashKeyKey, backslashKey)
+    flag(PKSymbolKeyboardKey, symbolKeyboard)
+    flag(PKEmojiListKey, emojiList)
+    flag(PKEnglishToZhuyinKey, englishToZhuyin)
+    flag(PKZhuyinToEnglishKey, zhuyinToEnglish)
+    flag(PKTabSwitchesModeKey, tabSwitchesMode)
+    flag(PKTabInterceptKey, tabIntercept)
+    flag(PKDictationKey, dictation)
+    flag(PKAutomaticSpeechKey, automaticSpeech)
+    choice(PKSpeechChineseKey, speechChinese, [0: "台灣黑熊", 1: "Qwen3-ASR"])
+    choice(PKSpeechEnglishKey, speechEnglish, [0: "台灣黑熊", 1: "Qwen3-ASR"])
+    choice(PKSpeechJapaneseKey, speechJapanese, [0: "台灣黑熊", 1: "Qwen3-ASR"])
+    flag(PKOcrKey, ocr)
+    choice(PKOcrActionKey, ocrAction, [0: "複製到剪貼簿", 1: "複製並輸入至游標處", 2: "僅輸入至游標處"])
+    flag(PKOcrKeepLineBreaksKey, ocrKeepLineBreaks)
+    flag(PKOcrQrCodeKey, ocrQrCode)
+    choice(PKOcrEngineKey, ocrEngine, [0: "系統內建", 1: "本機離線模型"])
+    flag(PKTypingCandidatesKey, typingCandidates)
+    choice(PKVerticalKey, vertical, [0: "橫式", 1: "直式"])
+    choice(PKGridColumnsKey, gridColumns, [0: "6", 1: "7", 2: "8", 3: "9"])
+    choice(PKRowWidthKey, rowWidth, [0: "自動", 1: "固定"])
+    choice(PKCandidateSizeKey, candidateSize, [:])
+    choice(PKAppearanceKey, appearance, [3: "自動", 2: "淺色", 0: "深色", 1: "Liquid Glass"])
+    flag(PKShowModeBadgeKey, showModeBadge)
+    flag(PKShowWidthFillKey, showWidthFill)
+    choice(PKProofPreviewKey, proofPreview, [0: "永遠", 1: "有可疑字時", 2: "關閉"])
+    choice(PKChoosingProofKey, choosingProof, [0: "永遠", 1: "有可疑字時", 2: "關閉"])
+    flag(PKInputWindowKey, inputWindow)
+    choice(PKInputWindowScaleKey, inputWindowScale, [80: "80%", 100: "100%", 120: "120%", 150: "150%", 175: "175%", 200: "200%"])
+    choice(PKCandidatePositionKey, candidatePosition, [0: "游標後（Windows）", 1: "游標前（macOS）"])
+    flag(PKNextDoubtfulKey, nextDoubtful)
+    choice(PKSelectionKeysKey, selectionKeys, [0: "123456789", 1: "asdfghjkl", 2: "asdfgzxcvb", 3: "自訂"])
+    flag(PKKeypadPicksKey, keypadPicks)
+    flag(PKWheelScrollKey, wheelScroll)
+    choice(PKSpaceActionKey, spaceAction, [0: "選字", 1: "輸入空白", 2: "送出整句", 3: "無動作", 4: "插入空白，繼續組字"])
+    choice(PKReturnActionKey, returnAction, [0: "原樣送出", 1: "送出整句"])
+    choice(PKAddWordCursorKey, addWordCursor, [0: "移到選取尾端", 1: "移到句尾", 2: "停在原地"])
+    flag(PKRememberChoicesKey, rememberChoices)
+    flag(PKTextSnippetsKey, textSnippets)
+    flag(PKTextSnippetsInEnglishKey, textSnippetsInEnglish)
+    flag(PKModePerAppKey, modePerApp)
+    flag(PKShowModeOnFocusKey, showModeOnFocus)
+    flag(PKJucheKey, juche)
+    flag(PKCheckForUpdatesKey, checkForUpdates)
+    // End generated report
     lines += ["", "[Speech]", "BlackBearInstalled: \(blackBear.hasInstalledVersion)", "QwenInstalled: \(qwen.hasInstalledVersion)"]
     return lines.joined(separator: "\n")
   }
@@ -1197,7 +1205,7 @@ struct SettingsForm: View {
         Text(ui("JIS かな（d：し）")).tag(3)
       } label: {
         SettingTitle("日文輸入（Beta）")
-        Text(ui("多一個「あ」模式：打羅馬字、注音或かな成假名與漢字，打錯中、日模式時按 ⇥ 轉換"))
+        Text(ui("以羅馬字、注音或かな輸入日文，模式錯誤時可按 ⇥ 轉換"))
       }
       if japaneseOn {
         Toggle(isOn: $japanesePrivate) { SettingTitle("日文隱私模式") }
@@ -3650,7 +3658,7 @@ private let interfaceMessages: [String: [String]] = [
   "關閉後，切換語言時會略過英文": ["关闭后，切换语言时会略过英语", "Skip English when disabled", "オフの場合は英語をスキップします"],
   "切換英文與上次使用的語言。關閉 Shift 切換時可輪流切換所有語言": ["切换英语与上次使用的语言。关闭 Shift 切换时可轮流切换所有语言", "Switch between English and the previous language. Cycle through all languages if Shift switching is off.", "英語と前の言語を切り替えます。Shift 切り替えがオフの場合は全言語を順番に切り替えます"],
   "開頭可當注音時，「up next」列在「next」前": ["开头可当注音时，“up next”列在“next”前", "Rank “up next” before “next” when the first letters also match Zhuyin.", "先頭が注音としても読める場合に「next」より「up next」を優先します"],
-  "多一個「あ」模式：打羅馬字、注音或かな成假名與漢字，打錯中、日模式時按 Tab 轉換": ["多一个“あ”模式：打罗马字、注音或かな成假名与汉字，打错中、日模式时按 Tab 转换", "Use Romaji, Zhuyin or kana to enter Japanese. Press Tab to correct the input mode.", "ローマ字、注音、かなで日本語を入力。入力モードを間違えたら Tab で変換します"],
+  "以羅馬字、注音或かな輸入日文，模式錯誤時可按 Tab 轉換": ["以罗马字、注音或かな输入日语，模式错误时可按 Tab 转换", "Use Romaji, Zhuyin or kana to enter Japanese. Press Tab to correct the input mode.", "ローマ字、注音、かなで日本語を入力。入力モードを間違えたら Tab で変換します"],
   "停用日文選字學習、打字統計和再變換": ["停用日语选字学习、打字统计和再变换", "Disable Japanese learning, statistics and reconversion.", "日本語の学習、統計、再変換を無効にします"],
   "先顯示假名，按空白鍵才轉換漢字": ["先显示假名，按空格键才转换汉字", "Show kana first and press Space to convert to kanji.", "かなを表示してからスペースで漢字に変換します"],
   "單按回到上次使用的語言，連按可輪流切換已啟用的語言": ["轻按回到上次使用的语言，连按可轮流切换已启用的语言", "Tap to return to the previous language. Tap repeatedly to cycle through enabled languages.", "一度押すと前の言語に戻り、連打すると有効な言語を順に切り替えます"],
@@ -3935,7 +3943,7 @@ private let interfaceMessages: [String: [String]] = [
   "右 ⇧": ["右 ⇧", "Right ⇧", "右 ⇧"],
   "跨語言轉換（⇥）": ["跨语言转换（⇥）", "Language conversion (⇥)", "言語変換（⇥）"],
   "切換英文與上次使用的語言。關閉 ⇧ 切換時可輪流切換所有語言": ["切换英语与上次使用的语言。关闭 ⇧ 切换时可轮流切换所有语言", "Switch between English and the previous language. Cycle through all languages if ⇧ switching is off.", "英語と前の言語を切り替えます。⇧ 切り替えがオフの場合は全言語を順番に切り替えます"],
-  "多一個「あ」模式：打羅馬字、注音或かな成假名與漢字，打錯中、日模式時按 ⇥ 轉換": ["多一个“あ”模式：打罗马字、注音或かな成假名与汉字，打错中、日模式时按 ⇥ 转换", "Use Romaji, Zhuyin or kana to enter Japanese. Press ⇥ to correct the input mode.", "ローマ字、注音、かなで日本語を入力。入力モードを間違えたら ⇥ で変換します"],
+  "以羅馬字、注音或かな輸入日文，模式錯誤時可按 ⇥ 轉換": ["以罗马字、注音或かな输入日语，模式错误时可按 ⇥ 转换", "Use Romaji, Zhuyin or kana to enter Japanese. Press ⇥ to correct the input mode.", "ローマ字、注音、かなで日本語を入力。入力モードを間違えたら ⇥ で変換します"],
   "用英文輸入 ji3，按 ⇥ 成「我」，開日文時 kitte 成「切手」": ["用英语输入 ji3，按 ⇥ 成“我”，开日语时 kitte 成“切手”", "Type ji3 in English and press ⇥ for 我, or kitte for 切手 with Japanese enabled.", "英語で ji3 と入力し ⇥ で「我」に変換。日本語が有効なら kitte で「切手」に変換します"],
   "中文或日文（羅馬字）模式打的 hello 按 ⇥ 成英文，注音也列入候選": ["中文或日语（罗马字）模式打的 hello 按 ⇥ 成英语，注音也列入候选", "Press ⇥ to convert hello to English in Chinese or Romaji mode. Zhuyin is also offered.", "中国語・ローマ字モードで hello を ⇥ で英語に変換。注音も候補に表示します"],
   "組字時用 ⇧+方向鍵加入自訂詞後的游標位置": ["组字时用 ⇧+方向键添加自定义词后的光标位置", "Cursor position after adding a word with ⇧ and arrow keys.", "⇧ と矢印で単語を追加した後のカーソル位置です"],

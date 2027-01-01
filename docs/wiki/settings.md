@@ -39,7 +39,7 @@ macOS 另將 `CandidatePosition` 的預設值改為 1；iOS 固定使用 1，並
 | 工具 | 來源 | 產出 |
 | --- | --- | --- |
 | `tools/settings-rules.py` | `RULES` | 設定之間的顯示條件，寫入 macOS、Linux 與兩套 Windows 設定介面 |
-| `tools/settings-search.py` | `SettingsForm.swift` 的設定列 | macOS 設定搜尋所用的清單 |
+| `tools/settings-search.py` | `SettingsForm.swift` 的設定列 | macOS 設定搜尋與自我診斷所用的清單 |
 | `tools/ui/generate.py` | `messages.txt` | 繁體中文、簡體中文、英文與日文介面文字 |
 | `tools/licenses.py` | `THIRD_PARTY_NOTICES.md` 與 `LICENSE` | 「關於」頁的授權內容，寫入 `core/data/licenses.json` |
 

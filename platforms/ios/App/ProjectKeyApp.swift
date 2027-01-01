@@ -118,7 +118,7 @@ struct ContentView: View {
             Text("注音（ㄒㄧ：し）").tag(2)
           } label: {
             Text("日文輸入（Beta）")
-            Text("鍵盤多一個「あ」鍵：打羅馬字或注音成假名與漢字；注音只適用注音鍵盤")
+            Text("以羅馬字或注音輸入日文，可按鍵盤的「あ」鍵切換；注音僅適用於注音鍵盤")
           }
         }
         .disabled(sharedDefaults == nil)
