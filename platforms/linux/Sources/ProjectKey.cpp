@@ -216,6 +216,7 @@ FCITX_CONFIGURATION(
     fcitx::Option<bool> abbreviated{this, "Abbreviated", "簡拼", DefaultFlag(Setting::kAbbreviated)};
     fcitx::Option<bool> fuzzySounds{this, "FuzzySounds", "近似音", DefaultFlag(Setting::kFuzzySounds)};
     fcitx::Option<bool> mixedInput{this, "MixedInput", "中英混打", DefaultFlag(Setting::kMixedInput)};
+    fcitx::Option<bool> zhuyinKeys{this, "ZhuyinKeys", "注音顯示按鍵", DefaultFlag(Setting::kZhuyinKeys)};
     fcitx::Option<bool> cjkSpacing{this, "CjkSpacing", "中英間加空格", DefaultFlag(Setting::kCjkSpacing)};
     fcitx::Option<bool> zhuyinReconversion{this, "ZhuyinReconversion", "送出後重選注音詞（Shift+Backspace）",
                                            DefaultFlag(Setting::kZhuyinReconversion)};
@@ -336,6 +337,7 @@ class ConfigSettings : public Settings {
       case Setting::kOmitTones: return *config_.omitTones;
       case Setting::kFuzzySounds: return *config_.fuzzySounds;
       case Setting::kMixedInput: return *config_.mixedInput;
+      case Setting::kZhuyinKeys: return *config_.zhuyinKeys;
       case Setting::kCjkSpacing: return *config_.cjkSpacing;
       case Setting::kZhuyinReconversion: return *config_.zhuyinReconversion;
       // The engine opens the list on ~ itself; another key is KeyEvent::emojiList.

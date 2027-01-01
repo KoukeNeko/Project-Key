@@ -4799,7 +4799,7 @@ int main(int argc, char** argv) {
       assert(typing.handleKey(Special(ProjectKey::Key::kReturn)));
       return typed.committed;
     };
-    assert(sent("orca") != "orca" && sent("x86cp3cl3") == "x86很好");
+    assert(sent("orca") == "orca" && sent("x86cp3cl3") == "x86很好");
     const std::string toned = sent("mp4cp3cl3");
 
     write("\xef\xbb\xbf# 我的詞\r\n  Orca \r\nOrca Slicer\r\nyt-DLP\r\nline\r\nMP4\r\nJI3\r\nX86\r\n");
@@ -10811,6 +10811,327 @@ int main(int argc, char** argv) {
     assert(!(host.panelVisible && host.panel.keyHint == "Tab 展開"));
     ctrl.reset();
     std::filesystem::remove_all(dir, ec);
+  }
+
+  // #282 comment: Enter recovery for English + open ASCII letters (always on), and opt-in
+  // Setting::kZhuyinKeys (show typed keys inline with Zhuyin hint in the panel).
+  {
+    std::filesystem::path dataDir = std::filesystem::path(__FILE__).parent_path() / "../../data";
+    auto ew = std::make_shared<EnglishWords>();
+    assert(ew->load((dataDir / "english-words.txt").string()));
+    auto mw = std::make_shared<MixedWords>();
+    assert(mw->load((dataDir / "mixed-words").string()));
+    MemorySettings prefs;
+    prefs.set(Setting::kControlPunctuation, 1);
+    prefs.set(Setting::kMixedInput, 1);
+    prefs.set(Setting::kTypingCandidates, 1);
+    Environment local;
+    local.settings = &prefs;
+    local.lm = env.lm;
+    local.mixedWords = mw;
+    local.isEnglish = [ew](const std::string& text) { return ew->contains(text); };
+    local.isEnglishPrefix = [ew](const std::string& prefix) { return ew->hasPrefix(prefix); };
+    local.hintWindow = true;
+    FakeClient host;
+    Controller ctrl(local, host);
+
+    auto typeRaw = [&](const std::string& keys) {
+      for (char c : keys) {
+        KeyEvent ev = c == ' ' ? Special(ProjectKey::Key::kSpace)
+                      : std::isupper(static_cast<unsigned char>(c)) ? Shifted(std::string(1, c))
+                                                                     : Press(std::string(1, c));
+        if (!ctrl.handleKey(ev)) host.committed += c;
+      }
+    };
+    auto typeAndCommit = [&](const std::string& keys) {
+      ctrl.reset();
+      host.committed.clear();
+      host.marked.clear();
+      typeRaw(keys);
+      if (!host.marked.empty()) assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)));
+      return host.committed;
+    };
+
+    // 1. Default (kZhuyinKeys = 0): Enter recovers trailing open ASCII letters after unlocked English.
+    assert(typeAndCommit("orca") == "orca");
+    assert(typeAndCommit("testx") == "testx");
+    assert(typeAndCommit("ji3orca") == "我orca");
+    assert(typeAndCommit("githubg") == "githubg");
+    assert(typeAndCommit("gj") == "ㄕㄨ");
+    assert(typeAndCommit("example.shop") != "example.shop");
+
+    // In abbreviated mode (kZhuyinKeys = 0), lone tone key + Space must be consumed with no space inserted.
+    prefs.set(Setting::kAbbreviated, 1);
+    prefs.set(Setting::kSpaceAction, 1);
+    ctrl.reset();
+    host.committed.clear();
+    host.marked.clear();
+    assert(ctrl.handleKey(Press("6")));
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kSpace)));
+    assert(host.committed.empty());
+    prefs.set(Setting::kSpaceAction, 0);
+    prefs.set(Setting::kAbbreviated, 0);
+
+    // 2. Setting::kZhuyinKeys = 1: full ASUS-style reference sequence (inline keys + panel Zhuyin hint).
+    prefs.set(Setting::kZhuyinKeys, 1);
+    prefs.set(Setting::kProofPreview, 2);  // default off
+    ctrl.reset();
+    host.committed.clear();
+    host.marked.clear();
+    host.hint.reset();
+    typeRaw("hk");
+    assert(host.marked == "hk" && host.caret == 2 && host.panelCaret == 0);
+    assert(host.panelVisible && host.panel.showsProof && host.panel.segments == std::vector<std::string>{"ㄘㄜ"});
+    assert(!host.hint.has_value());  // stays in the panel's own row, never jumps to hintWindow
+    typeRaw("4");
+    assert(host.caret == 1 && host.panelCaret == 1 && host.marked != "hk4");
+    typeRaw("g4");
+    assert(host.marked == "測試");
+    typeRaw("gj bj4");
+    assert(host.marked == "測試輸入");
+    typeRaw("z");
+    assert(host.marked == "測試輸入z" && host.caret == 5 && host.panelCaret == 4);
+    assert(host.panelVisible && host.panel.showsProof && host.panel.segments == std::vector<std::string>{"ㄈ"});
+    assert(!host.hint.has_value());
+    typeRaw("8");
+    assert(host.marked == "測試輸入z8" && host.caret == 6 && host.panelCaret == 4);
+    assert(host.panelVisible && host.panel.showsProof && host.panel.segments == std::vector<std::string>{"ㄈㄚ"});
+    typeRaw("7");
+    assert(host.marked == "測試輸入z87" && host.panelCaret == host.caret);
+    assert(!(host.panelVisible && host.panel.showsProof));  // invalid Zhuyin hides reading hint
+    typeRaw("3");
+    assert(host.marked == "測試輸入z873");
+    for (int i = 0; i < 3; ++i) assert(ctrl.handleKey(Special(ProjectKey::Key::kBackspace)));
+    assert(host.marked == "測試輸入z");
+    typeRaw("8");
+    assert(host.marked == "測試輸入z8" && host.panelVisible && host.panel.showsProof &&
+           host.panel.segments == std::vector<std::string>{"ㄈㄚ"});
+    typeRaw("3");
+    assert(host.marked == "測試輸入法");
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.committed == "測試輸入法");
+
+    // 3. Keystroke table under both kReturnAction = 0 and kReturnAction = 1.
+    for (int returnAction : {0, 1}) {
+      prefs.set(Setting::kReturnAction, returnAction);
+      for (auto [keys, expected] : std::vector<std::pair<std::string, std::string>>{
+               {"dcl3", "dcl3"},
+               {"xy4", "xy4"},
+               {"22k7", "22k7"},
+               {"z873", "z873"},
+               {"uwu", "uwu"},
+               {"a1b", "a1b"},
+               {"h264", "h264"},
+               {"ls", "ls"},
+               {"rm", "rm"},
+               {"x1", "x1"},
+               {"go", "go"},
+               {"orca", "orca"},
+               {"testx", "testx"},
+               {"go ", "go "},
+               {"uwu ", "uwu "},
+               {"orca ", "orca "},
+               {"z873 ", "z873 "},
+               {"ai ", "摸"},
+               {"gj ", "書"},
+               {"kgj ", "K書"},
+               {"cp56", "CP值"},
+               {"github", "GitHub"},
+               {"line284", "LINE大"},
+               {"pcsu3", "pc你"},
+               {"oksu3", "ok你"},
+               {"4gj;3xj4", "4G網路"},
+               {"u3fu06m/44gj;3xj4", "以前用4G網路"}}) {
+        std::string got = typeAndCommit(keys);
+        if (got != expected) {
+          std::fprintf(stderr, "ZhuyinKeys (returnAction=%d) mismatch: keys='%s' got='%s' expected='%s'\n",
+                       returnAction, keys.c_str(), got.c_str(), expected.c_str());
+        }
+        assert(got == expected);
+      }
+    }
+    prefs.set(Setting::kReturnAction, 0);
+
+    // Tab with no conversion offer sends what is shown.
+    ctrl.reset();
+    host.committed.clear();
+    typeRaw("go");
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kTab)) && host.committed == "go");
+
+    // Raw English runs longer than 64 keys keep every character before a following Chinese syllable.
+    {
+      std::string longRaw;
+      for (int i = 0; i < 22; ++i) longRaw += "uwu";
+      assert(longRaw.size() == 66);
+      assert(typeAndCommit(longRaw + "su3") == longRaw + "你");
+    }
+
+    // 4. Proof preview ON (kProofPreview = 0) and separate input window (kInputWindow = 1).
+    prefs.set(Setting::kProofPreview, 0);
+    ctrl.reset();
+    host.committed.clear();
+    typeRaw("hk");
+    assert(host.marked == "hk" && host.panelVisible && host.panel.showsProof && host.panel.pendingReading == "ㄘㄜ");
+    prefs.set(Setting::kInputWindow, 1);
+    ctrl.reset();
+    typeRaw("hk");
+    assert(host.marked == "\u3000" && host.panelVisible && host.panel.showsProof &&
+           host.panel.spelling == "hk" && host.panel.pendingReading == "ㄘㄜ");
+    prefs.set(Setting::kInputWindow, 0);
+    prefs.set(Setting::kProofPreview, 2);
+
+    // 5. Mid-sentence editing, focus loss with pending keys, and candidate picking out of raw/mixed text.
+    ctrl.reset();
+    host.committed.clear();
+    typeRaw("hk4g4bj4z83");  // 測試入法
+    assert(host.marked == "測試入法");
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kLeft)) && ctrl.handleKey(Special(ProjectKey::Key::kLeft)));
+    typeRaw("gj ");
+    assert(host.marked == "測試輸入法");
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.committed == "測試輸入法");
+
+    ctrl.reset();
+    host.committed.clear();
+    typeRaw("hk4g4bj4");
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kLeft)));
+    typeRaw("z873");
+    assert(host.marked == "測試z873入");
+    for (int i = 0; i < 3; ++i) assert(ctrl.handleKey(Special(ProjectKey::Key::kBackspace)));
+    typeRaw("83");
+    assert(host.marked == "測試法入");
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.committed == "測試法入");
+
+    ctrl.reset();
+    host.committed.clear();
+    typeRaw("hk");
+    ctrl.deactivate();
+    assert(host.committed == "hk");
+
+    ctrl.reset();
+    host.committed.clear();
+    typeRaw("github");
+    assert(host.marked == "GitHub");
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kDown)) && host.panelVisible);
+    assert(ctrl.handleKey(Press("2")));  // pick lowercase "github"
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.committed == "github");
+
+    ctrl.reset();
+    host.committed.clear();
+    typeRaw("uwu");
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kDown)) && host.panelVisible);
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)));
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.committed == "uwu");
+
+    // 6. Alternate Zhuyin layouts (1: ETen, 2: Hsu, 3: ETen26, 4: IBM).
+    for (int layout : {1, 4}) {
+      prefs.set(Setting::kKeyboardLayout, layout);
+      ctrl.reset();
+      host.committed.clear();
+      typeRaw("gj");
+      assert(host.marked == "gj");
+      assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.committed == "gj");
+    }
+    for (int layout : {2, 3}) {
+      prefs.set(Setting::kKeyboardLayout, layout);
+      ctrl.reset();
+      host.committed.clear();
+      typeRaw("uwu");
+      assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.committed == "uwu");
+    }
+    prefs.set(Setting::kKeyboardLayout, 0);
+
+    // 7. Gates: inactive when kMixedInput=0, kAbbreviated=1, kOmitTones=1, or candidatesAlwaysOpen=true.
+    for (auto [setting, value] : std::vector<std::pair<Setting, int>>{
+             {Setting::kMixedInput, 0}, {Setting::kAbbreviated, 1}, {Setting::kOmitTones, 1}}) {
+      prefs.set(setting, value);
+      ctrl.reset();
+      host.marked.clear();
+      typeRaw("hk");
+      assert(host.marked != "hk");
+      prefs.set(setting, setting == Setting::kMixedInput ? 1 : 0);
+    }
+    {
+      Environment touch = local;
+      touch.candidatesAlwaysOpen = true;
+      Controller touchCtrl(touch, host);
+      host.marked.clear();
+      for (char c : std::string("hk")) assert(touchCtrl.handleKey(Press(std::string(1, c))));
+      assert(host.marked != "hk");
+    }
+
+    // 8. Corpus parity: MixedInput.tsv with kZhuyinKeys = 1 matches kZhuyinKeys = 0 across every case.
+    {
+      std::filesystem::path here = std::filesystem::path(__FILE__).parent_path();
+      std::ifstream file(here / "MixedInput.tsv");
+      std::set<std::string> dict;
+      for (char c = 'a'; c <= 'z'; c++) dict.insert(std::string(1, c));
+      std::vector<std::pair<std::string, std::string>> corpus;
+      for (std::string line; std::getline(file, line);) {
+        if (line.empty() || line[0] == '#') continue;
+        std::stringstream fields(line);
+        std::string keys, word, sent;
+        std::getline(fields, keys, '\t');
+        std::getline(fields, word, '\t');
+        std::getline(fields, sent, '\t');
+        std::string raw;
+        for (char c : keys) if (c != '|') raw.push_back(c);
+        corpus.emplace_back(std::move(raw), sent);
+        std::string spaced = word;
+        std::replace(spaced.begin(), spaced.end(), '|', ' ');
+        std::stringstream words(spaced);
+        for (std::string token; words >> token;) {
+          if (std::all_of(token.begin(), token.end(), [](unsigned char c) { return std::isalpha(c); })) dict.insert(token);
+        }
+      }
+      assert(corpus.size() >= 300);
+      auto runCorpus = [&](int showKeys) {
+        MemorySettings p;
+        p.set(Setting::kMixedInput, 1);
+        p.set(Setting::kAbbreviated, 0);
+        p.set(Setting::kZhuyinKeys, showKeys);
+        Environment e;
+        e.settings = &p;
+        e.lm = env.lm;
+        e.mixedWords = mw;
+        e.isEnglish = [&](const std::string& text) {
+          std::stringstream words(text);
+          bool any = false;
+          for (std::string word; words >> word; any = true) {
+            std::string upper = word;
+            for (char& c : upper) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+            if (!dict.count(word) && !dict.count(upper)) return false;
+          }
+          return any;
+        };
+        FakeClient app;
+        Controller c(e, app);
+        std::vector<std::string> results;
+        results.reserve(corpus.size());
+        for (const auto& [keys, _] : corpus) {
+          c.reset();
+          app.committed.clear();
+          app.marked.clear();
+          for (char ch : keys) {
+            KeyEvent ev = ch == ' ' ? Special(ProjectKey::Key::kSpace)
+                          : std::isupper(static_cast<unsigned char>(ch)) ? Shifted(std::string(1, ch))
+                                                                         : Press(std::string(1, ch));
+            if (!c.handleKey(ev)) app.committed += ch;
+          }
+          if (!app.marked.empty()) assert(c.handleKey(Special(ProjectKey::Key::kReturn)));
+          results.push_back(app.committed);
+        }
+        return results;
+      };
+      auto baseline = runCorpus(0);
+      auto withKeys = runCorpus(1);
+      assert(baseline.size() == withKeys.size());
+      for (size_t i = 0; i < corpus.size(); ++i) {
+        if (withKeys[i] != baseline[i]) {
+          std::fprintf(stderr, "MixedInput.tsv parity mismatch on '%s': off='%s' on='%s'\n",
+                       corpus[i].first.c_str(), baseline[i].c_str(), withKeys[i].c_str());
+          assert(false);
+        }
+      }
+    }
   }
 
   std::printf("ControllerTest passed\n");

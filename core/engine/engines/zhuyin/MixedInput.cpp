@@ -414,9 +414,52 @@ struct ZhuyinComposer::KeyRun {
   std::vector<bool> endsNumber;        // where a kNumber edge ends, for the post-pass on 的
 };
 
+void ZhuyinComposer::addExactZhuyinEdges(KeyRun& run, size_t i, std::vector<bool>& endsToned) const {
+  auto& [rawKeys, isDigit, isKept, runStart, N, hasCap, ending, edges, singleZhuyin, hasSingleZhuyin, reorderedAt, reorderedFirst, canStartRun, endsNumber] = run;
+  const BopomofoKeyboardLayout* layout = reading_.keyboardLayout();
+  for (size_t to = i + 1; to <= N && to - i <= 5; to++) {
+    std::string keys = rawKeys.substr(i, to - i);
+    const bool toned = keys.back() == ' ' || layout->syllableFromKeySequence(keys).hasToneMarker();
+    const bool open = !toned && !ending && to == N && opensSyllable(keys);
+    if (!open && !(toned && spellsSyllable(keys))) continue;
+    // The tone key ends the longest syllable before it: su3 in pcsu3, not u3.
+    // A brand or a word of four letters before it keeps its own last letter (review一, CSS樣, 4G網路).
+    size_t head = i;
+    while (head > 0 && rawKeys[head - 1] != ' ' && rawKeys[head - 1] != kSoftSpace && !endsToned[head]) head--;
+    const std::string before = rawKeys.substr(head, i - head);
+    const bool wordBefore = (before.size() >= 4 && englishOf(before, head == 0 && hasCap ? leadingCapital_ : 0)) ||
+                            (mixedConfig_.mixedWords && mixedConfig_.mixedWords->officialCase(before));
+    bool longer = false;
+    for (size_t from = i; toned && !wordBefore && from-- > head && !longer;) longer = spellsSyllable(rawKeys.substr(from, to - from));
+    if (longer) continue;
+    Edge e;
+    e.from = i;
+    e.to = to;
+    e.kind = open ? EdgeKind::kOpenZhuyin : EdgeKind::kZhuyin;
+    e.score = open ? -0.05 : 0.04 * static_cast<double>(to - i);
+    e.toned = toned;
+    e.hasTrailingSpace = keys.back() == ' ';
+    e.readings = {layout->syllableFromKeySequence(keys.back() == ' ' ? keys.substr(0, keys.size() - 1) : keys).composedString() + (toned ? "" : std::string(1, kAnyTone))};
+    e.subKeys = {keys};
+    e.subToned = {toned};
+    e.subOverwritten = {false};
+    if (toned) endsToned[to] = true;
+    singleZhuyin[i] = e;
+    hasSingleZhuyin[i] = true;
+    edges.push_back(std::move(e));
+  }
+  Edge skip;
+  skip.from = i;
+  skip.to = i + 1;
+  skip.kind = EdgeKind::kSkip;
+  skip.score = -25.0;
+  edges.push_back(std::move(skip));
+}
+
 void ZhuyinComposer::addZhuyinEdges(KeyRun& run) const {
   auto& [rawKeys, isDigit, isKept, runStart, N, hasCap, ending, edges, singleZhuyin, hasSingleZhuyin, reorderedAt, reorderedFirst, canStartRun, endsNumber] = run;
   const BopomofoKeyboardLayout* layout = reading_.keyboardLayout();
+  std::vector<bool> endsToned(N + 1, false);
   auto bufStartsSyllable = [&](const BopomofoReadingBuffer& buf, char key) {
     BopomofoSyllable open = buf.syllable();
     if (!abbreviated_ && !dictionary_->hasUnigrams(open.composedString() + kAnyTone)) return false;
@@ -467,6 +510,10 @@ void ZhuyinComposer::addZhuyinEdges(KeyRun& run) const {
         edges.push_back(std::move(e));
         continue;
       }
+    }
+    if (showsKeys()) {
+      addExactZhuyinEdges(run, i, endsToned);
+      continue;
     }
     BopomofoReadingBuffer buf(layout);
     size_t pos = i;
@@ -597,7 +644,7 @@ void ZhuyinComposer::addZhuyinEdges(KeyRun& run) const {
   // Where a key replaces the one in its place (neither 簡拼 nor 省略聲調), a syllable one key corrected (ㄏㄠ,
   // then ㄡ and the tone), as the reading buffer takes it, even through symbols that make no syllable (ㄐㄧㄞ
   // before ㄤ): the edge above marks it overwritten, as it does English's letters (hello).
-  for (size_t i = 0; i < N && !abbreviated_ && !omitTones_; i++) {
+  for (size_t i = 0; i < N && !abbreviated_ && !omitTones_ && !showsKeys(); i++) {
     BopomofoReadingBuffer buf(layout);
     size_t pos = i;
     int replaced = 0;
@@ -1333,23 +1380,28 @@ void ZhuyinComposer::addUnknownLatinEdges(KeyRun& run, size_t i) const {
   }
   const std::string& rawKeys = run.rawKeys;
   const size_t N = run.N;
-  if (N - i < 4) return;
+  const size_t least = showsKeys() ? 1 : 4;
+  if (N - i < least) return;
   size_t end = i;
-  while (end < N && end - i < 64 &&
-         ((rawKeys[end] >= 'a' && rawKeys[end] <= 'z') || (rawKeys[end] >= '0' && rawKeys[end] <= '9'))) {
+  while (end < N && (showsKeys() || end - i < 64) &&
+         ((rawKeys[end] >= 'a' && rawKeys[end] <= 'z') || (rawKeys[end] >= '0' && rawKeys[end] <= '9') ||
+          (showsKeys() && isZhuyinPunct(rawKeys[end])))) {
     ++end;
   }
-  if (end - i < 4) return;
+  if (end - i < least) return;
   char cap = (i == 0 && run.hasCap) ? leadingCapital_ : 0;
-  for (size_t j = i + 4; j <= end; ++j) {
+  for (size_t j = i + least; j <= end; ++j) {
+    const bool mixedPrefix = showsKeys() && j - i >= 2 && mixedConfig_.mixedWords &&
+                             mixedConfig_.mixedWords->hasPrefix(rawKeys.substr(i, j - i));
+    if (j < end && j - i < 4 && !mixedPrefix) continue;
     bool atBoundary = j == end || (run.hasSingleZhuyin[j] && run.singleZhuyin[j].toned && !run.singleZhuyin[j].overwritten);
     if (!atBoundary) continue;
     std::string sub = rawKeys.substr(i, j - i);
     bool hasLetter = std::any_of(sub.begin(), sub.end(), [](char c) { return c >= 'a' && c <= 'z'; });
-    if (!hasLetter) continue;
-    if (!cap && consecutiveInitials(sub)) continue;  // handled by addInitialsEdge at score 0.0
-    if (sub.size() <= 32 && englishOf(sub, cap)) continue;
-    if (!cap && (isSingleCorrectedOpen(sub) || spellsCleanZhuyin(sub))) continue;
+    if (!hasLetter && !showsKeys()) continue;
+    if (!cap && sub.size() >= 4 && consecutiveInitials(sub)) continue;  // handled by addInitialsEdge at score 0.0
+    if (!showsKeys() && sub.size() <= 32 && englishOf(sub, cap)) continue;
+    if (!cap && !showsKeys() && (isSingleCorrectedOpen(sub) || spellsCleanZhuyin(sub))) continue;
     Edge literal;
     literal.from = i;
     literal.to = j;
@@ -1845,10 +1897,43 @@ void ZhuyinComposer::insertPath(const KeyRun& run, const std::vector<Edge>& best
     MixedSlot m = e.mixed;
     m.rawKeys = carry + rawKeys.substr(e.from, e.to - e.from);
     carry.clear();
-    std::string key = kMixedPrefix + std::to_string(nextMixedId_++);
-    static_cast<ZhuyinModel&>(*dictionary_).setMixedDisplay(key, m.display);
-    insertReading(key, "", SlotMeta{m.rawKeys, true, e.overwritten, false, true, std::move(m)});
+    insertMixedSlot(std::move(m), e.overwritten);
   }
+}
+
+void ZhuyinComposer::insertMixedSlot(MixedSlot mixed, bool overwritten) {
+  std::string key = kMixedPrefix + std::to_string(nextMixedId_++);
+  static_cast<ZhuyinModel&>(*dictionary_).setMixedDisplay(key, mixed.display);
+  std::string rawKeys = mixed.rawKeys;
+  insertReading(key, "", SlotMeta{std::move(rawKeys), true, overwritten, false, true, std::move(mixed)});
+}
+
+bool ZhuyinComposer::opensSyllable(const std::string& keys) const {
+  const BopomofoKeyboardLayout* layout = reading_.keyboardLayout();
+  BopomofoSyllable syllable = layout->syllableFromKeySequence(keys);
+  if (syllable.isEmpty() || syllable.hasToneMarker() || layout->keySequenceFromSyllable(syllable) != keys) return false;
+  return keys.size() == 1 || dictionary_->hasUnigrams(syllable.composedString() + kAnyTone);
+}
+
+bool ZhuyinComposer::spellsSyllable(const std::string& keys) const {
+  if (!isSyllableKeys(keys)) return false;
+  const BopomofoSyllable syllable = reading_.keyboardLayout()->syllableFromKeySequence(keys);
+  static constexpr std::string_view kAlone = "ㄓㄔㄕㄖㄗㄘㄙ";
+  return syllable.hasMiddleVowel() || syllable.hasVowel() ||
+         kAlone.find(BopomofoSyllable(syllable.consonantComponent()).composedString()) != std::string_view::npos;
+}
+
+void ZhuyinComposer::keepPendingKeys() {
+  if (pendingKeys_.empty()) return;
+  MixedSlot kept;
+  kept.rawKeys = pendingKeys_;
+  kept.pureEnglish = kept.fallback = true;
+  kept.alternatives.push_back(pendingKeys_);
+  applyMixedAlternatives(kept, 0);
+  endReading();
+  insertMixedSlot(std::move(kept), false);
+  runnerUps_.clear();
+  walk();
 }
 
 void ZhuyinComposer::offerRunnerUps(const KeyRun& run, const std::vector<Edge>& bestEdges, bool hasMixedEdge) {
@@ -1950,7 +2035,7 @@ void ZhuyinComposer::reparseActiveRun(bool forceWalk, bool ending) {
       break;
     }
   }
-  if (!ending && !hasCap && !pendingSoftSpace_ && !pendingOverwritten_ && pendingKeys_.size() == 1 && allCleanToned) {
+  if (!showsKeys() && !ending && !hasCap && !pendingSoftSpace_ && !pendingOverwritten_ && pendingKeys_.size() == 1 && allCleanToned) {
     runnerUps_.clear();
     showReading();
     if (forceWalk || readingShown_ != wasShown) walk();
@@ -1999,7 +2084,7 @@ void ZhuyinComposer::reparseActiveRun(bool forceWalk, bool ending) {
   run.endsNumber.assign(N + 1, false);
   addZhuyinEdges(run);
   addPhraseEdges(run);
-  addReorderedEdges(run);
+  if (!showsKeys()) addReorderedEdges(run);
   run.canStartRun.assign(N + 1, false);
   run.canStartRun[0] = true;
   for (const Edge& e : run.edges) {
@@ -2103,7 +2188,7 @@ void ZhuyinComposer::reparseActiveRun(bool forceWalk, bool ending) {
     return e.kind == EdgeKind::kNumber || e.kind == EdgeKind::kPunctRun || e.kind == EdgeKind::kEmoticon ||
            e.kind == EdgeKind::kMixed || e.kind == EdgeKind::kEnglish;
   });
-  bool gridChanged = hasMixedEdge || hasMixedSlotInRun;
+  bool gridChanged = hasMixedEdge || hasMixedSlotInRun || showsKeys();
 
   if (gridChanged) {
     grid_.setCursor(cursor);

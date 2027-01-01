@@ -128,10 +128,13 @@ bool Controller::composingSpace(bool empty) {
       refresh();
       return true;
     }
-    if (composer_->completeWithFirstTone() == Composer::KeyResult::kInvalid) client_.beep();
-    else if (boBan()) startChoosingAt(0, /*render=*/false);
-    refresh();
-    return true;
+    const bool toned = composer_->completeWithFirstTone() != Composer::KeyResult::kInvalid;
+    if (toned || !(spec_.zhuyinKeys && !japanese_) || composer_->hasPendingReading()) {
+      if (!toned) client_.beep();
+      else if (boBan()) startChoosingAt(0, /*render=*/false);
+      refresh();
+      return true;
+    }
   }
   // Symbols an English word took, which the first tone makes a syllable of out of order.
   if (zhuyinComposer() && zhuyinComposer()->completeWithFirstTone() == Composer::KeyResult::kHandled) {
@@ -241,6 +244,14 @@ bool Controller::composingReturn(const KeyEvent& event) {
   // The text as shown, a syllable still open without a tone as its Zhuyin: taken before showSymbols(), whose
   // walk without that syllable may change the words before it.
   std::string learning;
+  if (zhuyinComposer() && zhuyinComposer()->pendingContinuesEnglish()) {
+    const std::string letters = zhuyinComposer()->takePendingEnglish(nullptr);
+    if (!letters.empty()) {
+      const std::string before = shownText(&learning);
+      commitText(before + letters, std::move(learning));
+      return true;
+    }
+  }
   std::string shown = shownText(&learning);
   composer_->showSymbols();
   if (!composer_->hasPendingReading()) {  // nothing was open, or the keys made an acronym, which goes instead

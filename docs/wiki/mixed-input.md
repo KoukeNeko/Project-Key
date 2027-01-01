@@ -55,6 +55,12 @@ flowchart TD
 
 判讀結果是英文或混合詞時，整段成為讀音格的一格並保留原始按鍵，因此繼續輸入或刪除時仍可改判。沒有勝出的英文解讀記為次佳候選，使用者可從候選清單選取。
 
+按 `Enter` 送出時，若未鎖定的英文詞後緊接尚未成字的純英文字母按鍵（例如 `orca` 被拆成 `orc` 與 `ㄇ`），控制器會取回原鍵並送出完整英文字母。
+
+### 注音顯示按鍵
+
+開啟「注音顯示按鍵」（`Setting::kZhuyinKeys`，預設關閉，需搭配中英混打且未開啟簡拼、省略聲調與ㄅ半）時，尚未加上聲調的按鍵在組字區直接顯示原始按鍵，對應的注音改列在候選視窗；不再能組成合法注音的按鍵（如 `z873`、`uwu`）會原樣保留為英文，不覆寫也不誤轉中文，按 `Enter` 或 `Tab` 均依畫面送出。按 `Backspace` 刪回合法注音前綴時，會重新恢復注音提示並可照常加上聲調。
+
 來源：[core/engine/engines/zhuyin/Domains.h:11-57]() [core/engine/engines/zhuyin/MixedInput.cpp:694-728]() [core/engine/engines/zhuyin/MixedInput.cpp:754-805]() [core/engine/engines/zhuyin/MixedInput.cpp:848-891]() [core/engine/engines/zhuyin/MixedInput.cpp:930-960]() [core/engine/engines/zhuyin/MixedInput.cpp:1046-1108]() [core/engine/engines/zhuyin/MixedInput.cpp:1181-1192]()
 
 ## 數字

@@ -170,6 +170,10 @@ public sealed partial class MainWindow {
     MixedInputCard.Description = tr("中文模式直接輸入英文與中英混合詞，如 USB線、CP值、GitHub。關閉後不自動辨識英文");
     MixedInput.OffContent = tr("關閉");
     MixedInput.OnContent = tr("開啟");
+    ZhuyinKeysCard.Header = tr("注音顯示按鍵");
+    ZhuyinKeysCard.Description = tr("組字區顯示按下的按鍵，注音列在候選視窗；拼不成注音的按鍵保留為英文");
+    ZhuyinKeys.OffContent = tr("關閉");
+    ZhuyinKeys.OnContent = tr("開啟");
     ZhuyinReconversionCard.Header = tr("送出後重選注音詞（Shift+Backspace）");
     ZhuyinReconversion.OffContent = tr("關閉");
     ZhuyinReconversion.OnContent = tr("開啟");

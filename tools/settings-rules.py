@@ -19,6 +19,7 @@ RULES = {
     "canOmitTones": "zhuyinSentence && !abbreviated",
     "chineseSentence": "hasPinyin || zhuyinSentence",
     "mixedInputActive": "chineseSentence && mixedInput",
+    "canShowZhuyinKeys": "zhuyinSentence && mixedInput && !abbreviated && !omitTones",
     "canZhuyinToEnglish": "!mixedInputActive",
     "doubtfulInput": "zhuyinSentence || japaneseOn",
     "sentenceInput": "chineseSentence || japaneseOn",

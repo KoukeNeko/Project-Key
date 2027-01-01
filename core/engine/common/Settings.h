@@ -113,6 +113,7 @@ enum class Setting {
   kOcrEngine,           // 辨識引擎 (OcrEngineMode): 0 系統內建, 1 本機離線模型
   kTextSnippets,        // 文字範本 (#275): expand user-defined shortcut codes from snippets.txt
   kTextSnippetsInEnglish,  // 英文模式也啟用: allow snippet expansion in English mode
+  kZhuyinKeys,          // 注音顯示按鍵: with 中英混打, show raw keys inline and Zhuyin in the panel; non-Zhuyin keys stay English
   kCount,               // not a setting: how many there are, for a platform that registers every default
 };
 

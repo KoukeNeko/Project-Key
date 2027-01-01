@@ -140,6 +140,12 @@ IComposer::KeyResult ZhuyinComposer::takeReadingKey(char key, bool singleSyllabl
     walk();
     return KeyResult::kHandled;
   }
+  if (mixed && showsKeys()) {
+    pendingKeys_ += key;
+    pendingAlts_.push_back(incomingAlt_);
+    reparseActiveRun(/*forceWalk=*/true);
+    return KeyResult::kHandled;
+  }
   // Unless English or a mark took the open syllable's keys, which the tone may give back.
   if (reading_.isEmpty() && !isLiteralRunSlot(grid_.cursor()) && (grid_.cursor() == 0 || !meta_[grid_.cursor() - 1].isMixed)) {
     unbrokenFrom_ = grid_.cursor();
@@ -393,6 +399,25 @@ IComposer::KeyResult ZhuyinComposer::typeReadingKeyWithAlt(char key, char altKey
 
 IComposer::KeyResult ZhuyinComposer::takeFirstTone() {
   KeepMemo keep(keepMemo_);
+  if (showsKeys()) {
+    const size_t beforeCur = grid_.cursor();
+    const bool word = pendingKeys_.empty() && beforeCur > 0 && meta_[beforeCur - 1].isMixed &&
+                      !meta_[beforeCur - 1].mixed.fallback;
+    // A syllable, or a word that ends in one (K書), with no key left out.
+    auto complete = [this, word] {
+      const size_t cur = grid_.cursor();
+      if (cur == 0) return false;
+      const SlotMeta& last = meta_[cur - 1];
+      if (last.overwritten || last.rawKeys.empty() || last.rawKeys.back() != ' ') return false;
+      return last.isMixed ? !last.mixed.pureEnglish : (!word && spellsSyllable(last.rawKeys));
+    };
+    const bool open = !pendingKeys_.empty();
+    const bool raw = !open && beforeCur > 0 && beforeCur == meta_.size() && trailingPureEnglish() &&
+                     meta_.back().rawKeys != std::string(1, kSoftSpace);
+    if ((open || raw) && tryReparseWithKey(' ', complete)) return KeyResult::kHandled;
+    keepPendingKeys();
+    return KeyResult::kInvalid;
+  }
   if (reading_.isEmpty()) {
     size_t cur = grid_.cursor();
     if (isLiteralRunSlot(cur)) {
@@ -1078,6 +1103,7 @@ bool ZhuyinComposer::continueNumber(char key) {
 // What ends the composition or the sentence makes digits left as a syllable without its tone a number: 20 is ㄉㄢ.
 // Before a symbol a lone digit is one too (8:30), where Return leaves it ㄚ; what ends a clause follows 啊 rather than 8.
 void ZhuyinComposer::finishNumber(std::string_view symbol) {
+  if (showsKeys()) return keepPendingKeys();
   auto pendingDigits = [this] {
     return !pendingKeys_.empty() && std::all_of(pendingKeys_.begin(), pendingKeys_.end(), IsNumberKey);
   };

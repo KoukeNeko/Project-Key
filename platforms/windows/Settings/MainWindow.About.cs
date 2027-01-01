@@ -71,6 +71,7 @@ public sealed partial class MainWindow {
       ("Abbreviated", 0),
       ("FuzzySounds", 0),
       ("MixedInput", 1),
+      ("ZhuyinKeys", 0),
       ("CjkSpacing", 0),
       ("ZhuyinReconversion", 0),
       ("CapsLockToggle", 0),
