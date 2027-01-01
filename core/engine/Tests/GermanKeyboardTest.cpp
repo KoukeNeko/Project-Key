@@ -1101,6 +1101,24 @@ int main(int argc, char** argv) {
     assert(TypingStats::legend(44, 1, 2) == "Y");
     assert(TypingStats::legend(53, 1, 2) == "-");
 
+    // 2.12 Unicode (`u) and Big5 (`b) code-point input via German dead ` (Shift+´), including Caps Lock Shift Lock on digits.
+    EscapeAll(ctrl, client);
+    client.committed.clear();
+    assert(ctrl.handleKey(GermanKey("`")) && ctrl.handleKey(GermanKey("u")));
+    {
+      KeyEvent locked2 = GermanKey("\"");
+      locked2.shift = false;
+      locked2.capsLock = true;
+      locked2.unlocked = "2";
+      assert(ctrl.handleKey(locked2));
+    }
+    assert(ctrl.handleKey(GermanKey("0")) && ctrl.handleKey(GermanKey("2")) && ctrl.handleKey(GermanKey("6")));
+    assert(ctrl.handleKey(Special(Key::kReturn)) && client.committed == "…");
+    client.committed.clear();
+    assert(ctrl.handleKey(GermanKey("`")) && ctrl.handleKey(GermanKey("b")));
+    for (const char* k : {"a", "4", "4", "0"}) assert(ctrl.handleKey(GermanKey(k)));
+    assert(ctrl.handleKey(Special(Key::kSpace)) && client.committed == "一");
+
     std::filesystem::remove(phrasesPath);
     std::printf("German QWERTZ full punctuation & keycap suite passed\n");
   }

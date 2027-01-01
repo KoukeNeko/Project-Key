@@ -166,6 +166,7 @@ bool Controller::setJapaneseMode(bool japanese) {
 void Controller::setMode(InputMode mode) {
   finishReview(false);  // its candidates are for 中's keys
   endLookup();
+  closeCodePointInput();
   closeSymbolKeyboard();
   endCangjie(/*send=*/true);
   env_.cangjieMode = mode == InputMode::kCangjie && CangjieOn(*env_.settings);
@@ -339,7 +340,8 @@ void Controller::toggleSimplified() {
   if (env_.appTraditional) env_.appTraditional = WritesSimplified(env_);
   else env_.settings->set(Setting::kTraditional, WritesSimplified(*env_.settings));
   showModeBadge();
-  if (!cangjieKeys_.empty()) showCangjie();
+  if (codePoint_) showCodePointInput();
+  else if (!cangjieKeys_.empty()) showCangjie();
   else if (!composer_->isEmpty()) refresh();  // the composition shows in the other script
 }
 
@@ -831,7 +833,7 @@ bool Controller::convertEnglishRun() {
 
 bool Controller::willHandleTab(bool shift) const {
   if (fieldKind_ == FieldKind::kPassword || fieldLatin_ || game_.suspended()) return false;
-  if (lookup_ || symbolKeyboard_) return true;
+  if (lookup_ || symbolKeyboard_ || codePoint_) return true;
   if (!env_.lm) return false;
   const bool inEnglish = EnglishModeActive(env_) &&
                          (!composer_->isEmpty() || env_.systemSwitch || SwitchesMode(*env_.settings, Setting::kShiftToggle) ||

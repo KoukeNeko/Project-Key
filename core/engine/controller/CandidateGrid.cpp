@@ -351,6 +351,11 @@ bool Controller::handleChoosing(const KeyEvent& event) {
         promoteSelected();
         return true;
       }
+      if (!event.numpad && !event.shift && !event.control && !event.alt && !event.win &&
+          symbolReading_ == "_punctuation_list" && (c == 'u' || c == 'b')) {
+        openCodePointInput(c == 'u' ? CodePointInput::Encoding::kUnicode : CodePointInput::Encoding::kBig5);
+        return true;
+      }
       if (int column = selectionKey(event); column >= 0) {
         int index = rowStarts_[row] + column;  // the selection's row carries the labels
         if (index < rowEnd(row)) pick(index);

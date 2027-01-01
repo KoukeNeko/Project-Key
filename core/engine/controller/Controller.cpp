@@ -126,6 +126,7 @@ void Controller::setFieldKind(FieldKind kind) {
   if (kind != FieldKind::kNormal) {
     finishReview(false);
     endLookup();
+    closeCodePointInput();
     closeSymbolKeyboard();
     forgetEnglishRun();
     if (kind == FieldKind::kPassword) {
@@ -251,7 +252,7 @@ void Controller::learn(const std::string& committed) {
 }
 
 bool Controller::canReviewCommit() const {
-  return personal_ && !japanese_ && !romanized() && !boBan() && !WritesSimplified(env_) && !lookup_ &&
+  return personal_ && !japanese_ && !romanized() && !boBan() && !WritesSimplified(env_) && !lookup_ && !codePoint_ &&
       !composer_->isEmpty() && CurrentMode(env_) == InputMode::kChinese;
 }
 
@@ -383,6 +384,7 @@ void Controller::rememberTypedKey(const KeyEvent& event) {
 void Controller::clearTransientState() {
   closeCorrection();
   endLookup();
+  codePoint_.reset();
   symbolKeyboard_.reset();
   lastJapaneseText_.clear();
   lastJapaneseKana_.clear();
@@ -490,7 +492,7 @@ void Controller::flushDictation() {
     dictated_.clear();
     return;
   }
-  if (dictated_.empty() || !composer_->isEmpty() || !cangjieKeys_.empty() || choosing_) return;
+  if (dictated_.empty() || !composer_->isEmpty() || !cangjieKeys_.empty() || choosing_ || codePoint_) return;
   std::string text = std::exchange(dictated_, {});
   client_.insertText(text);
   rememberCommitted(text);
@@ -536,7 +538,7 @@ bool Controller::handleKey(const KeyEvent& event) {
   }
   // Escape takes back a composition or a row first, then dictation (including in Latin fields).
   if (event.key == Key::kEscape && !event.control && !event.alt && !event.win && composer_->isEmpty() && cangjieKeys_.empty() &&
-      !symbolKeyboard_ && dictation_.escape(std::chrono::steady_clock::now())) {
+      !codePoint_ && !symbolKeyboard_ && dictation_.escape(std::chrono::steady_clock::now())) {
     shiftAlone_ = false;
     return true;
   }
@@ -587,7 +589,7 @@ bool Controller::handleKey(const KeyEvent& event) {
   bool handled = handleKeyEvent(event);
   keyDeadline_.reset();
   // Sent or dropped, the composition Tab made of English gives way to 英 (Setting::kTabSwitchesMode).
-  if (backToEnglish_ && composer_->isEmpty()) setMode(InputMode::kEnglish);
+  if (backToEnglish_ && composer_->isEmpty() && !codePoint_) setMode(InputMode::kEnglish);
   flushDictation();
   if (!handled && game_.chatting() && GameMode::ClosesChat(event)) endChat(/*wrongKey=*/false);
   return handled;
@@ -614,8 +616,8 @@ bool Controller::refineComposer() {
 }
 
 void Controller::refine(bool synchronous) {
-  // Not under an open candidate list, whose words are those of the text as it stands.
-  if (choosing_) return;
+  // Not under an open candidate list or code-point input, whose display must stay intact.
+  if (choosing_ || codePoint_) return;
   if (!synchronous && env_.refines->background() && (refining() || submitRefine())) return;
   if (synchronous && env_.refines->background()) {
     dropRefine();  // A legacy client must not cancel another connection.
@@ -645,7 +647,7 @@ bool Controller::submitRefine() {
 void Controller::onRefineReady(RefineCoordinator::Apply apply) {
   refineGeneration_ = 0;
   // As in refine(), and not once the composition is gone. The composer shows nothing if it changed meanwhile.
-  if (choosing_ || composer_->isEmpty()) return;
+  if (choosing_ || codePoint_ || composer_->isEmpty()) return;
   const std::vector<Segment> shown = composer_->segments();
   apply();
   showRefined(shown);
@@ -681,6 +683,69 @@ void Controller::endLookup() {
   if (!lookup_) return;
   lookup_.reset();
   client_.setComposition(Composition{});
+}
+
+void Controller::openCodePointInput(CodePointInput::Encoding encoding) {
+  dropSymbolList();
+  choosing_ = false;
+  codePoint_.emplace(encoding);
+  showCodePointInput();
+}
+
+void Controller::closeCodePointInput() {
+  if (!codePoint_) return;
+  codePoint_.reset();
+  if (!composer_->isEmpty()) {
+    refresh();
+  } else {
+    client_.setComposition(Composition{});
+    hidePanel();
+  }
+}
+
+bool Controller::codePointKey(const KeyEvent& original) {
+  if (!codePoint_) return false;
+  KeyEvent event = original;
+  env_.capsLock = event.capsLock;
+  if (std::string unlocked = WithoutCapsLock(event); unlocked != event.characters) {
+    event.capsLock = false;
+    event.characters = std::move(unlocked);
+  }
+  std::string committed;
+  switch (codePoint_->handle(event, committed)) {
+    case CodePointInput::Action::Update:
+      showCodePointInput();
+      return true;
+    case CodePointInput::Action::Ignore:
+      return true;
+    case CodePointInput::Action::Beep:
+      client_.beep();
+      return true;
+    case CodePointInput::Action::Cancel:
+      closeCodePointInput();
+      return true;
+    case CodePointInput::Action::PassThrough:
+      closeCodePointInput();
+      return false;
+    case CodePointInput::Action::Commit:
+      if (composer_->isEmpty()) {
+        codePoint_.reset();
+        hidePanel();
+        insertText(committed);
+        rememberCommitted(committed);
+      } else {
+        if (!composer_->insertLiteral(committed)) {
+          client_.beep();
+          return true;
+        }
+        codePoint_.reset();
+        zhuyinEdited_ = true;
+        roman_ = {};
+        refresh();
+      }
+      return true;
+  }
+  return true;
 }
 
 void Controller::openSymbolKeyboard() {
@@ -1118,11 +1183,16 @@ bool Controller::handleKeyEvent(const KeyEvent& original) {
   if (lookupOpen && lookup_->empty() && lookupShortcut) {
     endLookup();
   } else if (lookupOpen || (lookupShortcut && personal_ && CurrentMode(env_) == InputMode::kChinese && composer_->isEmpty() &&
-                            !choosing_ && !symbolKeyboard_ && !env_.userPhrasesPath.empty())) {
+                            !choosing_ && !codePoint_ && !symbolKeyboard_ && !env_.userPhrasesPath.empty())) {
     shiftAlone_ = false;
     dictation_.interrupt();
     const bool handled = lookupKey(original);
     if (handled || lookupOpen) return handled;
+  }
+  if (codePoint_) {
+    shiftAlone_ = false;
+    dictation_.interrupt();
+    if (codePointKey(original)) return true;
   }
   if (symbolKeyboard_) {
     shiftAlone_ = false;
@@ -1446,6 +1516,8 @@ std::vector<std::string> Controller::nextWordPredictions(const std::string& text
 void Controller::commit(std::string_view suffix, bool recoverEnglish) {
   endLookup();
   endCangjie(/*send=*/true);
+  const bool hadCodePoint = codePoint_.has_value();
+  codePoint_.reset();
   symbolKeyboard_.reset();
   if (roman_.preferred && !composer_->isEmpty()) {
     sendRoman(roman_.offers.front() + std::string(suffix));
@@ -1490,7 +1562,7 @@ void Controller::commit(std::string_view suffix, bool recoverEnglish) {
     insertText(sent);
     if (isComposing()) return;
   } else {
-    if (listOpen) client_.setComposition(Composition{});  // the list was all there was: nothing replaces it
+    if (listOpen || hadCodePoint) client_.setComposition(Composition{});  // the list or code-point input was all there was: nothing replaces it
     if (!suffix.empty()) insertText(std::string(suffix));
   }
   choosing_ = false;

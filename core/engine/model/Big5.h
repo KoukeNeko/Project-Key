@@ -3,12 +3,30 @@
 #pragma once
 
 #include <bitset>
+#include <cstdint>
+#include <iterator>
 #include <string_view>
 
 #include "common/Utf8.h"
 #include "model/CharModel.h"
 
 namespace ProjectKey {
+
+// Decodes a 2-byte Big5 (CP950) code (0xA140..0xF9FE) to its Unicode code point, or 0 when unmapped.
+inline uint32_t DecodeBig5(uint32_t code) {
+  if (code < 0xA140 || code > 0xF9FE) return 0;
+  const uint32_t hi = code >> 8;
+  const uint32_t lo = code & 0xFF;
+  uint32_t col = 0;
+  if (lo >= 0x40 && lo <= 0x7E) col = lo - 0x40;
+  else if (lo >= 0xA1 && lo <= 0xFE) col = (0x7F - 0x40) + (lo - 0xA1);
+  else return 0;
+  static constexpr uint16_t kTable[] = {
+#include "model/Big5Table.inc"
+  };
+  static_assert(std::size(kTable) == (0xF9 - 0xA1 + 1) * 157);
+  return kTable[(hi - 0xA1) * 157 + col];
+}
 
 // The dictionary's scores run from 0 to -8, so this puts such a character after every word of its reading.
 inline constexpr double kOutsideBig5Penalty = 8.0;
