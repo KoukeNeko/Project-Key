@@ -10,7 +10,9 @@
 | `data.txt.pklx` | `compile-lexicon.py` | `FlatLexicon` |
 | `bigram.bin` | `train.cpp` | [解碼器](decoder.md) |
 | `chars.bin` | `chars.cpp` | 字元 n-gram |
-| `sentence.bin` | `tools/lm-trainer` | [整句模型](sentence-model.md) |
+| `sentence.bin` | `tools/lm-trainer` | [整句模型](sentence-model.md)（單向字元級 GPT-2 `PKSM0003`） |
+| `bidir.bin` | 雙向遮罩模型訓練與匯出 | [整句模型](sentence-model.md)（注音條件雙向重排 `PKBM0003`） |
+| `pkbpe.bin` | 32k BPE 雙頭模型訓練與匯出 | [整句模型](sentence-model.md)（子詞因果與獎勵重排 `PKBP0002`） |
 | `japanese-context.bin` | `japanese_context.py` | 日文詞類連接 |
 | `japanese-sentence.bin` | `tools/lm-trainer` | 日文整句重排 |
 | `speech.gguf` 與編碼器 | `convert_blackbear.py` | [語音輸入](speech.md) |
@@ -85,7 +87,7 @@ flowchart TD
 
 語料中較少見的用法另有資料產生工具。`colloquial.py` 補充口語虛詞，`homophones.py` 平衡同音詞的出現次數，`engine_pairs.py` 找出引擎在沒有整句模型時的錯誤。`contrast.py` 以正確句與同音錯句成對訓練，目標更接近輸入法實際要做的選擇。
 
-發布的 `sentence.bin` 在主要訓練後還經過數次微調。`models-2026-12-25` 新增的一次使用臺灣用語的同音混淆句對，再與先前的權重等權平均。
+發布的 `sentence.bin`、`bidir.bin` 與 `pkbpe.bin` 在主要訓練後還經過多階段蒸餾與對比微調（`modelsv3-2027-01-01` 為 0.22.0 三模型包，詳細來源與架構見 `MODELS-NOTICE.txt`）。
 
 `export.py` 將權重寫成引擎格式，可選 FP16 或每列對稱量化的 INT8。
 
@@ -111,7 +113,7 @@ python3 tools/lm-trainer/export.py <模型目錄> tools/bigram-trainer/.cache/se
 
 ```mermaid
 flowchart TD
-  A["訓練完成的檔案"] --> B["建立 models-日期 預先發布版本"]
+  A["訓練完成的檔案"] --> B["建立 modelsv3-日期 預先發布版本"]
   B --> C["更新 fetch-models.sh 的 TAG"]
   C --> D["更新 models.sha256"]
   D --> E["新建置下載並驗證"]

@@ -31,6 +31,7 @@ McBopomofo 是必要相依元件，由 macOS、Linux 與 iOS 的建置指令碼�
 | `bigram.bin` | 沒有上下文排序，退回單詞分數 |
 | `sentence.bin` | 沒有整句重排 |
 | `bidir.bin` | 只用單向 `sentence.bin` 重排，沒有雙向聯合重排 |
+| `pkbpe.bin` | 略過子詞語言與雙頭獎勵聯合重排，僅保留字元級模型重排 |
 | `japanese.txt` 等日文檔案 | 日文模式無法使用 |
 | `PROJECTKEY_LLAMA` | 沒有語音輸入 |
 | `core/data/contributors` | 「關於」頁面沒有貢獻者名單 |
