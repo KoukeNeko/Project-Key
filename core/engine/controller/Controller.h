@@ -108,7 +108,7 @@ class Controller {
   // focus); refinePending() stays, so the next refine() or Enter reranks the composition anew.
   void dropRefine() { env_.refines->drop(std::exchange(refineGeneration_, 0)); }
 
-  bool isComposing() const { return lookup_.has_value() || !composer_->isEmpty(); }
+  bool isComposing() const { return lookup_.has_value() || !cangjieKeys_.empty() || !composer_->isEmpty(); }
   // A syllable is still being typed: Space gives it tone 1.
   bool isTypingSyllable() const { return composer_->hasPendingReading(); }
   // The syllable being typed, its Zhuyin without a tone; empty when none is.
@@ -223,6 +223,18 @@ class Controller {
   std::optional<PhraseLookup> lookup_;
   bool lookupKey(const KeyEvent& event);
   void endLookup();
+  // 倉 (Setting::kCangjie): the letters of the code being typed, shown as their roots in the composition, and the
+  // characters they spell as the candidate grid's candidates_, with the first selected. The letters are the only
+  // composition: composer_ stays empty.
+  std::string cangjieKeys_;
+  bool handleCangjie(const KeyEvent& event);
+  // What a key does while no code is open: a letter opens one, a mark types as Chinese ones do, the rest as itself.
+  bool handleCangjieIdle(const KeyEvent& event);
+  void showCangjie();
+  // Types candidates_[index], ending the code.
+  void pickCangjie(int index);
+  // Ends the code: its selected character goes to the app with send, or nothing does.
+  void endCangjie(bool send);
   // The selected candidate is never offered again: it goes in exclude-phrases.txt.
   void excludeSelected();
   // Forgets persistent learned records for the selected candidate (Option+Backspace).

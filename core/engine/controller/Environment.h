@@ -48,7 +48,7 @@ inline std::shared_ptr<McBopomofo::UserOverrideModel> NewUserModel() {
   return std::make_shared<McBopomofo::UserOverrideModel>(500, 5400.0);
 }
 
-enum class InputMode { kChinese, kEnglish, kJapanese };
+enum class InputMode { kChinese, kEnglish, kJapanese, kCangjie };
 
 class TypingStats;
 
@@ -105,6 +105,7 @@ struct Environment {
   // word pairs japanese-bigram.bin's beside it, read the first time the mode is switched to, so they cost
   // nothing until then.
   bool japaneseMode = false;
+  bool cangjieMode = false;  // 倉 (Setting::kCangjie) is what is typed: switched to, and not 日 or 英 at the same time
   // A lone Shift goes back to the mode typed in before this one, and Caps Lock from 英 to the other one last typed
   // in; Shift taps with no key or focus between go on through the others (shiftWalk: where the taps started, then
   // their first stop), like a system's recent input sources.
@@ -170,9 +171,10 @@ inline bool WritesSimplified(const Environment& env) {
   return WritesSimplified(*env.settings);
 }
 
-// Traditional and Simplified share one mode. Shift can switch 中 and 日 without 英.
+// Traditional and Simplified share one mode. Shift can switch 中 and 日 or 倉 without 英.
 inline bool CanSwitchModes(const Settings& settings) {
-  return settings.flag(Setting::kEnglishMode) || (ChineseOn(settings) && settings.flag(Setting::kJapanese));
+  return settings.flag(Setting::kEnglishMode) ||
+         (ChineseOn(settings) && (settings.flag(Setting::kJapanese) || settings.flag(Setting::kCangjie)));
 }
 
 inline bool SwitchesMode(const Settings& settings, Setting toggle) {
@@ -190,6 +192,13 @@ inline bool JapaneseModeActive(const Environment& env) {
          (env.japaneseMode || !ChineseOn(*env.settings));
 }
 
+// Whether 倉 is what is typed: switched to, and not turned off since. It needs no files, so 日 and 英 are the only
+// modes before it.
+inline bool CangjieModeActive(const Environment& env) {
+  return env.cangjieMode && !EnglishModeActive(env) && !JapaneseModeActive(env) && env.settings &&
+         env.settings->flag(Setting::kCangjie);
+}
+
 // Only automatic selection may fall back to another installed model.
 inline constexpr int kAutomaticSpeech = 2;
 struct SpeechPreferences {
@@ -198,19 +207,22 @@ struct SpeechPreferences {
 
   int policy(InputMode mode) const {
     if (automatic) return kAutomaticSpeech;
-    return mode == InputMode::kChinese ? chinese : mode == InputMode::kEnglish ? english : japanese;
+    return mode == InputMode::kChinese || mode == InputMode::kCangjie ? chinese : mode == InputMode::kEnglish ? english : japanese;
   }
 };
 
 inline int ResolveSpeechModel(int policy, InputMode mode, bool bear, bool qwen) {
-  int preferred = policy == kAutomaticSpeech ? (mode == InputMode::kChinese ? 0 : 1) : policy;
+  int preferred = policy == kAutomaticSpeech ? (mode == InputMode::kChinese || mode == InputMode::kCangjie ? 0 : 1) : policy;
   if ((preferred == 0 && bear) || (preferred == 1 && qwen)) return preferred;
   if (policy == kAutomaticSpeech && (bear || qwen)) return bear ? 0 : 1;
   return -1;
 }
 
 inline InputMode CurrentMode(const Environment& env) {
-  return EnglishModeActive(env) ? InputMode::kEnglish : JapaneseModeActive(env) ? InputMode::kJapanese : InputMode::kChinese;
+  return EnglishModeActive(env)    ? InputMode::kEnglish
+         : JapaneseModeActive(env) ? InputMode::kJapanese
+         : CangjieModeActive(env)  ? InputMode::kCangjie
+                                   : InputMode::kChinese;
 }
 
 // The keyboard layout typed with: 簡體中文's own while Simplified is written, kKeyboardLayout otherwise.
@@ -231,11 +243,16 @@ inline bool CapsLockCapitalizes(const Environment& env) {
 }
 
 // The badge's text: the language, optional width and, with 簡體中文 on, the script: ㄅ半, ａ半, Ａ全簡, ㄅ半繁, or
-// 拼半 with a romanization. Ａ/ａ are full-width so every character is 3 bytes in UTF-8 and equally wide.
+// 拼半 with a romanization, 倉半 for Cangjie and 速半 for Quick. Ａ/ａ are full-width so every character is 3 bytes
+// in UTF-8 and equally wide.
 inline std::string ModeLabel(const Environment& env) {
   const char* chinese = RomanizationOf(KeyboardLayoutInUse(env)) == Romanization::kNone ? "ㄅ" : "拼";
   bool japanese = JapaneseModeActive(env);
-  std::string label = EnglishModeActive(env) ? (CapsLockCapitalizes(env) ? "Ａ" : "ａ") : japanese ? "あ" : chinese;
+  const char* cangjie = env.settings->get(Setting::kCangjie) == 2 ? "速" : "倉";
+  std::string label = EnglishModeActive(env) ? (CapsLockCapitalizes(env) ? "Ａ" : "ａ")
+                      : japanese             ? "あ"
+                      : CangjieModeActive(env) ? cangjie
+                                               : chinese;
   if (env.settings->flag(Setting::kFullWidthToggle) && env.settings->flag(Setting::kShowWidthFill)) {
     label += env.fullWidth ? "全" : "半";
   }

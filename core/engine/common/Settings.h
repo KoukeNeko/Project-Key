@@ -93,7 +93,9 @@ enum class Setting {
   kShiftSide,            // 切換語言的 Shift, with kShiftToggle on: the ShiftKey whose tap switches; the other side's taps do not
   kHalfWidthPunctuation,  // 半形標點: in 中, a mark with a half-width form (HalfWidthPunctuation) goes into the composition in that form
   kCjkSpacing,           // 中英間加空格: what a composition sends in 中 has a space between Han and ASCII letters or digits (CjkSpaced)
-  kCount,               // not a setting: how many there are, for a platform that registers every default
+  kCangjie,              // 倉頡: 0 off; 1 倉頡 (five letters at most), 2 速成 (two): Shift switches to 倉 as it does to 日, and in it
+                         // the letters a to z type roots (CangjieTable) that the candidates' characters are spelled by
+  kCount,              // not a setting: how many there are, for a platform that registers every default
 };
 
 // Setting::kShiftSide's values, and which Shift a platform reports (Controller::handleShift); kEither when it

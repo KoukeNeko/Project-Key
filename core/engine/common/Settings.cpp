@@ -53,6 +53,7 @@ int Settings::DefaultValue(Setting setting) {
     case Setting::kShiftSide:
     case Setting::kHalfWidthPunctuation:
     case Setting::kCjkSpacing:
+    case Setting::kCangjie:
       return 0;
     case Setting::kControlPunctuation:
 #ifdef __APPLE__
@@ -95,6 +96,7 @@ const char* Settings::Name(Setting setting) {
     case Setting::kShiftSide: return "ShiftSide";
     case Setting::kHalfWidthPunctuation: return "HalfWidthPunctuation";
     case Setting::kCjkSpacing: return "CjkSpacing";
+    case Setting::kCangjie: return "Cangjie";
     case Setting::kFullWidthToggle: return "FullWidthToggle";
     case Setting::kCapsLockToggle: return "CapsLockToggle";
     case Setting::kEnglishToZhuyin: return "EnglishToZhuyin";
