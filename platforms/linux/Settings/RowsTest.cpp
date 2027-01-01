@@ -53,6 +53,13 @@ int main() {
     assert(report.find("SpeechEnglish:") == std::string::npos);
 #endif
     assert(report == Diagnostics(true, true, lookup));
+    // A setting added to the window is in the report with nothing else to change.
+    for (const auto& group : Groups()) for (const auto& row : group.rows)
+      if (row.kind == Row::kToggle || row.kind == Row::kChoice || row.kind == Row::kInputMethod)
+        assert((report.find("\n" + std::string(row.key) + ": ") != std::string::npos) == (group.title != std::string(kStatistics)));
+    assert(report.find("\nCheckForUpdates: ") != std::string::npos);
+    config["Japanese"] = "羅馬字";
+    assert(Diagnostics(true, true, lookup).find("Japanese: 羅馬字（shi：し）") != std::string::npos);
     config["Abbreviated"] = "False";
     auto qt = Diagnostics(false, true, lookup);
     assert(qt.find("Abbreviated: false") != std::string::npos);

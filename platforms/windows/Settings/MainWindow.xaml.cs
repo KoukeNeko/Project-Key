@@ -422,12 +422,16 @@ public sealed partial class MainWindow : Window {
   private readonly List<Action> showDefaults = [];
   private bool restoring;
 
+  // 自我診斷's [Settings]: every switch and picker bound, as what is stored now, else what its control shows.
+  private readonly List<(string Name, Func<string> Value)> reported = [];
+
   private void Bind(ToggleSwitch toggle, string name, bool fallback = true) {
     toggle.IsOn = Read(name, fallback ? 1 : 0) != 0;
     toggle.Toggled += (_, _) => {
       if (!restoring) Write(name, toggle.IsOn ? 1 : 0);
     };
     showDefaults.Add(() => toggle.IsOn = fallback);
+    reported.Add((name, () => Read(name, toggle.IsOn ? 1 : 0) != 0 ? "true" : "false"));
   }
 
   // values: what each item stores, in the list's order; without them, its index. A value the
@@ -443,6 +447,12 @@ public sealed partial class MainWindow : Window {
       if (!restoring) Write(name, values is null ? box.SelectedIndex : values[box.SelectedIndex]);
     };
     showDefaults.Add(() => box.SelectedIndex = IndexOf(fallback));
+    var options = settings.First(setting => setting.Card.Content is ComboBox own && own == box).Options;  // now, not once 自我診斷 opens
+    reported.Add((name, () => {
+      int value = Read(name, values is null ? box.SelectedIndex : values[box.SelectedIndex]);
+      int index = values is null ? value : Array.IndexOf(values, value);
+      return (uint)index < options.Count ? options[index] : value.ToString();
+    }));
   }
 
   // 按鍵's 輸入方式 and the 鍵盤排列 or 方案 under it, which make up KeyboardLayout's one value (#12):
@@ -486,6 +496,12 @@ public sealed partial class MainWindow : Window {
       if (!showing && layout.SelectedIndex >= 0) Write(name, methods[method.SelectedIndex].First + layout.SelectedIndex);
     };
     showDefaults.Add(() => Show(fallback));
+    reported.Add((name, () => {
+      int value = Read(name, methods[method.SelectedIndex].First + layout.SelectedIndex);
+      InputMethodChoice? chosen = methods.LastOrDefault(m => m.First <= value);
+      if (chosen is null || value - chosen.First >= chosen.Layouts.Length) return value.ToString();
+      return chosen.Layouts[value - chosen.First] + (chosen.Name == "雙拼" ? chosen.Name : "");
+    }));
   }
 
   // 恢復原廠設定: the settings go, so the engine server reads its defaults at the next composition;
