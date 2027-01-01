@@ -105,11 +105,11 @@ FCITX_CONFIG_ENUM_NAME_WITH_I18N(ProofMode, N_("永遠"), N_("有可疑字時"),
 enum class GridColumns { Six, Seven, Eight, Nine };  // Setting::kGridColumns: 6 to 9 columns
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(GridColumns, N_("6"), N_("7"), N_("8"), N_("9"));
 #define PROJECTKEY_LAYOUTS Standard, ETen, Hsu, ETen26, IBM, Hanyu, Secondary, Yale, Hualuo, Universal, WadeGiles, Gwoyeu, \
-    Latinxua, Postal, EFEO, Lessing, Microsoft, Sogou, Xiaohe, Ziranma, Ziguang, ZhinengABC, PinyinJiajia, Guobiao
+    Latinxua, Postal, EFEO, Lessing, Microsoft, Sogou, Guobiao, Ziranma, Ziguang, ZhinengABC, PinyinJiajia
 #define PROJECTKEY_LAYOUT_NAMES N_("大千"), N_("倚天"), N_("許氏"), N_("倚天 26 鍵"), N_("IBM"), N_("漢語拼音"), N_("注音二式"), \
     N_("耶魯拼音"), N_("華羅拼音"), N_("通用拼音"), N_("威妥瑪拼音"), N_("國語羅馬字"), N_("拉丁化新文字"), N_("郵政式拼音"), \
-    N_("法式拼音"), N_("德式拼音"), N_("微軟雙拼"), N_("搜狗雙拼"), N_("小鶴雙拼"), N_("自然碼雙拼"), N_("紫光雙拼"), \
-    N_("智能 ABC 雙拼"), N_("拼音加加雙拼"), N_("國標雙拼")
+    N_("法式拼音"), N_("德式拼音"), N_("微軟雙拼"), N_("搜狗雙拼"), N_("國標雙拼"), N_("自然碼雙拼"), N_("紫光雙拼"), \
+    N_("智能 ABC 雙拼"), N_("拼音加加雙拼")
 enum class KeyboardLayout { PROJECTKEY_LAYOUTS };  // Setting::kKeyboardLayout
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(KeyboardLayout, PROJECTKEY_LAYOUT_NAMES);
 // Setting::kSimplifiedKeyboardLayout, one more than its value: Same for -1.

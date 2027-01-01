@@ -646,7 +646,7 @@ inline const std::vector<const char*> kWelcomePinyinLayouts = {
     "漢語拼音", "注音二式", "耶魯拼音", "華羅拼音", "通用拼音", "威妥瑪拼音",
     "國語羅馬字", "拉丁化新文字", "郵政式拼音", "法式拼音", "德式拼音"};
 inline const std::vector<const char*> kWelcomeShuangpinLayouts = {
-    "微軟雙拼", "搜狗雙拼", "小鶴雙拼", "自然碼雙拼", "紫光雙拼", "智能 ABC 雙拼", "拼音加加雙拼", "國標雙拼"};
+    "微軟雙拼", "搜狗雙拼", "國標雙拼", "自然碼雙拼", "紫光雙拼", "智能 ABC 雙拼", "拼音加加雙拼"};
 
 inline bool IsZhuyinLayoutName(const std::string& layout) {
   return std::find(kWelcomeZhuyinLayouts.begin(), kWelcomeZhuyinLayouts.end(), layout) != kWelcomeZhuyinLayouts.end();
@@ -1492,8 +1492,8 @@ inline const std::vector<Group>& Groups() {
   static const std::vector<InputMethod> methods = {
       {"注音", "鍵盤排列", kZhuyinLayouts},
       {"拼音（Beta）", "方案", {"漢語拼音", "注音二式", "耶魯拼音", "華羅拼音", "通用拼音", "威妥瑪拼音", "國語羅馬字", "拉丁化新文字", "郵政式拼音", "法式拼音", "德式拼音"}},
-      {"雙拼", "方案", {"微軟雙拼", "搜狗雙拼", "小鶴雙拼", "自然碼雙拼", "紫光雙拼", "智能 ABC 雙拼", "拼音加加雙拼", "國標雙拼"},
-       {"微軟", "搜狗", "小鶴", "自然碼", "紫光", "智能 ABC", "拼音加加", "國標"}},
+      {"雙拼", "方案", {"微軟雙拼", "搜狗雙拼", "國標雙拼", "自然碼雙拼", "紫光雙拼", "智能 ABC 雙拼", "拼音加加雙拼"},
+       {"微軟", "搜狗", "國標", "自然碼", "紫光", "智能 ABC", "拼音加加"}},
   };
   static const std::vector<InputMethod> simplifiedMethods = [] {
     std::vector<InputMethod> choices = {{"與繁體相同", "", {"與繁體相同"}}};
