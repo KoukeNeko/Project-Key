@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <span>
+#include <sstream>
 #include <utility>
 
 #include "Common/DictationKey.h"
@@ -545,6 +546,7 @@ void SettingsWindow::Bind(ToggleSwitch toggle, const wchar_t* name, bool fallbac
     if (!quiet_) Write(name, toggle.IsOn() ? 1 : 0);
   });
   showDefaults_.push_back([toggle, fallback] { toggle.IsOn(fallback); });
+  reported_.emplace_back(name, [toggle, name] { return std::wstring(Read(name, toggle.IsOn()) ? L"true" : L"false"); });
 }
 
 // A value the list does not have shows as its first item.
@@ -569,6 +571,16 @@ void SettingsWindow::Bind(ComboBox box, const wchar_t* name, int fallback, std::
     Write(name, values.empty() ? index : values[index]);
   });
   showDefaults_.push_back([box, indexOf, fallback] { box.SelectedIndex(indexOf(fallback)); });
+  reported_.emplace_back(name, [box, name, values] {
+    int value = Read(name, values.empty() ? box.SelectedIndex() : values[box.SelectedIndex()]);
+    int index = values.empty() ? value : static_cast<int>(std::find(values.begin(), values.end(), value) - values.begin());
+    std::wistringstream options{std::wstring(unbox_value<hstring>(box.Tag()))};  // untranslated (Combo)
+    std::wstring option;
+    for (int i = 0; std::getline(options, option, L'\t'); i++) {
+      if (i == index) return option;
+    }
+    return std::to_wstring(value);
+  });
 }
 
 // 按鍵's 輸入方式 and the 鍵盤排列 or 方案 under it, which make up KeyboardLayout's one value (#12):
@@ -612,6 +624,15 @@ void SettingsWindow::BindLayout(ComboBox method, ComboBox layout, const wchar_t*
     if (!*showing && layout.SelectedIndex() >= 0) Write(name, methods[method.SelectedIndex()]->first + layout.SelectedIndex());
   });
   showDefaults_.push_back([show, fallback] { show(fallback); });
+  reported_.emplace_back(name, [method, layout, methods, name] {
+    int value = Read(name, methods[method.SelectedIndex()]->first + layout.SelectedIndex());
+    for (const InputMethod* choice : methods) {
+      int index = value - choice->first;
+      if (index < 0 || index >= static_cast<int>(choice->layouts.size())) continue;
+      return std::wstring(to_hstring(choice->layouts[index])) + (choice->name == std::string_view("雙拼") ? L"雙拼" : L"");
+    }
+    return std::to_wstring(value);
+  });
 }
 
 // The swatches of 主題色, or with badge 切換提示色's, the chosen one's name under them, and 自訂's color picker.

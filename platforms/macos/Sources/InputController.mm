@@ -1000,8 +1000,9 @@ ProjectKey::Environment &SharedEnvironment() {
     }
     static DefaultsSettings settings;
     env->settings = &settings;
-    // Only the installed input method keeps Qwen3-ASR; the tests run without a bundle.
+    // Only the installed input method updates what is saved; the tests run without a bundle.
     if (NSBundle.mainBundle.bundleIdentifier) {
+      ProjectKey::KeepKeyboardLayout(settings);
       ProjectKey::KeepSpeechModel(settings, [](int model) {
         return !ProjectKey::NewestDownload(DownloadedSpeech(@(ProjectKey::SpeechFolder(model))).fileSystemRepresentation).empty();
       });

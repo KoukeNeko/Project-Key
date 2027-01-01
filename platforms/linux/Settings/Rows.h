@@ -1483,6 +1483,7 @@ inline const Row kCheckForUpdatesRow{Row::kToggle, "CheckForUpdates", "自動檢
 // A page of the settings window, listed in its sidebar under its icon (a theme's icon name).
 inline constexpr char kInputSettings[] = "中文";
 inline constexpr char kLearning[] = "詞庫與學習";
+inline constexpr char kStatistics[] = "打字統計";  // left out of 自我診斷
 
 struct Group {
   const char* title;
@@ -1666,7 +1667,7 @@ inline const std::vector<Group>& Groups() {
            {Row::kToggle, "TextSnippetsInEnglish", "英文模式也啟用", "在英文模式下輸入代碼時也能按 Tab 展開文字範本", {}, {}, "TextSnippets"},
            {Row::kSnippets, "", "範本清單"},
        }},
-      {"打字統計", "x-office-spreadsheet-symbolic",
+      {kStatistics, "x-office-spreadsheet-symbolic",
        {
            {Row::kToggle, "TypingStats", "本機打字統計", "只計算小鍵收到的按鍵和送出字數。不儲存文字、按鍵順序或上傳資料"},
            {Row::kChoice, "SwitchLife", "單鍵敲擊提醒", "各鍵累計達到指定次數時提醒，僅供估算",

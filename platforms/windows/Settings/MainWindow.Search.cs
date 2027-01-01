@@ -12,7 +12,7 @@ namespace ProjectKey.Settings;
 
 public sealed partial class MainWindow {
   // The search over the pages: the settings, and what each says as the XAML has it, its title first.
-  private sealed record Setting(string Title, NavigationViewItem Item, SettingsCard Card, List<string> Texts);
+  private sealed record Setting(string Title, NavigationViewItem Item, SettingsCard Card, List<string> Texts, List<string> Options);
   private readonly List<Setting> settings = new();
 
   // What a result shows, by the XAML's bindings.
@@ -28,7 +28,7 @@ public sealed partial class MainWindow {
           if (child is Panel inner) Add(inner);
           else if (child is TextBlock heading) group = heading.Text;
           else if (child is SettingsCard { Header: string title } card && card != Update) {
-            settings.Add(new Setting(title, item, card, [title, (string)item.Content, group, card.Description as string ?? ""]));
+            settings.Add(new Setting(title, item, card, [title, (string)item.Content, group, card.Description as string ?? ""], []));
             if (card.Content is ComboBox box) AddOptions(card, box.Items.Select(option => (option is ComboBoxItem entry ? entry.Content : option) as string ?? ""));
           }
         }
@@ -43,7 +43,7 @@ public sealed partial class MainWindow {
   }
 
   // Options the XAML does not have, untranslated.
-  private void AddOptions(SettingsCard card, IEnumerable<string> options) => settings.First(setting => setting.Card == card).Texts.AddRange(options);
+  private void AddOptions(SettingsCard card, IEnumerable<string> options) => settings.First(setting => setting.Card == card).Options.AddRange(options);
 
   // Not one its page leaves out for now.
   private bool Offered(Setting setting) {
@@ -58,7 +58,7 @@ public sealed partial class MainWindow {
     // Only those offered: an exact match among the others would leave out the near ones.
     List<Setting> offered = settings.Where(Offered).ToList();
     // A line break within a text would make it two settings.
-    string lines = string.Concat(offered.Select(setting => string.Join('\t', setting.Texts).Replace('\n', '\t') + '\n'));
+    string lines = string.Concat(offered.Select(setting => string.Join('\t', setting.Texts.Concat(setting.Options)).Replace('\n', '\t') + '\n'));
     string numbers = FindSettings(SearchBox.Text, lines) ?? "";
     List<Found> found = numbers.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(number => offered[int.Parse(number)])
       .Select(s => new Found(InterfaceLanguage.Text(s.Title), (string)s.Item.Content, s)).ToList();

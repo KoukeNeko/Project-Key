@@ -212,60 +212,16 @@ fire_and_forget SettingsWindow::ClearStats() {
   LoadStats();
 }
 
-// Only fixed labels and typed values: registry strings may hold personal data.
+// Only what Bind and BindLayout report, fixed labels and numbers: registry strings may hold personal data.
 std::wstring SettingsWindow::DiagnosticsReport() {
   std::vector<std::wstring> lines = {L"Project Key Diagnostics v1", L"Version: " + version_,
                                      L"Platform: Windows 10.0." + std::to_wstring(WindowsBuild()) + L".0 " +
                                          (NativeMachine() == IMAGE_FILE_MACHINE_ARM64 ? L"Arm64" : L"X64"),
                                      L"Framework: TSF", L"", L"[Settings]"};
-  auto choice = [&lines](const wchar_t* key, int fallback, std::vector<std::wstring> options) {
-    int index = Read(key, fallback);
-    lines.push_back(key + std::wstring(L": ") + (index >= 0 && index < static_cast<int>(options.size()) ? options[index] : L"unknown"));
-  };
-  std::vector<std::wstring> layouts;
-  for (const InputMethod& method : kInputMethods) {
-    for (const char* layout : method.layouts) layouts.push_back(std::wstring(to_hstring(layout)) + (method.first == 16 ? L"雙拼" : L""));
+  constexpr std::wstring_view statistics[] = {L"TypingStats", L"SwitchLife", L"StatsShape", L"StatsLegends"};  // not about typing: left out
+  for (const auto& [name, value] : reported_) {
+    if (std::find(std::begin(statistics), std::end(statistics), name) == std::end(statistics)) lines.push_back(name + L": " + value());
   }
-  choice(L"KeyboardLayout", 0, layouts);
-  if (Read(L"SimplifiedKeyboardLayout", -1) == -1) lines.push_back(L"SimplifiedKeyboardLayout: 與繁體相同");
-  else choice(L"SimplifiedKeyboardLayout", -1, layouts);
-  lines.push_back(L"CompositionLimit: " + std::to_wstring(Read(L"CompositionLimit", 0)));
-  lines.push_back(L"InputWindowScale: " + std::to_wstring(Read(L"InputWindowScale", 100)));
-  constexpr std::pair<const wchar_t*, int> flags[] = {
-      {L"TraditionalChinese", 1}, {L"Simplified", 0},       {L"EnglishMode", 1},        {L"BoBan", 0},
-      {L"OmitTones", 0},          {L"DigitPicks", 0},       {L"ShuangpinKeys", 1},      {L"Abbreviated", 0},
-      {L"FuzzySounds", 0},        {L"MixedInput", 1},       {L"ZhuyinKeys", 0},         {L"CapsLockToggle", 0},     {L"EnglishPhraseFirst", 0},
-      {L"JapanesePrivate", 0},    {L"JapaneseTraditional", 0}, {L"ModePerApp", 0},     {L"ShowModeOnFocus", 1},
-      {L"Juche", 0},              {L"ShiftToggle", 1},      {L"SimplifiedToggle", 0},   {L"FullWidthToggle", 0},
-      {L"GameMode", 0},
-      {L"EmojiList", 0},          {L"EnglishToZhuyin", 1},  {L"ZhuyinToEnglish", 1},    {L"TabSwitchesMode", 1},
-      {L"Dictation", 0},          {L"NextDoubtful", 1},     {L"KeypadPicks", 0},
-      {L"TypingCandidates", 1},   {L"ShowModeBadge", 1},    {L"ShowWidthFill", 0},      {L"InputWindow", 0},
-      {L"RememberChoices", 1},    {L"TextSnippets", 1},      {L"TextSnippetsInEnglish", 1}, {L"CjkSpacing", 0},
-      {L"BackslashKey", 0},       {L"SymbolKeyboard", 0},
-  };
-  for (auto [key, fallback] : flags) lines.push_back(key + std::wstring(L": ") + (Read(key, fallback) ? L"true" : L"false"));
-  choice(L"Cangjie", 0, {L"關閉", L"倉頡", L"速成"});
-  choice(L"Japanese", 0, {L"關閉", L"羅馬字", L"注音", L"かな"});
-  choice(L"ShiftSide", 0, {L"左右皆可", L"左 Shift", L"右 Shift"});
-  choice(L"ControlPunctuation", 1, {L"Shift", L"Ctrl"});
-  choice(L"HalfWidthPunctuation", 0, {L"全形", L"半形", L"自訂"});
-  int legacySpeech = std::clamp(Read(L"SpeechModel", 2), 0, 2);
-  choice(L"AutomaticSpeech", legacySpeech == 2, {L"關閉", L"開啟"});
-  choice(L"SpeechChinese", legacySpeech == 2 ? 0 : legacySpeech, {L"台灣黑熊", L"Qwen3-ASR"});
-  choice(L"SpeechEnglish", legacySpeech == 2 ? 1 : legacySpeech, {L"台灣黑熊", L"Qwen3-ASR"});
-  choice(L"SpeechJapanese", legacySpeech == 2 ? 1 : legacySpeech, {L"台灣黑熊", L"Qwen3-ASR"});
-  choice(L"CandidatePosition", 0, {L"游標後", L"游標前"});
-  choice(L"SelectionKeys", 0, {L"123456789", L"asdfghjkl", L"asdfgzxcvb", L"自訂"});
-  choice(L"SpaceAction", 0, {L"選字", L"輸入空白", L"送出整句", L"無動作"});
-  choice(L"ReturnAction", 0, {L"原樣送出", L"送出整句"});
-  choice(L"AddWordCursor", 0, {L"移到選取尾端", L"移到句尾", L"停在原地"});
-  choice(L"Vertical", 0, {L"橫式", L"直式"});
-  choice(L"GridColumns", 0, {L"6", L"7", L"8", L"9"});
-  choice(L"RowWidth", 0, {L"自動", L"固定"});
-  choice(L"ProofPreview", 2, {L"永遠", L"有可疑字時", L"關閉"});
-  choice(L"ChoosingProof", 2, {L"永遠", L"有可疑字時", L"關閉"});
-  choice(L"Appearance", 5, {L"深色", L"Acrylic", L"Mica", L"MicaAlt", L"淺色", L"自動"});
   lines.push_back(L"");
   lines.push_back(L"[Speech]");
   auto installed = [](const AddOn& model) -> std::wstring {

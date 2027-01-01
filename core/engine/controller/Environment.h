@@ -51,6 +51,16 @@ inline void KeepSpeechModel(Settings& settings, const std::function<bool(int)>& 
   for (Setting mode : modes) settings.set(mode, model);
 }
 
+// 國標雙拼's Setting::kKeyboardLayout before it took 18.
+inline constexpr int kFormerGuobiao = 23;
+
+// At startup: a saved layout by its present value, the only one the settings windows list.
+inline void KeepKeyboardLayout(Settings& settings) {
+  for (Setting layout : {Setting::kKeyboardLayout, Setting::kSimplifiedKeyboardLayout}) {
+    if (settings.stored(layout) == kFormerGuobiao) settings.set(layout, 4 + static_cast<int>(Romanization::kGuobiao));
+  }
+}
+
 // The remembered choices, empty, with McBopomofo's capacity and 1.5-hour half-life;
 // every platform starts from it and clears to it.
 inline std::shared_ptr<McBopomofo::UserOverrideModel> NewUserModel() {
@@ -304,7 +314,8 @@ inline int KeyboardLayoutInUse(const Environment& env) {
 
 // The romanization Setting::kKeyboardLayout names from 5 on; none for the Zhuyin layouts.
 inline Romanization RomanizationOf(int keyboardLayout) {
-  if (keyboardLayout == 23) return Romanization::kGuobiao;  // 國標's value before it took 18, still in saved settings
+  // Where KeepKeyboardLayout cannot save: the sign-in screen, and an iOS keyboard without full access.
+  if (keyboardLayout == kFormerGuobiao) return Romanization::kGuobiao;
   return keyboardLayout >= 5 && keyboardLayout <= 4 + kRomanizations ? static_cast<Romanization>(keyboardLayout - 4) : Romanization::kNone;
 }
 

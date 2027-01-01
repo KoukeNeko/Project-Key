@@ -2669,6 +2669,18 @@ int main(int argc, char** argv) {
     assert(ProjectKey::RomanizationOf(19) == ProjectKey::Romanization::kZiranma);
     assert(ProjectKey::RomanizationOf(18) == ProjectKey::Romanization::kGuobiao);
     assert(ProjectKey::RomanizationOf(23) == ProjectKey::Romanization::kGuobiao);
+    // At startup 23 is saved as 18, for both scripts; any other value, or none, stays.
+    MemorySettings saved;
+    KeepKeyboardLayout(saved);
+    assert(!saved.stored(Setting::kKeyboardLayout) && !saved.stored(Setting::kSimplifiedKeyboardLayout));
+    saved.set(Setting::kKeyboardLayout, 23);
+    saved.set(Setting::kSimplifiedKeyboardLayout, 23);
+    KeepKeyboardLayout(saved);
+    assert(saved.get(Setting::kKeyboardLayout) == 18 && saved.get(Setting::kSimplifiedKeyboardLayout) == 18);
+    saved.set(Setting::kKeyboardLayout, 22);
+    saved.set(Setting::kSimplifiedKeyboardLayout, -1);
+    KeepKeyboardLayout(saved);
+    assert(saved.get(Setting::kKeyboardLayout) == 22 && saved.get(Setting::kSimplifiedKeyboardLayout) == -1);
   }
   settings.set(Setting::kControlPunctuation, 1);
   settings.remove(Setting::kKeyboardLayout);
