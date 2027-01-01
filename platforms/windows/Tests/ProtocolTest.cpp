@@ -212,7 +212,7 @@ int main() {
   // A text service of version 4 reads operations without lengths, and refuses any other version; one of
   // version 5 on refuses a server that draws nothing for it, from before 5.
   std::string old = Protocol::WriteReply(reply, 4);
-  assert(old.size() + 4 * reply.operations.size() == bytes.size() + 3 + 9 && old[0] == 4);
+  assert(old.size() + 4 * reply.operations.size() == bytes.size() + 3 + 13 && old[0] == 4);
   assert(!Protocol::ReadReply(old, read));
   // A newer server: its version, and an operation this one does not know, skipped by its length.
   Protocol::Reply newer = reply;
