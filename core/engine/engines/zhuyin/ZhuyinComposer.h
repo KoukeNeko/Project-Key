@@ -229,6 +229,7 @@ class ZhuyinComposer final : public GridComposer {
   std::string reorderedReading(std::string_view symbols, char tone) const;
   bool endsReordered(const std::string& keys) const;
   bool endsToned() const;
+  bool isCleanTonedSlot(size_t slot) const;
   std::string activeRunKeys() const;
   std::vector<std::string> zhuyinFallbackCandidates(const std::string& rawKeys, bool includeMultiSegment) const;
   void applyMixedAlternatives(MixedSlot& slot, char cap) const;

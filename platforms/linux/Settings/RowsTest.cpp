@@ -326,7 +326,7 @@ int main() {
   config["SimplifiedKeyboardLayout"] = "漢語拼音";
   assert(enabled("HalfWidthPunctuation") && enabled("HalfWidthMarks") && enabled("BackslashKey"));
   config.erase("Simplified");
-  config.erase("SimplifiedKeyboardLayout");
+  config["SimplifiedKeyboardLayout"] = "與繁體相同";
   config.erase("Cangjie");
   config.erase("ControlPunctuation");
   assert((kMarkGroups[0].bits() | kMarkGroups[1].bits()) == (1 << std::size(kWidthMarks)) - 1 &&

@@ -1566,7 +1566,7 @@ inline const std::vector<Group>& Groups() {
            {Row::kHeading, "", "全半形"},
            {Row::kToggle, "FullWidthToggle", "Shift+Space 切換全形", "全形模式下，英數字元與符號以全形輸入"},
            {Row::kHeading, "", "標點符號"},
-           {Row::kChoice, "ControlPunctuation", "標點組合鍵", "中文模式下搭配標點鍵輸入中文標點；選 Ctrl 時，注音的 Shift+標點鍵輸入鍵面上的符號；選微軟注音時，直接按符號出半形、Ctrl 組合鍵出全形中文標點", {"Shift", "Ctrl", "微軟注音"}},
+           {Row::kChoice, "ControlPunctuation", "標點組合鍵", "中文模式下搭配標點鍵輸入中文標點；選 Ctrl 時，注音的 Shift+標點鍵輸入鍵面上的符號；選微軟注音時，直接按符號依全半形模式輸出、Ctrl 組合鍵出全形中文標點", {"Shift", "Ctrl", "微軟注音"}},
            {Row::kChoice, "HalfWidthPunctuation", "標點寬度", "設定中文模式的標點寬度。選擇「自訂」可逐一設定。", {"全形", "半形", "自訂"}},
            {Row::kWidthMarks, "HalfWidthMarks", "自訂標點寬度", "選取符號可切換寬度。底色填滿表示全形，僅填滿左半部表示半形。"},
            {Row::kToggle, "BackslashKey", "\\ 鍵輸入反斜線"},

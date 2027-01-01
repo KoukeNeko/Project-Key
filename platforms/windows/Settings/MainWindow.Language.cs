@@ -231,7 +231,7 @@ public sealed partial class MainWindow {
     FullWidthToggle.OffContent = tr("關閉");
     FullWidthToggle.OnContent = tr("開啟");
     Localized93.Text = tr("標點符號");
-    Localized94.Description = tr("中文模式下搭配標點鍵輸入中文標點；選 Ctrl 時，注音的 Shift+標點鍵輸入鍵面上的符號；選微軟注音時，直接按符號出半形、Ctrl 組合鍵出全形中文標點");
+    Localized94.Description = tr("中文模式下搭配標點鍵輸入中文標點；選 Ctrl 時，注音的 Shift+標點鍵輸入鍵面上的符號；選微軟注音時，直接按符號依全半形模式輸出、Ctrl 組合鍵出全形中文標點");
     Localized94.Header = tr("標點組合鍵");
     MicrosoftPunctuationItem.Content = tr("微軟注音");
     HalfWidthPunctuationCard.Header = tr("標點寬度");

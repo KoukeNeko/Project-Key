@@ -281,7 +281,13 @@ bool ZhuyinComposer::endsReordered(const std::string& keys) const {
   return false;
 }
 
-// The keys of the unlocked run before the cursor (bounded to the reparse window for endsReordered).
+bool ZhuyinComposer::isCleanTonedSlot(size_t slot) const {
+  const SlotMeta& m = meta_[slot];
+  return !m.isMixed && m.toned && !m.overwritten && !isLiteralRunSlot(slot + 1) &&
+         m.rawKeys.find(kSoftSpace) == std::string::npos && !m.rawKeys.empty() && reading_.isValidKey(m.rawKeys.front());
+}
+
+// The keys of the unlocked run before the cursor (bounded to the reparse window for endsReordered / hasMixedPrefixTail).
 std::string ZhuyinComposer::activeRunKeys() const {
   size_t start = grid_.cursor();
   size_t walked = 0;
@@ -289,12 +295,8 @@ std::string ZhuyinComposer::activeRunKeys() const {
   while (start > 0 && !meta_[start - 1].locked && !meta_[start - 1].rawKeys.empty()) {
     if (walked >= kReparseWindowKeys && clean >= kReparseCleanStreak) break;
     --start;
-    const SlotMeta& m = meta_[start];
-    walked += m.rawKeys.size();
-    bool cleanToned = !m.isMixed && m.toned && !m.overwritten && !isLiteralRunSlot(start + 1) &&
-                      m.rawKeys.find(kSoftSpace) == std::string::npos && !m.rawKeys.empty() &&
-                      reading_.isValidKey(m.rawKeys.front());
-    clean = cleanToned ? clean + 1 : 0;
+    walked += meta_[start].rawKeys.size();
+    clean = isCleanTonedSlot(start) ? clean + 1 : 0;
   }
   std::string keys;
   for (size_t s = start; s < grid_.cursor(); s++) keys += meta_[s].rawKeys;
@@ -2040,11 +2042,6 @@ void ZhuyinComposer::reparseActiveRun(bool forceWalk, bool ending) {
   size_t walkedKeys = pendingKeys_.size();
   size_t cleanStreak = 0;
   const bool canBoundWindow = !showsKeys();
-  auto isCleanTonedSlot = [&](size_t s) {
-    const SlotMeta& m = meta_[s];
-    return !m.isMixed && m.toned && !m.overwritten && !isLiteralRunSlot(s + 1) &&
-           m.rawKeys.find(kSoftSpace) == std::string::npos && !m.rawKeys.empty() && reading_.isValidKey(m.rawKeys.front());
-  };
   while (runStart > 0 && !meta_[runStart - 1].locked && !meta_[runStart - 1].rawKeys.empty()) {
     if (canBoundWindow && walkedKeys >= kReparseWindowKeys && cleanStreak >= kReparseCleanStreak) break;
     --runStart;
@@ -2066,9 +2063,7 @@ void ZhuyinComposer::reparseActiveRun(bool forceWalk, bool ending) {
 
   bool allCleanToned = true;
   for (size_t s = runStart; s < cursor; s++) {
-    if (meta_[s].isMixed || !meta_[s].toned || meta_[s].overwritten || isLiteralRunSlot(s + 1) ||
-        meta_[s].rawKeys.find(kSoftSpace) != std::string::npos ||
-        (!meta_[s].rawKeys.empty() && !reading_.isValidKey(meta_[s].rawKeys.front()))) {
+    if (!isCleanTonedSlot(s)) {
       allCleanToned = false;
       break;
     }

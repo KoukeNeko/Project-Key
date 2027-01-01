@@ -1086,7 +1086,7 @@ void SettingsWindow::BuildMode() {
   AddCard(page, "Shift+Space 切換全形", "全形模式下，英數字元與符號以全形輸入", fullWidthToggle);
   Group(page, "標點符號");
   auto controlPunctuation = Combo({"Shift", "Ctrl", "微軟注音"});
-  AddCard(page, "標點組合鍵", "中文模式下搭配標點鍵輸入中文標點；選 Ctrl 時，注音的 Shift+標點鍵輸入鍵面上的符號；選微軟注音時，直接按符號出半形、Ctrl 組合鍵出全形中文標點", controlPunctuation);
+  AddCard(page, "標點組合鍵", "中文模式下搭配標點鍵輸入中文標點；選 Ctrl 時，注音的 Shift+標點鍵輸入鍵面上的符號；選微軟注音時，直接按符號依全半形模式輸出、Ctrl 組合鍵出全形中文標點", controlPunctuation);
   auto halfWidthPunctuation = Combo({"全形", "半形", "自訂"});
   StackPanel widthMarks;
   cards_[L"HalfWidthPunctuation"] = AddCard(page, "標點寬度", "設定中文模式的標點寬度。選擇「自訂」可逐一設定。", halfWidthPunctuation);
