@@ -316,6 +316,19 @@ int main() {
   assert(!visible("HalfWidthMarks"));
   config["HalfWidthPunctuation"] = "自訂";
   assert(visible("HalfWidthMarks") && enabled("HalfWidthMarks"));
+  config["ControlPunctuation"] = "微軟注音";
+  assert(!enabled("HalfWidthPunctuation") && !enabled("HalfWidthMarks") && !enabled("BackslashKey"));
+  config["Cangjie"] = "倉頡";
+  assert(enabled("HalfWidthPunctuation") && enabled("HalfWidthMarks") && enabled("BackslashKey"));
+  config["Cangjie"] = "關閉";
+  assert(!enabled("HalfWidthPunctuation") && !enabled("HalfWidthMarks") && !enabled("BackslashKey"));
+  config["Simplified"] = "True";
+  config["SimplifiedKeyboardLayout"] = "漢語拼音";
+  assert(enabled("HalfWidthPunctuation") && enabled("HalfWidthMarks") && enabled("BackslashKey"));
+  config.erase("Simplified");
+  config["SimplifiedKeyboardLayout"] = "與繁體相同";
+  config.erase("Cangjie");
+  config.erase("ControlPunctuation");
   assert((kMarkGroups[0].bits() | kMarkGroups[1].bits()) == (1 << std::size(kWidthMarks)) - 1 &&
          kMarkGroups[1].bits() == kDefaultHalfWidthMarks);
   config["TypingStats"] = "True";

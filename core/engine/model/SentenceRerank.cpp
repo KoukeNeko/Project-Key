@@ -302,11 +302,12 @@ std::vector<std::pair<double, LatticeDecoder::Rerank::Path>> LatticeDecoder::Rer
     throughTotal_[c] = total;
     Path through;
     for (int at = static_cast<int>(c), state = static_cast<int>(k); at >= 0;) {
-      through.insert(through.begin(), at);
+      through.push_back(at);
       const WalkState& s = choices[at].states[state];
       at = s.previous;
       state = s.back;
     }
+    std::reverse(through.begin(), through.end());
     for (int at = static_cast<int>(c), state = static_cast<int>(k); following_[at][state] >= 0;) {
       int next = following_[at][state];
       state = slot_[at];

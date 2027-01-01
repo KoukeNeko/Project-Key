@@ -158,6 +158,7 @@ class ZhuyinComposer final : public GridComposer {
     bool locked = false;
     bool fallback = false;  // unknown alphanumeric fallback (can still yield to Zhuyin on Space)
     bool emoticon = false;  // recognized chat emoticon (-_-, ._., ;_;, O.O, o.o)
+    bool operator==(const MixedSlot&) const = default;
   };
 
   bool applyChoice(size_t start, const Candidate& candidate, const Segment& segment,
@@ -228,6 +229,7 @@ class ZhuyinComposer final : public GridComposer {
   std::string reorderedReading(std::string_view symbols, char tone) const;
   bool endsReordered(const std::string& keys) const;
   bool endsToned() const;
+  bool isCleanTonedSlot(size_t slot) const;
   std::string activeRunKeys() const;
   std::vector<std::string> zhuyinFallbackCandidates(const std::string& rawKeys, bool includeMultiSegment) const;
   void applyMixedAlternatives(MixedSlot& slot, char cap) const;
@@ -266,7 +268,7 @@ class ZhuyinComposer final : public GridComposer {
   void addWordEdge(KeyRun& run, size_t i, size_t j, const std::string& typed, char cap) const;
   void addEnglishPrefixEdge(KeyRun& run, size_t i, char cap) const;
   std::vector<Edge> bestPath(const KeyRun& run) const;
-  void insertPath(const KeyRun& run, const std::vector<Edge>& bestEdges);
+  void insertPath(const KeyRun& run, const std::vector<Edge>& bestEdges, size_t firstEdge);
   void offerRunnerUps(const KeyRun& run, const std::vector<Edge>& bestEdges, bool hasMixedEdge);
   bool isNumberSlot(size_t cursor) const;
   bool isLiteralRunSlot(size_t cursor) const;

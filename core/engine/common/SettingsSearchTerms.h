@@ -34,7 +34,7 @@ inline constexpr Term kTerms[] = {
     {"中英混打", {"混合輸入、混輸、英文單字", "混输、混合输入、英文单词", "bilingual、english words", "混合入力、英単語"}},
     {"注音顯示按鍵", {"顯示英文、英文按鍵、原鍵、華碩", "显示英文、英文按键、原键、华硕", "raw keys、english keys、asus", "英字表示、キー表示"}},
     {"加空格", {"盤古之白、間距、排版", "盘古之白、间距、排版", "spacing、pangu", "字間、間隔"}},
-    {"標點", {"符號、逗號、句號", "符号、逗号、句号", "symbol、comma、period", "記号、読点、句点"}},
+    {"標點", {"符號、逗號、句號、微軟注音、新注音", "符号、逗号、句号、微软注音、新注音", "symbol、comma、period、microsoft bopomofo", "記号、読点、句点、microsoft 注音"}},
     {"反斜線", {"頓號", "顿号", "slash", "円記号、￥"}},
     {"表情符號", {"顏文字、Emoji", "颜文字、表情包、Emoji", "emoticon、smiley", "顔文字、Emoji"}},
     {"轉中文", {"打錯模式、忘記切換", "打错模式、忘记切换", "wrong language、wrong mode、fix", "打ち間違い、モード間違い"}},

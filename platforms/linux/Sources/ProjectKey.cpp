@@ -127,8 +127,8 @@ enum class SelectionKeys { Digits, HomeRow, LeftHand, Custom };  // Setting::kSe
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(SelectionKeys, N_("123456789"), N_("asdfghjkl"), N_("asdfgzxcvb"), N_("自訂"));
 enum class ShiftSide { Either, Left, Right };  // Setting::kShiftSide, as ShiftKey
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(ShiftSide, N_("左右皆可"), N_("左 Shift"), N_("右 Shift"));
-enum class PunctuationKey { Shift, Ctrl };  // Setting::kControlPunctuation
-FCITX_CONFIG_ENUM_NAME_WITH_I18N(PunctuationKey, N_("Shift"), N_("Ctrl"));
+enum class PunctuationKey { Shift, Ctrl, Microsoft };  // Setting::kControlPunctuation
+FCITX_CONFIG_ENUM_NAME_WITH_I18N(PunctuationKey, N_("Shift"), N_("Ctrl"), N_("微軟注音"));
 enum class RowWidth { Auto, Fixed };  // Setting::kRowWidth
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(RowWidth, N_("自動"), N_("固定"));
 enum class Arrangement { Horizontal, Vertical };  // Setting::kVertical

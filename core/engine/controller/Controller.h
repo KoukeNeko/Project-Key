@@ -267,6 +267,8 @@ class Controller {
   // 中's composer, made with the settings makeComposer last read.
   std::unique_ptr<IComposer> makeMandarin() const;
   std::unique_ptr<IComposer> mandarin_;
+  // The keys currently typed into mandarin_, so englishTyped() only appends new suffixes.
+  std::string mandarinKeys_;
   // What mandarin() made of keys typed before English in this composition (englishTyped), which every redraw
   // asks for again while the English goes on.
   std::vector<std::pair<std::string, std::string>> mandarinWords_;

@@ -1,6 +1,7 @@
 #include "model/Punctuation.h"
 
 #include <array>
+#include <vector>
 
 #include "common/Utf8.h"
 #include "model/Lexicon.h"
@@ -21,27 +22,106 @@ constexpr std::array<std::string_view, 7> kHanyuQuoteClose = {"」", "「", "』
 constexpr std::array<std::string_view, 7> kHanyuUnderscore = {"＿", "——", "……", "—", "…", "－", "─"};
 constexpr std::array<std::string_view, 3> kHanyuHyphen = {"─", "—", "－"};
 
+// Zhuyin Ctrl punctuation and bracket candidates selectable via Down (#324, #325).
+constexpr std::array<std::string_view, 6> kZhuyinComma = {"，", "、", "　", "《", "〈", "＜"};
+constexpr std::array<std::string_view, 9> kZhuyinPeriod = {"。", "⋯⋯", "　", "・", "·", "．", "》", "〉", "＞"};
+constexpr std::array<std::string_view, 2> kZhuyinSemicolon = {"；", "："};
+constexpr std::array<std::string_view, 2> kZhuyinColon = {"：", "；"};
+constexpr std::array<std::string_view, 6> kZhuyinPause = {"、", "‘", "’", "'", "＼", "｜"};
+constexpr std::array<std::string_view, 4> kZhuyinQuestion = {"？", "/", "／", "÷"};
+constexpr std::array<std::string_view, 3> kZhuyinExclamation = {"！", "‼", "⁉"};
+constexpr std::array<std::string_view, 9> kZhuyinOpenCorner = {"「", "『", "【", "〖", "〔", "［", "｛", "《", "〈"};
+constexpr std::array<std::string_view, 9> kZhuyinCloseCorner = {"」", "』", "】", "〗", "〕", "］", "｝", "》", "〉"};
+constexpr std::array<std::string_view, 9> kZhuyinOpenDoubleCorner = {"『", "「", "【", "〖", "〔", "［", "｛", "《", "〈"};
+constexpr std::array<std::string_view, 9> kZhuyinCloseDoubleCorner = {"』", "」", "】", "〗", "〕", "］", "｝", "》", "〉"};
+constexpr std::array<std::string_view, 7> kZhuyinOpenParen = {"（", "〔", "【", "［", "｛", "「", "『"};
+constexpr std::array<std::string_view, 7> kZhuyinCloseParen = {"）", "〕", "】", "］", "｝", "」", "』"};
+constexpr std::array<std::string_view, 6> kZhuyinOpenBook = {"《", "〈", "＜", "「", "『", "【"};
+constexpr std::array<std::string_view, 6> kZhuyinCloseBook = {"》", "〉", "＞", "」", "』", "】"};
+constexpr std::array<std::string_view, 7> kZhuyinDoubleQuote = {"“", "”", "「", "」", "『", "』", "＂"};
+
+struct MarkEntry {
+  std::string_view reading;
+  std::span<const std::string_view> marks;
+  const std::string* userReading;
+};
+
+const std::vector<MarkEntry>& Entries() {
+  static const std::string kQuote = "_punctuation_HanyuPinyin_\"";
+  static const std::string kCtrlComma = "_ctrl_punctuation_,";
+  static const std::string kCtrlPeriod = "_ctrl_punctuation_.";
+  static const std::string kCtrlSemicolon = "_ctrl_punctuation_;";
+  static const std::string kCtrlPause = "_ctrl_punctuation_'";
+  static const std::string kCtrlQuestion = "_ctrl_punctuation_/";
+  static const std::string kOpenBracket = "_punctuation_[";
+  static const std::string kCloseBracket = "_punctuation_]";
+  static const std::string kOpenBrace = "_punctuation_{";
+  static const std::string kCloseBrace = "_punctuation_}";
+  static const std::string kOpenParen = "_punctuation_(";
+  static const std::string kCloseParen = "_punctuation_)";
+  static const std::string kLess = "_punctuation_<";
+  static const std::string kGreater = "_punctuation_>";
+  static const std::string kDoubleQuote = "_punctuation_\"";
+  static const std::string kQuestion = "_punctuation_?";
+  static const std::string kColon = "_punctuation_:";
+  static const std::string kExclamation = "_punctuation_!";
+  static const std::vector<MarkEntry> kTable = {
+      {"_punctuation_HanyuPinyin_.", kHanyuPeriod, nullptr},
+      {"_punctuation_HanyuPinyin_/", kHanyuSlash, nullptr},
+      {"_punctuation_HanyuPinyin_<", kHanyuLess, nullptr},
+      {"_punctuation_HanyuPinyin_>", kHanyuGreater, nullptr},
+      {"_punctuation_HanyuPinyin_\"", kHanyuQuote, nullptr},
+      {"_punctuation_HanyuPinyin_\"_close", kHanyuQuoteClose, &kQuote},
+      {"_punctuation_HanyuPinyin__", kHanyuUnderscore, nullptr},
+      {"_punctuation_HanyuPinyin_-", kHanyuHyphen, nullptr},
+      {"_ctrl_punctuation_Zhuyin_,", kZhuyinComma, &kCtrlComma},
+      {"_ctrl_punctuation_Zhuyin_.", kZhuyinPeriod, &kCtrlPeriod},
+      {"_ctrl_punctuation_Zhuyin_;", kZhuyinSemicolon, &kCtrlSemicolon},
+      {"_ctrl_punctuation_Zhuyin_'", kZhuyinPause, &kCtrlPause},
+      {"_ctrl_punctuation_Zhuyin_/", kZhuyinQuestion, &kCtrlQuestion},
+      {"_punctuation_Zhuyin_[", kZhuyinOpenCorner, &kOpenBracket},
+      {"_punctuation_Zhuyin_]", kZhuyinCloseCorner, &kCloseBracket},
+      {"_punctuation_Zhuyin_(", kZhuyinOpenParen, &kOpenParen},
+      {"_punctuation_Zhuyin_)", kZhuyinCloseParen, &kCloseParen},
+      {"_ms_ctrl_punctuation_[", kZhuyinOpenCorner, &kOpenBracket},
+      {"_ms_ctrl_punctuation_]", kZhuyinCloseCorner, &kCloseBracket},
+      {"_ms_ctrl_punctuation_{", kZhuyinOpenDoubleCorner, &kOpenBrace},
+      {"_ms_ctrl_punctuation_}", kZhuyinCloseDoubleCorner, &kCloseBrace},
+      {"_ms_ctrl_punctuation_(", kZhuyinOpenParen, &kOpenParen},
+      {"_ms_ctrl_punctuation_)", kZhuyinCloseParen, &kCloseParen},
+      {"_ms_ctrl_punctuation_<", kZhuyinOpenBook, &kLess},
+      {"_ms_ctrl_punctuation_>", kZhuyinCloseBook, &kGreater},
+      {"_ms_ctrl_punctuation_\"", kZhuyinDoubleQuote, &kDoubleQuote},
+      {"_ms_ctrl_punctuation_?", kZhuyinQuestion, &kQuestion},
+      {"_ms_ctrl_punctuation_:", kZhuyinColon, &kColon},
+      {"_ms_ctrl_punctuation_!", kZhuyinExclamation, &kExclamation},
+  };
+  return kTable;
+}
+
 }  // namespace
 
 std::span<const std::string_view> Marks(std::string_view reading) {
-  if (reading == "_punctuation_HanyuPinyin_.") return kHanyuPeriod;
-  if (reading == "_punctuation_HanyuPinyin_/") return kHanyuSlash;
-  if (reading == "_punctuation_HanyuPinyin_<") return kHanyuLess;
-  if (reading == "_punctuation_HanyuPinyin_>") return kHanyuGreater;
-  if (reading == "_punctuation_HanyuPinyin_\"") return kHanyuQuote;
-  if (reading == "_punctuation_HanyuPinyin_\"_close") return kHanyuQuoteClose;
-  if (reading == "_punctuation_HanyuPinyin__") return kHanyuUnderscore;
-  if (reading == "_punctuation_HanyuPinyin_-") return kHanyuHyphen;
+  for (const MarkEntry& entry : Entries()) {
+    if (entry.reading == reading) return entry.marks;
+  }
   return {};
 }
 
 const std::string& UserReading(const std::string& reading) {
-  static const std::string quote = "_punctuation_HanyuPinyin_\"";
-  return reading == "_punctuation_HanyuPinyin_\"_close" ? quote : reading;
+  for (const MarkEntry& entry : Entries()) {
+    if (entry.reading == reading && entry.userReading) return *entry.userReading;
+  }
+  return reading;
 }
 
 std::string Reading(Lexicon& lm, std::string_view layoutName, char key, bool control) {
+  const bool zhuyin = layoutName != "HanyuPinyin";
   if (control && key != '?' && key != ':') {
+    if (zhuyin) {
+      std::string zh = "_ctrl_punctuation_Zhuyin_" + std::string(1, key);
+      if (lm.hasUnigrams(zh)) return zh;
+    }
     std::string reading = "_ctrl_punctuation_" + std::string(1, key);
     return lm.hasUnigrams(reading) ? reading : "";
   }
@@ -50,9 +130,18 @@ std::string Reading(Lexicon& lm, std::string_view layoutName, char key, bool con
   specific.push_back('_');
   specific.push_back(key);
   if (lm.hasUnigrams(specific)) return specific;
+  if (zhuyin) {
+    std::string zh = "_punctuation_Zhuyin_" + std::string(1, key);
+    if (lm.hasUnigrams(zh)) return zh;
+  }
   std::string generic = "_punctuation_";
   generic.push_back(key);
   return lm.hasUnigrams(generic) ? generic : "";
+}
+
+std::string MicrosoftControlReading(Lexicon& lm, char key) {
+  std::string reading = "_ms_ctrl_punctuation_" + std::string(1, key);
+  return lm.hasUnigrams(reading) ? reading : "";
 }
 
 bool LeavesQuoteOpen(std::string_view text) {

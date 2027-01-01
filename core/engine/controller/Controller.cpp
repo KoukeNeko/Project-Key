@@ -666,7 +666,7 @@ bool Controller::settleRefine() {
     if (requireSettledRefine_) {
       // Keep the valid result past kRefineJoinLimit instead of decoding the same sentence twice,
       // while staying well within a front end's IPC reply deadline.
-      if (auto apply = env_.refines->join(generation, kSettledRefineLimit)) return apply();
+      if (auto apply = env_.refines->join(generation, kSettledRefineLimit, /*softBidirCutoff=*/true)) return apply();
       if (!env_.refines->current(generation)) {
         env_.refines->waitOwner(this);
         return refineComposer();
@@ -1102,7 +1102,7 @@ void Controller::settleBeforeKey(const KeyEvent& event) {
                                !event.control && !event.alt && !event.win &&
                                (event.key == Key::kReturn || (event.key == Key::kTab && !event.shift));
   if (!env_.refines->background()) {
-    if (!defersRefine(event)) {
+    if (!defersRefine(event) && !LeavesCompositionUnsent(event) && !MovesInCandidates(event)) {
       if (commitsDirectly) refineComposer();
       else refine();  // what the front end has not asked for yet: the key acts on the text as the sentence model has it
     }
@@ -1238,9 +1238,12 @@ bool Controller::handleKeyEvent(const KeyEvent& original) {
     return true;
   }
   // Ctrl 輸入標點: it goes on as Shift's punctuation does, the Ctrl in the event keeping the key from typing Zhuyin.
+  const int punctMode = env_.settings->get(Setting::kControlPunctuation);
+  const char ctrlKey = SingleCharacter(event);
   bool controlPunctuation = event.control && !event.alt && !event.win && CurrentMode(env_) == InputMode::kChinese &&
-                            env_.settings->flag(Setting::kControlPunctuation) &&
-                            composer_->hasPunctuation(SingleCharacter(event), /*control=*/true);
+                            punctMode != 0 &&
+                            (composer_->hasPunctuation(ctrlKey, /*control=*/true) ||
+                             (punctMode == 2 && !romanized() && !Punctuation::MicrosoftControlReading(*env_.lm, ctrlKey).empty()));
   bool choosingAltForget = choosing_ && event.alt && !event.control && !event.win && event.key == Key::kBackspace;
   if ((event.control || event.alt || event.win) && !controlPunctuation && !choosingAltForget) {
     forgetEnglishRun();

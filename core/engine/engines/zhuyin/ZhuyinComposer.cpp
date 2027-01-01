@@ -188,12 +188,7 @@ IComposer::KeyResult ZhuyinComposer::takeReadingKey(char key, bool singleSyllabl
                           mixedConfig_.mixedWords->officialCase(sylKeys)));
       bool hasMixedPrefixTail = false;
       if (!canRecover && mixedConfig_.mixedWords) {
-        size_t cursor = grid_.cursor();
-        size_t runStart = cursor;
-        while (runStart > 0 && !meta_[runStart - 1].locked && !meta_[runStart - 1].rawKeys.empty()) runStart--;
-        std::string runPlusKey;
-        for (size_t s = runStart; s < cursor; s++) runPlusKey += meta_[s].rawKeys;
-        runPlusKey += sylKeys;
+        std::string runPlusKey = activeRunKeys() + sylKeys;
         for (size_t i = 0; i < runPlusKey.size() && !hasMixedPrefixTail; i++) {
           if (i > 0 && runPlusKey[i - 1] != ' ' && !isToneKey(runPlusKey[i - 1])) continue;
           for (size_t split = i + 1; split < runPlusKey.size() && !hasMixedPrefixTail; split++) {
@@ -1258,6 +1253,7 @@ bool ZhuyinComposer::insertMixedPunctuation(char key, const std::string& halfWid
 
 bool ZhuyinComposer::insertSymbols(const std::string& reading, const std::string& letters) {
   if (!lm_->hasUnigrams(reading)) return false;
+  KeepMemo keep(keepMemo_);
   finishNumber(lm_->getUnigrams(reading).front().value());
   if (!readingShown_) showReading(/*ending=*/true);
   if (readingShown_ && grid_.cursor() > 0) {
@@ -1347,6 +1343,7 @@ std::optional<size_t> ZhuyinComposer::undoChoice() {
 }
 
 bool ZhuyinComposer::backspace() {
+  KeepMemo keep(keepMemo_);
   if (!reading_.isEmpty() || !pendingKeys_.empty()) {
     bool shown = readingShown_;
     hideReading();

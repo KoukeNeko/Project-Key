@@ -20,8 +20,10 @@ using Formosa::Mandarin::BopomofoSyllable;
 namespace {
 
 constexpr double kNegInf = -std::numeric_limits<double>::infinity();
-constexpr size_t kMaxEnglishCache = 512;
+constexpr size_t kMaxEnglishCache = 4096;
 constexpr size_t kMaxNumberSpan = 64;
+constexpr size_t kReparseWindowKeys = 64;
+constexpr size_t kReparseCleanStreak = 8;
 
 // The capital typed before the keys, as the dictionaries spell words; empty for none.
 std::string LeadingLowercase(char cap) {
@@ -279,10 +281,23 @@ bool ZhuyinComposer::endsReordered(const std::string& keys) const {
   return false;
 }
 
-// The keys of the slots before the cursor that reparseActiveRun decodes again.
+bool ZhuyinComposer::isCleanTonedSlot(size_t slot) const {
+  const SlotMeta& m = meta_[slot];
+  return !m.isMixed && m.toned && !m.overwritten && !isLiteralRunSlot(slot + 1) &&
+         m.rawKeys.find(kSoftSpace) == std::string::npos && !m.rawKeys.empty() && reading_.isValidKey(m.rawKeys.front());
+}
+
+// The keys of the unlocked run before the cursor (bounded to the reparse window for endsReordered / hasMixedPrefixTail).
 std::string ZhuyinComposer::activeRunKeys() const {
   size_t start = grid_.cursor();
-  while (start > 0 && !meta_[start - 1].locked && !meta_[start - 1].rawKeys.empty()) start--;
+  size_t walked = 0;
+  size_t clean = 0;
+  while (start > 0 && !meta_[start - 1].locked && !meta_[start - 1].rawKeys.empty()) {
+    if (walked >= kReparseWindowKeys && clean >= kReparseCleanStreak) break;
+    --start;
+    walked += meta_[start].rawKeys.size();
+    clean = isCleanTonedSlot(start) ? clean + 1 : 0;
+  }
   std::string keys;
   for (size_t s = start; s < grid_.cursor(); s++) keys += meta_[s].rawKeys;
   return keys;
@@ -1755,7 +1770,7 @@ void ZhuyinComposer::addEnglishEdges(KeyRun& run, size_t i) const {
     hasUnderscore = hasUnderscore || lastCh == '_';
     hasPlus = hasPlus || lastCh == '+';
     hasUpper = hasUpper || isUpper;
-    if (spaced && (hasAt || hasUnderscore || hasPlus || hasUpper)) break;
+    if (spaced && (hasAt || hasUnderscore || hasPlus || hasUpper || dotted)) break;
     if (j - i > 32 && !hasAt) {
       if (spaced) break;
       if (hasUpper || hasUnderscore) {
@@ -1856,10 +1871,10 @@ std::vector<ZhuyinComposer::Edge> ZhuyinComposer::bestPath(const KeyRun& run) co
   return bestEdges;
 }
 
-void ZhuyinComposer::insertPath(const KeyRun& run, const std::vector<Edge>& bestEdges) {
+void ZhuyinComposer::insertPath(const KeyRun& run, const std::vector<Edge>& bestEdges, size_t firstEdge) {
   const std::string& rawKeys = run.rawKeys;
   std::string carry;
-  for (size_t idx = 0; idx < bestEdges.size(); idx++) {
+  for (size_t idx = firstEdge; idx < bestEdges.size(); idx++) {
     const Edge& e = bestEdges[idx];
     bool last = (idx + 1 == bestEdges.size());
     if (e.kind == EdgeKind::kEnglishSpace) {
@@ -2024,7 +2039,15 @@ void ZhuyinComposer::reparseActiveRun(bool forceWalk, bool ending) {
     return;
   }
   size_t runStart = cursor;
-  while (runStart > 0 && !meta_[runStart - 1].locked && !meta_[runStart - 1].rawKeys.empty()) runStart--;
+  size_t walkedKeys = pendingKeys_.size();
+  size_t cleanStreak = 0;
+  const bool canBoundWindow = !showsKeys();
+  while (runStart > 0 && !meta_[runStart - 1].locked && !meta_[runStart - 1].rawKeys.empty()) {
+    if (canBoundWindow && walkedKeys >= kReparseWindowKeys && cleanStreak >= kReparseCleanStreak) break;
+    --runStart;
+    walkedKeys += meta_[runStart].rawKeys.size();
+    cleanStreak = isCleanTonedSlot(runStart) ? cleanStreak + 1 : 0;
+  }
   // A tone typed after an unknown initial run starts a new reading.
   for (size_t s = cursor; s > runStart; --s) {
     const auto& slot = meta_[s - 1];
@@ -2040,9 +2063,7 @@ void ZhuyinComposer::reparseActiveRun(bool forceWalk, bool ending) {
 
   bool allCleanToned = true;
   for (size_t s = runStart; s < cursor; s++) {
-    if (meta_[s].isMixed || !meta_[s].toned || meta_[s].overwritten || isLiteralRunSlot(s + 1) ||
-        meta_[s].rawKeys.find(kSoftSpace) != std::string::npos ||
-        (!meta_[s].rawKeys.empty() && !reading_.isValidKey(meta_[s].rawKeys.front()))) {
+    if (!isCleanTonedSlot(s)) {
       allCleanToned = false;
       break;
     }
@@ -2203,14 +2224,67 @@ void ZhuyinComposer::reparseActiveRun(bool forceWalk, bool ending) {
   bool gridChanged = hasMixedEdge || hasMixedSlotInRun || showsKeys();
 
   if (gridChanged) {
+    // Keep any unchanged leading prefix of slots so settled _mixed_<id> slots and LatticeDecoder memo survive.
+    size_t keepEdge = 0;
+    size_t keepSlot = runStart;
+    const auto& readings = grid_.readings();
+    while (keepEdge < bestEdges.size()) {
+      const Edge& e = bestEdges[keepEdge];
+      if (e.kind == EdgeKind::kSkip || e.kind == EdgeKind::kOpenZhuyin) break;
+      if (e.kind == EdgeKind::kEnglishSpace) {
+        if (keepSlot >= cursor || meta_[keepSlot].isMixed || meta_[keepSlot].locked ||
+            meta_[keepSlot].rawKeys != std::string(1, kSoftSpace) || readings[keepSlot] != std::string(kLiteral) + " ") break;
+        ++keepSlot;
+        ++keepEdge;
+      } else if (e.kind == EdgeKind::kZhuyin || e.kind == EdgeKind::kZhuyinPhrase || e.kind == EdgeKind::kPunctuation) {
+        const size_t cnt = e.readings.size();
+        if (keepSlot + cnt > cursor) break;
+        bool match = true;
+        for (size_t k = 0; k < cnt; ++k) {
+          const SlotMeta& m = meta_[keepSlot + k];
+          if (m.isMixed || m.locked || readings[keepSlot + k] != e.readings[k] || m.rawKeys != e.subKeys[k] ||
+              m.toned != e.subToned[k] || m.overwritten != e.subOverwritten[k]) {
+            match = false;
+            break;
+          }
+        }
+        if (!match) break;
+        keepSlot += cnt;
+        ++keepEdge;
+      } else if (e.kind == EdgeKind::kNumber || e.kind == EdgeKind::kPunctRun) {
+        const size_t cnt = e.to - e.from;
+        if (keepSlot + cnt > cursor) break;
+        bool match = true;
+        for (size_t j = 0; j < cnt; ++j) {
+          if (!isLiteralRunSlot(keepSlot + j + 1) || meta_[keepSlot + j].rawKeys.size() != 1 ||
+              meta_[keepSlot + j].rawKeys[0] != rawKeys[e.from + j] ||
+              meta_[keepSlot + j].overwritten != run.isKept[e.from + j]) {
+            match = false;
+            break;
+          }
+        }
+        if (!match) break;
+        keepSlot += cnt;
+        ++keepEdge;
+      } else {
+        if (keepSlot >= cursor || !meta_[keepSlot].isMixed || meta_[keepSlot].locked ||
+            meta_[keepSlot].overwritten != e.overwritten ||
+            meta_[keepSlot].rawKeys != rawKeys.substr(e.from, e.to - e.from)) break;
+        MixedSlot expected = e.mixed;
+        expected.rawKeys = rawKeys.substr(e.from, e.to - e.from);
+        if (meta_[keepSlot].mixed != expected) break;
+        ++keepSlot;
+        ++keepEdge;
+      }
+    }
     grid_.setCursor(cursor);
-    for (size_t s = runStart; s < cursor; s++) deleteReadingBeforeCursor();
+    for (size_t s = keepSlot; s < cursor; s++) deleteReadingBeforeCursor();
     reading_.clear();
     pendingKeys_.clear();
     pendingAlts_.clear();
     pendingOverwritten_ = false;
     pendingSoftSpace_ = false;
-    insertPath(run, bestEdges);
+    insertPath(run, bestEdges, keepEdge);
   }
 
   showReading();

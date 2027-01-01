@@ -77,9 +77,11 @@ enum class Setting {
   kStatsShape,          // ANSI, ISO or JIS
   kStatsLegends,        // default, US, German, French, Japanese or blank
   kSwitchLife,          // presses per key before a reminder, 0 disables it
-  kControlPunctuation,  // 標點組合鍵: 0 Shift, as macOS' Zhuyin; 1 Ctrl, as Microsoft 注音: in 中, Ctrl with , . ' ; /
+  kControlPunctuation,  // 標點組合鍵: 0 Shift, as macOS' Zhuyin; 1 Ctrl, as McBopomofo's Ctrl punctuation: in 中, Ctrl with , . ' ; /
                         // and Ctrl+Shift with 1 / ; type full-width punctuation (Composer::insertPunctuation),
-                        // and in Zhuyin Shift's < > " ? : ! are those marks, as wide as kHalfWidthPunctuation has them
+                        // and in Zhuyin Shift's < > " ? : ! are those marks, as wide as kHalfWidthPunctuation has them;
+                        // 2 微軟注音: in Zhuyin, direct/Shift punctuation keys type half-width ASCII (or full-width in 全形 mode),
+                        // while Ctrl / Ctrl+Shift chords type full-width Chinese punctuation with ↓ candidates
   kAddWordCursor,       // 加詞後游標: after Shift+arrow + Enter adds a word: 0 移到選取尾端, 1 移到句尾, 2 停在原地
   kShuangpinKeys,       // 雙拼顯示按鍵: the composition shows 雙拼's keys as typed, run together, not their 漢語拼音
   kSelectionKeys,       // 選字鍵, the keys picking from the selection's row while choosing: 0 123456789, 1 asdfghjkl,
