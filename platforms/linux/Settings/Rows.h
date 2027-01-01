@@ -933,7 +933,7 @@ inline const std::vector<Group>& Groups() {
            {Row::kInputMethod, "KeyboardLayout", "輸入方式", nullptr, {}, {}, nullptr, &methods},
            {Row::kToggle, "Simplified", "簡體中文", "與繁體中文都開啟時預設輸出簡體，可用選單或快捷鍵切回繁體"},
            {Row::kInputMethod, "SimplifiedKeyboardLayout", "輸入方式", nullptr, {}, {}, "Simplified", &simplifiedMethods},
-           {Row::kChoice, "Cangjie", "倉頡輸入", "多一個倉頡模式，以字根輸入中文，用單按 Shift 或 Caps Lock 切換", {"關閉", "倉頡", "速成"}, {"關閉", "倉頡（最多 5 碼）", "速成（首尾 2 碼）"}},
+           {Row::kChoice, "Cangjie", "倉頡輸入", "以倉頡字根輸入中文，啟用後可按 Shift 或 Caps Lock 切換", {"關閉", "倉頡", "速成"}, {"關閉", "倉頡（最多 5 碼）", "速成（首尾 2 碼）"}},
            Row::Heading("注音", Row::Section::Zhuyin),
            {Row::kToggle, "BoBan", "ㄅ半模式", "輸入聲調後用方向鍵選字，空白鍵翻頁"},
            {Row::kToggle, "OmitTones", "省略聲調", "ㄕㄉㄜ 直接成「是的」"},

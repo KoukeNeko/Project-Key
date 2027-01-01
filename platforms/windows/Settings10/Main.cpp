@@ -629,7 +629,7 @@ void SettingsWindow::BuildInputs() {
   Localize([card = simplifiedCard] { ToolTipService::SetToolTip(card.grid, box_value(Tr("與繁體中文都開啟時預設輸出簡體，可用選單或快捷鍵切回繁體"))); });
 
   auto cangjie = Combo({"關閉", "倉頡（最多 5 碼）", "速成（首尾 2 碼）"});
-  cards_[L"Cangjie"] = AddCard(page, "倉頡輸入", "多一個倉頡模式，以字根輸入中文，用單按 Shift 或 Caps Lock 切換", cangjie);
+  cards_[L"Cangjie"] = AddCard(page, "倉頡輸入", "以倉頡字根輸入中文，啟用後可按 Shift 或 Caps Lock 切換", cangjie);
   Bind(cangjie, L"Cangjie", 0);
 
   Group(page, "注音");
