@@ -1,4 +1,3 @@
-#include "DesktopKeyboard.h"
 #include "Server/Panels.h"
 
 #include <windows.h>
@@ -15,6 +14,7 @@
 
 #include "Common/Win.h"
 #include "Server/CandidateWindow.h"
+#include "Server/KeyboardWindow.h"
 
 namespace ProjectKey {
 
@@ -38,11 +38,14 @@ struct Windows {
   CandidateWindow candidates{badge};
   CandidateWindow hint{badge};  // the Tab hint, beside the candidates (Op::kShowHint)
   CandidateWindow proof{badge};  // proof row beyond the candidates
+  KeyboardWindow keyboard;       // 螢幕鍵盤: while it shows, the candidates go in it
   uint64_t shownFor = 0;        // the connection whose windows show
   HWND clicks = nullptr;        // its text service's window for clicks
   HWND owner = nullptr;
+  TextAnchor anchor{};          // the text the candidates are for, or would be with the keyboard closed
   int appearance = 0;
-  RECT dictationAnchor{};       // where dictation showed when it started
+  float proofScale = 1.f;
+  TextAnchor dictationAnchor{};     // where dictation showed when it started
   HWND dictationOwner = nullptr;
 };
 
@@ -99,20 +102,23 @@ LRESULT CALLBACK WorkProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
 }
 
 // Keep the candidates closest to the text in either layout.
-void ShowPanel(Windows& w, const PanelContent& content, const RECT& anchor, HWND owner) {
-  if (!content.showsProof || content.rows.empty()) {
+void ShowPanel(Windows& w, const PanelContent& content, const TextAnchor& anchor, HWND owner) {
+  bool hasBody = !content.rows.empty() || content.symbolKeyboard;
+  if (!content.showsProof || !hasBody) {
     w.proof.hide();
-    w.candidates.show(content, anchor, owner, w.appearance);
+    float userScale = content.showsProof && !hasBody ? w.proofScale : 1.f;
+    w.candidates.show(content, anchor, owner, w.appearance, 0, userScale, w.proofScale);
     return;
   }
   PanelContent proof = content, rows = content;
   proof.rows.clear();
   proof.pageLabel.clear();
+  proof.symbolKeyboard.reset();
   rows.showsProof = false;
-  w.proof.showProof(proof, w.candidates, rows, anchor, owner, w.appearance);
+  w.proof.showProof(proof, w.candidates, rows, anchor, owner, w.appearance, w.proofScale);
 }
 
-RECT FallbackAnchor(HWND owner) {
+TextAnchor FallbackAnchor(HWND owner) {
   RECT area{};
   HMONITOR monitor = owner ? MonitorFromWindow(owner, MONITOR_DEFAULTTONEAREST) : nullptr;
   MONITORINFO info{sizeof(info)};
@@ -127,41 +133,43 @@ RECT FallbackAnchor(HWND owner) {
     if (IntersectRect(&clipped, &window, &area)) {
       LONG x = clipped.left + (clipped.right - clipped.left) / 2;
       LONG bottom = std::max(clipped.top + 20, clipped.bottom - 48);
-      return {x, bottom - 20, x, bottom};
+      return {{x, bottom - 20, x, bottom}};
     }
   }
   LONG x = area.left + (area.right - area.left) / 2;
   LONG bottom = std::max(area.top + 20, area.bottom - 48);
-  return {x, bottom - 20, x, bottom};
+  return {{x, bottom - 20, x, bottom}};
 }
 
 void Show(Windows& w, uint64_t connection, const std::vector<Protocol::Operation>& operations, const Protocol::Place& place) {
   static const UINT clickMessage = RegisterWindowMessageW(Protocol::kClickMessage);
-  RECT anchorRect{place.left, place.top, place.right, place.bottom};
-  const RECT* anchor = place.anchored && anchorRect.bottom > anchorRect.top ? &anchorRect : nullptr;
+  TextAnchor placed{{place.left, place.top, place.right, place.bottom}, place.verticalText};
+  const TextAnchor* anchor = place.anchored && placed.rect.bottom > placed.rect.top ? &placed : nullptr;
   HWND owner = reinterpret_cast<HWND>(static_cast<uintptr_t>(place.window));
   if (!owner) owner = GetForegroundWindow();
   w.shownFor = connection;
   w.owner = owner;
   w.clicks = reinterpret_cast<HWND>(static_cast<uintptr_t>(place.clicks));
   HWND clicks = w.clicks;
-  w.candidates.clicked = [clicks](const Metrics::PanelHit& hit) {
-    if (clicks) PostMessageW(clicks, clickMessage, hit.kind, MAKELPARAM(hit.index, hit.row));
-  };
   bool scrolls = place.scrolls;
   w.candidates.scrolled = [clicks, scrolls](int rows) {
     if (clicks && scrolls) PostMessageW(clicks, clickMessage, Protocol::kScrolled, rows);
   };
+  w.candidates.dragged = [&w] {
+    if (w.proof.visible()) w.proof.followPanel(w.candidates);
+  };
   if (operations.empty()) {  // the document laid out again
     if (!anchor) return;
+    w.anchor = *anchor;
     if (w.candidates.visible() && w.candidates.content()) {
       if (w.proof.visible() && w.proof.content()) {
         PanelContent proof = *w.proof.content();
         PanelContent rows = *w.candidates.content();
-        w.proof.showProof(proof, w.candidates, rows, *anchor, owner, w.appearance);
+        w.proof.showProof(proof, w.candidates, rows, *anchor, owner, w.appearance, w.proofScale);
       } else {
         PanelContent content = *w.candidates.content();
-        w.candidates.show(content, *anchor, owner, w.appearance);
+        float userScale = content.showsProof && content.rows.empty() && !content.symbolKeyboard ? w.proofScale : 1.f;
+        w.candidates.show(content, *anchor, owner, w.appearance, 0, userScale, w.proofScale);
       }
     }
     if (w.hint.visible() && w.hint.content()) {
@@ -186,14 +194,23 @@ void Show(Windows& w, uint64_t connection, const std::vector<Protocol::Operation
     if (o.op == Protocol::Op::kDictation) dictation = &o;
   }
   // An app that draws the candidates itself (CandidateList) keeps the window hidden.
-  if (panel && panel->op == Protocol::Op::kShowPanel && anchor && !place.appDraws) {
-    if (hidPanel) {
+  if (panel && panel->op == Protocol::Op::kShowPanel && !place.appDraws) {
+    // A press or a queued click must not follow the index to another word.
+    w.candidates.cancelPress();
+    w.candidates.clicked = w.keyboard.clicked = [clicks, id = place.reviewPanel](const Metrics::PanelHit& hit) {
+      if (clicks) PostMessageW(clicks, clickMessage, Protocol::ClickParam(hit.kind, id), MAKELPARAM(hit.index, hit.row));
+    };
+    w.anchor = anchor ? *anchor : FallbackAnchor(owner);
+    const bool inKeyboard = w.keyboard.visible() && !panel->panel.symbolKeyboard;
+    if (hidPanel || inKeyboard) {
       w.candidates.hide();
       w.proof.hide();
       w.hint.hide();
     }
-    ShowPanel(w, panel->panel, *anchor, owner);
+    w.keyboard.setContent(inKeyboard ? std::optional(panel->panel) : std::nullopt);
+    if (!inKeyboard) ShowPanel(w, panel->panel, w.anchor, owner);
   } else if (panel) {
+    w.keyboard.setContent(std::nullopt);
     w.candidates.hide();
     w.proof.hide();
     w.hint.hide();
@@ -201,9 +218,11 @@ void Show(Windows& w, uint64_t connection, const std::vector<Protocol::Operation
   // Placed from the candidate window, so after it.
   if (hint && hint->op == Protocol::Op::kShowHint && w.candidates.visible()) {
     w.hint.showBeside(hint->panel, w.proof.visible() ? w.proof : w.candidates, owner, w.appearance);
+  } else if (hint && hint->op == Protocol::Op::kShowHint && !hint->panel.transient && w.keyboard.content()) {
+    w.keyboard.setContent(OskWithHint(*w.keyboard.content(), hint->panel));
   } else if (hint && hint->op == Protocol::Op::kShowHint && hint->panel.transient && !hint->panel.segments.empty()) {
-    const RECT* badgeAnchor = anchor;
-    RECT fallback{};
+    const TextAnchor* badgeAnchor = anchor;
+    TextAnchor fallback{};
     if (!badgeAnchor) {
       fallback = FallbackAnchor(owner);
       badgeAnchor = &fallback;
@@ -213,8 +232,8 @@ void Show(Windows& w, uint64_t connection, const std::vector<Protocol::Operation
     w.hint.hide();
   }
   if (indicator) {
-    const RECT* badgeAnchor = anchor;
-    RECT fallback{};
+    const TextAnchor* badgeAnchor = anchor;
+    TextAnchor fallback{};
     if (!badgeAnchor && !ModeGlyphOf(indicator->text).has_value()) {
       fallback = FallbackAnchor(owner);
       badgeAnchor = &fallback;
@@ -239,9 +258,20 @@ void Show(Windows& w, uint64_t connection, const std::vector<Protocol::Operation
   if (w.proof.visible()) w.badge.avoid(w.proof.frame());  // beside both windows
 }
 
-void ThreadMain(HANDLE ready) {
+void Use(Windows& w, const Look& look) {
+  w.appearance = look.appearance;
+  w.proofScale = look.proofScale;
+  const bool system = look.themeColor == Metrics::Colors::kSystemTheme;
+  gTheme = Metrics::Colors::ThemeOf(look.themeColor, system ? SystemAccent() : Metrics::Colors::kNoColor, look.customThemeColor);
+}
+
+void ThreadMain(HANDLE ready, HDESK desktop) {
+  if (!SetThreadDesktop(desktop)) {  // before the thread has any window, which would pin it elsewhere
+    SetEvent(ready);
+    return;
+  }
   PrioritizeTypingThread();
-  HRESULT coInit = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);  // UI Automation, for screen readers (CandidateWindow::announceSelection)
+  HRESULT coInit = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);  // UI Automation, for screen readers (AnnounceSelection)
   SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);  // windows at the apps' physical pixels
   WNDCLASSEXW wc{sizeof(wc)};
   wc.lpfnWndProc = WorkProc;
@@ -250,6 +280,7 @@ void ThreadMain(HANDLE ready) {
   RegisterClassExW(&wc);
   gWorkWindow = CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, gInstance, nullptr);
   Windows windows;
+  windows.keyboard.closed = [&windows](const PanelContent& content) { ShowPanel(windows, content, windows.anchor, windows.owner); };
   gWindows = &windows;
   SetEvent(ready);
   if (gWorkWindow) {
@@ -267,14 +298,20 @@ void ThreadMain(HANDLE ready) {
 
 }  // namespace
 
-void Start() {
+bool Start() {
   HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-  if (!ready) return;
-  std::thread([ready] {
-    ThreadMain(ready);
-  }).detach();
+  if (!ready) return false;
+  HDESK desktop = GetThreadDesktop(GetCurrentThreadId());
+  std::thread windows([ready, desktop] {
+    ThreadMain(ready, desktop);
+  });
   WaitForSingleObject(ready, INFINITE);
   CloseHandle(ready);
+  const bool started = gWorkWindow != nullptr;
+  // A failed thread still clears the globals on its way out, which would undo a retry that overtook it.
+  if (started) windows.detach();
+  else windows.join();
+  return started;
 }
 
 void NotifyStorageFailure(const char* category, const char* reason) {
@@ -306,15 +343,13 @@ void NotifyStorageFailure(const char* category, const char* reason) {
   });
 }
 
-void Place(uint64_t connection, std::vector<Protocol::Operation> operations, const Protocol::Place& place, int appearance,
-           int themeColor, uint32_t customThemeColor) {
-  Run([connection, operations = std::move(operations), place, appearance, themeColor, customThemeColor] {
+void Place(uint64_t connection, std::vector<Protocol::Operation> operations, const Protocol::Place& place, const Look& look) {
+  Run([connection, operations = std::move(operations), place, look] {
     Windows& w = *gWindows;
     // Moving the windows is for the connection that shows them; another's layout changes leave them.
     if (operations.empty() && connection != w.shownFor) return;
-    w.appearance = appearance;
-    bool system = themeColor == Metrics::Colors::kSystemTheme;
-    gTheme = Metrics::Colors::ThemeOf(themeColor, system ? SystemAccent() : Metrics::Colors::kNoColor, customThemeColor);
+    Use(w, look);
+    w.keyboard.update(look.keyboardLayout, look.appearance);
     Show(w, connection, operations, place);
   });
 }
@@ -327,124 +362,39 @@ void Hide(uint64_t connection) {
     w.proof.hide();
     w.hint.hide();
     w.badge.hide();
+    w.keyboard.setContent(std::nullopt);
     w.shownFor = 0;
     w.clicks = nullptr;
   });
 }
 
-namespace {
-DesktopKeyboard keyboard;
-HWND keyboardWindow = nullptr;
-
-// shortcut: an estimate of the candidates' width; the window shows none until it draws them as macOS does.
-float MeasureKeyboardText(const std::string& text, float size, bool) { return size * 0.6f * static_cast<float>(text.size()); }
-
-// A non-activating window leaves the foreground app and its TSF context in charge.
-void SendTap(const OskTapResult& tap) {
-  std::vector<INPUT> events;
-  auto key = [&](WORD vk, WORD scan, DWORD flags) {
-    INPUT input{};
-    input.type = INPUT_KEYBOARD;
-    input.ki.wVk = vk;
-    input.ki.wScan = scan;
-    input.ki.dwFlags = flags;
-    events.push_back(input);
-  };
-  if (tap.hasKeyEvent) {
-    SHORT code = tap.keyEvent.key == Key::kBackspace ? VK_BACK :
-                 tap.keyEvent.key == Key::kReturn ? VK_RETURN : VkKeyScanW(Widen(tap.directText).front());
-    if (code == -1) return;
-    if (code & 0x100) key(VK_SHIFT, 0, 0);
-    key(LOBYTE(code), 0, 0);
-    key(LOBYTE(code), 0, KEYEVENTF_KEYUP);
-    if (code & 0x100) key(VK_SHIFT, 0, KEYEVENTF_KEYUP);
-  } else {
-    for (wchar_t ch : Widen(tap.directText)) {
-      key(0, ch, KEYEVENTF_UNICODE);
-      key(0, ch, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP);
-    }
-  }
-  SendInput(static_cast<UINT>(events.size()), events.data(), sizeof(INPUT));
+void UseKeyboardLayout(int layout) {
+  static std::atomic<int> used{-1};
+  if (used.exchange(layout) == layout) return;
+  Run([layout] { gWindows->keyboard.update(layout, gWindows->appearance); });
 }
 
-LRESULT CALLBACK KeyboardProc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp) {
-  switch (message) {
-    case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
-    case WM_DESTROY: keyboardWindow = nullptr; return 0;
-    case WM_LBUTTONDOWN: {
-      int x = LOWORD(lp), y = HIWORD(lp);
-      int at = keyboard.itemAt(static_cast<float>(x), static_cast<float>(y));
-      if (at >= 0 && keyboard.items[at].kind == DesktopKeyboard::Hit::kDrag) {
-        SendMessageW(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, GetMessagePos());
-        return 0;
-      }
-      DesktopKeyboard::Click click = keyboard.click(static_cast<float>(x), static_cast<float>(y));
-      if (click.kind == DesktopKeyboard::Hit::kClose) {
-        DestroyWindow(hwnd);
-        return 0;
-      }
-      keyboard.layout(MeasureKeyboardText);
-      if (click.tap) SendTap(*click.tap);
-      InvalidateRect(hwnd, nullptr, FALSE);
-      return 0;
+void ToggleKeyboard(const Look& look) {
+  Run([look] {
+    Windows& w = *gWindows;
+    if (w.keyboard.visible()) return w.keyboard.close();
+    Use(w, look);
+    w.keyboard.open(look.keyboardLayout, look.appearance);
+    if (!w.keyboard.visible() || !w.candidates.visible() || !w.candidates.content() || w.candidates.content()->symbolKeyboard) return;
+    // What is being composed moves into it.
+    PanelContent content = *w.candidates.content();
+    if (w.proof.visible() && w.proof.content()) {
+      PanelContent proof = *w.proof.content();
+      proof.rows = content.rows;
+      proof.pageLabel = content.pageLabel;
+      content = std::move(proof);
     }
-    case WM_PAINT: {
-      PAINTSTRUCT paint{};
-      HDC dc = BeginPaint(hwnd, &paint);
-      auto brush = static_cast<HBRUSH>(GetStockObject(DC_BRUSH));
-      SetDCBrushColor(dc, RGB(26, 31, 38));
-      RECT bounds{0, 0, static_cast<LONG>(OskMetrics::kPanelWidth), static_cast<LONG>(keyboard.height())};
-      FillRect(dc, &bounds, brush);
-      HFONT font = CreateFontW(-18, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                               0, 0, CLEARTYPE_QUALITY, 0, L"Microsoft JhengHei UI");
-      auto old = SelectObject(dc, font);
-      SetBkMode(dc, TRANSPARENT);
-      SetTextColor(dc, RGB(255, 255, 255));
-      for (const auto& item : keyboard.items) {
-        RECT r{static_cast<LONG>(item.x), static_cast<LONG>(item.y), static_cast<LONG>(item.x + item.w), static_cast<LONG>(item.y + item.h)};
-        std::string label = item.kind == DesktopKeyboard::Hit::kKey ? item.key.label
-                          : item.kind == DesktopKeyboard::Hit::kClose ? "×"
-                          : item.kind == DesktopKeyboard::Hit::kLayoutSwitch ? DesktopKeyboard::MetaFor(keyboard.page).switchLabel
-                          : item.text;
-        if (label.empty()) continue;
-        if (item.kind == DesktopKeyboard::Hit::kKey) {
-          SetDCBrushColor(dc, RGB(54, 64, item.key.isFunction ? 102 : 74));
-          FillRect(dc, &r, brush);
-        }
-        DrawTextW(dc, Widen(label).c_str(), -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-      }
-      SelectObject(dc, old);
-      DeleteObject(font);
-      EndPaint(hwnd, &paint);
-      return 0;
-    }
-  }
-  return DefWindowProcW(hwnd, message, wp, lp);
-}
-}  // namespace
-
-void ToggleKeyboard(bool romanized) {
-  Run([romanized] {
-    if (keyboardWindow) {
-      DestroyWindow(keyboardWindow);
-      return;
-    }
-    keyboard.open(romanized);
-    keyboard.layout(MeasureKeyboardText);
-    WNDCLASSW wc{};
-    wc.lpfnWndProc = KeyboardProc;
-    wc.hInstance = gInstance;
-    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.lpszClassName = L"ProjectKey.Keyboard";
-    RegisterClassW(&wc);
-    MONITORINFO info{sizeof(info)};
-    GetMonitorInfoW(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY), &info);
-    RECT r = info.rcWork;
-    const int width = static_cast<int>(OskMetrics::kPanelWidth), height = static_cast<int>(keyboard.height());
-    keyboardWindow = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST, wc.lpszClassName,
-        L"Project Key", WS_POPUP, (r.left + r.right - width) / 2, r.bottom - height - 12,
-        width, height, nullptr, nullptr, gInstance, nullptr);
-    if (keyboardWindow) ShowWindow(keyboardWindow, SW_SHOWNOACTIVATE);
+    if (w.hint.visible() && w.hint.content() && !w.hint.content()->transient) content = OskWithHint(content, *w.hint.content());
+    w.keyboard.clicked = w.candidates.clicked;
+    w.keyboard.setContent(std::move(content));
+    w.candidates.hide();
+    w.proof.hide();
+    w.hint.hide();
   });
 }
 

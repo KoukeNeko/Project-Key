@@ -52,6 +52,13 @@ class UserChoices {
   void observe(const std::string& hanBefore, const std::string& nextSyllable, const std::string& reading,
                const std::string& chosenWord, const std::string& displacedWord = "", int64_t day = Today());
 
+  // 日: records the word picked for a kana reading after the reading `previous` (empty at the start), over any other
+  // word picked there. A reading, since the pick itself can change the word shown before it. kanaChoice gives it
+  // back to be used as it is: the word classes and the sentence model outweigh what boost() adds.
+  void observeKana(const std::string& previous, const std::string& reading, const std::string& word,
+                   int64_t day = Today());
+  std::string kanaChoice(const std::string& previous, const std::string& reading, int64_t day = Today()) const;
+
   // Automatically learns a 2-4 Han character phrase assembled from consecutive single-char
   // corrections when it contains no function words and does not shadow a strong dictionary word.
   bool learnNewWord(const std::string& reading, const std::string& word, bool shadowsStrongDictionaryWord = false,
@@ -69,6 +76,9 @@ class UserChoices {
 
   // Every stored record, in no order.
   std::vector<Entry> entries() const;
+  // Adds entries() of another memory to the weights here. Of 日's picks for one place, the later day's stays, and
+  // the other memory's on the same day.
+  void merge(const std::vector<Entry>& entries, int64_t day = Today());
 
   // Removes every stored record for `(reading, word)` across all context keys. Returns true if any removed.
   bool forget(const std::string& reading, const std::string& word);
@@ -84,6 +94,8 @@ class UserChoices {
   static std::string BuildContextKey(const std::string& hanBefore, const std::string& nextSyllable, bool isSingleChar);
   void upsert(const std::string& contextKey, const std::string& reading, const std::string& word, double delta,
               int64_t day);
+  // Removes the other words picked in a kana context; false, removing none, if one was picked after `day`.
+  bool replaceKana(const std::string& context, const std::string& reading, const std::string& word, int64_t day);
   void halve(const std::string& contextKey, const std::string& reading, const std::string& word, int64_t day);
   void prune(int64_t day);
   void rebuildNewWordsIndex();

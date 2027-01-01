@@ -37,4 +37,4 @@ xcrun devicectl device install app --device <裝置 UDID> build/derived/Build/Pr
 - 剛安裝或更新後首次叫出鍵盤時，模擬器常改用系統注音鍵盤，以地球鍵切回即可。
 - 尚未於實機量測記憶體用量與冷啟動時間。
 
-完整按鍵與設定說明見 [Wiki：完整按鍵表](https://github.com/KoukeNeko/Project-Key/wiki/Keybindings) 與 [Wiki：輸入方式與組字規則](https://github.com/KoukeNeko/Project-Key/wiki/Input-Methods)。
+完整按鍵與設定說明見 [Wiki：完整按鍵表](https://koukeneko.github.io/Project-Key/wiki/keybindings.html) 與 [Wiki：輸入方式與組字規則](https://koukeneko.github.io/Project-Key/wiki/input-methods.html)。

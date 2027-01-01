@@ -132,6 +132,17 @@ std::string_view Bigram::word(uint32_t id) const {
   return {at + sizeof length, length};
 }
 
+bool Bigram::wordEquals(uint32_t id, std::string_view target) const {
+  const size_t need = sizeof(uint16_t) + target.size();
+  const size_t off = offsets_[id];
+  if (off + need > file_.length()) return false;
+  char stackBuf[256];
+  const char* bytes = need <= sizeof(stackBuf) ? reads_.at(file_.data() + off, need, stackBuf) : (file_.data() + off);
+  const uint16_t length = static_cast<uint16_t>(static_cast<unsigned char>(bytes[0]) |
+                                                (static_cast<unsigned char>(bytes[1]) << 8));
+  return length == target.size() && std::memcmp(bytes + sizeof length, target.data(), length) == 0;
+}
+
 uint32_t Bigram::tag(size_t hash) const {
   // Skip unrelated words without touching their mapped pages. Large models
   // need all 32 id bits and still work without the hash shortcut.
@@ -145,7 +156,7 @@ std::optional<uint32_t> Bigram::id(const std::string& value) const {
   const uint32_t fingerprint = tag(hash);
   for (uint32_t i = buckets_[bucket]; i < buckets_[bucket + 1]; ++i) {
     const uint32_t id = entries_[i] ^ fingerprint;
-    if (id < offsets_.size() && word(id) == value) return id;
+    if (id < offsets_.size() && wordEquals(id, value)) return id;
   }
   return std::nullopt;
 }
@@ -180,6 +191,60 @@ std::optional<double> Bigram::log10Probability(uint32_t previous, uint32_t next)
 
 std::optional<double> Bigram::log10Probability(uint32_t first, uint32_t second, uint32_t next) const {
   return Find(triples_, TripleKey(first, second, next));
+}
+
+std::vector<std::string> Bigram::nextWords(const std::string& previous, size_t maxCount) const {
+  if (maxCount == 0 || pairs_.count == 0 || pairs_.groups.empty()) return {};
+  auto prevId = id(previous);
+  if (!prevId) return {};
+  const uint64_t prefix = static_cast<uint64_t>(*prevId) << 32;
+  size_t group = std::upper_bound(pairs_.groups.begin(), pairs_.groups.end(), prefix) - pairs_.groups.begin();
+  if (group > 0) --group;
+
+  constexpr size_t kMaxScan = 2048;
+  std::vector<std::pair<float, uint32_t>> scored;
+  scored.reserve(std::min<size_t>(maxCount * 4, 128));
+  size_t scanned = 0;
+  bool passed = false;
+  for (; group < pairs_.groups.size() && !passed && scanned < kMaxScan; ++group) {
+    const size_t first = group * kGroup;
+    const size_t count = std::min(kGroup, pairs_.count - first);
+    const char* records = pairs_.reads->view(pairs_.data + first * sizeof(Pair), count * sizeof(Pair));
+    size_t i = 0;
+    if (KeyAt(records) < prefix) {
+      size_t low = 0, high = count;
+      while (low < high) {
+        size_t mid = low + (high - low) / 2;
+        if (KeyAt(records + mid * sizeof(Pair)) < prefix) low = mid + 1;
+        else high = mid;
+      }
+      i = low;
+    }
+    for (; i < count && scanned < kMaxScan; ++i) {
+      const char* rec = records + i * sizeof(Pair);
+      const uint64_t key = KeyAt(rec);
+      const uint32_t prev = static_cast<uint32_t>(key >> 32);
+      if (prev != *prevId) {
+        if (prev > *prevId) passed = true;
+        break;
+      }
+      ++scanned;
+      const uint32_t nextId = static_cast<uint32_t>(key & 0xffffffffu);
+      if (nextId >= offsets_.size()) continue;
+      if (word(nextId).empty()) continue;
+      float prob = 0.0f;
+      std::memcpy(&prob, rec + offsetof(Pair, log10Probability), sizeof prob);
+      scored.emplace_back(prob, nextId);
+    }
+  }
+  if (scored.empty()) return {};
+  const size_t take = std::min(maxCount, scored.size());
+  std::partial_sort(scored.begin(), scored.begin() + static_cast<ptrdiff_t>(take), scored.end(),
+                    [](const auto& a, const auto& b) { return a.first > b.first; });
+  std::vector<std::string> out;
+  out.reserve(take);
+  for (size_t i = 0; i < take; ++i) out.emplace_back(word(scored[i].second));
+  return out;
 }
 
 }  // namespace ProjectKey

@@ -5,8 +5,6 @@
 #include "App.h"
 #include "Releases.h"
 
-#include <shlobj.h>
-
 #include <cwctype>
 #include <fstream>
 #include <optional>
@@ -89,18 +87,10 @@ std::wstring VersionText(const Version& version) {
   return L"v" + std::to_wstring(version[0]) + L"." + std::to_wstring(version[1]) + L"." + std::to_wstring(version[2]);
 }
 
-fs::path ProgramFiles() {
-  PWSTR folder = nullptr;
-  fs::path path;
-  if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramFiles, 0, nullptr, &folder))) path = folder;
-  CoTaskMemFree(folder);
-  return path;
-}
-
 class SetupWindow : public XamlWindow {
  public:
   explicit SetupWindow(std::optional<std::wstring> package)
-      : XamlWindow(L"ProjectKeySetup10", kMarkup, 660), package_(std::move(package)), installed_(ProgramFiles() / L"Project Key") {
+      : XamlWindow(L"ProjectKeySetup10", kMarkup, 660), package_(std::move(package)), installed_(InstallFolder()) {
     SetTitle(L"Project Key 安裝程式");
     // Closing would leave the script running unseen, with its result unreported.
     canClose = [this] { return !busy_; };
@@ -212,7 +202,13 @@ class SetupWindow : public XamlWindow {
       Find<Grid>(L"Warning").Visibility(Visibility::Visible);
       co_return;
     }
-    Page(done, update ? L"目前版本 " + VersionText(*update) : L"Project Key 已加入鍵盤清單。", {L"完成", [this] { Close(); }});
+    if (update) {
+      Page(done, L"目前版本 " + VersionText(*update), {L"完成", [this] { Close(); }},
+           Choice{L"更新摘要", [this] { OpenInstalled(L" --whats-new"); }});
+    } else {
+      Page(done, L"Project Key 已加入鍵盤清單。", {L"完成", [this] { Close(); }},
+           Choice{L"使用方向設定", [this] { OpenInstalled(L" --welcome-force"); }});
+    }
     ShowBadge(L"\xE73E", 0x107C10);  // CheckMark
     if (!update) {
       Find<StackPanel>(L"Shortcut").Visibility(Visibility::Visible);
@@ -320,6 +316,12 @@ class SetupWindow : public XamlWindow {
       Find<TextBlock>(L"DetailsText").Text(details);
       Find<StackPanel>(L"Details").Visibility(Visibility::Visible);
     }
+  }
+
+  // In its own process: a second window of this one may stay blank once this one closes.
+  void OpenInstalled(const wchar_t* option) {
+    if (LaunchSettings((installed_ / L"").wstring(), option)) Close();
+    else Problem(L"無法開啟", L"", L"", [this, option] { OpenInstalled(option); });
   }
 
   void OpenLanguageSettings() {

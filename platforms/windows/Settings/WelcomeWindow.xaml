@@ -4,74 +4,190 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:tk="using:CommunityToolkit.WinUI.Controls"
     Title="Project Key">
-  <!-- The macOS welcome window (WelcomeForm.swift) as Settings-app cards. -->
+  <!-- Two-step welcome window: (1) choose usage direction, (2) enable, switch, and try typing. -->
   <Window.SystemBackdrop>
     <MicaBackdrop />
   </Window.SystemBackdrop>
   <StackPanel x:Name="Root" VerticalAlignment="Top">
     <Grid x:Name="TitleBar" Height="32" />
-    <StackPanel Padding="24,0,24,24" Spacing="20">
-      <StackPanel Orientation="Horizontal" Spacing="12">
-        <!-- The input switcher's icon, as build.ps1 draws it: ㄅ at 0.62 of the size, 4% low, corners a fifth. -->
-        <Border Width="48" Height="48" CornerRadius="9.6" Background="#14806F">
+    <StackPanel Padding="24,0,24,22" Spacing="16">
+      <Grid ColumnSpacing="12">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <Border Width="44" Height="44" CornerRadius="8.8" Background="#14806F">
           <TextBlock Margin="0,2,0,0" HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="Microsoft JhengHei UI"
-                     FontSize="29.76" FontWeight="Bold" Foreground="White" Text="ㄅ" />
+                     FontSize="27.2" FontWeight="Bold" Foreground="White" Text="ㄅ" />
         </Border>
-        <TextBlock VerticalAlignment="Center" Style="{StaticResource SubtitleTextBlockStyle}" Text="Project Key" />
-        <ComboBox x:Name="InterfacePicker" VerticalAlignment="Center" />
-      </StackPanel>
-
-      <StackPanel Spacing="4">
-        <tk:SettingsCard x:Name="AddCard" Header="加入鍵盤">
-          <Grid>
-            <Button x:Name="Add" Click="OnAdd" Content="加入" Style="{StaticResource AccentButtonStyle}" />
-            <TextBlock x:Name="Added" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="已加入" Visibility="Collapsed" />
-          </Grid>
-        </tk:SettingsCard>
-        <tk:SettingsCard x:Name="SwitchCard" Header="切換到 Project Key">
-          <Grid>
-            <StackPanel x:Name="Shortcut" Orientation="Horizontal" Spacing="4">
-              <Border Style="{StaticResource Keycap}"><TextBlock FontSize="12" HorizontalAlignment="Center" Text="Win" /></Border>
-              <Border Style="{StaticResource Keycap}"><TextBlock FontSize="12" HorizontalAlignment="Center" Text="Space" /></Border>
-            </StackPanel>
-            <TextBlock x:Name="InUse" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="使用中" Visibility="Collapsed" />
-          </Grid>
-        </tk:SettingsCard>
-        <Border x:Name="TryCard" Padding="16,14,16,16" CornerRadius="{ThemeResource ControlCornerRadius}" BorderThickness="1"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
-          <StackPanel Spacing="10">
-            <StackPanel Orientation="Horizontal" Spacing="22">
-              <FontIcon x:Name="TryMark" FontSize="20" />
-              <TextBlock x:Name="Localized5" VerticalAlignment="Center" Text="試打" />
-            </StackPanel>
-            <StackPanel x:Name="Hints" Margin="42,0,0,0" Orientation="Horizontal" Spacing="14">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <Border Style="{StaticResource Keycap}"><TextBlock FontSize="12" Text="Space" /></Border>
-                <TextBlock x:Name="Localized6" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="選字" />
-              </StackPanel>
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <Border Style="{StaticResource Keycap}"><TextBlock FontSize="12" Text="Enter" /></Border>
-                <TextBlock x:Name="Localized7" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="送出" />
-              </StackPanel>
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <Border Style="{StaticResource Keycap}"><TextBlock FontSize="12" Text="Shift" /></Border>
-                <TextBlock x:Name="Localized8" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="單按切換語言" />
-              </StackPanel>
-            </StackPanel>
-            <TextBox x:Name="Try" Height="76" Margin="42,0,0,0" AcceptsReturn="True" FontSize="15" TextChanged="OnTyped" TextWrapping="Wrap" />
-          </StackPanel>
-        </Border>
-      </StackPanel>
-
-      <!-- The newest 選字模型 is downloaded. -->
-      <StackPanel Spacing="4">
-        <tk:SettingsCard x:Name="Models" Header="選字模型" />
-      </StackPanel>
-
-      <Grid>
-        <HyperlinkButton x:Name="Localized10" Padding="0" Click="OnSettings" Content="設定…" />
-        <Button x:Name="Done" HorizontalAlignment="Right" Click="OnDone" Content="完成" />
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+          <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="Project Key" />
+          <TextBlock x:Name="StepCrumb" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="1 使用方向  ›  2 啟用與試打" />
+        </StackPanel>
+        <ComboBox x:Name="InterfacePicker" Grid.Column="2" VerticalAlignment="Center" />
       </Grid>
+
+      <!-- Step 1: Choose Usage Direction -->
+      <StackPanel x:Name="Step1Panel" Spacing="12">
+        <Grid>
+          <TextBlock x:Name="DirHeading" Style="{StaticResource BodyStrongTextBlockStyle}" Text="先選一個最接近的使用方向" />
+          <TextBlock x:Name="DirNote" HorizontalAlignment="Right" VerticalAlignment="Bottom" FontSize="12"
+                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="之後隨時可在設定微調" />
+        </Grid>
+
+        <Grid ColumnSpacing="8" RowSpacing="8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <ToggleButton x:Name="Preset0" Grid.Row="0" Grid.Column="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="10" Click="OnPresetClick" Tag="0">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Border Width="30" Height="30" CornerRadius="7" Background="#14806F"><TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" Foreground="White" Text="ㄅ" /></Border>
+              <StackPanel Spacing="1">
+                <TextBlock x:Name="P0Title" FontWeight="SemiBold" Text="繁體注音（整句）" />
+                <TextBlock x:Name="P0Desc" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="大千鍵盤、上下文選字" />
+              </StackPanel>
+            </StackPanel>
+          </ToggleButton>
+          <ToggleButton x:Name="Preset1" Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="10" Click="OnPresetClick" Tag="1">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Border Width="30" Height="30" CornerRadius="7" Background="{ThemeResource SubtleFillColorSecondaryBrush}"><TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" Text="半" /></Border>
+              <StackPanel Spacing="1">
+                <TextBlock x:Name="P1Title" FontWeight="SemiBold" Text="傳統注音（ㄅ半）" />
+                <TextBlock x:Name="P1Desc" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="打完聲調逐字選字" />
+              </StackPanel>
+            </StackPanel>
+          </ToggleButton>
+          <ToggleButton x:Name="Preset2" Grid.Row="1" Grid.Column="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="10" Click="OnPresetClick" Tag="2">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Border Width="30" Height="30" CornerRadius="7" Background="{ThemeResource SubtleFillColorSecondaryBrush}"><TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" Text="拼" /></Border>
+              <StackPanel Spacing="1">
+                <TextBlock x:Name="P2Title" FontWeight="SemiBold" Text="拼音／雙拼" />
+                <TextBlock x:Name="P2Desc" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="漢語拼音、數字鍵選字" />
+              </StackPanel>
+            </StackPanel>
+          </ToggleButton>
+          <ToggleButton x:Name="Preset3" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="10" Click="OnPresetClick" Tag="3">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Border Width="30" Height="30" CornerRadius="7" Background="{ThemeResource SubtleFillColorSecondaryBrush}"><TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" Text="あ" /></Border>
+              <StackPanel Spacing="1">
+                <TextBlock x:Name="P3Title" FontWeight="SemiBold" Text="中・英・日多語" />
+                <TextBlock x:Name="P3Desc" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="繁中整句加日文羅馬字" />
+              </StackPanel>
+            </StackPanel>
+          </ToggleButton>
+        </Grid>
+
+        <Grid>
+          <TextBlock x:Name="FineTuneHeading" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="微調選項" />
+          <TextBlock x:Name="GuardText" HorizontalAlignment="Right" FontSize="12" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+        </Grid>
+
+        <StackPanel Spacing="4">
+          <Border Padding="16,12" CornerRadius="{ThemeResource ControlCornerRadius}" BorderThickness="1"
+                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+            <StackPanel Spacing="8">
+              <TextBlock x:Name="LangHeading" Text="輸入語言" />
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <ToggleButton x:Name="LangTrad" Content="繁體中文" Click="OnLangClick" />
+                <ToggleButton x:Name="LangSimp" Content="簡體中文" Click="OnLangClick" />
+                <ToggleButton x:Name="LangJa" Content="日文" Click="OnLangClick" />
+                <ComboBox x:Name="JaMode" SelectionChanged="OnDirectionChanged" Visibility="Collapsed">
+                  <ComboBoxItem Content="羅馬字" />
+                  <ComboBoxItem Content="注音" />
+                  <ComboBoxItem Content="JIS かな" />
+                </ComboBox>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+          <tk:SettingsCard x:Name="MethodCard" Header="中文輸入方式">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <ComboBox x:Name="FamilyCombo" SelectionChanged="OnFamilyChanged">
+                <ComboBoxItem Content="注音" />
+                <ComboBoxItem Content="拼音（Beta）" />
+                <ComboBoxItem Content="雙拼" />
+              </ComboBox>
+              <ComboBox x:Name="LayoutCombo" SelectionChanged="OnDirectionChanged" />
+            </StackPanel>
+          </tk:SettingsCard>
+          <tk:SettingsCard x:Name="StyleCard" Header="注音手感">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <StackPanel x:Name="ZhuyinModeBox" Orientation="Horizontal" Spacing="4">
+                <ToggleButton x:Name="BtnSentence" Content="整句選字" Click="OnBoBanClick" Tag="0" />
+                <ToggleButton x:Name="BtnBoBan" Content="ㄅ半逐字" Click="OnBoBanClick" Tag="1" />
+              </StackPanel>
+              <CheckBox x:Name="ChkDigit" Content="數字鍵選字" Click="OnDirectionCheck" Visibility="Collapsed" />
+              <CheckBox x:Name="ChkMixed" Content="中英混打" Click="OnDirectionCheck" />
+            </StackPanel>
+          </tk:SettingsCard>
+          <tk:SettingsCard x:Name="SwitchOptCard" Header="切換與候選列">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <ComboBox x:Name="SwitchKeyCombo" SelectionChanged="OnDirectionChanged">
+                <ComboBoxItem Content="單按 Shift 切換" />
+                <ComboBoxItem Content="Caps Lock 切換" />
+                <ComboBoxItem Content="Shift 與 Caps Lock" />
+              </ComboBox>
+              <ToggleButton x:Name="BtnHoriz" Content="橫式" Click="OnOriClick" Tag="0" />
+              <ToggleButton x:Name="BtnVert" Content="直式" Click="OnOriClick" Tag="1" />
+            </StackPanel>
+          </tk:SettingsCard>
+        </StackPanel>
+
+        <Grid Margin="0,4,0,0">
+          <HyperlinkButton x:Name="SettingsLink1" Padding="0" Click="OnSettings" Content="設定…" />
+          <Button x:Name="ApplyNext" HorizontalAlignment="Right" Click="OnNext" Content="套用並繼續" Style="{StaticResource AccentButtonStyle}" />
+        </Grid>
+      </StackPanel>
+
+      <!-- Step 2: Enable, Switch & Try Typing -->
+      <StackPanel x:Name="Step2Panel" Spacing="16" Visibility="Collapsed">
+        <StackPanel Spacing="4">
+          <tk:SettingsCard x:Name="AddCard" Header="加入鍵盤">
+            <Grid>
+              <Button x:Name="Add" Click="OnAdd" Content="加入" Style="{StaticResource AccentButtonStyle}" />
+              <TextBlock x:Name="Added" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="已加入" Visibility="Collapsed" />
+            </Grid>
+          </tk:SettingsCard>
+          <tk:SettingsCard x:Name="SwitchCard" Header="切換到 Project Key" Description="按快捷鍵或從選單列切換">
+            <Grid>
+              <StackPanel x:Name="Shortcut" Orientation="Horizontal" Spacing="4">
+                <Border Style="{StaticResource Keycap}"><TextBlock FontSize="12" HorizontalAlignment="Center" Text="Win" /></Border>
+                <Border Style="{StaticResource Keycap}"><TextBlock FontSize="12" HorizontalAlignment="Center" Text="Space" /></Border>
+              </StackPanel>
+              <TextBlock x:Name="InUse" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="使用中" Visibility="Collapsed" />
+            </Grid>
+          </tk:SettingsCard>
+          <Border x:Name="TryCard" Padding="16,14,16,16" CornerRadius="{ThemeResource ControlCornerRadius}" BorderThickness="1"
+                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+            <StackPanel Spacing="10">
+              <StackPanel Orientation="Horizontal" Spacing="22">
+                <FontIcon x:Name="TryMark" FontSize="20" />
+                <TextBlock x:Name="Localized5" VerticalAlignment="Center" Text="試打" />
+              </StackPanel>
+              <StackPanel x:Name="Hints" Margin="42,0,0,0" Orientation="Horizontal" Spacing="14" />
+              <TextBox x:Name="Try" Height="76" Margin="42,0,0,0" AcceptsReturn="True" FontSize="15" TextChanged="OnTyped" TextWrapping="Wrap" />
+              <TextBlock x:Name="SummaryText" Margin="42,0,0,0" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <StackPanel Spacing="4">
+          <tk:SettingsCard x:Name="Models" Header="選字模型" />
+        </StackPanel>
+
+        <Grid>
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <Button x:Name="BackBtn" Click="OnBack" Content="← 調整方向" />
+            <HyperlinkButton x:Name="Localized10" Padding="0" Click="OnSettings" Content="設定…" />
+          </StackPanel>
+          <Button x:Name="Done" HorizontalAlignment="Right" Click="OnDone" Content="稍後再試" />
+        </Grid>
+      </StackPanel>
     </StackPanel>
   </StackPanel>
 </Window>

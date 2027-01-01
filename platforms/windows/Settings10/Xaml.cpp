@@ -4,6 +4,7 @@
 #include <windowsx.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <shobjidl.h>
 #include <windows.ui.xaml.hosting.desktopwindowxamlsource.h>
 
 #include <algorithm>
@@ -160,6 +161,19 @@ hstring CommandName(HWND hwnd, UINT command) {
   return hstring(name);
 }
 
+std::wstring WindowText(HWND window) {
+  std::wstring text(GetWindowTextLengthW(window), L'\0');
+  text.resize(GetWindowTextW(window, text.data(), static_cast<int>(text.size()) + 1));
+  return text;
+}
+
+// XAML ends its lines with \r, the edit control with \r\n.
+std::wstring BoxText(HWND edit) {
+  std::wstring text = WindowText(edit);
+  std::erase(text, L'\n');
+  return text;
+}
+
 bool LightTheme() {
   DWORD light = 1, size = sizeof(light);
   RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme",
@@ -274,6 +288,113 @@ void XamlWindow::Resize(int width, int height) {
 
 Style XamlWindow::StyleNamed(const wchar_t* key) const { return root.Resources().Lookup(box_value(key)).as<Style>(); }
 
+void XamlWindow::TypeNatively(TextBox box, std::function<void()> submit) {
+  if (WindowsBuild() >= 18362) return;
+  box.GotFocus([this, submit](const IInspectable& sender, auto&&) {
+    // Once XAML is done moving the focus, which may only pass through the box.
+    Windows::System::DispatcherQueue::GetForCurrentThread().TryEnqueue([this, submit, box = sender.as<TextBox>()] {
+      if (!closed_ && !edit_ && box.FocusState() != FocusState::Unfocused && GetForegroundWindow() == hwnd) OpenEdit(box, submit);
+    });
+  });
+}
+
+void XamlWindow::LeaveEdit() {
+  if (edit_) SetFocus(island_);
+}
+
+void XamlWindow::PlaceEdit(HWND edit, TextBox box) {
+  double scale = Scale();
+  auto bounds = box.TransformToVisual(root).TransformBounds({0, 0, static_cast<float>(box.ActualWidth()), static_cast<float>(box.ActualHeight())});
+  Thickness border = box.BorderThickness(), padding = box.Padding();
+  auto pixels = [scale](double dips) { return static_cast<int>(std::lround(dips * scale)); };
+  int left = pixels(bounds.X + border.Left + padding.Left), top = pixels(bounds.Y + border.Top + padding.Top);
+  int right = pixels(bounds.X + bounds.Width - border.Right), bottom = pixels(bounds.Y + bounds.Height - border.Bottom);
+  SetWindowPos(edit, nullptr, left, top, right - left, bottom - top, SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+void XamlWindow::OpenEdit(TextBox box, std::function<void()> submit) {
+  DWORD style = box.AcceptsReturn() ? ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL : ES_AUTOHSCROLL;
+  HWND edit = CreateWindowExW(WS_EX_LAYERED, L"EDIT", L"", WS_CHILD | style, 0, 0, 0, 0, hwnd, nullptr, GetModuleHandleW(nullptr), nullptr);
+  if (!edit) return;
+  PlaceEdit(edit, box);
+  SetLayeredWindowAttributes(edit, 0, 255, LWA_ALPHA);  // drawn apart from the island, which would show through
+  HFONT font = CreateFontW(-static_cast<int>(std::lround(box.FontSize() * Scale())), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+                           DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+  SendMessageW(edit, WM_SETFONT, reinterpret_cast<WPARAM>(font), FALSE);
+  SendMessageW(edit, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, 0);
+  SendMessageW(edit, EM_SETLIMITTEXT, 0, 0);
+  // What is being composed when the focus leaves is sent in time for CloseEdit.
+  SendMessageW(edit, EM_SETIMESTATUS, EMSIS_COMPOSITIONSTRING, EIMES_COMPLETECOMPSTRKILLFOCUS);
+  std::wstring text;
+  int caret = 0, at = 0, selection = box.SelectionStart();
+  for (wchar_t c : box.Text()) {
+    if (at++ == selection) caret = static_cast<int>(text.size());
+    text += c;
+    if (c == L'\r') text += L'\n';
+  }
+  if (selection >= at) caret = static_cast<int>(text.size());
+  SetWindowTextW(edit, text.c_str());
+  edit_ = edit;
+  edited_ = box;
+  submitEdit_ = submit;
+  // The box moves when what is around it changes size, as a dialog does with its search results.
+  editMoved_ = box.LayoutUpdated(auto_revoke, [this](auto&&, auto&&) {
+    if (edit_) PlaceEdit(edit_, edited_);
+  });
+  // The box around it looks as it does with the focus.
+  COLORREF paper = GetSysColor(COLOR_WINDOW);
+  box.Background(Media::SolidColorBrush({255, GetRValue(paper), GetGValue(paper), GetBValue(paper)}));
+  box.BorderBrush(Media::SolidColorBrush(Windows::UI::ViewManagement::UISettings().GetColorValue(Windows::UI::ViewManagement::UIColorType::Accent)));
+  SetWindowPos(edit, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+  SetFocus(edit);
+  SendMessageW(edit, EM_SETSEL, caret, caret);
+  SendMessageW(edit, EM_SCROLLCARET, 0, 0);
+}
+
+void XamlWindow::CloseEdit() {
+  HWND edit = std::exchange(edit_, nullptr);
+  if (!edit) return;
+  // Not in the edit control's own message, which this is called from: what was being composed comes after it.
+  Windows::System::DispatcherQueue::GetForCurrentThread().TryEnqueue([edit, box = std::exchange(edited_, nullptr)] {
+    DWORD caret = 0;
+    SendMessageW(edit, EM_GETSEL, 0, reinterpret_cast<LPARAM>(&caret));
+    std::wstring before = WindowText(edit).substr(0, caret);
+    box.Text(BoxText(edit));
+    box.SelectionStart(static_cast<int>(before.size() - std::count(before.begin(), before.end(), L'\n')));
+    box.ClearValue(Control::BackgroundProperty());
+    box.ClearValue(Control::BorderBrushProperty());
+    auto font = reinterpret_cast<HFONT>(SendMessageW(edit, WM_GETFONT, 0, 0));
+    DestroyWindow(edit);
+    DeleteObject(font);
+  });
+}
+
+// Tab goes on to the next control and Esc closes the dialog, as from the box; the edit control leaves Ctrl+A to its window.
+bool XamlWindow::EditKey(const MSG& message) {
+  if (!edit_ || message.hwnd != edit_ || message.message != WM_KEYDOWN) return false;
+  if (message.wParam == VK_TAB) {
+    auto direction = GetKeyState(VK_SHIFT) < 0 ? Input::FocusNavigationDirection::Previous : Input::FocusNavigationDirection::Next;
+    SetFocus(island_);
+    Input::FocusManager::TryMoveFocus(direction);
+    return true;
+  }
+  if (message.wParam == VK_RETURN && submitEdit_) {
+    submitEdit_();
+    return true;
+  }
+  if (message.wParam == VK_ESCAPE) {
+    DependencyObject at = edited_;
+    while (at && !at.try_as<ContentDialog>()) at = Media::VisualTreeHelper::GetParent(at);
+    if (at) at.as<ContentDialog>().Hide();
+    return true;
+  }
+  if (message.wParam == L'A' && GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0) {
+    SendMessageW(edit_, EM_SETSEL, 0, -1);
+    return true;
+  }
+  return false;
+}
+
 void XamlWindow::Localize(std::function<void()> apply) {
   apply();
   localized_.push_back(std::move(apply));
@@ -338,11 +459,23 @@ void XamlWindow::ApplyTheme() {
 
 bool XamlWindow::PreTranslate(MSG* message) {
   for (XamlWindow* window : gOpen) {
+    if (window->EditKey(*message)) return true;
+    // Alt+F4, which the island keeps to itself.
+    if (message->message == WM_SYSKEYDOWN && message->wParam == VK_F4 && GetAncestor(message->hwnd, GA_ROOT) == window->hwnd) {
+      PostMessageW(window->hwnd, WM_SYSCOMMAND, SC_CLOSE, 0);
+      return true;
+    }
     BOOL handled = FALSE;
-    auto native = window->source_.as<IDesktopWindowXamlSourceNative2>();
-    if (SUCCEEDED(native->PreTranslateMessage(message, &handled)) && handled) return true;
+    auto native = window->source_.try_as<IDesktopWindowXamlSourceNative2>();  // Windows 10 1903 and later
+    if (native && SUCCEEDED(native->PreTranslateMessage(message, &handled)) && handled) return true;
   }
   return false;
+}
+
+bool XamlWindow::OpenElsewhere(const wchar_t* option) {
+  if (WindowsBuild() >= 18362 || gOpen.empty()) return false;
+  LaunchSettings((InstallFolder() / L"").wstring(), option);
+  return true;
 }
 
 void XamlWindow::RelocalizeAll() {
@@ -380,9 +513,18 @@ LRESULT XamlWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
       break;
     case WM_ACTIVATE:
       if (root) Find<StackPanel>(L"CaptionButtons").Opacity(LOWORD(wParam) == WA_INACTIVE ? 0.4 : 1);
-      if (LOWORD(wParam) == WA_INACTIVE && deactivated) deactivated();
+      if (auto& changed = LOWORD(wParam) == WA_INACTIVE ? deactivated : activated) changed();
       break;
+    case WM_COMMAND:
+      if (!edit_ || reinterpret_cast<HWND>(lParam) != edit_) break;
+      if (HIWORD(wParam) == EN_CHANGE) {
+        edited_.Text(BoxText(edit_));
+      } else if (HIWORD(wParam) == EN_KILLFOCUS) {
+        CloseEdit();
+      }
+      return 0;
     case WM_SIZE:
+      if (edit_) SetFocus(island_);  // the edit control goes, and comes again where the box is now
       if (island_) SetWindowPos(island_, nullptr, 0, 0, LOWORD(lParam), HIWORD(lParam), SWP_NOZORDER | SWP_SHOWWINDOW);
       if (dragBar_) {
         double scale = Scale();
@@ -424,6 +566,7 @@ LRESULT XamlWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
       return 0;
     case WM_DESTROY:
       closed_ = true;
+      edit_ = nullptr;
       gOpen.erase(std::find(gOpen.begin(), gOpen.end(), this));
       source_.Close();
       island_ = dragBar_ = nullptr;
@@ -444,7 +587,7 @@ int RunWindows() {
 }
 
 void BindLanguagePicker(XamlWindow& window, ComboBox picker) {
-  for (const wchar_t* name : {L"", L"繁體中文", L"简体中文", L"English", L"日本語"}) picker.Items().Append(box_value(name));
+  for (const char* name : kLanguageNames) picker.Items().Append(box_value(to_hstring(name)));
   picker.SelectedIndex(InterfaceSelection());
   window.Localize([picker] {
     picker.Items().SetAt(0, box_value(Tr("跟隨系統")));
@@ -531,6 +674,14 @@ IAsyncAction SendToServer(Request request) {
 
 std::wstring AppFolder() { return ModuleDirectory(nullptr); }
 
+std::filesystem::path InstallFolder() {
+  PWSTR programs = nullptr;
+  std::filesystem::path folder;
+  if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramFiles, 0, nullptr, &programs))) folder = std::filesystem::path(programs) / L"Project Key";
+  CoTaskMemFree(programs);
+  return folder;
+}
+
 std::filesystem::path UserData() {
   wchar_t override[MAX_PATH];
   DWORD length = GetEnvironmentVariableW(L"PROJECTKEY_DATA_DIR", override, MAX_PATH);
@@ -547,19 +698,41 @@ bool Open(const std::wstring& target) {
 }
 
 bool CopyText(HWND owner, const std::wstring& text) {
-  if (!OpenClipboard(owner)) return false;
-  EmptyClipboard();
+  if (text.size() >= SIZE_MAX / sizeof(wchar_t) || !OpenClipboard(owner)) return false;
   size_t bytes = (text.size() + 1) * sizeof(wchar_t);
   HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, bytes);
   bool copied = false;
   if (memory) {
-    memcpy(GlobalLock(memory), text.c_str(), bytes);
-    GlobalUnlock(memory);
-    copied = SetClipboardData(CF_UNICODETEXT, memory) != nullptr;
+    if (void* target = GlobalLock(memory)) {
+      std::copy_n(text.c_str(), text.size() + 1, static_cast<wchar_t*>(target));
+      GlobalUnlock(memory);
+      copied = EmptyClipboard() && SetClipboardData(CF_UNICODETEXT, memory) != nullptr;
+    }
     if (!copied) GlobalFree(memory);
   }
   CloseClipboard();
   return copied;
+}
+
+PickedFile PickFile(HWND owner, const hstring& label, const wchar_t* kind, const wchar_t* saveAs) {
+  com_ptr<IFileDialog> dialog;
+  HRESULT hr = CoCreateInstance(saveAs ? CLSID_FileSaveDialog : CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
+                                saveAs ? IID_IFileSaveDialog : IID_IFileOpenDialog, dialog.put_void());
+  if (FAILED(hr) || !dialog) return {std::nullopt, true};
+  COMDLG_FILTERSPEC filter{label.c_str(), kind};
+  dialog->SetFileTypes(1, &filter);
+  dialog->SetDefaultExtension(kind + 2);  // after *.
+  if (saveAs) dialog->SetFileName(saveAs);
+  hr = dialog->Show(owner);
+  if (hr == HRESULT_FROM_WIN32(ERROR_CANCELLED)) return {std::nullopt, false};
+  if (FAILED(hr)) return {std::nullopt, true};
+  com_ptr<IShellItem> item;
+  if (FAILED(dialog->GetResult(item.put())) || !item) return {std::nullopt, true};
+  PWSTR path = nullptr;
+  if (FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) || !path) return {std::nullopt, true};
+  std::wstring result(path);
+  CoTaskMemFree(path);
+  return {std::move(result), false};
 }
 
 std::optional<Version> VersionOf(const std::filesystem::path& dll) {
@@ -637,6 +810,20 @@ TextBlock Text(const hstring& text, const Style& style) {
   block.Text(text);
   block.TextWrapping(TextWrapping::Wrap);
   return block;
+}
+
+Windows::Foundation::IAsyncOperation<ContentDialogResult> ShowDialog(ContentDialog dialog, UIElement owner) {
+  if (auto element = owner.try_as<IUIElement10>()) {
+    dialog.XamlRoot(element.XamlRoot());
+    co_return co_await dialog.ShowAsync();
+  }
+  // Before Windows 10 1903 a dialog shows only among the content of the window, the one there is (OpenElsewhere).
+  Grid root = gOpen.front()->root;
+  Grid::SetRowSpan(dialog, 2);
+  root.Children().Append(dialog);
+  ContentDialogResult result = co_await dialog.ShowAsync(ContentDialogPlacement::InPlace);
+  if (uint32_t index; root.Children().IndexOf(dialog, index)) root.Children().RemoveAt(index);
+  co_return result;
 }
 
 }  // namespace ProjectKey::Settings10

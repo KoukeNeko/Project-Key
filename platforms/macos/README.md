@@ -4,7 +4,7 @@
 
 ## App Sandbox
 
-輸入法和設定 App 都啟用 App Sandbox，語音子程序繼承輸入法的限制。輸入法與語音子程序沒有對外網路權限。輸入法啟動時及每天透過獨立的沙盒 XPC 服務查詢更新，設定 App 可下載更新及語音模型。只有輸入法可在使用者授權後錄音。
+輸入法和設定 App 都啟用 App Sandbox，語音子程序繼承輸入法的限制。輸入法與語音子程序沒有對外網路權限。輸入法啟動時及每天透過獨立的沙盒 XPC 服務查詢更新，設定 App 可下載更新及語音模型。只有輸入法可在使用者授權後錄音。安裝套件、Homebrew Cask 與 `install.sh` 另外透過非沙盒的 `Contents/Helpers/ProjectKeyRegister` 註冊輸入法並清除過期的沙盒輸入來源快取，無須放寬主程式的沙盒權限。
 
 兩個 App 透過沙盒例外共用 `org.projectkey.SharedSettings` 偏好設定和 `~/Library/Application Support/ProjectKey/` 下的詞庫、學習紀錄與模型。輸入法可讀取 `~/Applications/Project Key 設定.app/`，設定 App 可讀取 `~/Library/Input Methods/ProjectKey.app/`。XPC 服務使用 Sparkle 2 驗證更新清單簽章和套件版本。設定 App 依清單核對下載套件的 SHA-256，再交由 macOS 安裝程式完成安裝。
 
@@ -33,10 +33,10 @@ platforms/macos/install.sh   # 安裝到 ~/Library/Input Methods 並向系統註
 
 ## 文件與詳細說明
 
-- **按鍵、滑鼠與 VoiceOver 朗讀**：見 [Wiki：完整按鍵表](https://github.com/KoukeNeko/Project-Key/wiki/Keybindings)
-- **輸入方式與組字規則**：見 [Wiki：輸入方式與組字規則](https://github.com/KoukeNeko/Project-Key/wiki/Input-Methods)
-- **設定、自訂詞、選字紀錄（`choices.txt`、`personal.txt`）與隱私保護**：見 [Wiki：設定、隱私與本機資料](https://github.com/KoukeNeko/Project-Key/wiki/Settings-and-Privacy)
-- **設定 App、通知機制與上下文模型**：見 [Wiki：macOS 與 Windows 平台細節](https://github.com/KoukeNeko/Project-Key/wiki/Windows-and-macOS-Notes) 與 [Wiki：架構與上下文模型](https://github.com/KoukeNeko/Project-Key/wiki/Architecture-and-Models)
+- **按鍵、滑鼠與 VoiceOver 朗讀**：見 [Wiki：完整按鍵表](https://koukeneko.github.io/Project-Key/wiki/keybindings.html)
+- **輸入方式與組字規則**：見 [Wiki：輸入方式與組字規則](https://koukeneko.github.io/Project-Key/wiki/input-methods.html)
+- **設定、自訂詞、選字紀錄（`choices.txt`、`personal.txt`）與隱私保護**：見 [Wiki：設定、隱私與本機資料](https://koukeneko.github.io/Project-Key/wiki/settings-and-privacy.html)
+- **設定 App、通知機制與上下文模型**：見 [Wiki：macOS 與 Windows 平台細節](https://koukeneko.github.io/Project-Key/wiki/platforms.html) 與 [Wiki：架構與上下文模型](https://koukeneko.github.io/Project-Key/wiki/engine.html)
 
 ## 開發工具與限制
 
@@ -51,3 +51,7 @@ platforms/macos/install.sh   # 安裝到 ~/Library/Input Methods 並向系統註
 首次發版前，使用建置後的 `build/sparkle/bin/generate_keys --account ProjectKey` 建立專用金鑰並安全備份。用同一帳號的 `-x` 選項匯出私鑰，將檔案內容存為 GitHub Actions secret `SPARKLE_PRIVATE_KEY`，不要提交私鑰。後續版本須沿用同一把金鑰。發版流程從私鑰導出公鑰，在公證完成後簽署套件及 `appcast.xml`，一併上傳到 GitHub Releases。背景檢查只讀取最新正式版的清單。
 
 本機建置可將 `generate_keys --account ProjectKey -p` 的結果設為 `SPARKLE_PUBLIC_KEY`。未設定時無法驗證更新，仍可從 GitHub 手動下載。XPC 只使用 Sparkle 的資訊查詢，安裝由使用者在 macOS 安裝程式中確認，保留目前使用者的安裝位置。
+
+### 前綴重排實驗（預設關閉）
+
+執行 `defaults write org.projectkey.SharedSettings RefinePrefix -bool true` 後重啟輸入法。還原時改為 `false` 並重啟。此模式在按鍵後的主佇列回呼最多等 11 ms 讓背景模型保留一批前綴，可能延後下一鍵。Enter 會等完整結果，即使超過原本的 30 ms。

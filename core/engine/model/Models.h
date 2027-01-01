@@ -3,12 +3,36 @@
 // settings windows, which do not link the engine, show the version the engine uses.
 #pragma once
 
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <string_view>
 #include <system_error>
 
 namespace ProjectKey {
+
+// GitHub release tag prefix for downloadable dictionary and context models (tools/bigram-trainer/fetch-models.sh).
+// Bumped from "modelsv2-" to "modelsv3-" (not starting with "models-" or "modelsv2-") for the multi-stage
+// three-model reranker pack (PKSM0003 16L + PKBM0003 phonetic 24L + PKBP0002 dual-head BPE 20L)
+// so older installed releases never download formats their engine cannot load.
+inline constexpr const char* kModelsReleasePrefix = "modelsv3-";
+
+// Complete modelsv3-* release asset set required before an in-app updater accepts and activates a release.
+inline constexpr std::array<const char*, 9> kModelsRequiredFiles = {
+    "data.txt",          "bigram.bin",          "chars.bin",
+    "sentence.bin",      "bidir.bin",           "pkbpe.bin",
+    "MODELS-NOTICE.txt", "LICENSE-LGPL-2.1.txt", "Apache-2.0.txt",
+};
+
+inline bool IsModelsReleaseDate(std::string_view date) {
+  if (date.size() != 10) return false;
+  for (size_t i = 0; i < date.size(); ++i) {
+    const bool hyphen = (i == 4 || i == 7);
+    if (hyphen ? date[i] != '-' : (date[i] < '0' || date[i] > '9')) return false;
+  }
+  return true;
+}
 
 // The date the models in dir were released or trained (models-version.txt, from
 // fetch-models.sh or train.sh), or empty when dir has none.
@@ -19,14 +43,14 @@ inline std::string ModelsVersion(const std::filesystem::path& dir) {
   return version;
 }
 
-// The newest complete release under downloaded, or empty when there is none.
+// The newest complete YYYY-MM-DD release under downloaded, or empty when there is none.
 inline std::filesystem::path NewestDownload(const std::filesystem::path& downloaded) {
   std::filesystem::path newest;
   std::string newestVersion;
   std::error_code error;
   for (const auto& entry : std::filesystem::directory_iterator(downloaded, error)) {
     std::string version = ModelsVersion(entry.path());
-    if (!version.empty() && version == entry.path().filename().string() && version > newestVersion) {
+    if (IsModelsReleaseDate(version) && version == entry.path().filename().string() && version > newestVersion) {
       newest = entry.path();
       newestVersion = version;
     }

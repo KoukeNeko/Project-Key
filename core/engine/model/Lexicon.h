@@ -19,7 +19,7 @@
 #include "model/FlatLexicon.h"
 #include "model/JapaneseNames.h"
 #include "ParselessPhraseDB.h"
-#include "engines/pinyin/Reading.h"
+#include "model/Reading.h"
 
 namespace ProjectKey {
 
@@ -27,6 +27,9 @@ class TonelessIndex;
 
 class Lexicon : public McBopomofo::McBopomofoLM {
  public:
+  // At or below it is a rare reading: FLOOR = -6.8 in tools/bigram-trainer/supplement.py, but not scored ones like
+  // 血 ㄒㄩㄝˋ (-6.62).
+  static constexpr double kReadingFloor = -6.75;
   // With McBopomofo's input macros (InputMacro.h) as the local date and time they stand for.
   Lexicon();
   bool hasFlatLexicon() const { return flat_.loaded(); }
@@ -52,6 +55,12 @@ class Lexicon : public McBopomofo::McBopomofoLM {
   // readings that do, each a row of the reading alone.
   std::vector<std::string_view> rowsStartingWith(const std::string& prefix) const;
   std::vector<std::string> matchingReadings(const std::string& prefix, size_t length) const;
+  std::vector<std::string> matchingReadings(const std::vector<FlatLexicon::ReadingConstraint>& pattern,
+                                            size_t limit = 0) const;
+  // Selects up to `topK` highest-scoring distinct matching readings from FlatLexicon (plus any matching
+  // user phrases) so wildcard lookups only expand winning readings via getUnigrams().
+  std::vector<std::string> matchingTopReadings(const std::vector<FlatLexicon::ReadingConstraint>& pattern,
+                                               size_t topK) const;
   // Single-syllable reading keys in dictionary order, followed by user keys.
   std::vector<std::string_view> singleReadingsStartingWith(const std::string& prefix) const;
   // Whether `value` is one of the user's own words (loadUserPhrases) for the exact `reading`.

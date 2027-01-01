@@ -144,7 +144,6 @@ Palette CurrentPalette() {
 enum class HitKind {
   kNone,
   kChromeDrag,
-  kChromeLayoutSwitch,
   kChromePin,
   kChromeClose,
   kExpandButton,
@@ -165,17 +164,16 @@ struct HitItem {
 struct PageMeta {
   NSString *badge;
   NSString *title;
-  NSString *switchLabel;
 };
 
 PageMeta MetaForPage(OskPage page) {
   switch (page) {
-    case OskPage::kZhuyin: return {@"ㄅ", @"大千注音", @"拼音"};
-    case OskPage::kPinyin: return {@"拼", @"漢語拼音", @"注音"};
-    case OskPage::kEnglish: return {@"A", @"英文 ABC", @"拼音"};
-    case OskPage::kSymbols: return {@"符", @"標點符號", @"注音"};
+    case OskPage::kZhuyin: return {@"ㄅ", @"注音"};
+    case OskPage::kPinyin: return {@"拼", @"拼音"};
+    case OskPage::kEnglish: return {@"A", @"英文 ABC"};
+    case OskPage::kSymbols: return {@"符", @"標點符號"};
   }
-  return {@"ㄅ", @"大千注音", @"拼音"};
+  return {@"ㄅ", @"注音"};
 }
 
 void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStringKey, id> *attrs, CGFloat yOffset = 0) {
@@ -205,7 +203,6 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
 - (void)oskViewDidTapIdlePunctuation:(NSString *)punctuation;
 - (void)oskViewDidTapCandidateRow:(NSInteger)row index:(NSInteger)index;
 - (void)oskViewDidToggleExpand;
-- (void)oskViewDidToggleLayoutSwitch;
 - (void)oskViewDidTogglePin;
 - (void)oskViewDidRequestClose;
 - (void)oskViewDidDragByDelta:(NSPoint)delta;
@@ -214,6 +211,7 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
 @interface PKOskView : NSView
 @property(nonatomic, weak) id<PKOskViewDelegate> delegate;
 @property(nonatomic) OskPage page;
+@property(nonatomic) int keyboardLayout;
 @property(nonatomic) BOOL shifted;
 @property(nonatomic) BOOL pinned;
 @property(nonatomic, strong, nullable) PKPanelContent *panelContent;
@@ -282,9 +280,13 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
   return kExpandedPad * 2 + rows * kExpandedRowHeight + (rows > 1 ? (rows - 1) * kExpandedGridGap : 0);
 }
 
+- (CGFloat)proofHeight {
+  if (![self isComposing]) return 0;
+  return kProofHeight + (_panelContent.spelling.length ? kSpellingHeight : 0);
+}
+
 - (CGFloat)preferredHeight {
-  CGFloat height = kChromeHeight;
-  if ([self isComposing]) height += kProofHeight;
+  CGFloat height = kChromeHeight + [self proofHeight];
   height += kCandRowHeight;
   height += [self drawerHeight];
   height += kBodyPadTop + (kMainRowCount + 1) * kKeyHeight + kMainRowCount * kRowGap + kBodyPadBottom;
@@ -306,11 +308,9 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
   };
   pushChromeBtn(HitKind::kChromeClose, 24.0);
   pushChromeBtn(HitKind::kChromePin, 38.0);
-  pushChromeBtn(HitKind::kChromeLayoutSwitch, 38.0);
   _items.push_back({HitKind::kChromeDrag, NSMakeRect(0, 0, rightX, kChromeHeight)});
 
-  CGFloat y = kChromeHeight;
-  if (composing) y += kProofHeight;
+  CGFloat y = kChromeHeight + [self proofHeight];
 
   // 2. Candidate row or idle punctuation strip
   if (composing) {
@@ -381,7 +381,7 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
 
   // 4. Main 4x10 key matrix
   y += kBodyPadTop;
-  auto mainRows = OskMainRows(_page, _shifted);
+  auto mainRows = OskMainRows(_page, _shifted, _keyboardLayout);
   CGFloat availW = width - kBodyPadX * 2;
   CGFloat keyW = (availW - (kMainColumnCount - 1) * kKeyGap) / kMainColumnCount;
   for (int r = 0; r < static_cast<int>(mainRows.size()); r++) {
@@ -400,7 +400,7 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
   }
 
   // 5. Bottom row (weighted widths)
-  auto bottomKeys = OskBottomRow(_page, composing);
+  auto bottomKeys = OskBottomRow(_page, composing, _keyboardLayout);
   float totalWeight = 0;
   for (const auto &k : bottomKeys) totalWeight += k.weight;
   CGFloat bottomAvail = availW - (bottomKeys.size() - 1) * kKeyGap;
@@ -438,7 +438,7 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
   NSRectFill(bounds);
 
   // Body surface background behind keyboard rows
-  CGFloat y = kChromeHeight + (composing ? kProofHeight : 0) + kCandRowHeight;
+  CGFloat y = kChromeHeight + [self proofHeight] + kCandRowHeight;
   CGFloat drawerH = [self drawerHeight];
   [p.surface setFill];
   NSRectFill(NSMakeRect(0, y, NSWidth(bounds), NSHeight(bounds) - y));
@@ -452,11 +452,11 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
   if (composing) {
     [self drawProofRowAtY:kChromeHeight palette:p];
     [p.rule setFill];
-    NSRectFill(NSMakeRect(0, kChromeHeight + kProofHeight - 1, NSWidth(bounds), 1));
+    NSRectFill(NSMakeRect(0, kChromeHeight + [self proofHeight] - 1, NSWidth(bounds), 1));
   }
 
   // 3. Candidate row / Idle punctuation strip
-  CGFloat candY = kChromeHeight + (composing ? kProofHeight : 0);
+  CGFloat candY = kChromeHeight + [self proofHeight];
   if (!composing) {
     NSDictionary *hintAttrs = @{NSFontAttributeName : UiFont(11.5), NSForegroundColorAttributeName : p.muted};
     NSString *hint = @"滑鼠點擊開始輸入";
@@ -478,7 +478,6 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
     const BOOL hovered = (i == _hoveredIndex);
     const BOOL pressed = (i == _pressedIndex);
     switch (item.kind) {
-      case HitKind::kChromeLayoutSwitch:
       case HitKind::kChromePin:
       case HitKind::kChromeClose:
         [self drawChromeButton:item hovered:hovered palette:p];
@@ -539,9 +538,7 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
   PageMeta meta = MetaForPage(_page);
   NSString *label = @"";
   NSColor *color = hovered ? p.fg : p.muted;
-  if (item.kind == HitKind::kChromeLayoutSwitch) {
-    label = meta.switchLabel;
-  } else if (item.kind == HitKind::kChromePin) {
+  if (item.kind == HitKind::kChromePin) {
     label = _pinned ? @"釘選" : @"浮動";
     if (_pinned && !hovered) color = p.soft;
   } else if (item.kind == HitKind::kChromeClose) {
@@ -557,37 +554,75 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
   CGFloat x = kProofPadX;
   NSDictionary *normalAttrs = @{NSFontAttributeName : UiFont(13.5), NSForegroundColorAttributeName : p.fg};
   NSDictionary *activeAttrs = @{NSFontAttributeName : UiFont(13.5), NSForegroundColorAttributeName : p.soft};
+  NSDictionary *readingAttrs = @{NSFontAttributeName : UiFont(12.0, NSFontWeightMedium), NSForegroundColorAttributeName : p.soft};
 
-  for (NSInteger i = 0; i < static_cast<NSInteger>(_panelContent.segments.count); i++) {
-    NSString *seg = _panelContent.segments[i];
-    const BOOL isActive = (i == _panelContent.activeSegment);
-    const BOOL isDoubtful = [_panelContent.doubtful containsIndex:i];
-    NSDictionary *attrs = isActive ? activeAttrs : normalAttrs;
-    NSSize size = [seg sizeWithAttributes:attrs];
+  const CGFloat room = NSWidth(self.bounds) - 2.0 * kProofPadX;
+  [NSGraphicsContext saveGraphicsState];
+  NSRectClip(NSMakeRect(x - 1.0, y, room + 2.0, [self proofHeight]));
+  if (_panelContent.spelling.length) {
+    NSDictionary *spellingAttrs = @{NSFontAttributeName : UiFont(12.0), NSForegroundColorAttributeName : p.muted};
+    NSSize size = [_panelContent.spelling sizeWithAttributes:spellingAttrs];
+    const CGFloat scroll = ProjectKey::OskSpellingScroll(_panelContent.spelling.UTF8String, room, [&](const std::string &text) {
+      return static_cast<float>([@(text.c_str()) sizeWithAttributes:spellingAttrs].width);
+    });
+    [_panelContent.spelling drawAtPoint:NSMakePoint(x - scroll, y + (kSpellingHeight - size.height) / 2.0 + 2.0) withAttributes:spellingAttrs];
+    y += kSpellingHeight;
+  }
+
+  ProjectKey::PanelContent content;
+  for (NSUInteger i = 0; i < _panelContent.segments.count; i++) {
+    content.segments.push_back(_panelContent.segments[i].UTF8String);
+    content.doubtful.push_back([_panelContent.doubtful containsIndex:i]);
+  }
+  content.activeSegment = static_cast<int>(_panelContent.activeSegment);
+  if (_panelContent.pendingReading.length) content.pendingReading = _panelContent.pendingReading.UTF8String;
+  content.caret = static_cast<uint32_t>(_panelContent.caret);
+  if (_panelContent.replacedText.length) content.replacedText = _panelContent.replacedText.UTF8String;
+  if (_panelContent.keyHint.length) content.keyHint = _panelContent.keyHint.UTF8String;
+
+  NSString *hint = @(ProjectKey::OskProofHint(content).c_str());
+  NSDictionary *hintAttrs = @{NSFontAttributeName : UiFont(11.0), NSForegroundColorAttributeName : p.muted};
+  NSSize hSize = [hint sizeWithAttributes:hintAttrs];
+  [hint drawAtPoint:NSMakePoint(x + room - hSize.width, y + (kProofHeight - hSize.height) / 2.0) withAttributes:hintAttrs];
+  const CGFloat rowRoom = room - hSize.width - 12.0;
+  NSRectClip(NSMakeRect(x - 1.0, y, rowRoom + 2.0, kProofHeight));
+
+  const std::vector<ProjectKey::OskProofPart> parts = ProjectKey::OskProof(content);
+  x -= ProjectKey::OskProofScroll(parts, rowRoom, [&](const ProjectKey::OskProofPart &part) {
+    if (part.kind == ProjectKey::OskProofPart::Kind::kCursor) return 0.f;
+    const bool reading = part.kind == ProjectKey::OskProofPart::Kind::kReading;
+    const CGFloat width = [@(part.text.c_str()) sizeWithAttributes:reading ? readingAttrs : normalAttrs].width;
+    return static_cast<float>(reading ? width + 20.0 : width);
+  });
+  for (const ProjectKey::OskProofPart &part : parts) {
+    if (part.kind == ProjectKey::OskProofPart::Kind::kCursor) {
+      [p.soft setFill];
+      NSRectFill(NSMakeRect(x - 0.75, y + (kProofHeight - 16.0) / 2.0, 1.5, 16.0));
+      continue;
+    }
+    NSString *text = @(part.text.c_str());
+    if (part.kind == ProjectKey::OskProofPart::Kind::kReading) {
+      NSSize rSize = [text sizeWithAttributes:readingAttrs];
+      if (&part != &parts.front()) x += 8.0;
+      NSRect pill = NSMakeRect(x, y + (kProofHeight - (rSize.height + 4.0)) / 2.0, rSize.width + 12.0, rSize.height + 4.0);
+      [p.surface setFill];
+      [[NSBezierPath bezierPathWithRoundedRect:pill xRadius:4.0 yRadius:4.0] fill];
+      DrawCenteredText(text, pill, readingAttrs);
+      x += NSWidth(pill) + 8.0;
+      continue;
+    }
+    NSDictionary *attrs = part.active ? activeAttrs : normalAttrs;
+    NSSize size = [text sizeWithAttributes:attrs];
     CGFloat textY = y + (kProofHeight - size.height) / 2.0;
-    [seg drawAtPoint:NSMakePoint(x, textY) withAttributes:attrs];
-    if (isActive || isDoubtful) {
-      [(isActive ? p.soft : [p.soft colorWithAlphaComponent:0.7]) setFill];
+    [text drawAtPoint:NSMakePoint(x, textY) withAttributes:attrs];
+    if (part.active || part.doubtful) {
+      [(part.active ? p.soft : [p.soft colorWithAlphaComponent:0.7]) setFill];
       NSRectFill(NSMakeRect(x + 1.0, textY + size.height + 2.0, std::max<CGFloat>(size.width - 2.0, 2.0), 2.0));
     }
     x += size.width;
   }
 
-  if (_panelContent.pendingReading.length > 0) {
-    NSDictionary *readingAttrs = @{NSFontAttributeName : UiFont(12.0, NSFontWeightMedium), NSForegroundColorAttributeName : p.soft};
-    NSSize rSize = [_panelContent.pendingReading sizeWithAttributes:readingAttrs];
-    if (x > kProofPadX) x += 8.0;
-    NSRect pill = NSMakeRect(x, y + (kProofHeight - (rSize.height + 4.0)) / 2.0, rSize.width + 12.0, rSize.height + 4.0);
-    [p.surface setFill];
-    [[NSBezierPath bezierPathWithRoundedRect:pill xRadius:4.0 yRadius:4.0] fill];
-    DrawCenteredText(_panelContent.pendingReading, pill, readingAttrs);
-  }
-
-  NSString *hint = @"點字選詞 · ⏎ 送出";
-  NSDictionary *hintAttrs = @{NSFontAttributeName : UiFont(11.0), NSForegroundColorAttributeName : p.muted};
-  NSSize hSize = [hint sizeWithAttributes:hintAttrs];
-  [hint drawAtPoint:NSMakePoint(NSWidth(self.bounds) - kProofPadX - hSize.width, y + (kProofHeight - hSize.height) / 2.0)
-     withAttributes:hintAttrs];
+  [NSGraphicsContext restoreGraphicsState];
 }
 
 - (void)drawExpandButton:(const HitItem &)item hovered:(BOOL)hovered palette:(const Palette &)p {
@@ -617,7 +652,7 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
 - (void)drawCandidate:(const HitItem &)item hovered:(BOOL)hovered palette:(const Palette &)p {
   const BOOL isSelected = (item.row == _panelContent.selectedRow && item.index == _panelContent.selection) ||
                           (_panelContent.selectedRow < 0 && item.row == 0 && item.index == _panelContent.selection);
-  const BOOL inDrawer = NSMinY(item.rect) >= kChromeHeight + kProofHeight + kCandRowHeight - 1.0;
+  const BOOL inDrawer = NSMinY(item.rect) >= kChromeHeight + [self proofHeight] + kCandRowHeight - 1.0;
 
   NSColor *bg = nil;
   if (isSelected) {
@@ -804,9 +839,6 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
     case HitKind::kExpandButton:
       [self.delegate oskViewDidToggleExpand];
       break;
-    case HitKind::kChromeLayoutSwitch:
-      [self.delegate oskViewDidToggleLayoutSwitch];
-      break;
     case HitKind::kChromePin:
       [self.delegate oskViewDidTogglePin];
       break;
@@ -927,13 +959,12 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
   [self resizePanelKeepingBottom];
 }
 
-- (void)syncLayoutForRomanization:(BOOL)usesPinyin {
-  if (_view.page == OskPage::kZhuyin || _view.page == OskPage::kPinyin) {
-    _view.page = usesPinyin ? OskPage::kPinyin : OskPage::kZhuyin;
-    _prevLangPage = _view.page;
-    [_view rebuildLayout];
-    [_view setNeedsDisplay:YES];
-  }
+- (void)useLayout:(int)keyboardLayout {
+  _view.keyboardLayout = keyboardLayout;
+  _prevLangPage = ProjectKey::OskLanguagePage(keyboardLayout);
+  if (_view.page == OskPage::kZhuyin || _view.page == OskPage::kPinyin) _view.page = _prevLangPage;
+  [_view rebuildLayout];
+  [_view setNeedsDisplay:YES];
 }
 
 #pragma mark - PKOskViewDelegate
@@ -950,7 +981,6 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
     if (_view.page == OskPage::kEnglish) {
       _view.page = _prevLangPage;
     } else {
-      if (_view.page == OskPage::kZhuyin || _view.page == OskPage::kPinyin) _prevLangPage = _view.page;
       _view.page = OskPage::kEnglish;
     }
     _view.shifted = NO;
@@ -989,13 +1019,6 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
   if (self.onCandidateClicked) self.onCandidateClicked(-1, 0);
 }
 
-- (void)oskViewDidToggleLayoutSwitch {
-  _view.page = (_view.page == OskPage::kPinyin) ? OskPage::kZhuyin : OskPage::kPinyin;
-  _prevLangPage = _view.page;
-  [_view rebuildLayout];
-  [_view setNeedsDisplay:YES];
-}
-
 - (void)oskViewDidTogglePin {
   _view.pinned = !_view.pinned;
   _panel.level = _view.pinned ? (NSStatusWindowLevel + 1) : NSFloatingWindowLevel;
@@ -1020,7 +1043,7 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
 
 - (BOOL)tapKeyWithLabel:(NSString *)label {
   std::string target = label.UTF8String;
-  for (const auto &row : OskMainRows(_view.page, _view.shifted)) {
+  for (const auto &row : OskMainRows(_view.page, _view.shifted, _view.keyboardLayout)) {
     for (const auto &key : row) {
       if (key.label == target) {
         [self oskViewDidTapKey:key];
@@ -1028,7 +1051,7 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
       }
     }
   }
-  for (const auto &key : OskBottomRow(_view.page, [_view isComposing])) {
+  for (const auto &key : OskBottomRow(_view.page, [_view isComposing], _view.keyboardLayout)) {
     if (key.label == target) {
       [self oskViewDidTapKey:key];
       return YES;

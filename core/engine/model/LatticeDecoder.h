@@ -3,6 +3,7 @@
 // composition engines. Independent of ReadingGrid.
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -17,6 +18,7 @@
 #include "model/CharModel.h"
 #include "model/PersonalModel.h"
 #include "common/ScratchBuffer.h"
+#include "model/PKBPEModel.h"
 #include "model/SentenceModel.h"
 #include "model/UserChoices.h"
 #include "UserOverrideModel.h"
@@ -33,6 +35,7 @@ struct Segment {
   size_t length = 0;    // in composer units
   bool doubtful = false;
   bool chosen = false;  // picked from the candidates
+  bool macro = false;   // resolved from a macro (excluded from personal learning)
   bool operator==(const Segment&) const = default;
 };
 
@@ -49,7 +52,9 @@ struct LatticeNode {
   size_t unitCount = 1;  // syllable count (1 = single-syllable word)
   std::string reading;   // canonical reading string (e.g. "ㄋㄧˇ-ㄏㄠˇ", "ㄕ*-ㄕ*", "_punctuation_,")
   bool overridden = false;
+  bool overrideMacro = false;
   bool punctuation = false;
+  bool abbreviated = false;   // true when any syllable in this span is a 簡拼 initial edge
   double overrideScore = 0.0;
   double overrideLift = 0.0;
   std::string overrideValue;
@@ -69,13 +74,14 @@ struct LatticeNode {
 struct Lattice {
   size_t length = 0;
   std::vector<LatticeNode> nodes;        // sorted by (start, length)
-  std::vector<std::string> unitReadings; // per-unit reading keys (length == lattice.length when per-unit)
+  std::vector<std::string> unitReadings; // per-unit syllable readings (length == lattice.length when per-unit)
+  std::vector<std::string> memoKeys;     // optional per-unit incremental memo keys (falls back to unitReadings)
   bool allowPickExtension = true;        // Zhuyin: extend overridden char into longer phrases
   bool allowSandhi = true;               // Zhuyin: tone-3 / 不 sandhi candidates
   bool markDoubtful = true;              // Zhuyin: flag doubtful segments for proof preview
   bool softSingleToneless = true;        // toneless single-syllable userModel uses bounded boost
   bool isRomanized = false;              // affects cascade gating and toneless single boost
-  bool readingShown = false;             // open syllable shown in grid (for Zhuyin cascade gate)
+  bool readingShown = false;             // open syllable in the grid that holds back the rerank (Zhuyin cascade gate)
   bool keepMemo = false;                 // reuse prefix DP memo from previous walk
   // Optional language-specific transition features. Compute the label once
   // per word, then combine two labels on each edge of the lattice.
@@ -101,31 +107,51 @@ class LatticeDecoder {
 
   static constexpr double kSentenceWeight = 3.0;
   static constexpr double kChatSentenceWeight = 3.0;
-  static constexpr size_t kSentencePaths = 10;
+  static constexpr double kBidirectionalWeight = 1.5;
+  static constexpr double kBidirectionalGap = 3.5;
+  static constexpr size_t kBidirectionalTopK = 4;
+  static constexpr size_t kBidirectionalMaxDiff = 4;
+  static constexpr size_t kBidirectionalMaxQueries = 8;
+  static constexpr size_t kBidirectionalContext = 16;
+  // Toneless Pinyin merges all 4 tones per syllable, increasing path density over toned Zhuyin.
+  // Widening Pinyin paths/proposals + 2 rounds raises held-out rerank-900 Pinyin from 81.67% to
+  // 84.22% (+23/900, CER 2.24% -> 1.95%) while incremental keepMemo + O(W^2) still cuts real
+  // key-by-key Pinyin walk latency 2.6x and refine P95 by 26.5%; Zhuyin constants stay untouched.
+  static constexpr size_t kSentencePaths = 24;
+  static constexpr size_t kPinyinSentencePaths = 40;
   static constexpr int kSentenceJoins = 3;
-  static constexpr size_t kSentenceProposals = 12;
+  static constexpr size_t kSentenceProposals = 16;
+  static constexpr size_t kPinyinSentenceProposals = 24;
   static constexpr double kSentenceProposalGain = -1.5;
   static constexpr double kSentenceFunctionWorse = 2.0;
   static constexpr double kSentenceProposalMargin = 0.2;
   // One round of tries, in one batch of the model's (SentenceModel::run, 32 rows on every platform): a second round
   // and longer batches won 4 sentences of 5,700 for a quarter of the slowest keys' batches.
   static constexpr int kSentenceProposalRounds = 1;
+  static constexpr int kPinyinSentenceProposalRounds = 2;
   static constexpr size_t kSentenceTryPrefixes = 32;
+  static constexpr size_t kPinyinSentenceTryPrefixes = 64;
   static constexpr double kSentencePairGap = 5.0;
   static constexpr double kSentenceSkipGap = 3.0;
   static constexpr double kSentenceSwapMargin = 0.05;
+  static constexpr double kMultiStageSwapMargin = 0.35;
   static constexpr double kRareReadingSwap = 6.0;
   static constexpr double kReadingWeight = 0.7;
   static constexpr double kReadingCap = 3.5;
   static constexpr double kRecurBonus = 3.5;
   static constexpr double kSentenceDoubtfulGap = 1.8;
-  static constexpr double kSentencePathPruneGap = 3.5;
+  static constexpr double kSentencePathPruneGap = 4.5;
+  static constexpr double kPinyinSentencePathPruneGap = 6.0;
   static constexpr double kSandhiPenalty = 3.5;
   static constexpr double kWalkBeam = 8.0;
 
   static std::string UserKey(const std::string& previousReading, const std::string& previousValue,
                              const std::string& reading) {
     return (previousReading.empty() ? "" : "(" + previousReading + "," + previousValue + ")") + "|" + reading;
+  }
+  // The user model's clock: what its observe and suggest take, in seconds.
+  static double Now() {
+    return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
   }
 
   LatticeDecoder(std::shared_ptr<Lexicon> lexicon, std::shared_ptr<const Bigram> bigram = nullptr,
@@ -137,6 +163,10 @@ class LatticeDecoder {
   void setTextBefore(const std::string& text);
   const std::string& hanBefore() const { return hanBefore_; }
   void setSentenceModel(std::shared_ptr<const SentenceModel> sentences);
+  void setBidirectionalModel(std::shared_ptr<const SentenceModel> bidirectional);
+  void setRewardModel(std::shared_ptr<const SentenceModel> reward);
+  void setPKBPEModel(std::shared_ptr<const PKBPEModel> pkbpe);
+  const std::string& rawTextBefore() const { return rawTextBefore_; }
   void setDeferredRerank(bool deferred) { deferRerank_ = deferred; }
   void setUserChoices(std::shared_ptr<UserChoices> userChoices);
   void setProfile(DecodeProfile profile) {
@@ -151,11 +181,21 @@ class LatticeDecoder {
   // A refining lattice (Lattice::refining) can be decoded on another thread than the key walks, with `cancel`:
   // the decode throws Cancelled once it goes stale.
   DecodeResult decode(const Lattice& lattice, const CancelToken* cancel = nullptr);
+  // Keeps what the sentence model made of `lattice`, which the walks that leave the model for later then show of the
+  // words typed before: else each key would show the walk's own until refine() put the model's back. decode() keeps
+  // its own; this is for another decoder's.
+  void keepRefined(const Lattice& lattice, const DecodeResult& result);
+  // The first `count` units left the lattice.
+  void popRefined(size_t count);
+  void forgetRefined() { refined_ = {}; }
   // Lazily applies right-context sentence-model candidate ranking for a non-final segment when
   // its candidate list is opened, avoiding speculative forward passes during normal typing.
   bool rankSegmentFollowing(size_t segmentIndex, std::vector<std::string>& segmentWords) const;
 
  private:
+  class Walk;    // model/LatticeWalk.h
+  class Rerank;  // model/SentenceRerank.h
+
   struct WordIds {
     std::weak_ptr<const void> owner;
     std::vector<uint32_t> ids;
@@ -180,6 +220,16 @@ class LatticeDecoder {
   };
 
   bool scoresChars() const { return chars_ || personal_; }
+  double sentenceWeight() const { return profile_ == DecodeProfile::kChat ? kChatSentenceWeight : kSentenceWeight; }
+
+  // The steps of decode().
+  std::vector<uint32_t> tokensBefore(const SentenceModel& model) const;
+  std::vector<uint32_t> tokensBefore() const { return tokensBefore(*sentences_); }
+  std::vector<size_t> readPath(const Walk& walk, const std::vector<uint32_t>& prefixTokens);
+  void rankCandidates(Walk& walk, size_t i, const std::vector<bool>& sentenceDoubtful,
+                      const std::vector<size_t>& tokenAt, DecodeResult& out);
+
+  void holdRefined(const Lattice& lattice, DecodeResult& result) const;
 
   std::shared_ptr<Lexicon> lexicon_;
   std::shared_ptr<const Bigram> bigram_;
@@ -194,7 +244,12 @@ class LatticeDecoder {
   std::shared_ptr<McBopomofo::UserOverrideModel> userModel_;
   std::shared_ptr<UserChoices> userChoices_;
   uint64_t userChoicesVersion_ = 0;
+  int64_t userChoicesDay_ = -1;
   std::shared_ptr<const SentenceModel> sentences_;
+  std::shared_ptr<const SentenceModel> bidirectional_;
+  std::shared_ptr<const SentenceModel> reward_;
+  std::shared_ptr<const PKBPEModel> pkbpe_;
+  std::string rawTextBefore_;
   bool deferRerank_ = false;
   bool refinePending_ = false;
   mutable SentenceModel::Cache sentenceCache_;
@@ -215,6 +270,18 @@ class LatticeDecoder {
   std::vector<uint32_t> sentenceBefore_;
   std::unordered_set<uint64_t> recurBigrams_;
   DecodeProfile profile_ = DecodeProfile::kDefault;
+  struct Pick {
+    size_t start, length;
+    std::string value;
+    bool operator==(const Pick&) const = default;
+  };
+  static std::vector<Pick> PicksOf(const Lattice& lattice);
+  struct Refined {
+    std::vector<Segment> segments;
+    std::vector<std::vector<std::string>> segmentWords;
+    std::vector<Pick> picks;
+  };
+  Refined refined_;
   std::vector<WalkMemo> memo_;
   std::vector<std::string> memoReadings_;
   DecodeProfile memoProfile_ = DecodeProfile::kDefault;

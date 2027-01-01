@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory() as tmp:
     www = work / "feed"
     www.mkdir()
     seed = base64.b64encode(secrets.token_bytes(32)).decode()
-    public = run("swift", root / "Sources/Updater/PublicKey.swift", input=seed,
+    public = run("/usr/bin/swift", root / "Sources/Updater/PublicKey.swift", input=seed,
                  text=True, stdout=subprocess.PIPE).stdout.strip()
     payload = b"test\n"
     (www / f"ProjectKey-{version}-macos.pkg").write_bytes(payload)
@@ -37,11 +37,11 @@ with tempfile.TemporaryDirectory() as tmp:
     (host / "Contents/Info.plist").write_bytes(plistlib.dumps(dict(
         CFBundleIdentifier="org.projectkey.UpdateProbe", CFBundleExecutable="Probe",
         CFBundlePackageType="APPL", CFBundleVersion="1")))
-    run("clang", "-fobjc-arc", "-I", root / "Sources/Updater", root / "Tests/UpdateProbe.m",
+    run("/usr/bin/clang", "-fobjc-arc", "-I", root / "Sources/Updater", root / "Tests/UpdateProbe.m",
         "-framework", "Foundation", "-o", binary)
     service = host / "Contents/XPCServices/ProjectKeyUpdater.xpc"
     service.parent.mkdir()
-    run("cp", "-R", root / "build/ProjectKeyUpdater.xpc", service)
+    run("/bin/cp", "-R", root / "build/ProjectKeyUpdater.xpc", service)
     info = service / "Contents/Info.plist"
     config = plistlib.loads(info.read_bytes())
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(www))
@@ -53,8 +53,8 @@ with tempfile.TemporaryDirectory() as tmp:
             config.update(CFBundleVersion=local, SUPublicEDKey=public,
                           SUFeedURL=f"http://127.0.0.1:{server.server_port}/appcast.xml?case={expected}")
             info.write_bytes(plistlib.dumps(config))
-            run("codesign", "-fs", "-", "--entitlements", root / "Sources/Updater/Updater.entitlements", service)
-            run("codesign", "-fs", "-", "--entitlements", root / "Resources/ProjectKey.entitlements", host)
+            run("/usr/bin/codesign", "-fs", "-", "--entitlements", root / "Sources/Updater/Updater.entitlements", service)
+            run("/usr/bin/codesign", "-fs", "-", "--entitlements", root / "Resources/ProjectKey.entitlements", host)
             run(binary, expected, hashlib.sha256(payload).hexdigest())
         server.shutdown()
 print("UpdateServiceTest passed")

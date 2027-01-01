@@ -18,6 +18,15 @@ function Quote-Arg([string]$s) {
   '"' + ($s -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"'
 }
 
+# Renames an installed file out of the way, to the top folder, where the next install deletes it.
+$moved = @{}
+function Move-Aside([string]$installed) {
+  if (-not (Test-Path -LiteralPath $installed)) { return }
+  $aside = Join-Path $Dest "$(Split-Path $installed -Leaf).$([guid]::NewGuid()).old"
+  Move-Item -LiteralPath $installed $aside
+  $moved[$installed] = $aside
+}
+
 if ($Elevated) {
   $logDir = Join-Path $env:ProgramData 'Project Key'
   $log = Join-Path $logDir 'install.log'
@@ -41,14 +50,21 @@ if ($Elevated) {
     # The server moves aside first: an open app starts it again the moment it stops,
     # which would lock the files about to be replaced.
     $serverExe = "$Dest\ProjectKeyServer.exe"
-    $serverAside = "$Dest\ProjectKeyServer.$([guid]::NewGuid()).old"
-    if (Test-Path $serverExe) { Move-Item $serverExe $serverAside }
+    Move-Aside $serverExe
     # Only the installed ones: the setup window runs a ProjectKeySettings from the unpacked release.
-    Get-Process ProjectKeyServer, ProjectKeySettings -ErrorAction SilentlyContinue | Where-Object Path -like "$Dest\*" | Stop-Process -Force
+    Get-Process ProjectKeyServer, ProjectKeySettings, ProjectKeyOcr -ErrorAction SilentlyContinue | Where-Object Path -like "$Dest\*" | Stop-Process -Force
     Start-Sleep -Milliseconds 300
     New-Item -ItemType Directory -Force $Dest | Out-Null
-    Get-ChildItem $Dest -Filter '*.old' | ForEach-Object { Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue }
-    if (Test-Path "$Dest\ProjectKey.dll") { Move-Item "$Dest\ProjectKey.dll" "$Dest\ProjectKey.$([guid]::NewGuid()).old" }
+    # Not the server just moved aside: a failed install needs it back.
+    Get-ChildItem $Dest -Filter '*.old' | Where-Object FullName -notin $moved.Values | ForEach-Object { Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue }
+    # A running program may hold the DLLs, and the secure engine inside one the models: neither can be
+    # overwritten then, but both can be renamed.
+    Move-Aside "$Dest\ProjectKey.dll"
+    Move-Aside "$Dest\ProjectKeySecure.dll"
+    $sourceRoot = (Resolve-Path -LiteralPath $Source).Path.TrimEnd('\')
+    foreach ($model in Get-ChildItem -LiteralPath $sourceRoot -Recurse -File | Where-Object Extension -in '.bin', '.txt', '.tsv', '.pklx') {
+      Move-Aside (Join-Path $Dest $model.FullName.Substring($sourceRoot.Length + 1))
+    }
     # robocopy, not Copy-Item, which flattens subfolders into odd names when they exist.
     # The server goes last (after registration), so an app that starts it finds every model
     # in place and a failed install restores the previous server. A locked file fails the
@@ -59,6 +75,8 @@ if ($Elevated) {
     if (-not (Test-Path "$Source\install.ps1") -and $PSCommandPath -ne "$Dest\install.ps1") { Copy-Item $PSCommandPath "$Dest\install.ps1" -Force }
     # Files an earlier Copy-Item flattened out of Settings\.
     Remove-Item "$Dest\SettingsApp.xbf", "$Dest\SettingsMainWindow.xbf" -ErrorAction SilentlyContinue
+    # Retired with 聯想詞; an older release, or a build folder kept from one, may still have it.
+    Remove-Item "$Dest\associated-phrases-v2.txt" -ErrorAction SilentlyContinue
     # A GUI program: & would not wait for it, nor set its exit code.
     $register = Start-Process "$env:SystemRoot\System32\regsvr32.exe" -ArgumentList '/s', "`"$Dest\ProjectKey.dll`"" -Wait -PassThru
     if ($register.ExitCode) { throw "regsvr32 failed with exit code $($register.ExitCode)" }
@@ -76,8 +94,25 @@ if ($Elevated) {
   } catch {
     New-Item -ItemType Directory -Force $logDir -ErrorAction SilentlyContinue | Out-Null
     Set-Content -LiteralPath $log "$_" -ErrorAction SilentlyContinue
-    # A failed install leaves the server it found, so the input method keeps working.
-    if ($serverAside -and (Test-Path $serverAside) -and -not (Test-Path $serverExe)) { Move-Item $serverAside $serverExe }
+    # A failed install puts back everything it moved: a mix of old and new files may not work together.
+    # The server goes out first and comes back last, so an app cannot start one while models are missing.
+    function Remove-Replacement([string]$installed) {
+      if (Test-Path $installed) { Move-Item $installed (Join-Path $Dest "$([guid]::NewGuid().ToString('N')).old") }
+    }
+    try {
+      if ($moved.ContainsKey($serverExe)) { Remove-Replacement $serverExe }
+    } catch {
+      Add-Content -LiteralPath $log "$_" -ErrorAction SilentlyContinue
+    }
+    foreach ($installed in $moved.Keys | Sort-Object { $_ -eq $serverExe }) {
+      try {
+        if (-not (Test-Path $moved[$installed])) { throw "no backup left of $installed" }
+        Remove-Replacement $installed
+        Move-Item $moved[$installed] $installed
+      } catch {
+        Add-Content -LiteralPath $log "$_" -ErrorAction SilentlyContinue
+      }
+    }
     exit 1
   } finally {
     if ($Zip -and (Test-Path $staging)) { Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue }
@@ -89,7 +124,7 @@ $pwsh = (Get-Process -Id $PID).Path
 $arguments = '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Quote-Arg $PSCommandPath), '-Elevated'
 $arguments += if ($Zip) { '-Zip', (Quote-Arg $Zip), '-Digest', (Quote-Arg $Digest) } else { '-Source', (Quote-Arg $Source) }
 # Start-Process fails here only when the administrator prompt is declined or not allowed.
-try { $admin = Start-Process $pwsh -Verb RunAs -Wait -PassThru -ArgumentList $arguments } catch { if ($Setup) { exit 1223 }; throw }
+try { $admin = Start-Process $pwsh -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList $arguments } catch { if ($Setup) { exit 1223 }; throw }
 if ($admin.ExitCode) {
   $log = Join-Path $env:ProgramData 'Project Key\install.log'
   throw "installing into $Dest failed: $(Get-Content -LiteralPath $log -ErrorAction SilentlyContinue)"
@@ -105,7 +140,7 @@ $shortcut.TargetPath = $SettingsExe
 $shortcut.Description = 'Settings for the Project Key Zhuyin input method'
 $shortcut.Save()
 if ($Update) {
-  Start-Process $SettingsExe
+  Start-Process $SettingsExe '--whats-new-auto'
   exit 0  # nobody sees the apps still on the old version; they switch when they restart
 }
 if (-not $Setup) { Start-Process $SettingsExe '--welcome' }

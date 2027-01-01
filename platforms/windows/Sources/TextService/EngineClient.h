@@ -11,6 +11,7 @@
 
 #include "Common/Protocol.h"
 #include "Common/Win.h"
+#include "Secure/SecureEngine.h"
 
 namespace ProjectKey {
 
@@ -22,6 +23,9 @@ class EngineClient {
     if (event_) CloseHandle(event_);
   }
   std::optional<Protocol::Reply> send(const Protocol::Message& message);
+  // For the secure desktop: from now on requests go to `dll` (ProjectKeySecure.dll, a full path),
+  // loaded into this process, instead of to a server.
+  void useSecureEngine(std::wstring dll) { secureDll_ = std::move(dll); }
   void disconnect();
   // Whether a new connection was opened since the last call. Each connection
   // is a new session on the server, which knows nothing of a composition the
@@ -35,6 +39,8 @@ class EngineClient {
 
  private:
   bool connect();
+  bool openSecureSession();
+  std::optional<std::string> transactSecure(const std::string& request);
   std::optional<std::string> transact(const std::string& request, DWORD timeoutMs);
 
   std::wstring pipeName_;  // the server's; a test serves its own
@@ -45,6 +51,10 @@ class EngineClient {
   DWORD lastLaunch_ = 0;
   bool launchFailed_ = false;  // the last server started never served its pipe
   bool newSession_ = false;
+  std::wstring secureDll_;  // empty: a server answers
+  void* secureSession_ = nullptr;
+  SecureSend secureSend_ = nullptr;
+  SecureClose secureClose_ = nullptr;
 };
 
 }  // namespace ProjectKey

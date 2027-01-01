@@ -3,14 +3,14 @@
 # 中/英. Edge cannot be told to use one keyboard alone, so this makes Project
 # Key the session's keyboard for the test and switches back to US English after.
 # -Review exercises the Edge textarea. -WordReview adds a new, unsaved Word
-# document. Both require a test profile with ZhuyinReconversion on and
-# AssociatedPhrases off. Neither switch changes the user's IME preferences.
+# document. Both require a test profile with ZhuyinReconversion on. Neither
+# switch changes the user's IME preferences.
 param([switch]$Review, [switch]$WordReview)
 $ErrorActionPreference = 'Stop'
 if ($Review -or $WordReview) {
   $prefs = Get-ItemProperty 'HKCU:\Software\ProjectKey'
-  if ($prefs.ZhuyinReconversion -ne 1 -or $prefs.AssociatedPhrases -eq 1) {
-    throw 'Enable ZhuyinReconversion and disable AssociatedPhrases in the test profile first.'
+  if ($prefs.ZhuyinReconversion -ne 1) {
+    throw 'Enable ZhuyinReconversion in the test profile first.'
   }
 }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
@@ -25,6 +25,7 @@ delegate bool EnumProc(System.IntPtr hwnd, System.IntPtr lParam);
 [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, System.IntPtr lParam);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(System.IntPtr hwnd, StringBuilder name, int size);
 [DllImport("user32.dll")] static extern bool IsWindowVisible(System.IntPtr hwnd);
+[DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(System.IntPtr hwnd, int attr, out int value, int size);
 [DllImport("user32.dll")] static extern bool GetWindowRect(System.IntPtr hwnd, out RECT rect);
 [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(System.IntPtr hwnd, out uint pid);
 public struct RECT { public int Left, Top, Right, Bottom; }
@@ -34,8 +35,12 @@ public static List<string> VisibleWindows(string windowClass) {
   EnumWindows((hwnd, _) => {
     var name = new StringBuilder(64);
     GetClassName(hwnd, name, 64);
+    if (name.ToString() != windowClass || !IsWindowVisible(hwnd)) return true;
+    // CandidateWindow::finishHide cloaks the window without clearing WS_VISIBLE.
+    int cloaked;
+    if (DwmGetWindowAttribute(hwnd, 14 /* DWMWA_CLOAKED */, out cloaked, sizeof(int)) == 0 && cloaked != 0) return true;
     RECT r;
-    if (name.ToString() == windowClass && IsWindowVisible(hwnd) && GetWindowRect(hwnd, out r)) { uint pid; GetWindowThreadProcessId(hwnd, out pid); found.Add(r.Left + "," + r.Top + "," + r.Right + "," + r.Bottom + ",pid " + pid); }
+    if (GetWindowRect(hwnd, out r)) { uint pid; GetWindowThreadProcessId(hwnd, out pid); found.Add(r.Left + "," + r.Top + "," + r.Right + "," + r.Bottom + ",pid " + pid); }
     return true;
   }, System.IntPtr.Zero);
   return found;
@@ -147,6 +152,29 @@ exit [PKS.S]::Run()
       $prefix = $after
     }
     if ($mirrorField) {
+      # Chromium must keep the last word when a review edits the middle occurrence.
+      foreach ($confirm in @(0x1B, 0x0D, 0x31)) {
+        foreach ($key in (@(0x54, 0xBF, 0x36, 0x47, 0x34) * 3 + @(0x0D))) { Check-Focus; Press $key }
+        $before = & $readText
+        if (-not $before.StartsWith($prefix) -or $before.Substring($prefix.Length) -notmatch '^(城市|程式){3}$') {
+          throw "Unexpected three-word commit [$before]"
+        }
+        Reopen-Word
+        [PKB.Native]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
+        try { Press 0x25 } finally { [PKB.Native]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero) }
+        if ((& $readText) -ne $before -or -not [PKB.Native]::VisibleWindows('IME_Candidate_Window').Count) {
+          throw 'Ctrl+Left lost the review or edited the document'
+        }
+        $middle = $prefix.Length + 2
+        $word = if ($before.Substring($middle, 2) -eq '城市') { '程式' } else { '城市' }
+        $expected = if ($confirm -eq 0x1B) { $before } else { $before.Remove($middle, 2).Insert($middle, $word) }
+        Check-Focus
+        Press $confirm
+        $after = & $readText
+        if ($after -ne $expected) { throw "Middle word review expected [$expected], got [$after]" }
+        if ([PKB.Native]::VisibleWindows('IME_Candidate_Window').Count) { throw 'Review panel stayed open' }
+        $prefix = $after
+      }
       # Move focus without sending Tab or arrow keys that would invalidate the snapshot themselves.
       foreach ($key in @(0x54, 0xBF, 0x36, 0x47, 0x34, 0x0D)) { Check-Focus; Press $key }
       $original = & $readText

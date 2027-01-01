@@ -16,18 +16,20 @@ cp -R "$APP" "$STAGE"
 # A running copy keeps the old binary loaded. The system does not always
 # relaunch a killed input method, so the new copy is started below.
 pkill -x ProjectKey || true
+pkill -x ProjectKeySettings || true
 rm -rf "$DEST"
 mv "$STAGE" "$DEST"
-"$DEST/Contents/MacOS/ProjectKey" --register
-open -g "$DEST"
 echo "installed $DEST"
 
 # The settings app, for Launchpad and Spotlight. It has its own bundle identifier, so the system
-# never takes it for a second copy of the input method.
+# never takes it for a second copy of the input method. Installed before launching ProjectKey.app
+# so the welcome window opens the updated standalone copy.
 SETTINGS="build/Project Key 設定.app"
 SETTINGS_DEST="$HOME/Applications/Project Key 設定.app"
-pkill -x ProjectKeySettings || true
 mkdir -p "$HOME/Applications"
 rm -rf "$SETTINGS_DEST"
 cp -R "$SETTINGS" "$SETTINGS_DEST"
 echo "installed $SETTINGS_DEST"
+
+"$DEST/Contents/Helpers/ProjectKeyRegister"
+open -g "$DEST"

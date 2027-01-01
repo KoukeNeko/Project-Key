@@ -9,13 +9,17 @@ namespace ProjectKey {
 constexpr uint32_t kModControl = 1u << 0;
 constexpr uint32_t kModAlt = 1u << 1;
 constexpr uint32_t kModShift = 1u << 2;
+constexpr uint32_t kModWin = 1u << 3;
 constexpr uint32_t kModMask = kModControl | kModAlt | kModShift;
+constexpr uint32_t kOcrModMask = kModControl | kModAlt | kModShift | kModWin;
 
 constexpr uint32_t kDefaultDictationVk = 0xA5;  // VK_RMENU
 constexpr uint32_t kDefaultSimplifiedVk = 'F';
 constexpr uint32_t kDefaultSimplifiedMods = kModControl | kModShift;
 constexpr uint32_t kDefaultEmojiVk = 0xC0;  // VK_OEM_3 (~)
 constexpr uint32_t kDefaultEmojiMods = kModShift;
+constexpr uint32_t kDefaultOcrVk = 'O';
+constexpr uint32_t kDefaultOcrMods = kModControl | kModShift;
 constexpr uint32_t kDummyMenuCancelVk = 0xFF;   // cancels lone-Alt menu activation after eating Alt+<key>
 
 constexpr const wchar_t* kDictationKeyValue = L"DictationKey";
@@ -24,6 +28,8 @@ constexpr const wchar_t* kSimplifiedKeyValue = L"SimplifiedKey";
 constexpr const wchar_t* kSimplifiedModifiersValue = L"SimplifiedModifiers";
 constexpr const wchar_t* kEmojiKeyValue = L"EmojiKey";
 constexpr const wchar_t* kEmojiModifiersValue = L"EmojiModifiers";
+constexpr const wchar_t* kOcrKeyValue = L"OcrKey";
+constexpr const wchar_t* kOcrModifiersValue = L"OcrModifiers";
 constexpr const wchar_t* kRecordingKeyProp = L"ProjectKeyRecordingKey";
 
 struct DictationBinding {

@@ -20,7 +20,7 @@ struct ContentView: View {
   @State private var text = ""
   @State private var cleared = false
   // The names and defaults of the engine's settings (core/engine/common/Settings.cpp, Settings::Name and
-  // DefaultValue), except 簡拼 and 聯想詞, on by default here as the keyboard has them.
+  // DefaultValue), except 簡拼, on by default here as the keyboard has it.
   // Setting::kKeyboardLayout: 大千, which the Zhuyin keys are, or a romanization, 5 on in Romanization's order.
   @AppStorage("KeyboardLayout", store: sharedDefaults) private var keyboardLayout = 0
   @AppStorage("OmitTones", store: sharedDefaults) private var omitTones = false
@@ -28,7 +28,7 @@ struct ContentView: View {
   @AppStorage("FuzzySounds", store: sharedDefaults) private var fuzzySounds = false
   @AppStorage("MixedInput", store: sharedDefaults) private var mixedInput = true
   @AppStorage("CjkSpacing", store: sharedDefaults) private var cjkSpacing = false
-  @AppStorage("AssociatedPhrases", store: sharedDefaults) private var associatedPhrases = true
+  @AppStorage("ZhuyinReconversion", store: sharedDefaults) private var zhuyinReconversion = false
   @AppStorage("RememberChoices", store: sharedDefaults) private var rememberChoices = true
   @AppStorage("JapanesePrivate", store: sharedDefaults) private var japanesePrivate = false
   @AppStorage("JapaneseTraditional", store: sharedDefaults) private var japaneseTraditional = false
@@ -36,6 +36,7 @@ struct ContentView: View {
   @AppStorage("IOS18Style", store: sharedDefaults) private var ios18Style = false  // the keyboard's kIOS18StyleKey
   @AppStorage("Haptics", store: sharedDefaults) private var haptics = 1  // kHapticsKey: 0 off, 1 light, 2 medium, 3 heavy
   @AppStorage("CharacterPreview", store: sharedDefaults) private var characterPreview = true  // kCharacterPreviewKey
+  @AppStorage("GlideTyping", store: sharedDefaults) private var glideTyping = true  // kGlideTypingKey
   // One item a line, with the keyboard's default (kCustomSymbolsKey).
   @AppStorage("CustomSymbols", store: sharedDefaults) private var customSymbols =
     "(´・ω・`)\n(╯°□°)╯︵ ┻━┻\n¯\\_(ツ)_/¯\n(｡•̀ᴗ-)✧\nಠ_ಠ"
@@ -50,7 +51,7 @@ struct ContentView: View {
   private static let inputMethods = [
     InputMethod(name: "注音", first: 0, layouts: ["大千"]),
     InputMethod(name: "拼音（Beta）", first: 5, layouts: ["漢語拼音", "注音二式", "耶魯拼音", "華羅拼音", "通用拼音", "威妥瑪拼音", "國語羅馬字", "拉丁化新文字", "郵政式拼音", "法式拼音", "德式拼音"]),
-    InputMethod(name: "雙拼", first: 16, layouts: ["微軟", "搜狗", "小鶴", "自然碼", "紫光", "智能 ABC", "拼音加加", "國標"]),
+    InputMethod(name: "雙拼", first: 16, layouts: ["微軟", "搜狗", "國標", "自然碼", "紫光", "智能 ABC", "拼音加加"]),
   ]
   private static func method(of layout: Int) -> InputMethod { inputMethods.last { $0.first <= layout } ?? inputMethods[0] }
 
@@ -86,6 +87,7 @@ struct ContentView: View {
             Text("省略聲調")
             Text("開啟時拼完整音節可直接打下一個，ㄕㄉㄜ 為「是的」；關閉時按到已有注音的位置會換掉它，ㄋㄧ 再按 ㄨ 為 ㄋㄨ")
           }
+          Toggle("送出後重選注音詞", isOn: $zhuyinReconversion)
         }
         .disabled(sharedDefaults == nil)
         Section("中文共用") {
@@ -99,13 +101,9 @@ struct ContentView: View {
           }
           Toggle(isOn: $mixedInput) {
             Text("中英混打")
-            Text("中文模式直接輸入英文與中英混合詞，如 USB線、CP值、GitHub")
+            Text("中文模式直接輸入英文與中英混合詞，如 USB線、CP值、GitHub。關閉後不自動辨識英文")
           }
           Toggle("中英間加空格", isOn: $cjkSpacing)
-          Toggle(isOn: $associatedPhrases) {
-            Text("聯想詞")
-            Text("開啟時，送出後列出常接在後面的詞，如「輸入」之後的「法」")
-          }
         }
         .disabled(sharedDefaults == nil)
         Section("日文") {
@@ -137,6 +135,10 @@ struct ContentView: View {
             Text("重").tag(3)
           }
           Toggle("字元預覽", isOn: $characterPreview)
+          Toggle(isOn: $glideTyping) {
+            Text("滑動輸入")
+            Text("在注音、拼音或英文鍵盤上滑動即可輸入，短距離滑動仍可微調按鍵")
+          }
           NavigationLink {
             ItemListView(title: "自訂符號", lines: $customSymbols)
           } label: {

@@ -4,13 +4,48 @@ import Security
 
 private let lock = NSLock()
 private var cachedKey: SymmetricKey?
+private var unavailable = false
+
+@_cdecl("PKStorageUnavailable")
+public func storageUnavailable() -> Bool {
+  guard lock.try() else { return false }
+  defer { lock.unlock() }
+  return unavailable
+}
 
 // Use the login keychain shared by the input method and its settings app.
 // Keychain access denial must never be interpreted as a missing key.
-private func storageKey(create: Bool) -> SymmetricKey? {
-  lock.lock()
+@_cdecl("PKPrepareStorage")
+public func prepareStorage(_ interactive: Bool, _ create: Bool) -> Bool {
+  storageKey(create: create, interactive: interactive) != nil
+}
+
+// The settings app may have unlocked the keychain: let the next request look again.
+@_cdecl("PKRetryStorage")
+public func retryStorage() {
+  guard lock.try() else { return }
+  unavailable = false
+  lock.unlock()
+}
+
+private func storageKey(create: Bool, interactive: Bool) -> SymmetricKey? {
+  // An explicit authorization can wait for a password. Never queue typing behind it.
+  guard lock.try() else { return nil }
   defer { lock.unlock() }
   if let cachedKey { return cachedKey }
+  guard interactive || !unavailable else { return nil }
+  defer { unavailable = cachedKey == nil }
+
+  // The file-based login keychain needs the legacy interaction switch for
+  // both lookup and creation. Restore it before releasing the lock.
+  var previous = DarwinBoolean(false)
+  if !interactive {
+    guard SecKeychainGetUserInteractionAllowed(&previous) == errSecSuccess,
+          SecKeychainSetUserInteractionAllowed(false) == errSecSuccess else { return nil }
+  }
+  defer {
+    if !interactive { _ = SecKeychainSetUserInteractionAllowed(previous.boolValue) }
+  }
   let item: [String: Any] = [
     kSecClass as String: kSecClassGenericPassword,
     kSecAttrService as String: "Project Key Local Storage",
@@ -43,7 +78,11 @@ private func storageKey(create: Bool) -> SymmetricKey? {
 @_cdecl("PKTransformStorage")
 public func transformStorage(_ encrypt: Int32, _ bytes: UnsafePointer<UInt8>, _ count: Int,
                              _ output: UnsafeMutablePointer<UInt8>) -> Int {
-  guard let key = storageKey(create: encrypt != 0) else { return -1 }
+  // File operations never call Security or wait for a pending prompt.
+  guard lock.try() else { return -1 }
+  let key = cachedKey
+  lock.unlock()
+  guard let key else { return -1 }
   do {
     let input = Data(bytes: bytes, count: count)
     let result: Data

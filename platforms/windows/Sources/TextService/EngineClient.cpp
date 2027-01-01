@@ -50,7 +50,30 @@ HANDLE LaunchServer() {
 
 }  // namespace
 
+bool EngineClient::openSecureSession() {
+  if (secureSession_) return true;
+  // The DLL stays loaded: its windows' thread runs in it.
+  HMODULE engine = LoadLibraryExW(secureDll_.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+  if (!engine) return false;
+  auto open = reinterpret_cast<SecureOpen>(GetProcAddress(engine, kSecureOpenExport));
+  secureSend_ = reinterpret_cast<SecureSend>(GetProcAddress(engine, kSecureSendExport));
+  secureClose_ = reinterpret_cast<SecureClose>(GetProcAddress(engine, kSecureCloseExport));
+  if (!open || !secureSend_ || !secureClose_) return false;
+  secureSession_ = open();
+  if (!secureSession_) return false;
+  newSession_ = true;
+  return true;
+}
+
+std::optional<std::string> EngineClient::transactSecure(const std::string& request) {
+  std::string reply;
+  auto keep = [](void* context, const char* bytes, size_t size) { static_cast<std::string*>(context)->assign(bytes, size); };
+  if (!secureSend_(secureSession_, request.data(), request.size(), keep, &reply)) return std::nullopt;
+  return reply;
+}
+
 bool EngineClient::connect() {
+  if (!secureDll_.empty()) return openSecureSession();
   if (pipe_ != INVALID_HANDLE_VALUE) return true;
   const std::wstring& name = pipeName_;
   for (int attempt = 0; attempt < 2; attempt++) {
@@ -107,13 +130,15 @@ bool EngineClient::connect() {
 }
 
 void EngineClient::disconnect() {
+  if (secureSession_) secureClose_(std::exchange(secureSession_, nullptr));
   if (pipe_ != INVALID_HANDLE_VALUE) CloseHandle(pipe_);
   pipe_ = INVALID_HANDLE_VALUE;
 }
 
 std::optional<std::string> EngineClient::transact(const std::string& request, DWORD timeoutMs) {
-  enum Result { kDone, kMore, kFailed };
   timedOut_ = false;
+  if (!secureDll_.empty()) return transactSecure(request);
+  enum Result { kDone, kMore, kFailed };
   const ULONGLONG deadline = GetTickCount64() + timeoutMs;
   // Waits for an overlapped operation within the total remaining deadline.
   auto finish = [&](BOOL ok, OVERLAPPED& overlapped, DWORD& transferred) {

@@ -10,6 +10,8 @@ namespace ProjectKey::Settings10 {
 // The installer, with the unpacked release (--setup), or the uninstaller.
 void OpenSetup(std::optional<std::wstring> package);
 void OpenWelcome();
+void OpenWhatsNew();
+bool ShouldShowWhatsNewAuto();
 void OpenSettings(const wchar_t* editFile = nullptr);
 
 // The settings window's class, which a second start brings forward instead of opening another.

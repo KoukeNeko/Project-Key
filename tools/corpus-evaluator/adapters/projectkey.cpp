@@ -38,6 +38,9 @@ int main(int argc, char** argv) {
   std::shared_ptr<ProjectKey::Bigram> bigram;
   auto chars = std::make_shared<ProjectKey::CharModel>();
   std::shared_ptr<ProjectKey::SentenceModel> sentences;
+  std::shared_ptr<ProjectKey::SentenceModel> bidirectional;
+  std::shared_ptr<ProjectKey::SentenceModel> reward;
+  std::shared_ptr<ProjectKey::PKBPEModel> pkbpe;
   if (argc >= 3) {
     bigram = std::make_shared<ProjectKey::Bigram>();
     if (!bigram->load(argv[2])) {
@@ -66,6 +69,45 @@ int main(int argc, char** argv) {
         }
         sentences = std::move(modelPtr);
       }
+      if (!std::getenv("PK_NO_BIDIR")) {
+        const char* bidirOverride = std::getenv("PK_BIDIR_PATH");
+        std::string bidirPath = bidirOverride ? std::string(bidirOverride) : (dir + "bidir.bin");
+        if (std::FILE* file = std::fopen(bidirPath.c_str(), "rb")) {
+          std::fclose(file);
+          auto modelPtr = std::make_shared<ProjectKey::SentenceModel>();
+          if (!modelPtr->load(bidirPath) || !modelPtr->isBidirectional()) {
+            std::cerr << "cannot load " << bidirPath << "\n";
+            return 1;
+          }
+          bidirectional = std::move(modelPtr);
+        }
+      }
+      if (!std::getenv("PK_NO_REWARD")) {
+        const char* rrOverride = std::getenv("PK_REWARD_PATH");
+        std::string rrPath = rrOverride ? std::string(rrOverride) : (dir + "reward.bin");
+        if (std::FILE* file = std::fopen(rrPath.c_str(), "rb")) {
+          std::fclose(file);
+          auto modelPtr = std::make_shared<ProjectKey::SentenceModel>();
+          if (!modelPtr->load(rrPath) || !modelPtr->isRewardReranker()) {
+            std::cerr << "cannot load " << rrPath << "\n";
+            return 1;
+          }
+          reward = std::move(modelPtr);
+        }
+      }
+      if (!std::getenv("PK_NO_PKBPE")) {
+        const char* pkbpeOverride = std::getenv("PK_PKBPE_PATH");
+        std::string pkbpePath = pkbpeOverride ? std::string(pkbpeOverride) : (dir + "pkbpe.bin");
+        if (std::FILE* file = std::fopen(pkbpePath.c_str(), "rb")) {
+          std::fclose(file);
+          auto modelPtr = std::make_shared<ProjectKey::PKBPEModel>();
+          if (!modelPtr->load(pkbpePath)) {
+            std::cerr << "cannot load " << pkbpePath << "\n";
+            return 1;
+          }
+          pkbpe = std::move(modelPtr);
+        }
+      }
     }
   }
   std::shared_ptr<ProjectKey::PersonalModel> personal;
@@ -79,7 +121,6 @@ int main(int argc, char** argv) {
     std::string r(rom);
     if (r == "hanyu") romanization = ProjectKey::Romanization::kHanyu;
     else if (r == "microsoft") romanization = ProjectKey::Romanization::kMicrosoft;
-    else if (r == "xiaohe") romanization = ProjectKey::Romanization::kXiaohe;
     else if (r == "gwoyeu") romanization = ProjectKey::Romanization::kGwoyeu;
     else if (r == "wadegiles") romanization = ProjectKey::Romanization::kWadeGiles;
     else if (r == "postal") romanization = ProjectKey::Romanization::kPostal;
@@ -88,9 +129,13 @@ int main(int argc, char** argv) {
                                 chars, argc >= 6 ? std::stod(argv[5]) : ProjectKey::Composer::kCharWeight, personal,
                                 true, false, false, Formosa::Mandarin::BopomofoKeyboardLayout::StandardLayout(), romanization);
   if (sentences) composer.setSentenceModel(sentences);
+  if (bidirectional) composer.setBidirectionalModel(bidirectional);
+  if (reward) composer.setRewardModel(reward);
+  if (pkbpe) composer.setPKBPEModel(pkbpe);
   // PK_DEFER: rerank after the key as a front end does (Composer::refine), timed apart from the
   // key; standard error gets the refine times.
   const bool defer = std::getenv("PK_DEFER") != nullptr;
+  const bool finalOnly = defer && std::getenv("PK_FINAL_ONLY") != nullptr;
   composer.setDeferredRerank(defer);
   std::vector<double> refines, tones;
   // Standard Zhuyin layout only. Include the initial walk and deferred update,
@@ -120,7 +165,7 @@ int main(int argc, char** argv) {
       double keyMs = elapsed.count();
       std::printf("%s%.3f", i == 0 ? "" : ",", elapsed.count());
       if (trace) std::fprintf(trace, "%s\n", text.c_str());
-      if (composer.refinePending()) {
+      if (!finalOnly && composer.refinePending()) {
         start = std::chrono::steady_clock::now();
         composer.refine();
         elapsed = std::chrono::steady_clock::now() - start;
@@ -129,6 +174,12 @@ int main(int argc, char** argv) {
         if (trace) std::fprintf(trace, "\t%s\n", composer.text().c_str());
       }
       if (measureTones && std::string_view(" 3467").find(line[i]) != std::string_view::npos) tones.push_back(keyMs);
+    }
+    if (finalOnly && composer.refinePending()) {
+      auto start = std::chrono::steady_clock::now();
+      composer.refine();
+      std::chrono::duration<double, std::milli> elapsed = std::chrono::steady_clock::now() - start;
+      refines.push_back(elapsed.count());
     }
     std::printf("\t%s", composer.text().c_str());
     if (std::getenv("PK_DOUBTFUL")) {

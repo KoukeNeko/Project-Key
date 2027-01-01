@@ -45,6 +45,15 @@ public static System.IntPtr CandidateWindow(uint process) {
   }
   return at;
 }
+public static bool CandidateShown(uint process) {
+  System.IntPtr at = System.IntPtr.Zero;
+  while ((at = FindWindowExW(System.IntPtr.Zero, at, "IME_Candidate_Window", null)) != System.IntPtr.Zero) {
+    uint pid; GetWindowThreadProcessId(at, out pid);
+    int cloaked = 0;
+    if (pid == process && IsWindowVisible(at) && DwmGetWindowAttribute(at, 14, out cloaked, 4) == 0 && cloaked == 0) return true;
+  }
+  return false;
+}
 '@
 
 [void][PK.Native]::SetProcessDPIAware()  # window and screen coordinates in the same pixels
@@ -159,6 +168,19 @@ try {
   "after Shift: [$(Text)]"
   if ((Text) -notmatch 'ok[今金]') { throw "expected English then ㄐㄧㄣ's word, got [$(Text)]" }
 
+  # Ctrl+Space, the system's IME switch, goes to English and back, and still does after a lone Shift (#133).
+  Press 0x20 -Control
+  Type-Keys 'ab'
+  Tap-Shift
+  Press 0x20 -Control
+  Type-Keys 'cd'
+  Press 0x20 -Control
+  Type-Keys 'rup '
+  Press 0x0D
+  Start-Sleep -Milliseconds 300
+  "after Ctrl+Space: [$(Text)]"
+  if ((Text) -notmatch 'abcd[今金]') { throw "expected abcd then ㄐㄧㄣ's word, got [$(Text)]" }
+
   # Zhuyin typed in English mode: the preview shows the conversion and the Tab
   # keycap; Tab turns it into a composition and switches to 中.
   Tap-Shift
@@ -169,6 +191,8 @@ try {
     Tap-Shift
     Type-Keys 'rup '
   } else {
+    $serverPid = (Get-Process ProjectKeyServer | Select-Object -First 1).Id
+    if (-not [PK.Native]::CandidateShown($serverPid)) { throw 'no Tab conversion preview window after ji3 in English mode' }
     Press 0x09
   }
   Press 0x0D

@@ -13,7 +13,7 @@ TRAINED=../../tools/bigram-trainer/.cache  # data.txt: McBopomofo's dictionary w
 command -v xcodegen >/dev/null || brew install xcodegen
 ../../tools/fetch-mcbopomofo.sh "$MCB"
 if [ -f "$TRAINED/data.txt" ]; then cp "$TRAINED/data.txt" $BUILD/data.txt; else cp "$MCB/Source/Data/data.txt" $BUILD/data.txt; fi
-cp "$MCB/Source/Data/associated-phrases-v2.txt" $BUILD/
+python3 ../../tools/compile-lexicon.py "$BUILD/data.txt" "$BUILD/data.txt.pklx"
 # XcodeGen lists what is in build/models when it generates the project.
 rm -rf $BUILD/models
 mkdir -p $BUILD/models

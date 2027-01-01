@@ -70,6 +70,8 @@ int InterfaceLanguageIndex() {
 
 
 bool LaunchSettings(const std::wstring& directory, const wchar_t* option) {
+  // On the secure desktop the caller is SYSTEM, and so would the settings window and all it opens be.
+  if (UserSid() == kLocalSystemSid) return false;
   std::wstring path = directory + SettingsExe();
   HANDLE process = LaunchUnpackaged(path.c_str(), L"\"" + path + L"\"" + option);
   if (!process) return false;

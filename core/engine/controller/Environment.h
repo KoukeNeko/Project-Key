@@ -3,6 +3,7 @@
 // writes Simplified Chinese.
 #pragma once
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -16,13 +17,17 @@
 #include <vector>
 
 #include "common/Client.h"
+#include "common/LearningFile.h"
 #include "common/Settings.h"
+#include "common/SymbolKeyboard.h"
+#include "common/TextSnippets.h"
 #include "common/Utf8.h"
 #include "controller/RefineCoordinator.h"
 #include "model/Bigram.h"
 #include "model/CharModel.h"
 #include "model/Lexicon.h"
 #include "model/MixedWords.h"
+#include "model/PKBPEModel.h"
 #include "model/PersonalModel.h"
 #include "model/SentenceModel.h"
 #include "model/UserChoices.h"
@@ -31,15 +36,19 @@
 
 namespace ProjectKey {
 
-// When a file was written, how long it is and which file it is: each save replaces the file, so a
-// save within one tick of a coarse clock (Windows') that DPAPI's padding leaves the length of still differs.
-using FileVersion = std::tuple<std::filesystem::file_time_type, std::uintmax_t, uint64_t>;
-
-// At startup: an install from before 台灣黑熊 keeps the Qwen3-ASR it downloaded, as does any whose 語音模型 is
-// 台灣黑熊 without it, saved as chosen so the settings windows show it. downloaded(model): whether
-// SpeechFolder(model) has a download.
-inline void KeepQwen3ASR(Settings& settings, const std::function<bool(int)>& downloaded) {
-  if (settings.get(Setting::kSpeechModel) == 0 && !downloaded(0) && downloaded(1)) settings.set(Setting::kSpeechModel, 1);
+// At startup, once: the 語音模型 chosen before kAutomaticSpeech (stored only once chosen) becomes every mode's,
+// chosen by hand and saved so the settings windows show it; 台灣黑熊 without it downloaded becomes the Qwen3-ASR
+// downloaded, as an install from before 台灣黑熊 has. downloaded(model): whether SpeechFolder(model) has a download.
+inline void KeepSpeechModel(Settings& settings, const std::function<bool(int)>& downloaded) {
+  std::optional<int> chosen = settings.stored(Setting::kSpeechModel);
+  const Setting modes[] = {Setting::kSpeechChinese, Setting::kSpeechEnglish, Setting::kSpeechJapanese};
+  if (!chosen || (*chosen != 0 && *chosen != 1) || settings.stored(Setting::kAutomaticSpeech)) return;
+  for (Setting mode : modes) {
+    if (settings.stored(mode)) return;
+  }
+  int model = *chosen == 0 && !downloaded(0) && downloaded(1) ? 1 : *chosen;
+  settings.set(Setting::kAutomaticSpeech, 0);
+  for (Setting mode : modes) settings.set(mode, model);
 }
 
 // The remembered choices, empty, with McBopomofo's capacity and 1.5-hour half-life;
@@ -57,9 +66,14 @@ struct Environment {
   std::shared_ptr<Lexicon> lm;
   std::shared_ptr<const Bigram> bigram;
   std::shared_ptr<const CharModel> chars;
-  std::shared_ptr<const SentenceModel> sentences;  // reranks whole sentences (Composer::setSentenceModel)
+  std::shared_ptr<const SentenceModel> sentences;      // reranks whole sentences (Composer::setSentenceModel)
+  std::shared_ptr<const SentenceModel> bidirectional;  // optional PKBM0001/PKBM0002/PKBM0003 masked LM rescorer (bidir.bin)
+  std::shared_ptr<const SentenceModel> reward;         // optional PKRR0001 discriminative reward reranker (reward.bin)
+  std::shared_ptr<const PKBPEModel> pkbpe;             // optional PKBP0001 subword causal LM reranker (pkbpe.bin)
   unsigned models = 0;  // counts UseNewestModels loads; controllers make a new composer when it changes
   std::shared_ptr<McBopomofo::UserOverrideModel> userModel;  // replaced by value to clear it
+  // 日's, made beside userModel: forgetting a pick clears it whole, which Zhuyin's must outlive.
+  std::shared_ptr<McBopomofo::UserOverrideModel> japaneseUserModel;
   // What the user typed, learned while choices are remembered (Setting::kRememberChoices) and
   // saved to personalPath after a commit, at most every kPersonalSaveSeconds and when a controller
   // deactivates; with an empty path it lives in memory only.
@@ -91,12 +105,29 @@ struct Environment {
   std::string userPhrasesPath;
   // The versions of the loaded files, phrases.txt and exclude-phrases.txt.
   std::optional<FileVersion> userPhrasesStamp, excludedPhrasesStamp;
+  std::optional<FileVersion> englishPhrasesStamp;                          // english-phrases.txt's, held by mixedWords
   std::optional<FileVersion> japanesePhrasesStamp, japaneseExcludedStamp;  // 日's
   uint64_t userPhrasesVersion = 0;  // changes with each load
   Romanization userPhrasesRomanization = Romanization::kNone;  // the layout's they were read in (Lexicon::loadUserPhrases)
+  // User-customizable keyboard symbol table (symbol-keyboard.txt beside phrases.txt, or symbolTablePath when set).
+  std::string symbolTablePath;
+  std::shared_ptr<const SymbolTable> symbolTable;
+  bool symbolTableLoaded = false;
+  std::optional<FileVersion> symbolTableStamp;
+  std::optional<FileVersion> symbolTableFailedStamp;
+  uint64_t symbolTableVersion = 0;
+  // User-defined text snippets (snippets.txt beside phrases.txt, or textSnippetsPath when set).
+  std::string textSnippetsPath;
+  std::shared_ptr<const TextSnippetIndex> textSnippets;
+  bool textSnippetsLoaded = false;
+  std::optional<FileVersion> textSnippetsStamp;
+  std::optional<FileVersion> textSnippetsFailedStamp;
+  uint64_t textSnippetsVersion = 0;
   Settings* settings = nullptr;
   // Whether text (letters and spaces) is English words; UseNewestModels makes it the bundled english-words.txt's.
   std::function<bool(const std::string&)> isEnglish;
+  // Whether any English word starts with prefix (used to keep an in-progress English word from flashing Zhuyin).
+  std::function<bool(const std::string&)> isEnglishPrefix;
   // Grid columns a candidate takes, 1 to kMaxGridColumns.
   std::function<int(const std::string&)> columnsSpannedBy;
   DictationState dictation;
@@ -123,6 +154,12 @@ struct Environment {
     bool traditional;
   };
   std::string modeApp;
+  // What a game's chat (GameMode) goes back to once it ends or another app's field takes the focus, whichever is first.
+  struct ChatMode {
+    InputMode language;
+    bool fullWidth;
+  };
+  std::optional<ChatMode> beforeChat;
   std::optional<bool> appTraditional;  // override the global script without writing settings on focus
   std::unordered_map<std::string, AppMode> appModes;
   // Traditional characters to Simplified ones, for Setting::kSimplified; null when the table is missing.
@@ -134,6 +171,8 @@ struct Environment {
   // macOS lets the app type a key the input method returns; TSF does not
   // deliver a key once its test phase handed it on, so there the input method types it.
   bool appTypesUnhandledKeys = false;
+  // The system has a switch of its own to and from 英 (Controller::setOpen), whatever the settings' switches are.
+  bool systemSwitch = false;
   // While a syllable is open, the Tab hint goes to Client::showHint and the panel keeps
   // the guess in its proof row.
   bool hintWindow = false;
@@ -196,11 +235,15 @@ inline bool EnglishModeActive(const Environment& env) {
   return env.englishMode && env.settings && env.settings->flag(Setting::kEnglishMode);
 }
 
-// Whether 日 is what is typed: switched to, or with no 中 to be in, with its lexicon read, and not turned off since.
-inline bool JapaneseModeActive(const Environment& env) {
-  return env.japanese && !EnglishModeActive(env) && env.settings && env.settings->flag(Setting::kJapanese) &&
+// Whether 日 is the mode: switched to, or with no 中 to be in, and not turned off since. With 日 alone, true before the
+// first composition reads its lexicon.
+inline bool JapaneseModeChosen(const Environment& env) {
+  return !EnglishModeActive(env) && env.settings && env.settings->flag(Setting::kJapanese) &&
          (env.japaneseMode || !ChineseOn(*env.settings));
 }
+
+// Whether 日 is what is typed: its mode, with its lexicon read.
+inline bool JapaneseModeActive(const Environment& env) { return env.japanese && JapaneseModeChosen(env); }
 
 // Whether 倉 is what is typed: switched to, and not turned off since. It needs no files, so 日 and 英 are the only
 // modes before it.
@@ -208,23 +251,28 @@ inline bool CangjieModeActive(const Environment& env) {
   return env.cangjieMode && !EnglishModeActive(env) && !JapaneseModeActive(env) && env.settings && CangjieOn(*env.settings);
 }
 
-// Only automatic selection may fall back to another installed model.
+// Only automatic selection falls back to the other model when the chosen one fails to load (ChooseSpeechModel).
 inline constexpr int kAutomaticSpeech = 2;
-struct SpeechPreferences {
-  bool automatic = true;
-  int chinese = 0, english = 1, japanese = 1;
 
-  int policy(InputMode mode) const {
-    if (automatic) return kAutomaticSpeech;
-    return mode == InputMode::kChinese || mode == InputMode::kCangjie ? chinese : mode == InputMode::kEnglish ? english : japanese;
-  }
-};
+// Dictation listens for Chinese in 倉 as in 中.
+inline bool WritesChinese(InputMode mode) { return mode == InputMode::kChinese || mode == InputMode::kCangjie; }
 
+// The model dictation in mode asks for (Setting::kAutomaticSpeech): kSpeechModel's numbers, or kAutomaticSpeech.
+inline int SpeechPolicy(const Settings& settings, InputMode mode) {
+  if (settings.flag(Setting::kAutomaticSpeech)) return kAutomaticSpeech;
+  Setting chosen = WritesChinese(mode) ? Setting::kSpeechChinese
+                   : mode == InputMode::kEnglish ? Setting::kSpeechEnglish
+                                                 : Setting::kSpeechJapanese;
+  return std::clamp(settings.get(chosen), 0, 1);
+}
+
+// The model policy picks in mode, -1 for none. With one downloaded every mode uses it, chosen by hand or not:
+// the settings offer the choice only with both.
 inline int ResolveSpeechModel(int policy, InputMode mode, bool bear, bool qwen) {
-  int preferred = policy == kAutomaticSpeech ? (mode == InputMode::kChinese || mode == InputMode::kCangjie ? 0 : 1) : policy;
-  if ((preferred == 0 && bear) || (preferred == 1 && qwen)) return preferred;
-  if (policy == kAutomaticSpeech && (bear || qwen)) return bear ? 0 : 1;
-  return -1;
+  if (policy != 0 && policy != 1 && policy != kAutomaticSpeech) return -1;
+  if (bear != qwen) return bear ? 0 : 1;
+  if (!bear) return -1;
+  return policy == kAutomaticSpeech ? (WritesChinese(mode) ? 0 : 1) : policy;
 }
 
 inline InputMode CurrentMode(const Environment& env) {
@@ -232,6 +280,19 @@ inline InputMode CurrentMode(const Environment& env) {
          : JapaneseModeActive(env) ? InputMode::kJapanese
          : CangjieModeActive(env)  ? InputMode::kCangjie
                                    : InputMode::kChinese;
+}
+
+// What a recording started now listens with, decided as it starts so a switch while recording waits for the next:
+// model, -1 for none downloaded; and, chosen automatically with both downloaded, the other, should model not load.
+struct SpeechChoice {
+  int model = -1;
+  int fallback = -1;
+};
+inline SpeechChoice ChooseSpeechModel(const Environment& env, bool bear, bool qwen) {
+  InputMode mode = CurrentMode(env);
+  int policy = SpeechPolicy(*env.settings, mode);
+  int model = ResolveSpeechModel(policy, mode, bear, qwen);
+  return {model, policy == kAutomaticSpeech && bear && qwen ? 1 - model : -1};
 }
 
 // The keyboard layout typed with: 簡體中文's own while Simplified is written, kKeyboardLayout otherwise.
@@ -243,6 +304,7 @@ inline int KeyboardLayoutInUse(const Environment& env) {
 
 // The romanization Setting::kKeyboardLayout names from 5 on; none for the Zhuyin layouts.
 inline Romanization RomanizationOf(int keyboardLayout) {
+  if (keyboardLayout == 23) return Romanization::kGuobiao;  // 國標's value before it took 18, still in saved settings
   return keyboardLayout >= 5 && keyboardLayout <= 4 + kRomanizations ? static_cast<Romanization>(keyboardLayout - 4) : Romanization::kNone;
 }
 
@@ -254,41 +316,56 @@ inline bool CapsLockCapitalizes(const Environment& env) {
 // The badge's text: the language, optional width and, with 簡體中文 on, the script: ㄅ半, ａ半, Ａ全簡, ㄅ半繁, or
 // 拼半 with a romanization, 倉半 for Cangjie and 速半 for Quick. Ａ/ａ are full-width so every character is 3 bytes
 // in UTF-8 and equally wide.
-inline std::string ModeLabel(const Environment& env) {
+inline std::string ModeLabel(const Environment& env, bool forceLatin = false) {
   const char* chinese = RomanizationOf(KeyboardLayoutInUse(env)) == Romanization::kNone ? "ㄅ" : "拼";
-  bool japanese = JapaneseModeActive(env);
-  std::string label = EnglishModeActive(env) ? (CapsLockCapitalizes(env) ? "Ａ" : "ａ")
-                      : japanese             ? "あ"
-                      : CangjieModeActive(env) ? CangjieName(*env.settings)
-                                               : chinese;
+  bool japanese = !forceLatin && JapaneseModeActive(env);
+  std::string label = (forceLatin || EnglishModeActive(env)) ? (CapsLockCapitalizes(env) ? "Ａ" : "ａ")
+                      : japanese                             ? "あ"
+                      : CangjieModeActive(env)               ? CangjieName(*env.settings)
+                                                             : chinese;
   if (env.settings->flag(Setting::kFullWidthToggle) && env.settings->flag(Setting::kShowWidthFill)) {
-    label += env.fullWidth ? "全" : "半";
+    label += (!forceLatin && env.fullWidth) ? "全" : "半";
   }
   if (env.settings->flag(Setting::kSimplified) && !japanese) label += WritesSimplified(env) ? "簡" : "繁";
   return label;
 }
 
-// Forgets what the user chose and typed, in memory and in the saved file.
-void ClearChoices(Environment& env);
+// Forgets what the user chose and typed, in memory and in the saved file; with clearStats, also
+// the typing counts in memory once their file is gone.
+void ClearChoices(Environment& env, bool clearStats = false);
+// Empties the short-term models beside choices.txt, which may hold a choice deleted from it.
+void ClearRecentChoices(Environment& env);
 // Forgets only romanized/pinyin selection memory without affecting Zhuyin's.
 void ClearPinyinChoices(Environment& env);
 // pinyin-choices.txt, beside Environment::userChoicesPath.
 std::string PinyinUserChoicesPath(const Environment& env);
 // exclude-phrases.txt, beside Environment::userPhrasesPath.
 std::string ExcludedPhrasesPath(const Environment& env);
+// The English words 中英混打 takes as English (MixedWords::setUserWords), beside them too, one a line.
+std::string EnglishPhrasesPath(const Environment& env);
 // 日's own words and those it excludes, beside them too, with kana readings ("漢字 か-ん-じ").
 std::string JapanesePhrasesPath(const Environment& env);
 std::string JapaneseExcludedPath(const Environment& env);
-// The file's version; none when it is missing.
-std::optional<FileVersion> FileStamp(const std::string& utf8Path);
 // Reads choices.txt, pinyin-choices.txt and personal.txt again when another program (the settings
 // window, LearningRecords) changed them, dropping what was learned here since the last save.
 void ReloadLearning(Environment& env);
+// Starts keeping what is learned in the files of folder, adding what was learned in memory before
+// they could be read. Does nothing once attached.
+void AttachLearning(Environment& env, const std::string& folder);
 // Loads Environment::userPhrasesPath into the lexicon when it was written since the last load,
-// or was removed, and likewise 日's (JapanesePhrasesPath) into Environment::japanese once that is read.
+// or was removed, and likewise the English ones into Environment::mixedWords and 日's (JapanesePhrasesPath)
+// into Environment::japanese once that is read.
 void ReloadUserPhrases(Environment& env);
+// symbol-keyboard.txt, beside Environment::userPhrasesPath.
+std::string SymbolTablePath(const Environment& env);
+// Loads symbol-keyboard.txt when it changed on disk; never overwrites a broken file.
+void ReloadSymbolTable(Environment& env);
+// snippets.txt, beside Environment::userPhrasesPath.
+std::string TextSnippetsPath(const Environment& env);
+// Loads snippets.txt when it changed on disk; never overwrites an unreadable or undecryptable file.
+void ReloadTextSnippets(Environment& env);
 
-// The user's own words (phrases.txt), newest first, that the speech model is asked to spell as they do.
+// The user's own words (phrases.txt and english-phrases.txt in turns), newest first, that the speech model is asked to spell as they do.
 std::vector<std::string> DictationWords(const Environment& env);
 
 // OpenCC's table of Traditional characters to Simplified ones (core/data/TSCharacters.txt), each to
@@ -310,6 +387,8 @@ class SimplifiedClient final : public Client {
   void beep() override { app_.beep(); }
   std::string textBeforeCaret() override { return app_.textBeforeCaret(); }
   bool knowsTextBeforeCaret() const override { return app_.knowsTextBeforeCaret(); }
+  bool hasSelection() const override { return app_.hasSelection(); }
+  bool pointerHidden() const override { return app_.pointerHidden(); }
   void showHint(const PanelContent& content) override { app_.showHint(convert(content)); }
   void hideHint() override { app_.hideHint(); }
   void showDictation(const DictationView& view) override { app_.showDictation(view); }
@@ -328,6 +407,9 @@ class SimplifiedClient final : public Client {
 // their next composition. Then removes the downloaded releases it did not choose, except one still
 // downloading. False, leaving env as it was, when that folder's data.txt cannot be loaded.
 bool UseNewestModels(Environment& env, const std::string& bundled, const std::string& downloaded);
+
+// Idle duration before desktop platforms return clean read-only model pages via ReleaseModelPages.
+inline constexpr int kIdleReleaseSeconds = 60;
 
 // Gives back the pages of env's model files that composers keep between compositions
 // (FileReads::kComposersKeepPages), for the platform to call once typing pauses or memory runs short.

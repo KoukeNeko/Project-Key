@@ -51,8 +51,8 @@ std::filesystem::path ModelsDirectory() {
   return PKInputMethodBundle().resourcePath.fileSystemRepresentation ?: "";
 }
 
-void Post(NSString *name) {
-  [NSDistributedNotificationCenter.defaultCenter postNotificationName:name object:nil userInfo:nil deliverImmediately:YES];
+void Post(NSString *name, NSString *object = nil) {
+  [NSDistributedNotificationCenter.defaultCenter postNotificationName:name object:object userInfo:nil deliverImmediately:YES];
 }
 
 }  // namespace
@@ -161,7 +161,7 @@ void PKShowSettings(void) {
         return;
       }
     }
-    Post(PKClearChoicesNotification);  // the input method also forgets the choices it holds in memory
+    Post(PKClearChoicesNotification, PKWriteClearAllToken());  // the input method also forgets choices and unsaved stats
   }, [[PKInstalledModels alloc] init]);
 }
 
@@ -175,6 +175,9 @@ void PKShowSettings(void) {
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)visible {
   if (!visible) PKShowSettings();
   return YES;
+}
+- (void)applicationWillTerminate:(NSNotification *)notification {
+  Post(PKReloadOcrNotification);
 }
 @end
 
@@ -201,27 +204,30 @@ int main(int argc, const char *argv[]) {
       return 0;
     }
     bool welcomeOnly = false;
+    bool whatsNewOnly = false;
     for (int i = 1; i < argc; i++) {
       if (strcmp(argv[i], "--welcome") == 0) welcomeOnly = true;
+      if (strcmp(argv[i], "--whats-new") == 0) whatsNewOnly = true;
     }
     NSApplication *app = NSApplication.sharedApplication;
     PKEnableStorage();
+    // The input method may have been refused the keychain when it started.
+    [NSNotificationCenter.defaultCenter addObserverForName:@"PKStorageFinished" object:nil
+        queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) {
+          if (!PKStorageUnavailable()) Post(PKStorageReadyNotification);
+        }];
+    PKRequestStorage(NO, ^(BOOL) {});
     static PKSettingsApp *delegate = [[PKSettingsApp alloc] init];
     app.delegate = delegate;
-    NSMenu *appMenu = [[NSMenu alloc] init];
-    NSMenuItem *closeItem = [appMenu addItemWithTitle:@"" action:@selector(performClose:) keyEquivalent:@"w"];
-    NSMenuItem *quitItem = [appMenu addItemWithTitle:@"" action:@selector(terminate:) keyEquivalent:@"q"];
+    app.mainMenu = PKCreateSettingsMainMenu();
     void (^refreshMenu)(void) = ^{
-      closeItem.title = [PKSettingsForm menuText:@"關閉視窗"];
-      quitItem.title = [PKSettingsForm menuText:@"結束 Project Key 設定"];
+      PKUpdateSettingsMainMenuTitles(app.mainMenu, ^(NSString *key) {
+        return [PKSettingsForm menuText:key];
+      });
     };
     refreshMenu();
     [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:PKDefaults()
         queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) { refreshMenu(); }];
-    NSMenuItem *appItem = [[NSMenuItem alloc] init];
-    appItem.submenu = appMenu;
-    app.mainMenu = [[NSMenu alloc] init];
-    [app.mainMenu addItem:appItem];
     if (!PKInputMethodBundle()) {
       NSAlert *alert = [[NSAlert alloc] init];
       alert.messageText = @"找不到 Project Key";
@@ -230,6 +236,7 @@ int main(int argc, const char *argv[]) {
       return 1;
     }
     [PKSettingsWindow registerDefaults];
+    Post(PKReloadOcrNotification);  // recover from any prior crash while recording an OCR hotkey
     NSDistributedNotificationCenter *center = NSDistributedNotificationCenter.defaultCenter;
     [center addObserverForName:PKOpenSettingsNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) {
       PKShowSettings();
@@ -237,7 +244,10 @@ int main(int argc, const char *argv[]) {
     [center addObserverForName:PKOpenWelcomeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) {
       [PKWelcome showIfNeededWithModels:[[PKInstalledModels alloc] init]];
     }];
-    if (welcomeOnly) {
+    if (whatsNewOnly) {
+      [PKWhatsNew show];
+      if (app.windows.count == 0) return 0;
+    } else if (welcomeOnly) {
       [PKWelcome showIfNeededWithModels:[[PKInstalledModels alloc] init]];
       if (app.windows.count == 0) return 0;
     } else {

@@ -45,7 +45,13 @@ void Controller::syncEnglishMode() {
   }
 }
 
-void Controller::showMode() {
+void Controller::showMode(bool managesKeyboard) {
+  if (fieldRestoreEnglish_) {
+    fieldRestoreEnglish_ = false;
+    if (env_.settings->flag(Setting::kEnglishMode)) env_.englishMode = true;
+  }
+  game_.refresh(*env_.settings, managesKeyboard);
+  if (!game_.chatting()) restoreModeBeforeChat();  // left in a chat of a game that has not said yet it lost the focus
   if (!env_.settings->flag(Setting::kModePerApp)) {
     // Turning the feature off keeps the current state for all apps.
     if (env_.appTraditional && SwitchesScript(*env_.settings) && *env_.appTraditional != env_.settings->flag(Setting::kTraditional)) {
@@ -74,8 +80,56 @@ void Controller::showMode() {
   syncEnglishMode();
   if (!env_.settings->flag(Setting::kFullWidthToggle)) env_.fullWidth = false;
   env_.shiftWalk.reset();  // a new field: the next tap goes back to the mode last typed in
+  recentText_.clear();     // and what was typed in the last one is not before its caret
   if (!ChineseOn(*env_.settings)) loadJapanese(/*pairs=*/true);  // 日 alone: what is typed from the start
+  if (fieldKind_ == FieldKind::kPassword) return;
+  if (fieldKind_ == FieldKind::kLatin) {
+    fieldLatin_ = true;
+    fieldRestoreEnglish_ = false;
+    if (env_.settings->flag(Setting::kShowModeOnFocus)) showModeBadge();
+    return;
+  }
+  if (game_.suspended()) {
+    if (game_.firstTime(*env_.settings)) client_.showIndicator("遊戲模式（Alpha）：聊天時請按右 Shift");
+    return;
+  }
   if (env_.settings->flag(Setting::kShowModeOnFocus)) showModeBadge();
+}
+
+// MARK: 遊戲模式
+
+void Controller::toggleGameMode() {
+  if (game_.chatting()) endChat(/*wrongKey=*/false);
+  commit();
+  forgetEnglishRun();
+  game_.toggle(*env_.settings);
+  if (!game_.suspended()) showModeBadge();
+}
+
+void Controller::startChat(bool byKey, GameMode::Clock::time_point now) {
+  env_.beforeChat = {CurrentMode(env_), env_.fullWidth};
+  game_.startChat(*env_.settings, byKey, now);
+  // The mode as it is, unless it is 英, which the game types without us.
+  if (EnglishModeActive(env_)) setMode(modeBeforeEnglish());
+  else showModeBadge();
+}
+
+void Controller::endChat(bool wrongKey) {
+  commit();
+  forgetEnglishRun();
+  game_.endChat(*env_.settings, wrongKey);
+  restoreModeBeforeChat();
+}
+
+void Controller::restoreModeBeforeChat() {
+  if (!env_.beforeChat) return;
+  const Environment::ChatMode before = *env_.beforeChat;
+  env_.beforeChat.reset();
+  env_.englishMode = before.language == InputMode::kEnglish;
+  env_.japaneseMode = before.language == InputMode::kJapanese;
+  env_.cangjieMode = before.language == InputMode::kCangjie;
+  env_.fullWidth = before.fullWidth;
+  env_.shiftWalk.reset();
 }
 
 bool Controller::loadJapanese(bool pairs) {
@@ -100,6 +154,7 @@ bool Controller::loadJapanese(bool pairs) {
 }
 
 bool Controller::setJapaneseMode(bool japanese) {
+  finishReview(false);
   commit();
   if (japanese && !loadJapanese(/*pairs=*/true)) return false;
   env_.japaneseMode = japanese;
@@ -109,7 +164,9 @@ bool Controller::setJapaneseMode(bool japanese) {
 }
 
 void Controller::setMode(InputMode mode) {
+  finishReview(false);  // its candidates are for 中's keys
   endLookup();
+  closeSymbolKeyboard();
   endCangjie(/*send=*/true);
   env_.cangjieMode = mode == InputMode::kCangjie && CangjieOn(*env_.settings);
   if (mode == InputMode::kJapanese && env_.settings->flag(Setting::kJapanese)) {
@@ -121,14 +178,15 @@ void Controller::setMode(InputMode mode) {
 }
 
 void Controller::showModeBadge() {
-  if (env_.settings->flag(Setting::kShowModeBadge)) client_.showIndicator(ModeLabel(env_));
+  if (fieldKind_ == FieldKind::kPassword) return;
+  if (env_.settings->flag(Setting::kShowModeBadge)) client_.showIndicator(ModeLabel(env_, fieldLatin_));
 }
 
 void Controller::switchMode(bool english) {
   backToEnglish_ = false;
   env_.englishMode = english && env_.settings->flag(Setting::kEnglishMode);
   capital_ = 0;
-  if (env_.englishMode) recentText_.clear();
+  if (env_.englishMode && !env_.settings->flag(Setting::kCjkSpacing)) recentText_.clear();
   showModeBadge();
 }
 
@@ -139,34 +197,102 @@ bool Controller::typeFullWidth(char c) {
   return true;
 }
 
+void Controller::exitFieldLatin() {
+  fieldLatin_ = false;
+  if (env_.englishMode) fieldRestoreEnglish_ = true;
+  forgetEnglishRun();
+  env_.shiftWalk.reset();
+  InputMode target = modeBeforeEnglish();
+  setMode(target == InputMode::kEnglish ? (ChineseOn(*env_.settings) ? InputMode::kChinese : InputMode::kJapanese) : target);
+}
+
+void Controller::commitForModeSwitch(InputMode target) {
+  const bool toEnglish = CurrentMode(env_) == InputMode::kChinese &&
+                         target == InputMode::kEnglish &&
+                         env_.settings->flag(Setting::kEnglishMode);
+  forgetEnglishRun();
+  commit({}, toEnglish);
+}
+
 void Controller::handleCapsLock(std::optional<bool> on) {
   shiftAlone_ = false;
   dictation_.interrupt();
   if (on) env_.capsLock = *on;
+  if (fieldKind_ == FieldKind::kPassword || game_.suspended()) return;
   if (!SwitchesMode(*env_.settings, Setting::kCapsLockToggle)) {
-    if (EnglishModeActive(env_)) showModeBadge();
+    if (fieldLatin_ || EnglishModeActive(env_)) showModeBadge();
     return;
   }
-  commit();
-  forgetEnglishRun();
-  env_.shiftWalk.reset();
+  if (fieldLatin_) {
+    exitFieldLatin();
+    return;
+  }
   InputMode now = CurrentMode(env_);
-  bool others = env_.settings->flag(Setting::kJapanese) || CangjieOn(*env_.settings);
+  InputMode target;
+  const bool others = env_.settings->flag(Setting::kJapanese) || CangjieOn(*env_.settings);
   if (others && ChineseOn(*env_.settings) && !SwitchesMode(*env_.settings, Setting::kShiftToggle)) {
     // Without the Shift switch it is the only way to 日 and 倉: 中, 英, 日, 倉 in turn.
     std::vector<InputMode> cycle = {InputMode::kChinese, InputMode::kEnglish};
     if (env_.settings->flag(Setting::kJapanese)) cycle.push_back(InputMode::kJapanese);
     if (CangjieOn(*env_.settings)) cycle.push_back(InputMode::kCangjie);
-    auto at = std::ranges::find(cycle, now) - cycle.begin();
-    setMode(cycle[(at + 1) % cycle.size()]);
+    target = cycle[(std::ranges::find(cycle, now) - cycle.begin() + 1) % cycle.size()];
   } else {
     // Between 英 and the other mode, 中 or 日 as last typed in, like the system's Caps Lock switch to and from ABC.
-    setMode(now != InputMode::kEnglish ? InputMode::kEnglish : env_.typedIn != InputMode::kEnglish ? env_.typedIn : env_.typedBefore);
+    target = now != InputMode::kEnglish ? InputMode::kEnglish : modeBeforeEnglish();
   }
+  commitForModeSwitch(target);
+  env_.shiftWalk.reset();
+  setMode(target);
 }
 
-void Controller::handleShift(bool down, ShiftKey key) {
-  if (down) dictation_.interrupt();
+InputMode Controller::modeBeforeEnglish() const {
+  return env_.typedIn != InputMode::kEnglish ? env_.typedIn : env_.typedBefore;
+}
+
+void Controller::setOpen(bool open) {
+  if (fieldKind_ == FieldKind::kPassword) return;
+  if (fieldLatin_) {
+    if (open) exitFieldLatin();
+    return;
+  }
+  // A game that opens the input method in its text fields and closes it outside them (Minecraft 26.1 and 26.2).
+  if (game_.suspended()) {
+    if (!open) return;
+    game_.forgetPressed();
+    startChat(/*byKey=*/false, GameMode::Clock::now());
+    return;
+  }
+  if (game_.chatting() && !open) {
+    // Its chat key opened the input method before the field was there, and the game closed it once more.
+    if (!game_.justOpenedByKey(GameMode::Clock::now())) endChat(/*wrongKey=*/false);
+    return;
+  }
+  if (!env_.settings->flag(Setting::kEnglishMode) || open != EnglishModeActive(env_)) return;
+  InputMode target = open ? modeBeforeEnglish() : InputMode::kEnglish;
+  commitForModeSwitch(target);
+  env_.shiftWalk.reset();
+  setMode(target);
+}
+
+void Controller::handleShift(bool down, ShiftKey key, GameMode::Clock::time_point now) {
+  if (down) dictation_.breakHold();
+  if (fieldKind_ == FieldKind::kPassword) {
+    shiftAlone_ = false;
+    return;
+  }
+  if (game_.suspended() || (game_.chatting() && key == ShiftKey::kRight)) {
+    // A tap: a game may be played with the key held.
+    constexpr std::chrono::milliseconds kTap{500};
+    if (down) {
+      shiftAlone_ = key == ShiftKey::kRight;
+      shiftDown_ = now;
+    } else if (std::exchange(shiftAlone_, false) && now - shiftDown_ <= kTap) {
+      if (game_.justOpenedByKey(now)) return;
+      if (game_.chatting()) endChat(/*wrongKey=*/!game_.leftChat(client_.pointerHidden()));
+      else startChat(/*byKey=*/false, now);
+    }
+    return;
+  }
   // A Shift tap switches between enabled languages; the other side's, with one side chosen, is only a Shift.
   int side = env_.settings->get(Setting::kShiftSide);
   bool switches = side == static_cast<int>(ShiftKey::kEither) || key == ShiftKey::kEither || static_cast<int>(key) == side;
@@ -182,10 +308,11 @@ void Controller::handleShift(bool down, ShiftKey key) {
 
 void Controller::handleOtherModifier() {
   shiftAlone_ = false;
-  dictation_.interrupt();
+  dictation_.breakHold();
 }
 
 void Controller::toggleFullWidth() {
+  if (fieldKind_ == FieldKind::kPassword || fieldLatin_) return;
   if (!env_.settings->flag(Setting::kFullWidthToggle)) {
     env_.fullWidth = false;
     return;
@@ -207,6 +334,7 @@ void Controller::toggleSimplified() {
     commit();
     forgetEnglishRun();
   }
+  finishReview(false);
   syncEnglishMode();
   if (env_.appTraditional) env_.appTraditional = WritesSimplified(env_);
   else env_.settings->set(Setting::kTraditional, WritesSimplified(*env_.settings));
@@ -216,13 +344,20 @@ void Controller::toggleSimplified() {
 }
 
 void Controller::toggleMode() {
+  if (fieldKind_ == FieldKind::kPassword) return;
+  if (fieldLatin_) {
+    exitFieldLatin();
+    return;
+  }
+  if (game_.suspended()) {  // the menu's button: to type, as right Shift
+    startChat(/*byKey=*/false, GameMode::Clock::now());
+    return;
+  }
   syncEnglishMode();
   if (!CanSwitchModes(*env_.settings)) {
     env_.shiftWalk.reset();
     return;
   }
-  commit();
-  forgetEnglishRun();
   std::vector<InputMode> modes;
   if (ChineseOn(*env_.settings)) modes.push_back(InputMode::kChinese);
   if (env_.settings->flag(Setting::kEnglishMode)) modes.push_back(InputMode::kEnglish);
@@ -242,37 +377,148 @@ void Controller::toggleMode() {
   for (InputMode mode : modes) {
     if (mode != start && mode != first) walk.push_back(mode);
   }
-  setMode(walk[(at(walk, now) + 1) % walk.size()]);
+  InputMode target = walk[(at(walk, now) + 1) % walk.size()];
+  commitForModeSwitch(target);
+  setMode(target);
 }
 
 void Controller::forgetEnglishRun() {
+  spacedPrefix_.clear();
   englishRun_.clear();
+  englishSnippetRun_.clear();
   englishHintReplaceable_ = false;
+  englishHintSnippet_ = false;
   if (panel_ && !panel_->keyHint.empty()) hidePanel();
 }
 
-void Controller::trackEnglish(const KeyEvent& event) {
+char Controller::trackEnglish(const KeyEvent& event) {
   char c = SingleCharacter(event);
   if (event.key == Key::kBackspace) {
-    if (!englishRun_.empty()) englishRun_.pop_back();
-  } else if (!event.shift && !event.numpad &&
-             (c == ' ' || (c >= 'a' && c <= 'z') || (c && (composer_->isReadingKey(c) || composer_->isToneKey(c))))) {
+    char deleted = 0;
+    if (!englishRun_.empty()) {
+      deleted = englishRun_.back();
+      englishRun_.pop_back();
+    }
+    if (!englishSnippetRun_.empty()) {
+      if (!deleted) deleted = englishSnippetRun_.back();
+      englishSnippetRun_.pop_back();
+    }
+    return deleted;
+  }
+  if (!event.shift && !event.numpad &&
+      (c == ' ' || (c >= 'a' && c <= 'z') || (c && (composer_->isReadingKey(c) || composer_->isToneKey(c))))) {
     // Any letter: with nothing open, a romanization's i or tone digit is no reading key, yet is in ni3.
     englishRun_ += c;
   } else {
     englishRun_.clear();
   }
+  if (event.key == Key::kCharacter && !event.numpad && c >= 0x21 && c <= 0x7E) {
+    if (englishSnippetRun_.size() <= kMaxSnippetCodeBytes) englishSnippetRun_ += c;
+  } else {
+    englishSnippetRun_.clear();
+  }
+  return 0;
 }
 
 // What Tab turns the end of the English run into: Zhuyin with a tone key into 中 (plain words like "so "
 // can happen to spell a first-tone syllable), else with 日 typed in romaji, its last word into 日 when it
 // is romaji of 日's words and no English one.
 
+bool Controller::takeBackSpace(const KeyEvent& event) {
+  // The first letter cannot distinguish a word from a URL or email.
+  // Only undo our own space if the app still reports the exact prefix.
+  char c = SingleCharacter(event);
+  if (event.key != Key::kCharacter || env_.fullWidth || spacedPrefix_.size() >= 96 ||
+      !env_.settings->flag(Setting::kCjkSpacing)) {
+    spacedPrefix_.clear();
+  } else if (c == '@' || (c == '/' && spacedPrefix_.ends_with(":/"))) {
+    auto prefix = std::exchange(spacedPrefix_, "");
+    auto before = client_.textBeforeCaret();
+    if (before.ends_with(" " + prefix) &&
+        CjkSpaced(prefix, before.substr(0, before.size() - prefix.size() - 1)).starts_with(' ')) {
+      Composition replacement;
+      replacement.text = prefix + c;
+      replacement.caret = static_cast<uint32_t>(replacement.text.size());
+      replacement.replaceBefore = replacement.caret;
+      client_.setComposition(replacement);
+      client_.insertText(replacement.text);
+      forgetEnglishRun();
+      recentText_.clear();
+      return true;
+    }
+  } else if ((c > 0 && std::isalnum(static_cast<unsigned char>(c))) ||
+             (c && std::string_view("._+-:").find(c) != std::string_view::npos) ||
+             (c == '/' && spacedPrefix_.ends_with(':'))) {
+    spacedPrefix_ += c;
+  } else {
+    spacedPrefix_.clear();
+  }
+  return false;
+}
+
+bool Controller::typeEnglish(const KeyEvent& event, bool undoesCapsLock) {
+  // Only the first key after switching can still follow our own commit.
+  if (!env_.fullWidth && !recentText_.empty() && event.key == Key::kCharacter &&
+      SingleCharacter(event) && composedText(event.characters) != event.characters) {
+    insertText(" ");
+    if (client_.knowsTextBeforeCaret()) spacedPrefix_ = event.characters;
+  } else if (!spacedPrefix_.empty() && takeBackSpace(event)) {
+    return true;
+  }
+  recentText_.clear();
+  if (typeFullWidth(SingleCharacter(event))) return true;
+  if (event.key == Key::kTab && !event.shift && convertEnglishRun()) return true;
+  rememberTypedKey(event);
+  char deleted = trackEnglish(event);
+  // Passed through, the app would type it with Caps Lock; insert what the key types without it instead.
+  if (undoesCapsLock) insertText(event.characters);
+  showEnglishHint(deleted);
+  return undoesCapsLock;
+}
+
+const std::string* Controller::findTextSnippet(std::string_view code) const {
+  if (!personal_ || !env_.textSnippets || !env_.settings || !env_.settings->flag(Setting::kTextSnippets)) {
+    return nullptr;
+  }
+  return env_.textSnippets->find(code);
+}
+
+const std::string* Controller::activeCompositionSnippet() const {
+  if (choosing_ || selectAnchor_ || composer_->isEmpty() || japanese_) return nullptr;
+  if (!personal_ || !env_.textSnippets || !env_.settings || !env_.settings->flag(Setting::kTextSnippets)) {
+    return nullptr;
+  }
+  if (romanized()) return roman_.snippet.empty() ? nullptr : &roman_.snippet;
+  if (zhuyinEdited_ || capital_ != 0 || zhuyinKeys_.empty()) return nullptr;
+  return findTextSnippet(zhuyinKeys_);
+}
+
+bool Controller::expandCompositionSnippet() {
+  const std::string* snippet = activeCompositionSnippet();
+  if (!snippet) return false;
+  std::string expanded = *snippet;
+  zhuyinKeys_.clear();
+  zhuyinEdited_ = false;
+  capital_ = 0;
+  roman_ = {};
+  composer_->clear();
+  choosing_ = false;
+  hidePanel();
+  insertText(expanded);
+  rememberCommitted(expanded);
+  return true;
+}
+
 std::optional<Controller::RunOffer> Controller::englishRunOffer() {
+  if (env_.settings->flag(Setting::kTextSnippetsInEnglish) && !englishSnippetRun_.empty()) {
+    if (const std::string* snippet = findTextSnippet(englishSnippetRun_)) {
+      return RunOffer{InputMode::kEnglish, englishSnippetRun_, 0, *snippet, /*snippet=*/true};
+    }
+  }
   if (!env_.settings->flag(Setting::kEnglishToZhuyin)) return std::nullopt;
   size_t spaces = 0;
   std::string keys = ZhuyinAtEnd(*composer_, englishRun_, &spaces);
-  if (HasToneKey(*composer_, keys)) {
+  if (ChineseOn(*env_.settings) && HasToneKey(*composer_, keys)) {
     composer_->typeKeys(keys);
     std::string text = composer_->text();
     composer_->clear();
@@ -288,8 +534,9 @@ std::optional<Controller::RunOffer> Controller::englishRunOffer() {
 
 // While English mode passes through Zhuyin or romaji, shows what Tab would turn it into.
 
-void Controller::showEnglishHint() {
+void Controller::showEnglishHint(char deleted) {
   englishHintReplaceable_ = false;
+  englishHintSnippet_ = false;
   // Avoid synchronous client IPC on ordinary English keys and Backspace when there is nothing to offer.
   std::optional<RunOffer> offer = englishRunOffer();
   if (!offer) {
@@ -297,26 +544,49 @@ void Controller::showEnglishHint() {
     return;
   }
   // Tab replaces the keys only where the app shows them before the caret (convertEnglishRun); the
-  // key just passed through may not have reached the app yet.
+  // key just passed through (or deleted by Backspace) may not have reached the app yet.
   std::string typed = offer->keys + std::string(offer->spaces, ' ');
   std::string before = client_.textBeforeCaret();
-  size_t shown = before.ends_with(typed)                                                           ? typed.size()
-                 : typed.size() > 1 && before.ends_with(typed.substr(0, typed.size() - 1)) ? typed.size() - 1
-                                                                                             : 0;
-  bool replaceable = shown && (offer->mode != InputMode::kJapanese || WordStarts(before, shown));
+  size_t shown = 0;
+  if (before.ends_with(typed)) {
+    shown = typed.size();
+  } else if (deleted && before.ends_with(typed + deleted)) {
+    shown = typed.size() + 1;
+  } else if (!deleted && typed.size() > 1 && before.ends_with(typed.substr(0, typed.size() - 1))) {
+    shown = typed.size() - 1;
+  } else if (!deleted && offer->snippet && typed.size() == 1 && client_.knowsTextBeforeCaret() &&
+             (before.empty() || !std::isalnum(static_cast<unsigned char>(before.back())))) {
+    shown = 0;
+    // The single passed-through character has not reached `before` yet, and what precedes it is a word boundary.
+    englishHintReplaceable_ = true;
+    englishHintJapanese_ = false;
+    englishHintSnippet_ = true;
+    PanelContent content;
+    content.columns = columns();
+    content.segments = {FormatSnippetPreview(offer->text)};
+    content.doubtful = {false};
+    content.caret = Utf16Length(content.segments[0]);
+    content.showsProof = true;
+    content.keyHint = env_.tabKeycap + " 展開";
+    content.replacedText = typed;
+    showPanel(content);
+    return;
+  }
+  bool replaceable = shown && ((offer->mode != InputMode::kJapanese && !offer->snippet) || WordStarts(before, shown));
   if (!replaceable) {
     if (panel_ && !panel_->keyHint.empty()) hidePanel();
     return;
   }
   englishHintReplaceable_ = true;
-  englishHintJapanese_ = offer->mode == InputMode::kJapanese;
+  englishHintJapanese_ = !offer->snippet && offer->mode == InputMode::kJapanese;
+  englishHintSnippet_ = offer->snippet;
   PanelContent content;
   content.columns = columns();
-  content.segments = {offer->text};
+  content.segments = {offer->snippet ? FormatSnippetPreview(offer->text) : offer->text};
   content.doubtful = {false};
   content.caret = Utf16Length(content.segments[0]);
   content.showsProof = true;
-  content.keyHint = env_.tabKeycap;
+  content.keyHint = env_.tabKeycap + (offer->snippet ? " 展開" : " 轉換");
   content.replacedText = typed;  // the English that goes
   showPanel(content);
 }
@@ -329,11 +599,18 @@ void Controller::trackZhuyin(const KeyEvent& event) {
                       event.key == Key::kSpace && !japanese_ && !boBan() &&
                       env_.settings->get(Setting::kSpaceAction) == 0 && zhuyinComposer() &&
                       zhuyinComposer()->trailingPureEnglish();
-  bool typing = !choosing_ && !event.shift && !event.control && !event.numpad &&
-                (event.key == Key::kSpace ? (composer_->hasPendingReading() || englishSpace)
-                                          : c && composer_->isReadingKey(c));
+  bool mixedCapital = !choosing_ && event.shift && !event.control && !event.numpad && !env_.fullWidth &&
+                      !composer_->isEmpty() && c >= 'A' && c <= 'Z' && zhuyinComposer() &&
+                      zhuyinComposer()->acceptsMixedCapital(c);
+  bool mixedSymbol = !choosing_ && !event.shift && !event.control && !event.numpad && !env_.fullWidth &&
+                     (!composer_->isEmpty() || capital_ != 0) && ZhuyinComposer::isMixedPunctuation(c) &&
+                     zhuyinComposer() && zhuyinComposer()->mixedActive();
+  bool typing = !choosing_ && !event.control && !event.numpad &&
+                (mixedCapital || mixedSymbol ||
+                 (!event.shift && (event.key == Key::kSpace ? (composer_->hasPendingReading() || englishSpace)
+                                                            : c && composer_->isReadingKey(c))));
   // Shift+letter commits and the app types the capital, which may begin the word the keys go on to spell.
-  if (!choosing_ && event.shift && c >= 'A' && c <= 'Z' && !env_.fullWidth) {
+  if (!choosing_ && !mixedCapital && event.shift && c >= 'A' && c <= 'Z' && !env_.fullWidth) {
     capital_ = c;
     zhuyinKeys_.clear();
     zhuyinEdited_ = false;
@@ -387,7 +664,7 @@ void Controller::trackZhuyin(const KeyEvent& event) {
 
 std::vector<std::pair<std::string, std::string>> Controller::englishTyped() {
   std::vector<std::pair<std::string, std::string>> found;
-  if (zhuyinEdited_ || japanese_ || !env_.settings->flag(Setting::kZhuyinToEnglish)) return found;
+  if (zhuyinEdited_ || japanese_ || (!spec_.mixedInput && !env_.settings->flag(Setting::kZhuyinToEnglish))) return found;
   auto wordsOf = [&](const std::string& keys) {
     IComposer& words = mandarin();  // first: it drops mandarinWords_ when they are out of date
     for (const auto& [typed, text] : mandarinWords_) {
@@ -416,6 +693,16 @@ std::vector<std::pair<std::string, std::string>> Controller::englishTyped() {
     }
     found.emplace(env_.settings->flag(Setting::kEnglishPhraseFirst) ? found.begin() : found.end(),
                   wordsOf(zhuyinKeys_.substr(0, run)), *english);
+  }
+  // Tab can recover a shorter correction sequence or an inline email/identifier/mixed-case/unknown Latin token.
+  if (found.empty() && spec_.mixedInput && zhuyinComposer()) {
+    if (!capital_ && zhuyinKeys_.size() >= 2 && zhuyinComposer()->consecutiveInitials(zhuyinKeys_)) {
+      found.emplace_back("", zhuyinKeys_);
+    } else if (zhuyinComposer()->trailingPureEnglish()) {
+      std::string text = composer_->text();
+      bool hasLetter = std::any_of(text.begin(), text.end(), [](unsigned char ch) { return std::isalpha(ch) != 0; });
+      if (hasLetter) found.emplace_back("", (capital_ ? std::string(1, capital_) : "") + text);
+    }
   }
   return found;
 }
@@ -466,7 +753,7 @@ bool Controller::convertComposition() {
   composer_->clear();
   hidePanel();
   if (offer->first == InputMode::kEnglish) {
-    insertText(offer->second.substr(capital_ ? 1 : 0));  // takes the composition's place
+    sendComposed(offer->second.substr(capital_ ? 1 : 0));  // takes the composition's place
     if (env_.settings->flag(Setting::kEnglishMode) && env_.settings->flag(Setting::kTabSwitchesMode)) {
       setMode(InputMode::kEnglish);
     } else {
@@ -494,13 +781,28 @@ bool Controller::convertComposition() {
 bool Controller::convertEnglishRun() {
   std::optional<RunOffer> offer = englishRunOffer();
   englishRun_.clear();
+  englishSnippetRun_.clear();
   englishHintReplaceable_ = false;
+  englishHintSnippet_ = false;
   // Only what the preview shows: after plain words like "so ", Tab is a Tab.
   if (!offer) return false;
   std::string typed = offer->keys + std::string(offer->spaces, ' ');
   // The keys must still be right before the caret: the app may have moved it.
   std::string before = client_.textBeforeCaret();
-  if (!before.ends_with(typed) || (offer->mode == InputMode::kJapanese && !WordStarts(before, typed.size()))) return false;
+  if (!before.ends_with(typed) || ((offer->mode == InputMode::kJapanese || offer->snippet) && !WordStarts(before, typed.size()))) {
+    return false;
+  }
+  if (offer->snippet) {
+    Composition replacement;
+    replacement.text = offer->text;
+    replacement.caret = Utf16Length(offer->text);
+    replacement.replaceBefore = Utf16Length(typed);
+    client_.setComposition(replacement);
+    insertText(offer->text);
+    rememberCommitted(offer->text);
+    hidePanel();
+    return true;
+  }
   // The composition takes the English's place.
   replacing_ = static_cast<uint32_t>(typed.size());
   if (offer->mode == InputMode::kJapanese) {
@@ -526,14 +828,16 @@ bool Controller::convertEnglishRun() {
 }
 
 bool Controller::willHandleTab(bool shift) const {
-  if (lookup_) return true;
-  if (!env_.lm || associated_) return false;
+  if (fieldKind_ == FieldKind::kPassword || fieldLatin_ || game_.suspended()) return false;
+  if (lookup_ || symbolKeyboard_) return true;
+  if (!env_.lm) return false;
   const bool inEnglish = EnglishModeActive(env_) &&
-                         (!composer_->isEmpty() || SwitchesMode(*env_.settings, Setting::kShiftToggle) ||
+                         (!composer_->isEmpty() || env_.systemSwitch || SwitchesMode(*env_.settings, Setting::kShiftToggle) ||
                           SwitchesMode(*env_.settings, Setting::kCapsLockToggle));
   if (inEnglish) {
+    if (!shift && englishHintReplaceable_ && englishHintSnippet_) return true;
     return !shift && englishHintReplaceable_ && env_.settings->flag(Setting::kEnglishToZhuyin) &&
-           (englishHintJapanese_ || HasToneKey(*composer_, ZhuyinAtEnd(*composer_, englishRun_, nullptr)));
+           (englishHintJapanese_ || (ChineseOn(*env_.settings) && HasToneKey(*composer_, ZhuyinAtEnd(*composer_, englishRun_, nullptr))));
   }
   return choosing_ || !composer_->isEmpty();
 }

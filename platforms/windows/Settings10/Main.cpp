@@ -11,7 +11,9 @@
 
 #include "Common/DictationKey.h"
 #include "Common/Win.h"
+#include "common/LearningFile.h"
 #include "common/Settings.h"
+#include "common/SettingsSearch.h"
 
 namespace ProjectKey::Settings10 {
 
@@ -25,7 +27,7 @@ const std::vector<InputMethod> kInputMethods = {
     {"注音", "鍵盤排列", 0, {"大千", "倚天", "許氏", "倚天 26 鍵", "IBM"}},
     {"拼音（Beta）", "方案", 5,
      {"漢語拼音", "注音二式", "耶魯拼音", "華羅拼音", "通用拼音", "威妥瑪拼音", "國語羅馬字", "拉丁化新文字", "郵政式拼音", "法式拼音", "德式拼音"}},
-    {"雙拼", "方案", 16, {"微軟", "搜狗", "小鶴", "自然碼", "紫光", "智能 ABC", "拼音加加", "國標"}},
+    {"雙拼", "方案", 16, {"微軟", "搜狗", "國標", "自然碼", "紫光", "智能 ABC", "拼音加加"}},
 };
 
 namespace {
@@ -60,6 +62,14 @@ constexpr wchar_t kMarkup[] = LR"(
       <Style x:Key="Panel" TargetType="StackPanel">
         <Setter Property="Background" Value="{ThemeResource SystemControlBackgroundListLowBrush}" />
       </Style>
+      <!-- Such a row that opens something. -->
+      <Style x:Key="RowButton" TargetType="Button">
+        <Setter Property="Background" Value="{ThemeResource SystemControlBackgroundListLowBrush}" />
+        <Setter Property="Padding" Value="16,8" />
+        <Setter Property="MinHeight" Value="60" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      </Style>
       <!-- A bare swatch; the ring BindSwatches draws around it marks the chosen one. -->
       <Style x:Key="Swatch" TargetType="ToggleButton">
         <Setter Property="UseSystemFocusVisuals" Value="True" />
@@ -75,11 +85,30 @@ constexpr wchar_t kMarkup[] = LR"(
       <Style x:Key="QuietStroke" TargetType="Ellipse">
         <Setter Property="Stroke" Value="{ThemeResource SystemControlForegroundBaseMediumBrush}" />
       </Style>
+      <!-- Behind a mark of BindWidthMarks, and the mark on it. -->
+      <Style x:Key="MarkFill" TargetType="Rectangle">
+        <Setter Property="Fill" Value="{ThemeResource SystemControlHighlightAccentBrush}" />
+      </Style>
+      <Style x:Key="MarkOnFill" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{ThemeResource SystemControlHighlightAltChromeWhiteBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="FontSize" Value="20" />
+      </Style>
       <Style x:Key="QuietFill" TargetType="Rectangle">
         <Setter Property="Fill" Value="{ThemeResource SystemControlForegroundBaseMediumBrush}" />
       </Style>
     </ResourceDictionary>
   </NavigationView.Resources>
+  <NavigationView.AutoSuggestBox>
+    <AutoSuggestBox x:Name="Search" QueryIcon="Find" UpdateTextOnSelect="False">
+      <AutoSuggestBox.ItemTemplate>
+        <DataTemplate>
+          <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,8" />
+        </DataTemplate>
+      </AutoSuggestBox.ItemTemplate>
+    </AutoSuggestBox>
+  </NavigationView.AutoSuggestBox>
   <NavigationView.MenuItems>
     <NavigationViewItemHeader x:Name="LanguagesHeader" />
     <NavigationViewItem x:Name="InputsItem" Tag="InputsPage">
@@ -98,8 +127,14 @@ constexpr wchar_t kMarkup[] = LR"(
     <NavigationViewItem x:Name="ModeItem" Tag="ModePage">
       <NavigationViewItem.Icon><FontIcon Glyph="&#xE8C1;" /></NavigationViewItem.Icon>
     </NavigationViewItem>
+    <NavigationViewItem x:Name="GamesItem" Tag="GamesPage">
+      <NavigationViewItem.Icon><FontIcon Glyph="&#xE7FC;" /></NavigationViewItem.Icon>
+    </NavigationViewItem>
     <NavigationViewItem x:Name="VoiceItem" Tag="VoicePage" Visibility="Collapsed">
       <NavigationViewItem.Icon><FontIcon Glyph="&#xE720;" /></NavigationViewItem.Icon>
+    </NavigationViewItem>
+    <NavigationViewItem x:Name="OcrItem" Tag="OcrPage">
+      <NavigationViewItem.Icon><FontIcon Glyph="&#xE8FE;" /></NavigationViewItem.Icon>
     </NavigationViewItem>
     <NavigationViewItem x:Name="ChooseItem" Tag="ChoosePage">
       <NavigationViewItem.Icon><FontIcon Glyph="&#xE8FD;" /></NavigationViewItem.Icon>
@@ -110,6 +145,9 @@ constexpr wchar_t kMarkup[] = LR"(
     <NavigationViewItemHeader x:Name="PersonalHeader" />
     <NavigationViewItem x:Name="WordsItem" Tag="WordsPage">
       <NavigationViewItem.Icon><FontIcon Glyph="&#xE82D;" /></NavigationViewItem.Icon>
+    </NavigationViewItem>
+    <NavigationViewItem x:Name="SnippetsItem" Tag="SnippetsPage">
+      <NavigationViewItem.Icon><FontIcon Glyph="&#xE8A5;" /></NavigationViewItem.Icon>
     </NavigationViewItem>
     <NavigationViewItem x:Name="StatsItem" Tag="StatsPage">
       <NavigationViewItem.Icon><FontIcon Glyph="&#xE9D2;" /></NavigationViewItem.Icon>
@@ -129,13 +167,17 @@ constexpr wchar_t kMarkup[] = LR"(
       <StackPanel x:Name="JapanesePage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="GeneralPage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="ModePage" Spacing="12" Visibility="Collapsed" />
+      <StackPanel x:Name="GamesPage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="VoicePage" Spacing="12" Visibility="Collapsed" />
+      <StackPanel x:Name="OcrPage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="ChoosePage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="WindowPage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="WordsPage" Spacing="12" Visibility="Collapsed" />
+      <StackPanel x:Name="SnippetsPage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="StatsPage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="UpdatesPage" Spacing="12" Visibility="Collapsed" />
       <StackPanel x:Name="AboutPage" Spacing="12" Visibility="Collapsed" />
+      <StackPanel x:Name="LicensesPage" Spacing="12" Visibility="Collapsed" />
     </Grid>
   </ScrollViewer>
 </NavigationView>)";
@@ -143,8 +185,10 @@ constexpr wchar_t kMarkup[] = LR"(
 // The pane's entries and their names.
 constexpr std::pair<const wchar_t*, const char*> kNavigation[] = {
     {L"LanguagesHeader", "語言"}, {L"InputsItem", "中文"},     {L"EnglishItem", "英文"},     {L"JapaneseItem", "日文"},
-    {L"SharedHeader", "共用設定"}, {L"GeneralItem", "一般設定"}, {L"ModeItem", "快捷鍵"},     {L"VoiceItem", "語音輸入"},
+    {L"SharedHeader", "共用設定"}, {L"GeneralItem", "一般設定"}, {L"ModeItem", "快捷鍵"},     {L"GamesItem", "遊戲模式（Alpha）"},
+    {L"VoiceItem", "語音輸入"}, {L"OcrItem", "螢幕取字"},
     {L"ChooseItem", "組字與選字"}, {L"WindowItem", "外觀與顯示"}, {L"PersonalHeader", "個人化"}, {L"WordsItem", "詞庫與學習"},
+    {L"SnippetsItem", "文字範本"},
     {L"StatsItem", "打字統計"},   {L"SystemHeader", "系統"},     {L"UpdatesItem", "更新"},     {L"AboutItem", "關於"},
 };
 
@@ -232,7 +276,8 @@ SettingsWindow::SettingsWindow(const wchar_t* editFile) : XamlWindow(kSettingsCl
       if (auto header = item.try_as<NavigationViewItemHeader>()) header.Content(box_value(Tr(source)));
       else item.as<NavigationViewItem>().Content(box_value(Tr(source)));
     }
-    if (auto selected = pages.SelectedItem().try_as<NavigationViewItem>()) pages.Header(selected.Content());
+    if (auto show = showSubpage_) show();  // a copy, as it sets itself
+    else if (auto selected = pages.SelectedItem().try_as<NavigationViewItem>()) pages.Header(selected.Content());
   });
   // The pane as the Settings app of Windows 10 draws it: rows 48 high where the template fixes 40, and the
   // group names in the normal weight, not semibold. Template parts of the system's NavigationView.
@@ -251,18 +296,12 @@ SettingsWindow::SettingsWindow(const wchar_t* editFile) : XamlWindow(kSettingsCl
     });
   }
 
-  pages.SelectionChanged([this](NavigationView const& sender, NavigationViewSelectionChangedEventArgs const& args) {
-    auto item = args.SelectedItem().try_as<NavigationViewItem>();
-    if (!item) return;
-    StopKeyRecording();
-    hstring target = unbox_value<hstring>(item.Tag());
-    for (const UIElement& child : Find<Grid>(L"PageHost").Children()) {
-      auto page = child.as<StackPanel>();
-      page.Visibility(page.Name() == target ? Visibility::Visible : Visibility::Collapsed);
-    }
-    sender.Header(item.Content());
-    Find<ScrollViewer>(L"PageScroll").ChangeView(nullptr, Windows::Foundation::IReference<double>(0.0), nullptr, true);
-    if (target == L"StatsPage") LoadStats();
+  pages.SelectionChanged([this](auto&&, NavigationViewSelectionChangedEventArgs const& args) {
+    if (auto item = args.SelectedItem().try_as<NavigationViewItem>()) ShowPage(item);
+  });
+  // The pane's 關於 leads back from its sub pages too, where it is already selected.
+  pages.ItemInvoked([this](NavigationView const& sender, auto&&) {
+    if (auto item = sender.SelectedItem().try_as<NavigationViewItem>(); item && showSubpage_) ShowPage(item);
   });
 
   version_ = [] {
@@ -275,16 +314,21 @@ SettingsWindow::SettingsWindow(const wchar_t* editFile) : XamlWindow(kSettingsCl
   BuildJapanese();
   BuildGeneral();
   BuildMode();
+  BuildGames();
   BuildVoice();
+  BuildOcr();
   BuildWindow();
   BuildChoose();
   BuildWords(editFile);
+  BuildSnippets();
   BuildStats();
   BuildUpdates();
   BuildAbout();
   BindAvailability();
+  BindSearch();
   pages.SelectedItem(Find<NavigationViewItem>(editFile ? L"WordsItem" : L"InputsItem"));
 
+  activated = [this] { ShowGames(); };  // one may have been played since
   deactivated = [this] { StopKeyRecording(); };
   canClose = [this] {
     StopKeyRecording();
@@ -296,11 +340,32 @@ Style SettingsWindow::Resource(const wchar_t* key) const {
   return Find<NavigationView>(L"Pages").Resources().Lookup(box_value(key)).as<Style>();
 }
 
+void SettingsWindow::ShowPage(NavigationViewItem item) {
+  StopKeyRecording();
+  showSubpage_ = nullptr;
+  hstring target = unbox_value<hstring>(item.Tag());
+  for (const UIElement& child : Find<Grid>(L"PageHost").Children()) {
+    auto page = child.as<StackPanel>();
+    page.Visibility(page.Name() == target ? Visibility::Visible : Visibility::Collapsed);
+  }
+  Find<NavigationView>(L"Pages").Header(item.Content());
+  Find<ScrollViewer>(L"PageScroll").ChangeView(nullptr, Windows::Foundation::IReference<double>(0.0), nullptr, true);
+  if (target == L"StatsPage") LoadStats();
+  if (target == L"SnippetsPage") ReloadSnippets();
+}
+
+StackPanel SettingsWindow::BeginPage(const wchar_t* item) {
+  page_ = std::find_if(std::begin(kNavigation), std::end(kNavigation), [&](const auto& entry) { return std::wstring_view(entry.first) == item; });
+  group_ = "";
+  return Find<StackPanel>(unbox_value<hstring>(Find<NavigationViewItem>(item).Tag()).c_str());
+}
+
 void SettingsWindow::Group(StackPanel parent, const char* title) {
   TextBlock heading;
   heading.Style(StyleNamed(L"Group"));
   heading.Margin({0, parent.Children().Size() == 0 ? 8.0 : 24.0, 0, 0});
   parent.Children().Append(heading);
+  group_ = title;
   Localize([heading, title] { heading.Text(Tr(title)); });
 }
 
@@ -328,6 +393,10 @@ Card SettingsWindow::AddCard(Panel parent, const char* header, const char* descr
   parent.Children().Append(card.grid);
   // A button is read by its own text, which a name would replace.
   bool named = header && (control.try_as<ToggleSwitch>() || control.try_as<ComboBox>() || control.try_as<TextBox>());
+  if (header) {
+    settings_.push_back({header, Find<NavigationViewItem>(page_->first), card, {header, page_->second, group_, description ? description : ""}});
+    if (auto element = control.try_as<FrameworkElement>()) AddOptions(card, {to_string(unbox_value_or<hstring>(element.Tag(), L""))});
+  }
   Localize([card, header, description, control, named] {
     if (header) card.header.Text(Tr(header));
     if (named) Automation::AutomationProperties::SetName(control, Tr(header));
@@ -336,6 +405,106 @@ Card SettingsWindow::AddCard(Panel parent, const char* header, const char* descr
     card.description.Visibility(card.description.Text().empty() ? Visibility::Collapsed : Visibility::Visible);
   });
   return card;
+}
+
+void SettingsWindow::AddOptions(const Card& card, const std::vector<std::string>& options) {
+  auto setting = std::find_if(settings_.begin(), settings_.end(), [&](const Setting& each) { return each.card.grid == card.grid; });
+  setting->texts.insert(setting->texts.end(), options.begin(), options.end());
+}
+
+void SettingsWindow::BindSearch() {
+  search_ = Find<AutoSuggestBox>(L"Search");
+  Localize([this] {
+    search_.PlaceholderText(Tr("搜尋"));
+    Automation::AutomationProperties::SetName(search_, Tr("搜尋"));
+    ShowFound();
+  });
+  auto submit = [this] {
+    ShowFound();
+    if (!found_.empty()) OpenSetting(found_[0].second);
+  };
+  search_.TextChanged([this](auto&&, auto&&) {
+    ShowFound();
+    // The list opens by itself for what is typed in the box, not in the control over it (TypeNatively).
+    // shortcut: there the arrow keys do not go on to the list; pass them from EditKey if 1809 users ask.
+    if (WindowsBuild() < 18362) search_.IsSuggestionListOpen(search_.Items().Size() > 0);
+  });
+  // The settings its pages have may have changed since. Only the text box's focus: the list's own passes here too.
+  search_.GotFocus([this](auto&&, const RoutedEventArgs& args) {
+    if (args.OriginalSource().try_as<TextBox>()) ShowFound();
+  });
+  search_.QuerySubmitted([this, submit](auto&&, const AutoSuggestBoxQuerySubmittedEventArgs& args) {
+    if (!args.ChosenSuggestion()) return submit();
+    hstring chosen = unbox_value<hstring>(args.ChosenSuggestion());
+    for (const auto& [text, setting] : found_) {
+      if (text == chosen) return OpenSetting(setting);
+    }
+  });
+  search_.Loaded([this, submit, bound = false](auto&&, auto&&) mutable {
+    if (std::exchange(bound, true)) return;
+    std::function<void(const DependencyObject&)> bind = [&](const DependencyObject& parent) {
+      for (int i = 0; i < Media::VisualTreeHelper::GetChildrenCount(parent); i++) {
+        auto child = Media::VisualTreeHelper::GetChild(parent, i);
+        if (auto box = child.try_as<TextBox>()) TypeNatively(box, submit);
+        else bind(child);
+      }
+    };
+    bind(search_);
+  });
+}
+
+void SettingsWindow::ShowFound() {
+  found_.clear();
+  auto listed = single_threaded_observable_vector<IInspectable>();
+  std::string query = to_string(search_.Text());
+  // Not those their pages leave out for now: an exact match among them would leave out the near ones.
+  std::vector<size_t> shown;
+  std::string lines;
+  const auto host = Find<Grid>(L"PageHost");
+  for (size_t i = 0; i < settings_.size(); i++) {
+    const Setting& setting = settings_[i];
+    bool offered = setting.item.Visibility() == Visibility::Visible;
+    for (FrameworkElement at = setting.card.grid; offered && at && at.Parent() != host; at = at.Parent().try_as<FrameworkElement>())
+      offered = at.Visibility() == Visibility::Visible;
+    if (!offered) continue;
+    shown.push_back(i);
+    lines += SettingLine(setting.texts);
+  }
+  for (size_t line : FindSettings(query, lines)) {
+    const Setting& setting = settings_[shown[line]];
+    found_.emplace_back(Tr(setting.title) + L"\n" + unbox_value<hstring>(setting.item.Content()), shown[line]);
+    listed.Append(box_value(found_.back().first));
+  }
+  if (found_.empty() && query.find_first_not_of(' ') != query.npos) listed.Append(box_value(Tr("沒有符合的設定")));
+  // The same ones again would flash.
+  const auto items = search_.Items();
+  bool same = items.Size() == listed.Size();
+  for (uint32_t i = 0; same && i < listed.Size(); i++) same = unbox_value<hstring>(items.GetAt(i)) == unbox_value<hstring>(listed.GetAt(i));
+  if (!same) search_.ItemsSource(listed);
+}
+
+void SettingsWindow::OpenSetting(size_t index) {
+  const Setting& setting = settings_[index];
+  search_.IsSuggestionListOpen(false);
+  Find<NavigationView>(L"Pages").SelectedItem(setting.item);
+  if (showSubpage_) ShowPage(setting.item);  // from 關於's own sub page, still selected
+  // Once the page is laid out.
+  Windows::System::DispatcherQueue::GetForCurrentThread().TryEnqueue(Windows::System::DispatcherQueuePriority::Low, [this, card = setting.card] {
+    if (closed()) return;
+    card.grid.StartBringIntoView();
+    if (auto control = Input::FocusManager::FindFirstFocusableElement(card.grid).try_as<Control>()) control.Focus(FocusState::Keyboard);
+    LeaveEdit();
+    // A disabled setting takes no focus.
+    SolidColorBrush mark(Windows::UI::ViewManagement::UISettings().GetColorValue(Windows::UI::ViewManagement::UIColorType::Accent));
+    card.header.Foreground(mark);
+    DispatcherTimer timer;
+    timer.Interval(std::chrono::milliseconds(1500));
+    timer.Tick([card, mark](const IInspectable& sender, auto&&) {
+      sender.as<DispatcherTimer>().Stop();
+      if (card.header.Foreground() == mark) card.header.ClearValue(TextBlock::ForegroundProperty());  // not one opened again since
+    });
+    timer.Start();
+  });
 }
 
 ToggleSwitch SettingsWindow::Toggle() {
@@ -350,7 +519,12 @@ ToggleSwitch SettingsWindow::Toggle() {
 ComboBox SettingsWindow::Combo(std::vector<std::string> items, double minWidth) {
   ComboBox box;
   box.MinWidth(minWidth);
-  for (size_t i = 0; i < items.size(); i++) box.Items().Append(ComboBoxItem());
+  std::string options;
+  for (const std::string& item : items) {
+    box.Items().Append(ComboBoxItem());
+    options += item + '\t';
+  }
+  box.Tag(box_value(to_hstring(options)));  // for the search (AddCard)
   Localize([this, box, items] {
     for (uint32_t i = 0; i < items.size(); i++) box.Items().GetAt(i).as<ComboBoxItem>().Content(box_value(Tr(items[i].c_str())));
     Reselect(box, quiet_);
@@ -588,7 +762,7 @@ void SettingsWindow::BindSwatches(StackPanel panel, TextBlock nameText, bool bad
 }
 
 void SettingsWindow::BuildInputs() {
-  StackPanel page = Page(L"InputsPage");
+  StackPanel page = BeginPage(L"InputsItem");
   Group(page, "中文鍵盤");
   auto row = [](std::initializer_list<UIElement> children) {
     StackPanel panel;
@@ -609,6 +783,12 @@ void SettingsWindow::BuildInputs() {
     control.Spacing(8);
     control.Children().Append(toggle);
     control.Children().Append(selectors);
+    std::string names;
+    for (const InputMethod& choice : kInputMethods) {
+      names += std::string(choice.name) + '\t' + choice.layoutsTitle + '\t';
+      for (const char* layout : choice.layouts) names += std::string(layout) + '\t';
+    }
+    control.Tag(box_value(to_hstring(names)));
     Card card = AddCard(page, header, nullptr, control);
     BindLayout(method, layout, layoutName, fallback, same);
     Bind(toggle, onName, on);
@@ -635,7 +815,7 @@ void SettingsWindow::BuildInputs() {
   Group(page, "注音");
   auto boBan = Toggle(), omitTones = Toggle();
   cards_[L"BoBan"] = AddCard(page, "ㄅ半模式", "輸入聲調後用方向鍵選字，空白鍵翻頁", boBan);
-  cards_[L"OmitTones"] = AddCard(page, "省略聲調", "ㄕㄉㄜ 直接成「是的」", omitTones);
+  cards_[L"OmitTones"] = AddCard(page, "省略聲調", "ㄕㄉㄜ 直接成「是的」；關閉時 ㄞㄋㄧˇ 仍為「愛你」", omitTones);
   Group(page, "拼音與雙拼");
   auto digitPicks = Toggle(), shuangpinKeys = Toggle();
   cards_[L"DigitPicks"] = AddCard(page, "數字鍵選字", "開啟後無法用數字標聲調", digitPicks);
@@ -657,14 +837,16 @@ void SettingsWindow::BuildInputs() {
   Bind(omitTones, L"OmitTones", false);
 
   Group(page, "中文共用");
-  auto abbreviated = Toggle(), fuzzySounds = Toggle(), mixedInput = Toggle(), cjkSpacing = Toggle();
+  auto abbreviated = Toggle(), fuzzySounds = Toggle(), mixedInput = Toggle(), zhuyinKeys = Toggle(), cjkSpacing = Toggle();
   cards_[L"Abbreviated"] = AddCard(page, "簡拼", "ㄨㄇ 成「我們」", abbreviated);
   cards_[L"FuzzySounds"] = AddCard(page, "近似音", "ㄓ/ㄗ、ㄣ/ㄥ 等的字也列出", fuzzySounds);
-  cards_[L"MixedInput"] = AddCard(page, "中英混打", "中文模式直接輸入英文與中英混合詞，如 USB線、CP值、GitHub", mixedInput);
+  cards_[L"MixedInput"] = AddCard(page, "中英混打", "中文模式直接輸入英文與中英混合詞，如 USB線、CP值、GitHub。關閉後不自動辨識英文", mixedInput);
+  cards_[L"ZhuyinKeys"] = AddCard(page, "注音顯示按鍵", "組字區顯示按下的按鍵，注音列在候選視窗；拼不成注音的按鍵保留為英文", zhuyinKeys);
   cards_[L"CjkSpacing"] = AddCard(page, "中英間加空格", nullptr, cjkSpacing);
   Bind(abbreviated, L"Abbreviated", false);
   Bind(fuzzySounds, L"FuzzySounds", false);
   Bind(mixedInput, L"MixedInput", true);
+  Bind(zhuyinKeys, L"ZhuyinKeys", false);
   auto reconversion = Toggle();
   cards_[L"ZhuyinReconversion"] = AddCard(page, "送出後重選注音詞（Shift+Backspace）", nullptr, reconversion);
   Bind(reconversion, L"ZhuyinReconversion", false);
@@ -672,7 +854,7 @@ void SettingsWindow::BuildInputs() {
 }
 
 void SettingsWindow::BuildEnglish() {
-  StackPanel page = Page(L"EnglishPage");
+  StackPanel page = BeginPage(L"EnglishItem");
   Group(page, "英文設定");
   auto englishMode = Toggle(), capsLockToggle = Toggle(), englishPhraseFirst = Toggle();
   AddCard(page, "啟用", "關閉後，切換語言時會略過英文", englishMode);
@@ -684,7 +866,7 @@ void SettingsWindow::BuildEnglish() {
 }
 
 void SettingsWindow::BuildJapanese() {
-  StackPanel page = Page(L"JapanesePage");
+  StackPanel page = BeginPage(L"JapaneseItem");
   Group(page, "日文設定");
   japanese_ = Combo({"關閉", "羅馬字（shi：し）", "注音（ㄒㄧ：し）", "JIS かな（d：し）"});
   auto japanese = japanese_;
@@ -698,14 +880,15 @@ void SettingsWindow::BuildJapanese() {
 }
 
 void SettingsWindow::BuildGeneral() {
-  StackPanel page = Page(L"GeneralPage");
+  StackPanel page = BeginPage(L"GeneralItem");
   ComboBox interfacePicker;
   interfacePicker.MinWidth(280);
-  AddCard(page, "介面語言", "設定、選單和提示的顯示語言，不影響輸入方式。", interfacePicker);
+  AddOptions(AddCard(page, "介面語言", "設定、選單和提示的顯示語言，不影響輸入方式。", interfacePicker),
+             {std::begin(kLanguageNames), std::end(kLanguageNames)});
   BindLanguagePicker(*this, interfacePicker);
   Group(page, "應用程式");
   auto modePerApp = Toggle(), showModeOnFocus = Toggle();
-  cards_[L"ModePerApp"] = AddCard(page, "記住各 App 的輸入狀態", "切回 App 時恢復輸入語言、繁簡及全半形狀態", modePerApp);
+  cards_[L"ModePerApp"] = AddCard(page, "記住各 App 的輸入狀態", "返回應用程式時，恢復原先的輸入語言、繁簡及全半形狀態", modePerApp);
   cards_[L"ShowModeOnFocus"] = AddCard(page, "聚焦時顯示輸入模式", "切換視窗或點入輸入框時，顯示目前的輸入模式", showModeOnFocus);
   Group(page, "日期");
   auto juche = Toggle();
@@ -715,8 +898,157 @@ void SettingsWindow::BuildGeneral() {
   Bind(juche, L"Juche", false);
 }
 
+void SettingsWindow::BuildGames() {
+  StackPanel page = BeginPage(L"GamesItem");
+  auto gameMode = Toggle();
+  AddCard(page, "遊戲模式（Alpha）", "在遊戲中停用輸入法，僅於聊天時恢復。此功能仍在 Alpha 測試階段，部分遊戲可能偵測有誤。", gameMode);
+  Bind(gameMode, L"GameMode", false);
+  TextBlock chatHint = Text(L"", StyleNamed(L"Secondary"));
+  page.Children().Append(chatHint);
+  Group(page, "遊戲");
+  Button addGame = TextButton("加入遊戲…");
+  addGame.Click([this, addGame](auto&&, auto&&) { AddGame(addGame); });
+  page.Children().Append(addGame);
+  noGames_ = Text(L"", StyleNamed(L"Secondary"));
+  page.Children().Append(noGames_);
+  games_ = StackPanel();
+  games_.Spacing(4);
+  page.Children().Append(games_);
+  Localize([this, chatHint] {
+    chatHint.Text(Tr("按下遊戲的聊天鍵後開始輸入，按 Enter 傳送或按 Esc 取消後結束。單按右 Shift 也可開始或結束輸入。"));
+    noGames_.Text(Tr("執行過的遊戲會自動列於此處。若遊戲未自動列出，請按「加入遊戲…」並選擇其執行檔。"));
+    shownGames_.reset();
+    ShowGames();
+  });
+  showDefaults_.push_back([this] { ShowGames(); });
+}
+
+static void Slide(const Media::TranslateTransform& what, double to, bool animated) {
+  animated = animated && winrt::Windows::UI::ViewManagement::UISettings().AnimationsEnabled();
+  Media::Animation::DoubleAnimation slide;
+  slide.To(to);
+  slide.Duration(DurationHelper::FromTimeSpan(std::chrono::milliseconds(animated ? 167 : 0)));
+  slide.EnableDependentAnimation(true);
+  slide.EasingFunction(Media::Animation::CubicEase());  // out, by default
+  Media::Animation::Storyboard::SetTarget(slide, what);
+  Media::Animation::Storyboard::SetTargetProperty(slide, L"X");
+  Media::Animation::Storyboard storyboard;
+  storyboard.Children().Append(slide);
+  storyboard.Begin();
+}
+
+// 自訂標點寬度: a button for each mark, filled for full-width and on the left half only for half-width, as the mode
+// badge draws 全半形. HalfWidthMarks has a bit per mark (kWidthMarks).
+void SettingsWindow::BindWidthMarks(StackPanel panel, ComboBox controlPunctuation) {
+  const int fallback = Settings::DefaultValue(ProjectKey::Setting::kHalfWidthMarks);
+  auto half = std::make_shared<int>(Read(L"HalfWidthMarks", fallback));
+  auto parts = std::make_shared<std::vector<std::function<void()>>>();
+  auto show = [parts] {
+    for (const auto& part : *parts) part();
+  };
+  // The other marks stay as saved, maybe by another window.
+  auto save = [half, show, fallback](int bits, bool toHalf) {
+    const int saved = Read(L"HalfWidthMarks", fallback);
+    *half = toHalf ? saved | bits : saved & ~bits;
+    Write(L"HalfWidthMarks", *half);
+    show();
+  };
+  auto addText = [this, parts](Panel parent, const char* source, const wchar_t* style) {
+    TextBlock text;
+    text.Style(StyleNamed(style));
+    text.TextWrapping(TextWrapping::Wrap);
+    parts->push_back([text, source] { text.Text(Tr(source)); });
+    parent.Children().Append(text);
+    return text;
+  };
+  const int count = static_cast<int>(std::size(kWidthMarks));
+  for (int first : {0, kPunctuationMarks}) {
+    const int last = first ? count : kPunctuationMarks, bits = (1 << last) - (1 << first);
+    StackPanel line;
+    line.Orientation(Orientation::Horizontal);
+    line.Spacing(12);
+    addText(line, first ? "符號" : "標點", L"Secondary").VerticalAlignment(VerticalAlignment::Center);
+    for (bool toHalf : {false, true}) {
+      HyperlinkButton all;
+      all.Click([save, bits, toHalf](auto&&, auto&&) { save(bits, toHalf); });
+      parts->push_back([all, half, bits, first, toHalf] {
+        hstring label = Tr(toHalf ? "全部半形" : "全部全形");
+        all.Content(box_value(label));
+        Automation::AutomationProperties::SetName(all, Tr(first ? "符號" : "標點") + L" " + label);
+        all.IsEnabled((*half & bits) != (toHalf ? bits : 0));
+      });
+      line.Children().Append(all);
+    }
+    panel.Children().Append(line);
+    VariableSizedWrapGrid boxes;
+    boxes.Orientation(Orientation::Horizontal);
+    boxes.ItemWidth(52);
+    boxes.ItemHeight(52);
+    if (first) boxes.MaximumRowsOrColumns(6);  // two lines, which the page's width would leave uneven
+    for (int i = first; i < last; i++) {
+      const auto& mark = kWidthMarks[i];
+      for (size_t n = 0; n < std::strlen(mark[1]); n++) {
+        const double width = 44;
+        Media::TranslateTransform filled, place;
+        Media::RectangleGeometry shown;
+        shown.Rect({0, 0, static_cast<float>(width), static_cast<float>(width)});
+        shown.Transform(filled);
+        Shapes::Rectangle fill;
+        fill.Style(Resource(L"MarkFill"));
+        fill.Clip(shown);
+        TextBlock text;
+        text.Style(Resource(L"MarkOnFill"));
+        text.RenderTransform(place);
+        Grid content;
+        content.Children().Append(fill);
+        content.Children().Append(text);
+        Button button;
+        button.Width(width);
+        button.Height(44);
+        button.Padding(ThicknessHelper::FromUniformLength(0));
+        button.BorderThickness(ThicknessHelper::FromUniformLength(0));
+        button.HorizontalContentAlignment(HorizontalAlignment::Stretch);
+        button.VerticalContentAlignment(VerticalAlignment::Stretch);
+        button.Content(content);
+        auto shade = [fill](const IInspectable& sender, auto&&) {  // the fill covers the button's own shades
+          auto button = sender.as<Button>();
+          fill.Opacity(!button.IsEnabled() ? 0.4 : button.IsPressed() ? 0.8 : button.IsPointerOver() ? 0.9 : 1);
+        };
+        button.IsEnabledChanged(shade);
+        button.RegisterPropertyChangedCallback(Controls::Primitives::ButtonBase::IsPressedProperty(), shade);
+        button.RegisterPropertyChangedCallback(Controls::Primitives::ButtonBase::IsPointerOverProperty(), shade);
+        button.HorizontalAlignment(HorizontalAlignment::Left);
+        button.VerticalAlignment(VerticalAlignment::Top);
+        button.Click([half, save, i](auto&&, auto&&) { save(1 << i, !(*half >> i & 1)); });
+        parts->push_back([half, i, n, &mark, width, filled, place, text, button] {
+          const bool isHalf = *half >> i & 1;
+          text.Text(to_hstring(ProjectKey::WidthMarkCharacter(mark, isHalf, n)));
+          Slide(filled, isHalf ? -width / 2 : 0, button.IsLoaded());
+          Slide(place, isHalf ? -width / 4 : 0, button.IsLoaded());
+          hstring name = Tr(isHalf ? "%s：半形" : "%s：全形", std::wstring(Tr(mark[2])));
+          ToolTipService::SetToolTip(button, box_value(name));
+          Automation::AutomationProperties::SetName(button, name);
+        });
+        boxes.Children().Append(button);
+      }
+    }
+    panel.Children().Append(boxes);
+  }
+  addText(panel, "引號、書名號、頓號和刪節號僅支援全形。", L"Secondary");
+  TextBlock control = addText(panel, "標點組合鍵設為 Ctrl 時，在注音模式按 Shift+標點鍵可輸入 < > ? : ! \"，寬度依此處的設定。", L"Secondary");
+  parts->push_back([control, controlPunctuation] {
+    control.Visibility(controlPunctuation.SelectedIndex() == 1 ? Visibility::Visible : Visibility::Collapsed);
+  });
+  controlPunctuation.SelectionChanged([show](auto&&, auto&&) { show(); });
+  Localize(show);
+  showDefaults_.push_back([half, show, fallback] {
+    *half = fallback;
+    show();
+  });
+}
+
 void SettingsWindow::BuildMode() {
-  StackPanel page = Page(L"ModePage");
+  StackPanel page = BeginPage(L"ModeItem");
   Group(page, "切換語言");
   auto shiftToggle = Toggle();
   cards_[L"ShiftToggle"] = AddCard(page, "單按 Shift 切換語言", "單按回到上次使用的語言，連按可輪流切換已啟用的語言", shiftToggle);
@@ -727,34 +1059,56 @@ void SettingsWindow::BuildMode() {
   ToggleButton simplifiedKey;
   simplifiedKey.MinWidth(160);
   cards_[L"SimplifiedToggle"] = AddCard(page, "快捷鍵切換繁簡", "繁體中文與簡體中文都啟用時可用", simplifiedToggle);
-  cards_[L"SimplifiedKey"] = AddCard(page, "繁簡切換鍵", "點擊後按下想設定的組合鍵或功能鍵（Esc 取消）", simplifiedKey);
+  cards_[L"SimplifiedKey"] = AddCard(page, "繁簡切換鍵", "點選後按下組合鍵或功能鍵（按 Esc 取消）", simplifiedKey);
   Group(page, "全半形");
   auto fullWidthToggle = Toggle();
-  AddCard(page, "Shift+Space 切換全形", "全形時英數與符號打成全形", fullWidthToggle);
+  AddCard(page, "Shift+Space 切換全形", "全形模式下，英數字元與符號以全形輸入", fullWidthToggle);
   Group(page, "標點符號");
   auto controlPunctuation = Combo({"Shift", "Ctrl"});
-  AddCard(page, "標點組合鍵", "中文模式下搭配標點鍵輸入全形標點；選 Ctrl 時，Shift+標點鍵輸入半形", controlPunctuation);
-  auto halfWidthPunctuation = Toggle();
-  cards_[L"HalfWidthPunctuation"] = AddCard(page, "半形標點", nullptr, halfWidthPunctuation);
+  AddCard(page, "標點組合鍵", "中文模式下搭配標點鍵輸入中文標點；選 Ctrl 時，注音的 Shift+標點鍵輸入鍵面上的符號", controlPunctuation);
+  auto halfWidthPunctuation = Combo({"全形", "半形", "自訂"});
+  StackPanel widthMarks;
+  cards_[L"HalfWidthPunctuation"] = AddCard(page, "標點寬度", "設定中文模式的標點寬度。選擇「自訂」可逐一設定。", halfWidthPunctuation);
+  Card widthMarksCard = cards_[L"HalfWidthMarks"] = AddCard(page, "自訂標點寬度", "選取符號可切換寬度。底色填滿表示全形，僅填滿左半部表示半形。", widthMarks);
+  auto backslashKey = Toggle();
+  cards_[L"BackslashKey"] = AddCard(page, "\\ 鍵輸入反斜線", nullptr, backslashKey);
+  auto symbolKeyboard = Toggle();
+  AddCard(page, "鍵盤式符號表", "按 ` 開啟鍵盤式符號表，按 Tab 切換頁面；關閉時顯示清單式符號表", symbolKeyboard);
+  Button editSymbols = TextButton("編輯…");
+  Button resetSymbols = TextButton("還原預設");
+  editSymbols.Click([this, editSymbols](auto&&, auto&&) { OpenSymbolKeyboardFile(editSymbols); });
+  resetSymbols.Click([this, resetSymbols](auto&&, auto&&) { ResetSymbolKeyboardFile(resetSymbols); });
+  StackPanel symbolButtons;
+  symbolButtons.Orientation(Orientation::Horizontal);
+  symbolButtons.Spacing(8);
+  symbolButtons.Children().Append(editSymbols);
+  symbolButtons.Children().Append(resetSymbols);
+  cards_[L"SymbolKeyboardEdit"] = AddCard(page, "自訂鍵盤符號表", "編輯各鍵符號或新增分頁，存檔後下次按 ` 生效", symbolButtons);
   Group(page, "表情符號");
   auto emojiList = Toggle();
   ToggleButton emojiKey;
   emojiKey.MinWidth(160);
   Card emojiListCard = AddCard(page, "表情符號表", nullptr, emojiList);
-  Card emojiKeyCard = AddCard(page, "表情符號表鍵", "點擊後按下想設定的組合鍵或功能鍵（Esc 取消）", emojiKey);
+  Card emojiKeyCard = AddCard(page, "表情符號表鍵", "點選後按下組合鍵或功能鍵（按 Esc 取消）", emojiKey);
   Group(page, "跨語言轉換（Tab）");
   auto englishToZhuyin = Toggle(), zhuyinToEnglish = Toggle(), tabSwitchesMode = Toggle();
   cards_[L"EnglishToZhuyin"] = AddCard(page, "英文轉中文或日文", "用英文輸入 ji3，按 Tab 成「我」，開日文時 kitte 成「切手」", englishToZhuyin);
-  AddCard(page, "中文或日文轉英文", "中文或日文（羅馬字）模式打的 hello 按 Tab 成英文，注音也列入候選", zhuyinToEnglish);
+  cards_[L"ZhuyinToEnglish"] = AddCard(page, "中文或日文轉英文", "中文或日文（羅馬字）模式打的 hello 按 Tab 成英文，注音也列入候選", zhuyinToEnglish);
   cards_[L"TabSwitchesMode"] = AddCard(page, "轉換後切換語言", nullptr, tabSwitchesMode);
 
   Bind(shiftToggle, L"ShiftToggle");
   Bind(shiftSide, L"ShiftSide", 0);
   Bind(simplifiedToggle, L"SimplifiedToggle", false);
   BindHotkey(simplifiedKey, kSimplifiedKeyValue, kSimplifiedModifiersValue, kDefaultSimplifiedVk, kDefaultSimplifiedMods, false);
-  Bind(fullWidthToggle, L"FullWidthToggle");
+  Bind(fullWidthToggle, L"FullWidthToggle", false);
   Bind(controlPunctuation, L"ControlPunctuation", 1);
-  Bind(halfWidthPunctuation, L"HalfWidthPunctuation", false);
+  Bind(halfWidthPunctuation, L"HalfWidthPunctuation", 0);
+  auto showWidthMarks = [halfWidthPunctuation, widthMarksCard] { widthMarksCard.Show(halfWidthPunctuation.SelectedIndex() == 2); };
+  halfWidthPunctuation.SelectionChanged([showWidthMarks](auto&&, auto&&) { showWidthMarks(); });
+  showWidthMarks();
+  BindWidthMarks(widthMarks, controlPunctuation);
+  Bind(backslashKey, L"BackslashKey", false);
+  Bind(symbolKeyboard, L"SymbolKeyboard", false);
   Bind(emojiList, L"EmojiList", false);
   // 表情符號表's description names the key that opens it.
   auto updateEmoji = [emojiList, emojiListCard, emojiKeyCard] {
@@ -762,8 +1116,8 @@ void SettingsWindow::BuildMode() {
     int vk = Read(kEmojiKeyValue, kDefaultEmojiVk);
     if (vk == 0) vk = kDefaultEmojiVk;
     int mods = Read(kEmojiModifiersValue, kDefaultEmojiMods) & kModMask;
-    emojiListCard.description.Text(vk == kDefaultEmojiVk && mods == kDefaultEmojiMods ? Tr("按 ~ 開啟；關閉時直接打出～")
-                                                                                      : Tr("按 %s 開啟；~ 直接打出～", FormatHotkey(vk, mods)));
+    emojiListCard.description.Text(vk == kDefaultEmojiVk && mods == kDefaultEmojiMods ? Tr("按 ~ 開啟。停用此功能時，按 ~ 直接輸入～。")
+                                                                                      : Tr("按 %s 開啟。按 ~ 直接輸入～。", FormatHotkey(vk, mods)));
     emojiListCard.description.Visibility(Visibility::Visible);
   };
   emojiList.Toggled([updateEmoji](auto&&, auto&&) { updateEmoji(); });
@@ -778,7 +1132,7 @@ void SettingsWindow::BuildMode() {
 void SettingsWindow::BuildVoice() {
 #ifdef PROJECTKEY_ADVANCED_MODEL
   Find<NavigationViewItem>(L"VoiceItem").Visibility(Visibility::Visible);
-  StackPanel page = Page(L"VoicePage");
+  StackPanel page = BeginPage(L"VoiceItem");
   Group(page, "錄音");
   auto dictation = Toggle();
   ToggleButton dictationKey;
@@ -786,23 +1140,26 @@ void SettingsWindow::BuildVoice() {
   ComboBox microphone;
   microphone.MinWidth(280);
   AddCard(page, "語音輸入（Beta）", "按住語音輸入鍵說話，放開後輸入；連按兩下則持續錄音", dictation);
-  cards_[L"DictationKey"] = AddCard(page, "語音輸入鍵", "點擊後按下想設定的單鍵或組合鍵（Esc 取消）；開啟語音輸入時，這個鍵只用來錄音，App 收不到", dictationKey);
+  cards_[L"DictationKey"] = AddCard(page, "語音輸入鍵", "點選後按下單鍵或組合鍵（按 Esc 取消）。啟用語音輸入時，此按鍵專供錄音，不會傳送至應用程式。", dictationKey);
   cards_[L"Microphone"] = AddCard(page, "麥克風", nullptr, microphone);
   Group(page, "辨識模型");
+  StackPanel choice;  // hidden as one, as the page's spacing counts each hidden card
+  choice.Spacing(12);
+  page.Children().Append(choice);
   auto automatic = Toggle();
-  AddCard(page, "依輸入模式自動選擇", "自動選擇時，中文用台灣黑熊，英文與日文用 Qwen3-ASR。只下載一個時，各模式都用該模型。", automatic);
+  AddCard(choice, "依輸入模式自動選擇", "自動選擇時，中文用台灣黑熊，英文與日文用 Qwen3-ASR。", automatic);
   int legacy = std::clamp(Read(L"SpeechModel", 2), 0, 2);
   Bind(automatic, L"AutomaticSpeech", legacy == 2);
   automatic.Toggled([this](auto&&, auto&&) {
-    if (!quiet_) SendToServer(Request::kReloadModels);
+    if (!quiet_) SendToServer(Request::kReloadSpeech);
   });
   showDefaults_.push_back([automatic] { automatic.IsOn(true); });
   auto language = [&](const wchar_t* key, const char* label, int fallback) {
     auto box = Combo({"台灣黑熊", "Qwen3-ASR"});
-    cards_[key] = AddCard(page, label, nullptr, box);
+    cards_[key] = AddCard(choice, label, nullptr, box);
     Bind(box, key, legacy == 2 ? fallback : legacy);
     box.SelectionChanged([this, automatic](auto&&, auto&&) {
-      if (!quiet_ && !automatic.IsOn()) SendToServer(Request::kReloadModels);
+      if (!quiet_ && !automatic.IsOn()) SendToServer(Request::kReloadSpeech);
     });
     showDefaults_.push_back([box, fallback] { box.SelectedIndex(fallback); });
   };
@@ -813,19 +1170,70 @@ void SettingsWindow::BuildVoice() {
   Card qwen = AddCard(page, "Qwen3-ASR 0.6B", "約 1 GB");
   Bind(dictation, L"Dictation", false);
   dictation.Toggled([this](auto&&, auto&&) {
-    if (!quiet_) SendToServer(Request::kReloadModels);  // which turns dictation on or off
+    if (!quiet_) SendToServer(Request::kReloadSpeech);  // which turns dictation on or off
   });
   BindHotkey(dictationKey, kDictationKeyValue, kDictationModifiersValue, kDefaultDictationVk, 0, true);
-  CheckForReleases(AddOnRow(*this, blackBear.slot, kBlackBear));
-  CheckForReleases(AddOnRow(*this, qwen.slot, kQwen));
-  ListMicrophones(microphone);
+  // With one downloaded every mode uses it (ResolveSpeechModel), so there is a choice only with both.
+  auto showChoice = [choice] {
+    bool both = !AddOnVersion(kBlackBear).empty() && !AddOnVersion(kQwen).empty();
+    choice.Visibility(both ? Visibility::Visible : Visibility::Collapsed);
+  };
+  auto blackBearRow = AddOnRow(*this, blackBear.slot, kBlackBear), qwenRow = AddOnRow(*this, qwen.slot, kQwen);
+  blackBearRow->shown = qwenRow->shown = showChoice;
+  CheckForReleases(blackBearRow);
+  CheckForReleases(qwenRow);
+  ListMicrophones(microphone, cards_[L"Microphone"]);
   showDefaults_.push_back([microphone] { microphone.SelectedIndex(0); });
 #endif
 }
 
+void SettingsWindow::BuildOcr() {
+  StackPanel page = BeginPage(L"OcrItem");
+  Group(page, "螢幕擷取");
+  auto ocr = Toggle();
+  ToggleButton ocrKey;
+  ocrKey.MinWidth(160);
+  Button ocrKeyReset = TextButton("重設");
+  StackPanel ocrKeyRow;
+  ocrKeyRow.Orientation(Orientation::Horizontal);
+  ocrKeyRow.Spacing(8);
+  ocrKeyRow.Children().Append(ocrKey);
+  ocrKeyRow.Children().Append(ocrKeyReset);
+  auto action = Combo({"複製到剪貼簿", "複製並輸入至游標處", "僅輸入至游標處"});
+  auto keepBreaks = Toggle();
+  auto qrCode = Toggle();
+  AddCard(page, "啟用螢幕取字（OCR）", "框選螢幕區域辨識文字或 QR Code，放開後自動複製到剪貼簿", ocr);
+  cards_[L"OcrKey"] = AddCard(page, "螢幕取字快捷鍵", "點選後按下組合鍵或功能鍵（按 Esc 取消）", ocrKeyRow);
+  cards_[L"OcrAction"] = AddCard(page, "辨識後動作", nullptr, action);
+  cards_[L"OcrKeepLineBreaks"] = AddCard(page, "保留換行", "辨識多行文字時保留原有換行；仍可在結果通知中單次切換", keepBreaks);
+  cards_[L"OcrQrCode"] = AddCard(page, "同時辨識 QR Code", "框選區域內含 QR Code 時自動解碼內容，網址可在通知中開啟", qrCode);
+  Group(page, "辨識引擎");
+  auto engine = Combo({"系統內建", "本機離線模型"});
+  cards_[L"OcrEngine"] = AddCard(page, "辨識引擎", "使用作業系統內建的文字辨識，或切換為下載的本機離線模型", engine);
+  Card modelCard = AddCard(page, "本機 OCR 模型", "可選下載，提供跨平台一致的中文、英文與日文辨識；約 25 MB");
+  Bind(ocr, L"Ocr", false);
+  Bind(action, L"OcrAction", 0);
+  Bind(keepBreaks, L"OcrKeepLineBreaks", true);
+  Bind(qrCode, L"OcrQrCode", true);
+  Bind(engine, L"OcrEngine", 0);
+  ocr.Toggled([this](auto&&, auto&&) {
+    if (!quiet_) SendToServer(Request::kReloadOcr);
+  });
+  engine.SelectionChanged([this](auto&&, auto&&) {
+    if (!quiet_) SendToServer(Request::kReloadOcr);
+  });
+  auto resetOcrKey = BindHotkey(ocrKey, kOcrKeyValue, kOcrModifiersValue, kDefaultOcrVk, kDefaultOcrMods, false,
+                                [this] {
+                                  if (!quiet_) SendToServer(Request::kReloadOcr);
+                                },
+                                /*allowGlobalKeys=*/true);
+  ocrKeyReset.Click([resetOcrKey](auto&&, auto&&) { resetOcrKey(); });
+  CheckForReleases(AddOnRow(*this, modelCard.slot, kOcrModel));
+}
+
 // 麥克風: 跟隨系統, saved as no value, then the microphones by the name the server opens them by
 // (their endpoints' friendly names, core/engine/speech/Microphone.h), and the saved one while it is unplugged.
-fire_and_forget SettingsWindow::ListMicrophones(ComboBox picker) {
+fire_and_forget SettingsWindow::ListMicrophones(ComboBox picker, Card card) {
   std::wstring saved = ReadText(L"Microphone");
   std::vector<std::wstring> names;
   try {
@@ -838,7 +1246,12 @@ fire_and_forget SettingsWindow::ListMicrophones(ComboBox picker) {
   if (!saved.empty() && std::find(names.begin(), names.end(), saved) == names.end()) names.push_back(saved);
   ComboBoxItem system;
   picker.Items().Append(system);
-  for (const std::wstring& name : names) picker.Items().Append(box_value(hstring(name)));
+  AddOptions(card, {"跟隨系統"});
+  for (const std::wstring& name : names) {
+    picker.Items().Append(box_value(hstring(name)));
+    AddOptions(card, {to_string(name)});
+  }
+  if (search_) ShowFound();  // not while the window is still being built
   // 跟隨系統 when nothing is saved; a saved one is listed.
   picker.SelectedIndex(saved.empty() ? 0 : static_cast<int>(std::find(names.begin(), names.end(), saved) - names.begin()) + 1);
   Localize([this, system, picker] {
@@ -854,14 +1267,14 @@ fire_and_forget SettingsWindow::ListMicrophones(ComboBox picker) {
 }
 
 void SettingsWindow::BuildWindow() {
-  StackPanel page = Page(L"WindowPage");
+  StackPanel page = BeginPage(L"WindowItem");
   Group(page, "顯示與排列");
   auto typingCandidates = Toggle();
   auto vertical = Combo({"橫式", "直式"});
   auto gridColumns = Combo({"6", "7", "8", "9"});
   auto rowWidth = Combo({"自動", "固定"});
   cards_[L"TypingCandidates"] = AddCard(page, "輸入時顯示候選字", "關閉後可按 ↓ 選字，整句預覽仍依下方設定顯示", typingCandidates);
-  AddCard(page, "候選字排列", "直式一行一個候選字，↑↓ 選字，←→ 換頁", vertical);
+  AddCard(page, "候選字排列", "直式一行一個候選字，↑↓ 選字，→ 展開", vertical);
   AddCard(page, "每列欄數", nullptr, gridColumns);
   cards_[L"RowWidth"] = AddCard(page, "候選列寬度", "自動隨候選字長短排列；固定時每格等寬", rowWidth);
   Group(page, "顏色與效果");
@@ -881,27 +1294,35 @@ void SettingsWindow::BuildWindow() {
   };
   StackPanel themeColors{nullptr}, badgeColors{nullptr};
   TextBlock themeColorName{nullptr}, badgeColorName{nullptr};
-  AddCard(page, "主題色", nullptr, swatches(themeColors, themeColorName));
+  auto names = [](std::span<const ColorChoice> choices) {
+    std::vector<std::string> names;
+    for (const ColorChoice& choice : choices) names.push_back(choice.name);
+    return names;
+  };
+  AddOptions(AddCard(page, "主題色", nullptr, swatches(themeColors, themeColorName)), names(kThemeColors));
   themeColorName.Style(StyleNamed(L"Caption"));
   auto showModeBadge = Toggle(), showWidthFill = Toggle();
   AddCard(page, "顯示切換提示", "切換語言、全半形或繁簡時，在游標旁顯示目前的模式", showModeBadge);
   cards_[L"BadgeColor"] = AddCard(page, "切換提示色", "切換語言或全形時的浮動提示顏色", swatches(badgeColors, badgeColorName));
+  AddOptions(cards_[L"BadgeColor"], names(kBadgeColors));
   badgeColorName.Style(StyleNamed(L"Caption"));
   cards_[L"ShowWidthFill"] = AddCard(page, "顯示全半形底色", "關閉後，浮動提示只顯示語言圖示，仍可切換全半形", showWidthFill);
   Group(page, "整句預覽");
   auto proofPreview = Combo({"永遠", "有可疑字時", "關閉"});
   auto choosingProof = Combo({"永遠", "有可疑字時", "關閉"});
   auto inputWindow = Toggle();
+  auto inputWindowScale = Combo({"80%", "100%", "120%", "150%", "175%", "200%"});
   cards_[L"ProofPreview"] = AddCard(page, "輸入時", "候選視窗上方列出整句，標出可疑字", proofPreview);
   cards_[L"ChoosingProof"] = AddCard(page, "選字時", nullptr, choosingProof);
   AddCard(page, "獨立輸入視窗", "整句只顯示在候選視窗，App 內先放一個空白", inputWindow);
+  cards_[L"InputWindowScale"] = AddCard(page, "獨立輸入視窗縮放比例", "調整獨立輸入視窗的顯示大小，不影響候選字視窗", inputWindowScale);
 
   Bind(typingCandidates, L"TypingCandidates", true);
   Bind(vertical, L"Vertical", 0);
   Bind(gridColumns, L"GridColumns", 0);
   Bind(rowWidth, L"RowWidth", 0);
   Bind(appearance, L"Appearance", 5, {5, 4, 0, 1});
-  // Mica and Mica Alt, chosen on Windows 11, draw as Acrylic here (CandidateWindow.cpp, MaterialOf).
+  // Mica and Mica Alt, chosen on Windows 11, draw as Acrylic here (Common/Win.h, MaterialOf).
   if (int stored = Read(L"Appearance", 5); stored == 2 || stored == 3) {
     quiet_ = true;
     appearance.SelectedIndex(3);
@@ -910,20 +1331,20 @@ void SettingsWindow::BuildWindow() {
   BindSwatches(themeColors, themeColorName, false);
   Bind(showModeBadge, L"ShowModeBadge", true);
   BindSwatches(badgeColors, badgeColorName, true);
-  Bind(showWidthFill, L"ShowWidthFill", true);
+  Bind(showWidthFill, L"ShowWidthFill", false);
   Bind(proofPreview, L"ProofPreview", 2);
   Bind(choosingProof, L"ChoosingProof", 2);
   Bind(inputWindow, L"InputWindow", false);
+  Bind(inputWindowScale, L"InputWindowScale", 100, {80, 100, 120, 150, 175, 200});
 }
 
 void SettingsWindow::BuildChoose() {
-  StackPanel page = Page(L"ChoosePage");
+  StackPanel page = BeginPage(L"ChooseItem");
   Group(page, "選字行為");
   auto candidatePosition = Combo({"游標後（Windows）", "游標前（macOS）"});
-  auto nextDoubtful = Toggle(), associatedPhrases = Toggle();
+  auto nextDoubtful = Toggle();
   cards_[L"CandidatePosition"] = AddCard(page, "選字起點", "開啟選字時，先選游標前或游標後的詞", candidatePosition);
   cards_[L"NextDoubtful"] = AddCard(page, "選完跳到下一個可疑處", "選字後移到下一個可能選錯的字", nextDoubtful);
-  cards_[L"AssociatedPhrases"] = AddCard(page, "聯想詞", "送出後列出常接的詞，Shift 加數字選取", associatedPhrases);
   Group(page, "操作方式");
   auto selectionKeys = Combo({"123456789", "asdfghjkl", "asdfgzxcvb", "自訂"});
   TextBox customKeys;
@@ -931,21 +1352,20 @@ void SettingsWindow::BuildChoose() {
   customKeys.MaxLength(9);
   customKeys.PlaceholderText(L"asdfghjkl");
   auto keypadPicks = Toggle(), wheel = Toggle();
-  AddCard(page, "選字鍵", "選字時用這些鍵選取；設為字母時，選字中按這些字母不會接著打字", selectionKeys);
+  AddCard(page, "選字鍵", "使用指定按鍵選取候選字。選字期間，指定的字母鍵僅用於選字。", selectionKeys);
   Card customKeysCard = AddCard(page, "自訂選字鍵", nullptr, customKeys);
-  cards_[L"KeypadPicks"] = AddCard(page, "數字鍵盤選字", "打字時用數字鍵盤選候選列的字", keypadPicks);
+  cards_[L"KeypadPicks"] = AddCard(page, "數字鍵盤選字", "輸入時可使用數字鍵盤選取候選字", keypadPicks);
   AddCard(page, "滾輪捲動候選列", "暫不支援", wheel).Enable(false);
   Group(page, "組字與送出");
   auto spaceAction = Combo({"選字", "輸入空白", "送出整句", "無動作"});
   auto returnAction = Combo({"原樣送出", "送出整句"});
   auto addWordCursor = Combo({"移到選取尾端", "移到句尾", "停在原地"});
-  cards_[L"SpaceAction"] = AddCard(page, "空白鍵", "組字時按空白鍵的動作；注音還沒打完時一律當作一聲，選「無動作」時按 ↓ 選字", spaceAction);
+  cards_[L"SpaceAction"] = AddCard(page, "空白鍵", "設定組字時的空白鍵功能。注音尚未輸入完整時，空白鍵一律輸入第一聲。選擇「無動作」時，按 ↓ 選字。", spaceAction);
   cards_[L"ReturnAction"] = AddCard(page, "Enter 鍵", "組字時按 Enter 的動作；送出整句會把沒加聲調的音節也換成字", returnAction);
   cards_[L"AddWordCursor"] = AddCard(page, "加詞後游標", "組字時用 Shift+方向鍵加入自訂詞後的游標位置", addWordCursor);
 
   Bind(candidatePosition, L"CandidatePosition", 0);
   Bind(nextDoubtful, L"NextDoubtful");
-  Bind(associatedPhrases, L"AssociatedPhrases", false);
   Bind(selectionKeys, L"SelectionKeys", 0);
   auto showCustomKeys = [selectionKeys, customKeysCard] { customKeysCard.Show(selectionKeys.SelectedIndex() == 3); };
   selectionKeys.SelectionChanged([showCustomKeys](auto&&, auto&&) { showCustomKeys(); });
@@ -962,14 +1382,14 @@ void SettingsWindow::BuildChoose() {
     if (!keys.empty() && error.empty()) WriteText(customKeysName.c_str(), std::wstring(customKeys.Text()));
   });
   showDefaults_.push_back([customKeys] { customKeys.Text(L""); });
-  Bind(keypadPicks, L"KeypadPicks");
+  Bind(keypadPicks, L"KeypadPicks", false);
   Bind(spaceAction, L"SpaceAction", 0);
   Bind(returnAction, L"ReturnAction", 0);
   Bind(addWordCursor, L"AddWordCursor", 0);
 }
 
 void SettingsWindow::BuildWords(const wchar_t* editFile) {
-  StackPanel page = Page(L"WordsPage");
+  StackPanel page = BeginPage(L"WordsItem");
   Group(page, "個人化學習");
   auto rememberChoices = Toggle();
   AddCard(page, "記住選過的字", "選過的字之後排在前面", rememberChoices);
@@ -993,6 +1413,9 @@ void SettingsWindow::BuildWords(const wchar_t* editFile) {
        "# 自訂詞彙\n# 每行寫一個詞，輸入法會自動推算讀音。若讀音不符，可在詞後加一個空格，再寫注音或拼音。\n# 以下三種寫法擇一。使用範例時，請移除行首的 # 和空格。\n# 小鍵\n# 小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ\n# 小鍵 xiao3-jian4\n#\n# 用 - 連接音節，中間不留空格。\n# 注音一聲不標，其他聲調標在音節後，輕聲也放在最後（如 ㄉㄜ˙）。\n# 漢語拼音可跨方案共用，聲調用 1 到 5 表示，5 為輕聲，省略數字則不限聲調。\n# 讀音後可加 @zhuyin 或 @pinyin 限定輸入方式。\n# 加 @nospeech 停用語音提示，或加 @ja=と-う-きょ-う 指定日文讀音。\n# 加 @key=tokyo 可自訂縮寫。按 Ctrl+Shift+; 後可用縮寫、倉頡或速成查詞。\n# 以 # 開頭的行會略過。存檔後，下次打字時生效。\n");
   file(page, "排除詞", "選字時按 Delete 也會加入", L"exclude-phrases.txt",
        "# 排除詞\n# 每行寫一個不想在候選列表看到的詞，輸入法會自動推算讀音。\n# 若要指定讀音，請在詞後加一個空格，再寫注音或拼音。\n# 以下三種寫法擇一。使用範例時，請移除行首的 # 和空格。\n# 小鍵\n# 小鍵 ㄒㄧㄠˇ-ㄐㄧㄢˋ\n# 小鍵 xiao3-jian4\n#\n# 用 - 連接音節，中間不留空格。\n# 注音一聲不標，其他聲調標在音節後，輕聲也放在最後（如 ㄉㄜ˙）。\n# 漢語拼音可跨方案共用，聲調用 1 到 5 表示，5 為輕聲，省略數字則不限聲調。\n# 讀音後可加 @zhuyin 或 @pinyin 限定輸入方式。\n# 選字時按 Delete 也能將候選詞加入排除詞清單。\n# 以 # 開頭的行會略過。存檔後，下次打字時生效。\n");
+  Group(page, "英文詞庫");
+  file(page, "英文自訂詞", "每行一個詞，中英混打時會認成英文，如 Orca", L"english-phrases.txt",
+       "# 英文自訂詞\n# 每行寫一個英文詞，中英混打時會認成英文，並照這裡的大小寫輸入。\n# 使用範例時，請移除行首的 # 和空格。\n# Orca\n# Orca Slicer\n#\n# 只能用英文字母、數字、半形符號和空格，字母和數字合計至少兩個，其中要有字母。\n# 詞中的符號不必輸入，如 Node.js 輸入 nodejs 即可。\n# 按鍵同時能拼成完整注音時，以注音優先。\n# 以 # 開頭的行會略過。存檔後，下次打字時生效。\n");
   Group(page, "日文詞庫");
   file(page, "日文自訂詞", "每行一個詞和讀音，如 漢字 か-ん-じ", L"japanese-phrases.txt",
        "# 每行一個日文詞：詞、空白、平假名讀音\n# 讀音的假名以 - 連接，中間不留空白\n# 例：漢字 か-ん-じ\n# 存檔後，下一次打字就會用到；# 開頭的行不會讀入\n");
@@ -1009,7 +1432,7 @@ void SettingsWindow::BuildWords(const wchar_t* editFile) {
 }
 
 void SettingsWindow::BuildStats() {
-  StackPanel page = Page(L"StatsPage");
+  StackPanel page = BeginPage(L"StatsItem");
   auto typingStats = Toggle();
   statsShape_ = Combo({"ANSI", "ISO", "JIS"});
   statsLegends_ = Combo({"依鍵盤外形", "美式 QWERTY", "德文 QWERTZ", "法文 AZERTY", "日文 JIS", "隱藏字母與符號"});
@@ -1044,7 +1467,7 @@ void SettingsWindow::BuildStats() {
 }
 
 void SettingsWindow::BuildUpdates() {
-  StackPanel page = Page(L"UpdatesPage");
+  StackPanel page = BeginPage(L"UpdatesItem");
   update_ = AddCard(page, nullptr, nullptr);
   updateProgress_ = ProgressBar();
   updateProgress_.Visibility(Visibility::Collapsed);
@@ -1069,12 +1492,18 @@ void SettingsWindow::BuildUpdates() {
 }
 
 void SettingsWindow::BuildAbout() {
-  StackPanel page = Page(L"AboutPage");
+  StackPanel page = BeginPage(L"AboutItem");
   Group(page, "專案資訊");
   TextBlock version;
   version.Text(version_);
   version.IsTextSelectionEnabled(true);
   AddCard(page, "版本", nullptr, version);
+  Button openWelcome = TextButton("顯示");
+  openWelcome.Click([](auto&&, auto&&) { OpenWelcome(); });
+  AddCard(page, "歡迎視窗", nullptr, openWelcome);
+  Button openWhatsNew = TextButton("顯示");
+  openWhatsNew.Click([](auto&&, auto&&) { OpenWhatsNew(); });
+  AddCard(page, "更新摘要", nullptr, openWhatsNew);
   Button diagnostics = TextButton("自我診斷");
   diagnostics.Click([this](auto&&, auto&&) { ShowDiagnostics(); });
   page.Children().Append(diagnostics);
@@ -1087,7 +1516,10 @@ void SettingsWindow::BuildAbout() {
   AddCard(page, "GitHub", nullptr, link(L"KoukeNeko/Project-Key", L"https://github.com/KoukeNeko/Project-Key"));
   AddCard(page, "贊助 Project Key", nullptr, link(L"Buy Me a Coffee", L"https://buymeacoffee.com/doeshing"));
   AddCard(page, "隱私權政策", nullptr, link(L"PRIVACY.md", L"https://github.com/KoukeNeko/Project-Key/blob/main/PRIVACY.md"));
-  AddCard(page, "授權", nullptr, Text(L"MITNC-1.0"));
+  HyperlinkButton licenses;
+  licenses.Content(Text(L"MITNC-1.0"));
+  licenses.Click([this, licenses](auto&&, auto&&) { OpenLicenses(licenses); });
+  AddCard(page, "授權", "Project Key 與所用軟體、詞庫、模型的授權條文", licenses);
   AddCard(page, "引擎與詞庫", nullptr, link(L"McBopomofo", L"https://github.com/openvanilla/McBopomofo"));
   LoadContributors();
   Group(page, "重設");
@@ -1107,8 +1539,8 @@ void SettingsWindow::BindAvailability() {
     bool japaneseOn = japanese_.SelectedIndex() > 0, cangjieOn = combos_.at(L"Cangjie").SelectedIndex() > 0;
     bool traditional = on(L"TraditionalChinese"), simplified = on(L"Simplified");
     bool englishMode = on(L"EnglishMode"), fullWidthToggle = on(L"FullWidthToggle");
-    bool boBan = on(L"BoBan"), abbreviated = on(L"Abbreviated");
-    bool typingCandidates = on(L"TypingCandidates"), associatedPhrases = on(L"AssociatedPhrases");
+    bool boBan = on(L"BoBan"), abbreviated = on(L"Abbreviated"), omitTones = on(L"OmitTones"), mixedInput = on(L"MixedInput");
+    bool typingCandidates = on(L"TypingCandidates");
     // Generated by tools/settings-rules.py
     bool chinese = traditional || simplified;
     bool onlyTraditional = traditional && !simplified && !japaneseOn;
@@ -1121,9 +1553,12 @@ void SettingsWindow::BindAvailability() {
     bool zhuyinSentence = hasZhuyin && !boBan;
     bool canOmitTones = zhuyinSentence && !abbreviated;
     bool chineseSentence = hasPinyin || zhuyinSentence;
+    bool mixedInputActive = chineseSentence && mixedInput;
+    bool canShowZhuyinKeys = zhuyinSentence && mixedInput && !abbreviated && !omitTones;
+    bool canZhuyinToEnglish = !mixedInputActive;
     bool doubtfulInput = zhuyinSentence || japaneseOn;
     bool sentenceInput = chineseSentence || japaneseOn;
-    bool canPickByKeypad = (sentenceInput && typingCandidates) || (chineseSentence && associatedPhrases) || (chinese && cangjieOn);
+    bool canPickByKeypad = (sentenceInput && typingCandidates) || (chinese && cangjieOn);
     bool returnActs = sentenceInput || (chinese && cangjieOn);
     // End generated rules
     traditional_.IsEnabled(!onlyTraditional);
@@ -1136,6 +1571,10 @@ void SettingsWindow::BindAvailability() {
     card(L"JapaneseTraditional").Show(japaneseOn);
     card(L"CapsLockToggle").Show(englishMode);
     card(L"EnglishToZhuyin").Enable(englishMode);
+    card(L"ZhuyinToEnglish").Enable(canZhuyinToEnglish);
+    card(L"ZhuyinToEnglish").description.Text(Tr(
+        mixedInputActive ? "已開啟中英混打，中文模式會直接輸入英文；關閉後可調整此項目"
+                         : "中文或日文（羅馬字）模式打的 hello 按 Tab 成英文，注音也列入候選"));
     traditionalSelectors_.Visibility(traditional ? Visibility::Visible : Visibility::Collapsed);
     simplifiedSelectors_.Visibility(simplified ? Visibility::Visible : Visibility::Collapsed);
     card(L"SimplifiedToggle").Enable(canSwitchScript);
@@ -1149,19 +1588,28 @@ void SettingsWindow::BindAvailability() {
       card(L"Microphone").Enable(on(L"Dictation"));
       for (auto key : {L"SpeechChinese", L"SpeechEnglish", L"SpeechJapanese"}) card(key).Enable(!on(L"AutomaticSpeech"));
     }
+    bool ocrOn = on(L"Ocr");
+    for (const wchar_t* name : {L"OcrAction", L"OcrKeepLineBreaks", L"OcrQrCode", L"OcrEngine"}) {
+      card(name).Enable(ocrOn);
+    }
+    card(L"TextSnippetsInEnglish").Enable(on(L"TextSnippets"));
     card(L"FuzzySounds").Enable(chinese);
     card(L"HalfWidthPunctuation").Enable(chinese);
+    card(L"HalfWidthMarks").Enable(chinese);
+    card(L"BackslashKey").Enable(chinese);
+    card(L"SymbolKeyboardEdit").Enable(on(L"SymbolKeyboard"));
     card(L"CjkSpacing").Enable(chinese);
     card(L"Cangjie").Enable(chinese);
     card(L"ZhuyinReconversion").Enable(chinese);
-    card(L"EnglishPhraseFirst").Show(on(L"ZhuyinToEnglish"));
-    card(L"TabSwitchesMode").Enable(englishMode && (on(L"ZhuyinToEnglish") || on(L"EnglishToZhuyin")));
+    card(L"EnglishPhraseFirst").Show(on(L"ZhuyinToEnglish") || mixedInputActive);
+    card(L"TabSwitchesMode").Enable(englishMode && (on(L"ZhuyinToEnglish") || mixedInputActive || on(L"EnglishToZhuyin")));
     card(L"DigitPicks").Enable(hasPinyin && typingCandidates);
     card(L"CompositionLimit").Enable(hasPinyin);
     card(L"ShuangpinKeys").Enable(hasPinyin);
     card(L"BoBan").Enable(hasZhuyin);
     card(L"OmitTones").Enable(canOmitTones);
-    for (const wchar_t* name : {L"Abbreviated", L"AssociatedPhrases", L"MixedInput"}) card(name).Enable(chineseSentence);
+    for (const wchar_t* name : {L"Abbreviated", L"MixedInput"}) card(name).Enable(chineseSentence);
+    card(L"ZhuyinKeys").Enable(canShowZhuyinKeys);
     card(L"SpaceAction").Enable(zhuyinSentence);
     for (const wchar_t* name : {L"CandidatePosition", L"AddWordCursor", L"TypingCandidates"}) card(name).Enable(sentenceInput);
     card(L"ReturnAction").Enable(returnActs);
@@ -1169,17 +1617,19 @@ void SettingsWindow::BindAvailability() {
     card(L"NextDoubtful").Enable(doubtfulInput);
     card(L"ProofPreview").Enable(doubtfulInput && !on(L"InputWindow"));
     card(L"ChoosingProof").Enable(doubtfulInput && !on(L"InputWindow"));
+    card(L"InputWindowScale").Enable(on(L"InputWindow"));
     card(L"RowWidth").Enable(combos_.at(L"Vertical").SelectedIndex() == 0);
   };
-  for (const wchar_t* name : {L"TraditionalChinese", L"Simplified", L"SimplifiedToggle", L"ShiftToggle", L"EnglishMode", L"BoBan", L"Abbreviated",
-                              L"FullWidthToggle", L"Dictation", L"AutomaticSpeech", L"TypingCandidates", L"AssociatedPhrases", L"InputWindow",
-                              L"ZhuyinToEnglish", L"EnglishToZhuyin", L"ShowModeBadge"}) {
+  for (const wchar_t* name : {L"TraditionalChinese", L"Simplified", L"SimplifiedToggle", L"ShiftToggle", L"EnglishMode", L"BoBan", L"Abbreviated", L"OmitTones",
+                              L"MixedInput", L"FullWidthToggle", L"SymbolKeyboard", L"Dictation", L"Ocr", L"TextSnippets", L"AutomaticSpeech", L"TypingCandidates",
+                              L"InputWindow", L"ZhuyinToEnglish", L"EnglishToZhuyin", L"ShowModeBadge"}) {
     if (auto toggle = toggles_.find(name); toggle != toggles_.end()) toggle->second.Toggled([update](auto&&, auto&&) { update(); });
   }
   for (const wchar_t* name : {L"Cangjie", L"Japanese", L"KeyboardLayout", L"SimplifiedKeyboardLayout", L"Vertical"}) {
     combos_.at(name).SelectionChanged([update](auto&&, auto&&) { update(); });
   }
   japanese_.DropDownOpened([update](auto&&, auto&&) { update(); });
+  Localize(update);
   update();
 }
 
@@ -1188,32 +1638,45 @@ void SettingsWindow::BindAvailability() {
 fire_and_forget SettingsWindow::Restore() {
   StopKeyRecording();
   ContentDialog dialog;
-  dialog.XamlRoot(root.XamlRoot());
   dialog.Title(box_value(Tr("恢復原廠設定？")));
-  dialog.Content(box_value(Tr("設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞、選字紀錄與打字統計，無法復原；下載的選字模型保留。")));
+  dialog.Content(box_value(Tr("設定將改回預設值。「一併刪除資料」另刪除自訂詞、排除詞、文字範本、選字紀錄與打字統計，無法復原；下載的選字模型保留。")));
   dialog.PrimaryButtonText(Tr("恢復設定"));
   dialog.SecondaryButtonText(Tr("一併刪除資料"));
   dialog.CloseButtonText(Tr("取消"));
   dialog.DefaultButton(ContentDialogButton::Close);
-  ContentDialogResult result = co_await dialog.ShowAsync();
+  ContentDialogResult result = co_await ShowDialog(dialog, root);
   if (result == ContentDialogResult::None) co_return;
   RegDeleteTreeW(HKEY_CURRENT_USER, kSettingsKey);
   quiet_ = true;
   for (auto& showDefault : showDefaults_) showDefault();
   quiet_ = false;
-  co_await SendToServer(Request::kReloadModels);  // which drops dictation, off by default
+  co_await SendToServer(Request::kReloadSpeech);  // which drops dictation, off by default
+  co_await SendToServer(Request::kReloadOcr);     // which drops OCR hotkey, off by default
   if (result != ContentDialogResult::Secondary) co_return;
   bool failed = false;
-  for (const wchar_t* name : {L"phrases.txt", L"exclude-phrases.txt", L"japanese-phrases.txt", L"japanese-exclude-phrases.txt",
-                              L"personal.txt", L"choices.txt", L"pinyin-choices.txt", L"typing-stats.txt"}) {
-    std::error_code error;
-    fs::remove(UserData() / name, error);
-    failed |= static_cast<bool>(error);
+  std::error_code dirError;
+  if (fs::exists(UserData(), dirError)) {
+    LearningFile::Lock lock(Utf8(UserData() / L"snippets.txt"));
+    if (!lock) {
+      failed = true;
+    } else {
+      for (const wchar_t* name : {L"phrases.txt", L"exclude-phrases.txt", L"english-phrases.txt", L"japanese-phrases.txt",
+                                  L"japanese-exclude-phrases.txt", L"snippets.txt", L"symbol-keyboard.txt", L"personal.txt", L"choices.txt", L"pinyin-choices.txt", L"typing-stats.txt"}) {
+        std::error_code error;
+        fs::remove(UserData() / name, error);
+        failed |= static_cast<bool>(error);
+      }
+    }
+  } else if (dirError) {
+    failed = true;
   }
   if (failed) restore_.Content(box_value(Tr("無法刪除資料")));
   co_await SendToServer(Request::kClearChoices);
+  ReloadSnippets();
 }
 
-void OpenSettings(const wchar_t* editFile) { (new SettingsWindow(editFile))->Show(); }
+void OpenSettings(const wchar_t* editFile) {
+  if (!XamlWindow::OpenElsewhere(L"")) (new SettingsWindow(editFile))->Show();
+}
 
 }  // namespace ProjectKey::Settings10

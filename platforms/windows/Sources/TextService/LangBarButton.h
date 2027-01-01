@@ -7,6 +7,11 @@
 #include <msctf.h>
 
 #include <string>
+#include <vector>
+
+#include "common/InputMenu.h"
+
+#include "common/GameApps.h"
 
 namespace ProjectKey {
 
@@ -38,11 +43,12 @@ class LangBarButton : public ITfLangBarItemButton, public ITfSource {
   STDMETHODIMP AdviseSink(REFIID riid, IUnknown* sink, DWORD* cookie) override;
   STDMETHODIMP UnadviseSink(DWORD cookie) override;
 
-  void update(bool englishMode, bool japanese, int cangjie, bool fullWidth, bool simplified, bool simplifiedOffered, bool widthOffered, const std::string& release);
+  void update(bool englishMode, bool japanese, int cangjie, bool fullWidth, bool simplified, bool simplifiedOffered, bool widthOffered, const std::string& release, GameState game);
   void detach() { service_ = nullptr; }
 
  private:
   ~LangBarButton();
+  std::vector<MenuItem> menuItems() const;
   LONG refs_ = 1;
   TextService* service_;
   ITfLangBarItemSink* sink_ = nullptr;
@@ -54,6 +60,7 @@ class LangBarButton : public ITfLangBarItemButton, public ITfSource {
   bool simplified_ = false;
   bool simplifiedOffered_ = true;  // 簡體中文 is on in the settings: the menu offers 繁/簡
   std::string release_;  // a newer release to update to, which opens the settings; empty for none
+  GameState game_ = GameState::kNotOffered;
 };
 
 }  // namespace ProjectKey

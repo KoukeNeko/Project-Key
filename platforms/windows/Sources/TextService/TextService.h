@@ -32,7 +32,8 @@ class TextService : public ITfTextInputProcessorEx,
                     public ITfCompositionSink,
                     public ITfDisplayAttributeProvider,
                     public ITfFnConfigure,
-                    public ITfTextEditSink, public ITfTextLayoutSink {
+                    public ITfTextEditSink, public ITfTextLayoutSink,
+                    public ITfCompartmentEventSink {
  public:
   TextService();
   STDMETHODIMP OnEndEdit(ITfContext*, TfEditCookie, ITfEditRecord*) override;
@@ -55,7 +56,7 @@ class TextService : public ITfTextInputProcessorEx,
   STDMETHODIMP OnPopContext(ITfContext*) override { finishReview(); return S_OK; }
 
   // ITfThreadFocusSink
-  STDMETHODIMP OnSetThreadFocus() override { return S_OK; }
+  STDMETHODIMP OnSetThreadFocus() override;
   STDMETHODIMP OnKillThreadFocus() override;
 
   // ITfKeyEventSink
@@ -83,13 +84,20 @@ class TextService : public ITfTextInputProcessorEx,
   // ITfTextLayoutSink: apps like Chromium report positions only once laid out.
   STDMETHODIMP OnLayoutChange(ITfContext* context, TfLayoutCode code, ITfContextView* view) override;
 
+  // ITfCompartmentEventSink: openCompartment_ changed.
+  STDMETHODIMP OnChange(REFGUID guid) override;
+
   // From the language bar button.
   void toggleMode();
   // The language bar's menu.
   void toggleSimplified();
   void toggleFullWidth();
+  void toggleGame();
   void toggleKeyboard();
+  void triggerOcr();
   bool englishMode() const { return englishMode_; }
+  // On the secure desktop (UAC, sign-in): the engine runs in this process and nothing else is started.
+  bool secure() const { return secure_; }
   // Asks the server to open the settings window: an app in a sandbox could
   // only start it inside the sandbox.
   void showSettings();
@@ -100,6 +108,7 @@ class TextService : public ITfTextInputProcessorEx,
   // Sends a request and applies the reply to `context`; nullopt without a server.
   std::optional<Protocol::Reply> request(ITfContext* context, const Protocol::Message& message);
   void apply(ITfContext* context, const Protocol::Reply& reply, bool reviewReply = false);
+  bool applyState(const Protocol::Reply& reply, bool deferClose = false);
   // Runs `body` in an edit session on `context`, synchronously when the app allows it, else later unless syncOnly.
   HRESULT editSession(ITfContext* context, DWORD flags, std::function<void(TfEditCookie)> body, bool syncOnly = false);
   struct ReviewAnchor;
@@ -110,32 +119,59 @@ class TextService : public ITfTextInputProcessorEx,
   void publishPreedit(const std::wstring& value);
   void keepComposition(TfEditCookie cookie);
   void setAttribute(TfEditCookie cookie, ITfContext* context, ITfRange* range, TfGuidAtom atom);
-  RECT anchorRect(TfEditCookie cookie, ITfContext* context, HWND* window);
-  std::string textBeforeCaret(ITfContext* context);
+  TextAnchor anchorRect(TfEditCookie cookie, ITfContext* context, HWND* window);
+  std::optional<std::string> textBeforeCaret(ITfContext* context);
+  static bool isTransitory(ITfContext* context);
   bool keyboardDisabled(ITfContext* context);
+  FieldKind fieldKindOf(ITfContext* context);
+  void syncFieldKind(ITfContext* context);
+  FieldKind fieldKind_ = FieldKind::kNormal;
   KeyEvent keyEvent(WPARAM wParam, LPARAM lParam) const;
   void keyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOOL* eaten, bool testing);
+  struct KeyPress {
+    ITfContext* context;
+    WPARAM wParam;
+    LPARAM lParam;
+    UINT vk;  // ResolveEventVk
+    bool repeat, testing;
+  };
+  // keyDown's steps, in the order they are tried; each returns whether the key goes no further.
+  bool takeDictationKey(const KeyPress& press, BOOL* eaten);
+  bool takeModifier(const KeyPress& press);
+  bool takeReviewKey(const KeyPress& press, const KeyEvent& key, BOOL* eaten);
+  bool takeReply(const KeyPress& press, std::optional<Protocol::Reply> reply, BOOL* eaten);
+  std::optional<Protocol::Reply> sendKey(const Protocol::Message& message, WPARAM wParam);
   void keyUp(ITfContext* context, WPARAM wParam, LPARAM lParam, BOOL* eaten);
   void candidateClicked(const Metrics::PanelHit& hit);
   // Tells the server where the windows of the last reply go: `anchor` in the app's coordinates, or
   // none when the document gave no position. Without operations, moves the windows shown.
-  void place(const RECT* anchor, HWND window, bool appDraws);
+  void place(const TextAnchor* anchor, HWND window, bool appDraws);
   // After a reply was applied: where its windows go, for the server, and the candidates for an app that draws them.
-  void placeReply(const Protocol::Reply& reply, ITfContext* context, const RECT* anchor, HWND window);
+  void placeReply(const Protocol::Reply& reply, ITfContext* context, const TextAnchor* anchor, HWND window);
   void hideWindows();
   // Takes the server's clicks on the candidates (Protocol::kClickMessage) on this thread.
   static LRESULT CALLBACK ClickProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
   HWND clickWindow_ = nullptr;
   // In an immersive app (TF_TMF_IMMERSIVEMODE), the server's windows shown again above the app's.
   bool immersive_ = false;
+  bool secure_ = false;  // TF_TMF_SECUREMODE
   Mirror mirror_;
   // On clickWindow_: asks the server to rerank (Protocol::Request::kRefine) right after a key's reply
-  // (kRefineMessage), or once the keys typed ahead are handled (kRefineTimer), and polls dictation (kDictationTimer).
-  static constexpr UINT kRefineMessage = WM_APP;
+  // (RefineMessage), or once the keys typed ahead are handled (kRefineTimer), and polls dictation (kDictationTimer).
   static constexpr UINT_PTR kRefineTimer = 1;
   static constexpr UINT_PTR kDictationTimer = 2;
   void updateLangBar();
   void syncCapsLock(bool leaving);
+  void leaveField();
+  void showFocusedField(ITfContext* context);
+  void noticeManagedKeyboard(bool documentDisabled);
+  // GUID_COMPARTMENT_KEYBOARD_OPENCLOSE of this thread, which the system's Ctrl+Space and apps
+  // (ImmSetOpenStatus) change: open is 中 or 日, closed is 英. syncOpen sets it to the mode, openChanged takes its mode.
+  std::optional<bool> isOpen();
+  void syncOpen(bool leaving);
+  void openChanged();
+  ITfCompartment* openCompartment_ = nullptr;
+  DWORD openCookie_ = TF_INVALID_COOKIE;
   // A request from the language bar, for the document in focus, or for the server alone without one.
   void requestForFocus(const Protocol::Message& message);
   // Dictation (Protocol::Request::kDictationKey, kDictated): a thread-local WH_KEYBOARD hook takes the
@@ -145,7 +181,10 @@ class TextService : public ITfTextInputProcessorEx,
   void refreshDictationConfig(bool force = false);
   bool matchesDictationDown(UINT resolvedVk) const;
   ITfContext* focusedContext();
+  ITfContext* dictationTarget();
+  bool dictating() const { return dictationContext_ && dictationTimer_ && dictationShown_; }
   void tickDictation();
+  bool dictationFocused();
   void releaseDictationHold(bool updateUi = true);
   void pollDictation(ITfContext* context);
   static void CALLBACK OnDictationTimer(HWND, UINT, UINT_PTR, DWORD);
@@ -155,6 +194,9 @@ class TextService : public ITfTextInputProcessorEx,
   HHOOK keyHook_ = nullptr;
   bool inHook_ = false;
   static constexpr UINT_PTR kReviewTimer = 3;
+  bool traceRefine_ = false;
+  DWORD refineStart_ = 0, refineEnd_ = 0;
+  uint32_t reviewPanel_ = 0;
   bool reviewEnabled_ = false, reviewing_ = false;
   struct ReviewAnchor {
     LONG position = -1;
@@ -183,6 +225,8 @@ class TextService : public ITfTextInputProcessorEx,
   UINT_PTR dictationTimer_ = 0;
   ITfContext* dictationContext_ = nullptr;  // the document it was said in
   bool dictationShown_ = false;             // the server shows it, placed where it started
+  bool dictationPreview_ = false;           // the composition is what was said so far, not what is typed
+  bool dictationTicking_ = false;           // the reply being applied is to kDictated
 
   LONG refs_ = 1;
   ITfThreadMgr* threadMgr_ = nullptr;
@@ -197,6 +241,7 @@ class TextService : public ITfTextInputProcessorEx,
   TfGuidAtom inputAtom_ = TF_INVALID_GUIDATOM, activeAtom_ = TF_INVALID_GUIDATOM;
   EngineClient engine_;
   bool windowsShown_ = false;  // the server may show windows for this document, which its layout changes move
+  bool symbolKeyboardShown_ = false;  // the server is showing the keyboard-style symbol table
   CandidateList* candidateList_ = nullptr;  // the candidates for apps that draw them themselves
   LangBarButton* langBar_ = nullptr;
   bool englishMode_ = false;
@@ -206,8 +251,12 @@ class TextService : public ITfTextInputProcessorEx,
   bool fullWidth_ = false;
   bool simplified_ = false;
   bool simplifiedOffered_ = true;  // Reply::simplifiedOffered
+  GameState game_ = GameState::kNotOffered;  // Reply::game
+  HWND managedWindow_ = nullptr;  // the window the app has itself taken the input method away from, as games do between chats
+  // Top-level window whose IMM32 context was detached (ImmAssociateContext(hwnd, 0), e.g. SDL3 / Minecraft 26.3);
+  // thread-local so switching layouts inside a text field keeps knowing the app manages its own IME.
+  static thread_local HWND immManagedWindow_;
   bool capsLockSwitch_ = false;    // Reply::capsLockSwitch
-  bool capsLockPressed_ = false;   // the reply is to a Caps Lock press, which set the lock itself
   int capsLockEchoes_ = 0;         // Caps Lock presses syncCapsLock sent that have yet to come back
   std::string update_;  // Reply::update
   // OnTestKeyDown already sent this key; OnKeyDown applies the reply.
@@ -220,7 +269,7 @@ class TextService : public ITfTextInputProcessorEx,
   ITfContext* layoutContext_ = nullptr;
   DWORD layoutCookie_ = TF_INVALID_COOKIE;
   // The last real position the windows were placed at, and the document window it was in.
-  RECT lastAnchor_{};
+  TextAnchor lastAnchor_{};
   HWND lastAnchorWindow_ = nullptr;
   // The keys the test calls handled, so OnKeyDown and OnKeyUp skip them.
   WPARAM testedDown_ = 0, testedUp_ = 0;

@@ -34,30 +34,14 @@ targets:
     platform: iOS
     sources:
       - Keyboard
-      - path: ../../core/engine/model/Lexicon.cpp
-      - path: ../../core/engine/model/LatticeDecoder.cpp
-      - path: ../../core/engine/engines/Composer.cpp
-      - path: ../../core/engine/engines/GridComposer.cpp
-      - path: ../../core/engine/engines/zhuyin/ZhuyinComposer.cpp
-      - path: ../../core/engine/engines/pinyin/Reading.cpp
-      - path: ../../core/engine/engines/pinyin/PinyinIndex.cpp
-      - path: ../../core/engine/engines/pinyin/PinyinComposer.cpp
-      - path: ../../core/engine/engines/japanese/JapaneseComposer.cpp
-      - path: ../../core/engine/controller/Controller.cpp
-      - path: ../../core/engine/controller/Environment.cpp
-      - path: ../../core/engine/controller/DictationController.cpp
-      - path: ../../core/engine/controller/ModeSwitch.cpp
-      - path: ../../core/engine/controller/CandidateGrid.cpp
-      - path: ../../core/engine/controller/Display.cpp
-      - path: ../../core/engine/common/Settings.cpp
-      - path: ../../core/engine/model/Bigram.cpp
-      - path: ../../core/engine/model/CharModel.cpp
-      - path: ../../core/engine/model/SentenceModel.cpp
-      - path: ../../core/engine/model/PersonalModel.cpp
-      - path: ../../core/engine/model/UserChoices.cpp
-      - path: ../../core/engine/model/MixedWords.cpp
-      - path: ../../core/engine/model/EnglishWords.cpp
-      - path: ../../core/engine/model/InputMacro.cpp
+      - path: ../../core/engine/common
+        includes: ["**/*.cpp"]
+      - path: ../../core/engine/controller
+        includes: ["**/*.cpp"]
+      - path: ../../core/engine/engines
+        includes: ["**/*.cpp"]
+      - path: ../../core/engine/model
+        includes: ["**/*.cpp"]
       - path: build/mcbopomofo/Source/Engine/AssociatedPhrasesV2.cpp
       - path: build/mcbopomofo/Source/Engine/ByteBlockBackedDictionary.cpp
       - path: build/mcbopomofo/Source/Engine/McBopomofoLM.cpp
@@ -73,13 +57,19 @@ targets:
       - path: build/mcbopomofo/Source/Engine/gramambular2/reading_grid.cpp
       - path: build/data.txt
         buildPhase: resources
-      - path: build/associated-phrases-v2.txt
+      - path: build/data.txt.pklx
         buildPhase: resources
       - path: build/models
         buildPhase: resources
       - path: ../../core/data/emoji.txt  # the emoji panel's groups and the emoji a word offers
         buildPhase: resources
       - path: ../../core/data/EMOJI-NOTICE.txt
+        buildPhase: resources
+      - path: ../../core/data/english-words.txt  # English words for mixed input and English glide typing
+        buildPhase: resources
+      - path: ../../core/data/SCOWL-LICENSE.txt
+        buildPhase: resources
+      - path: ../../THIRD_PARTY_NOTICES.md
         buildPhase: resources
       - path: ../../core/data/mixed-words
         type: folder
@@ -101,7 +91,7 @@ targets:
         HEADER_SEARCH_PATHS: ["$(SRCROOT)/../../core/engine", "$(SRCROOT)/build/mcbopomofo/Source/Engine"]
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: Keyboard/Info.plist
-        INFOPLIST_KEY_CFBundleDisplayName: Project Key
+        INFOPLIST_KEY_CFBundleDisplayName: Project Key 中文輸入法
         APPLICATION_EXTENSION_API_ONLY: YES
         # The GIF panel's GIPHY key, given on the command line (GIPHY_API_KEY=...); without it the panel loads nothing.
         GIPHY_API_KEY: ""

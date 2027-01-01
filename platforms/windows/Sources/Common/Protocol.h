@@ -11,20 +11,23 @@
 #include <vector>
 
 #include "common/Client.h"
+#include "common/GameApps.h"
 #include "common/Settings.h"
 
 namespace ProjectKey::Protocol {
 
 // 2: kShowHint, kHideHint. 3: PanelContent::expanded, KeyEvent::numpad. 4: kDictation. 5: the server draws the
-// windows (kPlace, kHideWindows), and each reply operation carries its length.
+// windows (kPlace, kHideWindows), and each reply operation carries its length. 6: keyboard-style symbol table
+// (PanelContent::symbolKeyboard, Request::kClickSymbol, KeyEvent::repeat).
 //
 // From 5 on, versions only add: a message or reply gets new fields at its end and new operations, which
 // a reader of an older version skips by their length, so an app that keeps an older text service loaded
 // after an update goes on typing with the new server. A reply is written in the version the text service
 // wrote its message in: version 4 text services refuse any other, and read operations without lengths.
-constexpr uint32_t kVersion = 5;
+constexpr uint32_t kVersion = 6;
 constexpr uint32_t kOldestVersion = 4;
 constexpr uint32_t kFirstFramed = 5;
+constexpr uint32_t kFirstSymbolKeyboard = 6;
 
 enum class Request : uint8_t {
   kKeyDown = 1,       // KeyEvent
@@ -40,7 +43,9 @@ enum class Request : uint8_t {
   kReloadModels = 11, // from the settings app, after it downloaded newer models
   kClickCandidate = 12,  // row, index
   kToggleGrid = 13,      // a click on the chevron
-  kShowMode = 14,        // a field took focus: show the current mode
+  // a field took focus: show the current mode; down: the app has itself taken the input method away between its
+  // fields (Controller::showMode)
+  kShowMode = 14,
   // The advanced model (core/engine/AdvancedModel.h), which takes a few hundred milliseconds: once the
   // typing pauses the server starts it and answers at once, handled when it has started; then each
   // kRanked brings its choice once it has one, and is handled while it is still choosing. A server
@@ -50,8 +55,10 @@ enum class Request : uint8_t {
   // Dictation (Controller::dictationKey): the right Alt pressed or released (down), handled while
   // dictation is on, so the app never sees it. While a reply's kDictation shows it, each kDictated
   // (about 30 a second) brings the microphone's level to the bars and, once transcribed, what was
-  // said; it is handled while this text service is still dictating. A server without them answers
-  // neither as handled: the key stays an Alt.
+  // said; it is handled while this text service is still dictating. Down asks as well for what was said so
+  // far, as a composition (Controller::previewDictation): the document has the focus, and the text service takes
+  // the preview out of it when the app ends the composition, which one from before previews would leave
+  // there and so never asks for. A server without them answers neither as handled: the key stays an Alt.
   kDictationKey = 17,
   kDictated = 18,
   // 繁/簡 switched (Controller::toggleSimplified): down from Ctrl+Shift+F, handled only while 簡體中文 and its
@@ -71,6 +78,13 @@ enum class Request : uint8_t {
   kScrollCandidates = 24,  // the wheel over the candidates: Message::row rows on, back when negative
   kToggleKeyboard = 25,
   kReview = 26, kFinishReview = 27,
+  kOpen = 28,  // the system opened (down) or closed the input method: Controller::setOpen
+  kReloadSpeech = 29,  // from the settings app: dictation, its model or its downloads changed, and the other models did not
+  kToggleGame = 30,    // the language bar's menu: 遊戲模式 on or off in this app (Controller::toggleGameMode)
+  kTriggerOcr = 31,    // the language bar's menu or text service: start Shottr-style screen OCR capture
+  kReloadOcr = 32,     // from the settings app: OCR setting, shortcut, engine, or downloaded model changed
+  kPollOcr = 33,       // text service polls for pending OCR text to insert into its focused field
+  kClickSymbol = 34,   // click on the keyboard-style symbol table: row = PanelHit::Kind, index = tab or slot
 };
 
 // Where the windows go (Request::kPlace), in physical screen pixels.
@@ -81,17 +95,30 @@ struct Place {
   bool appDraws = false;   // the app draws the candidates itself (CandidateList): the window stays hidden
   uint64_t clicks = 0;     // the text service's window that takes clicks on the candidates (kClickMessage)
   bool scrolls = false;    // it takes the wheel too (kScrolled); absent from text services from before it
+  uint32_t reviewPanel = 0;  // Nonzero only for clicks on a specific review preview.
+  bool verticalText = false;  // vertical writing: left and right are the column's sides
 };
 
-// The server's window classes: the candidates (the name the IME requirements ask for), and the mode badge.
-// The text service mirrors them in apps whose windows sit above the desktop's (TextService/Mirror.h).
+// The server's window classes: the candidates (the name the IME requirements ask for), the mode badge and 螢幕鍵盤.
+// The text service mirrors the first two in apps whose windows sit above the desktop's (TextService/Mirror.h).
 constexpr const wchar_t* kCandidateClass = L"IME_Candidate_Window";
 constexpr const wchar_t* kBadgeClass = L"ProjectKeyModeBadge";
+constexpr const wchar_t* kKeyboardClass = L"ProjectKey.Keyboard";
+// INPUT's dwExtraInfo on the keys of 螢幕鍵盤 that Message::onScreen is for.
+constexpr uint32_t kOnScreenKeyTag = 0x504B4F53;  // PKOS
+// The tag on the keys of its 注音 and 拼音 pages (KeyEvent::chinesePage).
+constexpr uint32_t kOnScreenChineseKeyTag = 0x504B4F43;  // PKOC
 
-// Posted to Place::clicks: wParam the PanelHit kind, lParam its row (high word) and index (low word).
+// Posted to Place::clicks: wParam the PanelHit kind in the low byte and reviewPanel above it, lParam its row (high word) and index (low word).
 constexpr const wchar_t* kClickMessage = L"ProjectKeyCandidateClick";
 // kClickMessage's wParam for the wheel, with the rows in lParam; any other is a Metrics::PanelHit::Kind.
 constexpr unsigned kScrolled = 100;
+constexpr uint32_t NextReviewPanel(uint32_t current) {
+  return current >= 0xffffff ? 1 : current + 1;
+}
+constexpr uint32_t ClickParam(uint32_t kind, uint32_t panel) {
+  return (panel << 8) | kind;
+}
 
 // What the text service does with the document and windows, in order.
 enum class Op : uint8_t {
@@ -258,6 +285,30 @@ inline void WritePanel(Writer& w, const PanelContent& p) {
   w.boolean(p.expanded);
 }
 
+inline void WriteSymbolKeyboard(Writer& w, const SymbolKeyboardView& s) {
+  w.strings(s.tabs);
+  w.i32(s.activeTab);
+  w.u32(static_cast<uint32_t>(kSymbolSlotCount));
+  for (const std::string& sym : s.symbols) w.str(sym);
+  w.i32(s.selectedSlot);
+  w.boolean(s.pinned);
+}
+
+inline std::optional<SymbolKeyboardView> ReadSymbolKeyboard(Reader& r) {
+  SymbolKeyboardView s;
+  s.tabs = r.strings();
+  if (s.tabs.size() > kMaxSymbolPages) s.tabs.resize(kMaxSymbolPages);
+  s.activeTab = r.i32();
+  uint32_t count = r.u32();
+  if (count != static_cast<uint32_t>(kSymbolSlotCount)) return std::nullopt;
+  for (int i = 0; i < kSymbolSlotCount && r.ok(); ++i) s.symbols[i] = r.str();
+  s.selectedSlot = std::clamp(r.i32(), 0, kSymbolSlotCount - 1);
+  s.pinned = r.boolean();
+  if (!r.ok() || s.tabs.empty()) return std::nullopt;
+  s.activeTab = std::clamp(s.activeTab, 0, static_cast<int>(s.tabs.size()) - 1);
+  return s;
+}
+
 inline PanelContent ReadPanel(Reader& r) {
   PanelContent p;
   p.segments = r.strings();
@@ -276,6 +327,9 @@ inline PanelContent ReadPanel(Reader& r) {
   p.selection = r.i32();
   p.pageLabel = r.str();
   p.expanded = r.boolean();
+  if (r.more()) {
+    if (auto sk = ReadSymbolKeyboard(r)) p.symbolKeyboard = std::make_shared<SymbolKeyboardView>(std::move(*sk));
+  }
   return p;
 }
 
@@ -288,12 +342,16 @@ inline ShiftKey ShiftSide(const KeyEvent& key) {
 struct Message {
   Request type = Request::kState;
   KeyEvent key;         // kKeyDown
-  bool down = false;    // kShift, kDictationKey, kToggleSimplified
+  bool down = false;    // kShift, kDictationKey, kDictated, kToggleSimplified, kOpen, kShowMode
   std::string context;  // kKeyDown: text before the caret, for Tab in 英 and for a composition the key may start in 中
   int row = 0, index = 0;  // kClickCandidate; row: kScrollCandidates
   Place place;             // kPlace
   bool refines = false;    // as read: the text service asks kRefine after a reply with Reply::refine
   bool reviewable = false;
+  bool pollsRefine = false;
+  bool contextUnknown = false;  // kKeyDown: the app shows no text before the caret, so an empty context says nothing (Client::knowsTextBeforeCaret)
+  FieldKind fieldKind = FieldKind::kNormal;  // kShowMode: semantic kind of the focused field
+  bool onScreen = false;  // kKeyDown: 螢幕鍵盤 sent it (kOnScreenKeyTag): its 送出, or text for the app as it is
   uint32_t version = kVersion;  // as read: the version the text service wrote it in
 };
 
@@ -320,8 +378,23 @@ inline std::string WriteMessage(const Message& m) {
   w.boolean(true);  // refines
   w.boolean(m.place.scrolls);
   w.boolean(m.key.emojiList);
-  if (m.key.physicalKey || m.reviewable) w.u8(m.key.physicalKey);
-  if (m.reviewable) w.boolean(true);
+  const bool hasFieldKind = m.fieldKind != FieldKind::kNormal;
+  const bool hasUnlocked = !m.key.unlocked.empty();
+  const bool hasChinesePage = m.key.chinesePage || hasUnlocked;
+  const bool hasOnScreen = m.onScreen || hasChinesePage;
+  const bool hasVerticalText = m.place.verticalText || hasOnScreen;
+  const bool hasRepeat = m.key.repeat || hasVerticalText;
+  if (m.key.physicalKey || m.reviewable || m.place.reviewPanel || m.pollsRefine || m.contextUnknown || hasFieldKind || hasRepeat) w.u8(m.key.physicalKey);
+  if (m.reviewable || m.place.reviewPanel || m.pollsRefine || m.contextUnknown || hasFieldKind || hasRepeat) w.boolean(m.reviewable);
+  if (m.place.reviewPanel || m.pollsRefine || m.contextUnknown || hasFieldKind || hasRepeat) w.u32(m.place.reviewPanel);
+  if (m.pollsRefine || m.contextUnknown || hasFieldKind || hasRepeat) w.boolean(m.pollsRefine);
+  if (m.contextUnknown || hasFieldKind || hasRepeat) w.boolean(m.contextUnknown);
+  if (hasFieldKind || hasRepeat) w.u8(static_cast<uint8_t>(m.fieldKind));
+  if (hasRepeat) w.boolean(m.key.repeat);
+  if (hasVerticalText) w.boolean(m.place.verticalText);
+  if (hasOnScreen) w.boolean(m.onScreen);
+  if (hasChinesePage) w.boolean(m.key.chinesePage);
+  if (hasUnlocked) w.str(m.key.unlocked);
   return w.bytes();
 }
 
@@ -357,6 +430,15 @@ inline bool ReadMessage(const std::string& bytes, Message& m) {
   if (r.more()) m.key.emojiList = r.boolean();
   if (r.more()) m.key.physicalKey = r.u8();
   if (r.more()) m.reviewable = r.boolean();
+  m.place.reviewPanel = r.more() ? r.u32() : 0;
+  if (r.more()) m.pollsRefine = r.boolean();
+  if (r.more()) m.contextUnknown = r.boolean();  // absent from a text service from before it: the context counts as known
+  if (r.more()) m.fieldKind = static_cast<FieldKind>(std::min<uint8_t>(r.u8(), static_cast<uint8_t>(FieldKind::kLatin)));
+  if (r.more()) m.key.repeat = r.boolean();
+  if (r.more()) m.place.verticalText = r.boolean();  // absent from a text service from before vertical writing
+  if (r.more()) m.onScreen = r.boolean();
+  if (r.more()) m.key.chinesePage = r.boolean();
+  if (r.more()) m.key.unlocked = r.str();  // absent as well when Caps Lock does not change the key
   return r.ok();
 }
 
@@ -387,7 +469,9 @@ struct Reply {
   bool japanese = false;        // 日 mode (JapaneseModeActive), so the button shows あ; last, likewise
   std::vector<Operation> operations;
   std::string reviewText, replacement;
-  int cangjie = 0;  // in 倉 mode, Setting::kCangjie (1 倉, 2 速), 0 otherwise; after the review, which older text services read
+  // 遊戲模式 in this app; absent from older servers. Suspended, the reply says 英 whatever the mode is.
+  GameState game = GameState::kNotOffered;
+  int cangjie = 0;  // in 倉 mode, Setting::kCangjie (1 倉, 2 速), 0 otherwise; last, likewise
 };
 
 // In `version`, the one the text service wrote its message in, or kVersion if newer.
@@ -410,6 +494,9 @@ inline std::string WriteReply(const Reply& reply, uint32_t version = kVersion) {
         if (version >= kFirstFramed) WritePreedit(payload, o.composition);
         break;
       case Op::kShowPanel:
+        WritePanel(payload, o.panel);
+        if (version >= kFirstSymbolKeyboard && o.panel.symbolKeyboard) WriteSymbolKeyboard(payload, *o.panel.symbolKeyboard);
+        break;
       case Op::kShowHint: WritePanel(payload, o.panel); break;
       case Op::kDictation: WriteDictation(payload, o.dictation); break;
       default: break;
@@ -434,11 +521,10 @@ inline std::string WriteReply(const Reply& reply, uint32_t version = kVersion) {
   w.boolean(reply.refine);
   w.boolean(reply.japanese);
   w.boolean(reply.widthOffered);
-  if (!reply.reviewText.empty() || !reply.replacement.empty() || reply.cangjie) {
-    w.str(reply.reviewText);
-    w.str(reply.replacement);
-    if (reply.cangjie) w.i32(reply.cangjie);
-  }
+  w.str(reply.reviewText);
+  w.str(reply.replacement);
+  w.u8(static_cast<uint8_t>(reply.game));
+  w.i32(reply.cangjie);
   return w.bytes();
 }
 
@@ -487,6 +573,7 @@ inline bool ReadReply(const std::string& bytes, Reply& reply) {
   if (r.more()) reply.japanese = r.boolean();
   if (r.more()) reply.widthOffered = r.boolean();
   if (r.more()) { reply.reviewText = r.str(); reply.replacement = r.str(); }
+  if (r.more()) reply.game = static_cast<GameState>(std::min<uint8_t>(r.u8(), static_cast<uint8_t>(GameState::kChatting)));
   if (r.more()) reply.cangjie = r.i32();
   for (Operation& o : reply.operations) o.panel.columns = reply.columns;
   return r.ok();

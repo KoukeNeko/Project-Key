@@ -6,6 +6,7 @@
 
 #include <bcrypt.h>
 
+#include <functional>
 #include <memory>
 
 namespace ProjectKey::Settings10 {
@@ -13,15 +14,15 @@ namespace ProjectKey::Settings10 {
 // A model downloaded apart from the 選字模型 and never installed: a speech model
 // (core/engine/speech/SpeechModel.h), in a folder of its own under the user's data, a release per folder.
 struct AddOn {
-  const wchar_t* folderName;  // under UserData(), as SpeechFolder names it (core/engine/controller/Controller.h)
+  const char* folderName;  // under UserData(), as SpeechFolder names it (core/engine/controller/Controller.h)
   const char* prefix;
   std::vector<std::string> files;
   const char* removeTitle;
   const char* removeBody;
   std::filesystem::path folder() const { return UserData() / folderName; }
 };
-// The speech models Setting::kSpeechModel chooses between, in its order.
-extern const AddOn kBlackBear, kQwen;
+// The speech models Setting::kSpeechModel chooses between, in its order, plus optional local OCR model.
+extern const AddOn kBlackBear, kQwen, kOcrModel;
 
 struct ReleaseFile {
   std::string name, digest, url;  // digest: sha256:<hex>, as GitHub gives it
@@ -37,6 +38,7 @@ struct ReleasesRow {
   std::vector<std::string> required;
   std::filesystem::path folder;
   const AddOn* addOn = nullptr;  // 移除 once one is downloaded
+  std::function<void()> shown;  // after each change to what it shows, as a download or removal may have changed what is downloaded
 };
 
 std::shared_ptr<ReleasesRow> ModelsRow(XamlWindow& window, ContentControl slot);

@@ -11,6 +11,9 @@
 	<!-- Download updates and models. -->
 	<key>com.apple.security.network.client</key>
 	<true/>
+	<!-- User-selected CSV import/export for text snippets via NSOpenPanel / NSSavePanel. -->
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
 	<!-- Share existing dictionaries, learning records and models with the input method. -->
 	<key>com.apple.security.temporary-exception.files.home-relative-path.read-write</key>
 	<array>

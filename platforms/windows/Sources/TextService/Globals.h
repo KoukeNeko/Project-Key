@@ -24,7 +24,7 @@ constexpr GUID kAttributeActive = {0xff6f1085, 0xc855, 0x4dfd, {0xa9, 0x45, 0xae
 constexpr GUID kPreeditCompartment = {0x64b8e93c, 0x8801, 0x4c98, {0x95, 0xac, 0x2e, 0x49, 0x0d, 0xeb, 0x23, 0xd7}};
 
 constexpr LANGID kLangId = MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_TRADITIONAL);  // zh-TW
-constexpr const wchar_t* kDisplayName = L"Project Key";
+constexpr const wchar_t* kDisplayName = L"Project Key 中文輸入法";
 
 extern HINSTANCE gInstance;
 // 主題色 (Setting::kThemeColor) as the last reply had it: every thread's text service in the app
@@ -34,6 +34,33 @@ extern std::atomic<Metrics::Colors::Theme> gTheme;
 // Objects alive in the DLL, for DllCanUnloadNow.
 void AddRefDll();
 void ReleaseDll();
+
+// The reference count of an object with one interface: it starts with the one its maker holds.
+template <typename Interface>
+class ComObject : public Interface {
+ public:
+  STDMETHODIMP QueryInterface(REFIID riid, void** ppv) override {
+    if (riid == IID_IUnknown || riid == __uuidof(Interface)) {
+      *ppv = static_cast<Interface*>(this);
+      AddRef();
+      return S_OK;
+    }
+    *ppv = nullptr;
+    return E_NOINTERFACE;
+  }
+  STDMETHODIMP_(ULONG) AddRef() override { return InterlockedIncrement(&refs_); }
+  STDMETHODIMP_(ULONG) Release() override {
+    LONG refs = InterlockedDecrement(&refs_);
+    if (!refs) delete this;
+    return refs;
+  }
+
+ protected:
+  virtual ~ComObject() = default;
+
+ private:
+  LONG refs_ = 1;
+};
 
 template <typename T>
 void SafeRelease(T*& p) {

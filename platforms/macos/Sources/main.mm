@@ -4,80 +4,22 @@
 
 #import "CandidatePanel.h"
 #import "SettingsWindow.h"
+#include <stdlib.h>
 #include <unistd.h>
-#include <vector>
 
 #include "engines/Composer.h"
 #include "DiagLog.h"
-#include "IntlDataCache.h"
+#include "InputSourceRegistration.h"
+#include "UIOrderPasteboardGuard.h"
 #include "model/MixedWords.h"
 #include "model/UserChoices.h"
-
-// Bundle ID, resolved bundle path, and visible input mode IDs that must appear in a sandboxed
-// app's TIS cache index.
-static std::vector<std::string> IntlCacheMarkers(NSBundle *bundle, NSURL *bundleURL) {
-  std::vector<std::string> markers;
-  if (NSString *bundleID = bundle.bundleIdentifier; bundleID.length) {
-    markers.emplace_back(bundleID.UTF8String);
-  }
-  if (NSURL *resolved = bundleURL.URLByResolvingSymlinksInPath) {
-    if (const char *fsPath = resolved.fileSystemRepresentation; fsPath && fsPath[0] != '\0') {
-      std::string path(fsPath);
-      while (path.size() > 1 && path.back() == '/') path.pop_back();
-      markers.push_back(std::move(path));
-    }
-  }
-  NSDictionary *modes = bundle.infoDictionary[@"ComponentInputModeDict"];
-  if ([modes isKindOfClass:NSDictionary.class]) {
-    NSArray *ordered = modes[@"tsVisibleInputModeOrderedArrayKey"];
-    if ([ordered isKindOfClass:NSArray.class]) {
-      for (id mode in ordered) {
-        if ([mode isKindOfClass:NSString.class] && [(NSString *)mode length]) {
-          markers.emplace_back([(NSString *)mode UTF8String]);
-        }
-      }
-    }
-  }
-  return markers;
-}
-
-// Registers the bundle with TIS and invalidates stale per-app sandboxed HIToolbox caches that
-// predate Project Key so sandboxed apps (e.g. App Store apps) rebuild their index on next launch.
-static OSStatus RegisterInputSource(NSBundle *fallbackBundle, NSURL *bundleURL) {
-  OSStatus status = TISRegisterInputSource((__bridge CFURLRef)bundleURL);
-  if (status == noErr) {
-    NSBundle *target = [NSBundle bundleWithURL:bundleURL] ?: fallbackBundle;
-    ProjectKey::InvalidateStaleSandboxedIntlCaches(IntlCacheMarkers(target, bundleURL));
-  }
-  return status;
-}
-
-// Whether Project Key is already an enabled input source, checked without loading SwiftUI.
-// Only the input method itself counts: its Bopomofo mode reads enabled before it is added.
-static bool IsInputSourceEnabled(NSString *bundleID) {
-  if (!bundleID.length) return true;
-  NSDictionary *filter = @{(__bridge NSString *)kTISPropertyInputSourceID : bundleID};
-  CFArrayRef list = TISCreateInputSourceList((__bridge CFDictionaryRef)filter, true);
-  if (!list) return false;
-  bool enabled = false;
-  CFIndex count = CFArrayGetCount(list);
-  for (CFIndex i = 0; i < count; i++) {
-    TISInputSourceRef source = (TISInputSourceRef)CFArrayGetValueAtIndex(list, i);
-    CFBooleanRef flag = (CFBooleanRef)TISGetInputSourceProperty(source, kTISPropertyInputSourceIsEnabled);
-    if (flag && CFBooleanGetValue(flag)) {
-      enabled = true;
-      break;
-    }
-  }
-  CFRelease(list);
-  return enabled;
-}
 
 // Opening the running input method again (from Spotlight or Finder) shows the settings, which
 // stay reachable when the input menu is gone, for example after the source was removed.
 // shortcut: a first launch from Spotlight looks like the system's own and shows only the
 // welcome window; the system starts the input method with the session, so that is rare.
 @interface PKAppDelegate : NSObject <NSApplicationDelegate>
+@property(nonatomic, strong) PKUIOrderPasteboardGuard *uiOrderGuard;
 @end
 
 @implementation PKAppDelegate
@@ -110,10 +52,16 @@ static bool InstallFromOutside(NSBundle *bundle) {
 int main(int argc, const char *argv[]) {
   @autoreleasepool {
     NSBundle *bundle = NSBundle.mainBundle;
-    // `ProjectKey --register` makes the installed bundle known to the system,
-    // so it appears under System Settings > Keyboard > Input Sources.
+    // `ProjectKey --register` is retained only for unsandboxed runs; inside App Sandbox it cannot
+    // update top-level or peer TIS caches, so fail loudly and point to ProjectKeyRegister.
     if (argc > 1 && strcmp(argv[1], "--register") == 0) {
-      OSStatus status = RegisterInputSource(bundle, bundle.bundleURL);
+      if (getenv("APP_SANDBOX_CONTAINER_ID") != nullptr) {
+        fprintf(stderr,
+                "ProjectKey --register cannot run inside App Sandbox; run "
+                "Contents/Helpers/ProjectKeyRegister instead.\n");
+        return 1;
+      }
+      OSStatus status = ProjectKey::RegisterInputSourceAndRefreshCaches(bundle, bundle.bundleURL);
       if (status != noErr) fprintf(stderr, "TISRegisterInputSource failed: %d\n", (int)status);
       return status == noErr ? 0 : 1;
     }
@@ -145,10 +93,27 @@ int main(int argc, const char *argv[]) {
       NSString *sentPath = [resDir stringByAppendingPathComponent:@"sentence.bin"];
       bool hasSentences = [NSFileManager.defaultManager fileExistsAtPath:sentPath] &&
                           sentences->load(sentPath.fileSystemRepresentation);
+      auto bidirectional = std::make_shared<ProjectKey::SentenceModel>();
+      NSString *bidirPath = [resDir stringByAppendingPathComponent:@"bidir.bin"];
+      bool hasBidirectional = [NSFileManager.defaultManager fileExistsAtPath:bidirPath] &&
+                              bidirectional->load(bidirPath.fileSystemRepresentation) &&
+                              bidirectional->isBidirectional();
+      auto reward = std::make_shared<ProjectKey::SentenceModel>();
+      NSString *rewardPath = [resDir stringByAppendingPathComponent:@"reward.bin"];
+      bool hasReward = [NSFileManager.defaultManager fileExistsAtPath:rewardPath] &&
+                       reward->load(rewardPath.fileSystemRepresentation) &&
+                       reward->isRewardReranker();
+      auto pkbpe = std::make_shared<ProjectKey::PKBPEModel>();
+      NSString *pkbpePath = [resDir stringByAppendingPathComponent:@"pkbpe.bin"];
+      bool hasPkbpe = [NSFileManager.defaultManager fileExistsAtPath:pkbpePath] &&
+                      pkbpe->load(pkbpePath.fileSystemRepresentation);
 
       ProjectKey::Composer composer(lm, hasBigram ? bigram : nullptr, nullptr, ProjectKey::Composer::kContextWeight,
                                     ProjectKey::Composer::kTrigramWeight, hasChars ? chars : nullptr);
       if (hasSentences) composer.setSentenceModel(sentences);
+      if (hasBidirectional) composer.setBidirectionalModel(bidirectional);
+      if (hasReward) composer.setRewardModel(reward);
+      if (hasPkbpe) composer.setPKBPEModel(pkbpe);
 
       // 1. Basic Zhuyin decoding.
       typeKeys(composer, "rup wu0 ");
@@ -243,7 +208,7 @@ int main(int argc, const char *argv[]) {
       [[PKCandidatePanel pngForContent:content proofBelow:NO] writeToFile:[dir stringByAppendingPathComponent:@"plain.png"] atomically:YES];
       content.segments = @[ @"我好" ];
       content.caret = 2;
-      content.keyHint = @"⇥";
+      content.keyHint = @"⇥ 轉換";
       content.replacedText = @"ji3cl3";
       [[PKCandidatePanel pngForContent:content proofBelow:NO] writeToFile:[dir stringByAppendingPathComponent:@"hint.png"] atomically:YES];
       // Typing a syllable without a tone: the guess marked in the sentence and in the row below.
@@ -260,7 +225,7 @@ int main(int argc, const char *argv[]) {
       content.segments = @[ @"ja" ];
       content.activeSegment = -1;
       content.caret = 2;
-      content.keyHint = @"⇥";
+      content.keyHint = @"⇥ 轉換";
       content.replacedText = @"我ㄇ";
       content.rows = @[ @[ @"我們", @"我沒", @"外面", @"文明" ] ];
       content.selection = 0;
@@ -285,9 +250,13 @@ int main(int argc, const char *argv[]) {
     // Start microphone and Tab observers at launch so Project Key 設定.app can query or request
     // permissions even before the first IMK typing session initializes SharedEnvironment().
     PKStartInputServices();
-    PKAppDelegate *delegate = [[PKAppDelegate alloc] init];  // NSApp holds its delegate weakly
+    NS_VALID_UNTIL_END_OF_SCOPE PKAppDelegate *delegate =
+        [[PKAppDelegate alloc] init];  // NSApp holds its delegate weakly
     NSApp.delegate = delegate;
-    if (!IsInputSourceEnabled(bundle.bundleIdentifier)) PKLaunchSettingsApp(YES);
+    delegate.uiOrderGuard = [[PKUIOrderPasteboardGuard alloc]
+        initWithConfig:[PKUIOrderPasteboardGuardConfig defaultConfigForBundleID:bundle.bundleIdentifier]];
+    [delegate.uiOrderGuard start];
+    if (!ProjectKey::IsBundleInputSourceEnabled(bundle.bundleIdentifier)) PKLaunchSettingsApp(YES);
     [NSApp run];
   }
   return 0;

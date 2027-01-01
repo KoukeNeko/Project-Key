@@ -26,24 +26,9 @@ TF_DISPLAYATTRIBUTE AttributeFor(REFGUID guid) {
   return attribute;
 }
 
-class DisplayAttributeInfo : public ITfDisplayAttributeInfo {
+class DisplayAttributeInfo : public ComObject<ITfDisplayAttributeInfo> {
  public:
   explicit DisplayAttributeInfo(const GUID& guid) : guid_(guid) { AddRefDll(); }
-  STDMETHODIMP QueryInterface(REFIID riid, void** ppv) override {
-    if (riid == IID_IUnknown || riid == IID_ITfDisplayAttributeInfo) {
-      *ppv = this;
-      AddRef();
-      return S_OK;
-    }
-    *ppv = nullptr;
-    return E_NOINTERFACE;
-  }
-  STDMETHODIMP_(ULONG) AddRef() override { return InterlockedIncrement(&refs_); }
-  STDMETHODIMP_(ULONG) Release() override {
-    LONG refs = InterlockedDecrement(&refs_);
-    if (!refs) delete this;
-    return refs;
-  }
   STDMETHODIMP GetGUID(GUID* guid) override {
     *guid = guid_;
     return S_OK;
@@ -61,28 +46,12 @@ class DisplayAttributeInfo : public ITfDisplayAttributeInfo {
 
  private:
   ~DisplayAttributeInfo() { ReleaseDll(); }
-  LONG refs_ = 1;
   GUID guid_;
 };
 
-class DisplayAttributeEnum : public IEnumTfDisplayAttributeInfo {
+class DisplayAttributeEnum : public ComObject<IEnumTfDisplayAttributeInfo> {
  public:
   explicit DisplayAttributeEnum(ULONG index = 0) : index_(index) { AddRefDll(); }
-  STDMETHODIMP QueryInterface(REFIID riid, void** ppv) override {
-    if (riid == IID_IUnknown || riid == IID_IEnumTfDisplayAttributeInfo) {
-      *ppv = this;
-      AddRef();
-      return S_OK;
-    }
-    *ppv = nullptr;
-    return E_NOINTERFACE;
-  }
-  STDMETHODIMP_(ULONG) AddRef() override { return InterlockedIncrement(&refs_); }
-  STDMETHODIMP_(ULONG) Release() override {
-    LONG refs = InterlockedDecrement(&refs_);
-    if (!refs) delete this;
-    return refs;
-  }
   STDMETHODIMP Clone(IEnumTfDisplayAttributeInfo** result) override {
     *result = new DisplayAttributeEnum(index_);
     return S_OK;
@@ -105,7 +74,6 @@ class DisplayAttributeEnum : public IEnumTfDisplayAttributeInfo {
 
  private:
   ~DisplayAttributeEnum() { ReleaseDll(); }
-  LONG refs_ = 1;
   ULONG index_;
 };
 

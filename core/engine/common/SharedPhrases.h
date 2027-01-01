@@ -30,6 +30,33 @@ struct SharedPhrase {
   }
 };
 
+// english-phrases.txt: a whole line is a word as 中英混打 writes it (Orca Slicer), found by its letters and digits
+// alone, up to the 32 keys it reads as one word. `problem` is what the first line that is no such word says.
+inline std::vector<std::string> EnglishPhrases(const std::string& text, std::string* problem = nullptr) {
+  std::vector<std::string> words;
+  std::istringstream lines(text);
+  std::string line;
+  for (int number = 1; std::getline(lines, line); number++) {
+    if (number == 1 && line.starts_with("\xef\xbb\xbf")) line.erase(0, 3);
+    size_t first = line.find_first_not_of(" \t\r");
+    if (first == std::string::npos || line[first] == '#') continue;
+    std::string word = line.substr(first, line.find_last_not_of(" \t\r") - first + 1);
+    size_t letters = 0, digits = 0;
+    bool ascii = true;
+    for (char c : word) {
+      letters += (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+      digits += c >= '0' && c <= '9';
+      ascii = ascii && c >= ' ' && c <= '~';
+    }
+    if (ascii && letters && letters + digits >= 2 && letters + digits <= 32) {
+      words.push_back(std::move(word));
+    } else if (problem && problem->empty()) {
+      *problem = "英文自訂詞第 " + std::to_string(number) + " 行的「" + word + "」無法辨識，不會出現";
+    }
+  }
+  return words;
+}
+
 inline std::string JapaneseAliases(const std::string& text) {
   std::istringstream lines(text);
   std::string result;

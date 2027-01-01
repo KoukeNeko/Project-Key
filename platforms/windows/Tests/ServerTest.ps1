@@ -1,11 +1,11 @@
-﻿# Talks to a running ProjectKeyServer over its pipe, as the text service does,
+# Talks to a running ProjectKeyServer over its pipe, as the text service does,
 # and checks a typed sentence comes back as a composition and a commit.
 # Usage: Tests\ServerTest.ps1   (on a fresh server: stop the running one, start build\out\ProjectKeyServer.exe;
 # the server takes clearing the choices only from the settings app, so what an earlier
 # run or typing taught it would change the guesses)
 $ErrorActionPreference = 'Stop'
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-$pipe = [IO.Pipes.NamedPipeClientStream]::new('.', "ProjectKey-$sid", [IO.Pipes.PipeDirection]::InOut)
+$pipe = [IO.Pipes.NamedPipeClientStream]::new('.', "ProjectKey-$sid-$((Get-Process -Id $PID).SessionId)", [IO.Pipes.PipeDirection]::InOut)
 $pipe.Connect(3000)
 $pipe.ReadMode = [IO.Pipes.PipeTransmissionMode]::Message
 

@@ -35,10 +35,18 @@ constexpr float ProofRowHeight(bool hasSpelling) {
   return kSingleRowHeight + (hasSpelling ? kProofLine : 0);
 }
 
+// Setting::kInputWindowScale: independent scale percent for the separate input window (80% to 200%).
+inline constexpr int kMinInputWindowScale = 80, kDefaultInputWindowScale = 100, kMaxInputWindowScale = 200;
+inline float InputWindowScale(int percent) {
+  if (percent <= 0) return 1.f;
+  return static_cast<float>(std::clamp(percent, kMinInputWindowScale, kMaxInputWindowScale)) / 100.f;
+}
+
 constexpr float kPageLeft = 6;  // after the grid's last column
 // A chevron at the first row's end: down while folded with more rows (instead of the page
 // label), up after the page label while unfolded. 10 x 5, 1.5px strokes, 8px after the label,
 // centered in the row and as far from the window's right edge as from the row's top and bottom.
+// 直式's is on the page line, turned to point right while folded and left while unfolded.
 constexpr float kChevronWidth = 10, kChevronHeight = 5, kChevronLine = 1.5f, kChevronGap = 8;
 constexpr float kChevronMiddle = kRowTop + kCellHeight / 2;  // below the row's top
 constexpr float kChevronInset = kChevronMiddle - kChevronHeight / 2;
@@ -152,30 +160,35 @@ inline int EstimatedColumns(int units, float cellPadding, float emWidth, float c
 // slack inside a cell for the grid's sake.
 struct CellBox {
   float left, width;
-  float top = 0;  // below its row's top: 0 but in a column (ColumnCells)
+  float top = 0;  // below the first row's top
 };
-inline std::vector<CellBox> RowCells(const std::vector<int>& spans, const std::vector<float>& naturalWidths, float columnWidth, bool onGrid) {
+inline std::vector<CellBox> RowCells(const std::vector<int>& spans, const std::vector<float>& naturalWidths, float columnWidth, bool onGrid, size_t row = 0) {
   std::vector<CellBox> cells;
   float left = kRowLeft;
   for (size_t i = 0; i < spans.size(); i++) {
     float width = onGrid ? spans[i] * columnWidth + (spans[i] - 1) * kCellGap : naturalWidths[i];
-    cells.push_back({left, width});
+    if (onGrid && spans.size() == 1) width = std::max(width, naturalWidths[i]);  // a word wider than the grid, alone in its row
+    cells.push_back({left, width, row * (kCellHeight + kCellGap)});
     left += width + kCellGap;
   }
   return cells;
 }
 
 // 直式 (PanelContent::vertical): the row's cells one under another, all as wide as the widest and
-// at least minWidth, the page line's (PageLineWidth), so the column fills the window.
-inline std::vector<CellBox> ColumnCells(const std::vector<float>& naturalWidths, float minWidth = 0) {
+// at least minWidth, the page line's (PageLineWidth), so the column fills the window. Unfolded,
+// each column starts at `left`, after the one before (NextColumn).
+inline std::vector<CellBox> ColumnCells(const std::vector<float>& naturalWidths, float minWidth = 0, float left = kRowLeft) {
   float width = std::max(minWidth, naturalWidths.empty() ? 0 : *std::max_element(naturalWidths.begin(), naturalWidths.end()));
   std::vector<CellBox> cells;
-  for (size_t i = 0; i < naturalWidths.size(); i++) cells.push_back({kRowLeft, width, i * (kCellHeight + kCellGap)});
+  for (size_t i = 0; i < naturalWidths.size(); i++) cells.push_back({left, width, i * (kCellHeight + kCellGap)});
   return cells;
 }
+inline float NextColumn(const std::vector<std::vector<CellBox>>& columns) {
+  return columns.empty() || columns.back().empty() ? kRowLeft : columns.back()[0].left + columns.back()[0].width + kCellGap;
+}
 
-// 直式's page label, with no grid to unfold and no chevron: on a line of its own under the column,
-// its right edge as far in as the cells' text (kCellSide).
+// 直式's page label and chevron: on a line of their own under the columns, their right edge as far
+// in as the cells' text (kCellSide).
 constexpr float kPageLine = 18;
 
 // The visible frames keep their own widths. Their shared extent lets the desktop
@@ -217,8 +230,23 @@ inline int PanelY(bool above, int lineTop, int lineBottom, int gap, int height) 
   return above ? lineTop - gap - height : lineBottom + gap;
 }
 
+// Vertical writing: the line is a column, so windows stand beside it; above and below would cover
+// the rest of the sentence. The right side holds the columns already read and is preferred.
+// kNone (no room on either side, or horizontal writing): above or below as usual.
+enum class LineSide { kNone, kRight, kLeft };
+
+inline LineSide SideOfLine(int roomRight, int roomLeft, int needed) {
+  if (roomRight >= needed) return LineSide::kRight;
+  return roomLeft >= needed ? LineSide::kLeft : LineSide::kNone;
+}
+
+// Each window keeps the edge that faces the line, whatever its width.
+inline int BesideLineX(LineSide side, int lineLeft, int lineRight, int gap, int width) {
+  return side == LineSide::kLeft ? lineLeft - gap - width : lineRight + gap;
+}
+
 inline float PageLineWidth(float labelWidth) {
-  return kCellSide + labelWidth + kCellSide;
+  return kCellSide + labelWidth + kChevronGap + kChevronHeight + kCellSide;
 }
 
 // Glides from the window as shown, mid-animation included, to its target, so the
@@ -247,19 +275,21 @@ struct PanelResize {
   }
 };
 
-// Height of the rows shown: each row's line, or a column's lines, apart by kCellGap, and the padding;
+// Height of the rows shown: to the lowest cell's line, or the longest column's, and the padding;
 // with pageLine, 直式's page line after them (its top is RowsHeight(rows) - kRowBottom).
 inline float RowsHeight(const std::vector<std::vector<CellBox>>& rows, bool pageLine = false) {
   if (rows.empty()) return 0;
-  float last = rows.back().empty() ? 0 : rows.back().back().top;
-  return kSingleRowHeight + (rows.size() - 1) * (kCellHeight + kCellGap) + last + (pageLine ? kPageLine : 0);
+  float last = 0;
+  for (const std::vector<CellBox>& row : rows) {
+    if (!row.empty()) last = std::max(last, row.back().top);
+  }
+  return kSingleRowHeight + last + (pageLine ? kPageLine : 0);
 }
 
-// Right edge of the cells: unfolded with a page label, the whole grid, as wide as its rows below
-// need; otherwise the widest row shown, without a trailing inter-cell gap.
+// Right edge of the cells: the widest row shown, without a trailing inter-cell gap; unfolded with a
+// page label, at least the whole grid, as wide as its rows below need.
 inline float CellsRight(const std::vector<std::vector<CellBox>>& rows, bool paged, bool expanded, float columnWidth, int gridColumns) {
-  if (paged && expanded) return GridRight(columnWidth, gridColumns);
-  float right = kRowLeft;
+  float right = paged && expanded ? GridRight(columnWidth, gridColumns) : kRowLeft;
   for (const std::vector<CellBox>& row : rows) {
     if (!row.empty()) right = std::max(right, row.back().left + row.back().width);
   }
@@ -276,21 +306,35 @@ inline std::string ReservedPageLabel(std::string_view pageLabel) {
   return widest + "/" + widest;
 }
 
-// What a click on the candidate rows lands on.
+// What a click on the candidate rows (or keyboard symbol table) lands on.
+// Values only append (Windows Protocol::kClickMessage encodes Kind in the low byte).
 struct PanelHit {
-  enum Kind { kNone, kCandidate, kChevron } kind = kNone;
-  int row = 0, index = 0;  // kCandidate: in PanelContent::rows
+  enum Kind {
+    kNone = 0,
+    kCandidate = 1,
+    kChevron = 2,
+    kSymbolTab = 3,
+    kSymbolKey = 4,
+    kSymbolPin = 5,
+    kSymbolClose = 6,
+    kSymbolActionTab = 7,
+    kSymbolActionEnter = 8,
+  } kind = kNone;
+  int row = 0, index = 0;  // kCandidate: in PanelContent::rows; kSymbolTab/kSymbolKey: tab/slot index
 };
 
 // rows: where each shown candidate sits. x is from the window's left, y from the top of the rows.
-// The chevron's target is all of the first row from chevronLeft (CellsRight), page label included.
-inline PanelHit HitCandidates(const std::vector<std::vector<CellBox>>& rows, bool hasChevron, float chevronLeft, float x, float y) {
+// The chevron's target is all of the first row from chevronLeft (CellsRight), or 直式's page line, page label included.
+inline PanelHit HitCandidates(const std::vector<std::vector<CellBox>>& rows, bool hasChevron, bool vertical, float chevronLeft, float x, float y) {
+  if (hasChevron && !rows.empty()) {
+    float top = vertical ? RowsHeight(rows) - kRowBottom : kRowTop;
+    if (y >= top && y < top + (vertical ? kPageLine : kCellHeight) && (vertical || x >= chevronLeft)) return {PanelHit::kChevron, 0, 0};
+  }
   for (int r = 0; r < static_cast<int>(rows.size()); r++) {
-    float top = kRowTop + r * (kCellHeight + kCellGap);
-    if (r == 0 && hasChevron && x >= chevronLeft && y >= top && y < top + kCellHeight) return {PanelHit::kChevron, 0, 0};
     for (int i = 0; i < static_cast<int>(rows[r].size()); i++) {
       const CellBox& box = rows[r][i];
-      if (y >= top + box.top && y < top + box.top + kCellHeight && x >= box.left && x < box.left + box.width) return {PanelHit::kCandidate, r, i};
+      float top = kRowTop + box.top;
+      if (y >= top && y < top + kCellHeight && x >= box.left && x < box.left + box.width) return {PanelHit::kCandidate, r, i};
     }
   }
   return {};

@@ -4,14 +4,18 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
+
+#include "common/SymbolKeyboard.h"
 
 namespace ProjectKey {
 
 // Grid columns per candidate row: the default, and all iOS shows, up to the most Setting::kGridColumns allows.
 constexpr int kGridColumns = 6, kMaxGridColumns = 9;
+constexpr int kExpandedRows = 5;  // rows the expanded grid shows at once; 直式, columns
 
 // What the candidate window shows; mirrors the macOS PKPanelContent. Strings
 // are UTF-8; caret and ranges count UTF-16 code units, as TSF does.
@@ -23,7 +27,7 @@ struct PanelContent {
   uint32_t caret = 0;           // UTF-16 units of the joined segments before the cursor
   bool showsProof = false;
   std::string spelling;         // a line over the proof row: the letters typed, ‸ at a cursor inside them (獨立輸入視窗 with pinyin); empty for none
-  std::string keyHint;          // a key drawn as a keycap at the end of the proof row; empty for none
+  std::string keyHint;          // a key and what it does, drawn as a keycap at the end of the proof row; empty for none
   std::string replacedText;     // struck out before the proof text, with an arrow; empty for none
   // Visible rows of the candidate grid; empty hides the candidate area.
   std::vector<std::vector<std::string>> rows;
@@ -32,11 +36,12 @@ struct PanelContent {
   std::string labels = "123456789";  // the selected row's labels, a key each in column order (Setting::kSelectionKeys)
   int selection = 0;            // index within the selected row; while typing, the guess in row 0 (-1 for none)
   std::string pageLabel;        // "1/3", empty for a single page
-  bool expanded = false;        // several rows unfold; otherwise a page label means ↓ unfolds them
-  bool gridAligned = false;     // candidates sit on the grid's columns, and the window is as wide as the grid: expanded, or Setting::kRowWidth 固定
+  bool expanded = false;        // several rows unfold; otherwise a page label means ↓ (直式, →) unfolds them
+  bool gridAligned = false;     // candidates sit on the grid's columns, and the window is as wide as the grid: expanded, or Setting::kRowWidth 固定; never 直式
   bool excluding = false;       // the selection is drawn in Colors::kDanger: Delete again excludes it
-  bool vertical = false;        // Setting::kVertical: the one row shown stands as a column, a candidate per line
+  bool vertical = false;        // Setting::kVertical: each row stands as a column, a candidate per line, beside the one before
   bool transient = false;       // hint auto-fades like the badge (kBadgeFadeInMs / kBadgeHoldMs / kBadgeFadeOutMs)
+  std::shared_ptr<const SymbolKeyboardView> symbolKeyboard;  // keyboard-style symbol table (#257)
   bool operator==(const PanelContent&) const = default;
 };
 
@@ -88,6 +93,10 @@ class Client {
   virtual std::string textBeforeCaret() = 0;
   // Whether textBeforeCaret() reflects the document (even when empty), rather than being unavailable.
   virtual bool knowsTextBeforeCaret() const { return true; }
+  // Text is selected in the document, which an edit before the caret would take with it.
+  virtual bool hasSelection() const { return false; }
+  // Whether the app keeps the mouse pointer out of sight, as games played with the mouse do until a screen opens (GameMode).
+  virtual bool pointerHidden() const { return false; }
   // The Tab hint in a window of its own beside the candidate window, on platforms that set
   // Environment::hintWindow; elsewhere the hint takes the panel's proof row.
   virtual void showHint(const PanelContent&) {}
@@ -96,6 +105,14 @@ class Client {
   virtual void showDictation(const DictationView&) {}
   // Carries out a step of dictation; false when kRecord cannot open the microphone.
   virtual bool dictate(DictationStep) { return false; }
+};
+
+// Semantic hint of the focused text field, reported by the platform (TSF InputScope, Fcitx5
+// CapabilityFlag, macOS Secure Input, iOS textDocumentProxy). All typing and mode rules stay in the engine.
+enum class FieldKind : uint8_t {
+  kNormal = 0,    // regular text field
+  kPassword = 1,  // password / secure field: direct half-width ASCII pass-through; no learning, stats, Tab conversion, or badge
+  kLatin = 2,     // email / login / half-width alphanumeric field: starts in direct half-width ASCII without changing global/app mode
 };
 
 enum class Key {
@@ -115,9 +132,24 @@ struct KeyEvent {
   bool numpad = false;  // a key on the numeric keypad
   char digitKey = 0;    // '1' to '9' for the digit row's keys, whatever the layout types with them
   bool dead = false;    // the system's layout types nothing with it alone, but with the key after it (^ then e: ê)
-  uint8_t physicalKey = 0;  // Linux input code, zero for repeats and synthetic events
+  uint8_t physicalKey = 0;  // Linux input code; zero only for synthetic events
+  bool repeat = false;      // key auto-repeat event (excluded from typing statistics)
   bool emojiList = false;  // the platform's own key for the emoji groups, which opens them where ~ would (Setting::kEmojiList)
+  bool sendsSentence = false;  // the on-screen keyboard's 送出: a romanization's Return that sends the sentence shown, not the letters
+  bool chinesePage = false;    // from 螢幕鍵盤's 注音 or 拼音 page, which types Chinese: leaves 英文 mode
+  char altKey = 0;         // runner-up layout key when a touch lands near a key border (0 for none)
+  float altPenalty = 0.0f; // positive log10 spatial penalty relative to the primary key
+  // What the key types without Caps Lock, where that differs; empty also where the platform does not say. Caps Lock is
+  // Shift Lock on some Windows layouts, as German's: 3 types §.
+  std::string unlocked;
 };
+
+// What the key types with Caps Lock left out. A digit the lock itself gives stays, as AZERTY's do: without the lock
+// they take Shift, and they are the tones.
+inline const std::string& UnlockedText(const KeyEvent& event) {
+  const bool digit = event.characters.size() == 1 && event.characters[0] >= '0' && event.characters[0] <= '9';
+  return event.unlocked.empty() || digit ? event.characters : event.unlocked;
+}
 
 // What the badge draws for a ModeLabel: 繁, 簡, a or A over a fill of its left half (半形) or all of it (全形).
 struct ModeGlyph {

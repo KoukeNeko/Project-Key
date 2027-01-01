@@ -28,10 +28,34 @@ public partial class App : Application {
       window_.Activate();
       return;
     }
-    // install.ps1 opens it after every install; it is for the first one.
-    if (Environment.GetCommandLineArgs().Contains("--welcome")) {
-      if (WelcomeWindow.IsAdded()) {
+    if (command.Contains("--whats-new")) {
+      window_ = new WhatsNewWindow();
+      window_.Activate();
+      return;
+    }
+    if (command.Contains("--whats-new-auto")) {
+      if (!WhatsNewWindow.ShouldShowAuto()) {
         Exit();
+        return;
+      }
+      window_ = new WhatsNewWindow();
+      window_.Activate();
+      return;
+    }
+    if (command.Contains("--welcome-force")) {
+      window_ = new WelcomeWindow();
+      window_.Activate();
+      return;
+    }
+    // install.ps1 opens it after every install: fresh install gets Welcome, upgrades get What's New once.
+    if (command.Contains("--welcome")) {
+      if (WelcomeWindow.IsAdded()) {
+        if (!WhatsNewWindow.ShouldShowAuto()) {
+          Exit();
+          return;
+        }
+        window_ = new WhatsNewWindow();
+        window_.Activate();
         return;
       }
       window_ = new WelcomeWindow();

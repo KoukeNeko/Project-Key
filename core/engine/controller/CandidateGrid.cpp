@@ -1,5 +1,5 @@
 // Controller: the candidate window: candidates packed into grid rows, choosing and picking from them, the
-// words added to or excluded from the user's own, and the row of associated phrases.
+// words added to or excluded from the user's own.
 #include "controller/Controller.h"
 
 #include <algorithm>
@@ -16,11 +16,14 @@
 namespace ProjectKey {
 
 namespace {
+constexpr char kKeySymbols[] = "_punctuation_list_";  // and the key: the reading of the marks ` offers for it
+
 // After a write of ours the files are read again even if their times did not move, as a clock
 // that ticks coarsely (Windows') leaves them the same for a write that follows at once.
 void ReloadAfterEdit(Environment& env) {
   env.userPhrasesStamp.reset();
   env.excludedPhrasesStamp.reset();
+  env.englishPhrasesStamp.reset();
   env.japanesePhrasesStamp.reset();
   env.japaneseExcludedStamp.reset();
   ReloadUserPhrases(env);
@@ -88,41 +91,45 @@ bool Controller::handleJapaneseConversion(const KeyEvent& event) {
     int count = static_cast<int>(candidates_.size());
     bool previous = event.key == Key::kSpace && event.shift;
     selection_ = (selection_ + (previous ? count - 1 : 1)) % count;
-    if (event.key == Key::kDown) expanded_ = true;
+    if (event.key == Key::kDown && !env_.settings->flag(Setting::kVertical)) expanded_ = true;  // 直式's ↓ stays in its column
     refresh();
     return true;
   }
-  if (event.key != Key::kLeft && event.key != Key::kRight) return false;
+  // Tab / Shift+Tab switch segments without leaving the candidate box; ←/→ stay inside the candidate box.
+  if (event.key == Key::kTab) {
+    auto current = activeSegment();
+    const auto& segments = kana->segments();
+    if (!current || segments.empty()) return true;
+    std::optional<size_t> next;
+    if (event.shift) {
+      for (const auto& segment : segments) {
+        if (segment.start < current->start) next = segment.start;
+      }
+      if (!next && segments.back().start != current->start) next = segments.back().start;
+    } else {
+      size_t end = current->start + current->length;
+      for (const auto& segment : segments) {
+        if (segment.start >= end) {
+          next = segment.start;
+          break;
+        }
+      }
+      if (!next && segments.front().start != current->start) next = segments.front().start;
+    }
+    if (next) startChoosingAt(*next);
+    return true;
+  }
+  if (!event.shift || (event.key != Key::kLeft && event.key != Key::kRight)) return false;
   bool right = event.key == Key::kRight;
   auto current = activeSegment();
   if (!current) return true;
-  if (event.shift) {
-    size_t end = current->start + current->length;
-    while (right ? end < kana->readingCount() : end > current->start + 1) {
-      if (right) ++end;
-      else --end;
-      if (kana->conversionSpan(current->start, end)) {
-        openListAt(current->start, true, "", end);
-        break;
-      }
-    }
-  } else {
-    std::optional<size_t> next;
-    for (const auto& segment : kana->segments()) {
-      if (right && segment.start > current->start) {
-        next = segment.start;
-        break;
-      }
-      if (!right && segment.start < current->start) next = segment.start;
-    }
-    if (next) {
-      startChoosingAt(*next);
-    } else if (!right) {  // nothing before: the list goes, and the cursor back into the text
-      choosing_ = expanded_ = false;
-      size_t at = std::min(composer_->cursor(), current->start + current->length);
-      composer_->setCursor(at ? at - 1 : 0);
-      cursorMoved_ = true;
-      refresh();
+  size_t end = current->start + current->length;
+  while (right ? end < kana->readingCount() : end > current->start + 1) {
+    if (right) ++end;
+    else --end;
+    if (kana->conversionSpan(current->start, end)) {
+      openListAt(current->start, true, "", end);
+      break;
     }
   }
   return true;
@@ -171,7 +178,7 @@ bool Controller::handleCorrection(const KeyEvent& event) {
     auto segment = activeSegment();
     std::vector<ZhuyinComposer::Correction> options;
     if (segment && segment->length) {
-      size_t at = segment->start + (choosesFromEnd() ? segment->length - 1 : 0);
+      size_t at = segment->start + (choosesFromEnd(segment->start) ? segment->length - 1 : 0);
       if (!corrections_.empty()) {
         size_t offset = corrections_.front().at - segment->start;
         at = segment->start + (offset + (event.key == earlier ? segment->length - 1 : 1)) % segment->length;
@@ -194,9 +201,9 @@ bool Controller::handleCorrection(const KeyEvent& event) {
     selection_ = firstRow_ = 0;
     expanded_ = false;
     const auto& item = corrections_.front();
-    notice_ = "修正讀音　原音 " + item.original;
+    notice_ = "原音 " + item.original;
     if (segment->length > 1)
-      notice_ += "　" + std::string(vertical ? "←→" : "↑↓") + " 切換音節 " +
+      notice_ += "　" + std::string(vertical ? "←→" : "↑↓") + " 音節 " +
                  std::to_string(item.at - segment->start + 1) + "/" + std::to_string(segment->length);
   } else if (event.key == previous || event.key == next) {
     int count = static_cast<int>(candidates_.size());
@@ -239,11 +246,11 @@ bool Controller::handleChoosing(const KeyEvent& event) {
   int row = rowOf(selection_), rows = static_cast<int>(rowStarts_.size());
   int column = columns_[selection_];
   Key key = event.key;
-  if (env_.settings->flag(Setting::kVertical)) {  // a column: ↑↓ go along it, ←→ turn its pages
+  if (env_.settings->flag(Setting::kVertical)) {  // a column: ↑↓ go along it, ←→ to the columns beside it
     if (key == Key::kDown) key = Key::kRight;
     else if (key == Key::kUp && selection_ > 0) key = Key::kLeft;  // from the first, Up returns to the sentence
-    else if (key == Key::kLeft) key = Key::kPageUp;
-    else if (key == Key::kRight) key = Key::kPageDown;
+    else if (key == Key::kLeft) key = expanded_ ? Key::kUp : Key::kPageUp;  // folded, never out of the list
+    else if (key == Key::kRight) key = Key::kDown;
   }
   switch (key) {
     case Key::kLeft:
@@ -349,11 +356,26 @@ bool Controller::handleChoosing(const KeyEvent& event) {
         if (index < rowEnd(row)) pick(index);
         return true;
       }
+      const bool types = event.key == Key::kCharacter && ((c >= 0x20 && c <= 0x7e) || IsTypedCharacter(event.characters));
+      // A key's own marks: typing on keeps the highlighted one, sent first where the mode sends its marks. Not
+      // through pick(), which may send it too: what the app types while it is sent is not to go with it.
+      if (types && symbolReading_.starts_with(kKeySymbols)) {
+        env_.refines->cancelAndWait();
+        if (std::optional<Segment> mark = activeSegment()) chooseFor(*mark, selection_);
+        roman_ = {};
+        symbolReading_.clear();
+        choosing_ = false;
+        finishMark(/*alone=*/false);
+        // Choosing or looking up a phrase: from what the app typed meanwhile.
+        return choosing_ || lookup_ ? handleKeyEvent(event) : handleComposing(event);
+      }
       if (!symbolReading_.empty()) {  // the list of the key, or none: it is taken out and the key goes on
-        bool symbols = symbolReading_.rfind("_punctuation_list", 0) == 0;
+        bool symbols = symbolReading_ == "_punctuation_list";
         composer_->backspace();
         symbolReading_.clear();
-        if (!event.numpad && symbols && c && openSymbolList("_punctuation_list_" + std::string(1, c))) return true;
+        if (!event.numpad && symbols && c && openSymbolList(kKeySymbols + std::string(1, c))) return true;
+        choosing_ = false;
+        refresh();  // the key may draw nothing itself
       } else if (boBan()) {
         if (event.numpad && c) {
           pick(selection_);
@@ -379,6 +401,7 @@ bool Controller::handleChoosing(const KeyEvent& event) {
 // straight to the likely mistake; moved to the end by the user, the last character.
 
 size_t Controller::defaultSegment() const {
+  if (composer_->segments().empty()) return 0;
   size_t cursor = composer_->cursor();
   if (env_.settings->get(Setting::kCandidatePosition) == 1) {
     for (const Segment& segment : composer_->segments()) {
@@ -396,6 +419,13 @@ size_t Controller::defaultSegment() const {
     if (!romanized() && roman_.offers.empty() && segment.doubtful) return segment.start;
   }
   return composer_->segments().back().start;
+}
+
+size_t Controller::shownSegment() const {
+  if (std::optional<size_t> open = openSegment()) return *open;
+  const auto& segments = composer_->segments();
+  if (!segments.empty() && !cursorMoved_ && composer_->cursor() == composer_->readingCount()) return segments.back().start;
+  return defaultSegment();
 }
 
 bool Controller::choosingPrefix() const {
@@ -470,8 +500,14 @@ std::optional<size_t> Controller::doubtfulAfter(size_t start, bool backwards) co
   return doubtful.front();
 }
 
-bool Controller::choosesFromEnd() const {
-  return !choosingPrefix() && env_.settings->get(Setting::kCandidatePosition) == 1;
+bool Controller::choosesFromEnd(size_t start) const {
+  if (choosingPrefix()) return false;
+  if (env_.settings->get(Setting::kCandidatePosition) == 1) return true;
+  // After the cursor, with nothing after it but just typed: the last word lists as the word before
+  // it would, 就在 then 在's characters, as 新注音 (#93).
+  const auto& segments = composer_->segments();
+  return !japanese_ && !cursorMoved_ && !segments.empty() && composer_->cursor() == composer_->readingCount() &&
+         start == segments.back().start;
 }
 
 bool Controller::keepPinnedRow(const Segment& segment) const {
@@ -486,8 +522,69 @@ bool Controller::keepPinnedRow(const Segment& segment) const {
   return std::find(words.begin(), words.end(), segment.text) != words.end();
 }
 
+bool Controller::buildProgressiveCandidates(std::vector<std::string>& out, int* readingIndex) {
+  out.clear();
+  progressiveFullSpan_ = 0;
+  progressivePrefixIndex_ = -1;
+  progressivePrefixSpan_ = 0;
+  *readingIndex = -1;
+  const auto& segs = composer_->segments();
+  const size_t total = composer_->readingCount();
+  if (segs.empty() || total == 0) return false;
+
+  std::unordered_set<std::string> seen;
+  auto pushUnique = [&](const std::string& w) -> bool {
+    if (w.empty() || !seen.insert(w).second) return false;
+    out.push_back(w);
+    return true;
+  };
+
+  // 1. Full decoded sentence covering all uncommitted syllables (grows as the user types).
+  const std::string full = composer_->text();
+  if (pushUnique(full) && segs.size() >= 2) progressiveFullSpan_ = total;
+
+  // 2. Multi-segment prefix shortcut (everything except the last segment) when 3+ segments exist,
+  // so fixing just the trailing word takes a single tap without cursor movement.
+  if (segs.size() >= 3 && segs.back().length < total) {
+    std::string prefix;
+    for (size_t i = 0; i + 1 < segs.size(); ++i) prefix += segs[i].text;
+    if (pushUnique(prefix)) {
+      progressivePrefixIndex_ = static_cast<int>(out.size() - 1);
+      progressivePrefixSpan_ = total - segs.back().length;
+    }
+  }
+
+  // 3. Romanized English offers when typing Pinyin.
+  const Segment& firstSeg = segs.front();
+  if (offersAt(firstSeg)) {
+    for (const auto& word : roman_.offers) pushUnique(word);
+  }
+
+  // 4. Prefix candidates starting at syllable 0 (segment 0 homophones -> longer -> single chars).
+  for (const std::string& cand : composer_->candidates(firstSeg, /*fromEnd=*/false)) {
+    pushUnique(cand);
+  }
+
+  // 5. Zhuyin literal candidate (e.g. ㄋㄧˇ), placed at the end of the first row.
+  if (!romanized() && !out.empty() && !firstSeg.reading.empty() && firstSeg.reading[0] != '_' &&
+      firstSeg.reading.find(Reading::kOr) == std::string::npos) {
+    std::string zhuyin;
+    for (char c : firstSeg.reading) {
+      if (c != '-' && c != Composer::kAnyTone) zhuyin += c;
+    }
+    if (!zhuyin.empty() && seen.find(zhuyin) == seen.end()) {
+      int firstRow = static_cast<int>(firstRowSize(out));
+      int limit = columns();
+      *readingIndex = firstRow < limit || span(zhuyin, limit) > 1 ? firstRow : limit - 1;
+      if (progressivePrefixIndex_ >= *readingIndex) ++progressivePrefixIndex_;
+      out.insert(out.begin() + *readingIndex, zhuyin);
+    }
+  }
+  return !out.empty();
+}
+
 std::vector<std::string> Controller::choicesFor(const Segment& segment, int* readingIndex) const {
-  std::vector<std::string> candidates = composer_->candidates(segment, choosesFromEnd());
+  std::vector<std::string> candidates = composer_->candidates(segment, choosesFromEnd(segment.start));
   if (env_.candidatesAlwaysOpen) {
     // The first candidate is what Space takes, so it is the text as shown: the longest candidate
     // the text ends with (你好, not 好; 現 of 要現, not the phrase 藥線).
@@ -582,6 +679,7 @@ void Controller::openListAt(size_t start, bool render, const std::string& promot
   toast_.clear();
   toastHintShown_ = false;
   undoLine_.clear();
+  if (progressiveTouch() && promoted.empty()) start = 0;
   activeStart_ = start;
   activeEnd_ = end;
   // 日 from inside a word, where the cursor was moved back to: the rest of the word, as 中 lists from the cursor.
@@ -594,12 +692,17 @@ void Controller::openListAt(size_t start, bool render, const std::string& promot
   size_t cursor = composer_->cursor();
   // Choosing the word before the cursor, with the cursor inside a phrase, is choosing the
   // phrase's part before it: 打 of 打|字.
-  if (!japanese_ && choosesFromEnd() && whole && start < cursor && cursor < whole->start + whole->length) activeEnd_ = cursor;
+  if (!japanese_ && choosesFromEnd(start) && whole && start < cursor && cursor < whole->start + whole->length) activeEnd_ = cursor;
   std::optional<Segment> segment = activeSegment();
   if (!segment) return;
   // After an explicit +, the new user phrase takes priority over the automatic prediction.
   if (!promoted.empty()) segment->text = promoted;
-  std::vector<std::string> candidates = choicesFor(*segment, &readingIndex_);
+  std::vector<std::string> candidates;
+  if (progressiveTouch() && start == 0 && promoted.empty()) {
+    buildProgressiveCandidates(candidates, &readingIndex_);
+  } else {
+    candidates = choicesFor(*segment, &readingIndex_);
+  }
   if (candidates.empty()) return;
   if (keepPinnedRow(*segment)) {
     std::string readingWord = readingIndex_ >= 0 ? candidates[readingIndex_] : "";
@@ -634,6 +737,61 @@ void Controller::choose(int index) {
 }
 
 void Controller::chooseAndCommit(int index) {
+  if (progressiveTouch()) {
+    if (index < 0 || index >= static_cast<int>(candidates_.size()) || composer_->segments().empty()) return;
+    env_.refines->cancelAndWait();
+    if (index == 0 && progressiveFullSpan_ > 0) {
+      choosing_ = false;
+      commitSentence();
+      return;
+    }
+    if (index == progressivePrefixIndex_ && progressivePrefixSpan_ > 0) {
+      const size_t count = progressivePrefixSpan_;
+      std::string text;
+      for (const Segment& s : composer_->segments()) {
+        if (s.start + s.length <= count) text += s.text;
+      }
+      std::string learnChunk = learningText(composer_->segments(), count);
+      commitProgressivePrefix(count, text, learnChunk);
+      return;
+    }
+    if (index == readingIndex_) {
+      const std::string literal = candidates_[index];
+      const size_t count = composer_->segments().front().length;
+      if (count >= composer_->readingCount()) {
+        choosing_ = false;
+        commitText(literal, "");
+      } else {
+        commitProgressivePrefix(count, literal, "");
+      }
+      return;
+    }
+    if (romanCandidate(index)) {
+      sendRoman(candidates_[index], /*learn=*/true);
+      return;
+    }
+    const Segment firstSeg = composer_->segments().front();
+    const std::string picked = candidates_[index];
+    const std::string pickedReading = composer_->readingOf(firstSeg, picked, /*fromEnd=*/false);
+    const size_t pickedLen = pickedReading.empty() ? firstSeg.length : IComposer::SyllableCount(pickedReading);
+    const size_t totalBefore = composer_->readingCount();
+    const auto& activeChoices = romanized() ? env_.pinyinUserChoices : env_.userChoices;
+    const uint64_t beforeVer = activeChoices ? activeChoices->version() : 0;
+    composer_->choose(firstSeg, picked, /*fromEnd=*/false);
+    if (activeChoices && activeChoices->version() != beforeVer) {
+      if (romanized()) env_.pinyinUserChoicesDirty = true;
+      else env_.userChoicesDirty = true;
+      SaveUserChoices(env_, /*force=*/false);
+    }
+    if (pickedLen >= totalBefore || pickedLen >= composer_->readingCount()) {
+      choosing_ = false;
+      commitSentence();
+      return;
+    }
+    commitProgressivePrefix(pickedLen, picked, picked);
+    return;
+  }
+  if (!choosing_ && env_.candidatesAlwaysOpen && rowSegment_) openListAt(*rowSegment_, /*render=*/false);
   if (!choosing_ || index < 0 || index >= static_cast<int>(candidates_.size())) return;
   pick(index, /*moveOn=*/false);
   if (composer_->isEmpty()) return;  // the Zhuyin itself, which already sent the composition
@@ -642,6 +800,14 @@ void Controller::chooseAndCommit(int index) {
 
 bool Controller::openSymbolList(const std::string& reading) {
   if (!composer_->insertSymbols(reading)) return false;
+  if (reading.starts_with(kKeySymbols)) {
+    std::optional<Segment> mark = composer_->segmentFrom(composer_->cursor() - 1);
+    if (mark && composer_->candidates(*mark).size() == 1) {  // the key's only one: typed, with nothing to choose (#249)
+      choosing_ = false;
+      finishMark(composer_->segments().size() == 1);
+      return true;
+    }
+  }
   startChoosingAt(composer_->cursor() - 1);
   if (!choosing_) {  // no candidates to choose from
     composer_->backspace();
@@ -669,10 +835,14 @@ void Controller::forgetSelectedLearned() {
   std::string word = candidates_[selection_];
   bool isRoman = romanCandidate(selection_);
   bool forgotten = isRoman ? (env_.userChoices && env_.userChoices->forget("latin:" + Lowercase(roman_.keys), word))
-                           : composer_->forgetLearnedWord(*segment, word, choosesFromEnd());
+                           : composer_->forgetLearnedWord(*segment, word, choosesFromEnd(segment->start));
   if (!forgotten) {
     client_.beep();
     return;
+  }
+  if (japanese_ && env_.japaneseUserModel) {  // it holds the pick too, and would type it again
+    *env_.japaneseUserModel = *NewUserModel();
+    composer_->setUserChoices(env_.userChoices);
   }
   if (!isRoman && romanized()) env_.pinyinUserChoicesDirty = true;
   else env_.userChoicesDirty = true;
@@ -699,7 +869,7 @@ void Controller::excludeSelected() {
   }
   std::string word = candidates_[selection_];
   // Typed without a tone, the file's line needs the word's whole reading, or it excludes nothing.
-  std::string reading = composer_->ownReading(composer_->readingOf(*segment, word, choosesFromEnd()), word);
+  std::string reading = composer_->ownReading(composer_->readingOf(*segment, word, choosesFromEnd(segment->start)), word);
   if (reading.empty() || reading.find('_') != std::string::npos) {  // punctuation (_punctuation_…) is no word either
     client_.beep();
     return;
@@ -744,7 +914,7 @@ void Controller::promoteSelected() {
     return;
   }
   std::string word = candidates_[selection_];
-  std::string reading = composer_->readingOf(*segment, word, choosesFromEnd());
+  std::string reading = composer_->readingOf(*segment, word, choosesFromEnd(segment->start));
   if (reading.empty() && spec_.fuzzy) {  // the only word that has none: one of a near sound, which the typed Zhuyin does not read as
     notice_ = "「" + word + "」是近似音，不能加入自訂詞";
     refresh();
@@ -815,10 +985,10 @@ void Controller::pickFromTypingRow(int index) {
 void Controller::clickCandidate(int row, int index) {
   // From the window, or on Windows from any app through the server's pipe: anything may come.
   if (row < 0 || index < 0) return;
-  const bool cangjie = !cangjieKeys_.empty();  // 倉's candidates are the list, as 聯想詞's are
+  const bool cangjie = !cangjieKeys_.empty();  // 倉's candidates are the list with no word chosen
   // The row shown while typing is not candidates_, which holds the last word chosen, if any:
   // pickFromTypingRow checks the index against the row it opens.
-  if (!choosing_ && !associated_ && !cangjie) {
+  if (!choosing_ && !cangjie) {
     if (row == 0 && rowSegment_) pickFromTypingRow(index);
     return;
   }
@@ -828,33 +998,27 @@ void Controller::clickCandidate(int row, int index) {
   if (shown >= static_cast<int>(rowStarts_.size())) return;
   int at = rowStarts_[shown] + index;
   if (at >= rowEnd(shown)) return;
-  if (associated_) {
-    pickAssociated(at);
-  } else if (cangjie) {
-    pickCangjie(at);
-  } else {
-    pick(at);
-  }
+  cangjie ? pickCangjie(at) : pick(at);
 }
 
 void Controller::toggleGrid() {
   const bool cangjie = !cangjieKeys_.empty();
-  if (!choosing_ && !associated_ && !cangjie && rowSegment_) startChoosingAt(*rowSegment_);
-  if (!choosing_ && !associated_ && !cangjie) return;
+  if (!choosing_ && !cangjie && rowSegment_) startChoosingAt(*rowSegment_);
+  if (!choosing_ && !cangjie) return;
   expanded_ = !expanded_;
-  cangjie ? showCangjie() : associated_ ? showAssociated() : refresh();
+  cangjie ? showCangjie() : refresh();
 }
 
 bool Controller::scrollCandidates(int rows) {
   if (!env_.settings->flag(Setting::kWheelScroll)) return false;
   const bool cangjie = !cangjieKeys_.empty();
-  if (!choosing_ && !associated_ && !cangjie && rowSegment_) startChoosingAt(*rowSegment_);
-  if (!choosing_ && !associated_ && !cangjie) return false;
+  if (!choosing_ && !cangjie && rowSegment_) startChoosingAt(*rowSegment_);
+  if (!choosing_ && !cangjie) return false;
   int row = rowOf(selection_);
   int to = std::clamp(row + rows, 0, static_cast<int>(rowStarts_.size()) - 1);
   if (to == row) return false;
-  selection_ = expanded_ && !associated_ ? indexInRow(to, columns_[selection_]) : rowStarts_[to];
-  cangjie ? showCangjie() : associated_ ? showAssociated() : refresh();
+  selection_ = expanded_ ? indexInRow(to, columns_[selection_]) : rowStarts_[to];
+  cangjie ? showCangjie() : refresh();
   return true;
 }
 
@@ -894,25 +1058,33 @@ void Controller::pick(int index, bool moveOn) {
   std::optional<Segment> segment = activeSegment();
   if (segment && index == readingIndex_) {
     // The grid holds only words, so the Zhuyin goes in with the rest of the composition, ending it.
-    std::string before, after;
+    std::string before, after, learnBefore, learnAfter;
     for (const Segment& other : composer_->segments()) {
       if (other.start + other.length <= segment->start) {
         before += other.text;
+        learnBefore += other.macro ? " " : other.text;
       } else if (other.start >= segment->start + segment->length) {
         after += other.text;
+        learnAfter += other.macro ? " " : other.text;
       } else {
         // A phrase the chosen part is inside keeps its characters before and after that part.
         // shortcut: a phrase without one character per syllable drops them; such phrases are rare.
-        std::u16string text = ToUtf16(other.text);
-        if (text.size() != other.length) continue;
+        std::u16string segText = ToUtf16(other.text);
+        if (segText.size() != other.length) continue;
         size_t end = segment->start + segment->length;
-        if (other.start < segment->start) before += ToUtf8(text.substr(0, segment->start - other.start));
-        if (other.start + other.length > end) after += ToUtf8(text.substr(end - other.start));
+        if (other.start < segment->start) {
+          before += ToUtf8(segText.substr(0, segment->start - other.start));
+          learnBefore += other.macro ? " " : ToUtf8(segText.substr(0, segment->start - other.start));
+        }
+        if (other.start + other.length > end) {
+          after += ToUtf8(segText.substr(end - other.start));
+          learnAfter += other.macro ? " " : ToUtf8(segText.substr(end - other.start));
+        }
       }
     }
     std::string text = before + candidates_[index] + after;
     sendComposed(text);
-    learn(text);
+    learn(learnBefore + candidates_[index] + learnAfter);
     composer_->clear();
     choosing_ = false;
     hidePanel();
@@ -920,19 +1092,12 @@ void Controller::pick(int index, bool moveOn) {
   }
   size_t pickedLength = SIZE_MAX;
   if (segment) {
-    auto activeChoices = romanized() ? env_.pinyinUserChoices : env_.userChoices;
-    uint64_t beforeVer = activeChoices ? activeChoices->version() : 0;
     if (std::string reading = japanese_ ? composer_->readingOf(*segment, candidates_[index]) : ""; !reading.empty()) {
-      pickedLength = std::ranges::count(reading, '-') + 1;
+      pickedLength = IComposer::SyllableCount(reading);
     }
-    composer_->choose(*segment, candidates_[index], choosesFromEnd());
-    if (activeChoices && activeChoices->version() != beforeVer) {
-      if (romanized()) env_.pinyinUserChoicesDirty = true;
-      else env_.userChoicesDirty = true;
-      SaveUserChoices(env_, /*force=*/false);
-    }
+    chooseFor(*segment, index);
   }
-  if (boBan() && symbolReading_.empty()) {
+  if ((boBan() || hasPendingRomanPunctuation()) && symbolReading_.empty()) {
     commit();
     return;
   }
@@ -946,8 +1111,23 @@ void Controller::pick(int index, bool moveOn) {
   } else {
     choosing_ = false;
     // With numbered words, choosing the last one is the end of the sentence, as in other 拼音 IMEs.
-    if (digitsPick() && choosingPrefix() && !openSegment()) commitWithAssociated(composer_->text());
+    if (digitsPick() && choosingPrefix() && !openSegment()) commitText(composer_->text(), learningText(composer_->segments()));
     else refresh();
+  }
+}
+
+void Controller::chooseFor(const Segment& segment, int index) {
+  auto activeChoices = romanized() ? env_.pinyinUserChoices : env_.userChoices;
+  uint64_t beforeVer = activeChoices ? activeChoices->version() : 0;
+  // Asked at the pick: the settings can change while the composition is open.
+  if (auto* kana = japaneseComposer()) {
+    kana->setLearning(personal_ && !privateJapanese() && env_.settings->flag(Setting::kRememberChoices));
+  }
+  composer_->choose(segment, candidates_[index], choosesFromEnd(segment.start));
+  if (activeChoices && activeChoices->version() != beforeVer) {
+    if (romanized()) env_.pinyinUserChoicesDirty = true;
+    else env_.userChoicesDirty = true;
+    SaveUserChoices(env_, /*force=*/false);
   }
 }
 
@@ -979,75 +1159,10 @@ bool Controller::pickHighlighted() {
 }
 
 void Controller::startChoosingAtNext() {
-  startChoosingAt(openSegment().value_or(defaultSegment()), /*render=*/false);
+  startChoosingAt(shownSegment(), /*render=*/false);
   if (!choosing_) return;
   selection_ = std::min(static_cast<int>(candidates_.size()) - 1, selection_ + 1);
   refresh();
-}
-
-bool Controller::handleAssociated(const KeyEvent& event) {
-  // Shift with a digit picks, as in McBopomofo: the digits alone are Zhuyin (大千's 1 is ㄅ). The digit
-  // is the key's, whatever the layout types with Shift there (German's Shift+2 is ").
-  char c = SingleCharacter(event);
-  size_t index = std::string::npos;
-  if (event.numpad && c >= '1' && c <= '9' && env_.settings->flag(Setting::kKeypadPicks)) {
-    index = c - '1';
-  } else if (event.shift && !event.control && !event.alt && !event.win && event.digitKey) {
-    index = event.digitKey - '1';
-  }
-  int row = rowOf(selection_), rows = static_cast<int>(rowStarts_.size());
-  if (index < static_cast<size_t>(rowEnd(row) - selection_)) {
-    pickAssociated(selection_ + static_cast<int>(index));
-    return true;
-  }
-  // The rows as the candidates' grid goes through them; selection_ is the labeled row's first phrase.
-  bool modified = event.shift || event.control || event.alt || event.win;
-  if (rows > 1 && !modified) {
-    switch (event.key) {
-      case Key::kDown:
-        if (row + 1 < rows) {
-          expanded_ = true;
-          selection_ = rowStarts_[row + 1];
-        }
-        showAssociated();
-        return true;
-      case Key::kUp:
-        if (row > 0) {
-          selection_ = rowStarts_[row - 1];
-        } else if (expanded_) {
-          expanded_ = false;
-        } else {
-          break;  // past the first row, the list closes and Up goes on
-        }
-        showAssociated();
-        return true;
-      case Key::kPageDown:
-        selection_ = rowStarts_[expanded_ ? std::min(rows - 1, row + kExpandedRows) : (row + 1) % rows];
-        showAssociated();
-        return true;
-      case Key::kPageUp:
-        selection_ = rowStarts_[std::max(0, row - (expanded_ ? kExpandedRows : 1))];
-        showAssociated();
-        return true;
-      case Key::kEscape:
-        if (!expanded_) break;
-        expanded_ = false;
-        showAssociated();
-        return true;
-      default:
-        break;
-    }
-  }
-  hidePanel();
-  return event.key == Key::kEscape;
-}
-
-void Controller::pickAssociated(int index) {
-  std::string phrase = candidates_[index];
-  hidePanel();
-  insertText(phrase);
-  rememberCommitted(phrase);
-  learn(phrase);
 }
 
 }  // namespace ProjectKey

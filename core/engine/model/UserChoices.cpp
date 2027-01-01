@@ -9,7 +9,7 @@
 #include <unordered_set>
 
 #include "model/CharModel.h"
-#include "model/LearningFile.h"
+#include "common/LearningFile.h"
 #include "common/Utf8.h"
 
 namespace ProjectKey {
@@ -37,6 +37,7 @@ constexpr double kGlobalWeightFactor = 0.5;
 constexpr double kSingleCharContextDelta = 1.0;
 constexpr double kMultiCharContextDelta = 1.2;
 constexpr double kNewWordInitialWeight = 1.5;
+constexpr const char* kKanaKey = "ja:";  // before the previous reading, in the contexts of 日's picks
 constexpr size_t kMinNewWordChars = 2;
 constexpr size_t kMaxNewWordChars = 4;
 
@@ -224,6 +225,15 @@ void UserChoices::prune(int64_t day) {
   if (removedAny) rebuildNewWordsIndex();
 }
 
+void UserChoices::merge(const std::vector<Entry>& entries, int64_t day) {
+  for (const Entry& entry : entries) {
+    if (entry.contextKey.starts_with(kKanaKey) && !replaceKana(entry.contextKey, entry.reading, entry.word, entry.day)) continue;
+    upsert(entry.contextKey, entry.reading, entry.word, DecayedWeight(entry, day), day);
+  }
+  prune(day);
+  version_++;
+}
+
 void UserChoices::observe(const std::string& hanBefore, const std::string& nextSyllable, const std::string& reading,
                           const std::string& chosenWord, const std::string& displacedWord, int64_t day) {
   if (reading.empty() || chosenWord.empty() || reading[0] == '_') return;
@@ -246,6 +256,37 @@ void UserChoices::observe(const std::string& hanBefore, const std::string& nextS
   }
   prune(day);
   version_++;
+}
+
+bool UserChoices::replaceKana(const std::string& context, const std::string& reading, const std::string& word,
+                              int64_t day) {
+  auto other = [&](const auto& kv) {
+    return kv.second.contextKey == context && kv.second.reading == reading && kv.second.word != word;
+  };
+  if (std::any_of(entries_.begin(), entries_.end(), [&](const auto& kv) { return other(kv) && kv.second.day > day; })) return false;
+  if (std::erase_if(entries_, other)) rebuildNewWordsIndex();
+  return true;
+}
+
+void UserChoices::observeKana(const std::string& previous, const std::string& reading, const std::string& word,
+                              int64_t day) {
+  if (reading.empty() || word.empty() || reading[0] == '_') return;
+  const std::string context = kKanaKey + previous;
+  replaceKana(context, reading, word, INT64_MAX);  // this pick is the latest, whatever the clock said before
+  upsert(context, reading, word, kMultiCharContextDelta, day);
+  prune(day);
+  version_++;
+}
+
+std::string UserChoices::kanaChoice(const std::string& previous, const std::string& reading, int64_t day) const {
+  auto bucket = wordsByReading_.find(reading);
+  if (bucket == wordsByReading_.end()) return {};
+  const std::string context = kKanaKey + previous;
+  for (const std::string& key : bucket->second) {
+    auto it = entries_.find(key);
+    if (it != entries_.end() && it->second.contextKey == context && DecayedWeight(it->second, day) >= kMinWeight) return it->second.word;
+  }
+  return {};
 }
 
 bool UserChoices::learnNewWord(const std::string& reading, const std::string& word, bool shadowsStrongDictionaryWord,

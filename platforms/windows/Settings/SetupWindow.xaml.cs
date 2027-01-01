@@ -114,11 +114,15 @@ public sealed partial class SetupWindow : Window {
       Warning.IsOpen = true;
       return;
     }
-    Show(update != null ? "更新完成" : "安裝完成", update != null ? $"目前版本 v{update}" : "Project Key 已加入鍵盤清單。", ("完成", Close));
+    if (update != null) {
+      Show("更新完成", $"目前版本 v{update}", ("完成", Close), ("更新摘要", () => { new WhatsNewWindow().Activate(); Close(); }));
+    } else {
+      Show("安裝完成", "Project Key 已加入鍵盤清單。", ("完成", Close), ("使用方向設定", () => { new WelcomeWindow().Activate(); Close(); }));
+    }
     ShowBadge("", "SystemFillColorSuccessBrush");  // CheckMark
     if (update == null) {
       Shortcut.Visibility = Models.Visibility = Visibility.Visible;
-      MainWindow.CheckForReleases(MainWindow.ModelsReleases(Models), download: true);
+      MainWindow.Start(() => MainWindow.CheckForReleases(MainWindow.ModelsReleases(Models), download: true));
     }
     if (stale.Length > 0) ShowNote($"以下程式重新開啟後才會使用新版：\n{string.Join("、", stale)}");
   }

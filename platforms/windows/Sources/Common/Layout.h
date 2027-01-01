@@ -26,7 +26,8 @@ constexpr const wchar_t* kKeyFont = L"Segoe UI";
 
 constexpr const wchar_t* kReplacedArrow = L" → ";
 
-constexpr float kAcrylicTint = 0.6f;  // the background's opacity over Acrylic
+// The background's opacity over Acrylic: Windows 11's system backdrop, and Windows 10's accent policy.
+constexpr float kAcrylicTint = 0.3f, kHeavyAcrylicTint = 0.6f;
 
 // Text formats and measurement. Not thread-safe; each thread makes its own.
 class Fonts {
@@ -50,9 +51,9 @@ class Fonts {
   // Grid columns a candidate takes, 1 to kMaxGridColumns.
   int span(const std::wstring& candidate) const;
   int span(std::string_view utf8Candidate) const;
+  Microsoft::WRL::ComPtr<IDWriteTextFormat> makeFormat(const wchar_t* family, float size, DWRITE_FONT_WEIGHT weight) const;
 
  private:
-  Microsoft::WRL::ComPtr<IDWriteTextFormat> makeFormat(const wchar_t* family, float size, DWRITE_FONT_WEIGHT weight) const;
   Microsoft::WRL::ComPtr<IDWriteFactory> factory_;
   Microsoft::WRL::ComPtr<IDWriteTextFormat> proof_, candidate_, label_, page_, key_, badge_;
   float cellPadding_ = 0, emWidth_ = 0, columnWidth_ = 0;

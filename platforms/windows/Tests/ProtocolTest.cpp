@@ -4,14 +4,72 @@
 #undef NDEBUG
 #include <cassert>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 
+#include "Common/AltGr.h"
 #include "Common/DictationKey.h"
+#include "Common/Games.h"
 #include "Common/Protocol.h"
 #include "Common/ReviewRange.h"
 
 using namespace ProjectKey;
 
 int main() {
+  {
+    Protocol::Message poll{Protocol::Request::kRefine}, decoded;
+    poll.pollsRefine = true;
+    auto bytes = Protocol::WriteMessage(poll);
+    assert(Protocol::ReadMessage(bytes, decoded) && decoded.pollsRefine && !decoded.reviewable && !decoded.key.physicalKey &&
+           !decoded.place.reviewPanel);
+    bytes.pop_back();
+    Protocol::Message legacy;
+    assert(Protocol::ReadMessage(bytes, legacy) && !legacy.pollsRefine && !legacy.place.reviewPanel);
+  }
+  {
+    Protocol::Message key{Protocol::Request::kKeyDown}, decoded;
+    key.contextUnknown = true;
+    auto bytes = Protocol::WriteMessage(key);
+    assert(Protocol::ReadMessage(bytes, decoded) && decoded.contextUnknown && !decoded.pollsRefine && !decoded.reviewable);
+    bytes.pop_back();  // from a text service before it: the context counts as known
+    Protocol::Message legacy;
+    assert(Protocol::ReadMessage(bytes, legacy) && !legacy.contextUnknown);
+    key.contextUnknown = false;
+    Protocol::Message known;
+    assert(Protocol::ReadMessage(Protocol::WriteMessage(key), known) && !known.contextUnknown);
+  }
+  {
+    Protocol::Message show{Protocol::Request::kShowMode}, decoded;
+    show.fieldKind = FieldKind::kLatin;
+    auto bytes = Protocol::WriteMessage(show);
+    assert(Protocol::ReadMessage(bytes, decoded) && decoded.fieldKind == FieldKind::kLatin && !decoded.contextUnknown && !decoded.pollsRefine);
+    bytes.pop_back();  // older text service without fieldKind: defaults to kNormal
+    Protocol::Message legacy;
+    assert(Protocol::ReadMessage(bytes, legacy) && legacy.fieldKind == FieldKind::kNormal);
+    show.fieldKind = FieldKind::kNormal;
+    Protocol::Message normal;
+    assert(Protocol::ReadMessage(Protocol::WriteMessage(show), normal) && normal.fieldKind == FieldKind::kNormal);
+  }
+  {
+    Protocol::Message text{Protocol::Request::kKeyDown}, decoded;
+    text.onScreen = true;
+    auto bytes = Protocol::WriteMessage(text);
+    assert(Protocol::ReadMessage(bytes, decoded) && decoded.onScreen && !decoded.key.repeat && !decoded.contextUnknown);
+    bytes.pop_back();  // from a text service before it: a key
+    Protocol::Message legacy;
+    assert(Protocol::ReadMessage(bytes, legacy) && !legacy.onScreen);
+  }
+  {
+    // 螢幕鍵盤's fields come after vertical writing's: a text service from before the keyboard ends there.
+    Protocol::Message vertical{Protocol::Request::kKeyDown}, decoded;
+    vertical.place.verticalText = true;
+    assert(Protocol::ReadMessage(Protocol::WriteMessage(vertical), decoded) && decoded.place.verticalText && !decoded.onScreen);
+  }
+  {
+    Protocol::Message page{Protocol::Request::kKeyDown}, decoded;
+    page.key.chinesePage = true;
+    assert(Protocol::ReadMessage(Protocol::WriteMessage(page), decoded) && decoded.key.chinesePage && !decoded.onScreen);
+  }
   {
     // Use explicit UTF-16 units even when running this test on Linux.
     std::wstring emoji{0xd83d, 0xde00};
@@ -38,8 +96,16 @@ int main() {
     auto packet = Protocol::WriteReply(review);
     assert(Protocol::ReadReply(packet, read));
     assert(read.reviewText == review.reviewText && read.replacement == review.replacement);
+    packet.resize(packet.size() - 5);  // a server from before 遊戲模式, and 倉頡 after it
+    read = {};
+    assert(Protocol::ReadReply(packet, read) && read.replacement == review.replacement && read.game == GameState::kNotOffered);
     packet.pop_back();
     assert(!Protocol::ReadReply(packet, read));
+    // In its place without a review too.
+    Protocol::Reply playing;
+    playing.game = GameState::kSuspended;
+    read = {};
+    assert(Protocol::ReadReply(Protocol::WriteReply(playing), read) && read.game == GameState::kSuspended && read.reviewText.empty());
   }
   Protocol::Reply reply;
   reply.handled = true;
@@ -74,6 +140,8 @@ int main() {
   hint.panel.keyHint = "Tab";
   reply.operations = {{Protocol::Op::kInsertText, "ㄅ"}, compose, show, hint, {Protocol::Op::kHideHint}};
   std::string bytes = Protocol::WriteReply(reply);
+  // As a server from before 遊戲模式: without the review's two empty texts, the game's state and 倉頡.
+  bytes.resize(bytes.size() - 13);
   Protocol::Reply read;
   assert(Protocol::ReadReply(bytes, read) && read.handled && read.englishMode && read.appearance == 2);
   assert(read.operations.size() == 5 && read.operations[0].text == "ㄅ");
@@ -144,7 +212,7 @@ int main() {
   // A text service of version 4 reads operations without lengths, and refuses any other version; one of
   // version 5 on refuses a server that draws nothing for it, from before 5.
   std::string old = Protocol::WriteReply(reply, 4);
-  assert(old.size() + 4 * reply.operations.size() == bytes.size() + 3 && old[0] == 4);
+  assert(old.size() + 4 * reply.operations.size() == bytes.size() + 3 + 9 && old[0] == 4);
   assert(!Protocol::ReadReply(old, read));
   // A newer server: its version, and an operation this one does not know, skipped by its length.
   Protocol::Reply newer = reply;
@@ -152,7 +220,7 @@ int main() {
   unknown.op = static_cast<Protocol::Op>(99);
   newer.operations.insert(newer.operations.begin() + 1, unknown);
   std::string newerBytes = Protocol::WriteReply(newer);
-  newerBytes[0] = 6;
+  newerBytes[0] = static_cast<char>(Protocol::kVersion + 1);
   Protocol::Reply readNewer;
   assert(Protocol::ReadReply(newerBytes, readNewer) && readNewer.operations.size() == 5 &&
          readNewer.operations[1].composition.text == "我們好");
@@ -200,6 +268,14 @@ int main() {
   rightShift.key.physicalKey = Protocol::kRightShiftCode;
   Protocol::Message readRightShift;
   assert(Protocol::ReadMessage(Protocol::WriteMessage(rightShift), readRightShift) && Protocol::ShiftSide(readRightShift.key) == ShiftKey::kRight);
+  Protocol::Message preview{Protocol::Request::kPlace}, decoded;
+  preview.place.reviewPanel = Protocol::NextReviewPanel(0);
+  assert(Protocol::ReadMessage(Protocol::WriteMessage(preview), decoded));
+  auto previewClick = Protocol::ClickParam(1, decoded.place.reviewPanel);
+  assert((previewClick & 0xff) == 1 && (previewClick >> 8) == preview.place.reviewPanel);
+  assert((previewClick >> 8) != Protocol::NextReviewPanel(preview.place.reviewPanel));
+  assert(Protocol::NextReviewPanel(0xffffff) == 1 && Protocol::ClickParam(1, 0) == 1);
+
   Protocol::Message scrolls{Protocol::Request::kPlace};
   scrolls.place.scrolls = true;
   Protocol::Message readScrolls;
@@ -352,6 +428,146 @@ int main() {
   Protocol::Message emojiDecoded;
   assert(Protocol::ReadMessage(Protocol::WriteMessage(emojiMsg), emojiDecoded));
   assert(emojiDecoded.key.emojiList);
+
+  // #240: Windows AltGr (Ctrl+Alt) yielding printable layout text clears control & alt so the engine
+  // treats \ [ ] { } ~ | @ € ² ³ µ as typed characters (matching Linux ISO_Level3_Shift), while real
+  // Ctrl+Alt shortcuts, control bytes, non-character keys, dead keys, and Win chords stay untouched.
+  for (const char* text : {"\\", "[", "]", "{", "}", "~", "|", "@", "€", "²", "³", "µ"}) {
+    KeyEvent altGrKey;
+    altGrKey.key = Key::kCharacter;
+    altGrKey.characters = text;
+    altGrKey.control = true;
+    altGrKey.alt = true;
+    NormalizeWindowsAltGr(altGrKey);
+    assert(!altGrKey.control && !altGrKey.alt && altGrKey.characters == text);
+  }
+  // Dead-key spacing characters (` ^ ~ ´) survive the pipe round-trip alongside key.dead.
+  for (const char* deadChar : {"`", "^", "~", "\xc2\xb4"}) {
+    Protocol::Message deadMsg{Protocol::Request::kKeyDown};
+    deadMsg.key.key = Key::kCharacter;
+    deadMsg.key.characters = deadChar;
+    deadMsg.key.dead = true;
+    Protocol::Message deadDecoded;
+    assert(Protocol::ReadMessage(Protocol::WriteMessage(deadMsg), deadDecoded));
+    assert(deadDecoded.key.dead && deadDecoded.key.characters == deadChar);
+  }
+  {
+    KeyEvent altGrShift;
+    altGrShift.key = Key::kCharacter;
+    altGrShift.characters = "\\";
+    altGrShift.control = altGrShift.alt = altGrShift.shift = true;
+    NormalizeWindowsAltGr(altGrShift);
+    assert(!altGrShift.control && !altGrShift.alt && altGrShift.shift);
+  }
+  {
+    KeyEvent deadAltGr;
+    deadAltGr.key = Key::kCharacter;
+    deadAltGr.characters = "~";
+    deadAltGr.control = deadAltGr.alt = deadAltGr.dead = true;
+    NormalizeWindowsAltGr(deadAltGr);
+    assert(deadAltGr.control && deadAltGr.alt && deadAltGr.dead);
+  }
+  for (KeyEvent untouched : {
+           KeyEvent{Key::kCharacter, "", false, true, true, false},            // Ctrl+Alt+S (no layout char)
+           KeyEvent{Key::kCharacter, "\x1b", false, true, true, false},        // US Ctrl+Alt+[ (ESC control byte)
+           KeyEvent{Key::kCharacter, "\x7f", false, true, true, false},        // DEL control byte
+           KeyEvent{Key::kCharacter, "\xc2\x85", false, true, true, false},    // C1 control U+0085
+           KeyEvent{Key::kCharacter, "[", false, true, true, true},            // Win+Ctrl+Alt
+           KeyEvent{Key::kForwardDelete, "", false, true, true, false},        // Ctrl+Alt+Delete
+           KeyEvent{Key::kCharacter, ",", false, true, false, false},          // Ctrl+, (not AltGr)
+           KeyEvent{Key::kBackspace, "", false, false, true, false},           // Alt+Backspace
+       }) {
+    const bool hadCtrl = untouched.control, hadAlt = untouched.alt;
+    NormalizeWindowsAltGr(untouched);
+    assert(untouched.control == hadCtrl && untouched.alt == hadAlt);
+  }
+
+  // Installed games: Steam's, the Xbox app's, and Epic's by its manifests, which list Unreal Engine as well.
+  const std::filesystem::path manifests = std::filesystem::temp_directory_path() / "ProjectKeyProtocolTest";
+  std::filesystem::remove_all(manifests);
+  assert(EpicGames(manifests).empty());
+  std::filesystem::create_directories(manifests);
+  std::ofstream(manifests / "game.item", std::ios::binary) << R"({
+  "InstallLocation": "D:\\Epic Games/遊戲",
+  "AppCategories": [ "public", "games" ] })";
+  std::ofstream(manifests / "engine.item", std::ios::binary) << R"({ "AppCategories": ["engines/ue5", "engines"], "InstallLocation": "C:\\UE_5" })";
+  std::ofstream(manifests / "none.item", std::ios::binary) << R"({ "AppCategories": [], "InstallLocation": "C:\\Other" })";
+  std::ofstream(manifests / "cut.item", std::ios::binary) << R"({ "AppCategories": ["games"], "InstallLocation": )";
+  const std::vector<std::wstring> epic = EpicGames(manifests);
+  assert(epic == std::vector<std::wstring>{L"D:\\Epic Games\\遊戲"});
+  assert(InstalledAsGame(L"d:\\epic games\\遊戲\\Bin\\Game.exe", epic) && !InstalledAsGame(L"D:\\Epic Games\\遊戲盒\\Other.exe", epic));
+  assert(!InstalledAsGame(L"C:\\UE_5\\Engine\\UnrealEditor.exe", epic) && !InstalledAsGame(L"", epic));
+  assert(InstalledAsGame(L"E:\\SteamLibrary\\SteamApps\\common\\A\\a.exe", {}) && !InstalledAsGame(L"C:\\Program Files (x86)\\Steam\\steam.exe", {}));
+  assert(!InstalledAsGame(L"D:\\steamapps-backup\\common\\a.exe", {}) && InstalledAsGame(L"C:\\XboxGames\\A\\Content\\a.exe", {}));
+  std::filesystem::remove_all(manifests);
+
+  // #257: Keyboard-style symbol table round-trip, framed trailing payload, and kClickSymbol.
+  {
+    Protocol::Reply symReply;
+    Protocol::Operation op;
+    op.op = Protocol::Op::kShowPanel;
+    SymbolKeyboardView view;
+    view.tabs = {"一般", "數學", "特殊"};
+    view.activeTab = 1;
+    view.symbols = DefaultSymbolTable().pages[1].symbols;
+    view.selectedSlot = 15;
+    view.pinned = true;
+    op.panel.symbolKeyboard = std::make_shared<SymbolKeyboardView>(view);
+    symReply.operations = {op};
+
+    std::string encoded = Protocol::WriteReply(symReply);
+    Protocol::Reply decodedReply;
+    assert(Protocol::ReadReply(encoded, decodedReply) && decodedReply.operations.size() == 1);
+    assert(decodedReply.operations[0].panel.symbolKeyboard);
+    assert(*decodedReply.operations[0].panel.symbolKeyboard == view);
+
+    // Version 4 and 5 clients never receive the trailing symbol keyboard payload.
+    std::string v4 = Protocol::WriteReply(symReply, 4);
+    assert(v4.find("數學") == std::string::npos);
+    std::string v5 = Protocol::WriteReply(symReply, 5);
+    assert(v5.find("數學") == std::string::npos);
+    Protocol::Reply decodedV5;
+    assert(Protocol::ReadReply(v5, decodedV5) && decodedV5.operations.size() == 1 && !decodedV5.operations[0].panel.symbolKeyboard);
+
+    // KeyEvent::repeat round-trips while defaulting to false when omitted.
+    Protocol::Message repMsg{Protocol::Request::kKeyDown};
+    repMsg.key.characters = "z";
+    repMsg.key.physicalKey = 21;
+    repMsg.key.repeat = true;
+    Protocol::Message decodedRep;
+    assert(Protocol::ReadMessage(Protocol::WriteMessage(repMsg), decodedRep));
+    assert(decodedRep.key.physicalKey == 21 && decodedRep.key.repeat);
+
+    // Vertical writing goes after the repeat flag, which it must not turn on; absent, it is false.
+    Protocol::Message vertical{Protocol::Request::kPlace};
+    vertical.place.verticalText = true;
+    Protocol::Message placed;
+    assert(Protocol::ReadMessage(Protocol::WriteMessage(vertical), placed));
+    assert(placed.place.verticalText && !placed.key.repeat);
+    Protocol::Message horizontal;
+    assert(Protocol::ReadMessage(Protocol::WriteMessage({Protocol::Request::kPlace}), horizontal));
+    assert(!horizontal.place.verticalText);
+
+    // What the key types without Caps Lock goes last, turning on nothing before it; absent, it is empty.
+    Protocol::Message locked{Protocol::Request::kKeyDown};
+    locked.key.characters = "§";
+    locked.key.unlocked = "3";
+    locked.key.capsLock = true;
+    Protocol::Message decodedLocked;
+    assert(Protocol::ReadMessage(Protocol::WriteMessage(locked), decodedLocked));
+    assert(decodedLocked.key.characters == "§" && decodedLocked.key.unlocked == "3" && decodedLocked.key.capsLock);
+    assert(!decodedLocked.key.repeat && !decodedLocked.place.verticalText && !decodedLocked.onScreen && !decodedLocked.key.chinesePage);
+    assert(decodedRep.key.unlocked.empty() && placed.key.unlocked.empty());
+
+    Protocol::Message symClick{Protocol::Request::kClickSymbol};
+    symClick.row = static_cast<int>(Metrics::PanelHit::kSymbolKey);
+    symClick.index = 44;
+    Protocol::Message decodedClick;
+    assert(Protocol::ReadMessage(Protocol::WriteMessage(symClick), decodedClick));
+    assert(decodedClick.type == Protocol::Request::kClickSymbol &&
+           decodedClick.row == static_cast<int>(Metrics::PanelHit::kSymbolKey) &&
+           decodedClick.index == 44);
+  }
 
   std::printf("ProtocolTest passed\n");
   return 0;

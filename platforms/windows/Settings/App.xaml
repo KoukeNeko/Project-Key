@@ -16,6 +16,20 @@
         <Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}" />
         <Setter Property="Background" Value="{ThemeResource ControlFillColorDefaultBrush}" />
       </Style>
+      <!-- MainWindow.Punctuation.cs's: behind a mark, the mark on it, and the notes below them. -->
+      <Style x:Key="MarkFill" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+        <Setter Property="CornerRadius" Value="3" />
+      </Style>
+      <Style x:Key="MarkOnFill" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="FontSize" Value="20" />
+      </Style>
+      <Style x:Key="MarkNote" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+      </Style>
     </ResourceDictionary>
   </Application.Resources>
 </Application>
