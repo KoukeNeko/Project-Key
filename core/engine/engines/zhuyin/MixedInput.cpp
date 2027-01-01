@@ -1587,6 +1587,12 @@ void ZhuyinComposer::addWordEdge(KeyRun& run, size_t i, size_t j, const std::str
 
   std::optional<std::string> eng = englishOf(typed, cap);
   bool isBrand = mixedConfig_.mixedWords && mixedConfig_.mixedWords->officialCase(full).has_value();
+  // A brand's own spelling has single spaces: with repeated ones, word by word.
+  if (eng && typed.find("  ") != std::string::npos &&
+      std::count(eng->begin(), eng->end(), ' ') != std::count(typed.begin(), typed.end(), ' ')) {
+    eng.reset();
+    isBrand = false;
+  }
   // Soft-space joined words keep each one's case (hello GitHub), and a brand among them makes the phrase
   // one, so it is not split around the space (GitHub Copilot, not GitHubCopilot).
   if (hasSoft && !cap && !isBrand) {

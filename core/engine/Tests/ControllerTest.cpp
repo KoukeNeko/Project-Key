@@ -10933,6 +10933,16 @@ int main(int argc, char** argv) {
     assert(typeAndCommit("hello  so good") == "hello  so good");
     assert(typeAndCommit("hello   go to the gym") == "hello   go to the gym");
     assert(typeAndCommit("hello  no way") == "hello  no way");
+    assert(typeAndCommit("github  copilot") == "GitHub  Copilot");
+    prefs.set(Setting::kTabSwitchesMode, 0);  // or the next keys would be typed in English
+    for (const auto& [keys, text] : std::vector<std::pair<std::string, std::string>>{
+             {"github copilot", "GitHub Copilot"}, {"github  copilot", "GitHub  Copilot"}, {"github ", "GitHub "}}) {
+      ctrl.reset();
+      host.committed.clear();
+      typeRaw(keys);
+      assert(ctrl.handleKey(Special(ProjectKey::Key::kTab)) && host.committed == text);
+    }
+    prefs.remove(Setting::kTabSwitchesMode);
     prefs.set(Setting::kSpaceAction, 0);
     assert(typeAndCommit("githubg") == "githubg");
     assert(typeAndCommit("gj") == "ㄕㄨ");
