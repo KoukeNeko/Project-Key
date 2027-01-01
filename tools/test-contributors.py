@@ -31,8 +31,8 @@ class ContributorTests(unittest.TestCase):
 
     def test_extra_instead_of_code(self):
         with mock.patch.object(contributors, "EXTRA", {"helper"}):
-            self.assertEqual(self.generate(["someone", "helper"], 2),
-                             "someone.png\tsomeone\tcode\nhelper.png\thelper\textra\n")
+            self.assertEqual(self.generate(["someone", "Helper"], 2),
+                             "someone.png\tsomeone\tcode\nHelper.png\tHelper\textra\n")
 
     def test_incomplete_sidebar(self):
         for logins, count in ((["someone"], 2), ([], 0)):
