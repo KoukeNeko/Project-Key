@@ -643,6 +643,12 @@ Project Key 與所用軟體、詞庫、模型的授權條文|Licenses for Projec
 已輸入 %s 字|Inserted %s chars|%s 文字を入力しました
 已複製並輸入 %s 字|Copied and inserted %s chars|%s 文字をコピーして入力しました
 已複製 QR Code|Copied QR code|QR コードをコピーしました
+輸入|Insert|入力
+複製並輸入|Copy and insert|コピーして入力
+已辨識|Recognized|認識しました
+已辨識 %s 字|Recognized %s chars|%s 文字を認識しました
+已辨識 QR Code|Recognized QR code|QR コードを認識しました
+%s 字|%s chars|%s 文字
 開啟連結|Open link|リンクを開く
 插入|Insert|挿入
 未偵測到文字|No text detected|文字が検出されませんでした

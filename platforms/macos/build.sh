@@ -161,7 +161,7 @@ echo "built $APP/Contents/Helpers/ProjectKeyRegister"
 # Kept out of ProjectKey so Vision memory returns to the OS after each capture.
 # shellcheck disable=SC2086
 c++ $CXXFLAGS -fobjc-arc -ISources Sources/OcrHelper/main.mm "$CORE/common/Settings.cpp" "$CORE/ocr/OcrPostProcess.cpp" \
-  -framework Cocoa -framework Carbon -framework CoreGraphics -framework ScreenCaptureKit -framework Vision \
+  -framework Cocoa -framework Carbon -framework CoreGraphics -framework QuartzCore -framework ScreenCaptureKit -framework Vision \
   -o "$APP/Contents/Helpers/ProjectKeyOCR"
 # shellcheck disable=SC2086
 codesign --force $SIGN "$APP/Contents/Helpers/ProjectKeyOCR"
