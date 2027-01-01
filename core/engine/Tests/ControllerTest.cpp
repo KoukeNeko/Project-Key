@@ -2386,8 +2386,8 @@ int main(int argc, char** argv) {
   }
   // #115: standalone marks commit immediately unless there is another choice.
   settings.set(Setting::kControlPunctuation, 0);
-  assert(controller.handleKey(Shifted("(")) && controller.handleKey(Shifted(")")));
-  assert(client.marked.empty() && HasSuffix(client.committed, "（）"));
+  assert(controller.handleKey(Shifted("!")) && controller.handleKey(Press("\\")));
+  assert(client.marked.empty() && HasSuffix(client.committed, "！、"));
   assert(controller.handleKey(Shifted("+")) && client.marked == "＋");  // also ＝
   assert(controller.handleKey(Special(ProjectKey::Key::kReturn)));
   settings.set(Setting::kHalfWidthPunctuation, 1);
@@ -2616,7 +2616,7 @@ int main(int argc, char** argv) {
     assert(controller.handleKey(control(",")));
     assert(client.committed.size() == beforeCtrl);
     assert(client.marked == expectedMarked && controller.isTypingSyllable() == expectedTyping);
-    // _ctrl_punctuation_, has a single candidate (not doubtful like _punctuation_Standard_<), so no proof row opens.
+    // Proof row may show, but the candidate list stays closed until ↓ is pressed.
     assert(!client.panelVisible || client.panel.rows.empty() || client.panel.selectedRow == -1);
     if (keepComposing) {
       Type(controller, "su3");
@@ -2625,8 +2625,16 @@ int main(int argc, char** argv) {
     EscapeAll(controller, client);
   };
   // Unfinished syllable (both abbreviated on/off), and open candidate list match Shift+<.
-  // The standalone Ctrl comma has no alternative, unlike Shift+<.
-  assert(controller.handleKey(control(",")) && client.marked.empty() && HasSuffix(client.committed, "，"));
+  // Standalone Ctrl+, now offers alternatives on ↓ (#324), just like Shift+<, and commits on Return.
+  {
+    size_t before = client.committed.size();
+    assert(controller.handleKey(control(",")) && client.marked == "，" && client.committed.size() == before);
+    assert(controller.handleKey(Special(ProjectKey::Key::kDown)) && client.panelVisible &&
+           client.panel.selectedRow == 0 && client.panel.rows[0].size() > 1);
+    assert(controller.handleKey(Special(ProjectKey::Key::kReturn)) && client.marked == "，");
+    assert(controller.handleKey(Special(ProjectKey::Key::kReturn)) && client.marked.empty() &&
+           client.committed.substr(before) == "，");
+  }
   for (int abbreviated : {1, 0}) {
     settings.set(Setting::kAbbreviated, abbreviated);
     sameAsShift([&] {
@@ -11996,6 +12004,301 @@ int main(int argc, char** argv) {
   }
 
   TestCodePointInput(env);
+
+  // #323: Synchronous deferred-rerank Backspace/Left/Escape skip pre-key rerank; long mixed sentences stay exact.
+  {
+    std::string sentencePath = (TestRoot() / "ControllerTest-sentence-sync-bs.bin").string();
+    WriteSentenceModel(sentencePath, {"候", "選", "字", "自"}, "自");
+    auto favoring = std::make_shared<ProjectKey::SentenceModel>();
+    assert(favoring->load(sentencePath));
+    MemorySettings localSettings;
+    Environment syncEnv;
+    syncEnv.settings = &localSettings;
+    syncEnv.lm = env.lm;
+    syncEnv.sentences = favoring;
+    FakeClient syncClient;
+    Controller syncCtrl(syncEnv, syncClient);
+    syncCtrl.setDeferredRerank(true);
+    Type(syncCtrl, "c.4vm03y4");
+    assert(syncClient.marked == "候選字" && syncCtrl.refinePending());
+    // Left and Backspace act on the shown text without running a synchronous rerank first.
+    assert(syncCtrl.handleKey(Special(ProjectKey::Key::kLeft)));
+    assert(syncClient.marked == "候選字");
+    assert(syncCtrl.handleKey(Special(ProjectKey::Key::kRight)));
+    assert(syncCtrl.handleKey(Special(ProjectKey::Key::kBackspace)));
+    assert(syncClient.marked == "候選");
+    assert(syncCtrl.handleKey(Special(ProjectKey::Key::kEscape)) && syncClient.marked.empty());
+    // Down still settles the rerank before opening the candidate list.
+    Type(syncCtrl, "c.4vm03y4");
+    assert(syncCtrl.handleKey(Special(ProjectKey::Key::kDown)));
+    assert(syncClient.marked == "候選自" && syncClient.panel.rows[0][0] == "自");
+    EscapeAll(syncCtrl, syncClient);
+  }
+  {
+    MemorySettings longSettings;
+    longSettings.set(Setting::kControlPunctuation, 0);
+    longSettings.set(Setting::kMixedInput, 1);
+    longSettings.set(Setting::kAbbreviated, 0);
+    Environment longEnv;
+    longEnv.settings = &longSettings;
+    longEnv.lm = env.lm;
+    longEnv.mixedWords = std::make_shared<ProjectKey::MixedWords>();
+    longEnv.isEnglish = [](const std::string& w) { return w == "github" || w == "test"; };
+    FakeClient longClient;
+    Controller longCtrl(longEnv, longClient);
+    // 35 toned Zhuyin syllables + mixed English word + 35 toned Zhuyin syllables (pushes mixed English past the 64-key window)
+    // + punctuation + 35 toned syllables + Backspace chain.
+    for (int i = 0; i < 35; ++i) Type(longCtrl, "ji3");
+    Type(longCtrl, "github");
+    for (int i = 0; i < 35; ++i) Type(longCtrl, "su3");
+    assert(longCtrl.handleKey(Shifted("<")));
+    for (int i = 0; i < 20; ++i) Type(longCtrl, "ji3");
+    std::string expectedPrefix;
+    for (int i = 0; i < 35; ++i) expectedPrefix += "我";
+    expectedPrefix += "GitHub";
+    for (int i = 0; i < 35; ++i) expectedPrefix += "你";
+    expectedPrefix += "，";
+    std::string expectedSuffix;
+    for (int i = 0; i < 20; ++i) expectedSuffix += "我";
+    assert(longClient.marked == expectedPrefix + expectedSuffix);
+    for (int i = 0; i < 10; ++i) assert(longCtrl.handleKey(Special(ProjectKey::Key::kBackspace)));
+    std::string expectedAfterBs = expectedPrefix;
+    for (int i = 0; i < 10; ++i) expectedAfterBs += "我";
+    assert(longClient.marked == expectedAfterBs);
+    assert(longCtrl.handleKey(Special(ProjectKey::Key::kReturn)) && longClient.committed == expectedAfterBs);
+  }
+
+  // #324: Zhuyin Ctrl punctuation and [ ] ( ) offer alternative punctuation candidates via Down arrow.
+  {
+    MemorySettings pSettings;
+    pSettings.set(Setting::kControlPunctuation, 1);
+    Environment pEnv;
+    pEnv.settings = &pSettings;
+    pEnv.lm = env.lm;
+    FakeClient pClient;
+    Controller pCtrl(pEnv, pClient);
+    auto ctrlKey = [](const std::string& ch, bool shift = false) {
+      KeyEvent k = shift ? Shifted(ch) : Press(ch);
+      k.control = true;
+      return k;
+    };
+    struct PunctChoiceCase {
+      KeyEvent key;
+      std::string initial;
+      std::string expectedAlt;
+    };
+    const std::vector<PunctChoiceCase> cases = {
+        {ctrlKey(","), "，", "、"},
+        {ctrlKey("."), "。", "⋯⋯"},
+        {ctrlKey(";"), "；", "："},
+        {ctrlKey("'"), "、", "‘"},
+        {ctrlKey("/"), "？", "／"},
+        {Press("["), "「", "『"},
+        {Press("]"), "」", "』"},
+        {Shifted("("), "（", "〔"},
+        {Shifted(")"), "）", "〕"},
+    };
+    for (const auto& tc : cases) {
+      // Standalone: stays in composition, ↓ lists alternatives, picking expectedAlt commits it.
+      pClient.committed.clear();
+      assert(pCtrl.handleKey(tc.key) && pClient.marked == tc.initial && pClient.committed.empty());
+      assert(pCtrl.handleKey(Special(ProjectKey::Key::kDown)) && pClient.panelVisible && pClient.panel.selectedRow == 0);
+      auto allCands = [&] {
+        std::vector<std::string> flat;
+        for (const auto& row : pClient.panel.rows) flat.insert(flat.end(), row.begin(), row.end());
+        return flat;
+      }();
+      auto it = std::find(allCands.begin(), allCands.end(), tc.expectedAlt);
+      assert(it != allCands.end());
+      size_t idx = static_cast<size_t>(it - allCands.begin());
+      for (size_t step = 0; step < idx; ++step) assert(pCtrl.handleKey(Special(ProjectKey::Key::kRight)));
+      assert(pCtrl.handleKey(Special(ProjectKey::Key::kReturn)));
+      assert(pClient.marked == tc.expectedAlt);
+      assert(pCtrl.handleKey(Special(ProjectKey::Key::kReturn)) && pClient.committed == tc.expectedAlt);
+
+      // Mid-composition: only the punctuation slot changes when picking an alternative.
+      pClient.committed.clear();
+      Type(pCtrl, "ji3");
+      assert(pCtrl.handleKey(tc.key) && pClient.marked == "我" + tc.initial);
+      assert(pCtrl.handleKey(Special(ProjectKey::Key::kDown)) && pClient.panelVisible);
+      for (size_t step = 0; step < idx; ++step) assert(pCtrl.handleKey(Special(ProjectKey::Key::kRight)));
+      assert(pCtrl.handleKey(Special(ProjectKey::Key::kReturn)));
+      assert(pClient.marked == "我" + tc.expectedAlt);
+      assert(pCtrl.handleKey(Special(ProjectKey::Key::kReturn)) && pClient.committed == "我" + tc.expectedAlt);
+    }
+    // Shift mode (0) also offers ↓ alternatives on [ ] ( ).
+    pSettings.set(Setting::kControlPunctuation, 0);
+    for (const PunctChoiceCase& tc : std::vector<PunctChoiceCase>{
+             {Press("["), "「", "『"},
+             {Press("]"), "」", "』"},
+             {Shifted("("), "（", "〔"},
+             {Shifted(")"), "）", "〕"},
+         }) {
+      pClient.committed.clear();
+      assert(pCtrl.handleKey(tc.key) && pClient.marked == tc.initial && pClient.committed.empty());
+      assert(pCtrl.handleKey(Special(ProjectKey::Key::kDown)) && pClient.panelVisible && pClient.panel.selectedRow == 0);
+      std::vector<std::string> flat;
+      for (const auto& row : pClient.panel.rows) flat.insert(flat.end(), row.begin(), row.end());
+      assert(std::find(flat.begin(), flat.end(), tc.expectedAlt) != flat.end());
+      EscapeAll(pCtrl, pClient);
+    }
+    pSettings.set(Setting::kControlPunctuation, 1);
+    // Half-width punctuation still commits single-candidate half-width marks immediately (「 has no half-width form).
+    pSettings.set(Setting::kHalfWidthPunctuation, 1);
+    pClient.committed.clear();
+    assert(pCtrl.handleKey(ctrlKey(",")) && pClient.marked.empty() && pClient.committed == ",");
+    assert(pCtrl.handleKey(ctrlKey(".")) && pClient.marked.empty() && pClient.committed == ",.");
+    assert(pCtrl.handleKey(ctrlKey(";")) && pClient.marked.empty() && pClient.committed == ",.;");
+    assert(pCtrl.handleKey(Shifted("(")) && pClient.marked.empty() && pClient.committed == ",.;(");
+    assert(pCtrl.handleKey(Press("[")) && pClient.marked == "「");
+    EscapeAll(pCtrl, pClient);
+    pSettings.set(Setting::kHalfWidthPunctuation, 0);
+    // Pinyin Ctrl+, and [ still commit immediately without opening Zhuyin candidate lists.
+    pSettings.set(Setting::kKeyboardLayout, 5);
+    pClient.committed.clear();
+    assert(pCtrl.handleKey(ctrlKey(",")) && pClient.marked.empty() && pClient.committed == "，");
+    assert(pCtrl.handleKey(Press("[")) && pClient.marked.empty() && pClient.committed == "，「");
+    assert(pCtrl.handleKey(Shifted("(")) && pClient.marked.empty() && pClient.committed == "，「（");
+  }
+
+  // #325: Microsoft Zhuyin punctuation mode (Setting::kControlPunctuation == 2).
+  {
+    MemorySettings msSettings;
+    msSettings.set(Setting::kControlPunctuation, 2);
+    msSettings.set(Setting::kMixedInput, 1);
+    // Even if user previously had half-width punctuation or backslash key enabled, Microsoft mode ignores them in Zhuyin.
+    msSettings.set(Setting::kHalfWidthPunctuation, 1);
+    msSettings.set(Setting::kBackslashKey, 1);
+    Environment msEnv;
+    msEnv.settings = &msSettings;
+    msEnv.lm = env.lm;
+    msEnv.mixedWords = std::make_shared<ProjectKey::MixedWords>();
+    msEnv.isEnglish = [](const std::string& w) { return w == "test"; };
+    FakeClient msClient;
+    Controller msCtrl(msEnv, msClient);
+    auto ctrlKey = [](const std::string& ch, bool shift = false) {
+      KeyEvent k = shift ? Shifted(ch) : Press(ch);
+      k.control = true;
+      return k;
+    };
+
+    // Direct and Shift punctuation keys emit half-width ASCII and commit immediately when standalone.
+    for (const std::pair<KeyEvent, std::string>& tc : std::vector<std::pair<KeyEvent, std::string>>{
+             {Press("["), "["},
+             {Press("]"), "]"},
+             {Press("\\"), "\\"},
+             {Press("'"), "'"},
+             {Press("="), "="},
+             {Shifted("("), "("},
+             {Shifted(")"), ")"},
+             {Shifted("{"), "{"},
+             {Shifted("}"), "}"},
+             {Shifted("<"), "<"},
+             {Shifted(">"), ">"},
+             {Shifted("\""), "\""},
+             {Shifted(":"), ":"},
+             {Shifted("?"), "?"},
+             {Shifted("!"), "!"},
+             {Shifted("+"), "+"},
+             {Shifted("_"), "_"},
+         }) {
+      msClient.committed.clear();
+      assert(msCtrl.handleKey(tc.first) && msClient.marked.empty() && msClient.committed == tc.second);
+    }
+
+    // Mid-composition direct punctuation stays editable in the composition (supports Backspace).
+    msClient.committed.clear();
+    Type(msCtrl, "ji3");
+    assert(msCtrl.handleKey(Shifted("(")) && msClient.marked == "我(" && msClient.committed.empty());
+    assert(msCtrl.handleKey(Special(ProjectKey::Key::kBackspace)) && msClient.marked == "我");
+    assert(msCtrl.handleKey(Press("[")) && msClient.marked == "我[");
+    assert(msCtrl.handleKey(Special(ProjectKey::Key::kReturn)) && msClient.committed == "我[");
+
+    // Open syllable & open candidate list with direct punctuation and Ctrl punctuation.
+    msClient.committed.clear();
+    Type(msCtrl, "su");
+    assert(msCtrl.isTypingSyllable());
+    assert(msCtrl.handleKey(Press("[")) && !msCtrl.isTypingSyllable() && HasSuffix(msClient.marked, "["));
+    EscapeAll(msCtrl, msClient);
+    Type(msCtrl, "rup ");
+    assert(msCtrl.handleKey(Special(ProjectKey::Key::kDown)) && msClient.panelVisible);
+    assert(msCtrl.handleKey(ctrlKey(",")) && HasSuffix(msClient.marked, "，"));
+    EscapeAll(msCtrl, msClient);
+
+    // ㄅ半 mode: direct punctuation commits half-width; Ctrl punctuation commits full-width immediately.
+    msSettings.set(Setting::kBoBan, 1);
+    msClient.committed.clear();
+    assert(msCtrl.handleKey(Press("[")) && msClient.marked.empty() && msClient.committed == "[");
+    assert(msCtrl.handleKey(ctrlKey(",")) && msClient.marked.empty() && msClient.committed == "[，");
+    assert(msCtrl.handleKey(ctrlKey("(", true)) && msClient.marked.empty() && msClient.committed == "[，（");
+    msSettings.set(Setting::kBoBan, 0);
+
+    // ETen (1) and Hsu (2) Zhuyin layouts also follow Microsoft mode.
+    for (int layout : {1, 2}) {
+      msSettings.set(Setting::kKeyboardLayout, layout);
+      msClient.committed.clear();
+      assert(msCtrl.handleKey(Press("[")) && msClient.marked.empty() && msClient.committed == "[");
+      assert(msCtrl.handleKey(ctrlKey("[")) && msClient.marked == "「");
+      EscapeAll(msCtrl, msClient);
+    }
+    // Pinyin ignores Microsoft mode and still respects HalfWidthPunctuation (currently 1).
+    msSettings.set(Setting::kKeyboardLayout, 5);
+    msClient.committed.clear();
+    assert(msCtrl.handleKey(Press(",")) && msClient.marked.empty() && msClient.committed == ",");
+    assert(msCtrl.handleKey(Press("[")) && msClient.marked.empty() && msClient.committed == ",「");
+    msSettings.set(Setting::kKeyboardLayout, 0);
+
+    // Full-width mode makes direct punctuation keys output full-width.
+    msCtrl.toggleFullWidth();
+    msClient.committed.clear();
+    assert(msCtrl.handleKey(Shifted("(")) && msClient.marked.empty() && msClient.committed == "（");
+    msClient.committed.clear();
+    assert(msCtrl.handleKey(Press("[")) && msClient.marked.empty() && msClient.committed == "［");
+    msCtrl.toggleFullWidth();
+
+    // All Ctrl / Ctrl+Shift chords ALWAYS output full-width Chinese punctuation and offer ↓ alternatives.
+    struct MsCtrlCase {
+      KeyEvent key;
+      std::string initial;
+      std::string expectedAlt;
+    };
+    const std::vector<MsCtrlCase> msCtrlCases = {
+        {ctrlKey(","), "，", "、"},
+        {ctrlKey("."), "。", "⋯⋯"},
+        {ctrlKey("'"), "、", "‘"},
+        {ctrlKey(";"), "；", "："},
+        {ctrlKey("/"), "？", "／"},
+        {ctrlKey("["), "「", "『"},
+        {ctrlKey("]"), "」", "』"},
+        {ctrlKey("{", true), "『", "「"},
+        {ctrlKey("}", true), "』", "」"},
+        {ctrlKey("(", true), "（", "〔"},
+        {ctrlKey(")", true), "）", "〕"},
+        {ctrlKey("<", true), "《", "〈"},
+        {ctrlKey(">", true), "》", "〉"},
+        {ctrlKey("\"", true), "“", "「"},
+        {ctrlKey("!", true), "！", "‼"},
+        {ctrlKey(":", true), "：", "；"},
+        {ctrlKey("?", true), "？", "／"},
+    };
+    for (const auto& tc : msCtrlCases) {
+      msClient.committed.clear();
+      assert(msCtrl.handleKey(tc.key) && msClient.marked == tc.initial && msClient.committed.empty());
+      assert(msCtrl.handleKey(Special(ProjectKey::Key::kDown)) && msClient.panelVisible && msClient.panel.selectedRow == 0);
+      std::vector<std::string> flat;
+      for (const auto& row : msClient.panel.rows) flat.insert(flat.end(), row.begin(), row.end());
+      assert(std::find(flat.begin(), flat.end(), tc.expectedAlt) != flat.end());
+      EscapeAll(msCtrl, msClient);
+    }
+
+    // Capital letters still pass through normally in half-width mode (not swallowed as punctuation),
+    // and type full-width in full-width mode.
+    msClient.committed.clear();
+    assert(!msCtrl.handleKey(Shifted("A")) && msClient.marked.empty());
+    msCtrl.toggleFullWidth();
+    assert(msCtrl.handleKey(Shifted("A")) && msClient.marked.empty() && msClient.committed == "Ａ");
+    msCtrl.toggleFullWidth();
+  }
 
   std::printf("ControllerTest passed\n");
   return 0;

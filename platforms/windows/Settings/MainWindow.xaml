@@ -265,10 +265,11 @@
             <ToggleSwitch x:Name="FullWidthToggle" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
           <TextBlock x:Name="Localized93" Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="標點符號" />
-          <tk:SettingsCard x:Name="Localized94" Header="標點組合鍵" Description="中文模式下搭配標點鍵輸入中文標點；選 Ctrl 時，注音的 Shift+標點鍵輸入鍵面上的符號">
+          <tk:SettingsCard x:Name="Localized94" Header="標點組合鍵" Description="中文模式下搭配標點鍵輸入中文標點；選 Ctrl 時，注音的 Shift+標點鍵輸入鍵面上的符號；選微軟注音時，直接按符號出半形、Ctrl 組合鍵出全形中文標點">
             <ComboBox x:Name="ControlPunctuation" MinWidth="160">
               <x:String>Shift</x:String>
               <x:String>Ctrl</x:String>
+              <ComboBoxItem x:Name="MicrosoftPunctuationItem" Content="微軟注音" />
             </ComboBox>
           </tk:SettingsCard>
           <tk:SettingsCard x:Name="HalfWidthPunctuationCard" Header="標點寬度" Description="設定中文模式的標點寬度。選擇「自訂」可逐一設定。">

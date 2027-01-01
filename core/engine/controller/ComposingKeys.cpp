@@ -382,27 +382,54 @@ bool Controller::typePunctuation(char& key, bool control, bool empty, bool hadEm
     if (openSymbolList(key == '`' ? "_punctuation_list" : "_emoji_groups")) return true;
   }
   const bool chinese = CurrentMode(env_) == InputMode::kChinese;
+  const int punctMode = env_.settings->get(Setting::kControlPunctuation);
+  const bool microsoftPunctuation = chinese && !romanized() && punctMode == 2;
+  if (microsoftPunctuation && !control) {
+    if (!std::ispunct(static_cast<unsigned char>(key))) return false;
+    if (!boBan() && !env_.fullWidth && (!empty || capital_ != 0) && ZhuyinComposer::isMixedPunctuation(key) &&
+        zhuyinComposer() && zhuyinComposer()->mixedActive()) {
+      if (empty) beginComposition();
+      if (zhuyinComposer()->insertMixedPunctuation(key, std::string(1, key))) {
+        refresh();
+        return true;
+      }
+    }
+    const std::string direct = env_.fullWidth ? FullWidth(key) : std::string(1, key);
+    if (composer_->insertLiteral(direct)) {
+      finishMark(empty && composer_->segments().size() == 1);
+      return true;
+    }
+    return false;
+  }
   // With Ctrl's punctuation in Zhuyin (where , . ; / are phonetic keys), Shift's marks are the keycaps', as
   // Microsoft 注音's, and as wide as 標點寬度 has them: one that is half-width types itself. Romanizations/Shuangpin
   // type these marks directly by keycap. With \ 鍵輸入反斜線, \ types itself.
-  const bool keycapMark = chinese && !control && !romanized() && env_.settings->flag(Setting::kControlPunctuation) &&
+  const bool keycapMark = chinese && !control && !romanized() && punctMode == 1 &&
                           std::string_view("<>\"?:!").find(key) != std::string_view::npos;
   const bool typesItself = keycapMark ? TypesHalfWidth(*env_.settings, std::string_view(&key, 1))
                                       : chinese && !control && key == '\\' && env_.settings->flag(Setting::kBackslashKey);
   // Apple's Zhuyin keyboard prints 、 on the \ key; McBopomofo's table has it on Ctrl+' whatever the layout, and
-  // on ' in some.
-  if (key == '\\' && !typesItself && (chinese || !composer_->isReadingKey('\''))) {
+  // on ' in some. Keep \ single-candidate (commits immediately, #134) while Ctrl+' offers ↓ alternatives (#324).
+  const bool backslashPause = key == '\\' && !typesItself && chinese;
+  if (key == '\\' && !typesItself && !chinese && !composer_->isReadingKey('\'')) {
     key = '\'';
-    control = chinese;
   }
   if (japaneseComposer()) key = japaneseComposer()->mapPunctuationKey(key);
   // What goes into the composition in place of the reading's marks: the half-width form of the first, where it has
   // one and 標點寬度 wants it, or the keycap's own mark, full-width, where the reading is of another (， for <).
   // In Standard/ETen/ETen26/IBM Zhuyin, _ falls back to _punctuation__ whose first candidate is — (U+2014) rather
   // than ＿ (U+FF3F); still honor 標點寬度 for _ unless overridden by a user phrase (#268).
-  std::string reading = !typesItself ? composer_->punctuationReading(key, control) : std::string();
+  std::string reading;
+  if (backslashPause) {
+    reading = env_.lm->hasUnigrams("_ctrl_punctuation_'") ? "_ctrl_punctuation_'" : "";
+  } else if (microsoftPunctuation && control) {
+    reading = Punctuation::MicrosoftControlReading(*env_.lm, key);
+    if (reading.empty()) reading = composer_->punctuationReading(key, true);
+  } else if (!typesItself) {
+    reading = composer_->punctuationReading(key, control);
+  }
   std::string literal;
-  if (!reading.empty() && chinese) {
+  if (!reading.empty() && chinese && !microsoftPunctuation) {
     const std::string mark = env_.lm->getUnigrams(reading).front().value();
     if (keycapMark) {
       if (mark != FullWidth(key)) literal = FullWidth(key);

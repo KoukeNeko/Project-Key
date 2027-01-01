@@ -32,6 +32,10 @@ const std::string& UserReading(const std::string& reading);
 // composers so all composers follow one lookup rule.
 std::string Reading(Lexicon& lm, std::string_view layoutName, char key, bool control);
 
+// Additional Ctrl / Ctrl+Shift punctuation readings offered in Microsoft Zhuyin punctuation mode
+// (Ctrl+[ ] { } ( ) < > " ? : !), empty for any other key.
+std::string MicrosoftControlReading(Lexicon& lm, char key);
+
 // Whether `text` has an unclosed 「 since the last line break, which the next " closes.
 bool LeavesQuoteOpen(std::string_view text);
 

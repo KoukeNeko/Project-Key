@@ -584,10 +584,12 @@ bool IsGame(const std::wstring& path) {
   return InstalledAsGame(path, epic) || WindowsKnowsGame(path);
 }
 
-bool ExperimentFlag(const wchar_t* name) {
+bool ExperimentFlag(const wchar_t* name, bool defaultValue = false) {
   DWORD value = 0, size = sizeof(value);
-  return RegGetValueW(HKEY_CURRENT_USER, kSettingsKey, name, RRF_RT_REG_DWORD, nullptr, &value, &size) == ERROR_SUCCESS &&
-         value == 1;
+  if (RegGetValueW(HKEY_CURRENT_USER, kSettingsKey, name, RRF_RT_REG_DWORD, nullptr, &value, &size) != ERROR_SUCCESS) {
+    return defaultValue;
+  }
+  return value == 1;
 }
 
 // One text service's end of the pipe: its Session, and what only the server serves.
@@ -986,8 +988,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
   if (GetLastError() == ERROR_ALREADY_EXISTS) return 0;
 
   CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-  // The pool a key's sentence model waits on, as the thread that waits.
-  const bool backgroundRefine = ExperimentFlag(L"BackgroundRefine");
+  // Background sentence reranking keeps long compositions responsive on Windows; set BackgroundRefine=0 to opt out.
+  const bool backgroundRefine = ExperimentFlag(L"BackgroundRefine", /*defaultValue=*/true);
   SentenceModel::SetWorkerStart(PrioritizeTypingThread, backgroundRefine);
   KeepKeyboardLayout(gSettings);  // before the models load: install.ps1 opens a settings window meanwhile
   // The installed models, or newer ones the settings app downloaded.

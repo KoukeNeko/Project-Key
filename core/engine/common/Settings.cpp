@@ -70,7 +70,7 @@ int Settings::DefaultValue(Setting setting) {
 #ifdef __APPLE__
       return 0;  // Shift, as macOS' Zhuyin
 #else
-      return 1;  // Ctrl, as Microsoft 注音
+      return 1;  // Ctrl
 #endif
     case Setting::kSwitchLife: return 50000000;
     case Setting::kInputWindowScale:

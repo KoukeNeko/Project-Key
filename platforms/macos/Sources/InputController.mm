@@ -1826,10 +1826,10 @@ ProjectKey::KeyEvent KeyEventFrom(NSEvent *event) {
   key.alt = flags & NSEventModifierFlagOption;
   key.win = flags & NSEventModifierFlagCommand;
   key.capsLock = flags & NSEventModifierFlagCapsLock;
-  // With Control, the layout leaves Shift out of what the key types: Ctrl+Shift+; is ; and not :.
-  bool controlShift = key.control && key.shift && !key.alt && !key.win;
-  NSString *characters = controlShift ? [event charactersByApplyingModifiers:flags & (NSEventModifierFlagShift | NSEventModifierFlagCapsLock)]
-                                      : event.characters;
+  // With Control, the layout leaves Shift out (Ctrl+Shift+; is ;) and turns [ / ] into control bytes (0x1B / 0x1D).
+  bool controlOnly = key.control && !key.alt && !key.win;
+  NSString *characters = controlOnly ? [event charactersByApplyingModifiers:flags & (NSEventModifierFlagShift | NSEventModifierFlagCapsLock)]
+                                     : event.characters;
   key.characters = characters.UTF8String ?: "";
   // A dead key brings no characters; resolve its spacing character (e.g. German `, ^, ⌥N ~) so the
   // engine can open the symbol/emoji table or type ^ in Chinese mode while English keeps dead keys.

@@ -666,13 +666,20 @@ std::vector<std::pair<std::string, std::string>> Controller::englishTyped() {
   std::vector<std::pair<std::string, std::string>> found;
   if (zhuyinEdited_ || japanese_ || (!spec_.mixedInput && !env_.settings->flag(Setting::kZhuyinToEnglish))) return found;
   auto wordsOf = [&](const std::string& keys) {
+    if (keys.empty()) return std::string{};
     IComposer& words = mandarin();  // first: it drops mandarinWords_ when they are out of date
     for (const auto& [typed, text] : mandarinWords_) {
       if (typed == keys) return text;
     }
-    words.typeKeys(keys);
+    if (!keys.starts_with(mandarinKeys_)) {
+      words.clear();
+      mandarinKeys_.clear();
+    }
+    if (keys.size() > mandarinKeys_.size()) {
+      words.typeKeys(keys.substr(mandarinKeys_.size()));
+      mandarinKeys_ = keys;
+    }
     std::string text = words.text();
-    words.clear();
     mandarinWords_.emplace_back(keys, text);
     return text;
   };
@@ -741,6 +748,10 @@ std::optional<std::pair<InputMode, std::string>> Controller::compositionOffer() 
   if (!keepsTones()) return std::nullopt;
   IComposer& chinese = mandarin();
   if (!HasToneKey(chinese, zhuyinKeys_) || ZhuyinAtEnd(chinese, zhuyinKeys_, nullptr) != zhuyinKeys_) return std::nullopt;
+  if (!mandarinKeys_.empty()) {
+    chinese.clear();
+    mandarinKeys_.clear();
+  }
   chinese.typeKeys(zhuyinKeys_);
   std::string text = chinese.text();
   chinese.clear();
@@ -929,6 +940,7 @@ IComposer& Controller::mandarin() {
 
 void Controller::dropMandarin() {
   mandarin_.reset();
+  mandarinKeys_.clear();
   mandarinWords_.clear();
 }
 

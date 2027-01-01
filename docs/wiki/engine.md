@@ -213,7 +213,7 @@ flowchart TD
 - 工作只讀取快照後的 `Lattice` 與一個獨立的解碼器，結果套用前再比對組字版本，組字已改變就不套用。
 - 會修改詞庫或學習資料的動作（選字、重新載入自訂詞等）先呼叫 `cancelAndWait()`，確保背景工作不再讀取。
 
-macOS 以主佇列、Linux 以事件迴圈的排程器呼叫 `deliver()`。Windows 伺服器預設同步重排；登錄檔的 `BackgroundRefine` 實驗旗標開啟時才使用背景執行緒，此時 `post` 是空函式，由持有鎖的管線連線以輪詢方式取回結果。目前只有注音引擎提供背景工作；拼音只在 `refine()` 內同步重排，日文則在每次解碼時就完成重排。
+macOS 以主佇列、Linux 以事件迴圈的排程器呼叫 `deliver()`。Windows 伺服器預設啟用背景執行緒（可於登錄檔設 `BackgroundRefine=0` 退回同步重排），此時 `post` 是空函式，由持有鎖的管線連線以輪詢方式取回結果。目前只有注音引擎提供背景工作；拼音只在 `refine()` 內同步重排，日文則在每次解碼時就完成重排。
 
 來源：[core/engine/controller/RefineCoordinator.h:1-5]() [core/engine/controller/RefineCoordinator.h:43-97]() [core/engine/controller/RefineCoordinator.h:155-202]() [core/engine/engines/zhuyin/ZhuyinComposer.cpp:779-798]() [core/engine/engines/IComposer.h:78-88]() [core/engine/controller/Controller.cpp:522-526]() [platforms/macos/Sources/InputController.mm:785-792]() [platforms/linux/Sources/ProjectKey.cpp:1512-1523]() [platforms/windows/Sources/Server/Session.cpp:154-164]() [platforms/windows/Sources/Server/Server.cpp:761-762]() [platforms/windows/Sources/Server/Server.cpp:803-804]()
 

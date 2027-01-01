@@ -77,7 +77,7 @@ Q4 神經模型（`sentence.bin`、`bidir.bin`、`pkbpe.bin` 及選用 `reward.b
 
 ## #101 背景重排實驗
 
-兩個開關都預設關閉，只有 DWORD 值為 1 時才開啟。請用同一版 TextService 與 ProjectKeyServer，在 PowerShell 設定目前使用者的 DWORD。先測基準，再把 BackgroundRefine 改為 1。每次切換後，先完成組字、關閉測試程式，再重啟 ProjectKeyServer 和測試程式。
+`BackgroundRefine` 現已預設開啟（DWORD 設為 `0` 可退回同步重排）；`TraceRefine` 預設關閉（DWORD 設為 `1` 開啟）。請用同一版 TextService 與 ProjectKeyServer，在 PowerShell 設定目前使用者的 DWORD。先測同步基準（`BackgroundRefine=0`），再測背景模式（`BackgroundRefine=1` 或移除該值）。每次切換後，先完成組字、關閉測試程式，再重啟 ProjectKeyServer 和測試程式。
 
 ```powershell
 reg.exe add HKCU\Software\ProjectKey /v TraceRefine /t REG_DWORD /d 1 /f
@@ -93,7 +93,7 @@ reg.exe add HKCU\Software\ProjectKey /v BackgroundRefine /t REG_DWORD /d 0 /f
 - until_last_poll_ms 從伺服器收到按鍵算到同連線最後一筆重排回覆準備完成，包含計時器等待。interrupted 表示下一鍵先到的比例，不能視為模型取消次數。未配對的尾筆不計入。
 - 同機同模型暖機後交錯回放，分別測連打、停頓、快速退格、切換視窗、末鍵立刻按 Enter、Tab 或數字選字。比對候選順序及送出文字。另以畫面錄製與效能追蹤核對畫面穩定時間、CPU 和記憶體。
 
-結束時將兩個 DWORD 設回 0 並重啟。啟用 BackgroundRefine 時，至少有 8 個實體核心的機器會在背景推論批次達 4 列時使用最多 8 條執行緒，含呼叫者，雙向模型則不論列數。較小批次仍上限 4 條。更多執行緒可能增加 CPU 用量。
+結束時將 `TraceRefine` 設回 0、刪除 `BackgroundRefine`（恢復預設開啟）並重啟。啟用 BackgroundRefine 時，至少有 8 個實體核心的機器會在背景推論批次達 4 列時使用最多 8 條執行緒，含呼叫者，雙向模型則不論列數。較小批次仍上限 4 條。更多執行緒可能增加 CPU 用量。
 
 啟用後，延後的 refine 請求最多等 3.5 ms，讓較長組字的第一批模型前綴留在快取中。這段時間計入 service_ms，可能增加下一鍵的排隊時間。初次按鍵回覆和後續輪詢都不等這批前綴。
 

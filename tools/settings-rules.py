@@ -15,6 +15,7 @@ RULES = {
     "canRemember": "canShift || fullWidthToggle || canSwitchScript",
     "hasZhuyin": "(traditional && traditionalZhuyin) || (simplified && simplifiedZhuyin)",
     "hasPinyin": "(traditional && !traditionalZhuyin) || (simplified && !simplifiedZhuyin)",
+    "canSetPunctuationWidth": "chinese && (!microsoftPunctuation || hasPinyin || cangjieOn)",
     "zhuyinSentence": "hasZhuyin && !boBan",
     "canOmitTones": "zhuyinSentence && !abbreviated",
     "chineseSentence": "hasPinyin || zhuyinSentence",
