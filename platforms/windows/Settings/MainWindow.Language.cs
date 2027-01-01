@@ -304,7 +304,7 @@ public sealed partial class MainWindow {
     TypingCandidatesCard.Header = tr("輸入時顯示候選字");
     TypingCandidates.OffContent = tr("關閉");
     TypingCandidates.OnContent = tr("開啟");
-    Localized121.Description = tr("直式一行一個候選字，↑↓ 選字，←→ 換頁");
+    Localized121.Description = tr("直式一行一個候選字，↑↓ 選字，→ 展開");
     Localized121.Header = tr("候選字排列");
     Localized122.Header = tr("每列欄數");
     RowWidthCard.Description = tr("自動隨候選字長短排列；固定時每格等寬");

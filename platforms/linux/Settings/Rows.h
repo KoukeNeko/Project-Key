@@ -1621,7 +1621,7 @@ inline const std::vector<Group>& Groups() {
        {
            {Row::kHeading, "", "顯示與排列"},
            {Row::kToggle, "TypingCandidates", "輸入時顯示候選字", "關閉後可按 ↓ 選字，整句預覽仍依下方設定顯示"},
-           {Row::kChoice, "Vertical", "候選字排列", "直式一行一個候選字，↑↓ 選字，←→ 換頁", {"橫式", "直式"}},
+           {Row::kChoice, "Vertical", "候選字排列", "直式一行一個候選字，↑↓ 選字，→ 展開", {"橫式", "直式"}},
            {Row::kChoice, "GridColumns", "每列欄數", nullptr, {"6", "7", "8", "9"}},
            {Row::kChoice, "RowWidth", "候選列寬度", "自動隨候選字長短排列；固定時每格等寬", {"自動", "固定"}},
            {Row::kHeading, "", "顏色與效果"},

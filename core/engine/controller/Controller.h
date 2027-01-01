@@ -214,8 +214,6 @@ class Controller {
   // Whether the selection moved.
   bool scrollCandidates(int rows);
 
-  static constexpr int kExpandedRows = 5;  // rows the expanded grid shows at once
-
  private:
   enum ProofMode { kProofAlways = 0, kProofWhenDoubtful = 1, kProofOff = 2 };
 
@@ -552,7 +550,6 @@ class Controller {
   std::vector<int> rowStarts_;
   std::vector<int> columns_;
   bool expanded_ = false;  // several rows shown; collapsed shows only the selection's row
-  bool unfolded_ = false;  // by toggleGrid: a column's candidate window draws no chevron, so only a keyboard's
   int firstRow_ = 0;       // first grid row on screen
   bool shiftAlone_ = false;
   GameMode::Clock::time_point shiftDown_;

@@ -382,7 +382,7 @@
           <tk:SettingsCard x:Name="TypingCandidatesCard" Header="輸入時顯示候選字" Description="關閉後可按 ↓ 選字，整句預覽仍依下方設定顯示">
             <ToggleSwitch x:Name="TypingCandidates" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
-          <tk:SettingsCard x:Name="Localized121" Header="候選字排列" Description="直式一行一個候選字，↑↓ 選字，←→ 換頁">
+          <tk:SettingsCard x:Name="Localized121" Header="候選字排列" Description="直式一行一個候選字，↑↓ 選字，→ 展開">
             <ComboBox x:Name="Vertical" MinWidth="160">
               <ComboBoxItem x:Name="Translated12" Content="橫式" />
               <ComboBoxItem x:Name="Translated13" Content="直式" />

@@ -352,7 +352,7 @@ PanelHit CandidateWindow::hitAt(POINT client) const {
   if (content_->symbolKeyboard && symbolLayout_) {
     return HitSymbolKeyboard(*symbolLayout_, client.x / scale_, client.y / scale_);
   }
-  return HitCandidates(cells_, !content_->pageLabel.empty() && !content_->vertical, cellsRight(), client.x / scale_, client.y / scale_ - shownRowTop());
+  return HitCandidates(cells_, !content_->pageLabel.empty(), content_->vertical, cellsRight(), client.x / scale_, client.y / scale_ - shownRowTop());
 }
 
 bool CandidateWindow::ensureWindow() {
@@ -462,7 +462,7 @@ D2D1_SIZE_F CandidateWindow::fittingSize() const {
   }
   if (!content_->rows.empty()) {
     // The same from typing to choosing: a row is as wide as its cells, and a page label and chevron follow;
-    // 直式's page label is under the column.
+    // 直式's are under the columns.
     bool tail = !content_->pageLabel.empty() && !content_->vertical;
     width = std::max(width, cellsRight() + (tail ? tailWidth() : kRowLeft));
   }
@@ -485,7 +485,7 @@ D2D1_RECT_F CandidateWindow::selectionRect() const {
   const auto& row = rows[labeledRow];
   if (content_->selection < 0 || content_->selection >= static_cast<int>(row.size())) return {};
   CellBox box = cells_[labeledRow][content_->selection];
-  float top = kRowTop + labeledRow * (kCellHeight + kCellGap) + box.top;
+  float top = kRowTop + box.top;
   return D2D1::RectF(box.left, top, box.left + box.width, top + kCellHeight);
 }
 
@@ -525,8 +525,9 @@ CandidateWindow::Placement CandidateWindow::placeAt(const PanelContent& content,
   bool pagedColumn = column && !content.pageLabel.empty();
   if (anchor.verticalText) {
     // As above or below, the side holds what the window grows into: the unfolded grid.
-    bool unfolds = !content.vertical && !content.symbolKeyboard;
-    int grid = unfolds ? static_cast<int>(std::ceil((GridRight(fonts_.columnWidth(), content.columns) + tailWidth()) * scale_)) : 0;
+    float unfolded = content.vertical ? GridRight(fonts_.columnWidth(), kExpandedRows) + kRowLeft
+                                      : GridRight(fonts_.columnWidth(), content.columns) + tailWidth();
+    int grid = content.symbolKeyboard ? 0 : static_cast<int>(std::ceil(unfolded * scale_));
     Metrics::LineSide side = SideOfLine(work.right - line.right - gap, line.left - gap - work.left,
                                         std::max({width, grid, extraWidth}));
     if (side != Metrics::LineSide::kNone) {
@@ -637,8 +638,8 @@ void CandidateWindow::measure(bool wordsChanged, bool cellsChanged) {
         spans.push_back(fonts_.span(row[i]));
         naturalWidths.push_back(cellPadding + wordLines_[r][i].width);
       }
-      cells_.push_back(content_->vertical ? ColumnCells(naturalWidths, pageLine)
-                                          : RowCells(spans, naturalWidths, fonts_.columnWidth(), content_->gridAligned));
+      cells_.push_back(content_->vertical ? ColumnCells(naturalWidths, pageLine, NextColumn(cells_))
+                                          : RowCells(spans, naturalWidths, fonts_.columnWidth(), content_->gridAligned, r));
     }
   }
 }
@@ -1194,11 +1195,10 @@ void CandidateWindow::drawCandidates(ID2D1RenderTarget* target, float top, float
   const D2D1_COLOR_F mutedColor = Color(Legible(colors.muted, material_, light_));
   const D2D1_COLOR_F hoverColor = Color(colors.text, kHoverAlpha);
   for (size_t r = 0; r < content_->rows.size() && r < cells_.size() && r < wordLines_.size(); r++) {
-    float rowTop = top + kRowTop + r * (kCellHeight + kCellGap);
     bool labeled = static_cast<int>(r) == std::max(0, content_->selectedRow);  // as selectionRect says
     const auto& row = content_->rows[r];
     for (size_t i = 0; i < row.size() && i < cells_[r].size() && i < wordLines_[r].size(); i++) {
-      float x = cells_[r][i].left, cellTop = rowTop + cells_[r][i].top;
+      float x = cells_[r][i].left, cellTop = top + kRowTop + cells_[r][i].top;
       bool on = labeled && content_->selectedRow >= 0 && static_cast<int>(i) == content_->selection;  // on the accent
       if (!on && hover_.kind == PanelHit::kCandidate && hover_.row == static_cast<int>(r) && hover_.index == static_cast<int>(i)) {
         if (ID2D1SolidColorBrush* hover = solidBrush(hoverColor)) {
@@ -1225,17 +1225,21 @@ void CandidateWindow::drawCandidates(ID2D1RenderTarget* target, float top, float
       }
     }
   }
-  if (!content_->pageLabel.empty()) {  // the chevron and page label sit on the first row
+  if (!content_->pageLabel.empty()) {  // the chevron and page label sit on the first row, 直式's under the columns
     float x = width - kChevronInset - kChevronWidth, middle = top + kChevronMiddle;
     ID2D1SolidColorBrush* muted = solidBrush(mutedColor);
     if (!muted) return;
-    if (content_->vertical) {  // no grid to unfold: ←→ turn the pages, so the label alone, under the column
-      if (cells_.empty() || cells_[0].empty() || !pageLine_.layout) return;
-      const CellBox& first = cells_[0][0];
-      target->DrawTextLayout(
-          D2D1::Point2F(first.left + first.width - kCellSide - pageLine_.width,
-                        top + RowsHeight(cells_) - kRowBottom + (kPageLine - pageLine_.height) / 2),
-          pageLine_.layout.Get(), muted, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+    if (content_->vertical) {
+      float line = top + RowsHeight(cells_) - kRowBottom, center = line + kPageLine / 2;
+      float left = width - kRowLeft - kCellSide - kChevronHeight;
+      float back = content_->expanded ? left + kChevronHeight : left, point = content_->expanded ? left : left + kChevronHeight;
+      D2D1_POINT_2F apex = D2D1::Point2F(point, center);
+      target->DrawLine(D2D1::Point2F(back, center - kChevronWidth / 2), apex, muted, kChevronLine, roundCaps_.Get());
+      target->DrawLine(apex, D2D1::Point2F(back, center + kChevronWidth / 2), muted, kChevronLine, roundCaps_.Get());
+      if (pageLine_.layout) {
+        target->DrawTextLayout(D2D1::Point2F(left - kChevronGap - pageLine_.width, line + (kPageLine - pageLine_.height) / 2),
+                               pageLine_.layout.Get(), muted, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+      }
       return;
     }
     float tip = content_->expanded ? -kChevronHeight / 2 : kChevronHeight / 2;  // up or down

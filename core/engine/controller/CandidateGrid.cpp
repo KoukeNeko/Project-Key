@@ -91,7 +91,7 @@ bool Controller::handleJapaneseConversion(const KeyEvent& event) {
     int count = static_cast<int>(candidates_.size());
     bool previous = event.key == Key::kSpace && event.shift;
     selection_ = (selection_ + (previous ? count - 1 : 1)) % count;
-    if (event.key == Key::kDown) expanded_ = true;
+    if (event.key == Key::kDown && !env_.settings->flag(Setting::kVertical)) expanded_ = true;  // 直式's ↓ stays in its column
     refresh();
     return true;
   }
@@ -246,11 +246,11 @@ bool Controller::handleChoosing(const KeyEvent& event) {
   int row = rowOf(selection_), rows = static_cast<int>(rowStarts_.size());
   int column = columns_[selection_];
   Key key = event.key;
-  if (env_.settings->flag(Setting::kVertical)) {  // a column: ↑↓ go along it, ←→ turn its pages
+  if (env_.settings->flag(Setting::kVertical)) {  // a column: ↑↓ go along it, ←→ to the columns beside it
     if (key == Key::kDown) key = Key::kRight;
     else if (key == Key::kUp && selection_ > 0) key = Key::kLeft;  // from the first, Up returns to the sentence
-    else if (key == Key::kLeft) key = Key::kPageUp;
-    else if (key == Key::kRight) key = Key::kPageDown;
+    else if (key == Key::kLeft) key = expanded_ ? Key::kUp : Key::kPageUp;  // folded, never out of the list
+    else if (key == Key::kRight) key = Key::kDown;
   }
   switch (key) {
     case Key::kLeft:
@@ -1022,7 +1022,7 @@ void Controller::clickCandidate(int row, int index) {
 void Controller::toggleGrid() {
   if (!choosing_ && rowSegment_) startChoosingAt(*rowSegment_);
   if (!choosing_) return;
-  unfolded_ = expanded_ = !expanded_;
+  expanded_ = !expanded_;
   refresh();
 }
 

@@ -48,7 +48,7 @@ enum class Setting {
   kInputWindowScale,    // 獨立輸入視窗縮放比例: scale percent (80 to 200) for the separate input window alone
   kBadgeColor,          // 切換提示色, Metrics::Colors::BadgeColor; 9, the default, follows kThemeColor
   kCustomBadgeColor,    // the user's own 切換提示色, 0xRRGGBB
-  kVertical,            // 候選字排列 直式: a page of kGridColumns' count, one per line; ↑↓ move, ←→ turn pages, never unfolds
+  kVertical,            // 候選字排列 直式: a page of kGridColumns' count, one per line; ↑↓ move, → unfolds the next pages beside it
   kJapanese,            // 日文: 0 off; 1 romaji, 2 Zhuyin, 3 JIS かな: Shift switches among 中, 英 and 日, Caps Lock between 英 and
                         // the other; in 日 they type kana (shi or ㄒㄧ: し) that japanese.txt's words take the place of
   kSpaceAction,         // 空白鍵, with a composition and no syllable pending (one pending takes it as the first tone):

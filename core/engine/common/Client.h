@@ -15,6 +15,7 @@ namespace ProjectKey {
 
 // Grid columns per candidate row: the default, and all iOS shows, up to the most Setting::kGridColumns allows.
 constexpr int kGridColumns = 6, kMaxGridColumns = 9;
+constexpr int kExpandedRows = 5;  // rows the expanded grid shows at once; 直式, columns
 
 // What the candidate window shows; mirrors the macOS PKPanelContent. Strings
 // are UTF-8; caret and ranges count UTF-16 code units, as TSF does.
@@ -35,10 +36,10 @@ struct PanelContent {
   std::string labels = "123456789";  // the selected row's labels, a key each in column order (Setting::kSelectionKeys)
   int selection = 0;            // index within the selected row; while typing, the guess in row 0 (-1 for none)
   std::string pageLabel;        // "1/3", empty for a single page
-  bool expanded = false;        // several rows unfold; otherwise a page label means ↓ unfolds them
-  bool gridAligned = false;     // candidates sit on the grid's columns, and the window is as wide as the grid: expanded, or Setting::kRowWidth 固定
+  bool expanded = false;        // several rows unfold; otherwise a page label means ↓ (直式, →) unfolds them
+  bool gridAligned = false;     // candidates sit on the grid's columns, and the window is as wide as the grid: expanded, or Setting::kRowWidth 固定; never 直式
   bool excluding = false;       // the selection is drawn in Colors::kDanger: Delete again excludes it
-  bool vertical = false;        // Setting::kVertical: the one row shown stands as a column, a candidate per line
+  bool vertical = false;        // Setting::kVertical: each row stands as a column, a candidate per line, beside the one before
   bool transient = false;       // hint auto-fades like the badge (kBadgeFadeInMs / kBadgeHoldMs / kBadgeFadeOutMs)
   std::shared_ptr<const SymbolKeyboardView> symbolKeyboard;  // keyboard-style symbol table (#257)
   bool operator==(const PanelContent&) const = default;

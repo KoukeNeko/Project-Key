@@ -39,10 +39,10 @@ FOUNDATION_EXPORT NSColor *PKThemePresetColor(NSInteger choice);
 @property(nonatomic, copy) NSString *labels;  // the selected row's labels, a key each in column order
 @property(nonatomic) NSInteger selection;    // index within the selected row
 @property(nonatomic, copy, nullable) NSString *pageLabel;               // "1/3", nil for a single page
-@property(nonatomic) BOOL expanded;  // several rows unfold; otherwise a page label means ↓ unfolds them
+@property(nonatomic) BOOL expanded;  // several rows unfold; otherwise a page label means ↓ (直式, →) unfolds them
 @property(nonatomic) BOOL gridAligned;  // candidates sit on the grid's columns, the window as wide as the grid: expanded, or 固定 row width
 @property(nonatomic) BOOL excluding;  // the selection is drawn as a warning: Delete again excludes it
-@property(nonatomic) BOOL vertical;   // 直式: the one row shown stands as a column, a candidate per line
+@property(nonatomic) BOOL vertical;   // 直式: each row stands as a column, a candidate per line
 @property(nonatomic) BOOL transient;  // hint auto-fades like the badge
 @property(nonatomic, copy, nullable) NSArray<NSString *> *symbolTabs;
 @property(nonatomic) NSInteger symbolActiveTab;
