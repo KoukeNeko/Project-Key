@@ -1,6 +1,6 @@
 # Project Key 0.22.0 官方效能與準確率評測報告（modelsv3-2027-01-01 三模型 `PKBP0002`）
 
-本報告記錄 **Project Key 0.22.0** 搭配正式發布之 [`modelsv3-2027-01-01`](https://github.com/KoukeNeko/Project-Key/releases/tag/modelsv3-2027-01-01) 三模型包（`PKSM0003` 16L 單向 Q4 + `PKBM0003` 24L 注音條件雙向 Q4 + `PKBP0002` 20L 雙頭子詞語言暨獎勵模型，無 `reward.bin`），在**純正式版預設值（無任何實驗性 `PK_*` 覆寫、全程關閉學習）**下，於第三批凍結盲測集（5,700 句，19 領域）及三大桌面作業系統（Windows 11 Pro Education x64、Debian GNU/Linux 13 x86_64、macOS 27.3 arm64）之獨立實機效能與準確率實測結果。
+本報告記錄 **Project Key 0.22.0** 搭配正式發布之 [`modelsv3-2027-01-01`](https://github.com/KoukeNeko/Project-Key/releases/tag/modelsv3-2027-01-01) 三模型包（`PKSM0003` 16L 單向 Q4 + `PKBM0003` 24L 注音條件雙向 Q4 + `PKBP0002` 20L 雙頭子詞語言暨獎勵模型，無 `reward.bin`），以**句末重排回放（`PK_FINAL_ONLY=1`；引擎權重與門檻採正式預設值、無實驗參數覆寫、全程關閉學習、不含輸入法前端）**，於第三批凍結盲測集（5,700 句，19 領域）及三大桌面作業系統（Windows 11 Pro Education x64、Debian GNU/Linux 13 x86_64、macOS 27.3 arm64）之獨立實機效能與準確率實測結果。
 
 ## 核心摘要
 
@@ -8,10 +8,13 @@
   - **Primary（無前文）**：**`5,280 / 5,700`（`92.6%`，95% CI `91.9%–93.3%`，CER `0.81%`，嚴格 `5,210`）** — 較 `modelsv2-2026-12-29` **`+105 句`（降錯 `-20%`，McNemar `p = 3.93e-11`）**，較 `0.21.5` `+227 句`（`+4.0%`）
   - **Typed（鍵盤打字）**：**`5,308 / 5,700`（`93.1%`，95% CI `92.4%–93.8%`，CER `0.77%`，嚴格 `5,238`）** — 較 `modelsv2-2026-12-29` **`+107 句`（降錯 `-21%`，McNemar `p = 1.08e-11`）**，較 `0.21.5` `+229 句`（`+4.0%`）
   - **Context（含前文）**：**`5,379 / 5,700`（`94.4%`，95% CI `93.7%–94.9%`，CER `0.61%`，嚴格 `5,308`）** — 較 `modelsv2-2026-12-29` **`+121 句`（降錯 `-27%`，McNemar `p = 1.08e-14`）**，較 `0.21.5` `+231 句`（`+4.1%`）；19 領域全面勝出或持平（**18 勝 1 平 0 敗**）
-- **三大桌面作業系統跨平台一致性與記憶體大幅下降**：
-  - 三平台輸出 **100% 逐句一致**（`open_dev_1500.tsv[::7]` 215 句：Context `194/215 = 90.23%`、Primary `191/215 = 88.84%`）
-  - 聲調按鍵延遲 `tone` P50 維持在 **`0.14–0.75 ms`**（P95 `0.31–1.74 ms`），與前代持平
-  - 零 mmap 逐矩陣 Q4 串流搭配 INT8 KV-Cache 使三大平台峰值工作集／RSS 較 `modelsv2` 下降 **65%–76%**：Debian 13 Peak `VmHWM` **`24.20–25.82 MiB`**、Windows 11 Peak `WS` **`29.99–31.18 MiB`**、macOS Active `RSS` **`28.45–30.64 MiB`**（`lifetime_max_phys_footprint` **`34.89–36.52 MiB`**）
+- **三大桌面作業系統跨平台一致性與核心引擎記憶體（215 句基準，不含輸入法前端）**：
+  - 三平台在 `open_dev_1500.tsv[::7]`（215 句）輸出 **100% 逐句一致**（Context `194/215 = 90.23%`、Primary `191/215 = 88.84%`）
+  - 句末重排回放（`PK_FINAL_ONLY=1`）下的聲調按鍵走訪延遲 `tone` P50 為 **`0.14–0.75 ms`**（P95 `0.31–1.74 ms`；不含前端輸入中並行背景重排之資源競爭）
+  - 零 mmap 逐矩陣 Q4 串流搭配 INT8 KV-Cache 下各平台與指標較 `modelsv2` 變化：
+    - **Windows 11 x64**：Peak `WS` 降至 **`29.99–31.18 MiB`**（`-67.1%` 至 `-67.9%`），Active `WS` 降至 **`25.04–25.09 MiB`**（`-72.1%`）
+    - **Debian 13 x86_64**：Peak `VmHWM` 降至 **`24.20–25.82 MiB`**（`-65.5%` 至 `-67.6%`）；Active `VmRSS` 為 `18.43–20.24 MiB`（較 `modelsv2` 之 `14.93–15.51 MiB` 小幅上升）
+    - **macOS 27.3 arm64**：Active `RSS` 降至 **`28.45–30.64 MiB`**（`-67.5%` 至 `-69.8%`），峰值 `lifetime_max_phys_footprint` 為 **`34.89–36.52 MiB`**（較 `modelsv2` 之 `31.19–31.83 MiB` 上升 `+3.70–4.69 MiB`）
 
 ---
 
@@ -89,7 +92,7 @@
 
 ## 3. 三大桌面作業系統實測（延遲、記憶體與一致性）
 
-測試資料：`open_dev_1500.tsv[::7]`（215 句、2,458 次聲調鍵），均於各平台原生編譯 `0.22.0` 並以純正式版預設值執行（`PK_DEFER=1 PK_FINAL_ONLY=1 PK_TONE_STATS=1 PK_REQUIRE_FLAT=1`，`PROJECTKEY_READ_STREAM` 預設開啟，無其他覆寫）。
+測試資料：`open_dev_1500.tsv[::7]`（215 句、2,458 次聲調鍵），均於各平台原生編譯 `0.22.0` 核心引擎（不含輸入法前端），以**句末重排回放（`PK_DEFER=1 PK_FINAL_ONLY=1 PK_TONE_STATS=1 PK_REQUIRE_FLAT=1`，`PROJECTKEY_READ_STREAM` 預設開啟，模型權重與門檻採正式預設值）**執行。註：`PK_FINAL_ONLY=1` 僅於每句輸入結束後執行一次神經重排，因此下表 `tone` 量測的是純走訪按鍵耗時，不含真實輸入法前端並行背景重排（如 macOS `refineAfterKey`）之資源競爭。
 
 ### 3.1 硬體與編譯環境
 
@@ -120,8 +123,8 @@
 | 平台 | 量測指標 | `0.22.0` Context | `0.22.0` Primary | `modelsv2` Context | 變化（Context） |
 | :--- | :--- | :---: | :---: | :---: | :---: |
 | **Windows 11 x64**<br>（AMD Ryzen 9 9900X） | Active `WS` / `Private`<br>Post `WS` / `Private`<br>**`PeakWorkingSet`** | `25.09` / `18.48 MiB`<br>`20.01` / `13.32 MiB`<br>**`31.18 MiB`** | `25.04` / `19.67 MiB`<br>`19.91` / `13.48 MiB`<br>**`29.99 MiB`** | `89.82` / `16.51 MiB`<br>`84.39` / `10.11 MiB`<br>`94.91 MiB` | Active WS **`-72.1%`**<br>Post WS **`-76.3%`**<br>Peak WS **`-67.1%`** |
-| **Debian 13 x86_64**<br>（Intel Core Ultra 9 285） | Active `VmRSS` / `RssAnon`<br>Post `VmRSS` / `RssAnon`<br>**Peak `VmHWM`** | `20.24` / `13.35 MiB`<br>`14.85` / `7.96 MiB`<br>**`25.82 MiB`** | `18.43` / `11.49 MiB`<br>`14.86 MiB`<br>**`24.20 MiB`** | `15.51 MiB`<br>`12.04 MiB`<br>`74.74 MiB` | Peak `VmHWM` **`-65.5%`** |
-| **macOS 27.3 arm64**<br>（Apple M1 Pro） | Active `phys_footprint` / `RSS`<br>Post `phys_footprint` / `RSS`<br>**`lifetime_max_phys_footprint`** | `29.11` / `30.64 MiB`<br>`25.09` / `26.64 MiB`<br>**`36.52 MiB`** | `26.64` / `28.45 MiB`<br>`24.36` / `26.17 MiB`<br>**`34.89 MiB`** | `23.52` / `94.34 MiB`<br>`21.23` / `92.06 MiB`<br>`31.83 MiB` | Active RSS **`-67.5%`**<br>Post RSS **`-71.1%`**<br>Peak footprint **`36.52 MiB`** |
+| **Debian 13 x86_64**<br>（Intel Core Ultra 9 285） | Active `VmRSS` / `RssAnon`<br>Post `VmRSS` / `RssAnon`<br>**Peak `VmHWM`** | `20.24` / `13.35 MiB`<br>`14.85` / `7.96 MiB`<br>**`25.82 MiB`** | `18.43` / `11.49 MiB`<br>`14.86 MiB`<br>**`24.20 MiB`** | `15.51 MiB`<br>`12.04 MiB`<br>`74.74 MiB` | Active `VmRSS` `+4.73 MiB`<br>Peak `VmHWM` **`-65.5%`** |
+| **macOS 27.3 arm64**<br>（Apple M1 Pro） | Active `phys_footprint` / `RSS`<br>Post `phys_footprint` / `RSS`<br>**`lifetime_max_phys_footprint`** | `29.11` / `30.64 MiB`<br>`25.09` / `26.64 MiB`<br>**`36.52 MiB`** | `26.64` / `28.45 MiB`<br>`24.36` / `26.17 MiB`<br>**`34.89 MiB`** | `23.52` / `94.34 MiB`<br>`21.23` / `92.06 MiB`<br>`31.83 MiB` | Active RSS **`-67.5%`**<br>Post RSS **`-71.1%`**<br>Peak footprint `+4.69 MiB` |
 
 ## 4. 測試與品質驗證
 

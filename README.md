@@ -203,7 +203,7 @@ Project Key 會根據游標前的文字與正在輸入的句子排列候選字�
 
 主批次測試前會隔離使用者資料並關閉學習。善解輸入法受系統沙盒限制，沿用既有預設設定。記憶體欄列出主要測試條件下的峰值，多行程輸入法採各常駐行程峰值加總。
 
-¶ Project Key 0.22.0 搭配 `modelsv3-2027-01-01` 三模型包（`PKSM0003` 16L + `PKBM0003` 24L + `PKBP0002` 20L 雙頭，無 `reward.bin`），以跨平台共用的 C++20 核心引擎在純預設值下於同一批 5,700 句同集加測：主要條件答對 5,280 句（92.6%，真實 4 類 90.2%、生成 15 類 93.3%、CER 0.81%、嚴格 5,210）、打字習慣 5,308 句（93.1%，CER 0.77%）、帶前文 5,379 句（94.4%，CER 0.61%、嚴格 5,308）。三大作業系統核心引擎實測：macOS 27.3（Apple M1 Pro）`lifetime_max_phys_footprint` 34.9 MiB（主要條件，RSS 28.5 MiB；帶前文 36.5 MiB，RSS 30.6 MiB，不含 IMK 前端）、Windows 11 x64（AMD Ryzen 9 9900X）峰值工作集 30.0–31.2 MiB（Active 25.0–25.1 MiB）、Debian 13 x86_64（Intel Core Ultra 9 285）峰值 `VmHWM` 24.2–25.8 MiB；三平台輸出完全一致。詳見 [0.22.0 完整評測報告](reports/evaluation-2027-01-0.22.0.md)。
+¶ Project Key 0.22.0 搭配 `modelsv3-2027-01-01` 三模型包（`PKSM0003` 16L + `PKBM0003` 24L + `PKBP0002` 20L 雙頭，無 `reward.bin`），以跨平台共用的 C++20 核心引擎（句末重排回放 `PK_FINAL_ONLY=1`，模型權重與門檻採正式預設值、關閉學習）於同一批 5,700 句同集加測：主要條件答對 5,280 句（92.6%，真實 4 類 90.2%、生成 15 類 93.3%、CER 0.81%、嚴格 5,210）、打字習慣 5,308 句（93.1%，CER 0.77%）、帶前文 5,379 句（94.4%，CER 0.61%、嚴格 5,308）。另於 215 句跨平台基準實測三大作業系統核心引擎（不含輸入法前端），三平台在該 215 句輸出完全一致：macOS 27.3（Apple M1 Pro）`lifetime_max_phys_footprint` 34.9 MiB（主要條件，Active RSS 28.5 MiB；帶前文 36.5 MiB，Active RSS 30.6 MiB）、Windows 11 x64（AMD Ryzen 9 9900X）峰值工作集 30.0–31.2 MiB（Active 25.0–25.1 MiB）、Debian 13 x86_64（Intel Core Ultra 9 285）峰值 `VmHWM` 24.2–25.8 MiB。詳見 [0.22.0 完整評測報告](reports/evaluation-2027-01-0.22.0.md)。
 
 † Project Key 0.21.5 搭配 `models-2026-12-25`，以跨平台共用的 C++20 核心引擎（Windows x64 `projectkey.exe`）在同一批 5,700 句上同集加測（整句正確 5,053 句、字元錯誤率 1.32%，打字習慣 89.1%）。Windows 峰值工作集 31.5 MB、提交記憶體 21.9 MB；模型結構與大小與 0.19.3 相同，表列 macOS footprint 沿用含日文資源版（`072c1a4`）實測值 28.2 MB（未於 macOS 重測）。
 
