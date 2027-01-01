@@ -87,7 +87,7 @@ flowchart TD
 
 語料中較少見的用法另有資料產生工具。`colloquial.py` 補充口語虛詞，`homophones.py` 平衡同音詞的出現次數，`engine_pairs.py` 找出引擎在沒有整句模型時的錯誤。`contrast.py` 以正確句與同音錯句成對訓練，目標更接近輸入法實際要做的選擇。
 
-發布的 `modelsv3-2027-01-01`（0.22.0 三模型包）中，`sentence.bin` 經多教師知識蒸餾、困難誤判回流微調與 Group-32 INT4 量化感知微調（QAT）；`bidir.bin` 與 `pkbpe.bin` 經多教師蒸餾、QAT 與權重平均（詳細步驟與語料來源見 `MODELS-NOTICE.txt`）。`contrast.py` 為 `tools/lm-trainer` 內建的舊版同音混淆句成對微調工具。
+發布的 `modelsv3-2027-01-01`（0.22.0 三模型包）中，`sentence.bin` 經引擎對齊之候選清單蒸餾、困難誤判回流微調與 WiSE-FT 加權平均（以 Group-32 INT4 儲存為 `PKSM0003`）；`bidir.bin` 與 `pkbpe.bin` 經多教師蒸餾、量化感知訓練（QAT）與 WiSE-FT 權重平均（詳細步驟與語料來源見 `MODELS-NOTICE.txt`）。`contrast.py` 為 `tools/lm-trainer` 內建的舊版同音混淆句成對微調工具。
 
 `export.py` 將權重寫成引擎格式，可選 FP16 或每列對稱量化的 INT8。
 
