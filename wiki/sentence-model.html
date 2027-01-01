@@ -191,11 +191,11 @@
 </tr>
 <tr>
 <td>Windows</td>
-<td><code>BackgroundRefine</code> 實驗旗標開啟時才啟用，由擁有結果的連線輪詢取回</td>
+<td>預設啟用背景重排（<code>BackgroundRefine=0</code> 可退回同步），由擁有結果的連線輪詢取回</td>
 </tr>
 </tbody>
 </table></div>
-<p>旗標開啟時，Windows 伺服器處理延後重排的請求後，可短暫等候第一個前綴批次，讓下一次按鍵有較多快取可用。等候期間不持有全域鎖，也不把未完成的批次當成結果。</p>
+<p>Windows 伺服器在背景重排開啟時，處理延後重排請求後可短暫等候第一個前綴批次，讓下一次按鍵有較多快取可用。等候期間不持有全域鎖，也不把未完成的批次當成結果。</p>
 <p>平台整體架構見<a href="platforms.html">平台整合架構</a>。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/macos/Sources/InputController.mm#L785-L792" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>InputController.mm<wbr><span>:785-792</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/linux/Sources/ProjectKey.cpp#L1509-L1523" class="cite">platforms/<wbr>linux/<wbr>Sources/<wbr>ProjectKey.cpp<wbr><span>:1509-1523</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/windows/Sources/Server/Session.cpp#L58-L60" class="cite">platforms/<wbr>windows/<wbr>Sources/<wbr>Server/<wbr>Session.cpp<wbr><span>:58-60</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/windows/Sources/Server/Session.cpp#L154-L164" class="cite">platforms/<wbr>windows/<wbr>Sources/<wbr>Server/<wbr>Session.cpp<wbr><span>:154-164</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/windows/Sources/Server/Server.cpp#L760-L762" class="cite">platforms/<wbr>windows/<wbr>Sources/<wbr>Server/<wbr>Server.cpp<wbr><span>:760-762</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/windows/Sources/Server/Server.cpp#L803-L804" class="cite">platforms/<wbr>windows/<wbr>Sources/<wbr>Server/<wbr>Server.cpp<wbr><span>:803-804</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/controller/Controller.h#L144-L164" class="cite">core/<wbr>engine/<wbr>controller/<wbr>Controller.h<wbr><span>:144-164</span></a></p>
 
