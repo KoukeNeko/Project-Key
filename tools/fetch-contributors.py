@@ -19,6 +19,7 @@ from pathlib import Path
 
 REPO = os.environ.get("GITHUB_REPOSITORY", "KoukeNeko/Project-Key")
 OUT_DIR = Path(__file__).resolve().parent.parent / "core" / "data" / "contributors"
+EXTRA = {"nanako0129"}  # lowercase logins of code contributors listed under 額外協助 instead
 
 
 def api_headers() -> dict[str, str]:
@@ -112,7 +113,8 @@ def generate(output: Path) -> None:
     # The count can leave out a listed bot; only a shorter list means people are missing.
     if not contributors or len(contributors) < sidebar["contributorCount"]:
         raise ValueError("incomplete GitHub sidebar")
-    people: list[tuple[dict, str]] = [(p, "code") for p in contributors]
+    people: list[tuple[dict, str]] = [
+        (p, "extra" if p["login"].lower() in EXTRA else "code") for p in contributors]
     credits = release_credits()
     people.extend((p, "extra") for p in credits["extra"])
     # The release is published after packaging. Read its credits from the tag.
