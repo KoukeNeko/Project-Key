@@ -171,10 +171,20 @@ inline bool WritesSimplified(const Environment& env) {
   return WritesSimplified(*env.settings);
 }
 
+// 倉 writes Chinese: with 日 alone on it is off too, as the settings windows grey it.
+inline bool CangjieOn(const Settings& settings) {
+  return ChineseOn(settings) && settings.flag(Setting::kCangjie);
+}
+
+// The mode's one character: 速 for Quick.
+inline const char* CangjieName(const Settings& settings) {
+  return settings.get(Setting::kCangjie) == 2 ? "速" : "倉";
+}
+
 // Traditional and Simplified share one mode. Shift can switch 中 and 日 or 倉 without 英.
 inline bool CanSwitchModes(const Settings& settings) {
   return settings.flag(Setting::kEnglishMode) ||
-         (ChineseOn(settings) && (settings.flag(Setting::kJapanese) || settings.flag(Setting::kCangjie)));
+         (ChineseOn(settings) && settings.flag(Setting::kJapanese)) || CangjieOn(settings);
 }
 
 inline bool SwitchesMode(const Settings& settings, Setting toggle) {
@@ -195,8 +205,7 @@ inline bool JapaneseModeActive(const Environment& env) {
 // Whether 倉 is what is typed: switched to, and not turned off since. It needs no files, so 日 and 英 are the only
 // modes before it.
 inline bool CangjieModeActive(const Environment& env) {
-  return env.cangjieMode && !EnglishModeActive(env) && !JapaneseModeActive(env) && env.settings &&
-         env.settings->flag(Setting::kCangjie);
+  return env.cangjieMode && !EnglishModeActive(env) && !JapaneseModeActive(env) && env.settings && CangjieOn(*env.settings);
 }
 
 // Only automatic selection may fall back to another installed model.
@@ -248,10 +257,9 @@ inline bool CapsLockCapitalizes(const Environment& env) {
 inline std::string ModeLabel(const Environment& env) {
   const char* chinese = RomanizationOf(KeyboardLayoutInUse(env)) == Romanization::kNone ? "ㄅ" : "拼";
   bool japanese = JapaneseModeActive(env);
-  const char* cangjie = env.settings->get(Setting::kCangjie) == 2 ? "速" : "倉";
   std::string label = EnglishModeActive(env) ? (CapsLockCapitalizes(env) ? "Ａ" : "ａ")
                       : japanese             ? "あ"
-                      : CangjieModeActive(env) ? cangjie
+                      : CangjieModeActive(env) ? CangjieName(*env.settings)
                                                : chinese;
   if (env.settings->flag(Setting::kFullWidthToggle) && env.settings->flag(Setting::kShowWidthFill)) {
     label += env.fullWidth ? "全" : "半";

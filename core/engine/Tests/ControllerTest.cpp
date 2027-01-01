@@ -1647,7 +1647,7 @@ int main(int argc, char** argv) {
     // Two taps with nothing typed between go on to the mode after.
     TapShift(input);
     TapShift(input);
-    assert(!isCangjie() || !input.englishMode());
+    assert(!isCangjie());
 
     // Each app keeps its mode (Setting::kModePerApp), 倉 as 日 and 英.
     enter();
@@ -1683,6 +1683,20 @@ int main(int argc, char** argv) {
     assert(isCangjie() && !input.englishMode());
     prefs.remove(Setting::kShiftToggle);
     prefs.remove(Setting::kCapsLockToggle);
+
+    // 倉 writes Chinese: with 日 alone on it is off, and no tap reaches it.
+    assert(!prefs.flag(Setting::kSimplified) && isCangjie());
+    prefs.set(Setting::kJapanese, 1);
+    prefs.set(Setting::kTraditionalChinese, 0);
+    assert(CurrentMode(local) != InputMode::kCangjie);
+    for (int i = 0; i < 3; ++i) {
+      TapShift(input);
+      assert(CurrentMode(local) != InputMode::kCangjie && !isCangjie());
+    }
+    prefs.remove(Setting::kTraditionalChinese);
+    prefs.remove(Setting::kJapanese);
+    enter();
+    host.committed.clear();
 
     // Turned off, in 倉 or with a code open, the keys are Zhuyin's again and the roots are gone.
     Type(input, "ab");

@@ -65,7 +65,7 @@ void Controller::showMode() {
       const auto& mode = it->second;
       env_.englishMode = mode.language == InputMode::kEnglish;
       env_.japaneseMode = mode.language == InputMode::kJapanese && env_.settings->flag(Setting::kJapanese) && loadJapanese(true);
-      env_.cangjieMode = mode.language == InputMode::kCangjie && env_.settings->flag(Setting::kCangjie);
+      env_.cangjieMode = mode.language == InputMode::kCangjie && CangjieOn(*env_.settings);
       env_.fullWidth = mode.fullWidth;
       env_.appTraditional = mode.traditional;
     }
@@ -111,7 +111,7 @@ bool Controller::setJapaneseMode(bool japanese) {
 void Controller::setMode(InputMode mode) {
   endLookup();
   endCangjie(/*send=*/true);
-  env_.cangjieMode = mode == InputMode::kCangjie && env_.settings->flag(Setting::kCangjie);
+  env_.cangjieMode = mode == InputMode::kCangjie && CangjieOn(*env_.settings);
   if (mode == InputMode::kJapanese && env_.settings->flag(Setting::kJapanese)) {
     env_.japaneseMode = loadJapanese(/*pairs=*/true);
   } else {
@@ -151,12 +151,12 @@ void Controller::handleCapsLock(std::optional<bool> on) {
   forgetEnglishRun();
   env_.shiftWalk.reset();
   InputMode now = CurrentMode(env_);
-  bool others = env_.settings->flag(Setting::kJapanese) || env_.settings->flag(Setting::kCangjie);
+  bool others = env_.settings->flag(Setting::kJapanese) || CangjieOn(*env_.settings);
   if (others && ChineseOn(*env_.settings) && !SwitchesMode(*env_.settings, Setting::kShiftToggle)) {
     // Without the Shift switch it is the only way to 日 and 倉: 中, 英, 日, 倉 in turn.
     std::vector<InputMode> cycle = {InputMode::kChinese, InputMode::kEnglish};
     if (env_.settings->flag(Setting::kJapanese)) cycle.push_back(InputMode::kJapanese);
-    if (env_.settings->flag(Setting::kCangjie)) cycle.push_back(InputMode::kCangjie);
+    if (CangjieOn(*env_.settings)) cycle.push_back(InputMode::kCangjie);
     auto at = std::ranges::find(cycle, now) - cycle.begin();
     setMode(cycle[(at + 1) % cycle.size()]);
   } else {
@@ -226,7 +226,7 @@ void Controller::toggleMode() {
   if (ChineseOn(*env_.settings)) modes.push_back(InputMode::kChinese);
   if (env_.settings->flag(Setting::kEnglishMode)) modes.push_back(InputMode::kEnglish);
   if (env_.settings->flag(Setting::kJapanese)) modes.push_back(InputMode::kJapanese);
-  if (env_.settings->flag(Setting::kCangjie)) modes.push_back(InputMode::kCangjie);
+  if (CangjieOn(*env_.settings)) modes.push_back(InputMode::kCangjie);
   auto at = [](const std::vector<InputMode>& list, InputMode mode) { return std::ranges::find(list, mode) - list.begin(); };
   InputMode now = CurrentMode(env_);
   if (env_.shiftWalk && (!std::ranges::count(modes, env_.shiftWalk->first) || !std::ranges::count(modes, env_.shiftWalk->second))) env_.shiftWalk.reset();
