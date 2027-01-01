@@ -128,7 +128,7 @@ internal static class InterfaceLanguage {
     ["啟用"] = new[] { "启用", "Enable", "有効にする" },
     ["Caps Lock 切換英文"] = new[] { "Caps Lock 切换英语", "Switch to English with Caps Lock", "Caps Lock で英語に切り替え" },
     ["整段英文優先"] = new[] { "整段英语优先", "Prefer English phrases", "英語フレーズを優先" },
-    ["倉頡輸入"] = new[] { "仓颉输入", "Cangjie input", "倉頡入力" },
+    ["倉頡輸入（Beta）"] = new[] { "仓颉输入（Beta）", "Cangjie input (Beta)", "倉頡入力（ベータ）" },
     ["倉頡"] = new[] { "仓颉", "Cangjie", "倉頡" },
     ["速成"] = new[] { "速成", "Quick", "速成" },
     ["倉頡（最多 5 碼）"] = new[] { "仓颉（最多 5 码）", "Cangjie (up to 5 keys)", "倉頡（最大 5 キー）" },

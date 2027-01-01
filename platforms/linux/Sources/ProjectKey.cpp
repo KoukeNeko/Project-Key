@@ -265,7 +265,7 @@ FCITX_CONFIGURATION(
     fcitx::Option<bool> showWidthFill{this, "ShowWidthFill", "顯示全半形底色", DefaultFlag(Setting::kShowWidthFill)};
     fcitx::Option<bool> showModeBadge{this, "ShowModeBadge", "顯示切換提示", DefaultFlag(Setting::kShowModeBadge)};
     fcitx::OptionWithAnnotation<Cangjie, CangjieI18NAnnotation> cangjie{
-        this, "Cangjie", "倉頡輸入", static_cast<Cangjie>(Settings::DefaultValue(Setting::kCangjie))};
+        this, "Cangjie", "倉頡輸入（Beta）", static_cast<Cangjie>(Settings::DefaultValue(Setting::kCangjie))};
     fcitx::OptionWithAnnotation<Japanese, JapaneseI18NAnnotation> japanese{
         this, "Japanese", "日文輸入（Beta）", static_cast<Japanese>(Settings::DefaultValue(Setting::kJapanese))};
     fcitx::Option<bool> japanesePrivate{this, "JapanesePrivate", "日文隱私模式", DefaultFlag(Setting::kJapanesePrivate)};

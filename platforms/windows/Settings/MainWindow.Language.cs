@@ -181,7 +181,7 @@ public sealed partial class MainWindow {
     CjkSpacingCard.Header = tr("中英間加空格");
     CjkSpacing.OffContent = tr("關閉");
     CjkSpacing.OnContent = tr("開啟");
-    CangjieCard.Header = tr("倉頡輸入");
+    CangjieCard.Header = tr("倉頡輸入（Beta）");
     CangjieCard.Description = tr("以倉頡字根輸入中文，啟用後可按 Shift 或 Caps Lock 切換");
     CangjieOff.Content = tr("關閉");
     CangjieFull.Content = tr("倉頡（最多 5 碼）");
