@@ -242,7 +242,7 @@ inline constexpr const char* messages[][4] = {
     {"組字時按 Enter 的動作；送出整句會把沒加聲調的音節也換成字", "组字时按 Enter 的动作；提交整句会把没加声调的音节也换成字", "Committing the sentence also converts syllables without tones.", "文全体を確定すると声調のない音節も変換します"},
     {"組字時用 Shift+方向鍵加入自訂詞後的游標位置", "组字时用 Shift+方向键添加自定义词后的光标位置", "Cursor position after adding a word with Shift and arrow keys.", "Shift と矢印で単語を追加した後のカーソル位置です"},
     {"關閉後可按 ↓ 選字，整句預覽仍依下方設定顯示", "关闭后可按 ↓ 选字，整句预览仍依下方设置显示", "When off, press ↓ to select. Sentence preview follows the settings below.", "オフの場合は ↓ で選択します。文のプレビューは下の設定に従います"},
-    {"直式一行一個候選字，↑↓ 選字，←→ 換頁", "纵向一行一个候选字，↑↓ 选字，←→ 换页", "In vertical layout, use ↑↓ to select and ←→ to change pages.", "縦表示では ↑↓ で選択し、←→ でページを移動します"},
+    {"直式一行一個候選字，↑↓ 選字，→ 展開", "纵向一行一个候选字，↑↓ 选字，→ 展开", "In vertical layout, use ↑↓ to select and → to show more columns.", "縦表示では ↑↓ で選択し、→ で列を広げます"},
     {"自動隨候選字長短排列；固定時每格等寬", "自动随候选字长短排列；固定时每格等宽", "Automatic fits each candidate. Fixed uses equal widths.", "自動では候補の長さに合わせ、固定では幅を揃えます"},
     {"模糊需要 KDE、GNOME、niri，或開了輸入法模糊的 Hyprland。", "模糊需要 KDE、GNOME、niri，或开了输入法模糊效果的 Hyprland。", "Blur requires KDE, GNOME, niri or Hyprland with input method blur enabled.", "ぼかしには KDE、GNOME、niri または入力メソッドのぼかしを有効にした Hyprland が必要です。"},
     {"切換語言、全半形或繁簡時，在游標旁顯示目前的模式", "切换语言、全角/半角或繁简时，在光标旁显示当前的模式", "Show the current mode by the cursor when switching language, width or script.", "言語、文字幅、字体を切り替えたときにカーソル付近にモードを表示します"},

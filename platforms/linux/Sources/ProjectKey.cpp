@@ -773,17 +773,19 @@ class Session : public fcitx::InputContextProperty, public Client {
       panel.setCandidateList(nullptr);
     } else if (content.rows.size() > 1 && content.selectedRow >= 0) {
       // The expanded grid. Fcitx5's candidate list is one row or one column, so each
-      // grid row is one candidate of a column. Fcitx5's own panel shows the selected
+      // line of the grid is one candidate of a column. Fcitx5's own panel shows the selected
       // cell in the selection's colors, as the candidate window does; a panel the app
       // draws (GNOME on Wayland) takes each candidate as plain text, so there the
-      // selected row takes the selection's colors and brackets mark the cell.
+      // selected line takes the selection's colors and brackets mark the cell.
       bool plain = ic_.capabilityFlags().test(fcitx::CapabilityFlag::ClientSideInputPanel);
       auto list = std::make_unique<fcitx::CommonCandidateList>();
       list->setLayoutHint(fcitx::CandidateLayoutHint::Vertical);
-      list->setPageSize(static_cast<int>(content.rows.size()));
-      for (size_t r = 0; r < content.rows.size(); r++) list->append<GridRow>(RowText(content, r, plain));
-      list->setLabels(std::vector<std::string>(content.rows.size(), ""));
-      if (plain) list->setGlobalCursorIndex(content.selectedRow);
+      // 直式's rows stand as columns, the last of which may be short.
+      const size_t lines = content.vertical ? content.rows[0].size() : content.rows.size();
+      list->setPageSize(static_cast<int>(lines));
+      for (size_t line = 0; line < lines; line++) list->append<GridRow>(LineText(content, line, plain));
+      list->setLabels(std::vector<std::string>(lines, ""));
+      if (plain) list->setGlobalCursorIndex(content.vertical ? content.selection : content.selectedRow);
       panel.setCandidateList(std::move(list));
     } else {
       // The row shown while typing (selectedRow -1) has no digits: those keys type Zhuyin.
@@ -929,18 +931,22 @@ class Session : public fcitx::InputContextProperty, public Client {
   std::string waitingBadge_;  // shows once the app tells a new caret, until waitingUntil_
   uint64_t waitingUntil_ = 0;
 
-  // A row of the expanded grid as text, its columns lined up as the candidate
-  // window's: each cell is a label slot (a digit on the selected row, a figure
+  // A line of the expanded grid as text, its columns lined up as the candidate
+  // window's: each cell is a label slot (a digit on the selected row, 直式's column, a figure
   // space elsewhere), an en space and two ideographic widths per column for the
   // word, between ideographic spaces. The selected cell is in the selection's
   // colors, or between brackets where the panel takes plain text.
-  static fcitx::Text RowText(const PanelContent& content, size_t r, bool plain) {
+  static fcitx::Text LineText(const PanelContent& content, size_t line, bool plain) {
     static const std::string kFigure = " ", kEn = " ", kIdeographic = "　";
-    bool labeled = static_cast<int>(r) == content.selectedRow;
     fcitx::Text text;
-    for (size_t i = 0; i < content.rows[r].size(); i++) {
+    const size_t cells = content.vertical ? content.rows.size() : content.rows[line].size();
+    for (size_t cell = 0; cell < cells; cell++) {
+      const size_t r = content.vertical ? cell : line, i = content.vertical ? line : cell;
+      if (i >= content.rows[r].size()) break;
+      const bool labeled = static_cast<int>(r) == content.selectedRow;
       const std::string& word = content.rows[r][i];
       int columns = Span(word);
+      if (content.vertical) for (const std::string& other : content.rows[r]) columns = std::max(columns, Span(other));
       // Widths in halves of an ideographic width: ASCII is one, anything else two (as Span counts).
       int halves = 0;
       for (unsigned char c : word) {
@@ -948,17 +954,17 @@ class Session : public fcitx::InputContextProperty, public Client {
         else if ((c & 0xc0) != 0x80) halves += 2;
       }
       bool on = labeled && static_cast<int>(i) == content.selection;
-      std::string cell = (labeled ? content.labels.substr(i, 1) : kFigure) + kEn + word;
-      for (int pad = std::max(0, 4 * columns - halves); pad > 0; pad -= pad >= 2 ? 2 : 1) cell += pad >= 2 ? kIdeographic : kEn;
-      for (int extra = 1; extra < columns; extra++) cell += kIdeographic + kFigure + kEn + kIdeographic;  // the columns it spans past the first
+      std::string shown = (labeled ? content.labels.substr(i, 1) : kFigure) + kEn + word;
+      for (int pad = std::max(0, 4 * columns - halves); pad > 0; pad -= pad >= 2 ? 2 : 1) shown += pad >= 2 ? kIdeographic : kEn;
+      for (int extra = 1; extra < columns; extra++) shown += kIdeographic + kFigure + kEn + kIdeographic;  // the columns it spans past the first
       text.append(on && plain ? "［" : kIdeographic);
-      text.append(cell, on && !plain ? fcitx::TextFormatFlag::HighLight : fcitx::TextFormatFlag::NoFlag);
+      text.append(shown, on && !plain ? fcitx::TextFormatFlag::HighLight : fcitx::TextFormatFlag::NoFlag);
       text.append(on && plain ? "］" : kIdeographic);
     }
     return text;
   }
 
-  // A row of the expanded grid in Fcitx5's panel; the keys choose within it, as in the candidate window.
+  // A line of the expanded grid in Fcitx5's panel; the keys choose within it, as in the candidate window.
   class GridRow : public fcitx::CandidateWord {
    public:
     explicit GridRow(fcitx::Text text) : fcitx::CandidateWord(std::move(text)) {}

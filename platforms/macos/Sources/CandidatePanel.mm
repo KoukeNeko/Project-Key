@@ -408,8 +408,8 @@ NSColor *PKThemePresetColor(NSInteger choice) {
       spans.push_back(static_cast<int>(Span(word)));
       naturalWidths.push_back(static_cast<float>(CellWidth(word)));
     }
-    rows.push_back(self.content.vertical ? ColumnCells(naturalWidths, self.content.pageLabel ? PageLineWidth(self.reservedPageWidth) : 0)
-                                         : RowCells(spans, naturalWidths, static_cast<float>(ColumnWidth()), self.content.gridAligned));
+    rows.push_back(self.content.vertical ? ColumnCells(naturalWidths, self.content.pageLabel ? PageLineWidth(self.reservedPageWidth) : 0, NextColumn(rows))
+                                         : RowCells(spans, naturalWidths, static_cast<float>(ColumnWidth()), self.content.gridAligned, rows.size()));
   }
   _cellsContent = self.content;
   _cellsReservedPageWidth = self.reservedPageWidth;
@@ -428,7 +428,7 @@ NSColor *PKThemePresetColor(NSInteger choice) {
     return ProjectKey::HitSymbolKeyboard(self.symbolLayout, static_cast<float>(point.x), static_cast<float>(point.y - self.shownRowTop));
   }
   std::vector<std::vector<CellBox>> cells = self.cells;
-  return HitCandidates(cells, self.content.pageLabel != nil && !self.content.vertical, static_cast<float>([self cellsRight:cells]), point.x, point.y - self.shownRowTop);
+  return HitCandidates(cells, self.content.pageLabel != nil, self.content.vertical, static_cast<float>([self cellsRight:cells]), point.x, point.y - self.shownRowTop);
 }
 
 // Whether the proof row fades between two places rather than staying where it is.
@@ -478,7 +478,7 @@ NSColor *PKThemePresetColor(NSInteger choice) {
     width = MAX(width, self.symbolLayout.width);
   } else if (self.content.rows.count) {
     // The same from typing to choosing: a row is as wide as its cells, and a page label and chevron follow;
-    // 直式's page label is under the column.
+    // 直式's are under the columns.
     BOOL tail = self.content.pageLabel && !self.content.vertical;
     width = MAX(width, [self cellsRight:self.cells] + (tail ? self.tailWidth : kRowLeft));
   }
@@ -523,7 +523,7 @@ NSColor *PKThemePresetColor(NSInteger choice) {
   NSArray<NSString *> *row = rows[self.labeledRow];
   if (self.content.selection < 0 || self.content.selection >= (NSInteger)row.count) return NSZeroRect;
   CellBox box = self.cells[self.labeledRow][self.content.selection];
-  return NSMakeRect(box.left, kRowTop + self.labeledRow * (kCellHeight + kCellGap) + box.top, box.width, kCellHeight);
+  return NSMakeRect(box.left, kRowTop + box.top, box.width, kCellHeight);
 }
 
 - (NSRect)shownSelectionRect {
@@ -717,11 +717,10 @@ NSColor *PKThemePresetColor(NSInteger choice) {
   }
   std::vector<std::vector<CellBox>> cells = self.cells;
   for (NSUInteger r = 0; r < self.content.rows.count; r++) {
-    CGFloat rowTop = top + kRowTop + r * (kCellHeight + kCellGap);
     BOOL labeled = (NSInteger)r == self.labeledRow;
     NSArray<NSString *> *row = self.content.rows[r];
     for (NSUInteger i = 0; i < row.count; i++) {
-      CGFloat x = cells[r][i].left, cellTop = rowTop + cells[r][i].top;
+      CGFloat x = cells[r][i].left, cellTop = top + kRowTop + cells[r][i].top;
       CGFloat textTop = TextTop(_candidateFont, cellTop + kCellTop, kCellLine);
       CGFloat labelTop = textTop + _candidateFont.ascender - _labelFont.ascender;  // share the baseline
       BOOL on = labeled && self.content.selectedRow >= 0 && (NSInteger)i == self.content.selection;  // on the accent
@@ -740,26 +739,32 @@ NSColor *PKThemePresetColor(NSInteger choice) {
       DrawPanelText(row[i], NSMakePoint(textX, textTop), Attributes(_candidateFont, color));
     }
   }
-  CGFloat cellTop = top + kRowTop;  // the chevron and page label sit on the first row
-  if (self.content.pageLabel && self.content.vertical) {  // no grid to unfold: ←→ turn the pages, so the label alone, under the column
-    const CellBox &first = cells[0][0];
-    CGFloat right = first.left + first.width - kCellSide, labelWidth = [self widthOf:self.content.pageLabel font:_pageFont];
-    [self.content.pageLabel drawAtPoint:NSMakePoint(right - labelWidth, TextTop(_pageFont, top + RowsHeight(cells) - kRowBottom, kPageLine))
-                         withAttributes:Attributes(_pageFont, self.mutedColor)];
-  } else if (self.content.pageLabel) {
+  CGFloat cellTop = top + kRowTop;  // the chevron and page label sit on the first row, 直式's under the columns
+  if (self.content.pageLabel) {
     CGFloat x = width - kChevronInset - kChevronWidth, middle = top + kChevronMiddle;
-    CGFloat tip = self.content.expanded ? -kChevronHeight / 2 : kChevronHeight / 2;  // up or down
+    CGFloat tip = self.content.expanded ? -kChevronHeight / 2 : kChevronHeight / 2;  // up or down; 直式, left or right
+    CGFloat pageTop = TextTop(_pageFont, cellTop + kCellTop, kCellLine);
     NSBezierPath *chevron = [NSBezierPath bezierPath];
-    [chevron moveToPoint:NSMakePoint(x, middle - tip)];
-    [chevron lineToPoint:NSMakePoint(x + kChevronWidth / 2, middle + tip)];
-    [chevron lineToPoint:NSMakePoint(x + kChevronWidth, middle - tip)];
+    if (self.content.vertical) {
+      CGFloat line = top + RowsHeight(cells) - kRowBottom;
+      pageTop = TextTop(_pageFont, line, kPageLine);
+      x = width - kRowLeft - kCellSide - kChevronHeight;
+      middle = line + kPageLine / 2;
+      CGFloat center = x + kChevronHeight / 2;
+      [chevron moveToPoint:NSMakePoint(center - tip, middle - kChevronWidth / 2)];
+      [chevron lineToPoint:NSMakePoint(center + tip, middle)];
+      [chevron lineToPoint:NSMakePoint(center - tip, middle + kChevronWidth / 2)];
+    } else {
+      [chevron moveToPoint:NSMakePoint(x, middle - tip)];
+      [chevron lineToPoint:NSMakePoint(x + kChevronWidth / 2, middle + tip)];
+      [chevron lineToPoint:NSMakePoint(x + kChevronWidth, middle - tip)];
+    }
     chevron.lineWidth = kChevronLine;
     chevron.lineCapStyle = NSLineCapStyleRound;
     chevron.lineJoinStyle = NSLineJoinStyleRound;
     [self.mutedColor setStroke];
     [chevron stroke];
     CGFloat labelWidth = [self widthOf:self.content.pageLabel font:_pageFont];
-    CGFloat pageTop = TextTop(_pageFont, cellTop + kCellTop, kCellLine);
     [self.content.pageLabel drawAtPoint:NSMakePoint(x - kChevronGap - labelWidth, pageTop)
                          withAttributes:Attributes(_pageFont, self.mutedColor)];
   }
@@ -1267,9 +1272,9 @@ static CGFloat BesideX(LineSide side, NSRect line, CGFloat width) {
   CGFloat extra = proofSize.height > 0 ? proofSize.height + kProofWindowGap : 0;
   CGFloat needed = PlacementHeight(content, size.height + extra);
   // As above or below, the side holds what the window grows into: the unfolded grid.
-  CGFloat grid = content.vertical || content.symbolTabs.count > 0
-                     ? 0
-                     : (GridRight(static_cast<float>(ColumnWidth()), static_cast<int>(content.columns)) + _view.tailWidth) * ScaleFor(content, _view.isProof);
+  CGFloat unfolded = content.vertical ? GridRight(static_cast<float>(ColumnWidth()), ProjectKey::kExpandedRows) + kRowLeft
+                                      : GridRight(static_cast<float>(ColumnWidth()), static_cast<int>(content.columns)) + _view.tailWidth;
+  CGFloat grid = content.symbolTabs.count > 0 ? 0 : unfolded * ScaleFor(content, _view.isProof);
   LineSide side = VerticalLineSide(content.verticalText, lineRect, MAX(MAX(size.width, proofSize.width), grid));
   BOOL sideChanged = side != _lineSide;
   _lineSide = side;

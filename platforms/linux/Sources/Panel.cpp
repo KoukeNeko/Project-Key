@@ -492,7 +492,7 @@ float Panel::fittingWidth() const {
   if (content_->symbolKeyboard && symbolLayout_) return std::max(result, symbolLayout_->width);
   if (content_->rows.empty()) return result;
   // The same from typing to choosing: a row is as wide as its cells, and a page label and chevron follow;
-  // 直式's page label is under the column.
+  // 直式's are under the columns.
   bool tail = !content_->pageLabel.empty() && !content_->vertical;
   return std::max(result, cellsRight() + (tail ? tailWidth() : kRowLeft));
 }
@@ -518,7 +518,7 @@ Panel::Rect Panel::selectionRect() const {
   const auto& row = rows[labeledRow];
   if (content_->selection < 0 || content_->selection >= static_cast<int>(row.size())) return {};
   CellBox box = cells_[labeledRow][content_->selection];
-  float top = kRowTop + labeledRow * (kCellHeight + kCellGap) + box.top;
+  float top = kRowTop + box.top;
   return {box.left, top, box.left + box.width, top + kCellHeight};
 }
 
@@ -589,7 +589,8 @@ void Panel::layOutRows(const std::optional<PanelContent>& old) {
       naturalWidths.push_back(cellWidth(word));
     }
     float pageLine = content_->pageLabel.empty() ? 0 : PageLineWidth(width(ReservedPageLabel(content_->pageLabel), pageFont_));
-    cells_.push_back(content_->vertical ? ColumnCells(naturalWidths, pageLine) : RowCells(spans, naturalWidths, columnWidth_, content_->gridAligned));
+    cells_.push_back(content_->vertical ? ColumnCells(naturalWidths, pageLine, NextColumn(cells_))
+                                        : RowCells(spans, naturalWidths, columnWidth_, content_->gridAligned, cells_.size()));
   }
 }
 
@@ -679,7 +680,7 @@ void Panel::show(fcitx::InputContext& ic, const PanelContent& content, const fci
   int hintRoom = hintContent_ ? hintHeight() + static_cast<int>(std::lround(kHintGap * scale_)) : 0;
   // Wayland chooses a side from the surface size. Keep it stable when the
   // grid unfolds or collapses back to just the proof row.
-  int gridRows = screen_->compositorPlaces() ? Controller::kExpandedRows : 1;
+  int gridRows = screen_->compositorPlaces() ? kExpandedRows : 1;
   int needed = (content.symbolKeyboard ? height + proofRoom
                                        : PlacementHeight(content.vertical, content.columns, scale_,
                                                          ProofRowHeight(!content.spelling.empty()) * userProofScale,
@@ -763,7 +764,7 @@ PanelHit Panel::hitPanel(int x, int y) const {
   if (content_->symbolKeyboard && symbolLayout_) {
     return HitSymbolKeyboard(*symbolLayout_, x / panelScale_, y / panelScale_ - shownRowTop());
   }
-  return HitCandidates(cells_, !content_->pageLabel.empty() && !content_->vertical, cellsRight(), x / panelScale_, y / panelScale_ - shownRowTop());
+  return HitCandidates(cells_, !content_->pageLabel.empty(), content_->vertical, cellsRight(), x / panelScale_, y / panelScale_ - shownRowTop());
 }
 
 bool Panel::isDragHandleAt(int x, int y) const {
@@ -1277,11 +1278,10 @@ void Panel::drawCandidates(cairo_t* cr, float top, float windowWidth) {
     cairo_fill(cr);
   }
   for (size_t r = 0; r < content_->rows.size(); r++) {
-    float rowTop = top + kRowTop + r * (kCellHeight + kCellGap);
     bool labeled = static_cast<int>(r) == std::max(0, content_->selectedRow);  // as selectionRect says
     const auto& row = content_->rows[r];
     for (size_t i = 0; i < row.size(); i++) {
-      float x = cells_[r][i].left, cellTop = rowTop + cells_[r][i].top;
+      float x = cells_[r][i].left, cellTop = top + kRowTop + cells_[r][i].top;
       bool on = labeled && content_->selectedRow >= 0 && static_cast<int>(i) == content_->selection;  // on the accent
       if (!on && hover_.kind == PanelHit::kCandidate && hover_.row == static_cast<int>(r) && hover_.index == static_cast<int>(i)) {
         SetColor(cr, colors.text, kHoverAlpha);
@@ -1308,28 +1308,33 @@ void Panel::drawCandidates(cairo_t* cr, float top, float windowWidth) {
       word.draw(cr, x + kCellSide + labelWidth_ + kLabelGap, wordTop);
     }
   }
-  if (!content_->pageLabel.empty()) {  // the chevron and page label sit on the first row
+  if (!content_->pageLabel.empty()) {  // the chevron and page label sit on the first row, 直式's under the columns
     float x = windowWidth - kChevronInset - kChevronWidth, middle = top + kChevronMiddle;
-    if (content_->vertical) {  // no grid to unfold: ←→ turn the pages, so the label alone, under the column
-      SetColor(cr, colors.muted);
-      Line page(layout(content_->pageLabel, pageFont_));
-      const CellBox& first = cells_[0][0];
-      page.draw(cr, first.left + first.width - kCellSide - page.width, top + RowsHeight(cells_) - kRowBottom, kPageLine);
-      return;
-    }
-    float tip = content_->expanded ? -kChevronHeight / 2 : kChevronHeight / 2;  // up or down
+    float tip = content_->expanded ? -kChevronHeight / 2 : kChevronHeight / 2;  // up or down; 直式, left or right
+    float line = top + kRowTop + kCellTop, lineHeight = kCellLine;
     SetColor(cr, colors.muted);
     cairo_save(cr);
-    cairo_move_to(cr, x, middle - tip);
-    cairo_line_to(cr, x + kChevronWidth / 2, middle + tip);
-    cairo_line_to(cr, x + kChevronWidth, middle - tip);
+    if (content_->vertical) {
+      line = top + RowsHeight(cells_) - kRowBottom;
+      lineHeight = kPageLine;
+      x = windowWidth - kRowLeft - kCellSide - kChevronHeight;
+      float center = x + kChevronHeight / 2;
+      middle = line + kPageLine / 2;
+      cairo_move_to(cr, center - tip, middle - kChevronWidth / 2);
+      cairo_line_to(cr, center + tip, middle);
+      cairo_line_to(cr, center - tip, middle + kChevronWidth / 2);
+    } else {
+      cairo_move_to(cr, x, middle - tip);
+      cairo_line_to(cr, x + kChevronWidth / 2, middle + tip);
+      cairo_line_to(cr, x + kChevronWidth, middle - tip);
+    }
     cairo_set_line_width(cr, kChevronLine);
     cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
     cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
     cairo_stroke(cr);
     cairo_restore(cr);
     Line page(layout(content_->pageLabel, pageFont_));
-    page.draw(cr, x - kChevronGap - page.width, top + kRowTop + kCellTop, kCellLine);
+    page.draw(cr, x - kChevronGap - page.width, line, lineHeight);
   }
 }
 

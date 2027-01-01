@@ -124,8 +124,8 @@ bool Controller::proofVisible() const {
 // MARK: Keys
 
 void Controller::showPanel(PanelContent content) {
-  content.gridAligned = content.expanded || env_.settings->flag(Setting::kRowWidth);
   content.vertical = env_.settings->flag(Setting::kVertical);
+  content.gridAligned = !content.vertical && (content.expanded || env_.settings->flag(Setting::kRowWidth));
   if (sameComposition_ && panel_ == content) return;
   panel_ = content;
   client_.showPanel(content);
@@ -135,9 +135,6 @@ void Controller::fillGrid(PanelContent& content) {
   int row = rowOf(selection_), rows = static_cast<int>(rowStarts_.size());
   // Collapsed: the selection's row. Expanded: up to kExpandedRows rows, scrolled to the selection.
   int first = row, shown = 1;
-  if (!expanded_) unfolded_ = false;
-  // A column has no grid to unfold; 螢幕鍵盤 draws its candidates in a row whatever the direction.
-  if (env_.settings->flag(Setting::kVertical) && !unfolded_) expanded_ = false;
   if (expanded_) {
     firstRow_ = std::max(std::min(firstRow_, row), row - kExpandedRows + 1);
     first = firstRow_;
