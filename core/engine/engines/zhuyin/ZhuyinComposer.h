@@ -112,7 +112,7 @@ class ZhuyinComposer final : public GridComposer {
   bool typeMixedCapital(char key);
   bool insertMixedPunctuation(char key, const std::string& halfWidth = "");
   bool trailingPureEnglish() const;
-  bool insertEnglishSpace();
+  bool insertEnglishSpace(bool repeats = false);  // repeats: a space after a space goes in too, not taken as the same one
   // When switching from Chinese to English mid-word, strips trailing untoned Zhuyin slots and pending keys
   // at the end of the composition and returns their raw ASCII keys so the English word continues unbroken.
   bool pendingContinuesEnglish() const {

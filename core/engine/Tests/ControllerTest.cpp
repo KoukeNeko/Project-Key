@@ -9256,6 +9256,73 @@ int main(int argc, char** argv) {
     }
   }
 
+  // Issue #311: SpaceAction == 4 (插入空白，繼續組字) puts the space in the composition, whose words can still be
+  // chosen: Down lists the word before the space.
+  {
+    MemorySettings prefs;
+    prefs.set(Setting::kSpaceAction, 4);
+    prefs.set(Setting::kAbbreviated, 0);
+    prefs.set(Setting::kMixedInput, 0);
+    Environment local;
+    local.settings = &prefs;
+    local.lm = env.lm;
+    local.isEnglish = [](const std::string& word) { return word == "hello"; };
+    local.userModel = ProjectKey::NewUserModel();
+    local.columnsSpannedBy = Span;
+    FakeClient host;
+    Controller input(local, host);
+    const auto press = [&](ProjectKey::Key key) { return input.handleKey(Special(key)); };
+    for (int before : {0, 1}) {
+      prefs.set(Setting::kCandidatePosition, before);
+      Type(input, "gj bj4z83");
+      assert(press(ProjectKey::Key::kDown));
+      const std::vector<std::string> unspaced = input.candidates();
+      EscapeAll(input, host);
+      Type(input, "gj bj4z83  ");
+      assert(host.committed.empty() && host.marked == "輸入法  " && host.caret == 5);
+      assert(press(ProjectKey::Key::kDown) && host.panel.selectedRow >= 0 && input.candidates() == unspaced);
+      EscapeAll(input, host);
+      // From before the space: the last character, or the word ending there.
+      Type(input, "gj bj4z83 ");
+      assert(press(ProjectKey::Key::kLeft) && press(ProjectKey::Key::kDown) && host.panel.selectedRow >= 0);
+      assert(input.candidates()[0] == (before ? "輸入法" : "法"));
+      EscapeAll(input, host);
+    }
+    Type(input, "gj bj4z83 ");
+    assert(press(ProjectKey::Key::kDown));
+    const auto& words = input.candidates();
+    input.choose(static_cast<int>(std::find(words.begin(), words.end(), "髮") - words.begin()));
+    assert(host.marked == "輸入髮 " && host.caret == 4);
+    EscapeAll(input, host);
+
+    Type(input, "ji3 ");
+    assert(press(ProjectKey::Key::kBackspace) && host.marked == "我");
+    Type(input, " ji3w8 ");  // the last one is the first tone of ㄊㄚ
+    assert(host.marked == "我 我他" && press(ProjectKey::Key::kReturn) && host.committed == "我 我他");
+
+    // With only spaces there is nothing to list; a word after them is listed from on them.
+    host.committed.clear();
+    Type(input, "ji3  ");
+    assert(press(ProjectKey::Key::kLeft) && press(ProjectKey::Key::kLeft) && press(ProjectKey::Key::kBackspace));
+    assert(host.marked == "  " && press(ProjectKey::Key::kDown) && host.panel.selectedRow < 0 && host.marked == "  ");
+    assert(press(ProjectKey::Key::kRight) && press(ProjectKey::Key::kRight));
+    Type(input, "ji3");
+    assert(host.marked == "  我" && press(ProjectKey::Key::kHome) && press(ProjectKey::Key::kDown));
+    assert(host.panel.selectedRow >= 0 && input.candidates()[0] == "我");
+    EscapeAll(input, host);
+
+    // Tab keeps the space, though the keys after it spell English.
+    host.committed.clear();
+    Type(input, "ji3 hello");
+    assert(press(ProjectKey::Key::kTab) && host.committed.starts_with("我 "));
+
+    input.reset();
+    host.committed.clear();
+    local.fullWidth = true;
+    Type(input, "ji3 ji3");
+    assert(press(ProjectKey::Key::kReturn) && host.committed == "我\xe3\x80\x80我");
+  }
+
   // Date/time macro picks are excluded from PersonalModel learning across direct commit,
   // CommitReview, readingIndex_ pick, Pinyin Space/Return, overflow, and undo/re-choose.
   {
@@ -11339,6 +11406,23 @@ int main(int argc, char** argv) {
     assert(typeAndCommit("orca") == "orca");
     assert(typeAndCommit("testx") == "testx");
     assert(typeAndCommit("ji3orca") == "我orca");
+    prefs.set(Setting::kSpaceAction, 4);  // #311: English keeps its phrases, and each space pressed
+    assert(typeAndCommit("hello so good") == "hello so good");
+    assert(typeAndCommit("hello  world") == "hello  world");
+    assert(typeAndCommit("hello  so good") == "hello  so good");
+    assert(typeAndCommit("hello   go to the gym") == "hello   go to the gym");
+    assert(typeAndCommit("hello  no way") == "hello  no way");
+    assert(typeAndCommit("github  copilot") == "GitHub  Copilot");
+    prefs.set(Setting::kTabSwitchesMode, 0);  // or the next keys would be typed in English
+    for (const auto& [keys, text] : std::vector<std::pair<std::string, std::string>>{
+             {"github copilot", "GitHub Copilot"}, {"github  copilot", "GitHub  Copilot"}, {"github ", "GitHub "}}) {
+      ctrl.reset();
+      host.committed.clear();
+      typeRaw(keys);
+      assert(ctrl.handleKey(Special(ProjectKey::Key::kTab)) && host.committed == text);
+    }
+    prefs.remove(Setting::kTabSwitchesMode);
+    prefs.set(Setting::kSpaceAction, 0);
     assert(typeAndCommit("githubg") == "githubg");
     assert(typeAndCommit("gj") == "ㄕㄨ");
     assert(typeAndCommit("example.shop") != "example.shop");

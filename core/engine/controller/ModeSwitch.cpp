@@ -596,9 +596,7 @@ void Controller::showEnglishHint(char deleted) {
 void Controller::trackZhuyin(const KeyEvent& event) {
   char c = SingleCharacter(event);
   bool englishSpace = !choosing_ && !event.shift && !event.control && !event.numpad &&
-                      event.key == Key::kSpace && !japanese_ && !boBan() &&
-                      env_.settings->get(Setting::kSpaceAction) == 0 && zhuyinComposer() &&
-                      zhuyinComposer()->trailingPureEnglish();
+                      event.key == Key::kSpace && spacesEnglish();
   bool mixedCapital = !choosing_ && event.shift && !event.control && !event.numpad && !env_.fullWidth &&
                       !composer_->isEmpty() && c >= 'A' && c <= 'Z' && zhuyinComposer() &&
                       zhuyinComposer()->acceptsMixedCapital(c);
@@ -676,8 +674,12 @@ std::vector<std::pair<std::string, std::string>> Controller::englishTyped() {
     mandarinWords_.emplace_back(keys, text);
     return text;
   };
+  // 插入空白，繼續組字: a brand's spelling would drop a repeated or last space, so these go as shown, below.
+  const bool asShown = env_.settings->get(Setting::kSpaceAction) == 4 && spec_.mixedInput && zhuyinComposer() &&
+                       zhuyinComposer()->trailingPureEnglish() &&
+                       (zhuyinKeys_.ends_with(' ') || zhuyinKeys_.find("  ") != std::string::npos);
   // A capital the app typed begins the composition, not the letters.
-  for (size_t run = 0; run < zhuyinKeys_.size() && found.empty() && !(capital_ && run > 0); run++) {
+  for (size_t run = 0; !asShown && run < zhuyinKeys_.size() && found.empty() && !(capital_ && run > 0); run++) {
     // A layout's tone letter (許氏's d) ends no run, as it spells too.
     char end = run ? zhuyinKeys_[run - 1] : ' ';
     if (end != ' ' && (!composer_->isToneKey(end) || (end >= 'a' && end <= 'z'))) continue;

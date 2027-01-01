@@ -533,6 +533,7 @@
               <ComboBoxItem x:Name="Translated32" Content="輸入空白" />
               <ComboBoxItem x:Name="Translated33" Content="送出整句" />
               <ComboBoxItem x:Name="Translated34" Content="無動作" />
+              <ComboBoxItem x:Name="SpaceActionInsert" Content="插入空白，繼續組字" />
             </ComboBox>
           </tk:SettingsCard>
           <tk:SettingsCard x:Name="ReturnActionCard" Header="Enter 鍵" Description="組字時按 Enter 的動作；送出整句會把沒加聲調的音節也換成字">

@@ -342,6 +342,7 @@ internal static class InterfaceLanguage {
     ["輸入空白"] = new[] { "输入空格", "Insert space", "スペースを入力" },
     ["送出整句"] = new[] { "提交整句", "Commit sentence", "文全体を確定" },
     ["無動作"] = new[] { "无动作", "Do nothing", "何もしない" },
+    ["插入空白，繼續組字"] = new[] { "插入空格，继续组字", "Insert space and keep composing", "スペースを挿入して入力を続ける" },
     ["原樣送出"] = new[] { "原样提交", "Commit as typed", "そのまま確定" },
     ["移到選取尾端"] = new[] { "移到选取尾端", "End of selection", "選択範囲の末尾" },
     ["移到句尾"] = new[] { "移到句尾", "End of sentence", "文末" },

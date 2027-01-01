@@ -421,11 +421,30 @@ size_t Controller::defaultSegment() const {
   return composer_->segments().back().start;
 }
 
-size_t Controller::shownSegment() const {
-  if (std::optional<size_t> open = openSegment()) return *open;
+static bool IsSpace(const Segment& segment) { return segment.text == " " || segment.text == FullWidth(' '); }
+
+std::optional<size_t> Controller::shownSegment() const {
+  if (std::optional<size_t> open = openSegment()) return open;
   const auto& segments = composer_->segments();
-  if (!segments.empty() && !cursorMoved_ && composer_->cursor() == composer_->readingCount()) return segments.back().start;
-  return defaultSegment();
+  if (segments.empty()) return std::nullopt;
+  const bool atEnd = !cursorMoved_ && composer_->cursor() == composer_->readingCount();
+  const size_t start = atEnd ? lastWordStart() : defaultSegment();
+  // On a space: the word before it, or its last character where the characters after the cursor are chosen;
+  // with none before, the first word.
+  for (size_t i = segments.size(); i-- > 0;) {
+    if (segments[i].start > start || IsSpace(segments[i])) continue;
+    const size_t end = segments[i].start + segments[i].length;
+    if (start < end) return start;
+    return env_.settings->get(Setting::kCandidatePosition) == 1 ? segments[i].start : end - 1;
+  }
+  auto word = std::find_if_not(segments.begin(), segments.end(), IsSpace);
+  return word == segments.end() ? std::nullopt : std::optional(word->start);
+}
+
+size_t Controller::lastWordStart() const {
+  const auto& segments = composer_->segments();
+  auto word = std::find_if_not(segments.rbegin(), segments.rend(), IsSpace);
+  return word == segments.rend() ? segments.back().start : word->start;
 }
 
 bool Controller::choosingPrefix() const {
@@ -507,7 +526,7 @@ bool Controller::choosesFromEnd(size_t start) const {
   // it would, 就在 then 在's characters, as 新注音 (#93).
   const auto& segments = composer_->segments();
   return !japanese_ && !cursorMoved_ && !segments.empty() && composer_->cursor() == composer_->readingCount() &&
-         start == segments.back().start;
+         start == lastWordStart();
 }
 
 bool Controller::keepPinnedRow(const Segment& segment) const {
@@ -1159,7 +1178,7 @@ bool Controller::pickHighlighted() {
 }
 
 void Controller::startChoosingAtNext() {
-  startChoosingAt(shownSegment(), /*render=*/false);
+  if (std::optional<size_t> start = shownSegment()) startChoosingAt(*start, /*render=*/false);
   if (!choosing_) return;
   selection_ = std::min(static_cast<int>(candidates_.size()) - 1, selection_ + 1);
   refresh();

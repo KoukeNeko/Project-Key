@@ -53,7 +53,7 @@ enum class Setting {
                         // the other; in 日 they type kana (shi or ㄒㄧ: し) that japanese.txt's words take the place of
   kSpaceAction,         // 空白鍵, with a composition and no syllable pending (one pending takes it as the first tone):
                         // 0 選字 opens the candidates, 1 輸入空白 commits and types a space, 2 送出整句 commits as Tab does,
-                        // 3 無動作 does nothing
+                        // 3 無動作 does nothing, 4 插入空白，繼續組字 puts a space in the composition (#311)
   kReturnAction,        // Enter 鍵, with a composition: 0 原樣送出 sends it as shown (pinyin's letters, an untoned syllable's
                         // Zhuyin), 1 送出整句 commits as Tab does
   kSpeechModel,         // 語音模型 every mode dictated with before kAutomaticSpeech, each downloaded into a folder of its

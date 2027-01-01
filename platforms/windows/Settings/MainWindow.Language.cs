@@ -49,6 +49,7 @@ public sealed partial class MainWindow {
     Translated32.Content = tr("輸入空白");
     Translated33.Content = tr("送出整句");
     Translated34.Content = tr("無動作");
+    SpaceActionInsert.Content = tr("插入空白，繼續組字");
     Translated35.Content = tr("原樣送出");
     Translated36.Content = tr("送出整句");
     Translated37.Content = tr("移到選取尾端");
