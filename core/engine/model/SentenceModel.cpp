@@ -3027,6 +3027,7 @@ std::vector<double> SentenceModel::scoreSequenceRewards(
     if (len <= 0 || compStarts[b] < 0 || compLens[b] < 0) return {};
   }
 
+  // Target row budget per reward mini-batch; a single sequence longer than this still runs alone in its own chunk.
   constexpr int kMaxRewardBatchRows = 128;
 
   Cache::Scratch localScratch;

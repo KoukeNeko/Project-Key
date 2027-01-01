@@ -1798,22 +1798,22 @@ void TestRoute1Models(std::shared_ptr<Lexicon> lm) {
     assert(!badDual.load(pkbpPath) && !badDual.isLoaded());
   }
   std::remove(pkbpPath.c_str());
-  {
+  // Patch only the header flags field (offset 36) of a complete valid PKBP0002/0001 model so load()
+  // can fail only on the unsupported-flag validation rather than a truncated body.
+  auto expectBadFlags = [&](bool isV2, uint32_t flagsVal) {
     const std::string badFlags = TempPath("UpgradesTest-pkbp-flags.bin");
+    writePkbp(badFlags, 10, 1, 2, 1, 32, 32, 32, 0, false, /*q4Emb=*/false, /*withReward=*/isV2);
     {
-      std::ofstream out(badFlags, std::ios::binary);
-      out.write("PKBP0002", 8);
-      uint32_t hdr[8] = {10, 1, 2, 1, 32, 32, 32, 4u};  // unsupported flag bit 2
-      out.write(reinterpret_cast<const char*>(hdr), sizeof(hdr));
-      float theta = 10000.0f;
-      out.write(reinterpret_cast<const char*>(&theta), sizeof(theta));
-      writeU32(out, 10u);
-      writeU32(out, 0u);
+      std::fstream io(badFlags, std::ios::binary | std::ios::in | std::ios::out);
+      io.seekp(8 + 7 * sizeof(uint32_t));
+      io.write(reinterpret_cast<const char*>(&flagsVal), sizeof(flagsVal));
     }
     ProjectKey::PKBPEModel m;
     assert(!m.load(badFlags) && !m.isLoaded());
     std::remove(badFlags.c_str());
-  }
+  };
+  expectBadFlags(/*isV2=*/true, 4u);   // unsupported flag bit 2 on PKBP0002
+  expectBadFlags(/*isV2=*/false, 2u);  // reward flag bit 1 unsupported on PKBP0001
 
   // Corrupt PKBP0001 headers must all fail cleanly without allocating or throwing.
   const std::string badPkbp = TempPath("UpgradesTest-pkbp-bad.bin");
