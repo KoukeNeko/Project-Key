@@ -1826,22 +1826,40 @@ int main(int argc, char** argv) {
   assert((!client.panelVisible || client.panel.rows.empty()) && client.marked == "今天");
 
   // 直式: a page of kGridColumns candidates whatever their width; Down and Up go along it, Right
-  // and Left turn its pages, and it never unfolds.
+  // unfolds the next pages beside it, and Left goes back, folding them from the first (#309).
   settings.set(Setting::kVertical, 1);
   assert(controller.handleKey(Special(ProjectKey::Key::kSpace)));
   assert(client.panel.vertical && client.panel.rows.size() == 1 && client.panel.rows[0].size() == kGridColumns);
   assert(client.panel.selection == 0 && client.panel.pageLabel.rfind("1/", 0) == 0);
   assert(controller.handleKey(Special(ProjectKey::Key::kDown)));
   assert(client.panel.rows.size() == 1 && client.panel.selection == 1 && !client.panel.expanded);
-  // 螢幕鍵盤 draws the candidates in a row, and its ⌄ unfolds them.
+  // The chevron, and 螢幕鍵盤's ⌄.
   controller.toggleGrid();
   assert(client.panel.expanded && client.panel.rows.size() > 1);
   controller.toggleGrid();
   assert(client.panel.rows.size() == 1 && !client.panel.expanded);
+  settings.set(Setting::kRowWidth, 1);  // 橫式's 固定 does not widen a column
   assert(controller.handleKey(Special(ProjectKey::Key::kRight)));
-  assert(client.panel.pageLabel.rfind("2/", 0) == 0 && client.panel.selection == 0);
+  assert(client.panel.expanded && !client.panel.gridAligned && client.panel.rows.size() > 1);
+  settings.remove(Setting::kRowWidth);
+  assert(client.panel.pageLabel.rfind("2/", 0) == 0 && client.panel.selectedRow == 1 && client.panel.selection == 1);
+  for (int step = 1; step < kGridColumns; step++) assert(controller.handleKey(Special(ProjectKey::Key::kDown)));
+  assert(client.panel.selectedRow == 2 && client.panel.selection == 0);  // on into the next column
+  assert(controller.handleKey(Special(ProjectKey::Key::kUp)));
+  assert(client.panel.selectedRow == 1 && client.panel.selection == kGridColumns - 1);
+  while (client.panel.pageLabel.substr(0, client.panel.pageLabel.find('/')) != client.panel.pageLabel.substr(client.panel.pageLabel.find('/') + 1)) {
+    assert(controller.handleKey(Special(ProjectKey::Key::kRight)));
+    assert(client.panel.rows.size() <= static_cast<size_t>(ProjectKey::kExpandedRows));
+  }
+  std::string lastPage = client.panel.pageLabel;
+  assert(controller.handleKey(Special(ProjectKey::Key::kRight)) && client.panel.pageLabel == lastPage);
+  while (client.panel.expanded) assert(controller.handleKey(Special(ProjectKey::Key::kLeft)));
+  assert(client.panel.rows.size() == 1 && client.panel.pageLabel.rfind("1/", 0) == 0);
+  assert(controller.handleKey(Special(ProjectKey::Key::kSpace)));  // turns the page without unfolding, as in 橫式
+  assert(client.panel.rows.size() == 1 && client.panel.pageLabel.rfind("2/", 0) == 0);
   assert(controller.handleKey(Special(ProjectKey::Key::kLeft)));
-  assert(client.panel.pageLabel.rfind("1/", 0) == 0);
+  assert(client.panel.pageLabel.rfind("1/", 0) == 0 && client.panel.selection == 0);
+  assert(controller.handleKey(Special(ProjectKey::Key::kLeft)) && client.panelVisible);  // stays in the list
   assert(controller.handleKey(Special(ProjectKey::Key::kUp)));  // from the first, back to the sentence
   assert((!client.panelVisible || client.panel.rows.empty()) && client.marked == "今天");
   settings.remove(Setting::kVertical);
@@ -7442,10 +7460,10 @@ int main(int argc, char** argv) {
   // The Wayland popup stays above the caret with 150 px below it, even
   // when the expanded grid collapses to one row or just the proof.
   for (int actual : {48, 102, 254}) {
-    int needed = Metrics::PlacementHeight(false, 6, 1, proofHeight, actual, Controller::kExpandedRows);
+    int needed = Metrics::PlacementHeight(false, 6, 1, proofHeight, actual, ProjectKey::kExpandedRows);
     assert(needed == 254 && Metrics::PlaceAbove(500, 150, needed));
   }
-  assert(Metrics::PlacementHeight(true, 6, 1, proofHeight, 48, Controller::kExpandedRows) == 310);
+  assert(Metrics::PlacementHeight(true, 6, 1, proofHeight, 48, ProjectKey::kExpandedRows) == 310);
 
   // Short pages and optional proof use the same side.
   for (bool vertical : {false, true}) {
@@ -7491,9 +7509,9 @@ int main(int argc, char** argv) {
     std::vector<std::vector<Metrics::CellBox>> grid = {Metrics::RowCells({2, 1, 1, 1, 1}, {}, kColumnWidth, true)};
     assert(Metrics::CellsRight(grid, true, true, kColumnWidth, kColumns) == rightEdge);
     float rowMidY = Metrics::kRowTop + 10.0f;
-    Metrics::PanelHit lastCell = Metrics::HitCandidates(grid, true, rightEdge, rightEdge - 0.5f, rowMidY);
+    Metrics::PanelHit lastCell = Metrics::HitCandidates(grid, true, false, rightEdge, rightEdge - 0.5f, rowMidY);
     assert(lastCell.kind == Metrics::PanelHit::kCandidate && lastCell.row == 0 && lastCell.index == 4);
-    Metrics::PanelHit chevron = Metrics::HitCandidates(grid, true, rightEdge, rightEdge, rowMidY);
+    Metrics::PanelHit chevron = Metrics::HitCandidates(grid, true, false, rightEdge, rightEdge, rowMidY);
     assert(chevron.kind == Metrics::PanelHit::kChevron);
 
     // Folded, cells pack at their own widths, so the row ends where its last cell does.
@@ -7502,6 +7520,32 @@ int main(int argc, char** argv) {
     assert(packed[0][1].left == Metrics::kRowLeft + 100.0f + Metrics::kCellGap);
     float packedRight = Metrics::CellsRight(packed, true, false, kColumnWidth, kColumns);
     assert(packedRight == packed[0][1].left + 60.0f && packedRight < rightEdge);
+
+    // A grid's second row is a line below its first.
+    grid.push_back(Metrics::RowCells({1, 1}, {}, kColumnWidth, true, 1));
+    assert(Metrics::RowsHeight(grid) == Metrics::kSingleRowHeight + Metrics::kCellHeight + Metrics::kCellGap);
+    Metrics::PanelHit below = Metrics::HitCandidates(grid, true, false, rightEdge, 10, rowMidY + Metrics::kCellHeight + Metrics::kCellGap);
+    assert(below.kind == Metrics::PanelHit::kCandidate && below.row == 1 && below.index == 0);
+
+    // A word wider than the grid, alone in its row, keeps the page label clear of it.
+    grid.push_back(Metrics::RowCells({9}, {900.0f}, kColumnWidth, true, 2));
+    assert(Metrics::CellsRight(grid, true, true, kColumnWidth, kColumns) == Metrics::kRowLeft + 900.0f);
+
+    // 直式 (#309): columns side by side, as tall as the longest, with the chevron on the page line under them.
+    std::vector<std::vector<Metrics::CellBox>> columns;
+    for (const std::vector<float>& widths : {std::vector<float>{50, 80, 50}, {50, 50, 50}, {60}}) {
+      columns.push_back(Metrics::ColumnCells(widths, 55, Metrics::NextColumn(columns)));
+    }
+    assert(columns[1][0].left == Metrics::kRowLeft + 80 + Metrics::kCellGap && columns[1][0].width == 55);
+    assert(Metrics::CellsRight(columns, true, false, kColumnWidth, kColumns) == columns[2][0].left + 60);
+    assert(Metrics::RowsHeight(columns) == Metrics::RowsHeight({columns[0]}));
+    for (int c = 0; c < 3; c++) {
+      Metrics::PanelHit cell = Metrics::HitCandidates(columns, true, true, 0, columns[c][0].left + 1, rowMidY);
+      assert(cell.kind == Metrics::PanelHit::kCandidate && cell.row == c && cell.index == 0);
+    }
+    float pageLine = Metrics::RowsHeight(columns) - Metrics::kRowBottom + 1;
+    assert(Metrics::HitCandidates(columns, true, true, 0, 10, pageLine).kind == Metrics::PanelHit::kChevron);
+    assert(Metrics::HitCandidates(columns, false, true, 0, 10, pageLine).kind == Metrics::PanelHit::kNone);
   }
 
   // Plain English typing and Backspace in English mode must not query textBeforeCaret() unless
