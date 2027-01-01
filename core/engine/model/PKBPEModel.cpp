@@ -18,6 +18,7 @@ namespace ProjectKey {
 namespace {
 
 constexpr char kMagicPkbp[8] = {'P', 'K', 'B', 'P', '0', '0', '0', '1'};
+constexpr char kMagicPkbp2[8] = {'P', 'K', 'B', 'P', '0', '0', '0', '2'};
 constexpr int kMaxPkbpVocab = 1 << 18;
 constexpr int kMaxPkbpLayers = 64;
 constexpr int kMaxPkbpEmbd = 4096;
@@ -82,6 +83,13 @@ std::string LastUtf8Chars(std::string_view s, size_t maxChars) {
 bool PKBPEModel::load(const std::string& path) {
   file_.close();
   layers_ = 0;
+  flags_ = 0;
+  rwHidden_ = 0;
+  rewardFc1Offset_ = 0;
+  rwFc1B_.clear();
+  rwFc2W_.clear();
+  rwTokW_.clear();
+  rwFc2B_ = rwTokB_ = 0.0f;
   pieceArena_.clear();
   vocabSorted_.clear();
   mergeSorted_.clear();
@@ -98,6 +106,13 @@ bool PKBPEModel::load(const std::string& path) {
   int64_t pos = 0;
   auto fail = [&]() -> bool {
     layers_ = 0;
+    flags_ = 0;
+    rwHidden_ = 0;
+    rewardFc1Offset_ = 0;
+    rwFc1B_.clear();
+    rwFc2W_.clear();
+    rwTokW_.clear();
+    rwFc2B_ = rwTokB_ = 0.0f;
     pieceArena_.clear();
     vocabSorted_.clear();
     mergeSorted_.clear();
@@ -118,7 +133,10 @@ bool PKBPEModel::load(const std::string& path) {
   };
 
   char magic[8]{};
-  if (!readExact(magic, 8) || std::memcmp(magic, kMagicPkbp, 8) != 0) return fail();
+  if (!readExact(magic, 8)) return fail();
+  const bool isV1 = std::memcmp(magic, kMagicPkbp, 8) == 0;
+  const bool isV2 = std::memcmp(magic, kMagicPkbp2, 8) == 0;
+  if (!isV1 && !isV2) return fail();
   uint32_t hdr[8]{};
   float theta = 10000.0f;
   uint32_t tokN = 0, mergeN = 0;
@@ -146,6 +164,8 @@ bool PKBPEModel::load(const std::string& path) {
   maxLen_ = static_cast<int>(hdr[6]);
   flags_ = hdr[7];
   ropeTheta_ = theta;
+  if (isV1 && (flags_ & ~1u) != 0) return fail();
+  if (isV2 && (flags_ & ~3u) != 0) return fail();
   const int headDim = embd_ / heads_;
   const int kvDim = kvHeads_ * headDim;
   const int qkvDim = embd_ + 2 * kvDim;
@@ -252,6 +272,26 @@ bool PKBPEModel::load(const std::string& path) {
   normF_.resize(static_cast<size_t>(embd_));
   if (!readExact(normF_.data(), normF_.size() * sizeof(float))) return fail();
 
+  if (isV2 && (flags_ & 2u)) {
+    uint32_t rwH = 0;
+    if (!readExact(&rwH, sizeof(rwH)) || rwH == 0 || rwH > 4096) return fail();
+    rwHidden_ = static_cast<int>(rwH);
+    const uint64_t fc1Bytes = static_cast<uint64_t>(rwHidden_) * static_cast<uint64_t>(2 * embd_) * sizeof(float);
+    if (fc1Bytes > fileSize - static_cast<uint64_t>(pos)) return fail();
+    rewardFc1Offset_ = static_cast<uint64_t>(pos);
+    pos += static_cast<int64_t>(fc1Bytes);
+    rwFc1B_.resize(static_cast<size_t>(rwHidden_));
+    rwFc2W_.resize(static_cast<size_t>(rwHidden_));
+    rwTokW_.resize(static_cast<size_t>(embd_));
+    if (!readExact(rwFc1B_.data(), rwFc1B_.size() * sizeof(float)) ||
+        !readExact(rwFc2W_.data(), rwFc2W_.size() * sizeof(float)) ||
+        !readExact(&rwFc2B_, sizeof(rwFc2B_)) ||
+        !readExact(rwTokW_.data(), rwTokW_.size() * sizeof(float)) ||
+        !readExact(&rwTokB_, sizeof(rwTokB_))) {
+      return fail();
+    }
+  }
+
   // Precompute RoPE cos/sin tables
   const int half = headDim >> 1;
   ropeCos_.resize(static_cast<size_t>(maxLen_) * half);
@@ -339,9 +379,18 @@ std::vector<uint32_t> PKBPEModel::encode(std::string_view utf8) const {
 std::vector<double> PKBPEModel::scoreCandidates(std::string_view beforeUtf8,
                                                 const std::vector<std::string>& candidates,
                                                 const CancelToken* cancel) const {
+  return scoreCandidatesDual(beforeUtf8, candidates, cancel).lm;
+}
+
+PKBPEModel::DualScores PKBPEModel::scoreCandidatesDual(std::string_view beforeUtf8,
+                                                       const std::vector<std::string>& candidates,
+                                                       const CancelToken* cancel) const {
+  DualScores dual;
   const size_t K = candidates.size();
-  std::vector<double> scores(K, 0.0);
   if (!isLoaded() || K == 0) return {};
+  std::vector<double>& scores = dual.lm;
+  scores.assign(K, 0.0);
+  const bool wantReward = hasRewardHead();
   if (cancel) {
     if (cancel->isStale()) throw Cancelled{};
     if (cancel->isBidirExpired()) throw BidirTimeout{};
@@ -420,13 +469,16 @@ std::vector<double> PKBPEModel::scoreCandidates(std::string_view beforeUtf8,
     if (sharedCand < cLen) {
       targets.push_back({sharedLen - 1, candFull[k][sharedCand], static_cast<int>(k)});
     }
-    // Feed candFull[k][sharedCand .. cLen - 2] to predict candFull[k][sharedCand + 1 .. cLen - 1]
-    for (int i = sharedCand; i + 1 < cLen; ++i) {
+    // Feed candFull[k][sharedCand .. cLen - 2] to predict next tokens; also feed cLen - 1 when reward head is active.
+    const int feedEnd = wantReward ? cLen : std::max(sharedCand, cLen - 1);
+    for (int i = sharedCand; i < feedEnd; ++i) {
       const int rIdx = static_cast<int>(rowToks.size());
       rowToks.push_back(candFull[k][i]);
       rowPos.push_back(P + i);
       rowCand.push_back(static_cast<int>(k));
-      targets.push_back({rIdx, candFull[k][i + 1], static_cast<int>(k)});
+      if (i + 1 < cLen) {
+        targets.push_back({rIdx, candFull[k][i + 1], static_cast<int>(k)});
+      }
     }
     candRowLen[k] = static_cast<int>(rowToks.size()) - candRowStart[k];
   }
@@ -477,7 +529,8 @@ std::vector<double> PKBPEModel::scoreCandidates(std::string_view beforeUtf8,
   const size_t woBytes = static_cast<size_t>(e) * (e >> 5) * kQ4BlockBytes;
   const size_t wguBytes = static_cast<size_t>(e) * ((2 * ffnDim_) >> 5) * kQ4BlockBytes;
   const size_t wdownBytes = static_cast<size_t>(ffnDim_) * (e >> 5) * kQ4BlockBytes;
-  const size_t maxMatBytes = std::max({wqkvBytes, woBytes, wguBytes, wdownBytes});
+  const size_t rwFc1Bytes = wantReward ? static_cast<size_t>(rwHidden_) * static_cast<size_t>(2 * e) * sizeof(float) : 0;
+  const size_t maxMatBytes = std::max({wqkvBytes, woBytes, wguBytes, wdownBytes, rwFc1Bytes});
   ScratchBuffer<uint8_t> matBuf(maxMatBytes);
   std::vector<float> norm1W(static_cast<size_t>(e));
   std::vector<float> norm2W(static_cast<size_t>(e));
@@ -523,7 +576,7 @@ std::vector<double> PKBPEModel::scoreCandidates(std::string_view beforeUtf8,
           }
         });
         stages.run(st++, chunks, [&](int c) {
-          if (c == 0 && !file_.readRange(matBuf.data(), woBytes, woOff)) ioFailed.store(true, std::memory_order_relaxed);
+          if (c == 0 && !file_.readRange(matBuf.data(), woBytes, woOff)) ioFailed.store(true, std::memory_order_release);
           const auto [item0, item1] = SplitRange(R * heads_, c, chunks, 1);
           for (int item = item0; item < item1; ++item) {
             const int r = item / heads_;
@@ -568,7 +621,7 @@ std::vector<double> PKBPEModel::scoreCandidates(std::string_view beforeUtf8,
         });
       });
     }
-    if (ioFailed.load(std::memory_order_relaxed)) return {};
+    if (ioFailed.load(std::memory_order_acquire)) return {};
 
     {
       BurstStages stages(4);
@@ -579,7 +632,7 @@ std::vector<double> PKBPEModel::scoreCandidates(std::string_view beforeUtf8,
           MatMulQ4Range(attnOut, R, e, e, matBuf.data(), zeroBias_.data(), projOut, c0, c1);
         });
         stages.run(st++, chunks, [&](int c) {
-          if (c == 0 && !file_.readRange(matBuf.data(), wguBytes, wguOff)) ioFailed.store(true, std::memory_order_relaxed);
+          if (c == 0 && !file_.readRange(matBuf.data(), wguBytes, wguOff)) ioFailed.store(true, std::memory_order_release);
           const auto [r0, r1] = SplitRange(R, c, chunks, 1);
           for (int r = r0; r < r1; ++r) {
             float* xr = x.data() + static_cast<size_t>(r) * e;
@@ -588,13 +641,13 @@ std::vector<double> PKBPEModel::scoreCandidates(std::string_view beforeUtf8,
             RmsNormRow(xr, e, norm2W.data(), normBuf + static_cast<size_t>(r) * e);
           }
         });
-        if (ioFailed.load(std::memory_order_relaxed)) return;
+        if (ioFailed.load(std::memory_order_acquire)) return;
         stages.run(st++, chunks, [&](int c) {
           const auto [c0, c1] = SplitRange(2 * ffnDim_, c, chunks, 32);
           MatMulQ4Range(normBuf, R, e, 2 * ffnDim_, matBuf.data(), zeroBias_.data(), ffnGateUp, c0, c1);
         });
         stages.run(st++, chunks, [&](int c) {
-          if (c == 0 && !file_.readRange(matBuf.data(), wdownBytes, wdownOff)) ioFailed.store(true, std::memory_order_relaxed);
+          if (c == 0 && !file_.readRange(matBuf.data(), wdownBytes, wdownOff)) ioFailed.store(true, std::memory_order_release);
           const auto [r0, r1] = SplitRange(R, c, chunks, 1);
           for (int r = r0; r < r1; ++r) {
             const float* gu = ffnGateUp + static_cast<size_t>(r) * (2 * ffnDim_);
@@ -608,7 +661,7 @@ std::vector<double> PKBPEModel::scoreCandidates(std::string_view beforeUtf8,
         });
       });
     }
-    if (ioFailed.load(std::memory_order_relaxed)) return {};
+    if (ioFailed.load(std::memory_order_acquire)) return {};
 
     // Down projection + residual
     {
@@ -631,10 +684,44 @@ std::vector<double> PKBPEModel::scoreCandidates(std::string_view beforeUtf8,
     }
   }
 
-  // Free all intermediate transformer activations before lm_head streaming!
+  // Free all intermediate transformer activations before reward & lm_head streaming!
   ScratchBuffer<float>().swap(normOrProj);
   ScratchBuffer<float>().swap(bigBuf1);
   ScratchBuffer<float>().swap(bigBuf2);
+
+  // Dual-Head Discriminative Sequence+Token Reward Head (PKBP0002 flags & 2): computed before freeing x!
+  if (wantReward) {
+    dual.reward.assign(K, 0.0);
+    if (!file_.readRange(matBuf.data(), rwFc1Bytes, static_cast<int64_t>(rewardFc1Offset_))) return {};
+    const float* fc1W = reinterpret_cast<const float*>(matBuf.data());
+    std::vector<float> hRow(static_cast<size_t>(e));
+    std::vector<float> feat(static_cast<size_t>(2 * e));
+    for (size_t k = 0; k < K; ++k) {
+      std::fill(feat.begin(), feat.end(), 0.0f);
+      double rTokSum = 0.0;
+      int cnt = 0;
+      auto visitRow = [&](int r) {
+        RmsNormRow(x.data() + static_cast<size_t>(r) * e, e, normF_.data(), hRow.data());
+        for (int i = 0; i < e; ++i) feat[i] += hRow[i];
+        std::copy_n(hRow.data(), e, feat.data() + e);  // last visited row becomes h_last
+        rTokSum += static_cast<double>(DotProduct(hRow.data(), rwTokW_.data(), e)) + static_cast<double>(rwTokB_);
+        ++cnt;
+      };
+      for (int r = P; r < sharedLen; ++r) visitRow(r);
+      for (int r = candRowStart[k]; r < candRowStart[k] + candRowLen[k]; ++r) visitRow(r);
+      if (cnt > 0) {
+        const float invC = 1.0f / static_cast<float>(cnt);
+        for (int i = 0; i < e; ++i) feat[i] *= invC;
+        double rSeq = static_cast<double>(rwFc2B_);
+        for (int h = 0; h < rwHidden_; ++h) {
+          const float v = DotProduct(feat.data(), fc1W + static_cast<size_t>(h) * (2 * e), 2 * e) + rwFc1B_[h];
+          const float g = 0.5f * v * (1.0f + std::erf(v * 0.7071067812f));
+          rSeq += static_cast<double>(g) * static_cast<double>(rwFc2W_[h]);
+        }
+        dual.reward[k] = rSeq + rTokSum / std::sqrt(static_cast<double>(cnt));
+      }
+    }
+  }
 
   // Collect unique rows that actually predict a candidate token (skipping prefix positions 0..P-2!).
   std::vector<int> uniqRows;
@@ -808,7 +895,7 @@ std::vector<double> PKBPEModel::scoreCandidates(std::string_view beforeUtf8,
     const double lp = (static_cast<double>(tgtLogits[ti]) - uLogZ[u]) * invLn10;
     scores[static_cast<size_t>(targets[ti].candIdx)] += lp;
   }
-  return scores;
+  return dual;
 }
 
 }  // namespace ProjectKey

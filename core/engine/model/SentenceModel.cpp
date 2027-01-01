@@ -92,8 +92,8 @@ std::pair<int, int> ThreadRange(int total, int tid, int numThreads, int align = 
 }
 #endif
 
-// Symmetric per-head INT8 quantization for causal KV cache keys (4x smaller than float32, <0.0003 logit diff).
-inline void QuantizeKeyRowInt8(const float* src, int heads, int headSize, int8_t* dst, float* scales) {
+// Symmetric per-head INT8 quantization for causal KV cache keys and values (4x smaller than float32).
+inline void QuantizeRowInt8(const float* src, int heads, int headSize, int8_t* dst, float* scales) {
   for (int h = 0; h < heads; ++h) {
     const float* sh = src + static_cast<size_t>(h) * headSize;
     int8_t* dh = dst + static_cast<size_t>(h) * headSize;
@@ -619,39 +619,21 @@ bool SentenceModel::readPosRow(const BidirectionalHead& head, int pos, float* ds
   return pages_.readRange(dst, bytes, static_cast<int64_t>(head.posEmbOffset) + static_cast<int64_t>(pos) * bytes);
 }
 
-size_t SentenceModel::maxLayerQ4Bytes() const {
+size_t SentenceModel::maxMatrixQ4Bytes() const {
   size_t mx = 0;
-  for (const Layer& l : blocks_) {
-    const auto a = weightByteRange(l.attnW);
-    const auto b = weightByteRange(l.fcProjW);
-    if (b.second > a.first) mx = std::max(mx, b.second - a.first);
-  }
-  if (bidir_ && bidir_->headW.isQ4) {
-    const auto h = weightByteRange(bidir_->headW);
-    if (h.second > h.first) mx = std::max(mx, h.second - h.first);
-  }
-  return mx;
-}
-
-bool SentenceModel::loadQ4Layer(const Layer& src, ScratchBuffer<uint8_t>& buf, Layer& view) const {
-  const auto r0 = weightByteRange(src.attnW);
-  const auto r3 = weightByteRange(src.fcProjW);
-  const size_t span = r3.second - r0.first;
-  if (buf.size() < span) buf.resize(span);
-  if (!pages_.readRange(buf.data(), span, static_cast<int64_t>(r0.first))) return false;
-  auto bind = [&](const WeightMatrix& m, WeightMatrix& dst) {
-    dst.rows = m.rows;
-    dst.cols = m.cols;
-    dst.isQ4 = true;
-    dst.fp16 = nullptr;
-    dst.int8 = nullptr;
-    dst.q4 = buf.data() + (static_cast<size_t>(m.fileOffset) - r0.first);
+  auto acc = [&](const WeightMatrix& w) {
+    if (!w.isQ4) return;
+    const auto r = weightByteRange(w);
+    if (r.second > r.first) mx = std::max(mx, r.second - r.first);
   };
-  bind(src.attnW, view.attnW);
-  bind(src.projW, view.projW);
-  bind(src.fcW, view.fcW);
-  bind(src.fcProjW, view.fcProjW);
-  return true;
+  for (const Layer& l : blocks_) {
+    acc(l.attnW);
+    acc(l.projW);
+    acc(l.fcW);
+    acc(l.fcProjW);
+  }
+  if (bidir_) acc(bidir_->headW);
+  return mx;
 }
 
 bool SentenceModel::loadQ4Matrix(const WeightMatrix& src, ScratchBuffer<uint8_t>& buf, WeightMatrix& view) const {
@@ -767,8 +749,7 @@ size_t SentenceModel::cacheLimit(const Cache& cache) const {
 }
 
 size_t SentenceModel::batchRowLimit(const Cache& cache) const {
-  if (layers_ <= 12) return cache.cancel && cache.cancel->checkpoint ? kPrefixRows : kRunRows;
-  return std::min<size_t>(32, kRunRows);
+  return (layers_ <= 12 && cache.cancel && cache.cancel->checkpoint) ? kPrefixRows : kRunRows;
 }
 
 void SentenceModel::assignSlots(Node* const* nodes, int rows, Cache& cache) const {
@@ -785,18 +766,20 @@ void SentenceModel::assignSlots(Node* const* nodes, int rows, Cache& cache) cons
   const size_t kvStride = static_cast<size_t>(layers_) * embd_;
   const size_t ksStride = static_cast<size_t>(layers_) * heads_;
   if (static_cast<size_t>(cache.slotCount) * kvStride > cache.keySlab.size()) {
+    // Grow on demand in 64-slot steps instead of pre-reserving the worst-case upper bound upfront.
     const size_t slots = cache.slotCount;
-    if (cache.keySlab.capacity() == 0) {
-      const size_t limit = cacheLimit(cache);
-      const size_t initial = std::max(slots, limit + batchRowLimit(cache) + static_cast<size_t>(context_));
-      cache.keySlab.reserve(initial * kvStride);
-      cache.keyScaleSlab.reserve(initial * ksStride);
-      cache.valueSlab.reserve(initial * kvStride);
-      cache.outputSlab.reserve(initial * embd_);
+    if (slots * kvStride > cache.keySlab.capacity()) {
+      const size_t nextCap = ((slots + 63) / 64) * 64;
+      cache.keySlab.reserve(nextCap * kvStride);
+      cache.keyScaleSlab.reserve(nextCap * ksStride);
+      cache.valueSlab.reserve(nextCap * kvStride);
+      cache.valueScaleSlab.reserve(nextCap * ksStride);
+      cache.outputSlab.reserve(nextCap * embd_);
     }
     cache.keySlab.resize(slots * kvStride);
     cache.keyScaleSlab.resize(slots * ksStride);
     cache.valueSlab.resize(slots * kvStride);
+    cache.valueScaleSlab.resize(slots * ksStride);
     cache.outputSlab.resize(slots * embd_);
   }
 }
@@ -812,6 +795,7 @@ SentenceModel::Node& SentenceModel::root(Cache& cache) const {
     std::copy_n(rootKeys_.data(), kvStride, cache.keySlab.data() + node.slot * kvStride);
     std::copy_n(rootKeyScales_.data(), ksStride, cache.keyScaleSlab.data() + node.slot * ksStride);
     std::copy_n(rootValues_.data(), kvStride, cache.valueSlab.data() + node.slot * kvStride);
+    std::copy_n(rootValueScales_.data(), ksStride, cache.valueScaleSlab.data() + node.slot * ksStride);
     std::copy_n(rootOutput_.data(), rootOutput_.size(),
                 cache.outputSlab.data() + static_cast<size_t>(node.slot) * embd_);
     node.logSum = rootLogSum_;
@@ -836,6 +820,8 @@ bool SentenceModel::computeRoot() {
   rootKeyScales_.assign(cache.keyScaleSlab.data() + node.slot * ksStride,
                         cache.keyScaleSlab.data() + (node.slot + 1) * ksStride);
   rootValues_.assign(cache.valueSlab.data() + node.slot * kvStride, cache.valueSlab.data() + (node.slot + 1) * kvStride);
+  rootValueScales_.assign(cache.valueScaleSlab.data() + node.slot * ksStride,
+                          cache.valueScaleSlab.data() + (node.slot + 1) * ksStride);
   rootOutput_.assign(cache.outputSlab.data() + static_cast<size_t>(node.slot) * embd_,
                      cache.outputSlab.data() + static_cast<size_t>(node.slot + 1) * embd_);
   rootLogSum_ = node.logSum;
@@ -889,7 +875,8 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
   int8_t* const keySlab = cache.keySlab.data();
   float* const keyScaleSlab = cache.keyScaleSlab.data();
   const size_t ksStride = static_cast<size_t>(layers_) * heads_;
-  uint16_t* const valueSlab = cache.valueSlab.data();
+  int8_t* const valueSlab = cache.valueSlab.data();
+  float* const valueScaleSlab = cache.valueScaleSlab.data();
   float* const outputSlab = cache.outputSlab.data();
   static const bool forceExactSoftmax = std::getenv("PK_EXACT_SOFTMAX") != nullptr;
   const bool skipSoftmax = (flags_ & kFlagSelfNormalized) != 0 && !forceExactSoftmax;
@@ -931,9 +918,6 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
 
 #if PK_USE_APPLE_ACCELERATE
   std::vector<float>& weights = buf.weights;
-#if !defined(__aarch64__)
-  float* head = tokRow.data();  // token embedding lookup is done; tokRow has embd_ >= headSize floats
-#endif
   const size_t tileFloats =
       std::max(static_cast<size_t>(4) * e, std::min(static_cast<size_t>(4) * e * e, kAccelerateTileFloats));
   buf.widened.resize(tileFloats);
@@ -941,23 +925,20 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
   // Between the two feed-forward projections the widening tile is idle.
   // Small models can have a tile shorter than the batch, so use slices.
   auto& geluInner = buf.widened;
-  ScratchBuffer<uint8_t> layerBuf(readStream_ ? maxLayerQ4Bytes() : 0);
-  Layer layerView;
+  ScratchBuffer<uint8_t> layerBuf(readStream_ ? maxMatrixQ4Bytes() : 0);
+  WeightMatrix matView;
   for (int l = 0; l < layers_; l++) {
     const Layer& layer = blocks_[l];
-    if (readStream_ && !loadQ4Layer(layer, layerBuf, layerView)) return false;
-    const WeightMatrix& attnW = readStream_ ? layerView.attnW : layer.attnW;
-    const WeightMatrix& projW = readStream_ ? layerView.projW : layer.projW;
-    const WeightMatrix& fcW = readStream_ ? layerView.fcW : layer.fcW;
-    const WeightMatrix& fcProjW = readStream_ ? layerView.fcProjW : layer.fcProjW;
+    if (readStream_ && !loadQ4Matrix(layer.attnW, layerBuf, matView)) return false;
     LayerNorm(x.data(), rows, e, layer.ln1w, layer.ln1b, a.data());
-    matMul(a.data(), rows, attnW, layer.attnB, qkv.data(), scratch);
+    matMul(a.data(), rows, readStream_ ? matView : layer.attnW, layer.attnB, qkv.data(), scratch);
     for (int r = 0; r < rows; r++) {
       const size_t kvBase = static_cast<size_t>(nodes[r]->slot) * kvStride + static_cast<size_t>(l) * e;
       const size_t ksBase = static_cast<size_t>(nodes[r]->slot) * ksStride + static_cast<size_t>(l) * heads_;
-      QuantizeKeyRowInt8(&qkv[static_cast<size_t>(r) * 3 * e + e], heads_, headSize, keySlab + kvBase,
-                         keyScaleSlab + ksBase);
-      NarrowFp16Row(&qkv[static_cast<size_t>(r) * 3 * e + 2 * e], valueSlab + kvBase, e);
+      QuantizeRowInt8(&qkv[static_cast<size_t>(r) * 3 * e + e], heads_, headSize, keySlab + kvBase,
+                      keyScaleSlab + ksBase);
+      QuantizeRowInt8(&qkv[static_cast<size_t>(r) * 3 * e + 2 * e], heads_, headSize, valueSlab + kvBase,
+                      valueScaleSlab + ksBase);
     }
     for (int r = 0; r < rows; r++) {
       const float* q = &qkv[static_cast<size_t>(r) * 3 * e];
@@ -980,22 +961,21 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
         std::fill(o, o + headSize, 0.0f);
         int k = 0;
         for (const Node* at = nodes[r]; at; at = at->parent, k++) {
-          float weight = weights[k] * invSum;
-          const uint16_t* vh = valueSlab + static_cast<size_t>(at->slot) * kvStride + static_cast<size_t>(l) * e +
-                               static_cast<size_t>(h) * headSize;
-#if defined(__aarch64__)
-          AddScaledFp16Neon(o, vh, weight, headSize, Halves());
-#else
-          WidenFp16Row(vh, head, headSize);
-          AddScaled(o, head, weight, headSize);
-#endif
+          const float vsc =
+              valueScaleSlab[static_cast<size_t>(at->slot) * ksStride + static_cast<size_t>(l) * heads_ + h];
+          const float weight = weights[k] * invSum * vsc;
+          const int8_t* vh = valueSlab + static_cast<size_t>(at->slot) * kvStride + static_cast<size_t>(l) * e +
+                             static_cast<size_t>(h) * headSize;
+          AddScaledInt8(o, vh, weight, headSize);
         }
       }
     }
-    matMul(attended.data(), rows, projW, layer.projB, out.data(), scratch);
+    if (readStream_ && !loadQ4Matrix(layer.projW, layerBuf, matView)) return false;
+    matMul(attended.data(), rows, readStream_ ? matView : layer.projW, layer.projB, out.data(), scratch);
     for (size_t i = 0; i < xSize; i++) x[i] += out[i];
     LayerNorm(x.data(), rows, e, layer.ln2w, layer.ln2b, a.data());
-    matMul(a.data(), rows, fcW, layer.fcB, hidden.data(), scratch);
+    if (readStream_ && !loadQ4Matrix(layer.fcW, layerBuf, matView)) return false;
+    matMul(a.data(), rows, readStream_ ? matView : layer.fcW, layer.fcB, hidden.data(), scratch);
     for (size_t offset = 0; offset < hidden.size(); offset += geluInner.size()) {
       const int hCount = static_cast<int>(std::min(geluInner.size(), hidden.size() - offset));
       float* values = hidden.data() + offset;
@@ -1006,7 +986,8 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
       vvtanhf(geluInner.data(), geluInner.data(), &hCount);
       for (int i = 0; i < hCount; i++) values[i] = 0.5f * values[i] * (1.0f + geluInner[i]);
     }
-    matMul(hidden.data(), rows, fcProjW, layer.fcProjB, out.data(), scratch);
+    if (readStream_ && !loadQ4Matrix(layer.fcProjW, layerBuf, matView)) return false;
+    matMul(hidden.data(), rows, readStream_ ? matView : layer.fcProjW, layer.fcProjB, out.data(), scratch);
     for (size_t i = 0; i < xSize; i++) x[i] += out[i];
 #if !PK_KEEP_COMPOSITION_PAGES
     layerPages(layer, [&](size_t from, size_t length) { pages_.release(from, length); });
@@ -1121,14 +1102,14 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
 #endif
 
   // One wakeup for the whole forward pass and the fused vocab logSumExp; each stage splits its work into `chunks`.
-  constexpr int kStagesPerLayer = 8;
+  constexpr int kStagesPerLayer = 9;
   constexpr int kRunVocabSlices = 4;
   BurstStages stages(1 + layers_ * kStagesPerLayer + 2 * kRunVocabSlices);
   const int sliceSizeOuter = (vocab_ + kRunVocabSlices - 1) / kRunVocabSlices;
-  // Share one reusable streaming buffer between transformer layers and vocab slices (strictly sequential).
+  // Share one reusable per-matrix streaming buffer between transformer weights and vocab slices (~1.33 MiB vs 4.0 MiB).
   const size_t embSliceBytes = (!skipSoftmax && readStream_) ? static_cast<size_t>(sliceSizeOuter) * e : 0;
-  ScratchBuffer<uint8_t> layerBuf(readStream_ ? std::max(maxLayerQ4Bytes(), embSliceBytes) : 0);
-  Layer layerView;
+  ScratchBuffer<uint8_t> layerBuf(readStream_ ? std::max(maxMatrixQ4Bytes(), embSliceBytes) : 0);
+  WeightMatrix matView;
   int8_t* const embSlicePtr = readStream_ ? reinterpret_cast<int8_t*>(layerBuf.data()) : nullptr;
   for (int t = 0; t < chunks; ++t) {
     chunkMax[t].fill(-std::numeric_limits<double>::infinity());
@@ -1144,7 +1125,7 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
     stages.run(stage++, chunks, [&](int c) {  // the first layer's LayerNorm
       if (c == 0) {
         if (readStream_) {
-          if (!loadQ4Layer(blocks_[0], layerBuf, layerView)) ioFailed.store(true, std::memory_order_relaxed);
+          if (!loadQ4Matrix(blocks_[0].attnW, layerBuf, matView)) ioFailed.store(true, std::memory_order_release);
         } else {
           populateLayerPages(blocks_[0]);
         }
@@ -1156,18 +1137,14 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
         scaleInput(a.data() + static_cast<size_t>(r) * e, blocks_[0].attnW, 0, e);
       }
     });
-    if (ioFailed.load(std::memory_order_relaxed)) return;
+    if (ioFailed.load(std::memory_order_acquire)) return;
 
     const int colAlign = (blocks_[0].attnW.q4 || blocks_[0].attnW.isQ4) ? 32 : 16;
     for (int l = 0; l < layers_; l++) {
       const Layer& layer = blocks_[l];
-      const WeightMatrix& curAttnW = readStream_ ? layerView.attnW : layer.attnW;
-      const WeightMatrix& curProjW = readStream_ ? layerView.projW : layer.projW;
-      const WeightMatrix& curFcW = readStream_ ? layerView.fcW : layer.fcW;
-      const WeightMatrix& curFcProjW = readStream_ ? layerView.fcProjW : layer.fcProjW;
       stages.run(stage++, chunks, [&](int c) {
         const auto [from, to] = ThreadRange(3 * e, c, chunks, colAlign);
-        matMulColsRange(a.data(), rows, e, 3 * e, curAttnW, layer.attnB, qkv.data(), from, to);
+        matMulColsRange(a.data(), rows, e, 3 * e, readStream_ ? matView : layer.attnW, layer.attnB, qkv.data(), from, to);
       });
 
       stages.run(stage++, chunks, [&](int c) {
@@ -1175,13 +1152,17 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
         for (int r = rFrom; r < rTo; r++) {
           const size_t kvBase = static_cast<size_t>(nodes[r]->slot) * kvStride + static_cast<size_t>(l) * e;
           const size_t ksBase = static_cast<size_t>(nodes[r]->slot) * ksStride + static_cast<size_t>(l) * heads_;
-          QuantizeKeyRowInt8(&qkv[static_cast<size_t>(r) * 3 * e + e], heads_, headSize, keySlab + kvBase,
+          QuantizeRowInt8(&qkv[static_cast<size_t>(r) * 3 * e + e], heads_, headSize, keySlab + kvBase,
                              keyScaleSlab + ksBase);
-          NarrowFp16Row(&qkv[static_cast<size_t>(r) * 3 * e + 2 * e], valueSlab + kvBase, e);
+          QuantizeRowInt8(&qkv[static_cast<size_t>(r) * 3 * e + 2 * e], heads_, headSize, valueSlab + kvBase,
+                             valueScaleSlab + ksBase);
         }
       });
 
       stages.run(stage++, chunks, [&](int c) {
+        if (c == 0 && readStream_) {
+          if (!loadQ4Matrix(layer.projW, layerBuf, matView)) ioFailed.store(true, std::memory_order_release);
+        }
         const auto [from, to] = ThreadRange(rows * heads_, c, chunks, 1);
         for (int item = from; item < to; item++) {
           const int r = item / heads_;
@@ -1205,20 +1186,26 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
           float* o = &attended[static_cast<size_t>(r) * e + static_cast<size_t>(h) * headSize];
           std::fill(o, o + headSize, 0.0f);
           for (int k = 0; k < count; k++) {
-            const size_t kvBase = static_cast<size_t>(chainSlots[cOff + k]) * kvStride + static_cast<size_t>(l) * e +
+            const uint32_t slot = chainSlots[cOff + k];
+            const size_t kvBase = static_cast<size_t>(slot) * kvStride + static_cast<size_t>(l) * e +
                                   static_cast<size_t>(h) * headSize;
-            AddScaledFp16(o, valueSlab + kvBase, localWeights[k] * invSum, headSize);
+            const float vsc = valueScaleSlab[static_cast<size_t>(slot) * ksStride + static_cast<size_t>(l) * heads_ + h];
+            AddScaledInt8(o, valueSlab + kvBase, localWeights[k] * invSum * vsc, headSize);
           }
           scaleInput(attended.data() + static_cast<size_t>(r) * e, layer.projW, h * headSize, (h + 1) * headSize);
         }
       });
+      if (ioFailed.load(std::memory_order_acquire)) return;
 
       stages.run(stage++, chunks, [&](int c) {
         const auto [from, to] = ThreadRange(e, c, chunks, colAlign);
-        matMulColsRange(attended.data(), rows, e, e, curProjW, layer.projB, out.data(), from, to);
+        matMulColsRange(attended.data(), rows, e, e, readStream_ ? matView : layer.projW, layer.projB, out.data(), from, to);
       });
 
       stages.run(stage++, chunks, [&](int c) {
+        if (c == 0 && readStream_) {
+          if (!loadQ4Matrix(layer.fcW, layerBuf, matView)) ioFailed.store(true, std::memory_order_release);
+        }
         const auto [rFrom, rTo] = ThreadRange(rows, c, chunks, 1);
         for (int r = rFrom; r < rTo; r++) {
           float* xr = x.data() + static_cast<size_t>(r) * e;
@@ -1228,10 +1215,11 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
           scaleInput(a.data() + static_cast<size_t>(r) * e, layer.fcW, 0, e);
         }
       });
+      if (ioFailed.load(std::memory_order_acquire)) return;
 
       stages.run(stage++, chunks, [&](int c) {
         const auto [from, to] = ThreadRange(4 * e, c, chunks, colAlign);
-        matMulColsRange(a.data(), rows, e, 4 * e, curFcW, layer.fcB, hidden.data(), from, to);
+        matMulColsRange(a.data(), rows, e, 4 * e, readStream_ ? matView : layer.fcW, layer.fcB, hidden.data(), from, to);
         // GELU on the columns just written, while they are in this thread's cache.
         if (from < to) {
           for (int r = 0; r < rows; r++) {
@@ -1243,8 +1231,15 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
       });
 
       stages.run(stage++, chunks, [&](int c) {
+        if (c == 0 && readStream_) {
+          if (!loadQ4Matrix(layer.fcProjW, layerBuf, matView)) ioFailed.store(true, std::memory_order_release);
+        }
+      });
+      if (ioFailed.load(std::memory_order_acquire)) return;
+
+      stages.run(stage++, chunks, [&](int c) {
         const auto [from, to] = ThreadRange(e, c, chunks, colAlign);
-        matMulColsRange(hidden.data(), rows, 4 * e, e, curFcProjW, layer.fcProjB, out.data(), from, to);
+        matMulColsRange(hidden.data(), rows, 4 * e, e, readStream_ ? matView : layer.fcProjW, layer.fcProjB, out.data(), from, to);
       });
 
       const std::vector<float>& nextLnW = (l + 1 < layers_) ? blocks_[l + 1].ln1w : lnfW_;
@@ -1261,21 +1256,21 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
         if (c == 0) {
           if (readStream_) {
             if (l + 1 < layers_) {
-              if (!loadQ4Layer(blocks_[l + 1], layerBuf, layerView)) ioFailed.store(true, std::memory_order_relaxed);
+              if (!loadQ4Matrix(blocks_[l + 1].attnW, layerBuf, matView)) ioFailed.store(true, std::memory_order_release);
             } else if (!skipSoftmax) {
               const int s0End = std::min(vocab_, sliceSizeOuter);
               if (!pages_.readRange(embSlicePtr, static_cast<size_t>(s0End) * e,
                                     static_cast<int64_t>(tokenEmbedding_.fileOffset))) {
-                ioFailed.store(true, std::memory_order_relaxed);
+                ioFailed.store(true, std::memory_order_release);
               }
             }
           } else {
             releaseLayerPages(layer, l + 1 < layers_ ? &blocks_[l + 1] : nullptr);
           }
         }
-        if (c == 0 && cache.cancel) stale.store(cache.cancel->isStale(), std::memory_order_relaxed);
+        if (c == 0 && cache.cancel) stale.store(cache.cancel->isStale(), std::memory_order_release);
       });
-      if (stale.load(std::memory_order_relaxed) || ioFailed.load(std::memory_order_relaxed)) return;
+      if (stale.load(std::memory_order_acquire) || ioFailed.load(std::memory_order_acquire)) return;
     }
 
     if (skipSoftmax) return;
@@ -1948,21 +1943,17 @@ std::vector<std::vector<double>> SentenceModel::scoreMaskedQueries(
         for (int i = 0; i < hCount; ++i) slice[i] = 0.5f * slice[i] * (1.0f + widened[i]);
       }
     };
-    ScratchBuffer<uint8_t> layerBuf(readStream_ ? maxLayerQ4Bytes() : 0);
-    Layer layerView;
+    ScratchBuffer<uint8_t> layerBuf(readStream_ ? maxMatrixQ4Bytes() : 0);
+    WeightMatrix matView;
     WeightMatrix headWView;
     for (int l = 0; l < layers_; ++l) {
       const Layer& layer = blocks_[l];
-      if (readStream_ && !loadQ4Layer(layer, layerBuf, layerView)) return {};
-      const WeightMatrix& curAttnW = readStream_ ? layerView.attnW : layer.attnW;
-      const WeightMatrix& curProjW = readStream_ ? layerView.projW : layer.projW;
-      const WeightMatrix& curFcW = readStream_ ? layerView.fcW : layer.fcW;
-      const WeightMatrix& curFcProjW = readStream_ ? layerView.fcProjW : layer.fcProjW;
+      if (readStream_ && !loadQ4Matrix(layer.attnW, layerBuf, matView)) return {};
       // Only the masked rows are read after the last layer: past its keys and values, compute just those.
       const bool last = l + 1 == layers_;
       const int rows = last ? static_cast<int>(B) : totalRows;
       auto rowAt = [&](int i) { return last ? mRow[i] : i; };
-      matMul(x.data(), totalRows, curAttnW, layer.attnB, qkv, &widened);
+      matMul(x.data(), totalRows, readStream_ ? matView : layer.attnW, layer.attnB, qkv, &widened);
       for (int i = 0; i < rows; ++i) {
         const int r = rowAt(i);
         const int b = rowSeq[r];
@@ -1988,7 +1979,8 @@ std::vector<std::vector<double>> SentenceModel::scoreMaskedQueries(
           }
         }
       }
-      matMul(attended, rows, curProjW, layer.projB, out.data(), &widened);
+      if (readStream_ && !loadQ4Matrix(layer.projW, layerBuf, matView)) return {};
+      matMul(attended, rows, readStream_ ? matView : layer.projW, layer.projB, out.data(), &widened);
 #if !PK_KEEP_COMPOSITION_PAGES
       if (!readStream_) releaseMatrix(layer.attnW, layer.projW);
 #endif
@@ -2000,12 +1992,14 @@ std::vector<std::vector<double>> SentenceModel::scoreMaskedQueries(
         LayerNormRow(xr, e, layer.ln1w.data(), layer.ln1b.data(), xr, 1e-12f);
         if (last) std::copy_n(xr, e, ar);
       }
-      matMul(last ? a.data() : x.data(), rows, curFcW, layer.fcB, hidden.data(), &widened);
+      if (readStream_ && !loadQ4Matrix(layer.fcW, layerBuf, matView)) return {};
+      matMul(last ? a.data() : x.data(), rows, readStream_ ? matView : layer.fcW, layer.fcB, hidden.data(), &widened);
 #if !PK_KEEP_COMPOSITION_PAGES
       if (!readStream_) releaseMatrix(layer.fcW, layer.fcW);
 #endif
       applyGelu(hidden.data(), static_cast<size_t>(rows) * 4 * e);
-      matMul(hidden.data(), rows, curFcProjW, layer.fcProjB, out.data(), &widened);
+      if (readStream_ && !loadQ4Matrix(layer.fcProjW, layerBuf, matView)) return {};
+      matMul(hidden.data(), rows, readStream_ ? matView : layer.fcProjW, layer.fcProjB, out.data(), &widened);
       if (!last) {
         for (int r = 0; r < totalRows; ++r) {
           float* xr = x.data() + static_cast<size_t>(r) * e;
@@ -2100,7 +2094,7 @@ std::vector<std::vector<double>> SentenceModel::scoreMaskedQueries(
     for (auto& arr : chunkMax) arr.fill(-std::numeric_limits<double>::infinity());
 
     const bool isQ4 = blocks_[0].attnW.q4 != nullptr || blocks_[0].attnW.isQ4;
-    constexpr int kStagesPerLayer = 7;
+    constexpr int kStagesPerLayer = 8;
     const int vocabStages = normalize ? kVocabSlices : 0;
     BurstStages stages(1 + layers_ * kStagesPerLayer + 2 + 2 * vocabStages);
     std::atomic<bool> stale{false};
@@ -2110,8 +2104,8 @@ std::vector<std::vector<double>> SentenceModel::scoreMaskedQueries(
                                           : static_cast<size_t>(reinterpret_cast<const char*>(tokenEmbedding_.int8) - file_.data());
     const int maxSliceLen = (vocab_ + kVocabSlices - 1) / kVocabSlices;
     const size_t embSliceBytesM = (readStream_ && normalize) ? static_cast<size_t>(maxSliceLen) * e : 0;
-    ScratchBuffer<uint8_t> layerBuf(readStream_ ? std::max(maxLayerQ4Bytes(), embSliceBytesM) : 0);
-    Layer layerView;
+    ScratchBuffer<uint8_t> layerBuf(readStream_ ? std::max(maxMatrixQ4Bytes(), embSliceBytesM) : 0);
+    WeightMatrix matView;
     WeightMatrix headWView;
     int8_t* const embSlicePtrM = readStream_ ? reinterpret_cast<int8_t*>(layerBuf.data()) : nullptr;
     Pool::Shared().runBurst(chunks, [&] {
@@ -2121,7 +2115,7 @@ std::vector<std::vector<double>> SentenceModel::scoreMaskedQueries(
       stages.run(stage++, chunks, [&](int c) {
         if (c == 0) {
           if (readStream_) {
-            if (!loadQ4Layer(blocks_[0], layerBuf, layerView)) ioFailed.store(true, std::memory_order_relaxed);
+            if (!loadQ4Matrix(blocks_[0].attnW, layerBuf, matView)) ioFailed.store(true, std::memory_order_release);
           } else if (isQ4) populateMatrix(blocks_[0].attnW, blocks_[0].fcProjW);
           else populateMatrix(blocks_[0].attnW, blocks_[0].projW);
         }
@@ -2134,15 +2128,11 @@ std::vector<std::vector<double>> SentenceModel::scoreMaskedQueries(
           scaleInput(ar, blocks_[0].attnW, 0, e);
         }
       });
-      if (ioFailed.load(std::memory_order_relaxed)) return;
+      if (ioFailed.load(std::memory_order_acquire)) return;
 
       const int colAlign = isQ4 ? 32 : 16;
       for (int l = 0; l < layers_; ++l) {
         const Layer& layer = blocks_[l];
-        const WeightMatrix& curAttnW = readStream_ ? layerView.attnW : layer.attnW;
-        const WeightMatrix& curProjW = readStream_ ? layerView.projW : layer.projW;
-        const WeightMatrix& curFcW = readStream_ ? layerView.fcW : layer.fcW;
-        const WeightMatrix& curFcProjW = readStream_ ? layerView.fcProjW : layer.fcProjW;
         // Only the masked rows are read after the last layer: past its keys and values, compute just those,
         // row i of a, out and hidden being the i-th masked one.
         const bool last = l + 1 == layers_;
@@ -2150,11 +2140,14 @@ std::vector<std::vector<double>> SentenceModel::scoreMaskedQueries(
         auto rowAt = [&](int i) { return last ? mRow[i] : i; };
         stages.run(stage++, chunks, [&](int c) {
           const auto [from, to] = ThreadRange(3 * e, c, chunks, colAlign);
-          matMulColsRange(a.data(), totalRows, e, 3 * e, curAttnW, layer.attnB, qkv, from, to);
+          matMulColsRange(a.data(), totalRows, e, 3 * e, readStream_ ? matView : layer.attnW, layer.attnB, qkv, from, to);
         });
 
         // Full bidirectional multi-head self-attention within each sequence [seqStart[b], seqStart[b]+seqLen[b]).
         stages.run(stage++, chunks, [&](int c) {
+          if (c == 0 && readStream_) {
+            if (!loadQ4Matrix(layer.projW, layerBuf, matView)) ioFailed.store(true, std::memory_order_release);
+          }
           const auto [from, to] = ThreadRange(rows * heads_, c, chunks, 1);
           for (int item = from; item < to; ++item) {
             const int i = item / heads_;
@@ -2183,16 +2176,21 @@ std::vector<std::vector<double>> SentenceModel::scoreMaskedQueries(
             scaleInput(attended + static_cast<size_t>(i) * e, layer.projW, h * headSize, (h + 1) * headSize);
           }
         });
+        if (ioFailed.load(std::memory_order_acquire)) return;
 
         stages.run(stage++, chunks, [&](int c) {
           const auto [from, to] = ThreadRange(e, c, chunks, colAlign);
-          matMulColsRange(attended, rows, e, e, curProjW, layer.projB, out.data(), from, to);
+          matMulColsRange(attended, rows, e, e, readStream_ ? matView : layer.projW, layer.projB, out.data(), from, to);
         });
 
         stages.run(stage++, chunks, [&](int c) {
-          if (c == 0 && !readStream_ && !isQ4) {
-            releaseMatrix(layer.attnW, layer.projW);
-            populateMatrix(layer.fcW, layer.fcW);
+          if (c == 0) {
+            if (readStream_) {
+              if (!loadQ4Matrix(layer.fcW, layerBuf, matView)) ioFailed.store(true, std::memory_order_release);
+            } else if (!isQ4) {
+              releaseMatrix(layer.attnW, layer.projW);
+              populateMatrix(layer.fcW, layer.fcW);
+            }
           }
           const auto [rFrom, rTo] = ThreadRange(rows, c, chunks, 1);
           for (int r = rFrom; r < rTo; ++r) {
@@ -2205,10 +2203,11 @@ std::vector<std::vector<double>> SentenceModel::scoreMaskedQueries(
             scaleInput(ar, layer.fcW, 0, e);
           }
         });
+        if (ioFailed.load(std::memory_order_acquire)) return;
 
         stages.run(stage++, chunks, [&](int c) {
           const auto [from, to] = ThreadRange(4 * e, c, chunks, colAlign);
-          matMulColsRange(a.data(), rows, e, 4 * e, curFcW, layer.fcB, hidden.data(), from, to);
+          matMulColsRange(a.data(), rows, e, 4 * e, readStream_ ? matView : layer.fcW, layer.fcB, hidden.data(), from, to);
           if (from < to) {
             for (int r = 0; r < rows; ++r) {
               float* row = hidden.data() + static_cast<size_t>(r) * 4 * e;
@@ -2219,12 +2218,20 @@ std::vector<std::vector<double>> SentenceModel::scoreMaskedQueries(
         });
 
         stages.run(stage++, chunks, [&](int c) {
-          if (c == 0 && !readStream_ && !isQ4) {
-            releaseMatrix(layer.fcW, layer.fcW);
-            populateMatrix(layer.fcProjW, layer.fcProjW);
+          if (c == 0) {
+            if (readStream_) {
+              if (!loadQ4Matrix(layer.fcProjW, layerBuf, matView)) ioFailed.store(true, std::memory_order_release);
+            } else if (!isQ4) {
+              releaseMatrix(layer.fcW, layer.fcW);
+              populateMatrix(layer.fcProjW, layer.fcProjW);
+            }
           }
+        });
+        if (ioFailed.load(std::memory_order_acquire)) return;
+
+        stages.run(stage++, chunks, [&](int c) {
           const auto [from, to] = ThreadRange(e, c, chunks, colAlign);
-          matMulColsRange(hidden.data(), rows, 4 * e, e, curFcProjW, layer.fcProjB, out.data(), from, to);
+          matMulColsRange(hidden.data(), rows, 4 * e, e, readStream_ ? matView : layer.fcProjW, layer.fcProjB, out.data(), from, to);
         });
 
         stages.run(stage++, chunks, [&](int c) {
@@ -2241,7 +2248,7 @@ std::vector<std::vector<double>> SentenceModel::scoreMaskedQueries(
             }
             if (c == 0) {
               if (readStream_) {
-                if (!loadQ4Layer(blocks_[l + 1], layerBuf, layerView)) ioFailed.store(true, std::memory_order_relaxed);
+                if (!loadQ4Matrix(blocks_[l + 1].attnW, layerBuf, matView)) ioFailed.store(true, std::memory_order_release);
               } else if (isQ4) {
                 releaseMatrix(layer.attnW, layer.fcProjW);
                 populateMatrix(blocks_[l + 1].attnW, blocks_[l + 1].fcProjW);
@@ -2262,7 +2269,7 @@ std::vector<std::vector<double>> SentenceModel::scoreMaskedQueries(
             }
             if (c == 0) {
               if (readStream_) {
-                if (!loadQ4Matrix(head.headW, layerBuf, headWView)) ioFailed.store(true, std::memory_order_relaxed);
+                if (!loadQ4Matrix(head.headW, layerBuf, headWView)) ioFailed.store(true, std::memory_order_release);
               } else {
                 if (isQ4) releaseMatrix(layer.attnW, layer.fcProjW);
                 else releaseMatrix(layer.fcProjW, layer.fcProjW);
@@ -2271,12 +2278,12 @@ std::vector<std::vector<double>> SentenceModel::scoreMaskedQueries(
             }
           }
           if (c == 0 && cancel) {
-            if (cancel->isStale()) stale.store(true, std::memory_order_relaxed);
-            else if (cancel->isBidirExpired()) timedOut.store(true, std::memory_order_relaxed);
+            if (cancel->isStale()) stale.store(true, std::memory_order_release);
+            else if (cancel->isBidirExpired()) timedOut.store(true, std::memory_order_release);
           }
         });
-        if (stale.load(std::memory_order_relaxed) || timedOut.load(std::memory_order_relaxed) ||
-            ioFailed.load(std::memory_order_relaxed)) {
+        if (stale.load(std::memory_order_acquire) || timedOut.load(std::memory_order_acquire) ||
+            ioFailed.load(std::memory_order_acquire)) {
           return;
         }
       }
@@ -2620,20 +2627,16 @@ std::vector<std::vector<double>> SentenceModel::scorePhoneticQueries(
       for (int i = 0; i < hCount; ++i) slice[i] = 0.5f * slice[i] * (1.0f + widened[i]);
     }
   };
-  ScratchBuffer<uint8_t> layerBuf(readStream_ ? maxLayerQ4Bytes() : 0);
-  Layer layerView;
+  ScratchBuffer<uint8_t> layerBuf(readStream_ ? maxMatrixQ4Bytes() : 0);
+  WeightMatrix matView;
   WeightMatrix headWView;
   for (int l = 0; l < layers_; ++l) {
     const Layer& layer = blocks_[l];
-    if (readStream_ && !loadQ4Layer(layer, layerBuf, layerView)) return {};
-    const WeightMatrix& curAttnW = readStream_ ? layerView.attnW : layer.attnW;
-    const WeightMatrix& curProjW = readStream_ ? layerView.projW : layer.projW;
-    const WeightMatrix& curFcW = readStream_ ? layerView.fcW : layer.fcW;
-    const WeightMatrix& curFcProjW = readStream_ ? layerView.fcProjW : layer.fcProjW;
+    if (readStream_ && !loadQ4Matrix(layer.attnW, layerBuf, matView)) return {};
     const bool last = l + 1 == layers_;
     const int rows = last ? static_cast<int>(Q) : totalRows;
     auto rowAt = [&](int i) { return last ? queryRow[static_cast<size_t>(i)] : i; };
-    matMul(x.data(), totalRows, curAttnW, layer.attnB, qkv, &widened);
+    matMul(x.data(), totalRows, readStream_ ? matView : layer.attnW, layer.attnB, qkv, &widened);
     for (int i = 0; i < rows; ++i) {
       const int r = rowAt(i);
       const int b = rowSeq[static_cast<size_t>(r)];
@@ -2659,7 +2662,8 @@ std::vector<std::vector<double>> SentenceModel::scorePhoneticQueries(
         }
       }
     }
-    matMul(attended, rows, curProjW, layer.projB, out.data(), &widened);
+    if (readStream_ && !loadQ4Matrix(layer.projW, layerBuf, matView)) return {};
+    matMul(attended, rows, readStream_ ? matView : layer.projW, layer.projB, out.data(), &widened);
     for (int r = 0; r < rows; ++r) {
       float* xr = x.data() + static_cast<size_t>(rowAt(r)) * e;
       const float* orow = out.data() + static_cast<size_t>(r) * e;
@@ -2673,9 +2677,11 @@ std::vector<std::vector<double>> SentenceModel::scorePhoneticQueries(
         std::copy_n(ar, e, maskedA.data() + static_cast<size_t>(r) * e);
       }
     }
-    matMul(last ? a.data() : x.data(), rows, curFcW, layer.fcB, hidden.data(), &widened);
+    if (readStream_ && !loadQ4Matrix(layer.fcW, layerBuf, matView)) return {};
+    matMul(last ? a.data() : x.data(), rows, readStream_ ? matView : layer.fcW, layer.fcB, hidden.data(), &widened);
     applyGelu(hidden.data(), static_cast<size_t>(rows) * 4 * e);
-    matMul(hidden.data(), rows, curFcProjW, layer.fcProjB, out.data(), &widened);
+    if (readStream_ && !loadQ4Matrix(layer.fcProjW, layerBuf, matView)) return {};
+    matMul(hidden.data(), rows, readStream_ ? matView : layer.fcProjW, layer.fcProjB, out.data(), &widened);
     if (!last) {
       for (int r = 0; r < totalRows; ++r) {
         float* xr = x.data() + static_cast<size_t>(r) * e;
@@ -2713,13 +2719,13 @@ std::vector<std::vector<double>> SentenceModel::scorePhoneticQueries(
   const int chunks = totalRows <= 1 ? 1 : maxPool;
   const bool isQ4 = blocks_[0].attnW.q4 != nullptr || blocks_[0].attnW.isQ4;
   const int colAlign = isQ4 ? 32 : 16;
-  constexpr int kStagesPerLayer = 7;
+  constexpr int kStagesPerLayer = 8;
   BurstStages stages(1 + layers_ * kStagesPerLayer + 2);
   std::atomic<bool> stale{false};
   std::atomic<bool> timedOut{false};
   std::atomic<bool> ioFailed{false};
-  ScratchBuffer<uint8_t> layerBuf(readStream_ ? maxLayerQ4Bytes() : 0);
-  Layer layerView;
+  ScratchBuffer<uint8_t> layerBuf(readStream_ ? maxMatrixQ4Bytes() : 0);
+  WeightMatrix matView;
   WeightMatrix headWView;
 
   Pool::Shared().runBurst(chunks, [&] {
@@ -2727,8 +2733,8 @@ std::vector<std::vector<double>> SentenceModel::scorePhoneticQueries(
     std::vector<float> localWeights(static_cast<size_t>(context_));
 
     stages.run(stage++, chunks, [&](int c) {
-      if (c == 0 && readStream_ && !loadQ4Layer(blocks_[0], layerBuf, layerView)) {
-        ioFailed.store(true, std::memory_order_relaxed);
+      if (c == 0 && readStream_ && !loadQ4Matrix(blocks_[0].attnW, layerBuf, matView)) {
+        ioFailed.store(true, std::memory_order_release);
       }
       const auto [rFrom, rTo] = ThreadRange(totalRows, c, chunks, 1);
       for (int r = rFrom; r < rTo; ++r) {
@@ -2739,24 +2745,23 @@ std::vector<std::vector<double>> SentenceModel::scorePhoneticQueries(
         scaleInput(ar, blocks_[0].attnW, 0, e);
       }
     });
-    if (ioFailed.load(std::memory_order_relaxed)) return;
+    if (ioFailed.load(std::memory_order_acquire)) return;
 
     for (int l = 0; l < layers_; ++l) {
       const Layer& layer = blocks_[l];
-      const WeightMatrix& curAttnW = readStream_ ? layerView.attnW : layer.attnW;
-      const WeightMatrix& curProjW = readStream_ ? layerView.projW : layer.projW;
-      const WeightMatrix& curFcW = readStream_ ? layerView.fcW : layer.fcW;
-      const WeightMatrix& curFcProjW = readStream_ ? layerView.fcProjW : layer.fcProjW;
       const bool last = l + 1 == layers_;
       const int rows = last ? static_cast<int>(Q) : totalRows;
       auto rowAt = [&](int i) { return last ? queryRow[static_cast<size_t>(i)] : i; };
 
       stages.run(stage++, chunks, [&](int c) {
         const auto [from, to] = ThreadRange(3 * e, c, chunks, colAlign);
-        matMulColsRange(a.data(), totalRows, e, 3 * e, curAttnW, layer.attnB, qkv, from, to);
+        matMulColsRange(a.data(), totalRows, e, 3 * e, readStream_ ? matView : layer.attnW, layer.attnB, qkv, from, to);
       });
 
       stages.run(stage++, chunks, [&](int c) {
+        if (c == 0 && readStream_ && !loadQ4Matrix(layer.projW, layerBuf, matView)) {
+          ioFailed.store(true, std::memory_order_release);
+        }
         const auto [from, to] = ThreadRange(rows * heads_, c, chunks, 1);
         for (int item = from; item < to; ++item) {
           const int i = item / heads_;
@@ -2785,13 +2790,17 @@ std::vector<std::vector<double>> SentenceModel::scorePhoneticQueries(
           scaleInput(attended + static_cast<size_t>(i) * e, layer.projW, h * headSize, (h + 1) * headSize);
         }
       });
+      if (ioFailed.load(std::memory_order_acquire)) return;
 
       stages.run(stage++, chunks, [&](int c) {
         const auto [from, to] = ThreadRange(e, c, chunks, colAlign);
-        matMulColsRange(attended, rows, e, e, curProjW, layer.projB, out.data(), from, to);
+        matMulColsRange(attended, rows, e, e, readStream_ ? matView : layer.projW, layer.projB, out.data(), from, to);
       });
 
       stages.run(stage++, chunks, [&](int c) {
+        if (c == 0 && readStream_ && !loadQ4Matrix(layer.fcW, layerBuf, matView)) {
+          ioFailed.store(true, std::memory_order_release);
+        }
         const auto [rFrom, rTo] = ThreadRange(rows, c, chunks, 1);
         for (int r = rFrom; r < rTo; ++r) {
           float* xr = x.data() + static_cast<size_t>(rowAt(r)) * e;
@@ -2810,10 +2819,11 @@ std::vector<std::vector<double>> SentenceModel::scorePhoneticQueries(
           scaleInput(ar, layer.fcW, 0, e);
         }
       });
+      if (ioFailed.load(std::memory_order_acquire)) return;
 
       stages.run(stage++, chunks, [&](int c) {
         const auto [from, to] = ThreadRange(4 * e, c, chunks, colAlign);
-        matMulColsRange(a.data(), rows, e, 4 * e, curFcW, layer.fcB, hidden.data(), from, to);
+        matMulColsRange(a.data(), rows, e, 4 * e, readStream_ ? matView : layer.fcW, layer.fcB, hidden.data(), from, to);
         if (from < to) {
           for (int r = 0; r < rows; ++r) {
             float* row = hidden.data() + static_cast<size_t>(r) * 4 * e;
@@ -2824,8 +2834,15 @@ std::vector<std::vector<double>> SentenceModel::scorePhoneticQueries(
       });
 
       stages.run(stage++, chunks, [&](int c) {
+        if (c == 0 && readStream_ && !loadQ4Matrix(layer.fcProjW, layerBuf, matView)) {
+          ioFailed.store(true, std::memory_order_release);
+        }
+      });
+      if (ioFailed.load(std::memory_order_acquire)) return;
+
+      stages.run(stage++, chunks, [&](int c) {
         const auto [from, to] = ThreadRange(e, c, chunks, colAlign);
-        matMulColsRange(hidden.data(), rows, 4 * e, e, curFcProjW, layer.fcProjB, out.data(), from, to);
+        matMulColsRange(hidden.data(), rows, 4 * e, e, readStream_ ? matView : layer.fcProjW, layer.fcProjB, out.data(), from, to);
       });
 
       stages.run(stage++, chunks, [&](int c) {
@@ -2854,9 +2871,9 @@ std::vector<std::vector<double>> SentenceModel::scorePhoneticQueries(
         if (c == 0) {
           if (readStream_) {
             if (!last) {
-              if (!loadQ4Layer(blocks_[l + 1], layerBuf, layerView)) ioFailed.store(true, std::memory_order_relaxed);
+              if (!loadQ4Matrix(blocks_[l + 1].attnW, layerBuf, matView)) ioFailed.store(true, std::memory_order_release);
             } else {
-              if (!loadQ4Matrix(head.headW, layerBuf, headWView)) ioFailed.store(true, std::memory_order_relaxed);
+              if (!loadQ4Matrix(head.headW, layerBuf, headWView)) ioFailed.store(true, std::memory_order_release);
             }
           } else {
             releaseMatrix(layer.attnW, layer.fcProjW);
@@ -2867,13 +2884,13 @@ std::vector<std::vector<double>> SentenceModel::scorePhoneticQueries(
             }
           }
           if (cancel) {
-            if (cancel->isStale()) stale.store(true, std::memory_order_relaxed);
-            else if (cancel->isBidirExpired()) timedOut.store(true, std::memory_order_relaxed);
+            if (cancel->isStale()) stale.store(true, std::memory_order_release);
+            else if (cancel->isBidirExpired()) timedOut.store(true, std::memory_order_release);
           }
         }
       });
-      if (stale.load(std::memory_order_relaxed) || timedOut.load(std::memory_order_relaxed) ||
-          ioFailed.load(std::memory_order_relaxed)) {
+      if (stale.load(std::memory_order_acquire) || timedOut.load(std::memory_order_acquire) ||
+          ioFailed.load(std::memory_order_acquire)) {
         return;
       }
     }
@@ -3005,16 +3022,13 @@ std::vector<double> SentenceModel::scoreSequenceRewards(
   [[maybe_unused]] auto populateMatrix = [](const WeightMatrix&, const WeightMatrix&) {};
 #endif
 
-  std::vector<int> seqStart(B), seqLen(B), rowSeq;
-  int totalRows = 0;
   for (size_t b = 0; b < B; ++b) {
     const int len = static_cast<int>(std::min<size_t>(seqs[b].size(), static_cast<size_t>(context_)));
     if (len <= 0 || compStarts[b] < 0 || compLens[b] < 0) return {};
-    seqStart[b] = totalRows;
-    seqLen[b] = len;
-    for (int t = 0; t < len; ++t) rowSeq.push_back(static_cast<int>(b));
-    totalRows += len;
   }
+
+  // Target row budget per reward mini-batch; a single sequence longer than this still runs alone in its own chunk.
+  constexpr int kMaxRewardBatchRows = 128;
 
   Cache::Scratch localScratch;
   Cache::Scratch& buf = externalScratch ? *externalScratch : localScratch;
@@ -3025,313 +3039,345 @@ std::vector<double> SentenceModel::scoreSequenceRewards(
   ScratchBuffer<float>& out = buf.out;
   ScratchBuffer<float>& hidden = buf.hidden;
   ScratchBuffer<float>& maskedA = buf.maskedA;
-  const size_t workRows = std::max(static_cast<size_t>(totalRows), B);
-  x.resize(static_cast<size_t>(totalRows) * e);
-  a.resize(workRows * e);
-  out.resize(workRows * e);
-  hidden.resize(workRows * 4 * e);
-  maskedA.resize(B * static_cast<size_t>(e));
-  buf.headIn.resize(B * static_cast<size_t>(e));
-  buf.headOut.resize(B * static_cast<size_t>(e));
-
+  ScratchBuffer<uint8_t> layerBuf(readStream_ ? maxMatrixQ4Bytes() : 0);
   std::vector<int8_t> rawTokR;
-  for (size_t b = 0; b < B; ++b) {
-    const int s0 = seqStart[b], len = seqLen[b];
-    for (int t = 0; t < len; ++t) {
-      const uint32_t tok = seqs[b][t] < static_cast<uint32_t>(vocab_) ? seqs[b][t] : kUnknownToken;
-      if (!dequantizeInt8RowAt(tokenEmbedding_, tok, buf.tokRow.data(), rawTokR)) return {};
-      if (!readPosRow(head, t, buf.posRow.data())) return {};
-      float* dst = x.data() + static_cast<size_t>(s0 + t) * e;
-      for (int i = 0; i < e; ++i) dst[i] = buf.tokRow[i] + buf.posRow[i];
+  std::vector<double> results(B, 0.0);
+
+  for (size_t chunkStart = 0; chunkStart < B; ) {
+    size_t chunkCount = 0;
+    int totalRows = 0;
+    while (chunkStart + chunkCount < B) {
+      const int len = static_cast<int>(std::min<size_t>(seqs[chunkStart + chunkCount].size(), static_cast<size_t>(context_)));
+      if (chunkCount > 0 && totalRows + len > kMaxRewardBatchRows) break;
+      totalRows += len;
+      ++chunkCount;
     }
-  }
+    std::vector<int> seqStart(chunkCount), seqLen(chunkCount), rowSeq;
+    rowSeq.reserve(static_cast<size_t>(totalRows));
+    int rowOff = 0;
+    for (size_t b = 0; b < chunkCount; ++b) {
+      const int len = static_cast<int>(std::min<size_t>(seqs[chunkStart + b].size(), static_cast<size_t>(context_)));
+      seqStart[b] = rowOff;
+      seqLen[b] = len;
+      for (int t = 0; t < len; ++t) rowSeq.push_back(static_cast<int>(b));
+      rowOff += len;
+    }
+
+    const size_t workRows = std::max(static_cast<size_t>(totalRows), chunkCount);
+    x.resize(static_cast<size_t>(totalRows) * e);
+    a.resize(workRows * e);
+    out.resize(workRows * e);
+    hidden.resize(workRows * 4 * e);
+    maskedA.resize(chunkCount * static_cast<size_t>(e));
+    buf.headIn.resize(chunkCount * static_cast<size_t>(e));
+    buf.headOut.resize(chunkCount * static_cast<size_t>(e));
+
+    for (size_t b = 0; b < chunkCount; ++b) {
+      const int s0 = seqStart[b], len = seqLen[b];
+      for (int t = 0; t < len; ++t) {
+        const uint32_t tok = seqs[chunkStart + b][t] < static_cast<uint32_t>(vocab_) ? seqs[chunkStart + b][t] : kUnknownToken;
+        if (!dequantizeInt8RowAt(tokenEmbedding_, tok, buf.tokRow.data(), rawTokR)) return {};
+        if (!readPosRow(head, t, buf.posRow.data())) return {};
+        float* dst = x.data() + static_cast<size_t>(s0 + t) * e;
+        for (int i = 0; i < e; ++i) dst[i] = buf.tokRow[i] + buf.posRow[i];
+      }
+    }
 #if (!PK_KEEP_COMPOSITION_PAGES && (defined(__linux__) || defined(__APPLE__))) || defined(_WIN32)
-  if (!readStream_) {
+    if (!readStream_) {
 #if defined(_WIN32)
-    if (streamLayers)
+      if (streamLayers)
 #endif
-    pages_.release(0, weightByteRange(blocks_[0].attnW).first);
-    populateMatrix(blocks_[0].attnW, blocks_[0].fcProjW);
-  }
+      pages_.release(0, weightByteRange(blocks_[0].attnW).first);
+      populateMatrix(blocks_[0].attnW, blocks_[0].fcProjW);
+    }
 #endif
 
-  float* qkv = hidden.data();
-  float* attended = a.data();
+    float* qkv = hidden.data();
+    float* attended = a.data();
 
 #if PK_USE_APPLE_ACCELERATE
-  const size_t tileFloats =
-      std::max(static_cast<size_t>(4) * e, std::min(static_cast<size_t>(4) * e * e, kAccelerateTileFloats));
-  buf.widened.resize(tileFloats);
-  buf.weights.resize(static_cast<size_t>(context_));
-  for (int r = 0; r < totalRows; ++r) {
-    float* xr = x.data() + static_cast<size_t>(r) * e;
-    LayerNormRow(xr, e, head.embLnW.data(), head.embLnB.data(), xr, 1e-12f);
-  }
-  auto applyGelu = [&](float* values, size_t count) {
-    for (size_t off = 0; off < count; off += buf.widened.size()) {
-      const int hCount = static_cast<int>(std::min(buf.widened.size(), count - off));
-      float* slice = values + off;
-      for (int i = 0; i < hCount; ++i) {
-        const float v = slice[i];
-        buf.widened[i] = kGeluSqrt2OverPi * (v + kGeluCoeff * v * v * v);
-      }
-      vvtanhf(buf.widened.data(), buf.widened.data(), &hCount);
-      for (int i = 0; i < hCount; ++i) slice[i] *= 0.5f * (1.0f + buf.widened[i]);
-    }
-  };
-  ScratchBuffer<uint8_t> layerBuf(readStream_ ? maxLayerQ4Bytes() : 0);
-  Layer layerView;
-  WeightMatrix headWView;
-  for (int l = 0; l < layers_; ++l) {
-    if (cancel) {
-      if (cancel->isStale()) throw Cancelled{};
-      if (cancel->isBidirExpired()) throw BidirTimeout{};
-    }
-    const Layer& layer = blocks_[l];
-    if (readStream_ && !loadQ4Layer(layer, layerBuf, layerView)) return {};
-    const WeightMatrix& curAttnW = readStream_ ? layerView.attnW : layer.attnW;
-    const WeightMatrix& curProjW = readStream_ ? layerView.projW : layer.projW;
-    const WeightMatrix& curFcW = readStream_ ? layerView.fcW : layer.fcW;
-    const WeightMatrix& curFcProjW = readStream_ ? layerView.fcProjW : layer.fcProjW;
-    matMul(x.data(), totalRows, curAttnW, layer.attnB, qkv, &buf.widened);
-    for (int r = 0; r < totalRows; ++r) {
-      const int b = rowSeq[r], s0 = seqStart[b], len = seqLen[b];
-      for (int h = 0; h < heads_; ++h) {
-        const float* qh = qkv + static_cast<size_t>(r) * 3 * e + static_cast<size_t>(h) * headSize;
-        float most = -std::numeric_limits<float>::infinity();
-        for (int k = 0; k < len; ++k) {
-          const float* kh = qkv + static_cast<size_t>(s0 + k) * 3 * e + e + static_cast<size_t>(h) * headSize;
-          float sc = DotProduct(qh, kh, headSize) * invSqrtHead;
-          buf.weights[k] = sc;
-          most = std::max(most, sc);
-        }
-        float sum = 0.0f;
-        for (int k = 0; k < len; ++k) sum += buf.weights[k] = std::exp(buf.weights[k] - most);
-        const float invSum = 1.0f / sum;
-        float* o = attended + static_cast<size_t>(r) * e + static_cast<size_t>(h) * headSize;
-        std::fill(o, o + headSize, 0.0f);
-        for (int k = 0; k < len; ++k) {
-          const float* vh = qkv + static_cast<size_t>(s0 + k) * 3 * e + 2 * e + static_cast<size_t>(h) * headSize;
-          AddScaled(o, vh, buf.weights[k] * invSum, headSize);
-        }
-      }
-    }
-    matMul(attended, totalRows, curProjW, layer.projB, out.data(), &buf.widened);
+    const size_t tileFloats =
+        std::max(static_cast<size_t>(4) * e, std::min(static_cast<size_t>(4) * e * e, kAccelerateTileFloats));
+    buf.widened.resize(tileFloats);
+    buf.weights.resize(static_cast<size_t>(context_));
     for (int r = 0; r < totalRows; ++r) {
       float* xr = x.data() + static_cast<size_t>(r) * e;
-      const float* orow = out.data() + static_cast<size_t>(r) * e;
-      for (int i = 0; i < e; ++i) xr[i] += orow[i];
-      LayerNormRow(xr, e, layer.ln1w.data(), layer.ln1b.data(), xr, 1e-12f);
+      LayerNormRow(xr, e, head.embLnW.data(), head.embLnB.data(), xr, 1e-12f);
     }
-    matMul(x.data(), totalRows, curFcW, layer.fcB, hidden.data(), &buf.widened);
-    applyGelu(hidden.data(), static_cast<size_t>(totalRows) * 4 * e);
-    matMul(hidden.data(), totalRows, curFcProjW, layer.fcProjB, out.data(), &buf.widened);
-    for (int r = 0; r < totalRows; ++r) {
-      float* xr = x.data() + static_cast<size_t>(r) * e;
-      const float* orow = out.data() + static_cast<size_t>(r) * e;
-      for (int i = 0; i < e; ++i) xr[i] += orow[i];
-      LayerNormRow(xr, e, layer.ln2w.data(), layer.ln2b.data(), xr, 1e-12f);
-    }
-    if (!readStream_) releaseMatrix(layer.attnW, layer.fcProjW);
-  }
-  for (size_t b = 0; b < B; ++b) {
-    std::copy_n(x.data() + static_cast<size_t>(seqStart[b]) * e, e, buf.headIn.data() + b * static_cast<size_t>(e));
-  }
-  if (readStream_ && !loadQ4Matrix(head.headW, layerBuf, headWView)) return {};
-  matMul(buf.headIn.data(), static_cast<int>(B), readStream_ ? headWView : head.headW, head.headB, buf.headOut.data(),
-         &buf.widened);
-  applyGelu(buf.headOut.data(), B * static_cast<size_t>(e));
-  for (size_t b = 0; b < B; ++b) {
-    LayerNormRow(buf.headOut.data() + b * static_cast<size_t>(e), e, head.headLnW.data(), head.headLnB.data(),
-                 maskedA.data() + b * static_cast<size_t>(e), 1e-12f);
-  }
-#else
-  const int maxPool = std::min(Pool::Shared().maxThreads(), cancel ? kWideThreads : kDefaultThreads);
-  const int chunks = totalRows <= 1 ? 1 : maxPool;
-  const int colAlign = 32;
-  constexpr int kStagesPerLayer = 7;
-  BurstStages stages(1 + layers_ * kStagesPerLayer + 2);
-  std::atomic<bool> stale{false}, timedOut{false}, ioFailed{false};
-  std::vector<float>& headInBatch = buf.headIn;
-  std::vector<float>& headOutBatch = buf.headOut;
-  ScratchBuffer<uint8_t> layerBuf(readStream_ ? maxLayerQ4Bytes() : 0);
-  Layer layerView;
-  WeightMatrix headWView;
-
-  Pool::Shared().runBurst(chunks, [&] {
-    int stage = 0;
-    std::vector<float> localWeights(static_cast<size_t>(context_));
-
-    stages.run(stage++, chunks, [&](int c) {
-      if (c == 0 && readStream_ && !loadQ4Layer(blocks_[0], layerBuf, layerView)) {
-        ioFailed.store(true, std::memory_order_relaxed);
+    auto applyGelu = [&](float* values, size_t count) {
+      for (size_t off = 0; off < count; off += buf.widened.size()) {
+        const int hCount = static_cast<int>(std::min(buf.widened.size(), count - off));
+        float* slice = values + off;
+        for (int i = 0; i < hCount; ++i) {
+          const float v = slice[i];
+          buf.widened[i] = kGeluSqrt2OverPi * (v + kGeluCoeff * v * v * v);
+        }
+        vvtanhf(buf.widened.data(), buf.widened.data(), &hCount);
+        for (int i = 0; i < hCount; ++i) slice[i] *= 0.5f * (1.0f + buf.widened[i]);
       }
-      const auto [rFrom, rTo] = ThreadRange(totalRows, c, chunks, 1);
-      for (int r = rFrom; r < rTo; ++r) {
-        float* xr = x.data() + static_cast<size_t>(r) * e;
-        float* ar = a.data() + static_cast<size_t>(r) * e;
-        LayerNormRow(xr, e, head.embLnW.data(), head.embLnB.data(), xr, 1e-12f);
-        std::copy_n(xr, e, ar);
-        scaleInput(ar, blocks_[0].attnW, 0, e);
-      }
-    });
-    if (ioFailed.load(std::memory_order_relaxed)) return;
-
+    };
+    WeightMatrix matView;
+    WeightMatrix headWView;
     for (int l = 0; l < layers_; ++l) {
+      if (cancel) {
+        if (cancel->isStale()) throw Cancelled{};
+        if (cancel->isBidirExpired()) throw BidirTimeout{};
+      }
       const Layer& layer = blocks_[l];
-      const WeightMatrix& curAttnW = readStream_ ? layerView.attnW : layer.attnW;
-      const WeightMatrix& curProjW = readStream_ ? layerView.projW : layer.projW;
-      const WeightMatrix& curFcW = readStream_ ? layerView.fcW : layer.fcW;
-      const WeightMatrix& curFcProjW = readStream_ ? layerView.fcProjW : layer.fcProjW;
-      const bool last = l + 1 == layers_;
-
-      stages.run(stage++, chunks, [&](int c) {
-        const auto [from, to] = ThreadRange(3 * e, c, chunks, colAlign);
-        matMulColsRange(a.data(), totalRows, e, 3 * e, curAttnW, layer.attnB, qkv, from, to);
-      });
-
-      stages.run(stage++, chunks, [&](int c) {
-        const auto [from, to] = ThreadRange(totalRows * heads_, c, chunks, 1);
-        for (int item = from; item < to; ++item) {
-          const int r = item / heads_;
-          const int h = item % heads_;
-          const int b = rowSeq[r], s0 = seqStart[b], len = seqLen[b];
+      if (readStream_ && !loadQ4Matrix(layer.attnW, layerBuf, matView)) return {};
+      matMul(x.data(), totalRows, readStream_ ? matView : layer.attnW, layer.attnB, qkv, &buf.widened);
+      for (int r = 0; r < totalRows; ++r) {
+        const int b = rowSeq[r], s0 = seqStart[b], len = seqLen[b];
+        for (int h = 0; h < heads_; ++h) {
           const float* qh = qkv + static_cast<size_t>(r) * 3 * e + static_cast<size_t>(h) * headSize;
           float most = -std::numeric_limits<float>::infinity();
           for (int k = 0; k < len; ++k) {
             const float* kh = qkv + static_cast<size_t>(s0 + k) * 3 * e + e + static_cast<size_t>(h) * headSize;
             float sc = DotProduct(qh, kh, headSize) * invSqrtHead;
-            localWeights[k] = sc;
+            buf.weights[k] = sc;
             most = std::max(most, sc);
           }
           float sum = 0.0f;
-          for (int k = 0; k < len; ++k) sum += localWeights[k] = std::exp(localWeights[k] - most);
+          for (int k = 0; k < len; ++k) sum += buf.weights[k] = std::exp(buf.weights[k] - most);
           const float invSum = 1.0f / sum;
           float* o = attended + static_cast<size_t>(r) * e + static_cast<size_t>(h) * headSize;
           std::fill(o, o + headSize, 0.0f);
           for (int k = 0; k < len; ++k) {
             const float* vh = qkv + static_cast<size_t>(s0 + k) * 3 * e + 2 * e + static_cast<size_t>(h) * headSize;
-            AddScaled(o, vh, localWeights[k] * invSum, headSize);
+            AddScaled(o, vh, buf.weights[k] * invSum, headSize);
           }
-          scaleInput(attended + static_cast<size_t>(r) * e, layer.projW, h * headSize, (h + 1) * headSize);
         }
-      });
+      }
+      if (readStream_ && !loadQ4Matrix(layer.projW, layerBuf, matView)) return {};
+      matMul(attended, totalRows, readStream_ ? matView : layer.projW, layer.projB, out.data(), &buf.widened);
+      for (int r = 0; r < totalRows; ++r) {
+        float* xr = x.data() + static_cast<size_t>(r) * e;
+        const float* orow = out.data() + static_cast<size_t>(r) * e;
+        for (int i = 0; i < e; ++i) xr[i] += orow[i];
+        LayerNormRow(xr, e, layer.ln1w.data(), layer.ln1b.data(), xr, 1e-12f);
+      }
+      if (readStream_ && !loadQ4Matrix(layer.fcW, layerBuf, matView)) return {};
+      matMul(x.data(), totalRows, readStream_ ? matView : layer.fcW, layer.fcB, hidden.data(), &buf.widened);
+      applyGelu(hidden.data(), static_cast<size_t>(totalRows) * 4 * e);
+      if (readStream_ && !loadQ4Matrix(layer.fcProjW, layerBuf, matView)) return {};
+      matMul(hidden.data(), totalRows, readStream_ ? matView : layer.fcProjW, layer.fcProjB, out.data(), &buf.widened);
+      for (int r = 0; r < totalRows; ++r) {
+        float* xr = x.data() + static_cast<size_t>(r) * e;
+        const float* orow = out.data() + static_cast<size_t>(r) * e;
+        for (int i = 0; i < e; ++i) xr[i] += orow[i];
+        LayerNormRow(xr, e, layer.ln2w.data(), layer.ln2b.data(), xr, 1e-12f);
+      }
+      if (!readStream_) releaseMatrix(layer.attnW, layer.fcProjW);
+    }
+    for (size_t b = 0; b < chunkCount; ++b) {
+      std::copy_n(x.data() + static_cast<size_t>(seqStart[b]) * e, e, buf.headIn.data() + b * static_cast<size_t>(e));
+    }
+    if (readStream_ && !loadQ4Matrix(head.headW, layerBuf, headWView)) return {};
+    matMul(buf.headIn.data(), static_cast<int>(chunkCount), readStream_ ? headWView : head.headW, head.headB,
+           buf.headOut.data(), &buf.widened);
+    applyGelu(buf.headOut.data(), chunkCount * static_cast<size_t>(e));
+    for (size_t b = 0; b < chunkCount; ++b) {
+      LayerNormRow(buf.headOut.data() + b * static_cast<size_t>(e), e, head.headLnW.data(), head.headLnB.data(),
+                   maskedA.data() + b * static_cast<size_t>(e), 1e-12f);
+    }
+#else
+    const int maxPool = std::min(Pool::Shared().maxThreads(), cancel ? kWideThreads : kDefaultThreads);
+    const int chunks = totalRows <= 1 ? 1 : maxPool;
+    const int colAlign = 32;
+    constexpr int kStagesPerLayer = 8;
+    BurstStages stages(1 + layers_ * kStagesPerLayer + 2);
+    std::atomic<bool> stale{false}, timedOut{false}, ioFailed{false};
+    std::vector<float>& headInBatch = buf.headIn;
+    std::vector<float>& headOutBatch = buf.headOut;
+    WeightMatrix matView;
+    WeightMatrix headWView;
+
+    Pool::Shared().runBurst(chunks, [&] {
+      int stage = 0;
+      std::vector<float> localWeights(static_cast<size_t>(context_));
 
       stages.run(stage++, chunks, [&](int c) {
-        const auto [from, to] = ThreadRange(e, c, chunks, colAlign);
-        matMulColsRange(attended, totalRows, e, e, curProjW, layer.projB, out.data(), from, to);
-      });
-
-      stages.run(stage++, chunks, [&](int c) {
+        if (c == 0 && readStream_ && !loadQ4Matrix(blocks_[0].attnW, layerBuf, matView)) {
+          ioFailed.store(true, std::memory_order_release);
+        }
         const auto [rFrom, rTo] = ThreadRange(totalRows, c, chunks, 1);
         for (int r = rFrom; r < rTo; ++r) {
           float* xr = x.data() + static_cast<size_t>(r) * e;
           float* ar = a.data() + static_cast<size_t>(r) * e;
-          const float* orow = out.data() + static_cast<size_t>(r) * e;
-          for (int i = 0; i < e; ++i) xr[i] += orow[i];
-          LayerNormRow(xr, e, layer.ln1w.data(), layer.ln1b.data(), xr, 1e-12f);
+          LayerNormRow(xr, e, head.embLnW.data(), head.embLnB.data(), xr, 1e-12f);
           std::copy_n(xr, e, ar);
-          scaleInput(ar, layer.fcW, 0, e);
+          scaleInput(ar, blocks_[0].attnW, 0, e);
         }
       });
+      if (ioFailed.load(std::memory_order_acquire)) return;
 
-      stages.run(stage++, chunks, [&](int c) {
-        const auto [from, to] = ThreadRange(4 * e, c, chunks, colAlign);
-        matMulColsRange(a.data(), totalRows, e, 4 * e, curFcW, layer.fcB, hidden.data(), from, to);
-        if (from < to) {
-          for (int r = 0; r < totalRows; ++r) {
-            float* row = hidden.data() + static_cast<size_t>(r) * 4 * e;
-            GeluRange(row + from, to - from);
-            scaleInput(row, layer.fcProjW, from, to);
+      for (int l = 0; l < layers_; ++l) {
+        const Layer& layer = blocks_[l];
+        const bool last = l + 1 == layers_;
+
+        stages.run(stage++, chunks, [&](int c) {
+          const auto [from, to] = ThreadRange(3 * e, c, chunks, colAlign);
+          matMulColsRange(a.data(), totalRows, e, 3 * e, readStream_ ? matView : layer.attnW, layer.attnB, qkv, from, to);
+        });
+
+        stages.run(stage++, chunks, [&](int c) {
+          if (c == 0 && readStream_ && !loadQ4Matrix(layer.projW, layerBuf, matView)) {
+            ioFailed.store(true, std::memory_order_release);
           }
+          const auto [from, to] = ThreadRange(totalRows * heads_, c, chunks, 1);
+          for (int item = from; item < to; ++item) {
+            const int r = item / heads_;
+            const int h = item % heads_;
+            const int b = rowSeq[r], s0 = seqStart[b], len = seqLen[b];
+            const float* qh = qkv + static_cast<size_t>(r) * 3 * e + static_cast<size_t>(h) * headSize;
+            float most = -std::numeric_limits<float>::infinity();
+            for (int k = 0; k < len; ++k) {
+              const float* kh = qkv + static_cast<size_t>(s0 + k) * 3 * e + e + static_cast<size_t>(h) * headSize;
+              float sc = DotProduct(qh, kh, headSize) * invSqrtHead;
+              localWeights[k] = sc;
+              most = std::max(most, sc);
+            }
+            float sum = 0.0f;
+            for (int k = 0; k < len; ++k) sum += localWeights[k] = std::exp(localWeights[k] - most);
+            const float invSum = 1.0f / sum;
+            float* o = attended + static_cast<size_t>(r) * e + static_cast<size_t>(h) * headSize;
+            std::fill(o, o + headSize, 0.0f);
+            for (int k = 0; k < len; ++k) {
+              const float* vh = qkv + static_cast<size_t>(s0 + k) * 3 * e + 2 * e + static_cast<size_t>(h) * headSize;
+              AddScaled(o, vh, localWeights[k] * invSum, headSize);
+            }
+            scaleInput(attended + static_cast<size_t>(r) * e, layer.projW, h * headSize, (h + 1) * headSize);
+          }
+        });
+        if (ioFailed.load(std::memory_order_acquire)) return;
+
+        stages.run(stage++, chunks, [&](int c) {
+          const auto [from, to] = ThreadRange(e, c, chunks, colAlign);
+          matMulColsRange(attended, totalRows, e, e, readStream_ ? matView : layer.projW, layer.projB, out.data(), from, to);
+        });
+
+        stages.run(stage++, chunks, [&](int c) {
+          if (c == 0 && readStream_ && !loadQ4Matrix(layer.fcW, layerBuf, matView)) {
+            ioFailed.store(true, std::memory_order_release);
+          }
+          const auto [rFrom, rTo] = ThreadRange(totalRows, c, chunks, 1);
+          for (int r = rFrom; r < rTo; ++r) {
+            float* xr = x.data() + static_cast<size_t>(r) * e;
+            float* ar = a.data() + static_cast<size_t>(r) * e;
+            const float* orow = out.data() + static_cast<size_t>(r) * e;
+            for (int i = 0; i < e; ++i) xr[i] += orow[i];
+            LayerNormRow(xr, e, layer.ln1w.data(), layer.ln1b.data(), xr, 1e-12f);
+            std::copy_n(xr, e, ar);
+            scaleInput(ar, layer.fcW, 0, e);
+          }
+        });
+        if (ioFailed.load(std::memory_order_acquire)) return;
+
+        stages.run(stage++, chunks, [&](int c) {
+          const auto [from, to] = ThreadRange(4 * e, c, chunks, colAlign);
+          matMulColsRange(a.data(), totalRows, e, 4 * e, readStream_ ? matView : layer.fcW, layer.fcB, hidden.data(), from, to);
+          if (from < to) {
+            for (int r = 0; r < totalRows; ++r) {
+              float* row = hidden.data() + static_cast<size_t>(r) * 4 * e;
+              GeluRange(row + from, to - from);
+              scaleInput(row, layer.fcProjW, from, to);
+            }
+          }
+        });
+
+        stages.run(stage++, chunks, [&](int c) {
+          if (c == 0 && readStream_ && !loadQ4Matrix(layer.fcProjW, layerBuf, matView)) {
+            ioFailed.store(true, std::memory_order_release);
+          }
+        });
+        if (ioFailed.load(std::memory_order_acquire)) return;
+
+        stages.run(stage++, chunks, [&](int c) {
+          const auto [from, to] = ThreadRange(e, c, chunks, colAlign);
+          matMulColsRange(hidden.data(), totalRows, 4 * e, e, readStream_ ? matView : layer.fcProjW, layer.fcProjB, out.data(), from, to);
+        });
+
+        stages.run(stage++, chunks, [&](int c) {
+          const auto [rFrom, rTo] = ThreadRange(totalRows, c, chunks, 1);
+          for (int r = rFrom; r < rTo; ++r) {
+            float* xr = x.data() + static_cast<size_t>(r) * e;
+            const float* orow = out.data() + static_cast<size_t>(r) * e;
+            for (int i = 0; i < e; ++i) xr[i] += orow[i];
+            LayerNormRow(xr, e, layer.ln2w.data(), layer.ln2b.data(), xr, 1e-12f);
+            if (!last) {
+              float* ar = a.data() + static_cast<size_t>(r) * e;
+              std::copy_n(xr, e, ar);
+              scaleInput(ar, blocks_[l + 1].attnW, 0, e);
+            } else {
+              const int b = rowSeq[r];
+              if (r == seqStart[b]) {
+                float* hi = headInBatch.data() + static_cast<size_t>(b) * e;
+                std::copy_n(xr, e, hi);
+                scaleInput(hi, head.headW, 0, e);
+              }
+            }
+          }
+          if (c == 0) {
+            if (readStream_) {
+              if (!last) {
+                if (!loadQ4Matrix(blocks_[l + 1].attnW, layerBuf, matView)) ioFailed.store(true, std::memory_order_release);
+              } else {
+                if (!loadQ4Matrix(head.headW, layerBuf, headWView)) ioFailed.store(true, std::memory_order_release);
+              }
+            } else {
+              releaseMatrix(layer.attnW, layer.fcProjW);
+              if (!last) {
+                populateMatrix(blocks_[l + 1].attnW, blocks_[l + 1].fcProjW);
+              } else {
+                populateMatrix(head.headW, head.headW);
+              }
+            }
+            if (cancel) {
+              if (cancel->isStale()) stale.store(true, std::memory_order_release);
+              else if (cancel->isBidirExpired()) timedOut.store(true, std::memory_order_release);
+            }
+          }
+        });
+        if (stale.load(std::memory_order_acquire) || timedOut.load(std::memory_order_acquire) ||
+            ioFailed.load(std::memory_order_acquire)) {
+          return;
         }
-      });
+      }
 
       stages.run(stage++, chunks, [&](int c) {
         const auto [from, to] = ThreadRange(e, c, chunks, colAlign);
-        matMulColsRange(hidden.data(), totalRows, 4 * e, e, curFcProjW, layer.fcProjB, out.data(), from, to);
+        matMulColsRange(headInBatch.data(), static_cast<int>(chunkCount), e, e, readStream_ ? headWView : head.headW,
+                        head.headB, headOutBatch.data(), from, to);
       });
-
       stages.run(stage++, chunks, [&](int c) {
-        const auto [rFrom, rTo] = ThreadRange(totalRows, c, chunks, 1);
-        for (int r = rFrom; r < rTo; ++r) {
-          float* xr = x.data() + static_cast<size_t>(r) * e;
-          const float* orow = out.data() + static_cast<size_t>(r) * e;
-          for (int i = 0; i < e; ++i) xr[i] += orow[i];
-          LayerNormRow(xr, e, layer.ln2w.data(), layer.ln2b.data(), xr, 1e-12f);
-          if (!last) {
-            float* ar = a.data() + static_cast<size_t>(r) * e;
-            std::copy_n(xr, e, ar);
-            scaleInput(ar, blocks_[l + 1].attnW, 0, e);
-          } else {
-            const int b = rowSeq[r];
-            if (r == seqStart[b]) {
-              float* hi = headInBatch.data() + static_cast<size_t>(b) * e;
-              std::copy_n(xr, e, hi);
-              scaleInput(hi, head.headW, 0, e);
-            }
-          }
-        }
-        if (c == 0) {
-          if (readStream_) {
-            if (!last) {
-              if (!loadQ4Layer(blocks_[l + 1], layerBuf, layerView)) ioFailed.store(true, std::memory_order_relaxed);
-            } else {
-              if (!loadQ4Matrix(head.headW, layerBuf, headWView)) ioFailed.store(true, std::memory_order_relaxed);
-            }
-          } else {
-            releaseMatrix(layer.attnW, layer.fcProjW);
-            if (!last) {
-              populateMatrix(blocks_[l + 1].attnW, blocks_[l + 1].fcProjW);
-            } else {
-              populateMatrix(head.headW, head.headW);
-            }
-          }
-          if (cancel) {
-            if (cancel->isStale()) stale.store(true, std::memory_order_relaxed);
-            else if (cancel->isBidirExpired()) timedOut.store(true, std::memory_order_relaxed);
-          }
+        if (c == 0 && !readStream_) releaseMatrix(head.headW, head.headW);
+        const auto [bFrom, bTo] = ThreadRange(static_cast<int>(chunkCount), c, chunks, 1);
+        for (int b = bFrom; b < bTo; ++b) {
+          float* ho = headOutBatch.data() + static_cast<size_t>(b) * e;
+          GeluRange(ho, e);
+          LayerNormRow(ho, e, head.headLnW.data(), head.headLnB.data(), maskedA.data() + static_cast<size_t>(b) * e,
+                       1e-12f);
         }
       });
-      if (stale.load(std::memory_order_relaxed) || timedOut.load(std::memory_order_relaxed) ||
-          ioFailed.load(std::memory_order_relaxed)) {
-        return;
-      }
-    }
-
-    stages.run(stage++, chunks, [&](int c) {
-      const auto [from, to] = ThreadRange(e, c, chunks, colAlign);
-      matMulColsRange(headInBatch.data(), static_cast<int>(B), e, e, readStream_ ? headWView : head.headW,
-                      head.headB, headOutBatch.data(), from, to);
     });
-    stages.run(stage++, chunks, [&](int c) {
-      if (c == 0 && !readStream_) releaseMatrix(head.headW, head.headW);
-      const auto [bFrom, bTo] = ThreadRange(static_cast<int>(B), c, chunks, 1);
-      for (int b = bFrom; b < bTo; ++b) {
-        float* ho = headOutBatch.data() + static_cast<size_t>(b) * e;
-        GeluRange(ho, e);
-        LayerNormRow(ho, e, head.headLnW.data(), head.headLnB.data(), maskedA.data() + static_cast<size_t>(b) * e,
-                     1e-12f);
-      }
-    });
-  });
-  if (stale.load(std::memory_order_relaxed)) throw Cancelled{};
-  if (timedOut.load(std::memory_order_relaxed)) throw BidirTimeout{};
-  if (ioFailed.load(std::memory_order_relaxed)) return {};
+    if (stale.load(std::memory_order_acquire)) throw Cancelled{};
+    if (timedOut.load(std::memory_order_acquire)) throw BidirTimeout{};
+    if (ioFailed.load(std::memory_order_acquire)) return {};
 #endif
 
-  std::vector<double> results(B, 0.0);
-  for (size_t b = 0; b < B; ++b) {
-    const float* clsH = maskedA.data() + b * static_cast<size_t>(e);
-    const double rSeq = static_cast<double>(DotProduct(clsH, head.clsProjW.data(), e)) + static_cast<double>(head.clsProjB);
-    const int cs = compStarts[b];
-    const int cl = std::min(compLens[b], std::max(0, seqLen[b] - cs));
-    double rTokSum = 0.0;
-    for (int j = 0; j < cl; ++j) {
-      const float* hj = x.data() + static_cast<size_t>(seqStart[b] + cs + j) * e;
-      rTokSum += static_cast<double>(DotProduct(hj, head.rtdProjW.data(), e)) + static_cast<double>(head.rtdProjB);
+    for (size_t b = 0; b < chunkCount; ++b) {
+      const float* clsH = maskedA.data() + b * static_cast<size_t>(e);
+      const double rSeq = static_cast<double>(DotProduct(clsH, head.clsProjW.data(), e)) + static_cast<double>(head.clsProjB);
+      const int cs = compStarts[chunkStart + b];
+      const int cl = std::min(compLens[chunkStart + b], std::max(0, seqLen[b] - cs));
+      double rTokSum = 0.0;
+      for (int j = 0; j < cl; ++j) {
+        const float* hj = x.data() + static_cast<size_t>(seqStart[b] + cs + j) * e;
+        rTokSum += static_cast<double>(DotProduct(hj, head.rtdProjW.data(), e)) + static_cast<double>(head.rtdProjB);
+      }
+      results[chunkStart + b] = rSeq + rTokSum / std::sqrt(static_cast<double>(std::max(1, cl)));
     }
-    results[b] = rSeq + rTokSum / std::sqrt(static_cast<double>(std::max(1, cl)));
+    chunkStart += chunkCount;
   }
   return results;
 }

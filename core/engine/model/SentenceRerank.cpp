@@ -99,8 +99,7 @@ void LatticeDecoder::Rerank::run(std::vector<bool>& doubtful, std::vector<Senten
   bidirConfirmedBest_ = false;
   multiStageRan_ = false;
   applyBidirectional();
-  applyRewardReranker();
-  applyPKBPEReranker();
+  applyJointRewardAndPkbpe();
   const double swapMargin = multiStageRan_ ? kMultiStageSwapMargin : kSentenceSwapMargin;
   size_t chosen = best_;
   if (decoder_.bigram_ && best_ != walkScored_ &&
@@ -1308,13 +1307,16 @@ bool LatticeDecoder::Rerank::applyPhoneticBidirectional(const SentenceModel& bid
 
   // Pass 2: Mask-Predict iterative confidence refinement.
   std::vector<std::vector<double>> p2hLp = p1;
+  bool allLockedP1 = false;
   {
     const double refineMarginLog10 = kP2hRefineMargin / std::log(10.0);
     std::vector<uint32_t> seq2 = seq;
     std::vector<bool> locked(n, false);
     size_t numLocked = 0;
+    size_t numMaskedTotal = 0;
     for (size_t j = 0; j < n; ++j) {
       if (!isMaskedUnit[j] || candTokens[j].empty()) continue;
+      ++numMaskedTotal;
       double best1 = -INFINITY, best2 = -INFINITY;
       uint32_t bestTok = candTokens[j][0];
       for (size_t k = 0; k < candTokens[j].size(); ++k) {
@@ -1333,7 +1335,8 @@ bool LatticeDecoder::Rerank::applyPhoneticBidirectional(const SentenceModel& bid
         ++numLocked;
       }
     }
-    if (numLocked > 0) {
+    allLockedP1 = (numMaskedTotal > 0 && numLocked == numMaskedTotal);
+    if (numLocked > 0 && !allLockedP1) {
       try {
         auto p2 = bidir.scorePhoneticSequence(seq2, zyIds, compStart, candTokens,
                                               decoder_.sentenceCache_.cancel, &decoder_.sentenceCache_.scratch);
@@ -1489,19 +1492,22 @@ bool LatticeDecoder::Rerank::applyPhoneticBidirectional(const SentenceModel& bid
     if (!dp[n].empty()) {
       std::sort(dp[n].begin(), dp[n].end(),
                 [](const P2hBeam& a, const P2hBeam& b) { return a.rankScore > b.rankScore; });
-      std::unordered_set<std::u32string> seenEnd;
+      const bool skipInject = allLockedP1 && dp[n][0].text == uniquePaths_[scored_[best_]].text;
       Trials p2hTrials;
-      for (P2hBeam& st : dp[n]) {
-        if (!seenEnd.insert(st.text).second) continue;
-        if (seenText_.count(st.text)) continue;
-        if (!honorsProtected(st.indices)) continue;
-        std::optional<Tokens> toks = encode(st.text);
-        if (!toks) continue;
-        addPrefix(*toks);
-        const double adj = walkScoreOf(st.indices) - rareSwaps(st.indices);
-        p2hTrials.paths.push_back({adj, std::move(st.indices), std::move(st.text)});
-        p2hTrials.tokens.push_back(std::move(*toks));
-        if (p2hTrials.paths.size() >= kP2hInject) break;
+      if (!skipInject) {
+        std::unordered_set<std::u32string> seenEnd;
+        for (P2hBeam& st : dp[n]) {
+          if (!seenEnd.insert(st.text).second) continue;
+          if (seenText_.count(st.text)) continue;
+          if (!honorsProtected(st.indices)) continue;
+          std::optional<Tokens> toks = encode(st.text);
+          if (!toks) continue;
+          addPrefix(*toks);
+          const double adj = walkScoreOf(st.indices) - rareSwaps(st.indices);
+          p2hTrials.paths.push_back({adj, std::move(st.indices), std::move(st.text)});
+          p2hTrials.tokens.push_back(std::move(*toks));
+          if (p2hTrials.paths.size() >= kP2hInject) break;
+        }
       }
       if (!p2hTrials.paths.empty()) {
         std::vector<double> plm =
@@ -1859,117 +1865,172 @@ void LatticeDecoder::Rerank::applyCandidateScoreDeltas(const std::vector<size_t>
   best_ = newBest;
 }
 
-void LatticeDecoder::Rerank::applyRewardReranker() {
+void LatticeDecoder::Rerank::applyJointRewardAndPkbpe() {
   const SentenceModel* reward = decoder_.reward_.get();
-  if (!reward || !reward->isRewardReranker() || scored_.size() < 2) return;
-  walk_.checkCancel();
-
-  constexpr double kRewardWeight = 1.5;
-  constexpr double kRewardGap = 8.0;
-  constexpr size_t kRewardTopK = 6;
-  constexpr size_t kRewardCtx = 48;
-
-  std::vector<size_t> cands;
-  cands.reserve(scored_.size());
-  for (size_t si = 0; si < scored_.size(); ++si) {
-    if (si == best_ || fused_[best_] - fused_[si] <= kRewardGap) cands.push_back(si);
-  }
-  if (cands.size() < 2) return;
-  std::sort(cands.begin(), cands.end(), [&](size_t a, size_t b) {
-    if (a == best_ || b == best_) return a == best_ && b != best_;
-    return fused_[a] > fused_[b];
-  });
-  if (cands.size() > kRewardTopK) cands.resize(kRewardTopK);
-
-  const std::vector<uint32_t> leftAll = decoder_.tokensBefore(*reward);
-  std::vector<std::vector<uint32_t>> seqs;
-  std::vector<int> compStarts, compLens;
-  seqs.reserve(cands.size());
-  compStarts.reserve(cands.size());
-  compLens.reserve(cands.size());
-  for (size_t si : cands) {
-    const std::u32string& txt = uniquePaths_[scored_[si]].text;
-    const int cl = static_cast<int>(txt.size());
-    if (cl <= 0 || cl > reward->context() - 2) return;
-    const int maxC = std::min<int>(static_cast<int>(kRewardCtx), reward->context() - cl - 3);
-    std::vector<uint32_t> seq;
-    seq.reserve(static_cast<size_t>(cl + std::max(0, maxC) + 3));
-    seq.push_back(SentenceModel::kStartToken);
-    int cs = 1;
-    if (!leftAll.empty() && maxC > 0) {
-      const size_t take = std::min(leftAll.size(), static_cast<size_t>(maxC));
-      seq.insert(seq.end(), leftAll.end() - static_cast<ptrdiff_t>(take), leftAll.end());
-      seq.push_back(SentenceModel::kEndToken);
-      cs = static_cast<int>(seq.size());
-    }
-    for (size_t j = 0; j < txt.size(); ++j) {
-      auto tid = reward->tokenId(txt[j]);
-      seq.push_back(tid ? *tid : UnreadToken(txt, j));
-    }
-    seq.push_back(SentenceModel::kEndToken);
-    seqs.push_back(std::move(seq));
-    compStarts.push_back(cs);
-    compLens.push_back(cl);
-  }
-  if (decoder_.sentenceCache_.cancel && decoder_.sentenceCache_.cancel->isBidirExpired()) return;
-
-  std::vector<double> scores;
-  try {
-    scores = reward->scoreSequenceRewards(seqs, compStarts, compLens, decoder_.sentenceCache_.cancel,
-                                          &decoder_.sentenceCache_.scratch);
-  } catch (const BidirTimeout&) {
-    return;
-  }
-  applyCandidateScoreDeltas(cands, scores, kRewardWeight);
-}
-
-void LatticeDecoder::Rerank::applyPKBPEReranker() {
   const PKBPEModel* pkbpe = decoder_.pkbpe_.get();
-  if (!pkbpe || !pkbpe->isLoaded() || scored_.size() < 2) return;
+  const bool hasRr = reward && reward->isRewardReranker();
+  const bool hasBpe = pkbpe && pkbpe->isLoaded();
+  if ((!hasRr && !hasBpe) || scored_.size() < 2) return;
   walk_.checkCancel();
 
-  constexpr double kPkbpeWeight = 1.5;
-  constexpr double kPkbpeTrigger = 6.0;
-  constexpr double kPkbpeGap = 10.0;
-  constexpr size_t kPkbpeTopK = 6;
+  const bool hasCtx = !decoder_.rawTextBefore().empty();
+  const bool hasDualRw = hasBpe && pkbpe->hasRewardHead();
 
+  constexpr size_t kJointTopK = 6;
+  constexpr size_t kRewardCtx = 48;
+  const double candGap = hasBpe ? 10.0 : 8.0;
+
+  double rrTrigger = 0.0, wRr = 0.0, rrUncertainGap = 0.0;
+  double bpeTrigger = 0.0, wBpe = 0.0, wDualRw = 0.0;
+  if (hasRr && hasBpe) {
+    rrTrigger = 6.0;
+    bpeTrigger = 4.0;
+    rrUncertainGap = 2.0;
+    if (hasDualRw) {
+      wRr = hasCtx ? 1.35 : 0.8;
+      wBpe = hasCtx ? 2.5 : 1.5;
+      wDualRw = 0.5;
+    } else {
+      wRr = hasCtx ? 1.35 : 1.5;
+      wBpe = hasCtx ? 2.2 : 1.6;
+    }
+  } else if (hasBpe) {
+    bpeTrigger = 6.0;
+    if (hasDualRw) {
+      wBpe = hasCtx ? 1.8 : 2.1;
+      wDualRw = 0.8;
+    } else {
+      wBpe = 1.5;
+    }
+  } else {
+    rrTrigger = 8.0;
+    wRr = 1.5;
+  }
+
+  // Snapshot unmodified top-K candidates from U16+B24 so Stage 3 cannot starve or evict Stage 4.
   std::vector<size_t> cands;
   cands.reserve(scored_.size());
   double secondBest = -INFINITY;
   for (size_t si = 0; si < scored_.size(); ++si) {
     if (si != best_ && fused_[si] > secondBest) secondBest = fused_[si];
-    if (si == best_ || fused_[best_] - fused_[si] <= kPkbpeGap) cands.push_back(si);
+    if (si == best_ || fused_[best_] - fused_[si] <= candGap) cands.push_back(si);
   }
   if (cands.size() < 2) return;
-  if (fused_[best_] - secondBest > kPkbpeTrigger) return;
-
+  const double baseMargin = fused_[best_] - secondBest;
   std::sort(cands.begin(), cands.end(), [&](size_t a, size_t b) {
     if (a == best_ || b == best_) return a == best_ && b != best_;
     return fused_[a] > fused_[b];
   });
-  if (cands.size() > kPkbpeTopK) cands.resize(kPkbpeTopK);
+  if (cands.size() > kJointTopK) cands.resize(kJointTopK);
 
-  std::vector<std::string> candStrs;
-  candStrs.reserve(cands.size());
-  for (size_t si : cands) {
-    const std::u32string& txt = uniquePaths_[scored_[si]].text;
-    std::string utf8;
-    utf8.reserve(txt.size() * 3);
-    for (char32_t cp : txt) AppendUtf8(utf8, static_cast<uint32_t>(cp));
-    candStrs.push_back(std::move(utf8));
+  std::vector<double> rrScores;
+  bool rrDisagreed = false;
+  bool rrUncertain = false;
+  if (hasRr && baseMargin <= rrTrigger) {
+    if (decoder_.sentenceCache_.cancel && decoder_.sentenceCache_.cancel->isBidirExpired()) return;
+    const std::vector<uint32_t> leftAll = decoder_.tokensBefore(*reward);
+    std::vector<std::vector<uint32_t>> seqs;
+    std::vector<int> compStarts, compLens;
+    seqs.reserve(cands.size());
+    compStarts.reserve(cands.size());
+    compLens.reserve(cands.size());
+    bool valid = true;
+    for (size_t si : cands) {
+      const std::u32string& txt = uniquePaths_[scored_[si]].text;
+      const int cl = static_cast<int>(txt.size());
+      if (cl <= 0 || cl > reward->context() - 2) {
+        valid = false;
+        break;
+      }
+      const int maxC = std::min<int>(static_cast<int>(kRewardCtx), reward->context() - cl - 3);
+      std::vector<uint32_t> seq;
+      seq.reserve(static_cast<size_t>(cl + std::max(0, maxC) + 3));
+      seq.push_back(SentenceModel::kStartToken);
+      int cs = 1;
+      if (!leftAll.empty() && maxC > 0) {
+        const size_t take = std::min(leftAll.size(), static_cast<size_t>(maxC));
+        seq.insert(seq.end(), leftAll.end() - static_cast<ptrdiff_t>(take), leftAll.end());
+        seq.push_back(SentenceModel::kEndToken);
+        cs = static_cast<int>(seq.size());
+      }
+      for (size_t j = 0; j < txt.size(); ++j) {
+        auto tid = reward->tokenId(txt[j]);
+        seq.push_back(tid ? *tid : UnreadToken(txt, j));
+      }
+      seq.push_back(SentenceModel::kEndToken);
+      seqs.push_back(std::move(seq));
+      compStarts.push_back(cs);
+      compLens.push_back(cl);
+    }
+    if (valid) {
+      try {
+        rrScores = reward->scoreSequenceRewards(seqs, compStarts, compLens, decoder_.sentenceCache_.cancel,
+                                                &decoder_.sentenceCache_.scratch);
+      } catch (const BidirTimeout&) {
+        rrScores.clear();
+      }
+    }
+    if (rrScores.size() == cands.size()) {
+      size_t rrBestIdx = 0;
+      double top1 = -INFINITY, top2 = -INFINITY;
+      for (size_t i = 0; i < rrScores.size(); ++i) {
+        if (rrScores[i] > top1) {
+          top2 = top1;
+          top1 = rrScores[i];
+          rrBestIdx = i;
+        } else if (rrScores[i] > top2) {
+          top2 = rrScores[i];
+        }
+      }
+      rrDisagreed = (rrBestIdx != 0);
+      rrUncertain = ((top1 - top2) <= rrUncertainGap);
+    } else {
+      rrScores.clear();
+    }
   }
-  if (decoder_.sentenceCache_.cancel && decoder_.sentenceCache_.cancel->isBidirExpired()) return;
 
-  // Release SentenceModel's transient activation buffers before PKBPE allocates its own buffers.
-  releaseScratch();
+  // Conflict & uncertainty escalation: invoke PKBPE when baseMargin is close, RR disagreed, or RR is uncertain.
+  // If the bidirectional deadline expires before PKBPE starts, skip only PKBPE so completed rrScores still apply.
+  const bool bidirExpired = decoder_.sentenceCache_.cancel && decoder_.sentenceCache_.cancel->isBidirExpired();
+  const bool wantBpe = hasBpe && !bidirExpired && (baseMargin <= bpeTrigger || rrDisagreed || rrUncertain);
 
-  std::vector<double> scores;
-  try {
-    scores = pkbpe->scoreCandidates(decoder_.rawTextBefore(), candStrs, decoder_.sentenceCache_.cancel);
-  } catch (const BidirTimeout&) {
-    return;
+  std::vector<double> bpeLm, bpeRw;
+  if (wantBpe) {
+    std::vector<std::string> candStrs;
+    candStrs.reserve(cands.size());
+    for (size_t si : cands) {
+      const std::u32string& txt = uniquePaths_[scored_[si]].text;
+      std::string utf8;
+      utf8.reserve(txt.size() * 3);
+      for (char32_t cp : txt) AppendUtf8(utf8, static_cast<uint32_t>(cp));
+      candStrs.push_back(std::move(utf8));
+    }
+    // Release SentenceModel's transient activation buffers before PKBPE allocates its own buffers.
+    releaseScratch();
+    try {
+      auto dual = pkbpe->scoreCandidatesDual(decoder_.rawTextBefore(), candStrs, decoder_.sentenceCache_.cancel);
+      if (dual.lm.size() == cands.size()) bpeLm = std::move(dual.lm);
+      if (dual.reward.size() == cands.size()) bpeRw = std::move(dual.reward);
+    } catch (const BidirTimeout&) {
+      bpeLm.clear();
+      bpeRw.clear();
+    }
   }
-  applyCandidateScoreDeltas(cands, scores, kPkbpeWeight);
+
+  std::vector<double> joint(cands.size(), 0.0);
+  bool anyScored = false;
+  auto addNormalized = [&](const std::vector<double>& scores, double weight) {
+    const size_t n = scores.size();
+    if (n != joint.size() || weight <= 0.0) return;
+    const double mx = *std::max_element(scores.begin(), scores.end());
+    for (size_t i = 0; i < n; ++i) joint[i] += weight * (scores[i] - mx);
+    anyScored = true;
+  };
+  addNormalized(rrScores, wRr);
+  addNormalized(bpeLm, wBpe);
+  addNormalized(bpeRw, wDualRw);
+  if (!anyScored) return;
+  applyCandidateScoreDeltas(cands, joint, 1.0, /*shiftByMin=*/false, /*markMultiStage=*/true);
 }
 
 // Compare only the region that changed. A fluent suffix can mask an

@@ -145,10 +145,11 @@ class SentenceModel {
     };
     std::unordered_map<std::u32string, Node> nodes;
     // Per-node KV and output storage in contiguous ScratchBuffers so macOS/Windows/Linux return them on clear().
-    // Keys use symmetric per-head INT8 (4x smaller than float32, <0.0003 logit diff); values use FP16.
+    // Keys and Values both use symmetric per-head INT8 (4x smaller than float32, ~1e-3 logit diff).
     ScratchBuffer<int8_t> keySlab;       // slot * layers * embd
     ScratchBuffer<float> keyScaleSlab;   // slot * layers * heads
-    ScratchBuffer<uint16_t> valueSlab;   // slot * layers * embd, as halves (fp16)
+    ScratchBuffer<int8_t> valueSlab;     // slot * layers * embd
+    ScratchBuffer<float> valueScaleSlab; // slot * layers * heads
     ScratchBuffer<float> outputSlab;     // slot * embd, final hidden state predicting next token
     std::vector<uint32_t> freeSlots;
     uint32_t slotCount = 0;
@@ -160,7 +161,8 @@ class SentenceModel {
       nodes.clear();
       ScratchBuffer<int8_t>().swap(keySlab);
       ScratchBuffer<float>().swap(keyScaleSlab);
-      ScratchBuffer<uint16_t>().swap(valueSlab);
+      ScratchBuffer<int8_t>().swap(valueSlab);
+      ScratchBuffer<float>().swap(valueScaleSlab);
       ScratchBuffer<float>().swap(outputSlab);
       scratch.releaseAll();
       freeSlots.clear();
@@ -279,9 +281,8 @@ class SentenceModel {
   std::pair<size_t, size_t> weightByteRange(const WeightMatrix& w) const;
   bool dequantizeInt8RowAt(const WeightMatrix& w, uint32_t row, float* dst, std::vector<int8_t>& raw) const;
   bool readPosRow(const BidirectionalHead& head, int pos, float* dst) const;
-  bool loadQ4Layer(const Layer& src, ScratchBuffer<uint8_t>& buf, Layer& view) const;
   bool loadQ4Matrix(const WeightMatrix& src, ScratchBuffer<uint8_t>& buf, WeightMatrix& view) const;
-  size_t maxLayerQ4Bytes() const;
+  size_t maxMatrixQ4Bytes() const;
   // Readies input[begin..end) for the column kernels to multiply by `w`: once for each input, where it is produced.
   static void scaleInput(float* input, const WeightMatrix& w, int begin, int end);
   void matMul(const float* x, int rows, const WeightMatrix& weight, const std::vector<float>& bias, float* y,
@@ -304,9 +305,8 @@ class SentenceModel {
   std::vector<float> positionEmbedding_, lnfW_, lnfB_;
   std::vector<Layer> blocks_;
   std::unique_ptr<BidirectionalHead> bidir_;
-  std::vector<int8_t> rootKeys_;
-  std::vector<float> rootKeyScales_, rootOutput_;
-  std::vector<uint16_t> rootValues_;
+  std::vector<int8_t> rootKeys_, rootValues_;
+  std::vector<float> rootKeyScales_, rootValueScales_, rootOutput_;
   float rootLogSum_ = 0;
 
 };
