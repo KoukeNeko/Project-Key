@@ -865,7 +865,7 @@ void SettingsWindow::BuildJapanese() {
   japanese_ = Combo({"關閉", "羅馬字（shi：し）", "注音（ㄒㄧ：し）", "JIS かな（d：し）"});
   auto japanese = japanese_;
   auto japanesePrivate = Toggle(), japaneseTraditional = Toggle();
-  AddCard(page, "日文輸入（Beta）", "多一個「あ」模式：打羅馬字、注音或かな成假名與漢字，打錯中、日模式時按 Tab 轉換", japanese);
+  AddCard(page, "日文輸入（Beta）", "以羅馬字、注音或かな輸入日文，模式錯誤時可按 Tab 轉換", japanese);
   cards_[L"JapanesePrivate"] = AddCard(page, "日文隱私模式", "停用日文選字學習、打字統計和再變換", japanesePrivate);
   cards_[L"JapaneseTraditional"] = AddCard(page, "日文傳統變換", "先顯示假名，按空白鍵才轉換漢字", japaneseTraditional);
   Bind(japanese, L"Japanese", 0);
