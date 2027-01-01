@@ -177,7 +177,7 @@
 </tbody>
 </table></div>
 <p>語料中較少見的用法另有資料產生工具。<code>colloquial.py</code> 補充口語虛詞，<code>homophones.py</code> 平衡同音詞的出現次數，<code>engine_pairs.py</code> 找出引擎在沒有整句模型時的錯誤。<code>contrast.py</code> 以正確句與同音錯句成對訓練，目標更接近輸入法實際要做的選擇。</p>
-<p>發布的 <code>sentence.bin</code>、<code>bidir.bin</code> 與 <code>pkbpe.bin</code> 在主要訓練後還經過多階段蒸餾與對比微調（<code>modelsv3-2027-01-01</code> 為 0.22.0 三模型包，詳細來源與架構見 <code>MODELS-NOTICE.txt</code>）。</p>
+<p>發布的 <code>modelsv3-2027-01-01</code>（0.22.0 三模型包）中，<code>sentence.bin</code> 經引擎對齊之候選清單蒸餾、困難誤判回流微調與 WiSE-FT 加權平均（以 Group-32 INT4 儲存為 <code>PKSM0003</code>）；<code>bidir.bin</code> 與 <code>pkbpe.bin</code> 經多教師蒸餾、量化感知訓練（QAT）與 WiSE-FT 權重平均（詳細步驟與語料來源見 <code>MODELS-NOTICE.txt</code>）。<code>contrast.py</code> 為 <code>tools/lm-trainer</code> 內建的舊版同音混淆句成對微調工具。</p>
 <p><code>export.py</code> 將權重寫成引擎格式，可選 FP16 或每列對稱量化的 INT8。</p>
 <p>以 <code>train.sh</code> 留下的語料訓練小型模型的指令如下。<code>train.py</code> 沒有 CUDA 時會改用 CPU：</p>
 <pre><code>python3 -I tools/lm-trainer/prepare.py &lt;資料目錄&gt; &lt; tools/bigram-trainer/.cache/text-200000000.txt
