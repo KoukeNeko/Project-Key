@@ -573,6 +573,57 @@ void Controller::describeChoice(PanelContent& content) {
   }
 }
 
+void Controller::showCodePointInput() {
+  if (!codePoint_) return;
+  const std::string token = codePoint_->inlineText();
+  const uint32_t tokenUnits = Utf16Length(token);
+  Composition composition;
+  std::string inputWindowSpelling;
+  if (composer_->isEmpty()) {
+    composition.text = token;
+    composition.caret = tokenUnits;
+    composition.typed = token;
+    composition.typedCaret = tokenUnits;
+    composition.sentence = token;
+  } else {
+    PanelContent existing;
+    MarkedText marked = markText(std::nullopt, existing);
+    composition = Composition{ToUtf8(marked.text), marked.caret, 0, 0, replacing_};
+    if (romanized()) spell(composition);
+    if (roman_.preferred) {
+      composition = Composition{roman_.keys, Utf16Length(roman_.keys), 0, 0, replacing_};
+    }
+    const size_t insertAt = Utf8Bytes(composition.text, composition.caret);
+    composition.text.insert(insertAt, token);
+    composition.caret += tokenUnits;
+    composition.typed = composition.text;
+    composition.typedCaret = composition.caret;
+    std::string sentence;
+    for (const std::string& seg : existing.segments) sentence += seg;
+    const uint32_t proofCaret = marked.caret - static_cast<uint32_t>(marked.pending.size()) - marked.openGrowth;
+    const size_t sentenceAt = Utf8Bytes(sentence, proofCaret);
+    sentence.insert(sentenceAt, token);
+    composition.sentence = sentence;
+    inputWindowSpelling = std::move(sentence);
+  }
+  Composition shownInApp = composition;
+  if (env_.settings->flag(Setting::kInputWindow)) {
+    shownInApp.text = "\u3000";
+    shownInApp.caret = shownInApp.activeStart = shownInApp.activeLength = 0;
+  }
+  client_.setComposition(shownInApp);
+  replacing_ = 0;
+
+  PanelContent content;
+  content.columns = columns();
+  codePoint_->fillPanel(content);
+  if (env_.settings->flag(Setting::kInputWindow) && !inputWindowSpelling.empty()) {
+    content.spelling = std::move(inputWindowSpelling);
+  }
+  client_.hideHint();
+  showPanel(content);
+}
+
 void Controller::showSymbolKeyboard() {
   if (!symbolKeyboard_) return;
   PanelContent content;
@@ -599,6 +650,10 @@ void Controller::showSymbolKeyboard() {
 
 void Controller::refresh() {
   rowSegment_.reset();
+  if (codePoint_) {
+    showCodePointInput();
+    return;
+  }
   if (composer_->isEmpty()) {
     roman_ = {};
     choosing_ = false;

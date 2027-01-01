@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "controller/CodePointInput.h"
 #include "controller/CommitReview.h"
 #include "controller/DictationController.h"
 #include "controller/Environment.h"
@@ -164,7 +165,7 @@ class Controller {
     requireSettledRefine_ = true;
     incrementalRefine_ = incremental;
   }
-  bool canRefine() const { return !choosing_ && refinePending(); }
+  bool canRefine() const { return !choosing_ && !codePoint_ && refinePending(); }
   bool refinePending() const { return composer_->refinePending(); }
   void refine(bool synchronous = false);
   // Only from a deferred callback. Pipe servers must release their lock before waiting.
@@ -181,7 +182,7 @@ class Controller {
   // focus); refinePending() stays, so the next refine() or Enter reranks the composition anew.
   void dropRefine() { env_.refines->drop(std::exchange(refineGeneration_, 0)); }
 
-  bool isComposing() const { return lookup_.has_value() || !cangjieKeys_.empty() || !composer_->isEmpty(); }
+  bool isComposing() const { return lookup_.has_value() || codePoint_.has_value() || !cangjieKeys_.empty() || !composer_->isEmpty(); }
   // A syllable is still being typed: Space gives it tone 1.
   bool isTypingSyllable() const { return composer_->hasPendingReading(); }
   // The syllable being typed, its Zhuyin without a tone; empty when none is.
@@ -342,6 +343,11 @@ class Controller {
   void pickCangjie(int index);
   // Ends the code: its selected character goes to the app with send, or nothing does.
   void endCangjie(bool send);
+  std::optional<CodePointInput> codePoint_;
+  void openCodePointInput(CodePointInput::Encoding encoding);
+  void showCodePointInput();
+  void closeCodePointInput();
+  bool codePointKey(const KeyEvent& event);
   std::optional<SymbolKeyboardController> symbolKeyboard_;
   uint64_t symbolTableProblemVersion_ = 0;
   void openSymbolKeyboard();

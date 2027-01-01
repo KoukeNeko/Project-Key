@@ -219,6 +219,290 @@ int Span(const std::string& candidate) {
   return std::max(1, std::min(kMaxGridColumns, static_cast<int>((width + 1.5) / 2.4) + 1));
 }
 
+// #319: Microsoft Bopomofo-compatible Unicode (`u) and Big5 (`b) hexadecimal code-point input.
+void TestCodePointInput(const Environment& env) {
+  assert(DecodeBig5(0xA440) == 0x4E00);
+  assert(DecodeBig5(0xA14B) == 0x2026);
+  assert(DecodeBig5(0xA140) == 0x3000);
+  assert(DecodeBig5(0xA3E1) == 0x20AC);
+  assert(DecodeBig5(0xF9D6) == 0x7881);
+  assert(DecodeBig5(0xF9FE) == 0x2593);
+  assert(DecodeBig5(0x0000) == 0 && DecodeBig5(0xA17F) == 0 && DecodeBig5(0xFFFF) == 0);
+  // Windows CP950 maps 0xC6A1..0xC8FE to PUA; keep unmapped so Python's non-CP950 draft never leaks.
+  assert(DecodeBig5(0xC6A1) == 0 && DecodeBig5(0xC6E7) == 0 && DecodeBig5(0xC7FC) == 0 && DecodeBig5(0xC8FE) == 0);
+
+  MemorySettings prefs;
+  Environment local = env;
+  local.englishMode = false;
+  local.japaneseMode = false;
+  local.cangjieMode = false;
+  local.fullWidth = false;
+  local.userModel = NewUserModel();
+  local.settings = &prefs;
+  FakeClient host;
+  Controller ctrl(local, host);
+
+  auto numpadKey = [](char ch) {
+    KeyEvent ev = Press(std::string(1, ch));
+    ev.numpad = true;
+    return ev;
+  };
+
+  // Unicode: empty composition commits directly on Enter or Space, supporting 1..6 hex digits and SMP.
+  assert(ctrl.handleKey(Press("`")) && ctrl.handleKey(Press("u")));
+  assert(ctrl.isComposing() && ctrl.willHandleTab(false) && ctrl.willHandleTab(true));
+  assert(host.marked == "`u" && host.panelVisible && host.panel.rows.empty());
+  assert(Joined(host.panel.segments) == "Unicode  U+");
+  Type(ctrl, "2026");
+  assert(host.marked == "`u2026");
+  assert(host.panel.segments.size() == 2 && host.panel.segments[1] == "…" && host.panel.activeSegment == 1);
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)));
+  assert(host.committed == "…" && host.marked.empty() && !host.panelVisible && !ctrl.isComposing());
+
+  host.committed.clear();
+  Type(ctrl, "`u4e00");
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kSpace)) && host.committed == "一");
+
+  // Uppercase Shift+A..F, 5-6 digit SMP/Emoji, short code, leading zeros, hyphen, and framed whitespace.
+  host.committed.clear();
+  assert(ctrl.handleKey(Press("`")) && ctrl.handleKey(Press("u")));
+  assert(ctrl.handleKey(Press("1")) && ctrl.handleKey(Shifted("F")) && ctrl.handleKey(Press("6")) &&
+         ctrl.handleKey(Press("0")) && ctrl.handleKey(Press("0")) && ctrl.handleKey(Special(ProjectKey::Key::kReturn)));
+  assert(host.committed == "\xF0\x9F\x98\x80");  // U+1F600 😀
+
+  host.committed.clear();
+  Type(ctrl, "`u20000");
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.committed == "\xF0\xA0\x80\x80");  // U+20000 𠀀
+
+  host.committed.clear();
+  Type(ctrl, "`u10ffff");
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.committed == "\xF4\x8F\xBF\xBF");
+
+  host.committed.clear();
+  Type(ctrl, "`u21");
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.committed == "!");
+
+  host.committed.clear();
+  Type(ctrl, "`u002026");
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.committed == "…");
+
+  host.committed.clear();
+  Type(ctrl, "`u20");
+  assert(host.panel.segments.size() == 2 && host.panel.segments[1] == "「 」");
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.committed == " ");
+
+  // Numpad digits work inside code-point input.
+  host.committed.clear();
+  assert(ctrl.handleKey(Press("`")) && ctrl.handleKey(Press("u")));
+  for (char d : std::string("2026")) assert(ctrl.handleKey(numpadKey(d)));
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.committed == "…");
+
+  // Validation & error handling: empty, controls, surrogates, overflow, >6 digits, non-hex, arrows/Tab.
+  host.committed.clear();
+  host.beeps = 0;
+  assert(ctrl.handleKey(Press("`")) && ctrl.handleKey(Press("u")));
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.beeps == 1 && ctrl.isComposing());
+  assert(ctrl.handleKey(Press("g")) && host.beeps == 2 && host.marked == "`u");
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kLeft)) && ctrl.handleKey(Special(ProjectKey::Key::kTab)));
+  assert(host.marked == "`u" && host.beeps == 2);
+  for (const std::string& bad : {"0000", "000a", "007f", "0080", "d800", "dfff"}) {
+    int before = host.beeps;
+    Type(ctrl, bad);
+    assert(!Contains(Joined(host.panel.segments), "無效碼位"));  // still extendable to a valid 5-6 digit code
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.beeps == before + 1 && ctrl.isComposing());
+    for (size_t i = 0; i < bad.size(); ++i) assert(ctrl.handleKey(Special(ProjectKey::Key::kBackspace)));
+    assert(host.marked == "`u");
+  }
+  for (const std::string& definitelyBad : {"000000", "00000a", "00007f", "000080", "00d800", "00dfff", "110000"}) {
+    int before = host.beeps;
+    Type(ctrl, definitelyBad);
+    assert(Contains(Joined(host.panel.segments), "無效碼位"));
+    assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.beeps == before + 1 && ctrl.isComposing());
+    for (size_t i = 0; i < definitelyBad.size(); ++i) assert(ctrl.handleKey(Special(ProjectKey::Key::kBackspace)));
+    assert(host.marked == "`u");
+  }
+  // Extendable prefix 001F is not flagged invalid, and completing to 001F60 yields U+1F60 (ὠ).
+  Type(ctrl, "001f");
+  assert(!Contains(Joined(host.panel.segments), "無效碼位"));
+  Type(ctrl, "60");
+  assert(host.panel.segments.size() == 2 && host.panel.segments[1] == EncodeUtf8(0x1F60));
+  for (int i = 0; i < 6; ++i) assert(ctrl.handleKey(Special(ProjectKey::Key::kBackspace)));
+  assert(host.marked == "`u");
+  // 7th hex digit beeps without growing past 6.
+  Type(ctrl, "002026");
+  int before7 = host.beeps;
+  assert(ctrl.handleKey(Press("0")) && host.beeps == before7 + 1 && host.marked == "`u002026");
+  // Backspace down to empty, then one more Backspace cancels cleanly.
+  for (int i = 0; i < 6; ++i) assert(ctrl.handleKey(Special(ProjectKey::Key::kBackspace)));
+  assert(host.marked == "`u" && ctrl.isComposing());
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kBackspace)));
+  assert(!ctrl.isComposing() && host.marked.empty() && !host.panelVisible);
+
+  // Big5: 4 hex digits, live preview, invalid handling, max 4 digits.
+  host.committed.clear();
+  assert(ctrl.handleKey(Press("`")) && ctrl.handleKey(Press("b")));
+  assert(host.marked == "`b" && Joined(host.panel.segments) == "Big5");
+  Type(ctrl, "a4");
+  assert(!Contains(Joined(host.panel.segments), "無效碼位"));
+  int beforeShort = host.beeps;
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.beeps == beforeShort + 1);
+  Type(ctrl, "40");
+  assert(host.marked == "`bA440" && host.panel.segments.size() == 2 && host.panel.segments[1] == "一");
+  int before5 = host.beeps;
+  assert(ctrl.handleKey(Press("0")) && host.beeps == before5 + 1 && host.marked == "`bA440");
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.committed == "一");
+
+  host.committed.clear();
+  Type(ctrl, "`ba14b");
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kSpace)) && host.committed == "…");
+
+  host.committed.clear();
+  Type(ctrl, "`bf9d6");
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.committed == "碁");
+
+  Type(ctrl, "`bffff");
+  assert(Contains(Joined(host.panel.segments), "無效碼位"));
+  int beforeBadBig5 = host.beeps;
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.beeps == beforeBadBig5 + 1);
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kEscape)) && !ctrl.isComposing() && host.marked.empty());
+
+  // Mid-composition insertion at end and mid-sentence cursor, plus hyphen literal (`u2d).
+  host.committed.clear();
+  Type(ctrl, "ji3`u2026");
+  assert(host.marked == "我`u2026");
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.marked == "我…" && host.committed.empty());
+  Type(ctrl, "ji3");
+  assert(host.marked == "我…我");
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.committed == "我…我");
+
+  host.committed.clear();
+  Type(ctrl, "ji3ji3");
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kLeft)));
+  Type(ctrl, "`ba14b");
+  assert(host.marked == "我`bA14B我");
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kSpace)) && host.marked == "我…我");
+  Type(ctrl, "`u2d");
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.marked == "我…-我");
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.committed == "我…-我");
+
+  // Mid-composition cancel restores composition cleanly.
+  Type(ctrl, "ji3`u20");
+  assert(host.marked == "我`u20");
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kEscape)) && host.marked == "我");
+  EscapeAll(ctrl, host);
+
+  // Input window mode (kInputWindow): app gets full-width space placeholder, panel keeps sentence + preview.
+  prefs.set(Setting::kInputWindow, 1);
+  Type(ctrl, "ji3`u2026");
+  assert(host.marked == "\u3000" && host.panel.spelling == "我`u2026" && host.panel.segments.size() == 2 &&
+         host.panel.segments[1] == "…");
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)));
+  EscapeAll(ctrl, host);
+  prefs.remove(Setting::kInputWindow);
+
+  // ㄅ半 commits code-point character directly when opened from empty composition.
+  prefs.set(Setting::kBoBan, 1);
+  host.committed.clear();
+  Type(ctrl, "`u2026");
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.committed == "…");
+  prefs.remove(Setting::kBoBan);
+
+  // Pinyin: both empty direct commit and mid-composition literal insertion work.
+  prefs.set(Setting::kKeyboardLayout, 5);
+  host.committed.clear();
+  Type(ctrl, "`u2026");
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.committed == "…");
+  host.committed.clear();
+  Type(ctrl, "ni3`ba14b");
+  assert(host.marked == "ni3`bA14B");
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.marked == "ni3…");
+  EscapeAll(ctrl, host);
+  prefs.remove(Setting::kKeyboardLayout);
+
+  // Custom selection keys containing 'u' and 'b' still allow `u and `b.
+  prefs.set(Setting::kSelectionKeys, 3);
+  prefs.customKeys = "ubasdfghj";
+  host.committed.clear();
+  Type(ctrl, "`u2026");
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.committed == "…");
+  host.committed.clear();
+  Type(ctrl, "`ba440");
+  assert(ctrl.handleKey(Special(ProjectKey::Key::kReturn)) && host.committed == "一");
+  prefs.remove(Setting::kSelectionKeys);
+
+  // Uppercase `U and `B keep McBopomofo's _punctuation_list_U / _punctuation_list_B; kSymbolKeyboard stays unchanged.
+  assert(ctrl.handleKey(Press("`")) && ctrl.handleKey(Shifted("U")));
+  assert(std::find(ctrl.candidates().begin(), ctrl.candidates().end(), "Ｕ") != ctrl.candidates().end());
+  EscapeAll(ctrl, host);
+  assert(ctrl.handleKey(Press("`")) && ctrl.handleKey(Shifted("B")));
+  assert(std::find(ctrl.candidates().begin(), ctrl.candidates().end(), "Ｂ") != ctrl.candidates().end());
+  EscapeAll(ctrl, host);
+
+  prefs.set(Setting::kSymbolKeyboard, 1);
+  host.committed.clear();
+  assert(ctrl.handleKey(Press("`")) && ctrl.handleKey(Press("u")));
+  assert(host.committed == "【" && !ctrl.isComposing());
+  prefs.remove(Setting::kSymbolKeyboard);
+
+  // Lifecycle cleanup: deactivate / reset / Ctrl shortcut / mode switch never leak unfinished `u20.
+  host.committed.clear();
+  Type(ctrl, "`u20");
+  ctrl.deactivate();
+  assert(host.committed.empty() && host.marked.empty() && !host.panelVisible && !ctrl.isComposing());
+
+  host.committed.clear();
+  Type(ctrl, "ji3`u20");
+  ctrl.deactivate();
+  assert(host.committed == "我" && host.marked.empty() && !host.panelVisible && !ctrl.isComposing());
+
+  host.committed.clear();
+  Type(ctrl, "`u20");
+  KeyEvent ctrlC = Press("c");
+  ctrlC.control = true;
+  assert(!ctrl.handleKey(ctrlC) && host.committed.empty() && host.marked.empty() && !ctrl.isComposing());
+
+  host.committed.clear();
+  Type(ctrl, "`u20");
+  ctrl.setFieldKind(Controller::FieldKind::kPassword);
+  assert(host.committed.empty() && host.marked.empty() && !ctrl.isComposing());
+  ctrl.setFieldKind(Controller::FieldKind::kNormal);
+
+  // Deferred & background rerank while code-point input is open mid-sentence must never wipe it off screen (#319 F1).
+  {
+    std::string sentencePath = (TestRoot() / "ControllerTest-sentence-codepoint.bin").string();
+    WriteSentenceModel(sentencePath, {"候", "選", "字", "自"}, "自");
+    auto favoring = std::make_shared<ProjectKey::SentenceModel>();
+    assert(favoring->load(sentencePath));
+    for (bool inBackground : {false, true}) {
+      MemorySettings p;
+      Environment e;
+      e.settings = &p;
+      e.lm = env.lm;
+      e.sentences = favoring;
+      if (inBackground) e.refines->setPost([] {});
+      FakeClient app;
+      Controller c(e, app);
+      c.setDeferredRerank(true);
+      Type(c, "c.4vm03y4");  // 候選字
+      assert(c.handleKey(Special(ProjectKey::Key::kLeft)));
+      Type(c, "`u");
+      assert(c.isComposing() && !c.canRefine());
+      assert(app.marked == "候選`u字" && app.panelVisible && Joined(app.panel.segments) == "Unicode  U+");
+      c.refine();
+      if (inBackground) {
+        e.refines->waitIdle();
+        e.refines->deliver();
+      }
+      assert(app.marked == "候選`u字" && app.panelVisible && Joined(app.panel.segments) == "Unicode  U+");
+      Type(c, "2026");
+      assert(app.marked == "候選`u2026字");
+      assert(c.handleKey(Special(ProjectKey::Key::kReturn)));
+      assert(app.marked == "候選…自");
+      assert(c.handleKey(Special(ProjectKey::Key::kReturn)) && app.committed == "候選…自");
+    }
+  }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -11700,6 +11984,8 @@ int main(int argc, char** argv) {
       }
     }
   }
+
+  TestCodePointInput(env);
 
   std::printf("ControllerTest passed\n");
   return 0;
