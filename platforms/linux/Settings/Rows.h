@@ -250,10 +250,12 @@ inline NewerModels FindNewer(const std::vector<ModelsRelease>& releases, const s
   return newest;
 }
 
-// The newest modelsv2-YYYY-MM-DD release fetch-models.sh published with all three files, when newer
+// The newest modelsv3-YYYY-MM-DD release fetch-models.sh published with the complete v3 pack, when newer
 // than the models in use.
 inline NewerModels FindNewerModels(const std::vector<ModelsRelease>& releases) {
-  return FindNewer(releases, ProjectKey::kModelsReleasePrefix, {"data.txt", "bigram.bin", "chars.bin"},
+  const std::vector<std::string> required(ProjectKey::kModelsRequiredFiles.begin(),
+                                          ProjectKey::kModelsRequiredFiles.end());
+  return FindNewer(releases, ProjectKey::kModelsReleasePrefix, required,
                    ProjectKey::ModelsVersion(ModelsInUse()));
 }
 

@@ -6,9 +6,11 @@ Files: *
 Copyright: KoukeNeko
 License: MITNC-1.0
 
-Files: usr/share/fcitx5/projectkey/bigram.bin usr/share/fcitx5/projectkey/chars.bin usr/share/fcitx5/projectkey/sentence.bin usr/share/fcitx5/projectkey/bidir.bin
+Files: usr/share/fcitx5/projectkey/bigram.bin usr/share/fcitx5/projectkey/chars.bin usr/share/fcitx5/projectkey/sentence.bin usr/share/fcitx5/projectkey/bidir.bin usr/share/fcitx5/projectkey/pkbpe.bin
 Copyright: see MODELS-NOTICE.txt
 License: CC-BY-SA-4.0
+ See usr/share/fcitx5/projectkey/Apache-2.0.txt for upstream Apache-2.0 licensed
+ components referenced in MODELS-NOTICE.txt.
 
 Files: usr/share/fcitx5/projectkey/japanese.txt usr/share/fcitx5/projectkey/japanese-bigram.bin usr/share/fcitx5/projectkey/japanese-readings.tsv
 Copyright: see JAPANESE-NOTICE.txt

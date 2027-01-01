@@ -17,31 +17,43 @@
 #      mv .cache/curated.txt .cache/data.txt
 # 2. Publish them as a pre-release under a new date tag, so the settings window's update check
 #    (GitHub's latest release) never finds it:
-#    gh release create modelsv2-YYYY-MM-DD --prerelease --latest=false --title "Models v2 YYYY-MM-DD" \
-#      .cache/data.txt .cache/bigram.bin .cache/chars.bin .cache/sentence.bin .cache/bidir.bin MODELS-NOTICE.txt LICENSE-LGPL-2.1.txt
+#    gh release create modelsv3-YYYY-MM-DD --prerelease --latest=false --title "Models v3 YYYY-MM-DD" \
+#      .cache/data.txt .cache/bigram.bin .cache/chars.bin .cache/sentence.bin .cache/bidir.bin \
+#      .cache/pkbpe.bin MODELS-NOTICE.txt LICENSE-LGPL-2.1.txt ../../LICENSES/Apache-2.0.txt
 #    From then on the settings windows offer it to anyone with older models: they take the newest
-#    modelsv2-* release with data.txt, bigram.bin and chars.bin, check each file against the SHA-256
+#    modelsv3-* release with the complete v3 pack, check each file against the SHA-256
 #    GitHub lists, and the engine switches to it (core/engine/model/Models.h). The models' file formats
 #    must stay readable by the releases already installed; a format change needs a new tag prefix.
 # 3. Set TAG below to the new tag, so new installs bundle it, update the checksums with
-#    (cd .cache && shasum -a 256 data.txt bigram.bin chars.bin sentence.bin bidir.bin) > models.sha256
+#    (cd .cache && shasum -a 256 data.txt bigram.bin chars.bin sentence.bin bidir.bin pkbpe.bin) > models.sha256
 #    and commit both.
 # 日's files (japanese.py, JAPANESE-NOTICE.txt) are a release of their own, $JAPANESE_TAG with
 # japanese.sha256, which the update check does not look at: they change only with a new program.
 set -eu
 cd "$(dirname "$0")"
-TAG=modelsv2-2026-12-29
+TAG=modelsv3-2027-01-01
 URL=https://github.com/KoukeNeko/Project-Key/releases/download/$TAG
-mkdir -p .cache
-for file in data.txt bigram.bin chars.bin sentence.bin bidir.bin; do  # sentence.bin / bidir.bin: tools/lm-trainer
-  curl -fsSL --retry 3 -o ".cache/$file" "$URL/$file"
+tmp=.cache.tmp.$$
+trap 'rm -rf "$tmp"' EXIT
+rm -rf "$tmp"
+mkdir -p "$tmp"
+for file in data.txt bigram.bin chars.bin sentence.bin bidir.bin pkbpe.bin; do
+  curl -fsSL --retry 3 -o "$tmp/$file" "$URL/$file"
 done
 JAPANESE_TAG=japanese-2026-12-07
 for file in japanese.txt japanese-bigram.bin japanese-readings.tsv JAPANESE-NOTICE.txt; do
-  curl -fsSL --retry 3 -o ".cache/$file" "${URL%/*}/$JAPANESE_TAG/$file"
+  curl -fsSL --retry 3 -o "$tmp/$file" "${URL%/*}/$JAPANESE_TAG/$file"
 done
-cd .cache
-# Git Bash on Windows has sha256sum but no shasum; macOS has shasum.
-cat ../models.sha256 ../japanese.sha256 | if command -v sha256sum >/dev/null; then sha256sum -c -; else shasum -a 256 -c -; fi
-# The builds install it with the models; the settings window shows it.
-echo "${TAG#modelsv2-}" > models-version.txt
+# Verify every downloaded file inside the staging directory before moving verified files into .cache/.
+(
+  cd "$tmp"
+  # Git Bash on Windows has sha256sum but no shasum; macOS has shasum.
+  cat ../models.sha256 ../japanese.sha256 | if command -v sha256sum >/dev/null; then sha256sum -c -; else shasum -a 256 -c -; fi
+)
+mkdir -p .cache
+mv "$tmp"/* .cache/
+rm -f .cache/reward.bin
+# Written last so .cache/models-version.txt only advances once every verified file is in place.
+echo "${TAG#modelsv3-}" > .cache/models-version.txt
+rm -rf "$tmp"
+trap - EXIT

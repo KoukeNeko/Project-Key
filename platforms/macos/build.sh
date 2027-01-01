@@ -111,13 +111,13 @@ if [ -f "$TRAINED/chars.bin" ]; then cp "$TRAINED/chars.bin" "$APP/Contents/Reso
 if [ -f "$TRAINED/sentence.bin" ]; then cp "$TRAINED/sentence.bin" "$APP/Contents/Resources/"; fi  # optional: tools/lm-trainer
 if [ -f "$TRAINED/bidir.bin" ]; then cp "$TRAINED/bidir.bin" "$APP/Contents/Resources/"; fi  # optional: PKBM0001 bidirectional MLM
 if [ -f "$TRAINED/reward.bin" ]; then cp "$TRAINED/reward.bin" "$APP/Contents/Resources/"; fi  # optional: PKRR0001 reward reranker
-if [ -f "$TRAINED/pkbpe.bin" ]; then cp "$TRAINED/pkbpe.bin" "$APP/Contents/Resources/"; fi  # optional: PKBP0001 subword LM reranker
+if [ -f "$TRAINED/pkbpe.bin" ]; then cp "$TRAINED/pkbpe.bin" "$APP/Contents/Resources/"; fi  # optional: PKBP0001/0002 subword reranker
 # optional: 日's lexicon and its notices (tools/bigram-trainer/japanese.py)
 if [ -f "$TRAINED/japanese.txt" ]; then cp ../../core/data/japanese-context.bin ../../core/data/japanese-sentence.bin ../../core/data/JAPANESE-SENTENCE-NOTICE.txt ../../core/data/japanese-postal.txt ../../core/data/jmnedict.tsv ../../core/data/JMNEDICT-NOTICE.txt "$TRAINED"/japanese.txt "$TRAINED"/japanese-bigram.bin "$TRAINED"/japanese-readings.tsv "$TRAINED"/JAPANESE-NOTICE.txt "$APP/Contents/Resources/"; fi
 if [ -f "$TRAINED/models-version.txt" ]; then cp "$TRAINED/models-version.txt" "$APP/Contents/Resources/"; fi
 # Their licenses and sources go with them.
 if [ -f "$TRAINED/data.txt" ] || [ -f "$TRAINED/bigram.bin" ]; then
-  cp ../../tools/bigram-trainer/MODELS-NOTICE.txt ../../tools/bigram-trainer/LICENSE-LGPL-2.1.txt "$APP/Contents/Resources/"
+  cp ../../tools/bigram-trainer/MODELS-NOTICE.txt ../../tools/bigram-trainer/LICENSE-LGPL-2.1.txt ../../LICENSES/Apache-2.0.txt "$APP/Contents/Resources/"
 fi
 
 # The settings app (Sources/SettingsApp): the same settings window, opened without the input menu.

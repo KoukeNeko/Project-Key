@@ -89,8 +89,17 @@ extern "C" __declspec(dllexport) char* SymbolKeyboardFileError(int status) noexc
   return Returned(ProjectKey::SymbolFileErrorMessage(static_cast<ProjectKey::SymbolFileStatus>(status)));
 }
 
-// Dictionary & context model release tag prefix (core/engine/model/Models.h), so MainWindow.Models.cs
-// keeps no second copy.
+// Dictionary & context model release tag prefix and required assets (core/engine/model/Models.h),
+// so MainWindow.Models.cs keeps no second copy.
 extern "C" __declspec(dllexport) char* ModelsReleasePrefix() noexcept {
   return Returned(ProjectKey::kModelsReleasePrefix);
+}
+
+extern "C" __declspec(dllexport) char* ModelsRequiredFiles() noexcept {
+  std::string joined;
+  for (size_t i = 0; i < ProjectKey::kModelsRequiredFiles.size(); ++i) {
+    if (i) joined += '\t';
+    joined += ProjectKey::kModelsRequiredFiles[i];
+  }
+  return Returned(joined);
 }

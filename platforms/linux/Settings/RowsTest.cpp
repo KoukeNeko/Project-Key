@@ -185,21 +185,26 @@ int main() {
     std::filesystem::remove(target);
   }
   {
-    // Format v2 (PKSM0003) uses modelsv2- (not starting with models-) so older installs never pull unreadable weights.
-    const std::vector<ModelsFile> req = {
-        {"data.txt", "sha256:aaa", "https://example.com/data.txt", 1},
-        {"bigram.bin", "sha256:bbb", "https://example.com/bigram.bin", 1},
-        {"chars.bin", "sha256:ccc", "https://example.com/chars.bin", 1},
-    };
+    // Format v3 (three-model pack) uses modelsv3- and requires the complete v3 asset set.
+    std::vector<ModelsFile> req;
+    for (const char* name : ProjectKey::kModelsRequiredFiles) {
+      req.push_back({name, "sha256:aaa", std::string("https://example.com/") + name, 1});
+    }
+    std::vector<ModelsFile> incomplete(req.begin(), req.end() - 1);  // missing Apache-2.0.txt
     const std::vector<ModelsRelease> legacyOnly = {
         {"models-2099-12-29", false, req},
         {"models-v2-2099-12-29", false, req},
+        {"modelsv2-2099-12-29", false, req},
+        {"models-v3-2099-12-29", false, req},
+        {"modelsv3-2099-12-30", false, incomplete},
     };
     assert(FindNewerModels(legacyOnly).date.empty());
     const std::vector<ModelsRelease> mixed = {
         {"models-2099-12-29", false, req},
-        {"models-v2-2099-12-29", false, req},
-        {"modelsv2-2099-12-28", false, req},
+        {"modelsv2-2099-12-29", false, req},
+        {"models-v3-2099-12-29", false, req},
+        {"modelsv3-2099-12-29", false, incomplete},
+        {"modelsv3-2099-12-28", false, req},
     };
     assert(FindNewerModels(mixed).date == "2099-12-28");
     // NewestDownload must ignore non-YYYY-MM-DD folders (recovers installs with stale non-date names).

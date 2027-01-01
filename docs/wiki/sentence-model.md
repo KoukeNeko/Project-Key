@@ -50,11 +50,13 @@ flowchart TD
 | `PKSM0001` | FP16（單向 GPT-2） | `loadFp16()` |
 | `PKSM0002` | 每列對稱量化 INT8（單向 GPT-2） | `loadQuantized()` |
 | `PKSM0003` | Group-32 對稱量化 INT4 搭配逐列 INT8 詞嵌入（單向 GPT-2） | `loadQuantized()` |
-| `PKBM0001` / `PKBM0002` | INT8 / Group-32 INT4（可選雙向遮罩語言模型 `bidir.bin`） | `loadPkbm()` |
+| `PKBM0001` / `PKBM0002` / `PKBM0003` | INT8 / Group-32 INT4 / 注音條件 Group-32 INT4（可選雙向遮罩語言模型 `bidir.bin`） | `loadPkbm()` |
+| `PKRR0001` | Group-32 INT4（可選判別式整句獎勵重排模型 `reward.bin`） | `loadPkbm()` |
+| `PKBP0001` / `PKBP0002` | Group-32 INT4 搭配逐列 INT8 詞嵌入（子詞因果語言模型與雙頭獎勵重排模型 `pkbpe.bin`） | `PKBPEModel::load()` |
 
 權重留在唯讀映射中，標頭、偏差值與縮放係數則複製到記憶體。若模型目錄同時存在 `bidir.bin`，重排器在單向模型找出相近候選（分數差在門檻內且輸入含左文達 3 字以上）後，會再對差異字位以雙向語境評分並加權融合；最後一層僅針對遮罩列執行投影與前饋層，僅單一差異字位時更直接省略全詞表 Softmax。Apple 平台使用 Accelerate，其他平台使用 `ThreadPool.h` 的執行緒池，以及 `SentenceKernels.h` 中依 CPU 指令集選擇的矩陣核心（AVX2、AVX-512、NEON 或一般 C++）。
 
-Linux 執行模型時逐層讀入頁面，跑完一層就釋放，常駐記憶體不必容納整個檔案。Apple 晶片的 macOS 桌面版在組字期間保留可回收的唯讀權重頁，停止打字（60 秒閒置）或記憶體不足時才呼叫 `ReleaseModelPages()` 釋放；Windows 桌面版於精簡雙 Q4 模型（`modelsv2-2026-12-29`：12 層單向 `25.01 MiB` + 16 層雙向 `68.37 MiB`，合計 `93.38 MiB`）下亦預設將兩顆模型的唯讀權重頁保留至閒置 60 秒才歸還（以第三批 300 句在 Ryzen 9 9900X 回放，總工作集峰值約 127–136 MiB、私有提交量約 28–36 MiB），另保留 `PROJECTKEY_LAYER_STREAM=1` 開關可將雙模型切換為逐層串流。
+Q4 神經模型（`sentence.bin`、`bidir.bin`、`pkbpe.bin` 及選用 `reward.bin`）於三大桌面平台預設採零 mmap 單緩衝區隨機讀取串流（`PROJECTKEY_READ_STREAM=1`），由作業系統頁快取提供 I/O 並避免整份權重檔常駐於工作集或 RSS。字元級模型（`sentence.bin`、`bidir.bin` 及選用 `reward.bin`）仍可透過 `PROJECTKEY_READ_STREAM=0` 切回傳統唯讀記憶體映射模式（`pkbpe.bin` 固定維持單緩衝區串流）；於傳統映射模式下，Linux 與可選 Windows `PROJECTKEY_LAYER_STREAM=1` 採逐層釋放頁面，macOS 與 Windows 預設保留至閒置 60 秒再由 `ReleaseModelPages()` 歸還。
 
 來源：[core/engine/model/SentenceModel.cpp:32-48]() [core/engine/model/SentenceModel.cpp:131-212]() [core/engine/model/SentenceModel.cpp:214-336]() [core/engine/model/SentenceKernels.h:1-49]() [core/engine/model/ThreadPool.h:1-38]() [core/engine/model/SentenceModel.cpp:664-701]() [core/engine/model/SentenceModel.cpp:836-864]() [platforms/macos/Sources/InputController.mm:778-784]()
 
