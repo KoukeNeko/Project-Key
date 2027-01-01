@@ -81,7 +81,7 @@ flowchart TD
 | `Shift+→`、`Shift+←` | 延長或縮短目前文節的讀音範圍 |
 | `Enter`、選字鍵 | 選定候選 |
 
-每個候選清單只取代反白的讀音範圍。候選先列該範圍的詞，再列專名與日期時間，最後列同一起點的較短詞；選了較短的詞後會接著處理剩下的部分。鄰近文節的詞性已知時，`rankByContext` 以連接成本微調前 12 個候選，遇到自訂詞就停止，避免改變使用者指定的順序。
+每個候選清單只取代反白的讀音範圍。候選先列該範圍的詞，日期與時間排在前三個詞之後，接著列其餘詞與專名，最後列同一起點的較短詞；選了較短的詞後會接著處理剩下的部分。鄰近文節的詞性已知時，`rankByContext` 以連接成本微調前 12 個候選，遇到自訂詞就停止，避免改變使用者指定的順序。
 
 來源：[core/engine/controller/CandidateGrid.cpp:77-133]() [core/engine/controller/ComposingKeys.cpp:118-127]() [core/engine/engines/japanese/JapaneseComposer.cpp:683-818]() [core/engine/engines/japanese/JapaneseComposer.cpp:1052-1058]()
 

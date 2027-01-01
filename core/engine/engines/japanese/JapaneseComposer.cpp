@@ -171,8 +171,8 @@ const std::map<std::string, std::string>& CachedRomajiTable(const std::shared_pt
   return cachedTable;
 }
 
-// The dates and times a reading in kana stands for, as Mozc offers them: after its words in the candidates,
-// and in turn with Shift+Tab (nextCompletion).
+// The dates and times a reading in kana stands for, as Mozc offers them: right after the top words in the
+// candidates, and in turn with Shift+Tab (nextCompletion).
 std::vector<std::string> DateTimeForms(std::string_view kana) {
   std::vector<std::string> forms;
   std::string day = kana == "きょう" ? "DATE_TODAY" : kana == "あした" ? "DATE_TOMORROW" : kana == "きのう" ? "DATE_YESTERDAY" : "";
@@ -772,18 +772,27 @@ GridComposer::Choices JapaneseComposer::choices(const Segment& segment, bool) {
   // Not the lattice's words: choose() writes one in as it is.
   std::string kana = segment.reading;
   std::erase(kana, '-');
-  for (auto& form : DateTimeForms(kana)) found.emplace_back(segment.start, Candidate(segment.reading, std::move(form)));
+  for (auto& form : DateTimeForms(kana)) {
+    found.emplace_back(segment.start, Candidate(segment.reading, std::move(form), std::string(kMacroPrefix)));
+  }
   addShorter();
   return found;
 }
 
 std::vector<std::string> JapaneseComposer::candidates(const Segment& segment, bool fromEnd) {
-  std::vector<std::string> values;
+  std::vector<std::string> values, dateTimes;
   std::unordered_set<std::string> seen;
   for (const auto& [at, candidate] : choices(segment, fromEnd)) {
-    if (seen.insert(candidate.value).second) values.push_back(candidate.value);
+    if (!seen.insert(candidate.value).second) continue;
+    if (IsMacro(candidate.rawValue)) dateTimes.push_back(candidate.value);
+    else values.push_back(candidate.value);
   }
   rankByContext(segment, values);
+  if (!dateTimes.empty()) {
+    // Keep date/time forms near the top instead of after single kanji and JMnedict names.
+    size_t at = std::min<size_t>(values.size(), 3);
+    values.insert(values.begin() + static_cast<ptrdiff_t>(at), dateTimes.begin(), dateTimes.end());
+  }
   return values;
 }
 
