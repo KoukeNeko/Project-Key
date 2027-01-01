@@ -1,4 +1,4 @@
-// Romanization spelling tables and static parsers for all 19 supported Mandarin
+// Romanization spelling tables and static parsers for all 18 supported Mandarin
 // romanization & Shuangpin schemes. Completely independent of BopomofoReadingBuffer.
 #pragma once
 
@@ -27,14 +27,13 @@ enum class Romanization {
   kLessing,    // 德式 (Lessing-Othmer)
   kMicrosoft,  // 雙拼 from here on: two keys a syllable
   kSogou,
-  kXiaohe,
+  kGuobiao,
   kZiranma,
   kZiguang,
   kZhinengABC,
   kPinyinJiajia,
-  kGuobiao,
 };
-inline constexpr int kRomanizations = static_cast<int>(Romanization::kGuobiao);
+inline constexpr int kRomanizations = static_cast<int>(Romanization::kPinyinJiajia);
 
 class Reading {
  public:

@@ -121,7 +121,6 @@ int main(int argc, char** argv) {
     std::string r(rom);
     if (r == "hanyu") romanization = ProjectKey::Romanization::kHanyu;
     else if (r == "microsoft") romanization = ProjectKey::Romanization::kMicrosoft;
-    else if (r == "xiaohe") romanization = ProjectKey::Romanization::kXiaohe;
     else if (r == "gwoyeu") romanization = ProjectKey::Romanization::kGwoyeu;
     else if (r == "wadegiles") romanization = ProjectKey::Romanization::kWadeGiles;
     else if (r == "postal") romanization = ProjectKey::Romanization::kPostal;

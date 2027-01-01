@@ -9,7 +9,7 @@ namespace ProjectKey::Punctuation {
 
 namespace {
 
-// Romanization / Shuangpin punctuation rules (all 19 schemes share the HanyuPinyin layout name).
+// Romanization / Shuangpin punctuation rules (all 18 schemes share the HanyuPinyin layout name).
 // Sentence-ending marks (, . ; : ? !) stay single-candidate so they commit immediately without
 // blocking Enter; ambiguous or bracket marks (/ < > " _ -) offer candidates selectable via Down.
 constexpr std::array<std::string_view, 1> kHanyuPeriod = {"。"};

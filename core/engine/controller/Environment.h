@@ -280,6 +280,7 @@ inline int KeyboardLayoutInUse(const Environment& env) {
 
 // The romanization Setting::kKeyboardLayout names from 5 on; none for the Zhuyin layouts.
 inline Romanization RomanizationOf(int keyboardLayout) {
+  if (keyboardLayout == 23) return Romanization::kGuobiao;  // 國標's value before it took 18, still in saved settings
   return keyboardLayout >= 5 && keyboardLayout <= 4 + kRomanizations ? static_cast<Romanization>(keyboardLayout - 4) : Romanization::kNone;
 }
 

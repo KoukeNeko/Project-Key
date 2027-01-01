@@ -277,7 +277,6 @@ inline constexpr const char* messages[][4] = {
     {"德式拼音", "德式拼音", "German romanization", "ドイツ式"},
     {"微軟", "微软", "Microsoft", "マイクロソフト"},
     {"搜狗", "搜狗", "Sogou", "捜狗"},
-    {"小鶴", "小鹤", "Xiaohe", "小鶴"},
     {"自然碼", "自然码", "Ziranma", "自然碼"},
     {"紫光", "紫光", "Ziguang", "紫光"},
     {"智能 ABC", "智能 ABC", "Intelligent ABC", "智能 ABC"},

@@ -2642,9 +2642,13 @@ int main(int argc, char** argv) {
     settings.set(Setting::kKeyboardLayout, 4 + static_cast<int>(ProjectKey::Romanization::kLessing));
     assert(controller.handleKey(Shifted("/")) && client.marked == "、");
     EscapeAll(controller, client);
-    settings.set(Setting::kKeyboardLayout, 4 + static_cast<int>(ProjectKey::Romanization::kXiaohe));
+    settings.set(Setting::kKeyboardLayout, 4 + static_cast<int>(ProjectKey::Romanization::kZiranma));
     assert(controller.handleKey(Shifted("/")) && client.marked == "、");
     EscapeAll(controller, client);
+    // Saved settings keep their scheme: 自然碼 stays 19, and 國標 is read at 18 and at 23, where it was.
+    assert(ProjectKey::RomanizationOf(19) == ProjectKey::Romanization::kZiranma);
+    assert(ProjectKey::RomanizationOf(18) == ProjectKey::Romanization::kGuobiao);
+    assert(ProjectKey::RomanizationOf(23) == ProjectKey::Romanization::kGuobiao);
   }
   settings.set(Setting::kControlPunctuation, 1);
   settings.remove(Setting::kKeyboardLayout);

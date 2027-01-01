@@ -1161,7 +1161,7 @@ int main(int argc, char** argv) {
     std::ofstream(phrases) << "小鍵 xiao3-jian4 @pinyin\n小健 xiao3-jian4 @zhuyin\n";
     lm->loadUserPhrases(phrases, "");
     assert(!lm->isUserPhrase("ㄒㄧㄠˇ-ㄐㄧㄢˋ", "小鍵") && lm->isUserPhrase("ㄒㄧㄠˇ-ㄐㄧㄢˋ", "小健"));
-    lm->loadUserPhrases(phrases, "", Romanization::kXiaohe);
+    lm->loadUserPhrases(phrases, "", Romanization::kZiranma);
     assert(lm->isUserPhrase("ㄒㄧㄠˇ-ㄐㄧㄢˋ", "小鍵") && !lm->isUserPhrase("ㄒㄧㄠˇ-ㄐㄧㄢˋ", "小健"));
     std::ofstream(phrases, std::ios::binary) << "小鍵 hsiao3-chien4\n";
     lm->loadUserPhrases(phrases, "", Romanization::kWadeGiles);
@@ -1934,9 +1934,9 @@ int main(int argc, char** argv) {
     assert(postal.text() == "重慶");
 
     // 雙拼: two keys a syllable, ; among them in 微軟's (j; for jing), punctuation with nothing open.
-    Composer xiaohe = pinyin(Romanization::kXiaohe);
-    type(xiaohe, "nihc");
-    assert(xiaohe.text() == "你好");
+    Composer ziranma = pinyin(Romanization::kZiranma);
+    type(ziranma, "nihk");
+    assert(ziranma.text() == "你好");
     Composer microsoft = pinyin(Romanization::kMicrosoft);
     assert(!microsoft.isReadingKey(';'));
     type(microsoft, "bzj;");

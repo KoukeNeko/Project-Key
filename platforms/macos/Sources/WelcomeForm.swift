@@ -103,7 +103,7 @@ private struct WelcomeLayoutFamily {
 private let welcomeFamilies: [WelcomeLayoutFamily] = [
   WelcomeLayoutFamily(id: 0, name: "注音", first: 0, layouts: ["大千", "倚天", "許氏", "倚天 26 鍵", "IBM"]),
   WelcomeLayoutFamily(id: 1, name: "拼音（Beta）", first: 5, layouts: ["漢語拼音", "注音二式", "耶魯拼音", "華羅拼音", "通用拼音", "威妥瑪拼音", "國語羅馬字", "拉丁化新文字", "郵政式拼音", "法式拼音", "德式拼音"]),
-  WelcomeLayoutFamily(id: 2, name: "雙拼", first: 16, layouts: ["微軟雙拼", "搜狗雙拼", "小鶴雙拼", "自然碼雙拼", "紫光雙拼", "智能 ABC 雙拼", "拼音加加雙拼", "國標雙拼"]),
+  WelcomeLayoutFamily(id: 2, name: "雙拼", first: 16, layouts: ["微軟雙拼", "搜狗雙拼", "國標雙拼", "自然碼雙拼", "紫光雙拼", "智能 ABC 雙拼", "拼音加加雙拼"]),
 ]
 
 struct WelcomeForm: View {
