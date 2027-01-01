@@ -387,6 +387,7 @@ struct Reply {
   bool japanese = false;        // 日 mode (JapaneseModeActive), so the button shows あ; last, likewise
   std::vector<Operation> operations;
   std::string reviewText, replacement;
+  int cangjie = 0;  // in 倉 mode, Setting::kCangjie (1 倉, 2 速), 0 otherwise; after the review, which older text services read
 };
 
 // In `version`, the one the text service wrote its message in, or kVersion if newer.
@@ -433,9 +434,10 @@ inline std::string WriteReply(const Reply& reply, uint32_t version = kVersion) {
   w.boolean(reply.refine);
   w.boolean(reply.japanese);
   w.boolean(reply.widthOffered);
-  if (!reply.reviewText.empty() || !reply.replacement.empty()) {
+  if (!reply.reviewText.empty() || !reply.replacement.empty() || reply.cangjie) {
     w.str(reply.reviewText);
     w.str(reply.replacement);
+    if (reply.cangjie) w.i32(reply.cangjie);
   }
   return w.bytes();
 }
@@ -485,6 +487,7 @@ inline bool ReadReply(const std::string& bytes, Reply& reply) {
   if (r.more()) reply.japanese = r.boolean();
   if (r.more()) reply.widthOffered = r.boolean();
   if (r.more()) { reply.reviewText = r.str(); reply.replacement = r.str(); }
+  if (r.more()) reply.cangjie = r.i32();
   for (Operation& o : reply.operations) o.panel.columns = reply.columns;
   return r.ok();
 }

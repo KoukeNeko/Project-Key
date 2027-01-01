@@ -38,7 +38,7 @@ class LangBarButton : public ITfLangBarItemButton, public ITfSource {
   STDMETHODIMP AdviseSink(REFIID riid, IUnknown* sink, DWORD* cookie) override;
   STDMETHODIMP UnadviseSink(DWORD cookie) override;
 
-  void update(bool englishMode, bool japanese, bool fullWidth, bool simplified, bool simplifiedOffered, bool widthOffered, const std::string& release);
+  void update(bool englishMode, bool japanese, int cangjie, bool fullWidth, bool simplified, bool simplifiedOffered, bool widthOffered, const std::string& release);
   void detach() { service_ = nullptr; }
 
  private:
@@ -48,6 +48,7 @@ class LangBarButton : public ITfLangBarItemButton, public ITfSource {
   ITfLangBarItemSink* sink_ = nullptr;
   bool englishMode_ = false;
   bool japanese_ = false;
+  int cangjie_ = 0;
   bool widthOffered_ = true;
   bool fullWidth_ = false;
   bool simplified_ = false;

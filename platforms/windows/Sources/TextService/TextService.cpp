@@ -255,6 +255,7 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* threadMgr, TfClientId clientI
   if (std::optional<Protocol::Reply> reply = engine_.send({Protocol::Request::kState})) {
     englishMode_ = reply->englishMode;
     japanese_ = reply->japanese;
+    cangjie_ = reply->cangjie;
     capsLockSwitch_ = reply->capsLockSwitch;
     fullWidth_ = reply->fullWidth;
     simplified_ = reply->simplified;
@@ -1177,6 +1178,7 @@ void TextService::requestForFocus(const Protocol::Message& message) {
   if (!context && reply) {
     englishMode_ = reply->englishMode;
     japanese_ = reply->japanese;
+    cangjie_ = reply->cangjie;
     capsLockSwitch_ = reply->capsLockSwitch;
     fullWidth_ = reply->fullWidth;
     simplified_ = reply->simplified;
@@ -1219,14 +1221,15 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply, bool 
   }
   // Mode and dictation replies still have to reach the language bar and app.
   if (reviewing_ && !reviewReply &&
-      (reply.englishMode || reply.japanese || reply.simplified || reply.fullWidth != fullWidth_ ||
+      (reply.englishMode || reply.japanese || reply.cangjie || reply.simplified || reply.fullWidth != fullWidth_ ||
        !checkReview(context))) finishReview();
   if (reviewing_ && std::any_of(reply.operations.begin(), reply.operations.end(),
       [](const auto& op) { return op.op == Protocol::Op::kHidePanel; })) finishReview();
-  if (reply.englishMode != englishMode_ || reply.japanese != japanese_ || reply.fullWidth != fullWidth_ || reply.simplified != simplified_ ||
+  if (reply.englishMode != englishMode_ || reply.japanese != japanese_ || reply.cangjie != cangjie_ || reply.fullWidth != fullWidth_ || reply.simplified != simplified_ ||
       reply.widthOffered != widthOffered_ || reply.simplifiedOffered != simplifiedOffered_ || reply.update != update_) {
     englishMode_ = reply.englishMode;
     japanese_ = reply.japanese;
+    cangjie_ = reply.cangjie;
     fullWidth_ = reply.fullWidth;
     simplified_ = reply.simplified;
     widthOffered_ = reply.widthOffered;
@@ -1685,7 +1688,7 @@ void TextService::showSettings() {
 }
 
 void TextService::updateLangBar() {
-  if (langBar_) langBar_->update(englishMode_, japanese_, fullWidth_, simplified_, simplifiedOffered_, widthOffered_, update_);
+  if (langBar_) langBar_->update(englishMode_, japanese_, cangjie_, fullWidth_, simplified_, simplifiedOffered_, widthOffered_, update_);
 }
 
 // With Caps Lock the 中/英 switch, its light shows 英, as the lock it sets on each press would only

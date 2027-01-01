@@ -84,6 +84,17 @@ int main() {
   assert(read.operations[4].op == Protocol::Op::kHideHint && read.simplified && read.update == "0.10.1" &&
          !read.simplifiedOffered && read.romanized && read.themeColor == 8 && read.customThemeColor == 0xd4a017 &&
          read.capsLockSwitch && read.refine && read.japanese && !read.widthOffered);
+  assert(read.cangjie == 0);
+  // 倉 comes after the review's texts, which are written empty then: a text service from before it reads those and stops.
+  for (std::string review : {"", "我們"}) {
+    Protocol::Reply cangjie = reply;
+    cangjie.cangjie = 2;
+    cangjie.reviewText = review;
+    Protocol::Reply readCangjie, older;
+    std::string tail = Protocol::WriteReply(cangjie);
+    assert(Protocol::ReadReply(tail, readCangjie) && readCangjie.cangjie == 2 && readCangjie.reviewText == review && readCangjie.replacement.empty());
+    assert(Protocol::ReadReply(tail.substr(0, tail.size() - 4), older) && older.cangjie == 0 && older.reviewText == review);
+  }
   bytes.pop_back();
   Protocol::Reply withoutWidthFlag;
   assert(Protocol::ReadReply(bytes, withoutWidthFlag) && withoutWidthFlag.japanese && withoutWidthFlag.widthOffered);

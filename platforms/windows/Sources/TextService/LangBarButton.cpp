@@ -150,7 +150,7 @@ STDMETHODIMP LangBarButton::GetStatus(DWORD* status) {
 STDMETHODIMP LangBarButton::GetTooltipString(BSTR* tooltip) {
   const int language = InterfaceLanguageIndex();
   auto tr = [language](const char* source) { return Widen(Interface::Translate(source, language)); };
-  auto mode = tr(englishMode_ ? "英文" : japanese_ ? "日文" : simplified_ ? "簡體中文" : "繁體中文");
+  auto mode = tr(englishMode_ ? "英文" : japanese_ ? "日文" : cangjie_ == 2 ? "速成" : cangjie_ ? "倉頡" : simplified_ ? "簡體中文" : "繁體中文");
   *tooltip = SysAllocString((mode + L" · " + tr(fullWidth_ ? "全形" : "半形") + L" · " + tr("按 Shift 切換")).c_str());
   return *tooltip ? S_OK : E_OUTOFMEMORY;
 }
@@ -220,12 +220,12 @@ STDMETHODIMP LangBarButton::OnMenuSelect(UINT id) {
 }
 
 STDMETHODIMP LangBarButton::GetIcon(HICON* icon) {
-  *icon = MakeIcon(englishMode_ ? L"A" : japanese_ ? L"あ" : simplified_ ? L"簡" : L"繁", fullWidth_);
+  *icon = MakeIcon(englishMode_ ? L"A" : japanese_ ? L"あ" : cangjie_ == 2 ? L"速" : cangjie_ ? L"倉" : simplified_ ? L"簡" : L"繁", fullWidth_);
   return *icon ? S_OK : E_FAIL;
 }
 
 STDMETHODIMP LangBarButton::GetText(BSTR* text) {
-  *text = SysAllocString(englishMode_ ? L"英" : japanese_ ? L"日" : L"中");
+  *text = SysAllocString(englishMode_ ? L"英" : japanese_ ? L"日" : cangjie_ == 2 ? L"速" : cangjie_ ? L"倉" : L"中");
   return *text ? S_OK : E_OUTOFMEMORY;
 }
 
@@ -247,9 +247,10 @@ STDMETHODIMP LangBarButton::UnadviseSink(DWORD cookie) {
   return S_OK;
 }
 
-void LangBarButton::update(bool englishMode, bool japanese, bool fullWidth, bool simplified, bool simplifiedOffered, bool widthOffered, const std::string& release) {
+void LangBarButton::update(bool englishMode, bool japanese, int cangjie, bool fullWidth, bool simplified, bool simplifiedOffered, bool widthOffered, const std::string& release) {
   englishMode_ = englishMode;
   japanese_ = japanese;
+  cangjie_ = cangjie;
   fullWidth_ = fullWidth;
   simplified_ = simplified;
   simplifiedOffered_ = simplifiedOffered;

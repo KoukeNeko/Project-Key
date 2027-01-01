@@ -770,6 +770,7 @@ void Serve(HANDLE pipe) {
       recorder.reply.capsLockSwitch = SwitchesMode(gSettings, Setting::kCapsLockToggle);
       recorder.reply.refine = controller->refinePending();
       recorder.reply.japanese = JapaneseModeActive(gEnvironment);
+      recorder.reply.cangjie = CangjieModeActive(gEnvironment) ? gSettings.get(Setting::kCangjie) : 0;
       if (gSettings.flag(Setting::kCheckForUpdates)) {  // turning it off takes the menu item away at once
         std::lock_guard update(gUpdateLock);
         recorder.reply.update = gUpdate;
