@@ -23,7 +23,8 @@ def han(cp):
 def frequencies(path):
     """The probability chars.bin (CharModel's file) gives each character alone."""
     data = open(path, "rb").read()
-    assert data[:8] == b"PKCH0001", "not a CharModel file"
+    if data[:8] != b"PKCH0001":
+        sys.exit(f"{path}: not a CharModel file")
     count = struct.unpack_from("<I", data, 8)[0]
     probabilities = {}
     for i in range(count):
@@ -65,7 +66,8 @@ def main():
         first[cp],
     ))
     rank = {cp: i for i, cp in enumerate(order)}
-    assert len(order) < 1 << 17 and max(order) < 1 << 21
+    if len(order) >= 1 << 17 or max(order) >= 1 << 21:
+        sys.exit("a rank or code point does not fit its bits")
     packed = []
     for code, cp in rows:
         letters = 0
