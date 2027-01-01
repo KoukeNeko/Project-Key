@@ -81,7 +81,17 @@
 <tr>
 <td><code>sentence.bin</code></td>
 <td><code>tools/lm-trainer</code></td>
-<td><a href="sentence-model.html">整句模型</a></td>
+<td><a href="sentence-model.html">整句模型</a>（單向字元級 GPT-2 <code>PKSM0003</code>）</td>
+</tr>
+<tr>
+<td><code>bidir.bin</code></td>
+<td>雙向遮罩模型訓練與匯出</td>
+<td><a href="sentence-model.html">整句模型</a>（注音條件雙向重排 <code>PKBM0003</code>）</td>
+</tr>
+<tr>
+<td><code>pkbpe.bin</code></td>
+<td>32k BPE 雙頭模型訓練與匯出</td>
+<td><a href="sentence-model.html">整句模型</a>（子詞因果與獎勵重排 <code>PKBP0002</code>）</td>
 </tr>
 <tr>
 <td><code>japanese-context.bin</code></td>
@@ -167,7 +177,7 @@
 </tbody>
 </table></div>
 <p>語料中較少見的用法另有資料產生工具。<code>colloquial.py</code> 補充口語虛詞，<code>homophones.py</code> 平衡同音詞的出現次數，<code>engine_pairs.py</code> 找出引擎在沒有整句模型時的錯誤。<code>contrast.py</code> 以正確句與同音錯句成對訓練，目標更接近輸入法實際要做的選擇。</p>
-<p>發布的 <code>sentence.bin</code> 在主要訓練後還經過數次微調。<code>models-2026-12-25</code> 新增的一次使用臺灣用語的同音混淆句對，再與先前的權重等權平均。</p>
+<p>發布的 <code>sentence.bin</code>、<code>bidir.bin</code> 與 <code>pkbpe.bin</code> 在主要訓練後還經過多階段蒸餾與對比微調（<code>modelsv3-2027-01-01</code> 為 0.22.0 三模型包，詳細來源與架構見 <code>MODELS-NOTICE.txt</code>）。</p>
 <p><code>export.py</code> 將權重寫成引擎格式，可選 FP16 或每列對稱量化的 INT8。</p>
 <p>以 <code>train.sh</code> 留下的語料訓練小型模型的指令如下。<code>train.py</code> 沒有 CUDA 時會改用 CPU：</p>
 <pre><code>python3 -I tools/lm-trainer/prepare.py &lt;資料目錄&gt; &lt; tools/bigram-trainer/.cache/text-200000000.txt
@@ -181,7 +191,7 @@ python3 tools/lm-trainer/export.py &lt;模型目錄&gt; tools/bigram-trainer/.ca
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/tools/bigram-trainer/JAPANESE.md#L1-L30" class="cite">tools/<wbr>bigram-trainer/<wbr>JAPANESE.md<wbr><span>:1-30</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/tools/bigram-trainer/jmnedict.py#L1-L6" class="cite">tools/<wbr>bigram-trainer/<wbr>jmnedict.py<wbr><span>:1-6</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/tools/bigram-trainer/fetch-models.sh#L29-L42" class="cite">tools/<wbr>bigram-trainer/<wbr>fetch-models.sh<wbr><span>:29-42</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/tools/lm-trainer/JAPANESE.md#L1-L30" class="cite">tools/<wbr>lm-trainer/<wbr>JAPANESE.md<wbr><span>:1-30</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/tools/lm-trainer/prepare_japanese.py#L1-L22" class="cite">tools/<wbr>lm-trainer/<wbr>prepare_japanese.py<wbr><span>:1-22</span></a></p>
 <h2 id="發布與更新">發布與更新</h2>
 <figure class="dia"><button type="button" class="zoom" hidden>放大</button><pre class="mermaid">flowchart TD
-  A[&quot;訓練完成的檔案&quot;] --&gt; B[&quot;建立 models-日期 預先發布版本&quot;]
+  A[&quot;訓練完成的檔案&quot;] --&gt; B[&quot;建立 modelsv3-日期 預先發布版本&quot;]
   B --&gt; C[&quot;更新 fetch-models.sh 的 TAG&quot;]
   C --&gt; D[&quot;更新 models.sha256&quot;]
   D --&gt; E[&quot;新建置下載並驗證&quot;]
