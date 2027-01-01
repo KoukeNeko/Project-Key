@@ -145,7 +145,7 @@ class SentenceModel {
     };
     std::unordered_map<std::u32string, Node> nodes;
     // Per-node KV and output storage in contiguous ScratchBuffers so macOS/Windows/Linux return them on clear().
-    // Keys and Values both use symmetric per-head INT8 (4x smaller than float32, <0.0005 logit diff).
+    // Keys and Values both use symmetric per-head INT8 (4x smaller than float32, ~1e-3 logit diff).
     ScratchBuffer<int8_t> keySlab;       // slot * layers * embd
     ScratchBuffer<float> keyScaleSlab;   // slot * layers * heads
     ScratchBuffer<int8_t> valueSlab;     // slot * layers * embd

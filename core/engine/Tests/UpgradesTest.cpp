@@ -1602,6 +1602,27 @@ void TestRoute1Models(std::shared_ptr<Lexicon> lm) {
     assert(rw.size() == 1);
     const double expected = 1.25 + 2.0 * 0.5 / std::sqrt(2.0);
     assert(std::abs(rw[0] - expected) < 1e-4);
+    // Multi-chunk reward batching (>128 total rows) must match single-sequence scores across chunks.
+    std::vector<std::vector<uint32_t>> multiSeqs;
+    std::vector<int> multiStarts, multiLens;
+    for (int i = 0; i < 40; ++i) {
+      if (i % 2 == 0) {
+        multiSeqs.push_back({2, 5, 6, 3});
+        multiStarts.push_back(1);
+        multiLens.push_back(2);
+      } else {
+        multiSeqs.push_back({2, 5, 6, 7, 3});
+        multiStarts.push_back(1);
+        multiLens.push_back(3);
+      }
+    }
+    auto rwBatch = reward->scoreSequenceRewards(multiSeqs, multiStarts, multiLens);
+    assert(rwBatch.size() == multiSeqs.size());
+    const double expected3 = 1.25 + 3.0 * 0.5 / std::sqrt(3.0);
+    for (size_t i = 0; i < rwBatch.size(); ++i) {
+      const double ref = (i % 2 == 0) ? expected : expected3;
+      assert(std::abs(rwBatch[i] - ref) < 1e-4);
+    }
     assert(reward->scoreSequenceRewards({}, {}, {}).empty());
     assert(reward->scoreSequenceRewards({{}}, {0}, {0}).empty());
     assert(reward->scoreSequenceRewards({{2, 5, 3}}, {-1}, {1}).empty());
@@ -1755,6 +1776,18 @@ void TestRoute1Models(std::shared_ptr<Lexicon> lm) {
     assert(dual.lm[0] > dual.lm[1] + 0.5);
     // "好" has positive dim-0 embedding (+4) vs "壞" (0), so both h_last[0] and r_tok strictly favor "今天好".
     assert(dual.reward[0] > dual.reward[1] + 2.0);
+  }
+  std::remove(pkbpPath.c_str());
+
+  // Dual-head PKBP0002 with Q4 embeddings (flags=3).
+  writePkbp(pkbpPath, 10, 1, 2, 1, 32, 32, 32, 0, false, /*q4Emb=*/true, /*withReward=*/true);
+  {
+    ProjectKey::PKBPEModel pkbpeDualQ4;
+    assert(pkbpeDualQ4.load(pkbpPath) && pkbpeDualQ4.hasRewardHead());
+    auto dualQ4 = pkbpeDualQ4.scoreCandidatesDual("今", {"今天好", "今天壞"});
+    assert(dualQ4.lm.size() == 2 && dualQ4.reward.size() == 2);
+    assert(dualQ4.lm[0] > dualQ4.lm[1] + 0.5);
+    assert(dualQ4.reward[0] > dualQ4.reward[1] + 2.0);
   }
   std::remove(pkbpPath.c_str());
 

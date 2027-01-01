@@ -1493,20 +1493,21 @@ bool LatticeDecoder::Rerank::applyPhoneticBidirectional(const SentenceModel& bid
       std::sort(dp[n].begin(), dp[n].end(),
                 [](const P2hBeam& a, const P2hBeam& b) { return a.rankScore > b.rankScore; });
       const bool skipInject = allLockedP1 && dp[n][0].text == uniquePaths_[scored_[best_]].text;
-      std::unordered_set<std::u32string> seenEnd;
       Trials p2hTrials;
-      for (P2hBeam& st : dp[n]) {
-        if (skipInject) break;
-        if (!seenEnd.insert(st.text).second) continue;
-        if (seenText_.count(st.text)) continue;
-        if (!honorsProtected(st.indices)) continue;
-        std::optional<Tokens> toks = encode(st.text);
-        if (!toks) continue;
-        addPrefix(*toks);
-        const double adj = walkScoreOf(st.indices) - rareSwaps(st.indices);
-        p2hTrials.paths.push_back({adj, std::move(st.indices), std::move(st.text)});
-        p2hTrials.tokens.push_back(std::move(*toks));
-        if (p2hTrials.paths.size() >= kP2hInject) break;
+      if (!skipInject) {
+        std::unordered_set<std::u32string> seenEnd;
+        for (P2hBeam& st : dp[n]) {
+          if (!seenEnd.insert(st.text).second) continue;
+          if (seenText_.count(st.text)) continue;
+          if (!honorsProtected(st.indices)) continue;
+          std::optional<Tokens> toks = encode(st.text);
+          if (!toks) continue;
+          addPrefix(*toks);
+          const double adj = walkScoreOf(st.indices) - rareSwaps(st.indices);
+          p2hTrials.paths.push_back({adj, std::move(st.indices), std::move(st.text)});
+          p2hTrials.tokens.push_back(std::move(*toks));
+          if (p2hTrials.paths.size() >= kP2hInject) break;
+        }
       }
       if (!p2hTrials.paths.empty()) {
         std::vector<double> plm =
@@ -1923,8 +1924,8 @@ void LatticeDecoder::Rerank::applyJointRewardAndPkbpe() {
   if (cands.size() > kJointTopK) cands.resize(kJointTopK);
 
   std::vector<double> rrScores;
-  size_t rrBestIdx = 0;
-  double rrMargin = INFINITY;
+  bool rrDisagreed = false;
+  bool rrUncertain = false;
   if (hasRr && baseMargin <= rrTrigger) {
     if (decoder_.sentenceCache_.cancel && decoder_.sentenceCache_.cancel->isBidirExpired()) return;
     const std::vector<uint32_t> leftAll = decoder_.tokensBefore(*reward);
@@ -1970,6 +1971,7 @@ void LatticeDecoder::Rerank::applyJointRewardAndPkbpe() {
       }
     }
     if (rrScores.size() == cands.size()) {
+      size_t rrBestIdx = 0;
       double top1 = -INFINITY, top2 = -INFINITY;
       for (size_t i = 0; i < rrScores.size(); ++i) {
         if (rrScores[i] > top1) {
@@ -1980,20 +1982,20 @@ void LatticeDecoder::Rerank::applyJointRewardAndPkbpe() {
           top2 = rrScores[i];
         }
       }
-      rrMargin = top1 - top2;
+      rrDisagreed = (rrBestIdx != 0);
+      rrUncertain = ((top1 - top2) <= rrUncertainGap);
     } else {
       rrScores.clear();
     }
   }
 
   // Conflict & uncertainty escalation: invoke PKBPE when baseMargin is close, RR disagreed, or RR is uncertain.
-  const bool rrDisagreed = !rrScores.empty() && rrBestIdx != 0;
-  const bool rrUncertain = !rrScores.empty() && rrMargin <= rrUncertainGap;
-  const bool wantBpe = hasBpe && (baseMargin <= bpeTrigger || rrDisagreed || rrUncertain);
+  // If the bidirectional deadline expires before PKBPE starts, skip only PKBPE so completed rrScores still apply.
+  const bool bidirExpired = decoder_.sentenceCache_.cancel && decoder_.sentenceCache_.cancel->isBidirExpired();
+  const bool wantBpe = hasBpe && !bidirExpired && (baseMargin <= bpeTrigger || rrDisagreed || rrUncertain);
 
   std::vector<double> bpeLm, bpeRw;
   if (wantBpe) {
-    if (decoder_.sentenceCache_.cancel && decoder_.sentenceCache_.cancel->isBidirExpired()) return;
     std::vector<std::string> candStrs;
     candStrs.reserve(cands.size());
     for (size_t si : cands) {
@@ -2006,34 +2008,28 @@ void LatticeDecoder::Rerank::applyJointRewardAndPkbpe() {
     // Release SentenceModel's transient activation buffers before PKBPE allocates its own buffers.
     releaseScratch();
     try {
-      if (hasDualRw) {
-        auto dual = pkbpe->scoreCandidatesDual(decoder_.rawTextBefore(), candStrs, decoder_.sentenceCache_.cancel);
-        if (dual.lm.size() == cands.size()) bpeLm = std::move(dual.lm);
-        if (dual.reward.size() == cands.size()) bpeRw = std::move(dual.reward);
-      } else {
-        auto lm = pkbpe->scoreCandidates(decoder_.rawTextBefore(), candStrs, decoder_.sentenceCache_.cancel);
-        if (lm.size() == cands.size()) bpeLm = std::move(lm);
-      }
+      auto dual = pkbpe->scoreCandidatesDual(decoder_.rawTextBefore(), candStrs, decoder_.sentenceCache_.cancel);
+      if (dual.lm.size() == cands.size()) bpeLm = std::move(dual.lm);
+      if (dual.reward.size() == cands.size()) bpeRw = std::move(dual.reward);
     } catch (const BidirTimeout&) {
       bpeLm.clear();
       bpeRw.clear();
     }
   }
 
-  if (rrScores.empty() && bpeLm.empty() && bpeRw.empty()) return;
   std::vector<double> joint(cands.size(), 0.0);
-  if (rrScores.size() == cands.size()) {
-    const double mx = *std::max_element(rrScores.begin(), rrScores.end());
-    for (size_t i = 0; i < cands.size(); ++i) joint[i] += wRr * (rrScores[i] - mx);
-  }
-  if (bpeLm.size() == cands.size()) {
-    const double mx = *std::max_element(bpeLm.begin(), bpeLm.end());
-    for (size_t i = 0; i < cands.size(); ++i) joint[i] += wBpe * (bpeLm[i] - mx);
-  }
-  if (bpeRw.size() == cands.size() && wDualRw > 0.0) {
-    const double mx = *std::max_element(bpeRw.begin(), bpeRw.end());
-    for (size_t i = 0; i < cands.size(); ++i) joint[i] += wDualRw * (bpeRw[i] - mx);
-  }
+  bool anyScored = false;
+  auto addNormalized = [&](const std::vector<double>& scores, double weight) {
+    const size_t n = scores.size();
+    if (n != joint.size() || weight <= 0.0) return;
+    const double mx = *std::max_element(scores.begin(), scores.end());
+    for (size_t i = 0; i < n; ++i) joint[i] += weight * (scores[i] - mx);
+    anyScored = true;
+  };
+  addNormalized(rrScores, wRr);
+  addNormalized(bpeLm, wBpe);
+  addNormalized(bpeRw, wDualRw);
+  if (!anyScored) return;
   applyCandidateScoreDeltas(cands, joint, 1.0, /*shiftByMin=*/false, /*markMultiStage=*/true);
 }
 

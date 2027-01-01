@@ -83,6 +83,7 @@ std::string LastUtf8Chars(std::string_view s, size_t maxChars) {
 bool PKBPEModel::load(const std::string& path) {
   file_.close();
   layers_ = 0;
+  flags_ = 0;
   rwHidden_ = 0;
   rewardFc1Offset_ = 0;
   rwFc1B_.clear();
@@ -105,6 +106,7 @@ bool PKBPEModel::load(const std::string& path) {
   int64_t pos = 0;
   auto fail = [&]() -> bool {
     layers_ = 0;
+    flags_ = 0;
     rwHidden_ = 0;
     rewardFc1Offset_ = 0;
     rwFc1B_.clear();

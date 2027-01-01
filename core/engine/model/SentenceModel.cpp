@@ -56,10 +56,10 @@ constexpr int kMaxVocab = 1 << 20;
 constexpr int kMaxLayers = 64;
 constexpr int kMaxEmbd = 4096;
 constexpr int kMaxContext = 4096;
+constexpr size_t kCacheSlack = 32;
 // Keep enough hot prefixes for incremental reads across kSentencePaths = 24 without thrashing.
 // makeRoom protects every ancestor still needed by a live branch, even beyond this target.
 #if defined(__APPLE__) && TARGET_OS_IOS
-constexpr size_t kCacheSlack = 32;
 constexpr size_t kPrefixBudget = 48 + kCacheSlack;
 #else
 constexpr size_t kPrefixBudget = 160;
@@ -92,8 +92,8 @@ std::pair<int, int> ThreadRange(int total, int tid, int numThreads, int align = 
 }
 #endif
 
-// Symmetric per-head INT8 quantization for causal KV cache keys (4x smaller than float32, <0.0003 logit diff).
-inline void QuantizeKeyRowInt8(const float* src, int heads, int headSize, int8_t* dst, float* scales) {
+// Symmetric per-head INT8 quantization for causal KV cache keys and values (4x smaller than float32).
+inline void QuantizeRowInt8(const float* src, int heads, int headSize, int8_t* dst, float* scales) {
   for (int h = 0; h < heads; ++h) {
     const float* sh = src + static_cast<size_t>(h) * headSize;
     int8_t* dh = dst + static_cast<size_t>(h) * headSize;
@@ -739,8 +739,7 @@ void SentenceModel::matMulTransposedSlice(const float* x, int rows, const Weight
 
 size_t SentenceModel::cacheLimit(const Cache& cache) const {
   if (layers_ <= 12) {
-    const size_t cap = std::min<size_t>(kCacheSize, 128);
-    return cache.cancel && cache.cancel->checkpoint ? std::min(kPrefixBudget, cap) : cap + 16;
+    return cache.cancel && cache.cancel->checkpoint ? kPrefixBudget : kCacheSize + kCacheSlack;
   }
   // Deeper models (16L/24L): cap persistent prefix nodes so KV/output slabs (including batchRowLimit
   // transient slots) stay bounded within desktop footprint budgets.
@@ -750,8 +749,7 @@ size_t SentenceModel::cacheLimit(const Cache& cache) const {
 }
 
 size_t SentenceModel::batchRowLimit(const Cache& cache) const {
-  if (layers_ <= 12) return cache.cancel && cache.cancel->checkpoint ? kPrefixRows : kRunRows;
-  return std::min<size_t>(64, kRunRows);
+  return (layers_ <= 12 && cache.cancel && cache.cancel->checkpoint) ? kPrefixRows : kRunRows;
 }
 
 void SentenceModel::assignSlots(Node* const* nodes, int rows, Cache& cache) const {
@@ -920,9 +918,6 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
 
 #if PK_USE_APPLE_ACCELERATE
   std::vector<float>& weights = buf.weights;
-#if !defined(__aarch64__)
-  float* head = tokRow.data();  // token embedding lookup is done; tokRow has embd_ >= headSize floats
-#endif
   const size_t tileFloats =
       std::max(static_cast<size_t>(4) * e, std::min(static_cast<size_t>(4) * e * e, kAccelerateTileFloats));
   buf.widened.resize(tileFloats);
@@ -940,10 +935,10 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
     for (int r = 0; r < rows; r++) {
       const size_t kvBase = static_cast<size_t>(nodes[r]->slot) * kvStride + static_cast<size_t>(l) * e;
       const size_t ksBase = static_cast<size_t>(nodes[r]->slot) * ksStride + static_cast<size_t>(l) * heads_;
-      QuantizeKeyRowInt8(&qkv[static_cast<size_t>(r) * 3 * e + e], heads_, headSize, keySlab + kvBase,
-                         keyScaleSlab + ksBase);
-      QuantizeKeyRowInt8(&qkv[static_cast<size_t>(r) * 3 * e + 2 * e], heads_, headSize, valueSlab + kvBase,
-                         valueScaleSlab + ksBase);
+      QuantizeRowInt8(&qkv[static_cast<size_t>(r) * 3 * e + e], heads_, headSize, keySlab + kvBase,
+                      keyScaleSlab + ksBase);
+      QuantizeRowInt8(&qkv[static_cast<size_t>(r) * 3 * e + 2 * e], heads_, headSize, valueSlab + kvBase,
+                      valueScaleSlab + ksBase);
     }
     for (int r = 0; r < rows; r++) {
       const float* q = &qkv[static_cast<size_t>(r) * 3 * e];
@@ -1157,9 +1152,9 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
         for (int r = rFrom; r < rTo; r++) {
           const size_t kvBase = static_cast<size_t>(nodes[r]->slot) * kvStride + static_cast<size_t>(l) * e;
           const size_t ksBase = static_cast<size_t>(nodes[r]->slot) * ksStride + static_cast<size_t>(l) * heads_;
-          QuantizeKeyRowInt8(&qkv[static_cast<size_t>(r) * 3 * e + e], heads_, headSize, keySlab + kvBase,
+          QuantizeRowInt8(&qkv[static_cast<size_t>(r) * 3 * e + e], heads_, headSize, keySlab + kvBase,
                              keyScaleSlab + ksBase);
-          QuantizeKeyRowInt8(&qkv[static_cast<size_t>(r) * 3 * e + 2 * e], heads_, headSize, valueSlab + kvBase,
+          QuantizeRowInt8(&qkv[static_cast<size_t>(r) * 3 * e + 2 * e], heads_, headSize, valueSlab + kvBase,
                              valueScaleSlab + ksBase);
         }
       });
