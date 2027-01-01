@@ -37,7 +37,7 @@ flowchart TD
     MOD["model<br/>Lexicon、LatticeDecoder、SentenceModel"]
   end
   subgraph FILES["本機檔案"]
-    DATA["詞庫與模型<br/>data.txt、bigram.bin、chars.bin、sentence.bin、bidir.bin"]
+    DATA["詞庫與模型<br/>data.txt、bigram.bin、chars.bin、sentence.bin、bidir.bin、pkbpe.bin"]
     USER["個人資料<br/>phrases.txt、choices.txt、personal.txt"]
   end
   APP --> DLL

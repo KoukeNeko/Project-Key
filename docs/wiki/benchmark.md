@@ -63,6 +63,7 @@ flowchart TD
 
 | 輸入法 | 全部 | 真實 4 類 | 生成 15 類 | 帶前文 | 記憶體 |
 |---|---:|---:|---:|---:|---:|
+| Project Key 0.22.0（引擎加測） | 92.6% | 90.2% | 93.3% | 94.4% | 34.9 MiB¶ |
 | 善解輸入法 1.4.0（開發者自測） | 92.2% | 91.2% | 92.5% | 93.3% | 60.6 MiB§ |
 | Project Key 0.21.5（引擎加測） | 88.6% | 87.1% | 89.1% | 90.3% | 28.2 MB† |
 | Project Key 0.19.3（加測） | 88.4% | 86.6% | 88.9% | 90.3% | 28.1 MB |
@@ -73,6 +74,7 @@ flowchart TD
 
 解讀時要注意以下條件：
 
+- ¶ 0.22.0 搭配 `modelsv3-2027-01-01` 三模型包（`PKSM0003` 16L + `PKBM0003` 24L + `PKBP0002` 20L 雙頭），以跨平台共用之 C++20 核心引擎（純正式預設值，關閉學習）於同批 5,700 句補測：主要條件 5,280 句（92.6%，CER 0.81%，嚴格 5,210）、打字習慣 5,308 句（93.1%，CER 0.77%）、帶前文 5,379 句（94.4%，CER 0.61%，嚴格 5,308），與前代 `modelsv2-2026-12-29` 配對檢定皆達極高顯著（McNemar p ≤ 3.93×10⁻¹¹，降錯 20%–27%）。三平台核心引擎實測：macOS 27.3（Apple M1 Pro）主要條件 `lifetime_max_phys_footprint` 34.9 MiB（RSS 28.5 MiB，不含 IMK 前端；帶前文 36.5 MiB）、Windows 11 Pro Education x64（AMD Ryzen 9 9900X）峰值工作集 30.0–31.2 MiB、Debian 13 x86_64（Intel Core Ultra 9 285）峰值 `VmHWM` 24.2–25.8 MiB；三平台輸出完全一致。
 - 0.21.5 搭配 `models-2026-12-25`，由跨平台共用之 C++20 核心引擎（Windows x64 `projectkey.exe`）同集補測（Windows 峰值工作集 31.5 MB／提交記憶體 21.9 MB）；表列 macOS footprint † 沿用同架構含日文資源版實測值 28.2 MB，未於 macOS 重測。
 - 0.19.3 搭配 `models-2026-12-18`，在主批次完成後以相同題組補測，不是同一輪的結果。
 - § [善解輸入法 1.4.0](https://bopomola.dev/how) 為開發者於 2026-12-29 以本專案的評測工具（commit `63b25fed`、`score.py` 預設規則）自測，使用預設的「記憶體優先」模式、起始無選字記憶，環境為 Apple M6、4 GB、macOS 26.6.2 虛擬機。主要條件答對 5,255 句、帶前文 5,318 句。記憶體是單一行程連打三種條件共 10,370 句的峰值，機器與量測範圍與其他各列不同。本專案尚未複測。
@@ -81,7 +83,7 @@ flowchart TD
 
 拉風輸入法 0.14.0 另以引擎介面測試，在相同 5,700 句答對 4,875 句，為 85.5%（未列入上方實裝版主表）。唯音輸入法 5.2.3 則以內建 `vChewingDebuggable` 無頭掛具同集加測，詳見 `docs/benchmark.md`：原廠辭典 55.8%（3,179 句，52.1 MB），外掛善解 1.3.0 DOTF 為 70.7%（250.6 MB；解除 2 秒逾時上限為 71.7%），外掛 Project Key DOTF 為 68.8%（242.3 MB；解除逾時上限為 72.6%）。
 
-雙模型重排開發版（`models-2026-12-27`：12 層 `v7orth-a0.50` 單向 INT8 + 12 層 `PKBM0002` Group-32 INT4 QAT 雙向模型 `bidir-s11a2-a0.20`，合計 93.96 MiB）亦以 Windows x64 核心引擎（全程關閉學習、定版門檻 `Gap = 2.5`）完成相同 5,700 句與全部 7,329 句凍結題組回放：第三批 5,700 句主要條件為 **90.12%**（真實 4 類 88.25%、生成 15 類 90.62%、CER 1.16%）、打字習慣 **90.56%**（CER 1.11%）、帶前文 **92.04%**（CER 0.91%）；三批合計 7,329 句為 **90.91% / 91.32% / 92.65%**。macOS Apple M1 Pro 原生引擎另抽測 300 句，折合正確率為 `291/300 = 97.00%`，與當時的 Windows 結果一致，峰值 footprint `25.83 MiB`；這次抽測在套用 `Gap = 2.5` 與 Accelerate 最佳化之前進行，不是定版組態的跨平台驗證。此為引擎直接回放，與 macOS 實裝版排名分列，詳細延遲與 19 分類數據見 `docs/benchmark.md` 與 `docs/engine-performance.md`。
+Project Key 0.22.0 三模型重排（`modelsv3-2027-01-01`：`PKSM0003` 16L 單向 Q4 + `PKBM0003` 24L 注音條件雙向 Q4 + `PKBP0002` 20L 雙頭 BPE 因果暨獎勵模型）在 Windows 11 Pro Education x64（AMD Ryzen 9 9900X）、Debian GNU/Linux 13 x86_64（Intel Core Ultra 9 285）與 macOS 27.3 arm64（Apple M1 Pro）三平台均完成獨立編譯與實測，215 句基準（2,458 次聲調鍵）輸出 100% 一致，聲調按鍵延遲 P50 維持在 `0.14–0.75 ms`，且透過 INT8 KV-Cache 與零 mmap 逐矩陣 Q4 串流將三大平台峰值 RSS／工作集壓低至 `24.2–31.2 MiB`（macOS `lifetime_max_phys_footprint` `34.9–36.5 MiB`）。詳細 19 領域分數、McNemar 檢定與跨平台延遲記憶體對照見 `docs/benchmark.md`、`docs/engine-performance.md` 與 `reports/evaluation-2027-01-0.22.0.md`。
 
 來源：[docs/benchmark.md:5-28]() [docs/benchmark.md:30-44]() [tools/fair-eval/PROTOCOL.md:92-96]()
 
