@@ -215,6 +215,20 @@ int main() {
   config["ShowModeBadge"] = "True";
   assert(enabled("ShowWidthFill") && enabled("BadgeColor") && enabled("ShowModeOnFocus"));
   config["FullWidthToggle"] = "False";
+  // 倉頡 is another mode to switch to, for 中文 only, and types with the keypad and Enter's settings.
+  config["BoBan"] = "True";
+  assert(sections.at("Cangjie") == "中文鍵盤" && enabled("Cangjie") && !enabled("KeypadPicks") && !enabled("ReturnAction"));
+  for (const char* method : {"倉頡", "速成"}) {
+    config["Cangjie"] = method;
+    assert(enabled("ShiftToggle") && enabled("ModePerApp") && enabled("KeypadPicks") && enabled("ReturnAction"));
+    assert(!enabled("TraditionalChinese") && TurnsOffLastLanguage("TraditionalChinese", "False", readLanguage));
+  }
+  config["TraditionalChinese"] = "False";
+  assert(!enabled("Cangjie") && !enabled("ShiftToggle") && !enabled("KeypadPicks") && !enabled("ReturnAction"));
+  config["TraditionalChinese"] = "True";
+  config["Cangjie"] = "關閉";
+  assert(!enabled("ShiftToggle"));
+  config.erase("BoBan");
   config["Japanese"] = "羅馬字";
   assert(enabled("ModePerApp"));
   assert(enabled("TraditionalChinese") && enabled("ShiftToggle") && !enabled("CapsLockToggle"));

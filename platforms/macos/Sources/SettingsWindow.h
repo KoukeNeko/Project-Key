@@ -26,6 +26,7 @@ FOUNDATION_EXPORT NSString *const PKShowModeOnFocusKey;
 FOUNDATION_EXPORT NSString *const PKShowWidthFillKey;
 FOUNDATION_EXPORT NSString *const PKShowModeBadgeKey;  // 顯示切換提示 (Setting::kShowModeBadge)
 FOUNDATION_EXPORT NSString *const PKCapsLockToggleKey;   // Caps Lock switches 中/英 and letters stay lowercase
+FOUNDATION_EXPORT NSString *const PKCangjieKey;          // 倉頡輸入: 0 off; 1 倉頡, 2 速成 (Setting::kCangjie)
 FOUNDATION_EXPORT NSString *const PKJapaneseKey;         // 日文輸入: 0 off; 1 romaji, 2 Zhuyin (Setting::kJapanese)
 FOUNDATION_EXPORT NSString *const PKEnglishToZhuyinKey;  // that Tab turns Zhuyin typed in 英 into a composition
 FOUNDATION_EXPORT NSString *const PKZhuyinToEnglishKey;  // and English typed in 中 back into English

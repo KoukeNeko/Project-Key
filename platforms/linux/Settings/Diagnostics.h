@@ -32,7 +32,7 @@ std::string Diagnostics(bool gtk, bool available, Lookup lookup) {
   static constexpr std::string_view fields[] = {
       "TraditionalChinese", "KeyboardLayout", "Simplified", "SimplifiedKeyboardLayout", "BoBan", "OmitTones",
       "DigitPicks", "CompositionLimit", "ShuangpinKeys", "Abbreviated", "FuzzySounds", "MixedInput", "CjkSpacing", "EnglishMode",
-      "CapsLockToggle", "EnglishPhraseFirst", "Japanese", "JapanesePrivate", "JapaneseTraditional", "ModePerApp",
+      "CapsLockToggle", "EnglishPhraseFirst", "Cangjie", "Japanese", "JapanesePrivate", "JapaneseTraditional", "ModePerApp",
       "ShowModeOnFocus", "Juche", "ShiftToggle", "ShiftSide", "SimplifiedToggle", "FullWidthToggle", "ControlPunctuation", "HalfWidthPunctuation",
       "EmojiList", "EnglishToZhuyin", "ZhuyinToEnglish", "TabSwitchesMode", "Dictation", "SpeechModel",
       "CandidatePosition", "NextDoubtful", "AssociatedPhrases", "SelectionKeys", "KeypadPicks", "WheelScroll",

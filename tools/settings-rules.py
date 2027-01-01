@@ -11,7 +11,7 @@ RULES = {
     "onlyTraditional": "traditional && !simplified && !japaneseOn",
     "onlySimplified": "simplified && !traditional && !japaneseOn",
     "canSwitchScript": "traditional && simplified",
-    "canShift": "englishMode || (chinese && japaneseOn)",
+    "canShift": "englishMode || (chinese && (japaneseOn || cangjieOn))",
     "canRemember": "canShift || fullWidthToggle || canSwitchScript",
     "hasZhuyin": "(traditional && traditionalZhuyin) || (simplified && simplifiedZhuyin)",
     "hasPinyin": "(traditional && !traditionalZhuyin) || (simplified && !simplifiedZhuyin)",
@@ -20,7 +20,8 @@ RULES = {
     "chineseSentence": "hasPinyin || zhuyinSentence",
     "doubtfulInput": "zhuyinSentence || japaneseOn",
     "sentenceInput": "chineseSentence || japaneseOn",
-    "canPickByKeypad": "(sentenceInput && typingCandidates) || (chineseSentence && associatedPhrases)",
+    "canPickByKeypad": "(sentenceInput && typingCandidates) || (chineseSentence && associatedPhrases) || (chinese && cangjieOn)",
+    "returnActs": "sentenceInput || (chinese && cangjieOn)",
 }
 TARGETS = {
     "linux/Settings/Rows.h": "const bool %s = %s;",

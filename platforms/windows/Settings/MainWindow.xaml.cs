@@ -244,6 +244,11 @@ public sealed partial class MainWindow : Window {
       EnglishPhraseFirstCard.Header = tr("整段英文優先");
       EnglishPhraseFirst.OffContent = tr("關閉");
       EnglishPhraseFirst.OnContent = tr("開啟");
+      CangjieCard.Header = tr("倉頡輸入");
+      CangjieCard.Description = tr("多一個倉頡模式，以字根輸入中文，用單按 Shift 或 Caps Lock 切換");
+      CangjieOff.Content = tr("關閉");
+      CangjieFull.Content = tr("倉頡（最多 5 碼）");
+      CangjieQuick.Content = tr("速成（首尾 2 碼）");
       Localized72.Text = tr("日文設定");
       Localized73.Description = tr("多一個「あ」模式：打羅馬字、注音或かな成假名與漢字，打錯中、日模式時按 Tab 轉換");
       Localized73.Header = tr("日文輸入（Beta）");
@@ -487,6 +492,7 @@ public sealed partial class MainWindow : Window {
     Bind(ShowModeOnFocus, "ShowModeOnFocus", true);
     Bind(ShowWidthFill, "ShowWidthFill", true);
     Bind(ShowModeBadge, "ShowModeBadge", true);
+    Bind(Cangjie, "Cangjie", 0);
     Bind(Japanese, "Japanese", 0);
     Bind(JapanesePrivate, "JapanesePrivate", false);
     Bind(JapaneseTraditional, "JapaneseTraditional", false);
@@ -522,7 +528,7 @@ public sealed partial class MainWindow : Window {
     void UpdateAvailability() {
       bool traditionalZhuyin = InputMethod.SelectedIndex == 0;
       bool simplifiedZhuyin = SimplifiedInputMethod.SelectedIndex == 0 ? traditionalZhuyin : SimplifiedInputMethod.SelectedIndex == 1;
-      bool japaneseOn = Japanese.SelectedIndex > 0;
+      bool japaneseOn = Japanese.SelectedIndex > 0, cangjieOn = Cangjie.SelectedIndex > 0;
       bool traditional = TraditionalChinese.IsOn, simplified = Simplified.IsOn;
       bool englishMode = EnglishMode.IsOn, fullWidthToggle = FullWidthToggle.IsOn;
       bool boBan = BoBan.IsOn, abbreviated = Abbreviated.IsOn;
@@ -532,7 +538,7 @@ public sealed partial class MainWindow : Window {
       bool onlyTraditional = traditional && !simplified && !japaneseOn;
       bool onlySimplified = simplified && !traditional && !japaneseOn;
       bool canSwitchScript = traditional && simplified;
-      bool canShift = englishMode || (chinese && japaneseOn);
+      bool canShift = englishMode || (chinese && (japaneseOn || cangjieOn));
       bool canRemember = canShift || fullWidthToggle || canSwitchScript;
       bool hasZhuyin = (traditional && traditionalZhuyin) || (simplified && simplifiedZhuyin);
       bool hasPinyin = (traditional && !traditionalZhuyin) || (simplified && !simplifiedZhuyin);
@@ -541,7 +547,8 @@ public sealed partial class MainWindow : Window {
       bool chineseSentence = hasPinyin || zhuyinSentence;
       bool doubtfulInput = zhuyinSentence || japaneseOn;
       bool sentenceInput = chineseSentence || japaneseOn;
-      bool canPickByKeypad = (sentenceInput && typingCandidates) || (chineseSentence && associatedPhrases);
+      bool canPickByKeypad = (sentenceInput && typingCandidates) || (chineseSentence && associatedPhrases) || (chinese && cangjieOn);
+      bool returnActs = sentenceInput || (chinese && cangjieOn);
       // End generated rules
       TraditionalChinese.IsEnabled = !onlyTraditional;
       Simplified.IsEnabled = !onlySimplified;
@@ -549,7 +556,7 @@ public sealed partial class MainWindow : Window {
       if (Japanese.Items.Count > 0 && Japanese.ContainerFromIndex(0) is ComboBoxItem off) off.IsEnabled = chinese;
       ShiftToggleCard.IsEnabled = canShift;
       ShiftSideCard.IsEnabled = canShift && ShiftToggle.IsOn;
-      HalfWidthPunctuationCard.IsEnabled = CjkSpacingCard.IsEnabled = chinese;
+      HalfWidthPunctuationCard.IsEnabled = CjkSpacingCard.IsEnabled = CangjieCard.IsEnabled = chinese;
       ZhuyinReconversionCard.IsEnabled = chinese;
       JapanesePrivateCard.Visibility = JapaneseTraditionalCard.Visibility = japaneseOn ? Visibility.Visible : Visibility.Collapsed;
       CapsLockToggleCard.Visibility = englishMode ? Visibility.Visible : Visibility.Collapsed;
@@ -571,7 +578,8 @@ public sealed partial class MainWindow : Window {
       OmitTonesCard.IsEnabled = canOmitTones;
       AbbreviatedCard.IsEnabled = AssociatedPhrasesCard.IsEnabled = MixedInputCard.IsEnabled = chineseSentence;
       SpaceActionCard.IsEnabled = zhuyinSentence;
-      CandidatePositionCard.IsEnabled = ReturnActionCard.IsEnabled = AddWordCursorCard.IsEnabled = TypingCandidatesCard.IsEnabled = sentenceInput;
+      CandidatePositionCard.IsEnabled = AddWordCursorCard.IsEnabled = TypingCandidatesCard.IsEnabled = sentenceInput;
+      ReturnActionCard.IsEnabled = returnActs;
       KeypadPicksCard.IsEnabled = canPickByKeypad;
       NextDoubtfulCard.IsEnabled = doubtfulInput;
       ProofPreviewCard.IsEnabled = ChoosingProofCard.IsEnabled = doubtfulInput && !InputWindow.IsOn;
@@ -580,7 +588,7 @@ public sealed partial class MainWindow : Window {
     foreach (var toggle in new[] { TraditionalChinese, Simplified, SimplifiedToggle, ShiftToggle, EnglishMode, BoBan, Abbreviated, FullWidthToggle,
                                  Dictation, TypingCandidates, AssociatedPhrases, InputWindow, ZhuyinToEnglish, EnglishToZhuyin, ShowModeBadge })
       toggle.Toggled += (_, _) => UpdateAvailability();
-    foreach (var box in new[] { Japanese, InputMethod, SimplifiedInputMethod, Vertical })
+    foreach (var box in new[] { Cangjie, Japanese, InputMethod, SimplifiedInputMethod, Vertical })
       box.SelectionChanged += (_, _) => UpdateAvailability();
     Japanese.DropDownOpened += (_, _) => UpdateAvailability();
     UpdateAvailability();
@@ -914,6 +922,7 @@ public sealed partial class MainWindow : Window {
       ("RememberChoices", 1),
     ];
     foreach (var (key, fallback) in flags) lines.Add(key + ": " + (Read(key, fallback) != 0 ? "true" : "false"));
+    Choice("Cangjie", 0, ["關閉", "倉頡", "速成"]);
     Choice("Japanese", 0, ["關閉", "羅馬字", "注音", "かな"]);
     Choice("ShiftSide", 0, ["左右皆可", "左 Shift", "右 Shift"]);
     Choice("ControlPunctuation", 1, ["Shift", "Ctrl"]);
@@ -2587,6 +2596,11 @@ internal static class InterfaceLanguage {
     ["啟用"] = new[] { "启用", "Enable", "有効にする" },
     ["Caps Lock 切換英文"] = new[] { "Caps Lock 切换英语", "Switch to English with Caps Lock", "Caps Lock で英語に切り替え" },
     ["整段英文優先"] = new[] { "整段英语优先", "Prefer English phrases", "英語フレーズを優先" },
+    ["倉頡輸入"] = new[] { "仓颉输入", "Cangjie input", "倉頡入力" },
+    ["倉頡"] = new[] { "仓颉", "Cangjie", "倉頡" },
+    ["速成"] = new[] { "速成", "Quick", "速成" },
+    ["倉頡（最多 5 碼）"] = new[] { "仓颉（最多 5 码）", "Cangjie (up to 5 keys)", "倉頡（最大 5 キー）" },
+    ["速成（首尾 2 碼）"] = new[] { "速成（首尾 2 码）", "Quick (first and last keys)", "速成（最初と最後の 2 キー）" },
     ["日文設定"] = new[] { "日语设置", "Japanese settings", "日本語設定" },
     ["日文輸入（Beta）"] = new[] { "日语输入（Beta）", "Japanese input (Beta)", "日本語入力（ベータ）" },
     ["日文隱私模式"] = new[] { "日语隐私模式", "Private mode", "プライベートモード" },
@@ -2683,6 +2697,7 @@ internal static class InterfaceLanguage {
     ["關閉後，切換語言時會略過英文"] = new[] { "关闭后，切换语言时会略过英语", "Skip English when disabled", "オフの場合は英語をスキップします" },
     ["切換英文與上次使用的語言。關閉 Shift 切換時可輪流切換所有語言"] = new[] { "切换英语与上次使用的语言。关闭 Shift 切换时可轮流切换所有语言", "Switch between English and the previous language. Cycle through all languages if Shift switching is off.", "英語と前の言語を切り替えます。Shift 切り替えがオフの場合は全言語を順番に切り替えます" },
     ["開頭可當注音時，「up next」列在「next」前"] = new[] { "开头可当注音时，“up next”列在“next”前", "Rank “up next” before “next” when the first letters also match Zhuyin.", "先頭が注音としても読める場合に「next」より「up next」を優先します" },
+    ["多一個倉頡模式，以字根輸入中文，用單按 Shift 或 Caps Lock 切換"] = new[] { "多一个仓颉模式，以字根输入中文，用轻按 Shift 或 Caps Lock 切换", "Adds a mode that types Chinese by Cangjie roots. Switch to it with Shift or Caps Lock.", "字根で中国語を入力するモードを追加します。Shift または Caps Lock で切り替えます" },
     ["多一個「あ」模式：打羅馬字、注音或かな成假名與漢字，打錯中、日模式時按 Tab 轉換"] = new[] { "多一个“あ”模式：打罗马字、注音或かな成假名与汉字，打错中、日模式时按 Tab 转换", "Use Romaji, Zhuyin or kana to enter Japanese. Press Tab to correct the input mode.", "ローマ字、注音、かなで日本語を入力。入力モードを間違えたら Tab で変換します" },
     ["停用日文選字學習、打字統計和再變換"] = new[] { "停用日语选字学习、打字统计和再变换", "Disable Japanese learning, statistics and reconversion.", "日本語の学習、統計、再変換を無効にします" },
     ["先顯示假名，按空白鍵才轉換漢字"] = new[] { "先显示假名，按空格键才转换汉字", "Show kana first and press Space to convert to kanji.", "かなを表示してからスペースで漢字に変換します" },
@@ -2936,6 +2951,7 @@ internal static class InterfaceLanguage {
     ["右 ⇧"] = new[] { "右 ⇧", "Right ⇧", "右 ⇧" },
     ["跨語言轉換（⇥）"] = new[] { "跨语言转换（⇥）", "Language conversion (⇥)", "言語変換（⇥）" },
     ["切換英文與上次使用的語言。關閉 ⇧ 切換時可輪流切換所有語言"] = new[] { "切换英语与上次使用的语言。关闭 ⇧ 切换时可轮流切换所有语言", "Switch between English and the previous language. Cycle through all languages if ⇧ switching is off.", "英語と前の言語を切り替えます。⇧ 切り替えがオフの場合は全言語を順番に切り替えます" },
+    ["多一個倉頡模式，以字根輸入中文，用單按 ⇧ 或 ⇪ 切換"] = new[] { "多一个仓颉模式，以字根输入中文，用轻按 ⇧ 或 ⇪ 切换", "Adds a mode that types Chinese by Cangjie roots. Switch to it with ⇧ or ⇪.", "字根で中国語を入力するモードを追加します。⇧ または ⇪ で切り替えます" },
     ["多一個「あ」模式：打羅馬字、注音或かな成假名與漢字，打錯中、日模式時按 ⇥ 轉換"] = new[] { "多一个“あ”模式：打罗马字、注音或かな成假名与汉字，打错中、日模式时按 ⇥ 转换", "Use Romaji, Zhuyin or kana to enter Japanese. Press ⇥ to correct the input mode.", "ローマ字、注音、かなで日本語を入力。入力モードを間違えたら ⇥ で変換します" },
     ["用英文輸入 ji3，按 ⇥ 成「我」，開日文時 kitte 成「切手」"] = new[] { "用英语输入 ji3，按 ⇥ 成“我”，开日语时 kitte 成“切手”", "Type ji3 in English and press ⇥ for 我, or kitte for 切手 with Japanese enabled.", "英語で ji3 と入力し ⇥ で「我」に変換。日本語が有効なら kitte で「切手」に変換します" },
     ["中文或日文（羅馬字）模式打的 hello 按 ⇥ 成英文，注音也列入候選"] = new[] { "中文或日语（罗马字）模式打的 hello 按 ⇥ 成英语，注音也列入候选", "Press ⇥ to convert hello to English in Chinese or Romaji mode. Zhuyin is also offered.", "中国語・ローマ字モードで hello を ⇥ で英語に変換。注音も候補に表示します" },

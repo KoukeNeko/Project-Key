@@ -476,6 +476,7 @@ std::wstring SettingsWindow::DiagnosticsReport() {
       {L"RememberChoices", 1},    {L"HalfWidthPunctuation", 0}, {L"CjkSpacing", 0},
   };
   for (auto [key, fallback] : flags) lines.push_back(key + std::wstring(L": ") + (Read(key, fallback) ? L"true" : L"false"));
+  choice(L"Cangjie", 0, {L"關閉", L"倉頡", L"速成"});
   choice(L"Japanese", 0, {L"關閉", L"羅馬字", L"注音", L"かな"});
   choice(L"ShiftSide", 0, {L"左右皆可", L"左 Shift", L"右 Shift"});
   choice(L"ControlPunctuation", 1, {L"Shift", L"Ctrl"});
