@@ -207,6 +207,7 @@ ProjectKey::Environment &SharedEnvironment() {
     if (!env->userChoicesPath.empty()) env->userChoices->load(env->userChoicesPath);
     static DefaultsSettings settings;
     env->settings = &settings;
+    ProjectKey::KeepKeyboardLayout(settings);
     env->candidatesAlwaysOpen = true;  // the bar lists them as soon as a syllable is typed
     gIdlePages = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
     dispatch_source_set_event_handler(gIdlePages, ^{
