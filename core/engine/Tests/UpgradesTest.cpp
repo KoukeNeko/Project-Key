@@ -598,8 +598,9 @@ void TestPksmV2AndLearnGuard(std::shared_ptr<Lexicon> lm) {
     for (size_t i = 0; i < batchEnc.size(); i++) {
       double rf = scalarLog10(refFp16W, batchEnc[i]);
       double ri = scalarLog10(refInt8W, batchEnc[i]);
-      assert(std::abs(actualFp16[i] - rf) < 1e-4);
-      assert(std::abs(actualInt8[i] - ri) < 1e-4);
+      // Keys and values both use symmetric per-head INT8 quantization (~1e-3 logit error vs float32 reference).
+      assert(std::abs(actualFp16[i] - rf) < 5e-3);
+      assert(std::abs(actualInt8[i] - ri) < 5e-3);
     }
     std::remove(oddFp16Path.c_str());
     std::remove(oddInt8Path.c_str());
@@ -1614,10 +1615,11 @@ void TestRoute1Models(std::shared_ptr<Lexicon> lm) {
   const std::string pkbpPath = TempPath("UpgradesTest-pkbp1.bin");
   auto writePkbp = [&](const std::string& path, uint32_t v, uint32_t l, uint32_t h, uint32_t kvh,
                        uint32_t e, uint32_t ffn, uint32_t maxL, uint32_t tokNOverride = 0,
-                       bool truncateOffsets = false, bool q4Emb = false) {
+                       bool truncateOffsets = false, bool q4Emb = false, bool withReward = false,
+                       bool truncateReward = false) {
     std::ofstream out(path, std::ios::binary);
-    out.write("PKBP0001", 8);
-    uint32_t hdr[8] = {v, l, h, kvh, e, ffn, maxL, q4Emb ? 1u : 0u};
+    out.write(withReward ? "PKBP0002" : "PKBP0001", 8);
+    uint32_t hdr[8] = {v, l, h, kvh, e, ffn, maxL, (q4Emb ? 1u : 0u) | (withReward ? 2u : 0u)};
     out.write(reinterpret_cast<const char*>(hdr), sizeof(hdr));
     float theta = 10000.0f;
     out.write(reinterpret_cast<const char*>(&theta), sizeof(theta));
@@ -1685,6 +1687,27 @@ void TestRoute1Models(std::shared_ptr<Lexicon> lm) {
       writeZeroQ4(out, ffn, e);
     }
     writeF32(out, std::vector<float>(e, 1.0f));
+    if (withReward) {
+      const uint32_t rwH = 4;
+      writeU32(out, rwH);
+      // fc1W [rwH, 2*e]: first half sees mean(h), second half sees h_last; pick dim 0 of h_last positively.
+      std::vector<float> fc1W(static_cast<size_t>(rwH) * 2 * e, 0.0f);
+      fc1W[e] = 1.0f;  // row 0, h_last[0]
+      writeF32(out, fc1W);
+      if (!truncateReward) {
+        writeF32(out, std::vector<float>(rwH, 0.0f));
+        std::vector<float> fc2W(rwH, 0.0f);
+        fc2W[0] = 1.0f;
+        writeF32(out, fc2W);
+        float fc2B = 0.25f;
+        out.write(reinterpret_cast<const char*>(&fc2B), sizeof(fc2B));
+        std::vector<float> tokW(e, 0.0f);
+        tokW[0] = 0.5f;
+        writeF32(out, tokW);
+        float tokB = 0.1f;
+        out.write(reinterpret_cast<const char*>(&tokB), sizeof(tokB));
+      }
+    }
   };
   writePkbp(pkbpPath, 10, 1, 2, 1, 32, 32, 32);
   {
@@ -1713,12 +1736,51 @@ void TestRoute1Models(std::shared_ptr<Lexicon> lm) {
   writePkbp(pkbpPath, 10, 1, 2, 1, 32, 32, 32, 0, false, /*q4Emb=*/true);
   {
     ProjectKey::PKBPEModel pkbpeQ4;
-    assert(pkbpeQ4.load(pkbpPath));
+    assert(pkbpeQ4.load(pkbpPath) && !pkbpeQ4.hasRewardHead());
     auto scQ4 = pkbpeQ4.scoreCandidates("今", {"今天好", "今天壞"});
     assert(scQ4.size() == 2 && std::isfinite(scQ4[0]) && std::isfinite(scQ4[1]));
     assert(scQ4[0] > scQ4[1] + 0.5);
   }
   std::remove(pkbpPath.c_str());
+
+  // Dual-head PKBP0002 (INT8-Embed + Sequence+Token Discriminative Reward, flags=2).
+  writePkbp(pkbpPath, 10, 1, 2, 1, 32, 32, 32, 0, false, /*q4Emb=*/false, /*withReward=*/true);
+  {
+    ProjectKey::PKBPEModel pkbpeDual;
+    assert(pkbpeDual.load(pkbpPath) && pkbpeDual.hasRewardHead());
+    auto dual = pkbpeDual.scoreCandidatesDual("今", {"今天好", "今天壞"});
+    assert(dual.lm.size() == 2 && dual.reward.size() == 2);
+    assert(std::isfinite(dual.lm[0]) && std::isfinite(dual.lm[1]));
+    assert(std::isfinite(dual.reward[0]) && std::isfinite(dual.reward[1]));
+    assert(dual.lm[0] > dual.lm[1] + 0.5);
+    // "好" has positive dim-0 embedding (+4) vs "壞" (0), so both h_last[0] and r_tok strictly favor "今天好".
+    assert(dual.reward[0] > dual.reward[1] + 2.0);
+  }
+  std::remove(pkbpPath.c_str());
+
+  // Truncated PKBP0002 reward tail and unsupported flag bits must fail cleanly.
+  writePkbp(pkbpPath, 10, 1, 2, 1, 32, 32, 32, 0, false, /*q4Emb=*/false, /*withReward=*/true, /*truncateReward=*/true);
+  {
+    ProjectKey::PKBPEModel badDual;
+    assert(!badDual.load(pkbpPath) && !badDual.isLoaded());
+  }
+  std::remove(pkbpPath.c_str());
+  {
+    const std::string badFlags = TempPath("UpgradesTest-pkbp-flags.bin");
+    {
+      std::ofstream out(badFlags, std::ios::binary);
+      out.write("PKBP0002", 8);
+      uint32_t hdr[8] = {10, 1, 2, 1, 32, 32, 32, 4u};  // unsupported flag bit 2
+      out.write(reinterpret_cast<const char*>(hdr), sizeof(hdr));
+      float theta = 10000.0f;
+      out.write(reinterpret_cast<const char*>(&theta), sizeof(theta));
+      writeU32(out, 10u);
+      writeU32(out, 0u);
+    }
+    ProjectKey::PKBPEModel m;
+    assert(!m.load(badFlags) && !m.isLoaded());
+    std::remove(badFlags.c_str());
+  }
 
   // Corrupt PKBP0001 headers must all fail cleanly without allocating or throwing.
   const std::string badPkbp = TempPath("UpgradesTest-pkbp-bad.bin");

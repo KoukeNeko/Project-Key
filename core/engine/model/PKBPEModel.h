@@ -21,9 +21,15 @@ class PKBPEModel {
 
   bool load(const std::string& path);
   bool isLoaded() const { return layers_ > 0; }
+  bool hasRewardHead() const { return (flags_ & 2u) != 0 && rwHidden_ > 0; }
 
   // Encode UTF-8 text into tw32k BPE token IDs (without leading BOS).
   std::vector<uint32_t> encode(std::string_view utf8) const;
+
+  struct DualScores {
+    std::vector<double> lm;
+    std::vector<double> reward;
+  };
 
   // Score candidate strings given optional left context `beforeUtf8`.
   // Returns candidate log10 probabilities up to a shared-prefix constant (pairwise differences are exact),
@@ -31,6 +37,12 @@ class PKBPEModel {
   std::vector<double> scoreCandidates(std::string_view beforeUtf8,
                                       const std::vector<std::string>& candidates,
                                       const CancelToken* cancel = nullptr) const;
+
+  // Dual-head scoring (PKBP0002): returns both subword causal log10P (`lm`) and discriminative
+  // sequence+token reward (`reward`, empty if model has no reward head) in a single forward pass.
+  DualScores scoreCandidatesDual(std::string_view beforeUtf8,
+                                 const std::vector<std::string>& candidates,
+                                 const CancelToken* cancel = nullptr) const;
 
  private:
   FileReads file_;
@@ -66,6 +78,12 @@ class PKBPEModel {
   std::vector<float> normF_;
   std::vector<float> ropeCos_, ropeSin_;  // [maxLen_ * (headDim/2)]
   std::vector<float> zeroBias_;           // [max(2*ffnDim, embd + 2*kvDim)]
+
+  // Optional PKBP0002 Dual-Head Discriminative Reward Head (fc1W streamed from disk via rewardFc1Offset_).
+  int rwHidden_ = 0;
+  uint64_t rewardFc1Offset_ = 0;
+  std::vector<float> rwFc1B_, rwFc2W_, rwTokW_;
+  float rwFc2B_ = 0.0f, rwTokB_ = 0.0f;
 };
 
 }  // namespace ProjectKey

@@ -91,25 +91,6 @@ inline float HalfToFloat(uint16_t h) {
   return std::bit_cast<float>(bits);
 }
 
-// The nearest half, ties to even as F16C and NEON round (Fabian Giesen's float_to_half_fast3_rtne).
-inline uint16_t FloatToHalf(float f) {
-  uint32_t bits = std::bit_cast<uint32_t>(f);
-  const uint32_t sign = bits & 0x80000000u;
-  bits ^= sign;
-  uint16_t half;
-  if (bits >= 0x47800000u) {  // 65536 and up: infinity, or NaN
-    half = bits > 0x7f800000u ? 0x7e00 : 0x7c00;
-  } else if (bits < 0x38800000u) {  // under 2^-14: adding 0.5 rounds it to a subnormal half
-    bits = std::bit_cast<uint32_t>(std::bit_cast<float>(bits) + 0.5f);
-    half = static_cast<uint16_t>(bits - 0x3f000000u);
-  } else {
-    const uint32_t odd = (bits >> 13) & 1;
-    bits += 0xc8000fffu + odd;  // rebias the exponent from 127 to 15 and round
-    half = static_cast<uint16_t>(bits >> 13);
-  }
-  return static_cast<uint16_t>(half | sign >> 16);
-}
-
 // The scale a Q4 block starts with: a little-endian half, at any alignment.
 inline uint16_t Q4ScaleBits(const uint8_t* blk) { return static_cast<uint16_t>(blk[0] | blk[1] << 8); }
 
@@ -247,14 +228,6 @@ PK_TARGET_F16C inline void WidenFp16RowF16c(const uint16_t* PK_RESTRICT src, flo
   for (; i < count; i++) dst[i] = halves[src[i]];
 }
 
-PK_TARGET_F16C inline void NarrowFp16RowF16c(const float* PK_RESTRICT src, uint16_t* PK_RESTRICT dst, int count) {
-  int i = 0;
-  for (; i + 8 <= count; i += 8) {
-    _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + i), _mm256_cvtps_ph(_mm256_loadu_ps(src + i), _MM_FROUND_TO_NEAREST_INT));
-  }
-  for (; i < count; i++) dst[i] = FloatToHalf(src[i]);
-}
-
 PK_TARGET_AVX2_FMA inline void DequantizeInt8RowAvx2(const int8_t* PK_RESTRICT src, float scale, float* PK_RESTRICT dst,
                                               int count) {
   __m256 vscale = _mm256_set1_ps(scale);
@@ -267,24 +240,22 @@ PK_TARGET_AVX2_FMA inline void DequantizeInt8RowAvx2(const int8_t* PK_RESTRICT s
   for (; i < count; i++) dst[i] = static_cast<float>(src[i]) * scale;
 }
 
-PK_TARGET_F16C inline void AddScaledFp16Avx2(float* PK_RESTRICT y, const uint16_t* PK_RESTRICT row, float a, int n,
-                                      const float* PK_RESTRICT halves) {
+PK_TARGET_AVX2_FMA inline void AddScaledInt8Avx2(float* PK_RESTRICT y, const int8_t* PK_RESTRICT row, float a, int n) {
   __m256 va = _mm256_set1_ps(a);
   int i = 0;
   for (; i + 16 <= n; i += 16) {
-    __m256 y0 = _mm256_loadu_ps(y + i);
-    __m256 y1 = _mm256_loadu_ps(y + i + 8);
-    __m256 r0 = _mm256_cvtph_ps(_mm_loadu_si128(reinterpret_cast<const __m128i*>(row + i)));
-    __m256 r1 = _mm256_cvtph_ps(_mm_loadu_si128(reinterpret_cast<const __m128i*>(row + i + 8)));
-    _mm256_storeu_ps(y + i, _mm256_fmadd_ps(va, r0, y0));
-    _mm256_storeu_ps(y + i + 8, _mm256_fmadd_ps(va, r1, y1));
+    __m128i q16 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(row + i));
+    __m256 r0 = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(q16));
+    __m256 r1 = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_srli_si128(q16, 8)));
+    _mm256_storeu_ps(y + i, _mm256_fmadd_ps(va, r0, _mm256_loadu_ps(y + i)));
+    _mm256_storeu_ps(y + i + 8, _mm256_fmadd_ps(va, r1, _mm256_loadu_ps(y + i + 8)));
   }
   for (; i + 8 <= n; i += 8) {
-    __m256 vy = _mm256_loadu_ps(y + i);
-    __m256 vr = _mm256_cvtph_ps(_mm_loadu_si128(reinterpret_cast<const __m128i*>(row + i)));
-    _mm256_storeu_ps(y + i, _mm256_fmadd_ps(va, vr, vy));
+    __m128i q8 = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(row + i));
+    __m256 r0 = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(q8));
+    _mm256_storeu_ps(y + i, _mm256_fmadd_ps(va, r0, _mm256_loadu_ps(y + i)));
   }
-  for (; i < n; i++) y[i] += a * halves[row[i]];
+  for (; i < n; i++) y[i] += a * static_cast<float>(row[i]);
 }
 
 PK_TARGET_AVX2_FMA inline void LayerNormRowAvx2(const float* xr, int n, const float* PK_RESTRICT w,
@@ -1079,22 +1050,6 @@ inline void AddScaledNeon(float* PK_RESTRICT y, const float* PK_RESTRICT row, fl
   for (; i < n; i++) y[i] += a * row[i];
 }
 
-inline void AddScaledFp16Neon(float* PK_RESTRICT y, const uint16_t* PK_RESTRICT row, float a, int n,
-                       const float* PK_RESTRICT halves) {
-  float32x4_t va = vdupq_n_f32(a);
-  int i = 0;
-  for (; i + 8 <= n; i += 8) {
-    float16x8_t half = vreinterpretq_f16_u16(vld1q_u16(row + i));
-    vst1q_f32(y + i, vfmaq_f32(vld1q_f32(y + i), va, vcvt_f32_f16(vget_low_f16(half))));
-    vst1q_f32(y + i + 4, vfmaq_f32(vld1q_f32(y + i + 4), va, vcvt_f32_f16(vget_high_f16(half))));
-  }
-  for (; i + 4 <= n; i += 4) {
-    float16x4_t half = vreinterpret_f16_u16(vld1_u16(row + i));
-    vst1q_f32(y + i, vfmaq_f32(vld1q_f32(y + i), va, vcvt_f32_f16(half)));
-  }
-  for (; i < n; i++) y[i] += a * halves[row[i]];
-}
-
 inline float DotProductNeon(const float* PK_RESTRICT a, const float* PK_RESTRICT b, int n) {
   float32x4_t acc0 = vdupq_n_f32(0.0f);
   float32x4_t acc1 = vdupq_n_f32(0.0f);
@@ -1636,21 +1591,29 @@ inline void AddScaled(float* PK_RESTRICT y, const float* PK_RESTRICT row, float 
   for (int i = 0; i < n; i++) y[i] += a * row[i];
 }
 
-#if !PK_USE_APPLE_ACCELERATE
-inline void AddScaledFp16(float* PK_RESTRICT y, const uint16_t* PK_RESTRICT row, float a, int n) {
+inline void AddScaledInt8(float* PK_RESTRICT y, const int8_t* PK_RESTRICT row, float a, int n) {
 #if PK_X86_SIMD
-  if (X86Features().avx2Fma && X86Features().f16c) {
-    AddScaledFp16Avx2(y, row, a, n, Halves());
+  if (X86Features().avx2Fma) {
+    AddScaledInt8Avx2(y, row, a, n);
     return;
   }
-#elif PK_ARM_NEON
-  AddScaledFp16Neon(y, row, a, n, Halves());
+#elif PK_HAS_NEON
+  float32x4_t va = vdupq_n_f32(a);
+  int i = 0;
+  for (; i + 16 <= n; i += 16) {
+    int8x16_t q16 = vld1q_s8(row + i);
+    int16x8_t lo = vmovl_s8(vget_low_s8(q16));
+    int16x8_t hi = vmovl_s8(vget_high_s8(q16));
+    vst1q_f32(y + i, vfmaq_f32(vld1q_f32(y + i), va, vcvtq_f32_s32(vmovl_s16(vget_low_s16(lo)))));
+    vst1q_f32(y + i + 4, vfmaq_f32(vld1q_f32(y + i + 4), va, vcvtq_f32_s32(vmovl_s16(vget_high_s16(lo)))));
+    vst1q_f32(y + i + 8, vfmaq_f32(vld1q_f32(y + i + 8), va, vcvtq_f32_s32(vmovl_s16(vget_low_s16(hi)))));
+    vst1q_f32(y + i + 12, vfmaq_f32(vld1q_f32(y + i + 12), va, vcvtq_f32_s32(vmovl_s16(vget_high_s16(hi)))));
+  }
+  for (; i < n; ++i) y[i] += a * static_cast<float>(row[i]);
   return;
 #endif
-  const float* halves = Halves();
-  for (int i = 0; i < n; i++) y[i] += a * halves[row[i]];
+  for (int i = 0; i < n; ++i) y[i] += a * static_cast<float>(row[i]);
 }
-#endif
 
 inline float DotProduct(const float* PK_RESTRICT a, const float* PK_RESTRICT b, int n) {
 #if PK_X86_SIMD
@@ -1724,25 +1687,6 @@ inline void WidenFp16Row(const uint16_t* src, float* dst, int count) {
 #else
   const float* halves = Halves();
   for (int i = 0; i < count; i++) dst[i] = halves[src[i]];
-#endif
-}
-
-inline void NarrowFp16Row(const float* src, uint16_t* dst, int count) {
-#if (PK_USE_APPLE_ACCELERATE && defined(__aarch64__)) || PK_ARM_NEON
-  int i = 0;
-  for (; i + 8 <= count; i += 8) {
-    float16x8_t half = vcombine_f16(vcvt_f16_f32(vld1q_f32(src + i)), vcvt_f16_f32(vld1q_f32(src + i + 4)));
-    vst1q_u16(dst + i, vreinterpretq_u16_f16(half));
-  }
-  for (; i < count; i++) dst[i] = FloatToHalf(src[i]);
-#elif PK_X86_SIMD
-  if (X86Features().f16c) {
-    NarrowFp16RowF16c(src, dst, count);
-    return;
-  }
-  for (int i = 0; i < count; i++) dst[i] = FloatToHalf(src[i]);
-#else
-  for (int i = 0; i < count; i++) dst[i] = FloatToHalf(src[i]);
 #endif
 }
 
