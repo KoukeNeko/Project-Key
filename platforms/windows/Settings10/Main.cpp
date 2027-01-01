@@ -326,8 +326,11 @@ Card SettingsWindow::AddCard(Panel parent, const char* header, const char* descr
   card.grid.Children().Append(card.text);
   card.grid.Children().Append(card.slot);
   parent.Children().Append(card.grid);
-  Localize([card, header, description] {
+  // A button is read by its own text, which a name would replace.
+  bool named = header && (control.try_as<ToggleSwitch>() || control.try_as<ComboBox>() || control.try_as<TextBox>());
+  Localize([card, header, description, control, named] {
     if (header) card.header.Text(Tr(header));
+    if (named) Automation::AutomationProperties::SetName(control, Tr(header));
     if (description) card.description.Text(Tr(description));
     card.header.Visibility(card.header.Text().empty() ? Visibility::Collapsed : Visibility::Visible);
     card.description.Visibility(card.description.Text().empty() ? Visibility::Collapsed : Visibility::Visible);
