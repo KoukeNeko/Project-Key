@@ -99,14 +99,24 @@
 <td><code>loadQuantized()</code></td>
 </tr>
 <tr>
-<td><code>PKBM0001</code> / <code>PKBM0002</code></td>
-<td>INT8 / Group-32 INT4（可選雙向遮罩語言模型 <code>bidir.bin</code>）</td>
+<td><code>PKBM0001</code> / <code>PKBM0002</code> / <code>PKBM0003</code></td>
+<td>INT8 / Group-32 INT4 / 注音條件 Group-32 INT4（可選雙向遮罩語言模型 <code>bidir.bin</code>）</td>
 <td><code>loadPkbm()</code></td>
+</tr>
+<tr>
+<td><code>PKRR0001</code></td>
+<td>Group-32 INT4（可選判別式整句獎勵重排模型 <code>reward.bin</code>）</td>
+<td><code>loadPkbm()</code></td>
+</tr>
+<tr>
+<td><code>PKBP0001</code> / <code>PKBP0002</code></td>
+<td>Group-32 INT4 搭配逐列 INT8 詞嵌入（子詞因果語言模型與雙頭獎勵重排模型 <code>pkbpe.bin</code>）</td>
+<td><code>PKBPEModel::load()</code></td>
 </tr>
 </tbody>
 </table></div>
 <p>權重留在唯讀映射中，標頭、偏差值與縮放係數則複製到記憶體。若模型目錄同時存在 <code>bidir.bin</code>，重排器在單向模型找出相近候選（分數差在門檻內且輸入含左文達 3 字以上）後，會再對差異字位以雙向語境評分並加權融合；最後一層僅針對遮罩列執行投影與前饋層，僅單一差異字位時更直接省略全詞表 Softmax。Apple 平台使用 Accelerate，其他平台使用 <code>ThreadPool.h</code> 的執行緒池，以及 <code>SentenceKernels.h</code> 中依 CPU 指令集選擇的矩陣核心（AVX2、AVX-512、NEON 或一般 C++）。</p>
-<p>Linux 執行模型時逐層讀入頁面，跑完一層就釋放，常駐記憶體不必容納整個檔案。Apple 晶片的 macOS 桌面版在組字期間保留可回收的唯讀權重頁，停止打字（60 秒閒置）或記憶體不足時才呼叫 <code>ReleaseModelPages()</code> 釋放；Windows 桌面版於精簡雙 Q4 模型（<code>modelsv2-2026-12-29</code>：12 層單向 <code>25.01 MiB</code> + 16 層雙向 <code>68.37 MiB</code>，合計 <code>93.38 MiB</code>）下亦預設將兩顆模型的唯讀權重頁保留至閒置 60 秒才歸還（以第三批 300 句在 Ryzen 9 9900X 回放，總工作集峰值約 127–136 MiB、私有提交量約 28–36 MiB），另保留 <code>PROJECTKEY_LAYER_STREAM=1</code> 開關可將雙模型切換為逐層串流。</p>
+<p>Q4 神經模型（<code>sentence.bin</code>、<code>bidir.bin</code>、<code>pkbpe.bin</code> 及選用 <code>reward.bin</code>）於三大桌面平台預設採零 mmap 單緩衝區隨機讀取串流（<code>PROJECTKEY_READ_STREAM=1</code>），由作業系統頁快取提供 I/O 並避免整份權重檔常駐於工作集或 RSS。字元級模型（<code>sentence.bin</code>、<code>bidir.bin</code> 及選用 <code>reward.bin</code>）仍可透過 <code>PROJECTKEY_READ_STREAM=0</code> 切回傳統唯讀記憶體映射模式（<code>pkbpe.bin</code> 固定維持單緩衝區串流）；於傳統映射模式下，Linux 與可選 Windows <code>PROJECTKEY_LAYER_STREAM=1</code> 採逐層釋放頁面，macOS 與 Windows 預設保留至閒置 60 秒再由 <code>ReleaseModelPages()</code> 歸還。</p>
 <p class="src">來源：<a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/model/SentenceModel.cpp#L32-L48" class="cite">core/<wbr>engine/<wbr>model/<wbr>SentenceModel.cpp<wbr><span>:32-48</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/model/SentenceModel.cpp#L131-L212" class="cite">core/<wbr>engine/<wbr>model/<wbr>SentenceModel.cpp<wbr><span>:131-212</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/model/SentenceModel.cpp#L214-L336" class="cite">core/<wbr>engine/<wbr>model/<wbr>SentenceModel.cpp<wbr><span>:214-336</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/model/SentenceKernels.h#L1-L49" class="cite">core/<wbr>engine/<wbr>model/<wbr>SentenceKernels.h<wbr><span>:1-49</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/model/ThreadPool.h#L1-L38" class="cite">core/<wbr>engine/<wbr>model/<wbr>ThreadPool.h<wbr><span>:1-38</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/model/SentenceModel.cpp#L664-L701" class="cite">core/<wbr>engine/<wbr>model/<wbr>SentenceModel.cpp<wbr><span>:664-701</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/core/engine/model/SentenceModel.cpp#L836-L864" class="cite">core/<wbr>engine/<wbr>model/<wbr>SentenceModel.cpp<wbr><span>:836-864</span></a> <a href="https://github.com/KoukeNeko/Project-Key/blob/3fc4214400193d1b6ea003e5299e246ae59007f1/platforms/macos/Sources/InputController.mm#L778-L784" class="cite">platforms/<wbr>macos/<wbr>Sources/<wbr>InputController.mm<wbr><span>:778-784</span></a></p>
 <h2 id="前綴快取">前綴快取</h2>
 <p>候選句多半有相同開頭，連續兩次按鍵的句子也相近。<code>SentenceModel::Cache</code> 以前綴為鍵，保存每個位置的鍵值、輸出與正規化總和，只計算沒有出現過的前綴。</p>
