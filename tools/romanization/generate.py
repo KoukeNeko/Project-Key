@@ -449,8 +449,8 @@ SHUANGPIN = {
     "搜狗": ("v i u", "iu q ia w ua w e e er r uan r van r ue t ve t uai y v y u u i i o o uo o un p vn p a a iong s "
                       "ong s iang d uang d en f eng g ang h an j ao k ai l ing ; ei z ie x iao c ui v ou b in n ian m", "o"),
     # 國標 holds the setting value (18) of a scheme no longer offered, so the ones after it keep theirs.
-    "國標": ("v i u", "ia q ua q uan w van w e e en r ie t iu y uai y u u i i o o uo o ou p a a iong s ong s ian d an f "
-                      "ang g eng h ing j ai k er l in l un z vn z ue x ve x ao c v v ui v ei b iang n uang n iao m", "a"),
+    "國標": ("v i u", ("ia q ua q uan w van w e e en r ie t iu y uai y u u i i o o uo o ou p a a iong s ong s ian d an f "
+                       "ang g eng h ing j ai k er l in l un z vn z ue x ve x ao c v v ui v ei b iang n uang n iao m"), "a"),
     "自然碼": ("v i u", "iu q ia w ua w uan r van r ue t ve t ing y uai y u u i i uo o o o un p vn p a a iong s ong s "
                        "iang d uang d en f eng g ang h an j ao k ai l ei z ie x iao c ui v v v ou b in n ian m e e er er", "double"),
     "紫光": ("u a i", "ao q en w e e an r eng t in y uai y u u i i o o uo o ai p a a ang s ie d ian f iang g uang g "
