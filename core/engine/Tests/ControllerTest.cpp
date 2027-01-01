@@ -3942,7 +3942,7 @@ int main(int argc, char** argv) {
     assert(client.panelVisible && !client.panel.rows.empty() && client.panel.selection == 0);
     EscapeAll(controller, client);
     // In both folded and expanded grids, Left and Right move within the candidate box without exiting.
-    Type(controller, "kyou ");
+    Type(controller, "koushou ");
     assert(client.panelVisible && client.panel.selection == 0);
     assert(controller.handleKey(Special(ProjectKey::Key::kLeft)));
     assert(client.panelVisible && client.panel.selection == 0);
@@ -3983,24 +3983,34 @@ int main(int argc, char** argv) {
       assert(std::find(rest.begin(), rest.end(), "南") == rest.end());
       EscapeAll(controller, client);
     }
-    // Dates and times after the words, as Mozc has them: picking one writes it as it is.
+    // Dates and times right after the top words, as Mozc has them: picking one writes it as it is.
     client.committed.clear();
     Type(controller, "kyou ");
     {
       std::string today = ProjectKey::ConvertMacro("MACRO@DATE_TODAY_SHORT");
       const auto& choices = controller.candidates();
       auto it = std::find(choices.begin(), choices.end(), today);
-      assert(it != choices.end() && it != choices.begin());
+      assert(it != choices.end() && it != choices.begin() && it - choices.begin() < 7);
       controller.choose(static_cast<int>(it - choices.begin()));
       assert(controller.handleKey(Special(ProjectKey::Key::kReturn)) && std::exchange(client.committed, "") == today);
+    }
+    for (const auto& [keys, macro] : std::initializer_list<std::pair<const char*, const char*>>{
+             {"ashita ", "MACRO@DATE_TOMORROW_MEDIUM"}, {"kinou ", "MACRO@DATE_YESTERDAY_MEDIUM"}}) {
+      Type(controller, keys);
+      std::string expected = ProjectKey::ConvertMacro(macro);
+      const auto& choices = controller.candidates();
+      auto it = std::find(choices.begin(), choices.end(), expected);
+      assert(it != choices.end() && it != choices.begin() && it - choices.begin() < 7);
+      EscapeAll(controller, client);
     }
     {
       std::string before = ProjectKey::ConvertMacro("MACRO@TIME_NOW_JAPANESE");
       Type(controller, "ima ");
       std::string after = ProjectKey::ConvertMacro("MACRO@TIME_NOW_JAPANESE");  // the minute may turn between
       const auto& choices = controller.candidates();
-      assert(std::count(choices.begin(), choices.end(), before) + std::count(choices.begin(), choices.end(), after) > 0);
-      assert(choices.front() != before && choices.front() != after);
+      auto it = std::find_if(choices.begin(), choices.end(),
+                             [&](const std::string& candidate) { return candidate == before || candidate == after; });
+      assert(it != choices.end() && it != choices.begin() && it - choices.begin() < 6);
       EscapeAll(controller, client);
     }
     auto typed = [&](const std::string& keys) {
