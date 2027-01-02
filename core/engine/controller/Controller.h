@@ -404,6 +404,7 @@ class Controller {
   void typeReading(char key, char altKey = 0, float altPenalty = 0.0f);  // a key of a syllable
   void typeRoman(char key);    // a letter of a romanization's run (roman_)
   bool typePunctuation(char& key, bool control, bool empty, bool hadEmptyComposition);
+  void matchUnclosedBracket(std::string_view closeReading);
   // After a mark with nothing left to choose went in: sends it, or leaves it in the sentence. `alone` is
   // whether it is all there is.
   void finishMark(bool alone);
@@ -451,6 +452,7 @@ class Controller {
   // moveOn: then to the next doubtful segment, as Setting::kNextDoubtful says.
   void pick(int index, bool moveOn = true);
   void chooseFor(const Segment& segment, int index);  // puts candidates_[index] there and saves what is learned
+  void syncPairedBracket(const Segment& segment, std::string_view oldText, std::string_view newText);
   void pickFromTypingRow(int index);  // typing goes on
 
   void commit(std::string_view suffix = {}, bool recoverEnglish = false);

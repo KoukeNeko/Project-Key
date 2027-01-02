@@ -32,6 +32,8 @@ constexpr std::array<std::string_view, 4> kZhuyinQuestion = {"？", "/", "／", 
 constexpr std::array<std::string_view, 3> kZhuyinExclamation = {"！", "‼", "⁉"};
 constexpr std::array<std::string_view, 9> kZhuyinOpenCorner = {"「", "『", "【", "〖", "〔", "［", "｛", "《", "〈"};
 constexpr std::array<std::string_view, 9> kZhuyinCloseCorner = {"」", "』", "】", "〗", "〕", "］", "｝", "》", "〉"};
+constexpr std::array<std::string_view, 9> kMsOpenBracket = {"【", "「", "『", "〖", "〔", "［", "｛", "《", "〈"};
+constexpr std::array<std::string_view, 9> kMsCloseBracket = {"】", "」", "』", "〗", "〕", "］", "｝", "》", "〉"};
 constexpr std::array<std::string_view, 9> kZhuyinOpenDoubleCorner = {"『", "「", "【", "〖", "〔", "［", "｛", "《", "〈"};
 constexpr std::array<std::string_view, 9> kZhuyinCloseDoubleCorner = {"』", "」", "】", "〗", "〕", "］", "｝", "》", "〉"};
 constexpr std::array<std::string_view, 7> kZhuyinOpenParen = {"（", "〔", "【", "［", "｛", "「", "『"};
@@ -83,8 +85,8 @@ const std::vector<MarkEntry>& Entries() {
       {"_punctuation_Zhuyin_]", kZhuyinCloseCorner, &kCloseBracket},
       {"_punctuation_Zhuyin_(", kZhuyinOpenParen, &kOpenParen},
       {"_punctuation_Zhuyin_)", kZhuyinCloseParen, &kCloseParen},
-      {"_ms_ctrl_punctuation_[", kZhuyinOpenCorner, &kOpenBracket},
-      {"_ms_ctrl_punctuation_]", kZhuyinCloseCorner, &kCloseBracket},
+      {"_ms_ctrl_punctuation_[", kMsOpenBracket, &kOpenBracket},
+      {"_ms_ctrl_punctuation_]", kMsCloseBracket, &kCloseBracket},
       {"_ms_ctrl_punctuation_{", kZhuyinOpenDoubleCorner, &kOpenBrace},
       {"_ms_ctrl_punctuation_}", kZhuyinCloseDoubleCorner, &kCloseBrace},
       {"_ms_ctrl_punctuation_(", kZhuyinOpenParen, &kOpenParen},
@@ -153,6 +155,64 @@ bool LeavesQuoteOpen(std::string_view text) {
     else if (cp == U'」') open = false;
   }
   return open;
+}
+
+namespace {
+
+struct StringPair {
+  std::string_view open;
+  std::string_view close;
+};
+
+constexpr std::array<StringPair, 14> kBracketPairs = {{
+    {"「", "」"},
+    {"『", "』"},
+    {"【", "】"},
+    {"〖", "〗"},
+    {"〔", "〕"},
+    {"［", "］"},
+    {"｛", "｝"},
+    {"《", "》"},
+    {"〈", "〉"},
+    {"（", "）"},
+    {"＜", "＞"},
+    {"“", "”"},
+    {"‘", "’"},
+    {"<", ">"},
+}};
+
+constexpr std::array<StringPair, 8> kMirrorReadings = {{
+    {"_ms_ctrl_punctuation_[", "_ms_ctrl_punctuation_]"},
+    {"_ms_ctrl_punctuation_{", "_ms_ctrl_punctuation_}"},
+    {"_ms_ctrl_punctuation_(", "_ms_ctrl_punctuation_)"},
+    {"_ms_ctrl_punctuation_<", "_ms_ctrl_punctuation_>"},
+    {"_punctuation_Zhuyin_[", "_punctuation_Zhuyin_]"},
+    {"_punctuation_Zhuyin_(", "_punctuation_Zhuyin_)"},
+    {"_punctuation_{", "_punctuation_}"},
+    {"_punctuation_HanyuPinyin_<", "_punctuation_HanyuPinyin_>"},
+}};
+
+}  // namespace
+
+std::string_view ClosingPair(std::string_view open) {
+  for (const StringPair& pair : kBracketPairs) {
+    if (pair.open == open) return pair.close;
+  }
+  return {};
+}
+
+std::string_view OpeningPair(std::string_view close) {
+  for (const StringPair& pair : kBracketPairs) {
+    if (pair.close == close) return pair.open;
+  }
+  return {};
+}
+
+std::string_view MirrorOpenReading(std::string_view closeReading) {
+  for (const StringPair& pair : kMirrorReadings) {
+    if (pair.close == closeReading) return pair.open;
+  }
+  return {};
 }
 
 }  // namespace ProjectKey::Punctuation
