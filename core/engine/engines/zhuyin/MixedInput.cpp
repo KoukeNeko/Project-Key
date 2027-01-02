@@ -81,6 +81,43 @@ bool ZhuyinComposer::trailingPureEnglish() const {
   return (last.isMixed && last.mixed.pureEnglish) || last.rawKeys == std::string(1, kSoftSpace) || isLiteralRunSlot(meta_.size());
 }
 
+std::optional<std::string> ZhuyinComposer::prefixTextForKeys(std::string_view prefixKeys) const {
+  if (grid_.cursor() != grid_.length() || meta_.size() != grid_.length() || !reading_.isEmpty() ||
+      !pendingKeys_.empty() || leadingCapital_ != 0) {
+    return std::nullopt;
+  }
+  if (LatticeDecoder::LearnedVersion(userChoices_.get(), personal_.get()) != walkedLearned_) {
+    return std::nullopt;
+  }
+  size_t pos = 0;
+  size_t slot = 0;
+  while (slot < meta_.size() && pos < prefixKeys.size()) {
+    const std::string& rk = meta_[slot].rawKeys;
+    if (rk.empty() || pos + rk.size() > prefixKeys.size()) return std::nullopt;
+    for (size_t i = 0; i < rk.size(); ++i) {
+      char c = rk[i] == kSoftSpace ? ' ' : rk[i];
+      if (prefixKeys[pos + i] != c) return std::nullopt;
+    }
+    pos += rk.size();
+    ++slot;
+  }
+  if (pos != prefixKeys.size() || slot >= meta_.size() || !meta_[slot].isMixed) {
+    return std::nullopt;
+  }
+  if (slot == 0) return std::string{};
+  // Return the prefix as currently shown in segments_ (including any delivered rerank and textBefore context),
+  // avoiding both replaying the prefix into mandarin() and showing a Tab hint that disagrees with the screen.
+  std::string text;
+  for (const Segment& seg : segments_) {
+    if (seg.start + seg.length <= slot) {
+      text += seg.text;
+    } else if (seg.start < slot) {
+      return std::nullopt;
+    }
+  }
+  return text;
+}
+
 bool ZhuyinComposer::isZhuyinPunct(char key) const {
   return key > 0x20 && key < 0x7f && !std::isalnum(static_cast<unsigned char>(key)) && reading_.isValidKey(key);
 }

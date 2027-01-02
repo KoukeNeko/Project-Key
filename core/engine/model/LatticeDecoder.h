@@ -12,6 +12,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "model/Bigram.h"
@@ -187,6 +188,9 @@ class LatticeDecoder {
     profile_ = profile;
   }
   bool refinePending() const { return refinePending_; }
+  static std::pair<uint64_t, uint64_t> LearnedVersion(const UserChoices* choices, const PersonalModel* personal) {
+    return {choices ? choices->version() : 0, personal ? personal->version() : 0};
+  }
   void clearMemory();
   std::shared_ptr<LatticeDecoder> newRefiner() const;
 

@@ -3152,6 +3152,34 @@ int main(int argc, char** argv) {
     }
   }
 
+  // #323: ZhuyinComposer::prefixTextForKeys returns the shown prefix before a mixed slot,
+  // stays aligned after deferred rerank delivery, and yields to mandarin() when learned versions change.
+  {
+    auto uc = std::make_shared<ProjectKey::UserChoices>();
+    auto personal = std::make_shared<ProjectKey::PersonalModel>();
+    ProjectKey::ZhuyinComposer zh(lm, nullptr, nullptr, Composer::kContextWeight, Composer::kTrigramWeight, nullptr,
+                                  Composer::kCharWeight, personal);
+    zh.setUserChoices(uc);
+    auto mw = std::make_shared<ProjectKey::MixedWords>();
+    zh.setMixedConfig(ProjectKey::ZhuyinMixedConfig{mw, [](const std::string& w) { return w == "test"; }, true, false});
+    for (char c : std::string("ji3su3test")) {
+      assert(zh.typeReadingKey(c) == Composer::KeyResult::kHandled);
+    }
+    assert(zh.text() == "我你test");
+    // Exact boundary before mixed slot "test" succeeds; non-mixed boundary ("ji3") returns nullopt.
+    assert(zh.prefixTextForKeys("ji3su3") == std::optional<std::string>("我你"));
+    assert(!zh.prefixTextForKeys("ji3").has_value());
+    assert(!zh.prefixTextForKeys("ji3su").has_value());
+    // Mutating UserChoices without a subsequent walk() invalidates prefixTextForKeys.
+    assert(uc->learnNewWord("ㄨㄟˊ-ㄐㄧ", "圍機"));
+    assert(!zh.prefixTextForKeys("ji3su3").has_value());
+    // A fresh walk restores reuse; mutating PersonalModel also invalidates it.
+    assert(zh.backspace() && zh.typeReadingKey('t') == Composer::KeyResult::kHandled);
+    assert(zh.prefixTextForKeys("ji3su3") == std::optional<std::string>("我你"));
+    personal->learn("測試");
+    assert(!zh.prefixTextForKeys("ji3su3").has_value());
+  }
+
   std::printf("ComposerTest passed\n");
   return 0;
 }

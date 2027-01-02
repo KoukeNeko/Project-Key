@@ -1597,6 +1597,7 @@ void ZhuyinComposer::walk() {
   if (lm_ && !FileReads::kComposersKeepPages && !scratch_) lm_->releasePages();
 #endif
   if (grid_.length() == 0) static_cast<ZhuyinModel&>(*dictionary_).forgetMacros();
+  walkedLearned_ = LatticeDecoder::LearnedVersion(userChoices_.get(), personal_.get());
   show(decoder_.decode(walkLattice()));
   refined_ = false;
 }
