@@ -12407,6 +12407,54 @@ int main(int argc, char** argv) {
     EscapeAll(msCtrl, msClient);
   }
 
+  // Issue #330: ETen and IBM Zhuyin layouts offer the same ↓ punctuation candidates on Shift+<,
+  // Shift+>, and Shift+? as Standard/Ctrl mode, while Hsu/ETen26 keep 〈/〉 on </> and gain ↓ on ?.
+  {
+    MemorySettings zhSettings;
+    zhSettings.set(Setting::kControlPunctuation, 0);
+    zhSettings.set(Setting::kHalfWidthPunctuation, 0);
+    zhSettings.set(Setting::kRememberChoices, 0);
+    zhSettings.set(Setting::kTypingCandidates, 0);
+
+    Environment zhEnv;
+    zhEnv.lm = env.lm;
+    zhEnv.settings = &zhSettings;
+    zhEnv.columnsSpannedBy = Span;
+
+    FakeClient zhClient;
+    Controller zhCtrl(zhEnv, zhClient);
+
+    const std::vector<std::string> commaMarks = {"，", "、", "　", "《", "〈", "＜"};
+    const std::vector<std::string> periodMarks = {"。", "⋯⋯", "　", "・", "·", "．", "》", "〉", "＞"};
+    const std::vector<std::string> questionMarks = {"？", "/", "／", "÷"};
+
+    for (int layout : {1, 4}) {  // ETen, IBM
+      zhSettings.set(Setting::kKeyboardLayout, layout);
+      for (const auto& [key, expectedMarks] : std::vector<std::pair<const char*, std::vector<std::string>>>{
+               {"<", commaMarks}, {">", periodMarks}, {"?", questionMarks}}) {
+        zhClient.committed.clear();
+        assert(zhCtrl.handleKey(Shifted(key)) && zhClient.marked == expectedMarks[0] && zhClient.committed.empty());
+        assert(zhCtrl.handleKey(Special(ProjectKey::Key::kDown)) && zhCtrl.candidates() == expectedMarks);
+        zhCtrl.choose(1);
+        assert(zhClient.marked == expectedMarks[1]);
+        assert(zhCtrl.handleKey(Special(ProjectKey::Key::kReturn)) && zhClient.committed == expectedMarks[1] &&
+               zhClient.marked.empty());
+      }
+    }
+
+    // Hsu (2) and ETen26 (3) keep 〈 / 〉 on < / >, and gain ↓ candidates on ?.
+    for (int layout : {2, 3}) {
+      zhSettings.set(Setting::kKeyboardLayout, layout);
+      zhClient.committed.clear();
+      assert(zhCtrl.handleKey(Shifted("<")) && zhClient.marked.empty() && zhClient.committed == "〈");
+      assert(zhCtrl.handleKey(Shifted(">")) && zhClient.marked.empty() && zhClient.committed == "〈〉");
+      zhClient.committed.clear();
+      assert(zhCtrl.handleKey(Shifted("?")) && zhClient.marked == "？" && zhClient.committed.empty());
+      assert(zhCtrl.handleKey(Special(ProjectKey::Key::kDown)) && zhCtrl.candidates() == questionMarks);
+      EscapeAll(zhCtrl, zhClient);
+    }
+  }
+
   std::printf("ControllerTest passed\n");
   return 0;
 }
