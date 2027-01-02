@@ -862,6 +862,9 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
   OskPage _prevLangPage;
   BOOL _hasCustomOrigin;
   NSPoint _savedOrigin;
+#ifdef PROJECTKEY_TEST
+  BOOL _ordered;  // tracks logical visibility without ordering a real NSPanel on screen
+#endif
 }
 
 + (instancetype)shared {
@@ -897,7 +900,11 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
 }
 
 - (BOOL)isVisible {
+#ifdef PROJECTKEY_TEST
+  return _ordered;
+#else
   return _panel.visible;
+#endif
 }
 
 - (OskPage)currentPage {
@@ -934,15 +941,23 @@ void DrawCenteredText(NSString *text, NSRect rect, NSDictionary<NSAttributedStri
 
 - (void)show {
   [self placeInitially];
+#ifdef PROJECTKEY_TEST
+  _ordered = YES;
+#else
   [_panel orderFrontRegardless];
+#endif
 }
 
 - (void)hide {
-  if (_panel.visible) {
+  if (self.visible) {
     _savedOrigin = _panel.frame.origin;
     _hasCustomOrigin = YES;
   }
+#ifdef PROJECTKEY_TEST
+  _ordered = NO;
+#else
   [_panel orderOut:nil];
+#endif
 }
 
 - (void)toggle {
