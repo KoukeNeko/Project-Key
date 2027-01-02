@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -45,9 +46,7 @@ inline size_t HashMix(uint64_t k) {
 }
 
 inline uint16_t ReadU16(const uint8_t* p) {
-  uint16_t v;
-  std::memcpy(&v, p, sizeof v);
-  return v;
+  return static_cast<uint16_t>(p[0]) | static_cast<uint16_t>(static_cast<uint16_t>(p[1]) << 8);
 }
 
 inline uint32_t ReadU24(const uint8_t* p) {
@@ -55,21 +54,16 @@ inline uint32_t ReadU24(const uint8_t* p) {
 }
 
 inline uint32_t ReadU32(const uint8_t* p) {
-  uint32_t v;
-  std::memcpy(&v, p, sizeof v);
-  return v;
+  return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) |
+         (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24);
 }
 
 inline uint64_t ReadU64(const uint8_t* p) {
-  uint64_t v;
-  std::memcpy(&v, p, sizeof v);
-  return v;
+  return static_cast<uint64_t>(ReadU32(p)) | (static_cast<uint64_t>(ReadU32(p + 4)) << 32);
 }
 
 inline double ReadF64(const uint8_t* p) {
-  double v;
-  std::memcpy(&v, p, sizeof v);
-  return v;
+  return std::bit_cast<double>(ReadU64(p));
 }
 
 // Page-aligned reads go through FileReads's per-thread 4 KiB block cache so neighboring
@@ -88,7 +82,7 @@ inline bool ReadAt(const FileReads& reads, const McBopomofo::MemoryMappedFile& f
     const size_t inPage = cur - pageOff;
     const size_t take = std::min(rem, pageLen - inPage);
     const char* page = reads.view(base + pageOff, pageLen);
-    std::memcpy(out, page + inPage, take);
+    std::copy_n(reinterpret_cast<const uint8_t*>(page + inPage), take, out);
     out += take;
     cur += take;
     rem -= take;

@@ -699,14 +699,13 @@ void TestImportAndUseNewestModels(const std::filesystem::path& tmp, const std::s
   // Malformed oversized V1 header (64 bytes claiming V = 0xFFFFFFFF) must be rejected cleanly without OOM.
   const auto badV1Dir = tmp / "shanjie_bad_v1";
   std::filesystem::create_directories(badV1Dir);
-  std::vector<uint8_t> badV1(64, 0);
-  std::memcpy(badV1.data(), "SJLM0001", 8);
-  uint32_t hugeV = 0xFFFFFFFFu;
-  uint64_t one = 1;
-  double d = 0.75;
-  std::memcpy(badV1.data() + 8, &hugeV, 4);
-  std::memcpy(badV1.data() + 12, &one, 8);
-  std::memcpy(badV1.data() + 28, &d, 8);
+  std::vector<uint8_t> badV1;
+  PushBytes(badV1, "SJLM0001", 8);
+  PushLE<uint32_t>(badV1, 0xFFFFFFFFu);
+  PushLE<uint64_t>(badV1, 1);
+  PushLE<uint64_t>(badV1, 0);
+  PushLE<double>(badV1, 0.75);
+  badV1.resize(64, 0);
   WriteFile(badV1Dir / "bigram.sjlm", badV1);
   {
     ShanjieLm badLm;

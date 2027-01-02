@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -91,27 +92,20 @@ inline bool IsImportedVersion(std::string_view version) {
 namespace detail {
 
 inline uint16_t ReadLe16(const uint8_t* p) {
-  uint16_t v = 0;
-  std::memcpy(&v, p, sizeof v);
-  return v;
+  return static_cast<uint16_t>(p[0]) | static_cast<uint16_t>(static_cast<uint16_t>(p[1]) << 8);
 }
 
 inline uint32_t ReadLe32(const uint8_t* p) {
-  uint32_t v = 0;
-  std::memcpy(&v, p, sizeof v);
-  return v;
+  return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) |
+         (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24);
 }
 
 inline uint64_t ReadLe64(const uint8_t* p) {
-  uint64_t v = 0;
-  std::memcpy(&v, p, sizeof v);
-  return v;
+  return static_cast<uint64_t>(ReadLe32(p)) | (static_cast<uint64_t>(ReadLe32(p + 4)) << 32);
 }
 
 inline double ReadLeF64(const uint8_t* p) {
-  double v = 0.0;
-  std::memcpy(&v, p, sizeof v);
-  return v;
+  return std::bit_cast<double>(ReadLe64(p));
 }
 
 inline bool AddChecked(uint64_t& acc, uint64_t count, uint64_t elemSize, uint64_t limit) {

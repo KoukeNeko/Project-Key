@@ -32,7 +32,7 @@ class Sha256 {
     size_t i = 0;
     if (buffered_ > 0) {
       size_t take = std::min(len, 64 - buffered_);
-      std::memcpy(buf_ + buffered_, bytes, take);
+      std::copy_n(bytes, take, buf_ + buffered_);
       buffered_ += take;
       i += take;
       if (buffered_ == 64) {
@@ -46,7 +46,7 @@ class Sha256 {
     }
     if (i < len) {
       buffered_ = len - i;
-      std::memcpy(buf_, bytes + i, buffered_);
+      std::copy_n(bytes + i, buffered_, buf_);
     }
   }
 

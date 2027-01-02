@@ -427,7 +427,10 @@ public sealed partial class MainWindow {
             string verFile = Path.Combine(sub, "models-version.txt");
             if (File.Exists(verFile)) File.Delete(verFile);
             Directory.Delete(sub, true);
-          } catch (Exception) { }
+          } catch (Exception cleanupEx) when (cleanupEx is IOException or UnauthorizedAccessException) {
+            // Best-effort cleanup: the old imported folder may still be memory-mapped by the server;
+            // models-version.txt was already removed so it is inactive and will be cleaned on a later pass.
+          }
         }
       }
       await SendToServer(11);  // Protocol.h: Request::kReloadModels
@@ -435,7 +438,9 @@ public sealed partial class MainWindow {
     } catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException
                                     or UnauthorizedAccessException or InvalidDataException) {
       try { if (lease != null && Directory.Exists(partial)) Directory.Delete(partial, true); }
-      catch (Exception cleanupEx) when (cleanupEx is IOException or UnauthorizedAccessException) { }
+      catch (Exception cleanupEx) when (cleanupEx is IOException or UnauthorizedAccessException) {
+        // Best-effort cleanup of the partial staging folder on download failure.
+      }
       RefreshShanjieCard(InterfaceLanguage.Text("下載失敗"));
     } finally { lease?.Dispose(); }
   }
