@@ -95,7 +95,8 @@ class LatticeDecoder::Rerank {
   void releaseScratch();
   void applyCandidateScoreDeltas(const std::vector<size_t>& cands, const std::vector<double>& scores, double weight,
                                  bool shiftByMin = false, bool markMultiStage = true);
-  bool applyPhoneticBidirectional(const SentenceModel& bidir, const std::vector<uint32_t>& leftPrefix);
+  void precomputePhoneticBidirectional();
+  bool applyPhoneticBidirectional(const SentenceModel& bidir);
   bool applyLocalSpanBidirectional(const SentenceModel& bidir, const std::vector<size_t>& allCands,
                                    const std::vector<uint32_t>& leftPrefix);
   std::vector<Proposal> proposals(const Path& current, const Tokens& currentTokens);
@@ -140,6 +141,19 @@ class LatticeDecoder::Rerank {
   size_t prefixFrom_ = 0;
   size_t longest_ = 0;
   bool skipModel_ = false;  // the walk leads by so much that only function words are tried
+
+  struct PreP2h {
+    bool valid = false;
+    bool timedOut = false;
+    std::vector<uint32_t> seq;
+    std::vector<uint32_t> zyIds;
+    int compStart = 0;
+    std::vector<bool> isMaskedUnit;
+    std::vector<std::vector<uint32_t>> candTokens;
+    std::vector<std::vector<double>> p2hLp;
+    std::vector<CandidatePath> injectPaths;
+  };
+  PreP2h preP2h_;
 };
 
 }  // namespace ProjectKey

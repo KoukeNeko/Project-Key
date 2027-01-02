@@ -602,6 +602,30 @@ void TestPksmV2AndLearnGuard(std::shared_ptr<Lexicon> lm) {
       assert(std::abs(actualFp16[i] - rf) < 5e-3);
       assert(std::abs(actualInt8[i] - ri) < 5e-3);
     }
+
+    // Verify prefixSkip skips prefix softmax while preserving exact relative scores, cachedLog10Bound scale,
+    // and lazy fillLogSum() when a later call reads a skipped prefix node with smaller prefixSkip or log10Next.
+    {
+      std::vector<std::vector<uint32_t>> prefBatch = {
+          {2, 3, 4, 2, 5},
+          {2, 3, 4, 5, 2},
+      };
+      SentenceModel::Cache cFull, cSkip;
+      auto scFull = oddInt8->log10Probabilities(prefBatch, cFull, false, 0);
+      auto scSkip = oddInt8->log10Probabilities(prefBatch, cSkip, false, 3);
+      assert(scFull.size() == 2 && scSkip.size() == 2);
+      assert(std::abs((scSkip[0] - scSkip[1]) - (scFull[0] - scFull[1])) < 1e-4);
+      const double bSkip = oddInt8->cachedLog10Bound(prefBatch[0], cSkip, 3);
+      assert(std::isfinite(bSkip) && bSkip >= scSkip[0] - 1e-3);
+      // Lazy fillLogSum on previously skipped prefix node (depth 1 < prefixSkip=3):
+      const double nextSkip = oddInt8->log10Next(prefBatch[0], 1, prefBatch[0][1], cSkip);
+      const double nextFull = oddInt8->log10Next(prefBatch[0], 1, prefBatch[0][1], cFull);
+      assert(std::isfinite(nextSkip) && std::abs(nextSkip - nextFull) < 1e-4);
+      // Re-scoring with prefixSkip=0 on the same cache must match fresh full scoring exactly:
+      auto scReuse = oddInt8->log10Probabilities(prefBatch, cSkip, false, 0);
+      assert(scReuse.size() == 2);
+      assert(std::abs(scReuse[0] - scFull[0]) < 1e-4 && std::abs(scReuse[1] - scFull[1]) < 1e-4);
+    }
     std::remove(oddFp16Path.c_str());
     std::remove(oddInt8Path.c_str());
   }
@@ -1776,6 +1800,18 @@ void TestRoute1Models(std::shared_ptr<Lexicon> lm) {
     assert(dual.lm[0] > dual.lm[1] + 0.5);
     // "好" has positive dim-0 embedding (+4) vs "壞" (0), so both h_last[0] and r_tok strictly favor "今天好".
     assert(dual.reward[0] > dual.reward[1] + 2.0);
+
+    // Multi-branch prefix trie parity: 4 candidates spanning 2 disjoint shared prefixes ("今天*" and "天*")
+    // must produce identical LM differences and reward scores compared to scoring each branch independently.
+    auto dual4 = pkbpeDual.scoreCandidatesDual("今", {"今天好", "今天壞", "天好", "天壞"});
+    auto dualB = pkbpeDual.scoreCandidatesDual("今", {"天好", "天壞"});
+    assert(dual4.lm.size() == 4 && dual4.reward.size() == 4);
+    assert(std::abs((dual4.lm[0] - dual4.lm[1]) - (dual.lm[0] - dual.lm[1])) < 1e-4);
+    assert(std::abs((dual4.lm[2] - dual4.lm[3]) - (dualB.lm[0] - dualB.lm[1])) < 1e-4);
+    assert(std::abs(dual4.reward[0] - dual.reward[0]) < 1e-4);
+    assert(std::abs(dual4.reward[1] - dual.reward[1]) < 1e-4);
+    assert(std::abs(dual4.reward[2] - dualB.reward[0]) < 1e-4);
+    assert(std::abs(dual4.reward[3] - dualB.reward[1]) < 1e-4);
   }
   std::remove(pkbpPath.c_str());
 

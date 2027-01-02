@@ -421,7 +421,7 @@ PKBPEModel::DualScores PKBPEModel::scoreCandidatesDual(std::string_view beforeUt
     candFull[k] = std::move(cIds);
   }
 
-  // Find longest shared prefix across ALL candidates (includes prompt + any shared candidate prefix!).
+  // Longest prefix shared by ALL candidates (their log-probs add an identical constant to every candidate).
   int sharedCand = static_cast<int>(candFull[0].size());
   int minCandLen = sharedCand;
   for (size_t k = 1; k < K; ++k) {
@@ -432,58 +432,78 @@ PKBPEModel::DualScores PKBPEModel::scoreCandidatesDual(std::string_view beforeUt
     while (j < m && candFull[k][j] == candFull[0][j]) ++j;
     sharedCand = j;
   }
-  // Keep at least 1 diverging/tail token per candidate only when a candidate is a prefix of all others.
   if (minCandLen > 0 && sharedCand >= minCandLen) sharedCand = minCandLen - 1;
-  const int sharedLen = P + sharedCand;
 
-  // Flatten rows: [0 .. sharedLen-1] = shared prefix, then each candidate's unique tail!
-  // We only need forward rows up to len-2 (since the last token of each candidate isn't used to predict a next token).
+  // General prefix tree (trie) over all candidates: deduplicates every shared prefix across any subset of candidates.
   std::vector<uint32_t> rowToks;
   std::vector<int> rowPos;
-  std::vector<int> rowCand;  // -1 for shared prefix, else candidate index k
-  rowToks.reserve(static_cast<size_t>(sharedLen) + K * 16);
+  std::vector<int> rowParent;
+  rowToks.reserve(static_cast<size_t>(P + sharedCand) + K * 12);
+  rowPos.reserve(static_cast<size_t>(P + sharedCand) + K * 12);
+  rowParent.reserve(static_cast<size_t>(P + sharedCand) + K * 12);
   for (int i = 0; i < P; ++i) {
     rowToks.push_back(prefixIds[i]);
     rowPos.push_back(i);
-    rowCand.push_back(-1);
-  }
-  for (int i = 0; i < sharedCand; ++i) {
-    rowToks.push_back(candFull[0][i]);
-    rowPos.push_back(P + i);
-    rowCand.push_back(-1);
+    rowParent.push_back(i - 1);
   }
 
-  // Only score candidate-diverging targets; shared prefix tokens add an identical constant to every candidate.
   struct PredTarget {
     int rowIdx;
     uint32_t targetTok;
     int candIdx;
   };
   std::vector<PredTarget> targets;
+  std::vector<std::vector<int>> candRows(K);
+  std::vector<std::vector<std::pair<uint32_t, int>>> children(static_cast<size_t>(P));
 
-  std::vector<int> candRowStart(K), candRowLen(K);
   for (size_t k = 0; k < K; ++k) {
-    candRowStart[k] = static_cast<int>(rowToks.size());
     const int cLen = static_cast<int>(candFull[k].size());
-    // Predict candFull[k][sharedCand] from row (sharedLen - 1)
-    if (sharedCand < cLen) {
-      targets.push_back({sharedLen - 1, candFull[k][sharedCand], static_cast<int>(k)});
-    }
-    // Feed candFull[k][sharedCand .. cLen - 2] to predict next tokens; also feed cLen - 1 when reward head is active.
     const int feedEnd = wantReward ? cLen : std::max(sharedCand, cLen - 1);
-    for (int i = sharedCand; i < feedEnd; ++i) {
-      const int rIdx = static_cast<int>(rowToks.size());
-      rowToks.push_back(candFull[k][i]);
-      rowPos.push_back(P + i);
-      rowCand.push_back(static_cast<int>(k));
-      if (i + 1 < cLen) {
-        targets.push_back({rIdx, candFull[k][i + 1], static_cast<int>(k)});
+    candRows[k].reserve(static_cast<size_t>(cLen));
+    int par = P - 1;
+    for (int i = 0; i < cLen; ++i) {
+      const uint32_t tid = candFull[k][i];
+      if (i >= sharedCand) {
+        targets.push_back({par, tid, static_cast<int>(k)});
+      }
+      if (i < feedEnd) {
+        int child = -1;
+        for (const auto& [ctok, crow] : children[static_cast<size_t>(par)]) {
+          if (ctok == tid) {
+            child = crow;
+            break;
+          }
+        }
+        if (child < 0) {
+          child = static_cast<int>(rowToks.size());
+          rowToks.push_back(tid);
+          rowPos.push_back(P + i);
+          rowParent.push_back(par);
+          children[static_cast<size_t>(par)].push_back({tid, child});
+          children.emplace_back();
+        }
+        candRows[k].push_back(child);
+        par = child;
       }
     }
-    candRowLen[k] = static_cast<int>(rowToks.size()) - candRowStart[k];
   }
+
+  // Precompute flat causal ancestor chains for trie rows r >= P (rows 0..P-1 simply attend to 0..r).
   const int R = static_cast<int>(rowToks.size());
   if (R == 0 || targets.empty()) return {};
+  std::vector<int> sufAncOff(static_cast<size_t>(R), 0);
+  std::vector<int> sufAncLen(static_cast<size_t>(R), 0);
+  std::vector<int> sufAncRows;
+  sufAncRows.reserve(static_cast<size_t>(std::max(0, R - P)) * 16);
+  std::vector<int> tmpChain;
+  for (int r = P; r < R; ++r) {
+    tmpChain.clear();
+    for (int cur = r; cur >= P; cur = rowParent[cur]) tmpChain.push_back(cur);
+    std::reverse(tmpChain.begin(), tmpChain.end());
+    sufAncOff[r] = static_cast<int>(sufAncRows.size());
+    sufAncLen[r] = static_cast<int>(tmpChain.size());
+    sufAncRows.insert(sufAncRows.end(), tmpChain.begin(), tmpChain.end());
+  }
 
   const int e = embd_;
   const int headDim = e / heads_;
@@ -583,10 +603,9 @@ PKBPEModel::DualScores PKBPEModel::scoreCandidatesDual(std::string_view beforeUt
             const int h = item % heads_;
             const int kvh = h / gqaRatio;
             const float* qh = qkv + static_cast<size_t>(r) * qkvDim + static_cast<size_t>(h) * headDim;
-            const int cid = rowCand[r];
-            const int nPref = (cid < 0) ? (r + 1) : sharedLen;
-            const int sufStart = (cid < 0) ? 0 : candRowStart[cid];
-            const int nSuf = (cid < 0) ? 0 : (r - sufStart + 1);
+            const int nPref = (r < P) ? (r + 1) : P;
+            const int nSuf = (r < P) ? 0 : sufAncLen[r];
+            const int* sRows = (r < P) ? nullptr : (sufAncRows.data() + sufAncOff[r]);
             const int totalK = nPref + nSuf;
 
             float most = -std::numeric_limits<float>::infinity();
@@ -597,7 +616,7 @@ PKBPEModel::DualScores PKBPEModel::scoreCandidatesDual(std::string_view beforeUt
               if (sc > most) most = sc;
             }
             for (int k = 0; k < nSuf; ++k) {
-              const int kr = sufStart + k;
+              const int kr = sRows[k];
               const float* kh = qkv + static_cast<size_t>(kr) * qkvDim + e + static_cast<size_t>(kvh) * headDim;
               const float sc = DotProduct(qh, kh, headDim) * invSqrtHead;
               attW[nPref + k] = sc;
@@ -613,7 +632,7 @@ PKBPEModel::DualScores PKBPEModel::scoreCandidatesDual(std::string_view beforeUt
               AddScaled(o, vh, attW[k] * invSum, headDim);
             }
             for (int k = 0; k < nSuf; ++k) {
-              const int kr = sufStart + k;
+              const int kr = sRows[k];
               const float* vh = qkv + static_cast<size_t>(kr) * qkvDim + e + kvDim + static_cast<size_t>(kvh) * headDim;
               AddScaled(o, vh, attW[nPref + k] * invSum, headDim);
             }
@@ -707,8 +726,7 @@ PKBPEModel::DualScores PKBPEModel::scoreCandidatesDual(std::string_view beforeUt
         rTokSum += static_cast<double>(DotProduct(hRow.data(), rwTokW_.data(), e)) + static_cast<double>(rwTokB_);
         ++cnt;
       };
-      for (int r = P; r < sharedLen; ++r) visitRow(r);
-      for (int r = candRowStart[k]; r < candRowStart[k] + candRowLen[k]; ++r) visitRow(r);
+      for (int r : candRows[k]) visitRow(r);
       if (cnt > 0) {
         const float invC = 1.0f / static_cast<float>(cnt);
         for (int i = 0; i < e; ++i) feat[i] *= invC;
