@@ -264,6 +264,13 @@ Project Key 以 [MITNC-1.0](LICENSE)（MIT + NO CLAUDE License）授權發布。
 
 macOS、iOS 為 Apple Inc. 的商標，Windows 為 Microsoft Corporation 的商標，Linux 為 Linus Torvalds 的註冊商標。Project Key 與上述公司無任何關聯，名稱僅用於識別相關平台。
 
+## 技術支援
+
+感謝以下輸入法的開發者為 Project Key 提供技術協助：
+
+- [千秋輸入法（ChiaKey）](https://github.com/chiakich/ChiaKey)：[@chiakich](https://github.com/chiakich)
+- [善解輸入法（BopoMola）](https://github.com/Nanako0129/BopoMola)：[@Nanako0129](https://github.com/Nanako0129)
+
 ## 贊助與致謝
 
 感謝所有在 [Buy Me a Coffee](https://buymeacoffee.com/doeshing) 支持過 Project Key 的使用者；若覺得這個專案對你有幫助，也歡迎透過該頁面小額贊助支持持續開發。
