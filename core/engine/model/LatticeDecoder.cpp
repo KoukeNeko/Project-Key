@@ -465,7 +465,10 @@ bool LatticeDecoder::rankSegmentFollowing(size_t segmentIndex, std::vector<std::
   }
   auto found = followingMemo_.find(key);
   if (found == followingMemo_.end() && tried.size() > 1) {
-    if (sentences_->log10Probabilities(tried, sentenceCache_).size() != tried.size()) return false;
+    if (sentences_->log10Probabilities(tried, sentenceCache_, /*ephemeral=*/false, pending.tokenAt + 1).size() !=
+        tried.size()) {
+      return false;
+    }
     std::vector<double> rest(tried.size());
     for (size_t k = 0; k < tried.size(); k++) {
       rest[k] = sentences_->log10Next(tried[k], pending.after, followingPathTokens_[pending.after], sentenceCache_);

@@ -66,7 +66,7 @@ constexpr size_t kPrefixBudget = 160;
 #endif
 #if (defined(__linux__) || defined(_WIN32)) && (defined(__x86_64__) || defined(_M_X64))
 constexpr size_t kPrefixRows = 64;
-constexpr size_t kRunRows = 64;
+constexpr size_t kRunRows = 128;
 #else
 constexpr size_t kPrefixRows = 32;
 constexpr size_t kRunRows = 32;
@@ -830,7 +830,8 @@ bool SentenceModel::computeRoot() {
 
 // Runs each node's position; a parent is in the cache already or earlier in the batch, whose keys
 // and values for a layer are all in place before any node attends in that layer.
-bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Cache& cache) const {
+bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Cache& cache,
+                        const uint8_t* needSoftmax) const {
   Cache::Scratch& buf = cache.scratch;
   const int e = embd_, headSize = e / heads_;
   const size_t kvStride = static_cast<size_t>(layers_) * e;
@@ -878,8 +879,7 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
   int8_t* const valueSlab = cache.valueSlab.data();
   float* const valueScaleSlab = cache.valueScaleSlab.data();
   float* const outputSlab = cache.outputSlab.data();
-  static const bool forceExactSoftmax = std::getenv("PK_EXACT_SOFTMAX") != nullptr;
-  const bool skipSoftmax = (flags_ & kFlagSelfNormalized) != 0 && !forceExactSoftmax;
+  const bool skipSoftmax = shouldSkipSoftmax();
 
 #if defined(_WIN32)
   // Stream the layers' pages on Windows as the Linux/Apple path does: a layer's pages go back to
@@ -1004,47 +1004,65 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
     return true;
   }
   ScratchBuffer<uint8_t>().swap(layerBuf);
-  const int logitChunk = std::min(vocab_, kLogitChunk);
-  // The last feed-forward layer has finished. Reuse its storage for logits
-  // when it fits, without changing the softmax reduction boundaries.
-  const size_t logitsSize = static_cast<size_t>(rows) * logitChunk;
-  if (logitsSize > hidden.size()) buf.all.resize(logitsSize);
-  float* all = logitsSize <= hidden.size() ? hidden.data() : buf.all.data();
-  std::vector<double> rowMax(static_cast<size_t>(rows), -std::numeric_limits<double>::infinity());
-  std::vector<double> rowSum(static_cast<size_t>(rows), 0.0);
-  std::array<float, kLogitChunk> shifted;
-  std::array<float, kLogitChunk> exps;
-  ScratchBuffer<int8_t> embChunkBuf(readStream_ ? static_cast<size_t>(logitChunk) * e : 0);
-  WeightMatrix embChunkMat;
-  for (int from = 0; from < vocab_; from += logitChunk) {
-    const int count = std::min(logitChunk, vocab_ - from);
-    if (readStream_) {
-      if (!pages_.readRange(embChunkBuf.data(), static_cast<size_t>(count) * e,
-                            static_cast<int64_t>(tokenEmbedding_.fileOffset) + static_cast<int64_t>(from) * e)) {
-        return false;
+  std::array<int, kRunRows> smRows{};
+  int smCount = 0;
+  for (int r = 0; r < rows; r++) {
+    if (!needSoftmax || needSoftmax[r]) smRows[smCount++] = r;
+  }
+  if (smCount > 0) {
+    const float* smInput = a.data();
+    if (smCount < rows) {
+      for (int sr = 0; sr < smCount; sr++) {
+        std::memcpy(out.data() + static_cast<size_t>(sr) * e, a.data() + static_cast<size_t>(smRows[sr]) * e,
+                    static_cast<size_t>(e) * sizeof(float));
       }
-      embChunkMat.rows = count;
-      embChunkMat.cols = e;
-      embChunkMat.int8 = embChunkBuf.data();
-      embChunkMat.scales.assign(tokenEmbedding_.scales.begin() + from, tokenEmbedding_.scales.begin() + from + count);
-      matMulTransposedSlice(a.data(), rows, embChunkMat, 0, count, all, scratch);
-    } else {
-      matMulTransposedSlice(a.data(), rows, tokenEmbedding_, from, count, all, scratch);
+      smInput = out.data();
     }
-    for (int r = 0; r < rows; r++) {
-      const float* logits = &all[static_cast<size_t>(r) * count];
-      float most = 0.0f;
-      vDSP_maxv(logits, 1, &most, static_cast<vDSP_Length>(count));
-      float negMost = -most;
-      vDSP_vsadd(logits, 1, &negMost, shifted.data(), 1, static_cast<vDSP_Length>(count));
-      vvexpf(exps.data(), shifted.data(), &count);
-      float sum = 0.0f;
-      vDSP_sve(exps.data(), 1, &sum, static_cast<vDSP_Length>(count));
-      MergeLogSumExp(rowMax[r], rowSum[r], static_cast<double>(most), static_cast<double>(sum));
+    const int logitChunk = std::min(vocab_, kLogitChunk);
+    // The last feed-forward layer has finished. Reuse its storage for logits
+    // when it fits, without changing the softmax reduction boundaries.
+    const size_t logitsSize = static_cast<size_t>(smCount) * logitChunk;
+    if (logitsSize > hidden.size()) buf.all.resize(logitsSize);
+    float* all = logitsSize <= hidden.size() ? hidden.data() : buf.all.data();
+    std::vector<double> rowMax(static_cast<size_t>(smCount), -std::numeric_limits<double>::infinity());
+    std::vector<double> rowSum(static_cast<size_t>(smCount), 0.0);
+    std::array<float, kLogitChunk> shifted;
+    std::array<float, kLogitChunk> exps;
+    ScratchBuffer<int8_t> embChunkBuf(readStream_ ? static_cast<size_t>(logitChunk) * e : 0);
+    WeightMatrix embChunkMat;
+    for (int from = 0; from < vocab_; from += logitChunk) {
+      const int count = std::min(logitChunk, vocab_ - from);
+      if (readStream_) {
+        if (!pages_.readRange(embChunkBuf.data(), static_cast<size_t>(count) * e,
+                              static_cast<int64_t>(tokenEmbedding_.fileOffset) + static_cast<int64_t>(from) * e)) {
+          return false;
+        }
+        embChunkMat.rows = count;
+        embChunkMat.cols = e;
+        embChunkMat.int8 = embChunkBuf.data();
+        embChunkMat.scales.assign(tokenEmbedding_.scales.begin() + from,
+                                  tokenEmbedding_.scales.begin() + from + count);
+        matMulTransposedSlice(smInput, smCount, embChunkMat, 0, count, all, scratch);
+      } else {
+        matMulTransposedSlice(smInput, smCount, tokenEmbedding_, from, count, all, scratch);
+      }
+      for (int sr = 0; sr < smCount; sr++) {
+        const float* logits = &all[static_cast<size_t>(sr) * count];
+        float most = 0.0f;
+        vDSP_maxv(logits, 1, &most, static_cast<vDSP_Length>(count));
+        float negMost = -most;
+        vDSP_vsadd(logits, 1, &negMost, shifted.data(), 1, static_cast<vDSP_Length>(count));
+        vvexpf(exps.data(), shifted.data(), &count);
+        float sum = 0.0f;
+        vDSP_sve(exps.data(), 1, &sum, static_cast<vDSP_Length>(count));
+        MergeLogSumExp(rowMax[sr], rowSum[sr], static_cast<double>(most), static_cast<double>(sum));
+      }
+    }
+    for (int sr = 0; sr < smCount; sr++) {
+      nodes[smRows[sr]]->logSum = static_cast<float>(rowMax[sr] + std::log(rowSum[sr]));
     }
   }
   for (int r = 0; r < rows; r++) {
-    nodes[r]->logSum = static_cast<float>(rowMax[r] + std::log(rowSum[r]));
     std::memcpy(outputSlab + static_cast<size_t>(nodes[r]->slot) * e, a.data() + static_cast<size_t>(r) * e,
                 static_cast<size_t>(e) * sizeof(float));
   }
@@ -1104,10 +1122,15 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
   // One wakeup for the whole forward pass and the fused vocab logSumExp; each stage splits its work into `chunks`.
   constexpr int kStagesPerLayer = 9;
   constexpr int kRunVocabSlices = 4;
-  BurstStages stages(1 + layers_ * kStagesPerLayer + 2 * kRunVocabSlices);
+  BurstStages stages(2 + layers_ * kStagesPerLayer + 2 * kRunVocabSlices);
   const int sliceSizeOuter = (vocab_ + kRunVocabSlices - 1) / kRunVocabSlices;
+  std::array<int, kRunRows> smRows{};
+  int smCount = 0;
+  for (int r = 0; r < rows; ++r) {
+    if (!needSoftmax || needSoftmax[r]) smRows[smCount++] = r;
+  }
   // Share one reusable per-matrix streaming buffer between transformer weights and vocab slices (~1.33 MiB vs 4.0 MiB).
-  const size_t embSliceBytes = (!skipSoftmax && readStream_) ? static_cast<size_t>(sliceSizeOuter) * e : 0;
+  const size_t embSliceBytes = (!skipSoftmax && smCount > 0 && readStream_) ? static_cast<size_t>(sliceSizeOuter) * e : 0;
   ScratchBuffer<uint8_t> layerBuf(readStream_ ? std::max(maxMatrixQ4Bytes(), embSliceBytes) : 0);
   WeightMatrix matView;
   int8_t* const embSlicePtr = readStream_ ? reinterpret_cast<int8_t*>(layerBuf.data()) : nullptr;
@@ -1257,7 +1280,7 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
           if (readStream_) {
             if (l + 1 < layers_) {
               if (!loadQ4Matrix(blocks_[l + 1].attnW, layerBuf, matView)) ioFailed.store(true, std::memory_order_release);
-            } else if (!skipSoftmax) {
+            } else if (!skipSoftmax && smCount > 0) {
               const int s0End = std::min(vocab_, sliceSizeOuter);
               if (!pages_.readRange(embSlicePtr, static_cast<size_t>(s0End) * e,
                                     static_cast<int64_t>(tokenEmbedding_.fileOffset))) {
@@ -1273,7 +1296,18 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
       if (stale.load(std::memory_order_acquire) || ioFailed.load(std::memory_order_acquire)) return;
     }
 
-    if (skipSoftmax) return;
+    if (skipSoftmax || smCount == 0) return;
+    const float* smInput = a.data();
+    if (smCount < rows) {
+      stages.run(stage++, 1, [&](int) {
+        for (int sr = 0; sr < smCount; ++sr) {
+          std::memcpy(out.data() + static_cast<size_t>(sr) * e,
+                      a.data() + static_cast<size_t>(smRows[sr]) * e,
+                      static_cast<size_t>(e) * sizeof(float));
+        }
+      });
+      smInput = out.data();
+    }
     // Stream tokenEmbedding in 4 slices (~2.5-4.5 MiB each) so peak RSS stays bounded.
     const int sliceSize = sliceSizeOuter;
     const size_t embBaseOff = weightByteRange(tokenEmbedding_).first;
@@ -1296,17 +1330,18 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
           const int8_t* int8Slice = readStream_ ? (embSlicePtr + static_cast<size_t>(off - sBegin) * e)
                                                 : (tokenEmbedding_.int8 ? tokenEmbedding_.int8 + static_cast<size_t>(off) * e : nullptr);
           const float* scalesSlice = tokenEmbedding_.scales.empty() ? nullptr : tokenEmbedding_.scales.data() + off;
-          MatMulTransposedRange(a.data(), rows, e, count, fp16Slice, int8Slice, scalesSlice, tileLogits, 0, count);
-          for (int r = 0; r < rows; r++) {
-            const float* logits = tileLogits + static_cast<size_t>(r) * count;
+          MatMulTransposedRange(smInput, smCount, e, count, fp16Slice, int8Slice, scalesSlice, tileLogits, 0, count);
+          for (int sr = 0; sr < smCount; sr++) {
+            const float* logits = tileLogits + static_cast<size_t>(sr) * count;
             float most = logits[0];
             for (int v = 1; v < count; v++) most = std::max(most, logits[v]);
             double sum = SumExpNeg(logits, most, count);
-            MergeLogSumExp(localMax[r], localSum[r], static_cast<double>(most), sum);
+            MergeLogSumExp(localMax[sr], localSum[sr], static_cast<double>(most), sum);
           }
         }
-        for (int r = 0; r < rows; r++) {
-          if (localSum[r] > 0.0) MergeLogSumExp(chunkMax[c][r], chunkSum[c][r], localMax[r], localSum[r]);
+        for (int sr = 0; sr < smCount; sr++) {
+          const int r = smRows[sr];
+          if (localSum[sr] > 0.0) MergeLogSumExp(chunkMax[c][r], chunkSum[c][r], localMax[sr], localSum[sr]);
         }
       });
       stages.run(stage++, chunks, [&](int c) {
@@ -1347,7 +1382,7 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
   for (int r = 0; r < rows; r++) {
     if (skipSoftmax) {
       nodes[r]->logSum = selfNormLogZ_;
-    } else {
+    } else if (!needSoftmax || needSoftmax[r]) {
       double rowMax = -std::numeric_limits<double>::infinity();
       double rowSum = 0.0;
       for (int c = 0; c < chunks; c++) {
@@ -1362,8 +1397,51 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
 #endif
 }
 
+bool SentenceModel::shouldSkipSoftmax() const {
+  static const bool forceExactSoftmax = std::getenv("PK_EXACT_SOFTMAX") != nullptr;
+  return (flags_ & kFlagSelfNormalized) != 0 && !forceExactSoftmax;
+}
+
+bool SentenceModel::fillLogSum(Node& node, Cache& cache) const {
+  if (node.slot == UINT32_MAX) return false;
+  if (shouldSkipSoftmax()) {
+    node.logSum = selfNormLogZ_;
+    return true;
+  }
+  const int e = embd_;
+  const float* nodeOut = cache.outputSlab.data() + static_cast<size_t>(node.slot) * e;
+  constexpr int kChunk = 1024;
+  std::vector<int8_t> chunkBuf(readStream_ && !tokenEmbedding_.fp16 ? static_cast<size_t>(std::min(vocab_, kChunk)) * e : 0);
+  std::vector<float> logits(static_cast<size_t>(std::min(vocab_, kChunk)));
+  double rowMax = -std::numeric_limits<double>::infinity();
+  double rowSum = 0.0;
+  for (int from = 0; from < vocab_; from += kChunk) {
+    const int count = std::min(kChunk, vocab_ - from);
+    const uint16_t* fp16Slice = tokenEmbedding_.fp16 ? tokenEmbedding_.fp16 + static_cast<size_t>(from) * e : nullptr;
+    const int8_t* int8Slice = nullptr;
+    if (!fp16Slice) {
+      if (readStream_) {
+        if (!pages_.readRange(chunkBuf.data(), static_cast<size_t>(count) * e,
+                              static_cast<int64_t>(tokenEmbedding_.fileOffset) + static_cast<int64_t>(from) * e)) {
+          return false;
+        }
+        int8Slice = chunkBuf.data();
+      } else {
+        int8Slice = tokenEmbedding_.int8 ? tokenEmbedding_.int8 + static_cast<size_t>(from) * e : nullptr;
+      }
+    }
+    const float* scalesSlice = tokenEmbedding_.scales.empty() ? nullptr : tokenEmbedding_.scales.data() + from;
+    MatMulTransposedRange(nodeOut, 1, e, count, fp16Slice, int8Slice, scalesSlice, logits.data(), 0, count);
+    float most = logits[0];
+    for (int v = 1; v < count; ++v) most = std::max(most, logits[v]);
+    MergeLogSumExp(rowMax, rowSum, static_cast<double>(most), SumExpNeg(logits.data(), most, count));
+  }
+  node.logSum = static_cast<float>(rowMax + std::log(rowSum));
+  return true;
+}
+
 std::vector<double> SentenceModel::log10Probabilities(const std::vector<std::vector<uint32_t>>& sentences,
-                                                      Cache& cache, bool ephemeral) const {
+                                                      Cache& cache, bool ephemeral, size_t prefixSkip) const {
   std::vector<double> result(sentences.size(), 0.0);
   if (!isCausal() || sentences.empty()) return result;
 
@@ -1376,6 +1454,7 @@ std::vector<double> SentenceModel::log10Probabilities(const std::vector<std::vec
   std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return sentences[a] < sentences[b]; });
   std::vector<Node*> batch;
   std::vector<uint32_t> tokens;
+  std::vector<uint8_t> batchNeedSm;
   size_t scored = 0;
   std::vector<std::unordered_map<std::u32string, Node>::iterator> picked;
   // Before the batch takes its slots, drops what no sentence still to be scored (order[scored] on) reads until
@@ -1426,6 +1505,7 @@ std::vector<double> SentenceModel::log10Probabilities(const std::vector<std::vec
     }
     batch.clear();
     tokens.clear();
+    batchNeedSm.clear();
   };
   auto dropBatch = [&] {
     eraseBatch();
@@ -1439,7 +1519,8 @@ std::vector<double> SentenceModel::log10Probabilities(const std::vector<std::vec
       // On Linux each run populates and releases the model one layer at a time.
       ++inferenceStats().batches;
       inferenceStats().prefixes += batch.size();
-      if (!run(batch.data(), tokens.data(), static_cast<int>(batch.size()), cache)) {
+      const uint8_t* needPtr = prefixSkip > 0 ? batchNeedSm.data() : nullptr;
+      if (!run(batch.data(), tokens.data(), static_cast<int>(batch.size()), cache, needPtr)) {
         if (cache.cancel && cache.cancel->isStale()) dropBatch();
         eraseBatch();
         return false;
@@ -1451,6 +1532,7 @@ std::vector<double> SentenceModel::log10Probabilities(const std::vector<std::vec
     cache.computed += batch.size();
     batch.clear();
     tokens.clear();
+    batchNeedSm.clear();
     cache.scratch.tokRow.resize(static_cast<size_t>(embd_));
     std::vector<float>& tokRow = cache.scratch.tokRow;
     const float* const outputSlab = cache.outputSlab.data();
@@ -1460,20 +1542,23 @@ std::vector<double> SentenceModel::log10Probabilities(const std::vector<std::vec
       double total = 0.0;
       size_t usable = std::min(sentences[s].size(), static_cast<size_t>(context_) - 1);
       for (size_t i = 0; i <= usable; i++) {
-        Node& node = cache.nodes.at(prefix);
-        const float* nodeOut = outputSlab + static_cast<size_t>(node.slot) * embd_;
         uint32_t next = i < usable ? sentences[s][i] : kEnd;
-        float dot = 0.0f;
-        if (tokenEmbedding_.fp16) {
-          WidenFp16Row(tokenEmbedding_.fp16 + static_cast<size_t>(next) * embd_, tokRow.data(), embd_);
-          dot = DotProduct(nodeOut, tokRow.data(), embd_);
-        } else {
-          if (!dequantizeInt8RowAt(tokenEmbedding_, next, tokRow.data(), cache.scratch.rawTok)) {
-            return false;
+        if (i >= prefixSkip) {
+          Node& node = cache.nodes.at(prefix);
+          if (std::isnan(node.logSum) && !fillLogSum(node, cache)) return false;
+          const float* nodeOut = outputSlab + static_cast<size_t>(node.slot) * embd_;
+          float dot = 0.0f;
+          if (tokenEmbedding_.fp16) {
+            WidenFp16Row(tokenEmbedding_.fp16 + static_cast<size_t>(next) * embd_, tokRow.data(), embd_);
+            dot = DotProduct(nodeOut, tokRow.data(), embd_);
+          } else {
+            if (!dequantizeInt8RowAt(tokenEmbedding_, next, tokRow.data(), cache.scratch.rawTok)) {
+              return false;
+            }
+            dot = DotProduct(nodeOut, tokRow.data(), embd_);
           }
-          dot = DotProduct(nodeOut, tokRow.data(), embd_);
+          total += dot - node.logSum;
         }
-        total += dot - node.logSum;
         if (i < usable) prefix += static_cast<char32_t>(next);
       }
       result[s] = total / std::log(10.0);
@@ -1496,6 +1581,7 @@ std::vector<double> SentenceModel::log10Probabilities(const std::vector<std::vec
         node.parent = parent;
         batch.push_back(&node);
         tokens.push_back(prefix.back());
+        batchNeedSm.push_back(depth >= prefixSkip ? uint8_t{1} : uint8_t{0});
         if (batch.size() == maxBatch) {
           if (!flush(k)) return {};
         }
@@ -1528,22 +1614,25 @@ double SentenceModel::log10Next(const std::vector<uint32_t>& sentence, size_t le
   auto found = cache.nodes.find(prefix);
   // A later read past kCacheSize may have dropped this sentence's nodes: read it again.
   if (found == cache.nodes.end() && length < static_cast<size_t>(context_)) {
-    log10Probabilities({sentence}, cache);
+    log10Probabilities({sentence}, cache, /*ephemeral=*/false, length);
     found = cache.nodes.find(prefix);
   }
   if (found == cache.nodes.end() || found->second.slot == UINT32_MAX || token >= static_cast<uint32_t>(vocab_)) return std::nan("");
+  if (std::isnan(found->second.logSum) && !fillLogSum(found->second, cache)) return std::nan("");
   return cachedNext(found->second, token, cache);
 }
 
-double SentenceModel::cachedLog10Bound(const std::vector<uint32_t>& sentence, Cache& cache) const {
+double SentenceModel::cachedLog10Bound(const std::vector<uint32_t>& sentence, Cache& cache, size_t prefixSkip) const {
   if (!isCausal() || (flags_ & kFlagSelfNormalized)) return std::numeric_limits<double>::infinity();
   root(cache);
   const size_t usable = std::min(sentence.size(), static_cast<size_t>(context_ - 1));
   std::u32string prefix(1, kStart);
+  const size_t start = std::min(prefixSkip, usable);
+  for (size_t i = 0; i < start; ++i) prefix += static_cast<char32_t>(sentence[i]);
   double score = 0;
-  for (size_t i = 0; i < usable; ++i) {
+  for (size_t i = start; i < usable; ++i) {
     const auto found = cache.nodes.find(prefix);
-    if (found == cache.nodes.end() || found->second.slot == UINT32_MAX) break;
+    if (found == cache.nodes.end() || found->second.slot == UINT32_MAX || std::isnan(found->second.logSum)) break;
     if (sentence[i] >= static_cast<uint32_t>(vocab_)) return std::numeric_limits<double>::infinity();
     const double step = cachedNext(found->second, sentence[i], cache);
     if (std::isnan(step)) return std::numeric_limits<double>::infinity();
@@ -1551,7 +1640,7 @@ double SentenceModel::cachedLog10Bound(const std::vector<uint32_t>& sentence, Ca
     prefix += static_cast<char32_t>(sentence[i]);
   }
   // Allow for rounding differences between the dot and batched projection.
-  return score + 0.001 * (usable + 1);
+  return score + 0.001 * (usable - start + 1);
 }
 
 double SentenceModel::cachedNext(const Node& node, uint32_t token, Cache& cache) const {

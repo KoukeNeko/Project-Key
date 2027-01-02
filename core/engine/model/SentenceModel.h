@@ -34,6 +34,7 @@ struct CancelToken {
   void* owner = nullptr;
   void (*checkpoint)(void*, uint64_t) = nullptr;
   const std::atomic<int64_t>* bidirDeadlineNs = nullptr;
+  int64_t bidirReserveNs = 0;  // extra headroom reserved ahead of bidirDeadlineNs (e.g. for downstream U16)
   bool isStale() const { return active && active->load(std::memory_order_acquire) != generation; }
   bool isBidirExpired() const {
     if (!bidirDeadlineNs) return false;
@@ -42,7 +43,7 @@ struct CancelToken {
     const auto nowNs = std::chrono::duration_cast<std::chrono::nanoseconds>(
                            std::chrono::steady_clock::now().time_since_epoch())
                            .count();
-    return static_cast<int64_t>(nowNs) >= limitNs;
+    return static_cast<int64_t>(nowNs) + bidirReserveNs >= limitNs;
   }
 };
 struct Cancelled {};
@@ -108,7 +109,7 @@ class SentenceModel {
 
   struct Node {
     uint32_t slot = UINT32_MAX;       // index into Cache's key/value/output slabs
-    float logSum = 0;                 // log of the softmax normalizer over that prediction
+    float logSum = std::numeric_limits<float>::quiet_NaN();  // log of softmax normalizer (NaN when skipped on prefix)
     const Node* parent = nullptr;
     int position = 0;
     unsigned used = 0;  // the call that last read it
@@ -178,18 +179,19 @@ class SentenceModel {
   static constexpr size_t kCacheSize = 256;
 #endif
 
-  // log10 P(sentence, then its end) for each encoded sentence. Set `ephemeral` for speculative
-  // branches (proposals / candidate re-ranking) so they are evicted before persistent prefixes.
+  // log10 P(sentence[prefixSkip..], then its end | sentence[0..prefixSkip-1]) for each encoded sentence.
+  // Skipping the shared left-context prefix avoids projecting prefix tokens over the full vocabulary.
+  // Set `ephemeral` for speculative branches (proposals / candidate re-ranking) so they are evicted first.
   std::vector<double> log10Probabilities(const std::vector<std::vector<uint32_t>>& sentences, Cache& cache,
-                                         bool ephemeral = false) const;
+                                         bool ephemeral = false, size_t prefixSkip = 0) const;
   // log10 P(token | the sentence's first `length` tokens), from what log10Probabilities left in the cache
   // for that sentence: one dot product, so the composer can ask of every character a syllable could be.
   // The sentence is read again when the cache no longer has it; NaN past the model's context.
   double log10Next(const std::vector<uint32_t>& sentence, size_t length, uint32_t token, Cache& cache) const;
 
-  // Score only edges whose parent is cached. With a normalized softmax the
+  // Score only edges at index >= `prefixSkip` whose parent is cached. With a normalized softmax the
   // remaining conditional probabilities cannot increase this log score.
-  double cachedLog10Bound(const std::vector<uint32_t>& sentence, Cache& cache) const;
+  double cachedLog10Bound(const std::vector<uint32_t>& sentence, Cache& cache, size_t prefixSkip = 0) const;
 
   // Bidirectional masked LM scoring (PKBM0001/PKBM0002): for each masked sequence seqs[i] wrapped with
   // kStartToken ... kMaskToken at maskPos[i] ... kEndToken, returns log10 P(tok | seqs[i]) for each tok in
@@ -271,7 +273,10 @@ class SentenceModel {
   static void matMulColsRange(const float* x, int rows, int in, int out, const WeightMatrix& weight,
                               const std::vector<float>& bias, float* y, int from, int to);
   // False when the cache's CancelToken went stale part way or a streaming read failed.
-  bool run(Node* const* nodes, const uint32_t* tokens, int rows, Cache& cache) const;
+  bool run(Node* const* nodes, const uint32_t* tokens, int rows, Cache& cache,
+           const uint8_t* needSoftmax = nullptr) const;
+  bool shouldSkipSoftmax() const;
+  bool fillLogSum(Node& node, Cache& cache) const;
   size_t cacheLimit(const Cache& cache) const;
   size_t batchRowLimit(const Cache& cache) const;
   void assignSlots(Node* const* nodes, int rows, Cache& cache) const;
