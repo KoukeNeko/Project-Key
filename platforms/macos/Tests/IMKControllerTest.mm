@@ -216,16 +216,23 @@ constexpr NSUInteger kTerminalWidth = 80;
   _chromiumTextToBeInserted = [NSMutableString string];
   _chromiumMarkedText = nil;
   BOOL handled = [controller handleEvent:event client:self];
-  _chromiumHandlingKeyDown = NO;
-
-  const BOOL hasEditCommand = !handled && (event.keyCode == kVK_Return || event.keyCode == kVK_Delete);
-  const BOOL imeProcessKey = _chromiumHasMarkedText || oldHasMarkedText || _chromiumTextToBeInserted.length > 1;
-  BOOL delayCommandUntilAfterIme = NO;
-  BOOL keyDownPrevented = NO;
   const NSEventModifierFlags mods = event.modifierFlags;
   const BOOL hasCtrl = (mods & NSEventModifierFlagControl) != 0;
   const BOOL hasAlt = (mods & NSEventModifierFlagOption) != 0;
   const BOOL hasMeta = (mods & NSEventModifierFlagCommand) != 0;
+  const BOOL hasEditCommand = !handled && (event.keyCode == kVK_Return || event.keyCode == kVK_Delete);
+  // AppKit's interpretKeyEvents: inserts unhandled printable characters synchronously during keyDown.
+  if (!handled && !hasEditCommand && !hasCtrl && !hasAlt && !hasMeta && event.characters.length > 0) {
+    unichar ch = [event.characters characterAtIndex:0];
+    if (ch >= 0x20 && ch != 0x7f) {
+      [self insertText:event.characters replacementRange:NSMakeRange(NSNotFound, 0)];
+    }
+  }
+  _chromiumHandlingKeyDown = NO;
+
+  const BOOL imeProcessKey = _chromiumHasMarkedText || oldHasMarkedText || _chromiumTextToBeInserted.length > 1;
+  BOOL delayCommandUntilAfterIme = NO;
+  BOOL keyDownPrevented = NO;
 
   if (imeProcessKey) {
     if (hasEditCommand && !_chromiumHasMarkedText) delayCommandUntilAfterIme = YES;
@@ -2986,7 +2993,7 @@ int main() {
                                           PKInputWindowKey, PKTypingCandidatesKey, PKCjkSpacingKey,
                                           PKMixedInputKey, PKBoBanKey, PKCangjieKey, PKReturnActionKey,
                                           PKRememberChoicesKey, PKOmitTonesKey, PKAbbreviatedKey,
-                                          PKFullWidthToggleKey ];
+                                          PKFullWidthToggleKey, PKShiftToggleKey ];
       NSMutableDictionary<NSString *, id> *saved = [NSMutableDictionary dictionary];
       for (NSString *key in savedKeys) {
         id value = [defaults objectForKey:key];
@@ -3010,6 +3017,7 @@ int main() {
       [defaults setBool:NO forKey:PKOmitTonesKey];
       [defaults setBool:NO forKey:PKAbbreviatedKey];
       [defaults setBool:YES forKey:PKFullWidthToggleKey];
+      [defaults setBool:YES forKey:PKShiftToggleKey];
 
       FakeClient *vscodium = [[FakeClient alloc] init];
       vscodium.bundle = @"com.vscodium";
@@ -3183,7 +3191,7 @@ int main() {
       assert([nativeApp.committed isEqualToString:@"！"] && nativeApp.marked.length == 0);
       assert(nativeApp.setMarkedCount == markedBefore);
 
-      // 13. commitComposition: and deactivateServer: flush pending direct commit cleanly.
+      // 13. commitComposition:, activateServer:, and deactivateServer: flush pending direct commit cleanly.
       vscodium.committed = [NSMutableString string];
       assert([vscodium dispatchChromiumKeyDown:Key(@"!", kVK_ANSI_1, NSEventModifierFlagShift)
                                     controller:termController
@@ -3193,6 +3201,39 @@ int main() {
       assert([vscodium.committed isEqualToString:@"！"] && vscodium.marked.length == 0);
       drainMainQueue();
       assert([vscodium.committed isEqualToString:@"！"]);
+
+      vscodium.committed = [NSMutableString string];
+      assert([vscodium dispatchChromiumKeyDown:Key(@"!", kVK_ANSI_1, NSEventModifierFlagShift)
+                                    controller:termController
+                                    domKeyCode:49
+                                     xtermMode:YES]);
+      [termController activateServer:vscodium];
+      assert([vscodium.committed isEqualToString:@"！"] && vscodium.marked.length == 0);
+      drainMainQueue();
+      assert([vscodium.committed isEqualToString:@"！"]);
+
+      // 14. CjkSpacing: space inserted before an unhandled English letter must stay BEFORE the letter ("我 a").
+      [defaults setBool:YES forKey:PKCjkSpacingKey];
+      [defaults setInteger:0 forKey:PKKeyboardLayoutKey];  // Standard
+      vscodium.committed = [NSMutableString string];
+      assert([vscodium dispatchChromiumKeyDown:Key(@"j", kVK_ANSI_J) controller:termController domKeyCode:74 xtermMode:YES]);
+      assert([vscodium dispatchChromiumKeyDown:Key(@"i", kVK_ANSI_I) controller:termController domKeyCode:73 xtermMode:YES]);
+      assert([vscodium dispatchChromiumKeyDown:Key(@"3", kVK_ANSI_3) controller:termController domKeyCode:51 xtermMode:YES]);
+      assert([vscodium dispatchChromiumKeyDown:Key(@"\r", kVK_Return) controller:termController domKeyCode:13 xtermMode:YES]);
+      assert([vscodium.committed isEqualToString:@"我"]);
+      // Switch to English mode with Shift tap, then type 'a'.
+      [termController handleEvent:Shift(YES) client:vscodium];
+      [termController handleEvent:Shift(NO) client:vscodium];
+      assert(![vscodium dispatchChromiumKeyDown:Key(@"a", kVK_ANSI_A)
+                                     controller:termController
+                                     domKeyCode:65
+                                      xtermMode:YES]);
+      drainMainQueue();
+      assert([vscodium.committed isEqualToString:@"我 a"] && vscodium.marked.length == 0);
+      // Switch back to Chinese mode.
+      [termController handleEvent:Shift(YES) client:vscodium];
+      [termController handleEvent:Shift(NO) client:vscodium];
+      [defaults setBool:NO forKey:PKCjkSpacingKey];
 
       [termController deactivateServer:vscodium];
 

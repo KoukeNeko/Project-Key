@@ -1248,8 +1248,6 @@ class ClientAdapter : public ProjectKey::Client {
 
   bool hasPendingDirectCommit() const { return pendingDirectCommit_.has_value(); }
 
-  void clearPendingDirectCommit() { pendingDirectCommit_.reset(); }
-
   bool flushPendingDirectCommit(std::optional<uint64_t> expectedGeneration = std::nullopt) {
     if (!pendingDirectCommit_) return false;
     if (expectedGeneration && pendingDirectCommit_->generation != *expectedGeneration) return false;
@@ -1297,6 +1295,7 @@ class ClientAdapter : public ProjectKey::Client {
       deferDirectCommit(nsText);
       return;
     }
+    if (pendingDirectCommit_) flushPendingDirectCommit();
     clearMarked();
     @try {
       if (!nsText.length) {
@@ -2177,7 +2176,7 @@ static bool BrowserClient(NSString *bundle) {
       _reading.reset();
     }
   }
-  _client->clearPendingDirectCommit();
+  _client->flushPendingDirectCommit();
   _client->setClient(sender);
   // Floating panels (e.g. Raycast, Spotlight) can dismiss and re-activate without firing
   // deactivateServer:; clear any leftover composition/choosing state so keys are never eaten.
@@ -2842,6 +2841,10 @@ static int InterfaceLanguage() {
                           return handled;
                         }
                         BOOL taken = [self handleReadingKey:event];
+                        // If the key falls through to AppKit (e.g. CjkSpacing inserted " " before an
+                        // English letter), flush any staged 1-char commit now so AppKit's character
+                        // appends after it inside the same _textToBeInserted buffer.
+                        if (!taken) self->_client->flushPendingDirectCommit();
                         [self refineAfterKey];
                         return taken;
                       }];
