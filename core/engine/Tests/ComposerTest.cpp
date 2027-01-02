@@ -2831,6 +2831,69 @@ int main(int argc, char** argv) {
     assert(!synthLm->readingPrior("ㄓㄞ", "摘").rare);
   }
 
+  // Low-mass secondary readings (e.g. 單 ㄕㄢˋ -5.24 vs ㄉㄢ -3.52) and rare readings (摘 ㄓㄜˊ)
+  // must not be promoted by a character-only SentenceModel in either reranking or candidate grids,
+  // while productive secondary readings with high phrase mass (著 ㄓㄠˊ) stay non-lowMass.
+  {
+    const std::string dictPath = tempPath("ComposerTest-polyphone-sent-comp.txt");
+    {
+      std::ofstream out(dictPath, std::ios::binary);
+      out << "# format org.openvanilla.mcbopomofo.sorted\n"
+          << "ㄉㄢ 單 -3.52\n"
+          << "ㄉㄢ-ㄧ 單一 -3.00\n"
+          << "ㄐㄧㄝˇ 解 -3.40\n"
+          << "ㄓㄜ˙ 著 -3.14\n"
+          << "ㄓㄜ˙-ㄇㄧㄥˊ 著名 -3.50\n"
+          << "ㄓㄠˊ 著 -5.15\n"
+          << "ㄓㄠˊ 鑿 -5.00\n"
+          << "ㄓㄠˊ-ㄏㄨㄛˇ 著火 -4.10\n"
+          << "ㄓㄨㄤ 裝 -3.80\n"
+          << "ㄔㄢˊ 禪 -4.80\n"
+          << "ㄔㄢˊ-ㄕ 禪師 -4.50\n"
+          << "ㄕㄢˋ 善 -3.94\n"
+          << "ㄕㄢˋ 扇 -5.05\n"
+          << "ㄕㄢˋ 擅 -5.15\n"
+          << "ㄕㄢˋ 單 -5.24\n"
+          << "ㄕㄢˋ 禪 -6.05\n"
+          << "ㄢ 安 -3.80\n"
+          << "ㄢ-ㄓㄨㄤ 安裝 -3.80\n";
+    }
+    auto synthLm = std::make_shared<ProjectKey::Lexicon>();
+    synthLm->loadLanguageModel(dictPath.c_str());
+    const auto danPrior = synthLm->readingPrior("ㄕㄢˋ", "單");
+    const auto chanPrior = synthLm->readingPrior("ㄕㄢˋ", "禪");
+    const auto zhaoPrior = synthLm->readingPrior("ㄓㄠˊ", "著");
+    assert(danPrior.lowMass && danPrior.penalty < -1.5 && danPrior.sentencePenalty < -1.5);
+    assert(!chanPrior.lowMass && chanPrior.penalty == 0.0 && chanPrior.sentencePenalty < -1.0);
+    assert(!zhaoPrior.lowMass && zhaoPrior.penalty < -1.5);
+
+    auto bg = std::make_shared<ProjectKey::Bigram>();
+    {
+      const std::string bgPath = tempPath("ComposerTest-polyphone-sent-comp-bg.bin");
+      assert(ProjectKey::Bigram::save(bgPath, {"安裝", "解"}, {{1ull, -1.0f}}));
+      assert(bg->load(bgPath));
+    }
+    const std::string sentPath = tempPath("ComposerTest-polyphone-sent-comp.bin");
+    // SentenceModel strongly prefers 單 (logit +2.0 -> +2.6 weighted) as if it were ㄉㄢ.
+    WriteSentenceModel(sentPath, {"安", "裝", "善", "扇", "擅", "單", "禪", "解"}, "單", 0x4000);
+    auto advSent = std::make_shared<ProjectKey::SentenceModel>();
+    assert(advSent->load(sentPath));
+    Composer zh(synthLm, bg);
+    zh.setSentenceModel(advSent);
+    type(zh, "0 5j; g04ru,3");  // 安裝ㄕㄢˋ解
+    assert(zh.text() == "安裝善解");
+    assert(zh.segments().size() == 3);
+    const auto cands = zh.candidates(zh.segments()[1], /*fromEnd=*/false);
+    auto posOf = [&](const std::string& w) {
+      auto it = std::find(cands.begin(), cands.end(), w);
+      return it == cands.end() ? cands.size() : static_cast<size_t>(it - cands.begin());
+    };
+    assert(posOf("善") == 0);
+    assert(posOf("扇") < posOf("單"));
+    assert(posOf("擅") < posOf("單"));
+    assert(posOf("扇") < posOf("禪"));
+  }
+
   // #250 64/65-key chunk boundaries (without Controller overflow) and finishNumber/endOpenSyllable after 1/4 + 8.
   {
     ProjectKey::ZhuyinComposer zh(lm, nullptr, nullptr, Composer::kContextWeight, Composer::kTrigramWeight, nullptr,

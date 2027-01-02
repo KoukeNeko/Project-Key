@@ -69,7 +69,9 @@ class Lexicon : public McBopomofo::McBopomofoLM {
   // normalized per syllable with multi-char reading-mass estimation and sandhi exemptions.
   struct ReadingPrior {
     double penalty = 0;
-    bool rare = false;  // uncommon both alone and across phrases, e.g. 說 read ㄕㄨㄟˋ
+    double sentencePenalty = 0;  // log10 share below primary for character-only SentenceModel compensation
+    bool rare = false;     // uncommon both alone and across phrases, e.g. 說 read ㄕㄨㄟˋ
+    bool lowMass = false;  // secondary reading (<~3% alone and in phrases), prone to character-only LM hijacking
   };
   ReadingPrior readingPrior(const std::string& reading, const std::string& value) const;
   double readingPenalty(const std::string& reading, const std::string& value) const {
@@ -104,8 +106,9 @@ class Lexicon : public McBopomofo::McBopomofoLM {
     uint32_t valLen = 0;
   };
   struct PackedPrior {
-    uint64_t key = 0;  // bit 63: rare, bits [21..41]: syllable id, bits [0..20]: Han code point
+    uint64_t key = 0;  // bit 63: rare, bit 62: lowMass, bits [21..41]: syllable id, bits [0..20]: Han code point
     float penalty = 0;
+    float sentencePenalty = 0;  // fits in existing tail padding (struct remains 16 bytes)
   };
   std::string_view emojiSlice(uint32_t off, uint32_t len) const {
     return std::string_view(emojiData_.data() + off, len);

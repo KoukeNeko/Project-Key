@@ -68,6 +68,7 @@ class LatticeDecoder::Walk {
     double unigramTerm;
     double noPairScore;
     double readingBonus;
+    double sentenceReadingPenalty = 0.0;
     std::vector<WalkState> states;
     InlineChars chars;
     bool rareReading = false;

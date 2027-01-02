@@ -413,13 +413,37 @@ void LatticeDecoder::rankCandidates(Walk& walk, size_t i, const std::vector<bool
     // A character the model does not know counts as the least likely of those it does: [UNK] is every rare
     // character together, and likelier than most.
     std::vector<double> reads(words.size(), std::nan(""));
+    std::vector<Lexicon::ReadingPrior> priors;
+    if (choice.unitCount == 1) priors.resize(words.size());
     double least = 0.0;
+    double bestPrimaryRead = -std::numeric_limits<double>::infinity();
     for (size_t w = 0; w < words.size(); w++) {
+      if (choice.unitCount == 1 && !lexicon.isUserPhrase(node.reading, words[w].second)) {
+        priors[w] = lexicon.readingPrior(node.reading, words[w].second);
+      }
       auto token = sentences_->tokenId(CharModel::CodePoints(words[w].second)[0]);
       if (token) reads[w] = sentences_->log10Next(followingPathTokens_, tokenAt[i], *token, sentenceCache_);
-      if (!std::isnan(reads[w])) least = std::min(least, reads[w]);
+      if (!std::isnan(reads[w])) {
+        least = std::min(least, reads[w]);
+        if (choice.unitCount == 1 && !priors[w].lowMass && !priors[w].rare) {
+          bestPrimaryRead = std::max(bestPrimaryRead, reads[w]);
+        }
+      }
     }
-    for (size_t w = 0; w < words.size(); w++) words[w].first += followingSentenceWeight_ * (std::isnan(reads[w]) ? least : reads[w]);
+    for (size_t w = 0; w < words.size(); w++) {
+      double read = std::isnan(reads[w]) ? least : reads[w];
+      if (choice.unitCount == 1 && !lexicon.isUserPhrase(node.reading, words[w].second)) {
+        // Prevent a primary-reading collocation (e.g. 安裝單 ㄉㄢ) from lifting a low-mass
+        // secondary reading above this syllable's primary candidates in the character-only LM.
+        if ((priors[w].lowMass || priors[w].rare) && std::isfinite(bestPrimaryRead)) {
+          read = std::min(read, bestPrimaryRead);
+        }
+        words[w].first -= SentenceReadingPenalty(priors[w].sentencePenalty, followingSentenceWeight_,
+                                                 kCandidateReadingScale);
+        if (priors[w].rare) words[w].first -= kRareReadingSwap;
+      }
+      words[w].first += followingSentenceWeight_ * read;
+    }
     // Defer right-context re-ranking of the first two pages until candidates for this segment are requested.
     const size_t after = tokenAt[i] + CharModel::CodePoints(text).size();
     if (after < followingPathTokens_.size() && words.size() > 1) {
@@ -482,14 +506,31 @@ bool LatticeDecoder::rankSegmentFollowing(size_t segmentIndex, std::vector<std::
   }
   if (found == followingMemo_.end()) return false;
 
+  const bool singleUnit = pending.after == pending.tokenAt + 1;
   std::vector<double> scores;
+  std::vector<double> following(tried.size());
   scores.reserve(triedWord.size());
-  for (size_t word : triedWord) scores.push_back(words[word].first);
+  double bestPrimaryFollowing = -std::numeric_limits<double>::infinity();
+  std::vector<bool> lowMassCand(tried.size(), false);
+  for (size_t k = 0; k < tried.size(); k++) {
+    scores.push_back(words[triedWord[k]].first);
+    following[k] = found->second[k];
+    if (singleUnit && !lexicon_->isUserPhrase(pending.reading, words[triedWord[k]].second)) {
+      const auto prior = lexicon_->readingPrior(pending.reading, words[triedWord[k]].second);
+      lowMassCand[k] = prior.lowMass || prior.rare;
+      if (!lowMassCand[k]) bestPrimaryFollowing = std::max(bestPrimaryFollowing, following[k]);
+    }
+  }
+  if (singleUnit && std::isfinite(bestPrimaryFollowing)) {
+    for (size_t k = 0; k < tried.size(); k++) {
+      if (lowMassCand[k]) following[k] = std::min(following[k], bestPrimaryFollowing);
+    }
+  }
   std::vector<size_t> ranked(tried.size());
   std::iota(ranked.begin(), ranked.end(), size_t{0});
   std::stable_sort(ranked.begin(), ranked.end(), [&](size_t a, size_t b) {
-    return scores[a] + followingSentenceWeight_ * found->second[a] >
-           scores[b] + followingSentenceWeight_ * found->second[b];
+    return scores[a] + followingSentenceWeight_ * following[a] >
+           scores[b] + followingSentenceWeight_ * following[b];
   });
   for (size_t k = 0; k < ranked.size(); k++) words[triedWord[ranked[k]]].first = scores[k];
 

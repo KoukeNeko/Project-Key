@@ -137,7 +137,20 @@ class LatticeDecoder {
   static constexpr double kMultiStageSwapMargin = 0.35;
   static constexpr double kRareReadingSwap = 6.0;
   static constexpr double kReadingWeight = 0.7;
+  // Walk already carries 1.0 (unigram) + kReadingWeight (0.7) = 1.7 of the reading prior.
+  // Adding 0.45 * sentenceWeight (1.35 at weight 3.0) on low-mass secondary readings brings
+  // the total to ~3.05, matching the 3.0x character-only SentenceModel without over-penalizing.
+  static constexpr double kSentenceReadingScale = 0.45;
+  // Candidate ranking also receives right-context SentenceModel scoring (rankSegmentFollowing)
+  // and uses the tighter -1.0 deadzone (sentencePenalty), so apply a stronger scale there.
+  static constexpr double kCandidateReadingScale = 1.0;
   static constexpr double kReadingCap = 3.5;
+
+  // Non-negative penalty offsetting character-only SentenceModel frequency inflation on
+  // single-character polyphone secondary readings.
+  static double SentenceReadingPenalty(double priorPenalty, double sentenceWeight, double scale) {
+    return -sentenceWeight * scale * std::max(priorPenalty, -kReadingCap);
+  }
   static constexpr double kRecurBonus = 3.5;
   static constexpr double kSentenceDoubtfulGap = 1.8;
   static constexpr double kSentencePathPruneGap = 4.5;
