@@ -879,8 +879,7 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
   int8_t* const valueSlab = cache.valueSlab.data();
   float* const valueScaleSlab = cache.valueScaleSlab.data();
   float* const outputSlab = cache.outputSlab.data();
-  static const bool forceExactSoftmax = std::getenv("PK_EXACT_SOFTMAX") != nullptr;
-  const bool skipSoftmax = (flags_ & kFlagSelfNormalized) != 0 && !forceExactSoftmax;
+  const bool skipSoftmax = shouldSkipSoftmax();
 
 #if defined(_WIN32)
   // Stream the layers' pages on Windows as the Linux/Apple path does: a layer's pages go back to
@@ -1398,10 +1397,14 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
 #endif
 }
 
+bool SentenceModel::shouldSkipSoftmax() const {
+  static const bool forceExactSoftmax = std::getenv("PK_EXACT_SOFTMAX") != nullptr;
+  return (flags_ & kFlagSelfNormalized) != 0 && !forceExactSoftmax;
+}
+
 bool SentenceModel::fillLogSum(Node& node, Cache& cache) const {
   if (node.slot == UINT32_MAX) return false;
-  static const bool forceExactSoftmax = std::getenv("PK_EXACT_SOFTMAX") != nullptr;
-  if ((flags_ & kFlagSelfNormalized) != 0 && !forceExactSoftmax) {
+  if (shouldSkipSoftmax()) {
     node.logSum = selfNormLogZ_;
     return true;
   }

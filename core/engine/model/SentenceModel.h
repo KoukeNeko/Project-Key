@@ -34,6 +34,7 @@ struct CancelToken {
   void* owner = nullptr;
   void (*checkpoint)(void*, uint64_t) = nullptr;
   const std::atomic<int64_t>* bidirDeadlineNs = nullptr;
+  int64_t bidirReserveNs = 0;  // extra headroom reserved ahead of bidirDeadlineNs (e.g. for downstream U16)
   bool isStale() const { return active && active->load(std::memory_order_acquire) != generation; }
   bool isBidirExpired() const {
     if (!bidirDeadlineNs) return false;
@@ -42,7 +43,7 @@ struct CancelToken {
     const auto nowNs = std::chrono::duration_cast<std::chrono::nanoseconds>(
                            std::chrono::steady_clock::now().time_since_epoch())
                            .count();
-    return static_cast<int64_t>(nowNs) >= limitNs;
+    return static_cast<int64_t>(nowNs) + bidirReserveNs >= limitNs;
   }
 };
 struct Cancelled {};
@@ -274,6 +275,7 @@ class SentenceModel {
   // False when the cache's CancelToken went stale part way or a streaming read failed.
   bool run(Node* const* nodes, const uint32_t* tokens, int rows, Cache& cache,
            const uint8_t* needSoftmax = nullptr) const;
+  bool shouldSkipSoftmax() const;
   bool fillLogSum(Node& node, Cache& cache) const;
   size_t cacheLimit(const Cache& cache) const;
   size_t batchRowLimit(const Cache& cache) const;

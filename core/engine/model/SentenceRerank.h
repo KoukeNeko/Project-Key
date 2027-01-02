@@ -143,6 +143,7 @@ class LatticeDecoder::Rerank {
   bool skipModel_ = false;  // the walk leads by so much that only function words are tried
 
   struct PreP2h {
+    static constexpr double kMissingLogProb = -10.0;
     bool valid = false;
     bool timedOut = false;
     std::vector<uint32_t> seq;
@@ -152,6 +153,16 @@ class LatticeDecoder::Rerank {
     std::vector<std::vector<uint32_t>> candTokens;
     std::vector<std::vector<double>> p2hLp;
     std::vector<CandidatePath> injectPaths;
+
+    double lookupLp(size_t j, uint32_t tok) const {
+      if (!isMaskedUnit[j]) return 0.0;
+      const auto& ct = candTokens[j];
+      for (size_t k = 0; k < ct.size(); ++k) {
+        if (ct[k] == tok) return p2hLp[j][k];
+      }
+      return kMissingLogProb;
+    }
+    double scorePath(const std::u32string& txt, const SentenceModel& bidir) const;
   };
   PreP2h preP2h_;
 };

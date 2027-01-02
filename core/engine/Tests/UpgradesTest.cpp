@@ -615,8 +615,12 @@ void TestPksmV2AndLearnGuard(std::shared_ptr<Lexicon> lm) {
       auto scSkip = oddInt8->log10Probabilities(prefBatch, cSkip, false, 3);
       assert(scFull.size() == 2 && scSkip.size() == 2);
       assert(std::abs((scSkip[0] - scSkip[1]) - (scFull[0] - scFull[1])) < 1e-4);
+      const double bFull = oddInt8->cachedLog10Bound(prefBatch[0], cFull, 0);
       const double bSkip = oddInt8->cachedLog10Bound(prefBatch[0], cSkip, 3);
       assert(std::isfinite(bSkip) && bSkip >= scSkip[0] - 1e-3);
+      // With prefixSkip=3, cachedLog10Bound must omit depths 0..2 and stay on the exact scSkip scale:
+      const double expectedSkipBound = bFull - (scFull[0] - scSkip[0]);
+      assert(std::abs(bSkip - expectedSkipBound) < 1e-2);
       // Lazy fillLogSum on previously skipped prefix node (depth 1 < prefixSkip=3):
       const double nextSkip = oddInt8->log10Next(prefBatch[0], 1, prefBatch[0][1], cSkip);
       const double nextFull = oddInt8->log10Next(prefBatch[0], 1, prefBatch[0][1], cFull);
@@ -1360,6 +1364,20 @@ void TestPkbmBidirectional(std::shared_ptr<Lexicon> lm, const std::string& dataP
     for (size_t i = 0; i < seqs.size(); ++i) {
       assert(std::isfinite(sQ4[i]) && std::abs(sQ4[i] - sI8[i]) < 1e-4);
     }
+    // Exercise readStream Q4 smCount==0 (all rows skipped) + readStream fillLogSum() lazy fallback + reuse:
+    {
+      SentenceModel::Cache cSkipQ4;
+      auto sAllSkip = q4Causal->log10Probabilities({seqs[0]}, cSkipQ4, false, seqs[0].size() + 1);
+      assert(sAllSkip.size() == 1 && std::abs(sAllSkip[0]) < 1e-9);
+      const double nextQ4Skip = q4Causal->log10Next(seqs[0], 1, seqs[0][1], cSkipQ4);
+      const double nextQ4Full = q4Causal->log10Next(seqs[0], 1, seqs[0][1], cQ4);
+      assert(std::isfinite(nextQ4Skip) && std::abs(nextQ4Skip - nextQ4Full) < 1e-4);
+      auto sReuseQ4 = q4Causal->log10Probabilities(seqs, cSkipQ4, false, 0);
+      assert(sReuseQ4.size() == seqs.size());
+      for (size_t i = 0; i < seqs.size(); ++i) {
+        assert(std::abs(sReuseQ4[i] - sQ4[i]) < 1e-4);
+      }
+    }
     q4Causal.reset();
     i8Causal.reset();
     std::remove(q4CausalPath.c_str());
@@ -1661,7 +1679,7 @@ void TestRoute1Models(std::shared_ptr<Lexicon> lm) {
   auto writePkbp = [&](const std::string& path, uint32_t v, uint32_t l, uint32_t h, uint32_t kvh,
                        uint32_t e, uint32_t ffn, uint32_t maxL, uint32_t tokNOverride = 0,
                        bool truncateOffsets = false, bool q4Emb = false, bool withReward = false,
-                       bool truncateReward = false) {
+                       bool truncateReward = false, bool nonZeroAttn = false) {
     std::ofstream out(path, std::ios::binary);
     out.write(withReward ? "PKBP0002" : "PKBP0001", 8);
     uint32_t hdr[8] = {v, l, h, kvh, e, ffn, maxL, (q4Emb ? 1u : 0u) | (withReward ? 2u : 0u)};
@@ -1723,13 +1741,30 @@ void TestRoute1Models(std::shared_ptr<Lexicon> lm) {
     for (uint32_t i = 0; i <= l; ++i) offsets[i] = layerStart + i * layerBytes + (truncateOffsets ? 4096ull : 0ull);
     out.write(reinterpret_cast<const char*>(offsets.data()),
               static_cast<std::streamsize>(offsets.size() * sizeof(uint64_t)));
+    auto writePatternQ4 = [&](size_t rows, size_t cols, uint8_t pat) {
+      const size_t nBlocks = rows * (cols / 32);
+      std::vector<uint8_t> buf(nBlocks * 18, 0);
+      for (size_t b = 0; b < nBlocks; ++b) {
+        buf[b * 18 + 0] = 0x00;  // FP16 0.25 = 0x3400
+        buf[b * 18 + 1] = 0x34;
+        for (size_t k = 2; k < 18; ++k) buf[b * 18 + k] = static_cast<uint8_t>(((pat + b + k) & 1) ? 0x97 : 0x68);
+      }
+      out.write(reinterpret_cast<const char*>(buf.data()), static_cast<std::streamsize>(buf.size()));
+    };
     for (uint32_t i = 0; i < l; ++i) {
       writeF32(out, std::vector<float>(e, 1.0f));
       writeF32(out, std::vector<float>(e, 1.0f));
-      writeZeroQ4(out, e, qkvDim);
-      writeZeroQ4(out, e, e);
-      writeZeroQ4(out, e, 2 * ffn);
-      writeZeroQ4(out, ffn, e);
+      if (nonZeroAttn) {
+        writePatternQ4(e, qkvDim, 1);
+        writePatternQ4(e, e, 2);
+        writePatternQ4(e, 2 * ffn, 3);
+        writePatternQ4(ffn, e, 4);
+      } else {
+        writeZeroQ4(out, e, qkvDim);
+        writeZeroQ4(out, e, e);
+        writeZeroQ4(out, e, 2 * ffn);
+        writeZeroQ4(out, ffn, e);
+      }
     }
     writeF32(out, std::vector<float>(e, 1.0f));
     if (withReward) {
@@ -1801,17 +1836,27 @@ void TestRoute1Models(std::shared_ptr<Lexicon> lm) {
     // "好" has positive dim-0 embedding (+4) vs "壞" (0), so both h_last[0] and r_tok strictly favor "今天好".
     assert(dual.reward[0] > dual.reward[1] + 2.0);
 
-    // Multi-branch prefix trie parity: 4 candidates spanning 2 disjoint shared prefixes ("今天*" and "天*")
-    // must produce identical LM differences and reward scores compared to scoring each branch independently.
-    auto dual4 = pkbpeDual.scoreCandidatesDual("今", {"今天好", "今天壞", "天好", "天壞"});
-    auto dualB = pkbpeDual.scoreCandidatesDual("今", {"天好", "天壞"});
+    // Multi-branch prefix trie parity with non-zero attention/FFN weights so hidden states depend on
+    // causal ancestor chains (sufAncRows) and RoPE positions (rowPos), matching pairwise scoring exactly.
+    const std::string pkbpAttnPath = TempPath("UpgradesTest-pkbp-trie-attn.bin");
+    writePkbp(pkbpAttnPath, 10, 1, 2, 1, 32, 32, 32, 0, false, /*q4Emb=*/false, /*withReward=*/true,
+              /*truncateReward=*/false, /*nonZeroAttn=*/true);
+    ProjectKey::PKBPEModel pkbpeTrie;
+    assert(pkbpeTrie.load(pkbpAttnPath) && pkbpeTrie.hasRewardHead());
+    auto dualA = pkbpeTrie.scoreCandidatesDual("今", {"今天好", "今天壞"});
+    auto dualB = pkbpeTrie.scoreCandidatesDual("今", {"天好", "天壞"});
+    auto dual4 = pkbpeTrie.scoreCandidatesDual("今", {"今天好", "今天壞", "天好", "天壞"});
     assert(dual4.lm.size() == 4 && dual4.reward.size() == 4);
-    assert(std::abs((dual4.lm[0] - dual4.lm[1]) - (dual.lm[0] - dual.lm[1])) < 1e-4);
+    // Confirm non-zero attention/FFN actually changed scores relative to the zero-weight model above:
+    assert(std::abs((dualA.lm[0] - dualA.lm[1]) - (dual.lm[0] - dual.lm[1])) > 1e-4 ||
+           std::abs(dualA.reward[0] - dual.reward[0]) > 1e-4);
+    assert(std::abs((dual4.lm[0] - dual4.lm[1]) - (dualA.lm[0] - dualA.lm[1])) < 1e-4);
     assert(std::abs((dual4.lm[2] - dual4.lm[3]) - (dualB.lm[0] - dualB.lm[1])) < 1e-4);
-    assert(std::abs(dual4.reward[0] - dual.reward[0]) < 1e-4);
-    assert(std::abs(dual4.reward[1] - dual.reward[1]) < 1e-4);
+    assert(std::abs(dual4.reward[0] - dualA.reward[0]) < 1e-4);
+    assert(std::abs(dual4.reward[1] - dualA.reward[1]) < 1e-4);
     assert(std::abs(dual4.reward[2] - dualB.reward[0]) < 1e-4);
     assert(std::abs(dual4.reward[3] - dualB.reward[1]) < 1e-4);
+    std::remove(pkbpAttnPath.c_str());
   }
   std::remove(pkbpPath.c_str());
 

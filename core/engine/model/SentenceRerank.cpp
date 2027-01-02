@@ -518,26 +518,6 @@ bool LatticeDecoder::Rerank::scorePaths() {
   constexpr size_t kB24UnionLex = 6;
   const SentenceModel* bidirPtr = decoder_.bidirectional_.get();
   if (preP2h_.valid && bidirPtr && scored_.size() > kB24PruneK) {
-    const size_t nLen = walk_.length();
-    auto scoreP2hPath = [&](const std::u32string& txt) -> double {
-      if (txt.size() != nLen) return -1e9;
-      double s = 0.0;
-      for (size_t j = 0; j < nLen; ++j) {
-        if (!preP2h_.isMaskedUnit[j]) continue;
-        auto tid = bidirPtr->tokenId(txt[j]);
-        const uint32_t tok = tid ? *tid : UnreadToken(txt, j);
-        const auto& ct = preP2h_.candTokens[j];
-        double lp = -10.0;
-        for (size_t k = 0; k < ct.size(); ++k) {
-          if (ct[k] == tok) {
-            lp = preP2h_.p2hLp[j][k];
-            break;
-          }
-        }
-        s += lp;
-      }
-      return s;
-    };
     std::vector<std::pair<double, size_t>> byB24, byLex;
     byB24.reserve(scored_.size());
     byLex.reserve(scored_.size());
@@ -545,7 +525,8 @@ bool LatticeDecoder::Rerank::scorePaths() {
     for (size_t m = 0; m < scored_.size(); ++m) {
       const auto& up = uniquePaths_[scored_[m]];
       if (up.text == walkText) walkPos = m;
-      byB24.push_back({scoreP2hPath(up.text) + 0.15 * up.adjusted, m});
+      const double p2h = up.text.size() == walk_.length() ? preP2h_.scorePath(up.text, *bidirPtr) : -1e9;
+      byB24.push_back({p2h + 0.15 * up.adjusted, m});
       byLex.push_back({up.adjusted, m});
     }
     std::sort(byB24.begin(), byB24.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
@@ -1250,18 +1231,39 @@ bool LatticeDecoder::Rerank::applyLocalSpanBidirectional(const SentenceModel& bi
   return true;
 }
 
+double LatticeDecoder::Rerank::PreP2h::scorePath(const std::u32string& txt, const SentenceModel& bidir) const {
+  const size_t n = isMaskedUnit.size();
+  double s = 0.0;
+  for (size_t j = 0; j < n; ++j) {
+    if (!isMaskedUnit[j]) continue;
+    auto tid = bidir.tokenId(txt[j]);
+    s += lookupLp(j, tid ? *tid : UnreadToken(txt, j));
+  }
+  return s;
+}
+
 void LatticeDecoder::Rerank::precomputePhoneticBidirectional() {
   const SentenceModel* bidirPtr = decoder_.bidirectional_.get();
   if (!bidirPtr || !bidirPtr->hasPhoneticEmbeddings() || walk_.lattice().isRomanized) return;
   const SentenceModel& bidir = *bidirPtr;
   const size_t n = walk_.length();
   const auto& unitReadings = walk_.lattice().unitReadings;
-  if (n == 0 || unitReadings.size() != n || uniquePaths_.empty()) return;
+  if (n == 0 || unitReadings.size() != n || uniquePaths_.empty() || (uniquePaths_.size() <= 1 && !skipModel_)) return;
   const auto walkText = textOf(walk_.path());
   if (walkText.size() != n) return;
   const int maxSeqChars = bidir.context() - 3;  // reserve [CLS], optional [SEP], trailing [SEP]
   if (static_cast<int>(n) > maxSeqChars) return;
   walk_.checkCancel();
+
+  // Reserve 40 ms ahead of bidirDeadlineNs so downstream scorePaths()/proposals() can still settle
+  // inside a short (30 ms) non-requireSettledRefine join deadline when B24 is cut off early.
+  CancelToken preCancel;
+  const CancelToken* preCancelPtr = nullptr;
+  if (decoder_.sentenceCache_.cancel) {
+    preCancel = *decoder_.sentenceCache_.cancel;
+    preCancel.bidirReserveNs = 40'000'000;
+    preCancelPtr = &preCancel;
+  }
 
   constexpr size_t kP2hCtx = 32;
   constexpr double kP2hRefineMargin = 1.8;
@@ -1329,8 +1331,8 @@ void LatticeDecoder::Rerank::precomputePhoneticBidirectional() {
       addCandTok(j, tid ? *tid : UnreadToken(up.text, j));
     }
   }
+  std::unordered_set<const LatticeNode*> visitedProposalNodes;
   for (size_t j = 0; j < n; ++j) {
-    if (!isMaskedUnit[j]) continue;
     for (int c : startingAt_[j]) {
       const Walk::Choice& w = choice(c);
       if (w.node->punctuation) continue;
@@ -1340,10 +1342,26 @@ void LatticeDecoder::Rerank::precomputePhoneticBidirectional() {
         const auto& sp = walk_.spelling(w);
         for (size_t i = 0; i < sp.size();) wtxt.push_back(NextCodePoint(sp, i));
       }
-      if (wtxt.size() != w.length) continue;
-      for (size_t u = 0; u < w.length && j + u < n; ++u) {
-        if (!isMaskedUnit[j + u]) continue;
-        if (auto tid = bidir.tokenId(wtxt[u])) addCandTok(j + u, *tid);
+      if (wtxt.size() == w.length) {
+        for (size_t u = 0; u < w.length && j + u < n; ++u) {
+          if (!isMaskedUnit[j + u]) continue;
+          if (auto tid = bidir.tokenId(wtxt[u])) addCandTok(j + u, *tid);
+        }
+      }
+      // Include multi-char node unigrams (ranks kWordsPerNode..kProposalWordsPerNode) that tryProposals()
+      // may later propose so they receive real P2H probabilities instead of the missing-token penalty.
+      if (w.length > 1 && !w.node->overridden && visitedProposalNodes.insert(w.node).second) {
+        const auto& unigrams = w.node->unigrams();
+        const size_t cap = std::min(unigrams.size(), kProposalWordsPerNode);
+        for (size_t k = kWordsPerNode; k < cap; ++k) {
+          if (IsMacro(unigrams[k].rawValue())) continue;
+          const auto cps = CharModel::CodePoints(unigrams[k].value());
+          if (cps.size() != w.length) continue;
+          for (size_t u = 0; u < w.length && j + u < n; ++u) {
+            if (!isMaskedUnit[j + u]) continue;
+            if (auto tid = bidir.tokenId(cps[u])) addCandTok(j + u, *tid);
+          }
+        }
       }
     }
   }
@@ -1382,15 +1400,14 @@ void LatticeDecoder::Rerank::precomputePhoneticBidirectional() {
   seq.push_back(SentenceModel::kEndToken);
   zyIds.push_back(0);
 
-  if (decoder_.sentenceCache_.cancel && decoder_.sentenceCache_.cancel->isBidirExpired()) {
+  if (preCancelPtr && preCancelPtr->isBidirExpired()) {
     preP2h_.timedOut = true;
     return;
   }
 
   std::vector<std::vector<double>> p1;
   try {
-    p1 = bidir.scorePhoneticSequence(seq, zyIds, compStart, candTokens,
-                                     decoder_.sentenceCache_.cancel, &decoder_.sentenceCache_.scratch);
+    p1 = bidir.scorePhoneticSequence(seq, zyIds, compStart, candTokens, preCancelPtr, &decoder_.sentenceCache_.scratch);
   } catch (const BidirTimeout&) {
     preP2h_.timedOut = true;
     return;
@@ -1433,8 +1450,8 @@ void LatticeDecoder::Rerank::precomputePhoneticBidirectional() {
     allLockedP1 = (numMaskedTotal > 0 && numLocked == numMaskedTotal);
     if (numLocked > 0 && !allLockedP1) {
       try {
-        auto p2 = bidir.scorePhoneticSequence(seq2, zyIds, compStart, candTokens,
-                                              decoder_.sentenceCache_.cancel, &decoder_.sentenceCache_.scratch);
+        auto p2 =
+            bidir.scorePhoneticSequence(seq2, zyIds, compStart, candTokens, preCancelPtr, &decoder_.sentenceCache_.scratch);
         if (p2.size() == n) {
           for (size_t j = 0; j < n; ++j) {
             if (!isMaskedUnit[j] || p2[j].size() != candTokens[j].size()) continue;
@@ -1449,20 +1466,17 @@ void LatticeDecoder::Rerank::precomputePhoneticBidirectional() {
       }
     }
   }
-  if (decoder_.sentenceCache_.cancel && decoder_.sentenceCache_.cancel->isBidirExpired()) {
+  if (preCancelPtr && preCancelPtr->isBidirExpired()) {
     preP2h_.timedOut = true;
     return;
   }
 
-  constexpr double kP2hMissingLogProb = -10.0;
-  auto lookupLp = [&](size_t j, uint32_t tok) -> double {
-    if (!isMaskedUnit[j]) return 0.0;
-    const auto& ct = candTokens[j];
-    for (size_t k = 0; k < ct.size(); ++k) {
-      if (ct[k] == tok) return p2hLp[j][k];
-    }
-    return kP2hMissingLogProb;
-  };
+  preP2h_.seq = std::move(seq);
+  preP2h_.zyIds = std::move(zyIds);
+  preP2h_.compStart = compStart;
+  preP2h_.isMaskedUnit = std::move(isMaskedUnit);
+  preP2h_.candTokens = std::move(candTokens);
+  preP2h_.p2hLp = std::move(p2hLp);
 
   // Candidate Injection: P2H-guided beam search over lexicon words + top-4 P2H single-char proposals,
   // collected ahead of scorePaths() so U16 scores all candidates in a single pass.
@@ -1470,12 +1484,12 @@ void LatticeDecoder::Rerank::precomputePhoneticBidirectional() {
     std::vector<std::vector<int>> posChoices(n);
     for (size_t j = 0; j < n; ++j) {
       posChoices[j] = startingAt_[j];
-      if (!isMaskedUnit[j] || singleBaseChoice[j] < 0 || candTokens[j].empty()) continue;
-      std::vector<size_t> ord(candTokens[j].size());
+      if (!preP2h_.isMaskedUnit[j] || singleBaseChoice[j] < 0 || preP2h_.candTokens[j].empty()) continue;
+      std::vector<size_t> ord(preP2h_.candTokens[j].size());
       std::iota(ord.begin(), ord.end(), size_t{0});
       const size_t topK = std::min<size_t>(4, ord.size());
       std::partial_sort(ord.begin(), ord.begin() + static_cast<ptrdiff_t>(topK), ord.end(),
-                        [&](size_t a, size_t b) { return p2hLp[j][a] > p2hLp[j][b]; });
+                        [&](size_t a, size_t b) { return preP2h_.p2hLp[j][a] > preP2h_.p2hLp[j][b]; });
       std::unordered_set<uint32_t> hasSingle;
       for (int c : posChoices[j]) {
         const Walk::Choice& w = choice(c);
@@ -1493,7 +1507,7 @@ void LatticeDecoder::Rerank::precomputePhoneticBidirectional() {
       const auto& unigrams = choice(singleBaseChoice[j]).node->unigrams();
       const size_t cap = std::min<size_t>(unigrams.size(), 256);
       for (size_t ti = 0; ti < topK; ++ti) {
-        const uint32_t targetTok = candTokens[j][ord[ti]];
+        const uint32_t targetTok = preP2h_.candTokens[j][ord[ti]];
         if (hasSingle.count(targetTok)) continue;
         for (size_t k = 0; k < cap; ++k) {
           if (IsMacro(unigrams[k].rawValue())) continue;
@@ -1564,9 +1578,9 @@ void LatticeDecoder::Rerank::precomputePhoneticBidirectional() {
         if (wtxt.size() != w.length) continue;
         double sp2h = 0.0;
         for (size_t u = 0; u < w.length; ++u) {
-          if (!isMaskedUnit[pos + u]) continue;
+          if (!preP2h_.isMaskedUnit[pos + u]) continue;
           auto tid = bidir.tokenId(wtxt[u]);
-          sp2h += lookupLp(pos + u, tid ? *tid : SentenceModel::kUnknownToken);
+          sp2h += preP2h_.lookupLp(pos + u, tid ? *tid : SentenceModel::kUnknownToken);
         }
         double srank = sp2h + 0.04 * static_cast<double>(w.length - 1) + 0.01 * std::max(-10.0, w.unigramScore);
         edges.push_back({c, w.length, std::move(wtxt), sp2h, srank});
@@ -1607,12 +1621,6 @@ void LatticeDecoder::Rerank::precomputePhoneticBidirectional() {
     }
   }
 
-  preP2h_.seq = std::move(seq);
-  preP2h_.zyIds = std::move(zyIds);
-  preP2h_.compStart = compStart;
-  preP2h_.isMaskedUnit = std::move(isMaskedUnit);
-  preP2h_.candTokens = std::move(candTokens);
-  preP2h_.p2hLp = std::move(p2hLp);
   preP2h_.valid = true;
 }
 
@@ -1625,23 +1633,11 @@ bool LatticeDecoder::Rerank::applyPhoneticBidirectional(const SentenceModel& bid
   constexpr double kP2hWeight = 0.5;
   constexpr double kP2hPass3Weight = 1.5;
   constexpr double kP2hPass3Gap = 2.5;
-  constexpr double kP2hMissingLogProb = -10.0;
 
   const auto& isMaskedUnit = preP2h_.isMaskedUnit;
-  const auto& candTokens = preP2h_.candTokens;
-  const auto& p2hLp = preP2h_.p2hLp;
   const auto& seq = preP2h_.seq;
   const auto& zyIds = preP2h_.zyIds;
   const int compStart = preP2h_.compStart;
-
-  auto lookupLp = [&](size_t j, uint32_t tok) -> double {
-    if (!isMaskedUnit[j]) return 0.0;
-    const auto& ct = candTokens[j];
-    for (size_t k = 0; k < ct.size(); ++k) {
-      if (ct[k] == tok) return p2hLp[j][k];
-    }
-    return kP2hMissingLogProb;
-  };
 
   std::vector<double> candP2h(scored_.size(), 0.0);
   double minP2h = INFINITY;
@@ -1649,12 +1645,7 @@ bool LatticeDecoder::Rerank::applyPhoneticBidirectional(const SentenceModel& bid
   for (size_t si = 0; si < scored_.size(); ++si) {
     const std::u32string& txt = uniquePaths_[scored_[si]].text;
     if (txt.size() != n) continue;
-    double s = 0.0;
-    for (size_t j = 0; j < n; ++j) {
-      if (!isMaskedUnit[j]) continue;
-      auto tid = bidir.tokenId(txt[j]);
-      s += lookupLp(j, tid ? *tid : UnreadToken(txt, j));
-    }
+    const double s = preP2h_.scorePath(txt, bidir);
     candP2h[si] = s;
     if (s < minP2h) minP2h = s;
     anyValid = true;
@@ -1734,7 +1725,7 @@ bool LatticeDecoder::Rerank::applyPhoneticBidirectional(const SentenceModel& bid
             auto [it, ins] = uniqMap.emplace(std::move(key), uniqSeqs.size());
             if (ins) {
               uniqQueryPos.push_back(compStart + static_cast<int>(dpPos));
-              uniqTargets.push_back(candTokens[dpPos]);
+              uniqTargets.push_back(preP2h_.candTokens[dpPos]);
               uniqSeqs.push_back(std::move(mseq));
             }
             refs.push_back({ci, dpPos, it->second, tok});
@@ -1774,7 +1765,7 @@ bool LatticeDecoder::Rerank::applyPhoneticBidirectional(const SentenceModel& bid
           if (okP3) {
             std::vector<double> p3Score(topCands.size(), 0.0);
             for (const P3Ref& r : refs) {
-              const auto& ct = candTokens[r.dpPos];
+              const auto& ct = preP2h_.candTokens[r.dpPos];
               bool found = false;
               for (size_t k = 0; k < ct.size(); ++k) {
                 if (ct[k] == r.tok) {
@@ -1783,7 +1774,7 @@ bool LatticeDecoder::Rerank::applyPhoneticBidirectional(const SentenceModel& bid
                   break;
                 }
               }
-              if (!found) p3Score[r.ci] += kP2hMissingLogProb;
+              if (!found) p3Score[r.ci] += PreP2h::kMissingLogProb;
             }
             applyCandidateScoreDeltas(topCands, p3Score, kP2hPass3Weight, /*shiftByMin=*/true);
           }
@@ -1991,7 +1982,7 @@ void LatticeDecoder::Rerank::applyJointRewardAndPkbpe() {
 
   constexpr size_t kJointTopK = 6;
   constexpr size_t kRewardCtx = 48;
-  const double candGap = hasRr ? (hasBpe ? 10.0 : 8.0) : (hasBpe ? 6.5 : 8.0);
+  const double candGap = hasBpe ? (hasRr ? 10.0 : 6.5) : 8.0;
 
   double rrTrigger = 0.0, wRr = 0.0, rrUncertainGap = 0.0;
   double bpeTrigger = 0.0, wBpe = 0.0, wDualRw = 0.0;
