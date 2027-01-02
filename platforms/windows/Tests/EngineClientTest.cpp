@@ -67,10 +67,10 @@ struct Outcome {
   milliseconds took;
 };
 
-Outcome Send(EngineClient& client) {
+Outcome Send(EngineClient& client, Protocol::Request type = Protocol::Request::kState) {
   int before = gRequests;
   auto start = std::chrono::steady_clock::now();
-  bool answered = client.send({Protocol::Request::kState}).has_value();
+  bool answered = client.send({type}).has_value();
   auto took = std::chrono::duration_cast<milliseconds>(std::chrono::steady_clock::now() - start);
   return {answered, gRequests - before, took};
 }
@@ -90,10 +90,23 @@ int main() {
   Outcome unanswered = Send(client);
   assert(!unanswered.answered && unanswered.requests == 1);
 
+  // While stalled, background layout/refine requests fail fast in 0 ms without probing the server.
+  Outcome skippedPlace = Send(client, Protocol::Request::kPlace);
+  assert(!skippedPlace.answered && skippedPlace.requests == 0 && skippedPlace.took < milliseconds(100));
+  Outcome skippedRefine = Send(client, Protocol::Request::kRefine);
+  assert(!skippedRefine.answered && skippedRefine.requests == 0 && skippedRefine.took < milliseconds(100));
+
+  // Second consecutive timeout uses the short stalled budget and opens the circuit-breaker cooldown.
   Outcome stalled = Send(client);
   assert(!stalled.answered && stalled.requests == 1 && stalled.took < kSlowReply);
 
+  // During cooldown, even interactive requests fail fast without blocking the host UI thread.
+  Outcome cooled = Send(client);
+  assert(!cooled.answered && cooled.requests == 0 && cooled.took < milliseconds(100));
+
+  // Once the cooldown expires and the server recovers, normal timeouts resume.
   gDelayMs = 0;
+  std::this_thread::sleep_for(milliseconds(1600));
   assert(Send(client).answered);
   gDelayMs = kSlowReply.count();
   assert(Send(client).answered);  // an answer brought the long wait back

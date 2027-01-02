@@ -8,15 +8,30 @@ namespace ProjectKey {
 
 namespace {
 
-constexpr DWORD kBusyPipeWaitMs = 500;
-// A server on a busy computer can take far longer than usual and still answer, so a reply is waited for
-// this long; after one that never came, only briefly, so a hung server does not stop every key this long.
+constexpr DWORD kBusyPipeWaitMs = 100;
+// A server on a busy computer can take far longer than usual and still answer, so an interactive
+// reply is waited for this long; after one that never came, only briefly, and after consecutive
+// timeouts a circuit-breaker cooldown lets the host app stay responsive instead of stalling every key.
 constexpr DWORD kReplyTimeoutMs = 2000;
-constexpr DWORD kStalledReplyTimeoutMs = 500;
-constexpr DWORD kLaunchWaitMs = 3000;
-// After a server that did not come up, keys are not held up again by another try for this long.
-constexpr DWORD kRelaunchAfterFailureMs = 60000;
+constexpr DWORD kStalledReplyTimeoutMs = 350;
+constexpr DWORD kBackgroundReplyTimeoutMs = 250;
+constexpr ULONGLONG kInitialCooldownMs = 1500;
+constexpr ULONGLONG kMaxCooldownMs = 10000;
+// Wait only briefly on the host UI thread for a newly launched server; if it is still loading models,
+// keep its handle so subsequent keys connect immediately once the pipe appears without freezing the app.
+constexpr DWORD kInitialLaunchWaitMs = 250;
+constexpr ULONGLONG kLaunchRetryMs = 3000;
+// After a server that exited without serving, keys are not held up again by another try for this long.
+constexpr ULONGLONG kRelaunchAfterFailureMs = 60000;
 constexpr size_t kMaxReply = 1 << 20;  // far beyond any real reply; a bigger one is not the server's
+
+// Non-keystroke UI/maintenance requests that must never stall the host app's UI thread for seconds
+// or probe a stalled server.
+bool IsBackgroundRequest(Protocol::Request type) {
+  return type == Protocol::Request::kPlace || type == Protocol::Request::kRefine ||
+         type == Protocol::Request::kHideWindows || type == Protocol::Request::kShowMode ||
+         type == Protocol::Request::kDictated || type == Protocol::Request::kFinishReview;
+}
 
 // Whether this process runs as the user signs in: medium integrity, not elevated.
 bool PlainUser() {
@@ -88,25 +103,56 @@ bool EngineClient::connect() {
       if (!WaitNamedPipeW(name.c_str(), kBusyPipeWaitMs)) return false;
       continue;
     }
-    // No server: start one, at most every few seconds (every minute after one that failed), and
-    // wait for its pipe, or for it to exit first.
+    // No server: start one without blocking the host UI thread for seconds while models load.
     if (error != ERROR_FILE_NOT_FOUND || attempt > 0) return false;
-    DWORD now = GetTickCount();
-    if (lastLaunch_ && now - lastLaunch_ < (launchFailed_ ? kRelaunchAfterFailureMs : kLaunchWaitMs)) return false;
+    const ULONGLONG now = GetTickCount64();
+    if (launchingProcess_) {
+      if (WaitForSingleObject(launchingProcess_, 0) == WAIT_TIMEOUT) {
+        if (WaitNamedPipeW(name.c_str(), 1)) continue;  // pipe came up just now
+        return false;                                   // still starting up: pass key through immediately
+      }
+      CloseHandle(launchingProcess_);
+      launchingProcess_ = nullptr;
+      launchFailed_ = true;
+      lastLaunch_ = now;
+      return false;
+    }
+    if (lastLaunch_ && now - lastLaunch_ < (launchFailed_ ? kRelaunchAfterFailureMs : kLaunchRetryMs)) return false;
     lastLaunch_ = now;
     HANDLE process = LaunchServer();
-    launchFailed_ = true;
-    if (!process) return false;
-    for (DWORD waited = 0; waited < kLaunchWaitMs; waited += 50) {
+    if (!process) {
+      launchFailed_ = true;
+      return false;
+    }
+    launchFailed_ = false;
+    bool ready = false;
+    bool exited = false;
+    for (DWORD waited = 0; waited < kInitialLaunchWaitMs; waited += 50) {
       if (WaitNamedPipeW(name.c_str(), 1)) {
-        launchFailed_ = false;
+        ready = true;
         break;
       }
-      if (WaitForSingleObject(process, 50) == WAIT_OBJECT_0) break;  // it exited without serving
+      if (WaitForSingleObject(process, 50) == WAIT_OBJECT_0) {
+        exited = true;  // it exited without serving
+        break;
+      }
     }
-    CloseHandle(process);
+    if (ready) {
+      CloseHandle(process);
+    } else if (exited) {
+      CloseHandle(process);
+      launchFailed_ = true;
+      return false;
+    } else {
+      launchingProcess_ = process;
+      return false;
+    }
   }
   if (pipe_ == INVALID_HANDLE_VALUE) return false;
+  if (launchingProcess_) {
+    CloseHandle(launchingProcess_);
+    launchingProcess_ = nullptr;
+  }
   // Keys go only to the installed server: any process of this user could serve a pipe of
   // that name. A sandbox that cannot read another process's image (an app container)
   // has only the pipe's own access rules.
@@ -186,9 +232,17 @@ std::optional<std::string> EngineClient::transact(const std::string& request, DW
 }
 
 std::optional<Protocol::Reply> EngineClient::send(const Protocol::Message& message) {
+  const bool background = IsBackgroundRequest(message.type);
+  const ULONGLONG now = GetTickCount64();
+  if (cooldownUntil_ && now < cooldownUntil_) return std::nullopt;
+  if (stalled_ && background) return std::nullopt;
+
   std::string request = Protocol::WriteMessage(message);
   // Opening the audio capture device on kDictationKey takes a while even on a server that answers.
-  DWORD timeoutMs = stalled_ && message.type != Protocol::Request::kDictationKey ? kStalledReplyTimeoutMs : kReplyTimeoutMs;
+  DWORD timeoutMs = message.type == Protocol::Request::kDictationKey ? kReplyTimeoutMs
+                    : stalled_                                       ? kStalledReplyTimeoutMs
+                    : background                                     ? kBackgroundReplyTimeoutMs
+                                                                     : kReplyTimeoutMs;
   // A server restarted since the last request drops the old connection: reconnect once.
   for (int attempt = 0; attempt < 2; attempt++) {
     if (!connect()) return std::nullopt;
@@ -197,6 +251,9 @@ std::optional<Protocol::Reply> EngineClient::send(const Protocol::Message& messa
       Protocol::Reply reply;
       if (Protocol::ReadReply(*bytes, reply)) {
         stalled_ = false;
+        consecutiveTimeouts_ = 0;
+        cooldownUntil_ = 0;
+        cooldownMs_ = 0;
         return reply;
       }
     }
@@ -204,6 +261,11 @@ std::optional<Protocol::Reply> EngineClient::send(const Protocol::Message& messa
     // A slow server still has the request and will act on it: sending it again would type the key twice.
     if (timedOut_) {
       stalled_ = true;
+      ++consecutiveTimeouts_;
+      if (consecutiveTimeouts_ >= 2) {
+        cooldownMs_ = cooldownMs_ ? std::min(cooldownMs_ * 2, kMaxCooldownMs) : kInitialCooldownMs;
+        cooldownUntil_ = GetTickCount64() + cooldownMs_;
+      }
       break;
     }
   }

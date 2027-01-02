@@ -59,6 +59,18 @@ UINT OpenMessage() {
   return message;
 }
 
+// Deferred kPlace from an asynchronous edit session, run outside DoEditSession.
+UINT PlaceMessage() {
+  static const UINT message = RegisterWindowMessageW(L"ProjectKeyPlace");
+  return message;
+}
+
+// Deferred kReset + kHideWindows from OnCompositionTerminated, run outside the host edit lock.
+UINT ResetMessage() {
+  static const UINT message = RegisterWindowMessageW(L"ProjectKeyReset");
+  return message;
+}
+
 bool IsDown(int key) {
   return (GetKeyState(key) & 0x8000) != 0;
 }
@@ -340,6 +352,15 @@ STDMETHODIMP TextService::Deactivate() {
   }
   openCookie_ = TF_INVALID_COOKIE;
   SafeRelease(openCompartment_);
+  if (clickWindow_) {
+    KillTimer(clickWindow_, kRefineTimer);
+    KillTimer(clickWindow_, kReviewTimer);
+    KillTimer(clickWindow_, kLayoutTimer);
+  }
+  deferredPlace_.reset();
+  layoutPending_ = false;
+  pendingReset_ = false;
+  refineDelayMs_ = 0;
   // Destroyed here, on the app's thread, not when TSF lets go of this object, which may be later
   // or on another thread, where DestroyWindow fails.
   if (clickWindow_) DestroyWindow(clickWindow_);
@@ -514,9 +535,23 @@ STDMETHODIMP TextService::OnCompositionTerminated(TfEditCookie cookie, ITfCompos
     panelCaret_ = 0;
     caretTracker_ = {};
   }
-  engine_.send({Protocol::Request::kReset});
   if (candidateList_) candidateList_->end(threadMgr_);
-  hideWindows();
+  // OnCompositionTerminated runs inside the host's document edit lock: defer pipe IPC until the lock exits.
+  symbolKeyboardShown_ = false;
+  panelShown_ = false;
+  hintShown_ = false;
+  badgeUntil_ = 0;
+  lastPlacedAnchor_ = {};
+  lastPlacedWindow_ = nullptr;
+  layoutPending_ = false;
+  if (clickWindow_) {
+    KillTimer(clickWindow_, kLayoutTimer);
+    pendingReset_ = true;
+    PostMessageW(clickWindow_, ResetMessage(), 0, 0);
+  } else {
+    engine_.send({Protocol::Request::kReset});
+    engine_.send({Protocol::Request::kHideWindows});
+  }
   return S_OK;
 }
 
@@ -1081,6 +1116,8 @@ std::optional<Protocol::Reply> TextService::sendKey(const Protocol::Message& mes
 
 void TextService::keyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOOL* eaten, bool testing) {
   if (wParam == kDummyMenuCancelVk) return;
+  flushPendingReset();
+  refineDelayMs_ = 0;
   if (!context || keyboardDisabled(context)) {
     noticeManagedKeyboard(context != nullptr);
     finishReview();
@@ -1393,6 +1430,20 @@ LRESULT CALLBACK TextService::ClickProc(HWND hwnd, UINT message, WPARAM wParam, 
     if (GetTickCount64() >= self->reviewDeadline_) self->finishReview();
     return 0;
   }
+  if (message == WM_TIMER && wParam == kLayoutTimer && self) {
+    self->flushLayoutChange();
+    return 0;
+  }
+  if (message == PlaceMessage() && self) {
+    if (auto pending = std::exchange(self->deferredPlace_, std::nullopt)) {
+      self->placeReply(pending->reply, pending->target.get(), &pending->anchor, pending->window);
+    }
+    return 0;
+  }
+  if (message == ResetMessage() && self) {
+    self->flushPendingReset();
+    return 0;
+  }
   if ((message == RefineMessage() || (message == WM_TIMER && wParam == kRefineTimer)) && self) {
     // Keys typed ahead go first and the model reads them all once (a timer comes after input); else
     // rerank now, as a timer would wait for the next system tick (15.6 ms).
@@ -1406,8 +1457,10 @@ LRESULT CALLBACK TextService::ClickProc(HWND hwnd, UINT message, WPARAM wParam, 
       Protocol::Message poll{Protocol::Request::kRefine};
       poll.pollsRefine = true;
       if (self->traceRefine_) self->refineStart_ = GetTickCount();
-      self->request(self->compositionContext_, poll);
+      if (!self->request(self->compositionContext_, poll)) self->refineDelayMs_ = 0;
       if (self->traceRefine_) self->refineEnd_ = GetTickCount();
+    } else {
+      self->refineDelayMs_ = 0;
     }
     return 0;
   }
@@ -1523,18 +1576,22 @@ void TextService::requestForFocus(const Protocol::Message& message) {
 // MARK: Applying replies
 
 std::optional<Protocol::Reply> TextService::request(ITfContext* context, const Protocol::Message& message) {
+  flushPendingReset();
   Protocol::Message out = message;
   out.fieldKind = fieldKind_;
   std::optional<Protocol::Reply> reply = engine_.send(out);
   if (reply && context) {
-    // Retry pending work after input, never in a loop of posted messages.
+    // Retry pending work after input with progressive backoff (20..250 ms), never in a tight loop.
     if (message.pollsRefine && reply->refine && clickWindow_) {
-      if (!SetTimer(clickWindow_, kRefineTimer, USER_TIMER_MINIMUM, nullptr)) {
+      refineDelayMs_ = refineDelayMs_ ? std::min<UINT>(refineDelayMs_ * 2, 250) : 20;
+      if (!SetTimer(clickWindow_, kRefineTimer, refineDelayMs_, nullptr)) {
         // Without a timer, let the server finish synchronously as for an older client.
         reply = engine_.send({Protocol::Request::kRefine});
         if (!reply) return reply;
       }
       reply->refine = false;
+    } else if (message.pollsRefine) {
+      refineDelayMs_ = 0;
     }
     apply(context, *reply, message.type == Protocol::Request::kReview);
   }
@@ -1598,7 +1655,10 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply, bool 
   if (reviewing_ && std::any_of(reply.operations.begin(), reply.operations.end(),
       [](const auto& op) { return op.op == Protocol::Op::kHidePanel; })) finishReview();
   const bool closes = applyState(reply, /*deferClose=*/true);
-  if (reply.refine && clickWindow_) PostMessageW(clickWindow_, RefineMessage(), 0, 0);
+  if (reply.refine && clickWindow_) {
+    refineDelayMs_ = 0;
+    PostMessageW(clickWindow_, RefineMessage(), 0, 0);
+  }
   // The reply came from a new server session (the server restarted, or a request
   // timed out): it knows nothing of the composition in the document, so that
   // text stays as typed instead of being replaced by the new session's.
@@ -1628,13 +1688,19 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply, bool 
   std::shared_ptr<ITfContext> held(context, [](ITfContext* c) { c->Release(); });
   auto anchorPosition = reply.reviewText.empty() ? std::shared_ptr<ReviewAnchor>{} : std::make_shared<ReviewAnchor>();
   if (anchorPosition && clickWindow_) KillTimer(clickWindow_, kReviewTimer);
+  struct EditOut {
+    bool inApply = true;
+    std::optional<PendingPlace> pending;
+  };
+  auto editOut = std::make_shared<EditOut>();
   HRESULT hr = editSession(composition_ ? compositionContext_ : context, writesDocument ? TF_ES_READWRITE : TF_ES_READ,
-                           [this, held, reply, orphaned, writesDocument, anchorPosition, preview, ticking = dictationTicking_](TfEditCookie cookie) {
+                           [this, held, reply, orphaned, writesDocument, anchorPosition, preview, ticking = dictationTicking_, editOut](TfEditCookie cookie) {
     // An app may run the session later, after Deactivate let go of the composition and sinks.
     if (!threadMgr_ || (preview && (!reviewing_ || preview != reviewPanel_))) return;
     if (orphaned && composition_) keepComposition(cookie);
     ITfContext* target = composition_ ? compositionContext_ : held.get();
     target->AddRef();
+    std::shared_ptr<ITfContext> targetHeld(target, [](ITfContext* c) { c->Release(); });
     watchLayout(target);
     if (writesDocument) {
       for (const Protocol::Operation& o : reply.operations) {
@@ -1648,12 +1714,23 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply, bool 
         }
       }
     }
-    // The windows follow the composition, so they are placed after the document changed.
+    // Capture the anchor inside the edit session, then send kPlace only after the document lock exits.
     HWND window = nullptr;
     TextAnchor anchor = anchorRect(cookie, target, &window);
-    placeReply(reply, target, &anchor, window);
-    target->Release();
+    PendingPlace placed{reply, std::move(targetHeld), anchor, window};
+    if (editOut->inApply) {
+      editOut->pending = std::move(placed);
+    } else if (clickWindow_) {
+      deferredPlace_ = std::move(placed);
+      PostMessageW(clickWindow_, PlaceMessage(), 0, 0);
+    }
   });
+  editOut->inApply = false;
+  if (editOut->pending) {
+    placeReply(editOut->pending->reply, editOut->pending->target.get(), &editOut->pending->anchor, editOut->pending->window);
+  } else if (FAILED(hr)) {
+    placeReply(reply, context, nullptr, nullptr);
+  }
   if (!reply.reviewText.empty()) {
     if (hr == S_OK && !composition_ && anchorPosition->caret && anchorPosition->view && context == layoutContext_) {
       reviewAnchor_ = *anchorPosition;
@@ -1661,21 +1738,56 @@ void TextService::apply(ITfContext* context, const Protocol::Reply& reply, bool 
     }
     else engine_.send({Protocol::Request::kFinishReview});
   }
-  if (FAILED(hr)) placeReply(reply, context, nullptr, nullptr);
   if (closes) syncOpen(/*leaving=*/false);
 }
 
+bool TextService::anyWindowShown() const {
+  return panelShown_ || hintShown_ || dictationShown_ || (badgeUntil_ != 0 && GetTickCount64() < badgeUntil_);
+}
+
+void TextService::flushPendingReset() {
+  if (!std::exchange(pendingReset_, false)) return;
+  engine_.send({Protocol::Request::kReset});
+  engine_.send({Protocol::Request::kHideWindows});
+}
+
 void TextService::placeReply(const Protocol::Reply& reply, ITfContext* context, const TextAnchor* anchor, HWND window) {
+  constexpr ULONGLONG kBadgeLifetimeMs =
+      static_cast<ULONGLONG>(Metrics::kBadgeFadeInMs + Metrics::kBadgeHoldMs + Metrics::kBadgeFadeOutMs + 150);
   const Protocol::Operation* panel = nullptr;
   bool hasWindows = false;
   for (const Protocol::Operation& o : reply.operations) {
     if (o.op == Protocol::Op::kShowPanel || o.op == Protocol::Op::kHidePanel) panel = &o;
-    bool shows = o.op == Protocol::Op::kShowPanel || o.op == Protocol::Op::kIndicator ||
-                 (o.op == Protocol::Op::kDictation && o.dictation.state != DictationView::kHidden);
-    hasWindows |= shows || o.op == Protocol::Op::kHidePanel || o.op == Protocol::Op::kShowHint || o.op == Protocol::Op::kHideHint ||
-                  o.op == Protocol::Op::kDictation;
-    windowsShown_ |= shows;
-    if (o.op == Protocol::Op::kDictation) dictationShown_ = o.dictation.state != DictationView::kHidden;
+    switch (o.op) {
+      case Protocol::Op::kShowPanel:
+        panelShown_ = true;
+        hasWindows = true;
+        break;
+      case Protocol::Op::kHidePanel:
+        panelShown_ = false;
+        hintShown_ = false;
+        hasWindows = true;
+        break;
+      case Protocol::Op::kShowHint:
+        if (o.panel.transient) badgeUntil_ = GetTickCount64() + kBadgeLifetimeMs;
+        else hintShown_ = true;
+        hasWindows = true;
+        break;
+      case Protocol::Op::kHideHint:
+        hintShown_ = false;
+        hasWindows = true;
+        break;
+      case Protocol::Op::kIndicator:
+        badgeUntil_ = GetTickCount64() + kBadgeLifetimeMs;
+        hasWindows = true;
+        break;
+      case Protocol::Op::kDictation:
+        dictationShown_ = o.dictation.state != DictationView::kHidden;
+        hasWindows = true;
+        break;
+      default:
+        break;
+    }
   }
   if (panel) {
     symbolKeyboardShown_ = panel->op == Protocol::Op::kShowPanel && panel->panel.symbolKeyboard != nullptr;
@@ -1684,6 +1796,7 @@ void TextService::placeReply(const Protocol::Reply& reply, ITfContext* context, 
   bool appDraws = false;
   if (panel && panel->op == Protocol::Op::kShowPanel && anchor && candidateList_) {
     appDraws = !candidateList_->present(threadMgr_, composition_ ? compositionContext_ : context, &panel->panel);
+    if (appDraws) panelShown_ = false;
   } else if (panel && panel->op == Protocol::Op::kHidePanel && candidateList_) {
     candidateList_->end(threadMgr_);
   }
@@ -1701,6 +1814,8 @@ void TextService::place(const TextAnchor* anchor, HWND window, bool appDraws) {
   message.place.scrolls = true;
   if (reviewing_) message.place.reviewPanel = reviewPanel_;
   if (anchor && anchor->rect.bottom > anchor->rect.top) {
+    lastPlacedAnchor_ = *anchor;
+    lastPlacedWindow_ = window;
     // The server draws at physical pixels; an app that is not per-monitor DPI aware measures in its own.
     POINT corners[2] = {{anchor->rect.left, anchor->rect.top}, {anchor->rect.right, anchor->rect.bottom}};
     if (owner) {
@@ -1722,8 +1837,15 @@ void TextService::place(const TextAnchor* anchor, HWND window, bool appDraws) {
 
 void TextService::hideWindows() {
   symbolKeyboardShown_ = false;
-  if (!windowsShown_ && !dictationShown_) return;
-  windowsShown_ = false;
+  const bool hadAny = anyWindowShown();
+  panelShown_ = false;
+  hintShown_ = false;
+  badgeUntil_ = 0;
+  lastPlacedAnchor_ = {};
+  lastPlacedWindow_ = nullptr;
+  layoutPending_ = false;
+  if (clickWindow_) KillTimer(clickWindow_, kLayoutTimer);
+  if (!hadAny) return;
   engine_.send({Protocol::Request::kHideWindows});
 }
 
@@ -1746,22 +1868,43 @@ void TextService::watchLayout(ITfContext* context) {
 }
 
 // The document laid out again: the composition or caret may be somewhere else,
-// or (in Chromium) known only now.
+// or (in Chromium) known only now. Coalesce layout notifications and run kPlace outside DoEditSession.
 STDMETHODIMP TextService::OnLayoutChange(ITfContext* context, TfLayoutCode code, ITfContextView*) {
   if (code == TF_LC_DESTROY) {
     if (context == layoutContext_) watchLayout(nullptr);  // let go of the closed view's document
     return S_OK;
   }
-  if (!context || (!windowsShown_ && !dictationShown_)) return S_OK;
-  context->AddRef();
-  std::shared_ptr<ITfContext> held(context, [](ITfContext* c) { c->Release(); });  // the session may run after this returns
-  editSession(context, TF_ES_READ, [this, held](TfEditCookie cookie) {
-    if (!threadMgr_ || (!windowsShown_ && !dictationShown_)) return;
-    HWND window = nullptr;
-    TextAnchor anchor = anchorRect(cookie, held.get(), &window);
-    if (anchor.rect.bottom > anchor.rect.top) place(&anchor, window, false);  // no operations: the windows shown move
-  });
+  if (!context || !anyWindowShown() || !clickWindow_) return S_OK;
+  if (!layoutPending_) {
+    layoutPending_ = true;
+    SetTimer(clickWindow_, kLayoutTimer, USER_TIMER_MINIMUM, nullptr);
+  }
   return S_OK;
+}
+
+void TextService::flushLayoutChange() {
+  layoutPending_ = false;
+  if (clickWindow_) KillTimer(clickWindow_, kLayoutTimer);
+  if (!threadMgr_ || !layoutContext_ || !anyWindowShown()) return;
+  HWND window = nullptr;
+  TextAnchor anchor{};
+  bool hasAnchor = false;
+  // Synchronous read-only probe so rapid streaming layouts never pile up async edit sessions.
+  editSession(layoutContext_, TF_ES_READ, [&](TfEditCookie cookie) {
+    if (!threadMgr_ || !anyWindowShown()) return;
+    anchor = anchorRect(cookie, layoutContext_, &window);
+    hasAnchor = anchor.rect.bottom > anchor.rect.top;
+  }, /*syncOnly=*/true);
+  if (!hasAnchor) return;
+  if (window == lastPlacedWindow_ &&
+      anchor.rect.left == lastPlacedAnchor_.rect.left &&
+      anchor.rect.top == lastPlacedAnchor_.rect.top &&
+      anchor.rect.right == lastPlacedAnchor_.rect.right &&
+      anchor.rect.bottom == lastPlacedAnchor_.rect.bottom &&
+      anchor.verticalText == lastPlacedAnchor_.verticalText) {
+    return;
+  }
+  place(&anchor, window, false);  // no operations: the windows shown move
 }
 
 void TextService::setAttribute(TfEditCookie cookie, ITfContext* context, ITfRange* range, TfGuidAtom atom) {

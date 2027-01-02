@@ -128,8 +128,11 @@ inline thread_local std::vector<std::filesystem::path> heldLockFolders;
 
 class Lock {
  public:
-  explicit Lock(const std::string& path) {
-    constexpr std::chrono::milliseconds kWait{3000}, kRetry{10};
+  // Periodic background saves pass `nonBlocking=true` so lock contention never stalls typing for 3 s;
+  // dirty state stays set and retries on the next flush without raising a spurious storage error.
+  explicit Lock(const std::string& path, bool nonBlocking = false) {
+    const std::chrono::milliseconds kWait = nonBlocking ? std::chrono::milliseconds{50} : std::chrono::milliseconds{3000};
+    constexpr std::chrono::milliseconds kRetry{10};
     auto folder = Path(path).parent_path();
     if (folder.empty()) folder = ".";
     folder_ = folder.lexically_normal();
@@ -145,7 +148,7 @@ class Lock {
       while (!(held_ = take(folder_)) && taken() && std::chrono::steady_clock::now() < until) std::this_thread::sleep_for(kRetry);
     }
     if (held_) heldLockFolders.push_back(folder_);
-    else Fail(path, kSaveError);
+    else if (!nonBlocking || !taken()) Fail(path, kSaveError);
   }
   Lock(const Lock&) = delete;
   Lock& operator=(const Lock&) = delete;

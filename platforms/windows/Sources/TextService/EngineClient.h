@@ -20,6 +20,7 @@ class EngineClient {
   explicit EngineClient(std::wstring pipeName = PipeName()) : pipeName_(std::move(pipeName)) {}
   ~EngineClient() {
     disconnect();
+    if (launchingProcess_) CloseHandle(launchingProcess_);
     if (event_) CloseHandle(event_);
   }
   std::optional<Protocol::Reply> send(const Protocol::Message& message);
@@ -46,9 +47,13 @@ class EngineClient {
   std::wstring pipeName_;  // the server's; a test serves its own
   bool stalled_ = false;   // the last wait ran out and no reply has come since
   bool timedOut_ = false;  // why the last transact failed
+  unsigned consecutiveTimeouts_ = 0;
+  ULONGLONG cooldownUntil_ = 0;
+  ULONGLONG cooldownMs_ = 0;
   HANDLE pipe_ = INVALID_HANDLE_VALUE;
   HANDLE event_ = nullptr;
-  DWORD lastLaunch_ = 0;
+  HANDLE launchingProcess_ = nullptr;  // server process started asynchronously while its models load
+  ULONGLONG lastLaunch_ = 0;
   bool launchFailed_ = false;  // the last server started never served its pipe
   bool newSession_ = false;
   std::wstring secureDll_;  // empty: a server answers

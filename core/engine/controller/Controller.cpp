@@ -666,18 +666,26 @@ bool Controller::settleRefine() {
     if (RefineCoordinator::Apply apply = env_.refines->join(generation, limit, !requireSettledRefine_)) return apply();
     if (requireSettledRefine_) {
       // Keep the valid result past kRefineJoinLimit instead of decoding the same sentence twice,
-      // while staying well within a front end's IPC reply deadline.
+      // while staying well within a front end's IPC reply deadline. Never fall back to an unbounded
+      // synchronous rerank when the system is overloaded.
+      const auto deadline = std::chrono::steady_clock::now() + kSettledRefineLimit;
       if (auto apply = env_.refines->join(generation, kSettledRefineLimit, /*softBidirCutoff=*/true)) return apply();
-      if (!env_.refines->current(generation)) {
-        env_.refines->waitOwner(this);
-        return refineComposer();
+      // If another controller displaced our queued job before the deadline, retry once within the remaining budget.
+      if (!env_.refines->current(generation) && composer_->refinePending()) {
+        const auto remaining = deadline - std::chrono::steady_clock::now();
+        if (remaining > std::chrono::milliseconds(0) && submitRefine()) {
+          const uint64_t retry = std::exchange(refineGeneration_, 0);
+          if (auto apply = env_.refines->join(retry, remaining, /*softBidirCutoff=*/true)) return apply();
+          env_.refines->drop(retry);
+        }
       }
     }
     env_.refines->drop(generation);
     return false;
   }
+  if (!composer_->refinePending()) return false;
   env_.refines->waitOwner(this);
-  return refineComposer();  // nothing to rerank, or a composer that reranks only in refine()
+  return refineComposer();  // a composer that reranks only synchronously in refine()
 }
 
 void Controller::endLookup() {

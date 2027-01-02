@@ -31,11 +31,11 @@ inline std::string Narrow(const std::wstring& w) {
   return s;
 }
 
-// For the server's threads a key waits on. They sleep between keys, so running them ahead of a busy
-// computer's other work costs it little; a process without a window in front is also slowed to save
-// power unless it says otherwise. Either call failing leaves the thread as it was.
+// For the server's threads a key waits on. Above normal (not highest, so multi-threaded rerank bursts
+// do not starve the foreground browser or DWM under load) and unthrottled so a background server is not
+// pushed into EcoQoS power throttling. Either call failing leaves the thread as it was.
 inline void PrioritizeTypingThread() {
-  SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+  SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
   THREAD_POWER_THROTTLING_STATE unthrottled{THREAD_POWER_THROTTLING_CURRENT_VERSION, THREAD_POWER_THROTTLING_EXECUTION_SPEED, 0};
   SetThreadInformation(GetCurrentThread(), ThreadPowerThrottling, &unthrottled, sizeof(unthrottled));
 }

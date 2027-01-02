@@ -529,6 +529,10 @@ PKBPEModel::DualScores PKBPEModel::scoreCandidatesDual(std::string_view beforeUt
   {
     std::vector<uint8_t> rawRow(flags_ & 1u ? static_cast<size_t>(e >> 5) * kQ4BlockBytes : static_cast<size_t>(e));
     for (int r = 0; r < R; ++r) {
+      if (cancel && (r & 15) == 0) {
+        if (cancel->isStale()) throw Cancelled{};
+        if (cancel->isBidirExpired()) throw BidirTimeout{};
+      }
       const uint32_t tid = rowToks[r] < static_cast<uint32_t>(vocab_) ? rowToks[r] : unkId_;
       if (flags_ & 1u) {
         const int64_t off = static_cast<int64_t>(embedDataOffset_) + static_cast<int64_t>(tid) * rawRow.size();
@@ -710,12 +714,20 @@ PKBPEModel::DualScores PKBPEModel::scoreCandidatesDual(std::string_view beforeUt
 
   // Dual-Head Discriminative Sequence+Token Reward Head (PKBP0002 flags & 2): computed before freeing x!
   if (wantReward) {
+    if (cancel) {
+      if (cancel->isStale()) throw Cancelled{};
+      if (cancel->isBidirExpired()) throw BidirTimeout{};
+    }
     dual.reward.assign(K, 0.0);
     if (!file_.readRange(matBuf.data(), rwFc1Bytes, static_cast<int64_t>(rewardFc1Offset_))) return {};
     const float* fc1W = reinterpret_cast<const float*>(matBuf.data());
     std::vector<float> hRow(static_cast<size_t>(e));
     std::vector<float> feat(static_cast<size_t>(2 * e));
     for (size_t k = 0; k < K; ++k) {
+      if (cancel) {
+        if (cancel->isStale()) throw Cancelled{};
+        if (cancel->isBidirExpired()) throw BidirTimeout{};
+      }
       std::fill(feat.begin(), feat.end(), 0.0f);
       double rTokSum = 0.0;
       int cnt = 0;
