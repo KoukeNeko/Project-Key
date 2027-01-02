@@ -74,7 +74,8 @@ class LatticeDecoder::Rerank {
 
   double adjustedWalk(double walkScore, const Path& path) const;
   double walkScoreOf(const Path& path) const;
-  double readingPenalties(const Path& path) const;
+  double rareSwaps(const Path& path) const;
+  double sentenceReadingPenalties(const Path& path) const;
   double bidirReadingAdjust(size_t scoredIdx, size_t from, size_t to) const;
   double bidirReadingAdjust(size_t scoredIdx, const std::vector<size_t>& positions) const;
   std::u32string textOf(const Path& path) const;

@@ -438,8 +438,14 @@ void LatticeDecoder::rankCandidates(Walk& walk, size_t i, const std::vector<bool
         if ((priors[w].lowMass || priors[w].rare) && std::isfinite(bestPrimaryRead)) {
           read = std::min(read, bestPrimaryRead);
         }
-        words[w].first -= SentenceReadingPenalty(priors[w].sentencePenalty, followingSentenceWeight_,
-                                                 kCandidateReadingScale);
+        // Productive secondary readings (!lowMass && !rare) that already paid kReadingWeight in
+        // Walk only need kSentenceReadingScale to cancel SentenceModel's 3.0x inflation; low-mass,
+        // rare, and deadzone-skipped readings (penalty == 0, e.g. 禪 ㄕㄢˋ) use kCandidateReadingScale.
+        const double scale =
+            (!priors[w].lowMass && !priors[w].rare && priors[w].penalty < 0.0)
+                ? kSentenceReadingScale
+                : kCandidateReadingScale;
+        words[w].first -= SentenceReadingPenalty(priors[w].sentencePenalty, followingSentenceWeight_, scale);
         if (priors[w].rare) words[w].first -= kRareReadingSwap;
       }
       words[w].first += followingSentenceWeight_ * read;

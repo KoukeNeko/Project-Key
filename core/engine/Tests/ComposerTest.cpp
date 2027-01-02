@@ -2845,7 +2845,8 @@ int main(int argc, char** argv) {
           << "ㄓㄜ˙ 著 -3.14\n"
           << "ㄓㄜ˙-ㄇㄧㄥˊ 著名 -3.50\n"
           << "ㄓㄠˊ 著 -5.15\n"
-          << "ㄓㄠˊ 鑿 -5.00\n"
+          << "ㄓㄠˊ 鑿 -2.00\n"
+          << "ㄓㄠˊ 灼 -5.95\n"
           << "ㄓㄠˊ-ㄏㄨㄛˇ 著火 -4.10\n"
           << "ㄓㄨㄤ 裝 -3.80\n"
           << "ㄔㄢˊ 禪 -4.80\n"
@@ -2892,6 +2893,26 @@ int main(int argc, char** argv) {
     assert(posOf("扇") < posOf("單"));
     assert(posOf("擅") < posOf("單"));
     assert(posOf("扇") < posOf("禪"));
+
+    // Productive secondary reading (著 ㄓㄠˊ, non-lowMass) with moderate character-only LM bias
+    // (logit 3.0 -> +3.91 weighted) stays ahead of rarer homophones (灼) in the candidate grid
+    // even when another primary candidate (鑿) is chosen first; over-penalizing at 1.0x (-6.03)
+    // would push 著 behind 灼.
+    const std::string prodSentPath = tempPath("ComposerTest-polyphone-productive-cand.bin");
+    WriteSentenceModel(prodSentPath, {"鑿", "著", "灼"}, "著", 0x4200);
+    auto prodSent = std::make_shared<ProjectKey::SentenceModel>();
+    assert(prodSent->load(prodSentPath));
+    Composer prodZh(synthLm, bg);
+    prodZh.setSentenceModel(prodSent);
+    type(prodZh, "5l6");  // ㄓㄠˊ
+    assert(prodZh.text() == "鑿");
+    const auto zhaoCands = prodZh.candidates(prodZh.segments()[0], /*fromEnd=*/false);
+    auto zhaoPos = [&](const std::string& w) {
+      auto it = std::find(zhaoCands.begin(), zhaoCands.end(), w);
+      return it == zhaoCands.end() ? zhaoCands.size() : static_cast<size_t>(it - zhaoCands.begin());
+    };
+    assert(zhaoPos("鑿") == 0);
+    assert(zhaoPos("著") < zhaoPos("灼"));
   }
 
   // #250 64/65-key chunk boundaries (without Controller overflow) and finishNumber/endOpenSyllable after 1/4 + 8.
