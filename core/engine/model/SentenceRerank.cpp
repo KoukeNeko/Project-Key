@@ -863,13 +863,16 @@ void LatticeDecoder::Rerank::addTry(Trials& trials, const Proposal& proposal, co
   tried[proposal.place] = word;
   if (!honorsProtected(tried)) return;
   auto text = textOf(tried);
-  double worse = choice(word).unigramScore + choice(word).readingBonus - choice(mine).unigramScore -
-                 choice(mine).readingBonus;
-  if (function) worse = -kSentenceFunctionWorse;
-  double adjusted = std::all_of(tried.begin(), tried.end(), [&](int c) { return std::isfinite(throughTotal_[c]); }) && !function
-                        ? walkScoreOf(tried) - readingPenalties(tried)
-                        : uniquePaths_[scored_[best_]].adjusted + worse +
-                              (function ? 0.0 : readingPenalties(current) - readingPenalties(tried));
+  double adjusted;
+  if (function) {
+    adjusted = uniquePaths_[scored_[best_]].adjusted - kSentenceFunctionWorse;
+  } else if (std::all_of(tried.begin(), tried.end(), [&](int c) { return std::isfinite(throughTotal_[c]); })) {
+    adjusted = walkScoreOf(tried) - readingPenalties(tried);
+  } else {
+    const double worse = choice(word).unigramScore + choice(word).readingBonus - choice(mine).unigramScore -
+                         choice(mine).readingBonus;
+    adjusted = uniquePaths_[scored_[best_]].adjusted + worse + readingPenalties(current) - readingPenalties(tried);
+  }
   if (auto seen = seenText_.find(text); seen != seenText_.end()) {
     CandidatePath& known = uniquePaths_[seen->second];
     auto read = std::find(scored_.begin(), scored_.end(), seen->second);
