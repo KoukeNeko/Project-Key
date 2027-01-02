@@ -113,6 +113,9 @@ class ZhuyinComposer final : public GridComposer {
   bool typeMixedCapital(char key);
   bool insertMixedPunctuation(char key, const std::string& halfWidth = "");
   bool trailingPureEnglish() const;
+  // If `prefixKeys` matches an exact prefix of meta_ immediately followed by a mixed slot, returns the
+  // prefix text as currently shown in segments_ (including any delivered rerank and textBefore context).
+  std::optional<std::string> prefixTextForKeys(std::string_view prefixKeys) const;
   bool insertEnglishSpace(bool repeats = false);  // repeats: a space after a space goes in too, not taken as the same one
   // When switching from Chinese to English mid-word, strips trailing untoned Zhuyin slots and pending keys
   // at the end of the composition and returns their raw ASCII keys so the English word continues unbroken.
@@ -293,6 +296,7 @@ class ZhuyinComposer final : public GridComposer {
   std::shared_ptr<const PersonalModel> personal_;
   bool refined_ = false;   // segments_ are refiner_'s rerank
   uint64_t revision_ = 0;  // of segments_, which a rerank done meanwhile must not replace
+  std::pair<uint64_t, uint64_t> walkedLearned_{0, 0};  // userChoices / personal versions at the last walk()
 
   bool openWord_ = false;
   bool abbreviated_;

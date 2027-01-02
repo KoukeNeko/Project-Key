@@ -12033,6 +12033,21 @@ int main(int argc, char** argv) {
     assert(syncCtrl.handleKey(Special(ProjectKey::Key::kDown)));
     assert(syncClient.marked == "候選自" && syncClient.panel.rows[0][0] == "自");
     EscapeAll(syncCtrl, syncClient);
+    // After a deferred rerank is delivered for a prefix before a mixed English word,
+    // prefix reuse keeps the Tab offer aligned with the reranked screen text (no stale hint pop-up).
+    localSettings.set(Setting::kMixedInput, 1);
+    localSettings.set(Setting::kZhuyinToEnglish, 1);
+    syncEnv.mixedWords = std::make_shared<ProjectKey::MixedWords>();
+    syncEnv.isEnglish = [](const std::string& w) { return w == "test"; };
+    FakeClient rerankClient;
+    Controller rerankCtrl(syncEnv, rerankClient);
+    rerankCtrl.setDeferredRerank(true);
+    Type(rerankCtrl, "c.4vm03y4test");
+    assert(rerankClient.marked == "候選字test" && rerankCtrl.refinePending());
+    rerankCtrl.refine();
+    assert(rerankClient.marked == "候選自test");
+    assert(!rerankClient.panelVisible || rerankClient.panel.keyHint.empty());
+    EscapeAll(rerankCtrl, rerankClient);
   }
   {
     MemorySettings longSettings;
@@ -12066,6 +12081,50 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 10; ++i) expectedAfterBs += "我";
     assert(longClient.marked == expectedAfterBs);
     assert(longCtrl.handleKey(Special(ProjectKey::Key::kReturn)) && longClient.committed == expectedAfterBs);
+
+    // #323 latency & 64-key window boundary test: 105 continuous syllables + mixed English at head & tail
+    // (with ZhuyinToEnglish enabled so Tab-hint runs every key) + continuous Backspace chain back across window.
+    longSettings.set(Setting::kZhuyinToEnglish, 1);
+    longClient.committed.clear();
+    std::vector<double> keyMs;
+    keyMs.reserve(400);
+    auto timedKey = [&](const KeyEvent& ev) {
+      auto t0 = std::chrono::steady_clock::now();
+      assert(longCtrl.handleKey(ev));
+      auto t1 = std::chrono::steady_clock::now();
+      keyMs.push_back(std::chrono::duration<double, std::milli>(t1 - t0).count());
+    };
+    auto timedType = [&](std::string_view keys) {
+      for (char ch : keys) timedKey(Press(std::string(1, ch)));
+    };
+    timedType("github");
+    for (int i = 0; i < 70; ++i) timedType("ji3");
+    timedType("test");
+    for (int i = 0; i < 35; ++i) timedType("su3");
+    std::string expected105 = "GitHub";
+    for (int i = 0; i < 70; ++i) expected105 += "我";
+    expected105 += "test";
+    for (int i = 0; i < 35; ++i) expected105 += "你";
+    assert(longClient.marked == expected105);
+    // 40 Backspaces: remove 35 "你", 4 chars of "test", and 1 "我" while GitHub stays intact far outside the 64-key window.
+    for (int i = 0; i < 40; ++i) timedKey(Special(ProjectKey::Key::kBackspace));
+    std::string expectedAfter40 = "GitHub";
+    for (int i = 0; i < 69; ++i) expectedAfter40 += "我";
+    assert(longClient.marked == expectedAfter40);
+    // Delete the remaining 69 syllables back into GitHub and verify deleting all 6 chars of GitHub leaves empty composition.
+    for (int i = 0; i < 69; ++i) assert(longCtrl.handleKey(Special(ProjectKey::Key::kBackspace)));
+    assert(longClient.marked == "GitHub");
+    for (int i = 0; i < 6; ++i) assert(longCtrl.handleKey(Special(ProjectKey::Key::kBackspace)));
+    assert(longClient.marked.empty());
+    std::sort(keyMs.begin(), keyMs.end());
+    double sumMs = 0.0;
+    for (double v : keyMs) sumMs += v;
+    double avgMs = sumMs / static_cast<double>(keyMs.size());
+    double p95Ms = keyMs[(keyMs.size() * 95) / 100];
+    double maxMs = keyMs.back();
+    std::printf("LongInput100: %zu keys (105 syl + mixed + 40 BS), avg %.2f ms, p95 %.2f ms, max %.2f ms\n",
+                keyMs.size(), avgMs, p95Ms, maxMs);
+    assert(avgMs < 50.0 && maxMs < 500.0);
   }
 
   // #324: Zhuyin Ctrl punctuation and [ ] ( ) offer alternative punctuation candidates via Down arrow.

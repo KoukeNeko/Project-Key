@@ -667,6 +667,9 @@ std::vector<std::pair<std::string, std::string>> Controller::englishTyped() {
   if (zhuyinEdited_ || japanese_ || (!spec_.mixedInput && !env_.settings->flag(Setting::kZhuyinToEnglish))) return found;
   auto wordsOf = [&](const std::string& keys) {
     if (keys.empty()) return std::string{};
+    if (auto* zh = zhuyinComposer()) {
+      if (auto reused = zh->prefixTextForKeys(keys)) return *reused;
+    }
     IComposer& words = mandarin();  // first: it drops mandarinWords_ when they are out of date
     for (const auto& [typed, text] : mandarinWords_) {
       if (typed == keys) return text;
@@ -929,7 +932,7 @@ IComposer& Controller::mandarin() {
   // Its lookups and words follow what was learned: picks and forgetting in the choices, commits in the counts.
   const auto& choices = RomanizationOf(spec_.keyboardLayout) != Romanization::kNone ? env_.pinyinUserChoices
                                                                                      : env_.userChoices;
-  std::pair<uint64_t, uint64_t> learned{choices ? choices->version() : 0, env_.personal ? env_.personal->version() : 0};
+  auto learned = LatticeDecoder::LearnedVersion(choices.get(), env_.personal.get());
   if (std::exchange(mandarinLearned_, learned) != learned) dropMandarin();
   if (!mandarin_) {
     mandarin_ = makeMandarin();
