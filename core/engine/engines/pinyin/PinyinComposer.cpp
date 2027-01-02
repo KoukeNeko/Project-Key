@@ -598,6 +598,12 @@ void PinyinComposer::setPKBPEModel(std::shared_ptr<const PKBPEModel> pkbpe) {
   walk();
 }
 
+void PinyinComposer::setShanjieLm(std::shared_ptr<const ShanjieLm> shanjieLm) {
+  auto ok = shanjieLm && shanjieLm->isLoaded() ? std::move(shanjieLm) : nullptr;
+  decoder_.setShanjieLm(std::move(ok));
+  walk();
+}
+
 bool PinyinComposer::refine() {
   if (!decoder_.refinePending()) return false;
   std::string before = text();
@@ -632,7 +638,7 @@ void PinyinComposer::clear() {
   cursor_ = 0;
   recentSinglePicks_.clear();
   if (!FileReads::kComposersKeepPages) {
-    if (bigram_) bigram_->releasePages();
+    decoder_.releaseNgramPages();
     if (chars_) chars_->releasePages();
     if (sentences_) sentences_->releaseComposedPages();
     if (bidirectional_) bidirectional_->releaseComposedPages();

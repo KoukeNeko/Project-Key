@@ -18,7 +18,7 @@ namespace ProjectKey {
 // The token of text[i], which the sentence model does not know. Its training text ends a sentence at digits
 // (tools/lm-trainer/prepare.py), so a run of them ends one and its last digit, with text after it, starts the
 // next; still a token for each character, as positions in the text are positions in the tokens.
-uint32_t UnreadToken(std::u32string_view text, size_t i);
+uint32_t UnreadToken(std::u32string_view text, size_t i, uint32_t sepToken = SentenceModel::kEndToken);
 
 // Where the tokens before the caret start, of the `prefix` there are, for `text` more to fit the model's `context`.
 size_t PrefixStart(size_t prefix, size_t text, int context);

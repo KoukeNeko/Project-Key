@@ -116,6 +116,9 @@ class Composer final : public IComposer {
   void setPKBPEModel(std::shared_ptr<const PKBPEModel> pkbpe) override {
     impl_->setPKBPEModel(std::move(pkbpe));
   }
+  void setShanjieLm(std::shared_ptr<const ShanjieLm> shanjieLm) override {
+    impl_->setShanjieLm(std::move(shanjieLm));
+  }
   void setDeferredRerank(bool deferred) override { impl_->setDeferredRerank(deferred); }
   void setRerankOpen(bool rerankOpen) override { impl_->setRerankOpen(rerankOpen); }
   void setOpenWord(bool openWord) override { impl_->setOpenWord(openWord); }

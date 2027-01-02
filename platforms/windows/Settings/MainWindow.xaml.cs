@@ -43,6 +43,7 @@ public sealed partial class MainWindow : Window {
     // The text service's version (ProjectKey.rc); build.ps1 puts this app in Settings\ beside it.
     Version.Text = FileVersionInfo.GetVersionInfo(Path.Combine(AppContext.BaseDirectory, "..", "ProjectKey.dll")).ProductVersion ?? "";
     Start(() => CheckForReleases(ModelsReleases(Models)));
+    InitThirdPartyModels();
 #if ADVANCED_MODEL
     BindSpeech();
 #endif
@@ -303,6 +304,10 @@ public sealed partial class MainWindow : Window {
     Bind(OcrKeepLineBreaks, "OcrKeepLineBreaks", true);
     Bind(OcrQrCode, "OcrQrCode", true);
     Bind(OcrEngine, "OcrEngine", 0);
+    Bind(SelectionModel, "SelectionModel", 0);
+    SelectionModel.SelectionChanged += (_, _) => {
+      if (!restoring) _ = SendToServer(11);  // Protocol.h: Request::kReloadModels
+    };
     Ocr.Toggled += (_, _) => {
       if (!restoring) SendToServer(32);  // Protocol.h: Request::kReloadOcr
     };
@@ -530,6 +535,7 @@ public sealed partial class MainWindow : Window {
     restoring = true;
     foreach (Action showDefault in showDefaults) showDefault();
     restoring = false;
+    await SendToServer(11);  // Protocol.h: Request::kReloadModels switches back to built-in model on default reset
     await SendToServer(29);  // Protocol.h: Request::kReloadSpeech drops/reloads dictation on default reset
     await SendToServer(32);  // Protocol.h: Request::kReloadOcr unregisters OCR hotkey on default reset
     if (result != ContentDialogResult.Secondary) return;

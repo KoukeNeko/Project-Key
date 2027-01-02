@@ -91,6 +91,7 @@ class ZhuyinComposer final : public GridComposer {
   void setBidirectionalModel(std::shared_ptr<const SentenceModel> bidirectional) override;
   void setRewardModel(std::shared_ptr<const SentenceModel> reward) override;
   void setPKBPEModel(std::shared_ptr<const PKBPEModel> pkbpe) override;
+  void setShanjieLm(std::shared_ptr<const ShanjieLm> shanjieLm) override;
   void setRerankOpen(bool rerankOpen) override { rerankOpen_ = rerankOpen; }
   void setOpenWord(bool openWord) override { openWord_ = openWord; }
   bool refinePending() const override { return decoder_.refinePending() && !refined_; }

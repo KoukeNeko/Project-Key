@@ -136,6 +136,7 @@ $tests = @(
   @{ Name = 'ComposerTest'; Source = "$Core\Tests\ComposerTest.cpp", "$PSScriptRoot\Tests\CrashReport.cpp" },
   @{ Name = 'ControllerTest'; Source = "$Core\Tests\ControllerTest.cpp", "$PSScriptRoot\Tests\CrashReport.cpp" },
   @{ Name = 'GermanKeyboardTest'; Source = "$Core\Tests\GermanKeyboardTest.cpp", "$PSScriptRoot\Tests\CrashReport.cpp" },
+  @{ Name = 'ShanjieModelsTest'; Source = "$Core\Tests\ShanjieModelsTest.cpp" },
   @{ Name = 'ProtocolTest'; Source = "$PSScriptRoot\Tests\ProtocolTest.cpp" },
   @{ Name = 'OcrTest'; Source = "$Core\Tests\OcrTest.cpp" },
   @{ Name = 'TextSnippetsTest'; Source = "$Core\Tests\TextSnippetsTest.cpp" },

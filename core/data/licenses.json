@@ -2217,6 +2217,78 @@
       }
      ],
      "records": []
+    },
+    {
+     "name": "善解輸入法（BopoMola）語言模型",
+     "use": "第三方選字模型，由設定視窗下載或由本機匯入",
+     "license": "CC-BY-SA-4.0",
+     "facts": [
+      {
+       "label": "授權條款",
+       "value": [
+        {
+         "text": "CC-BY-SA-4.0"
+        }
+       ]
+      },
+      {
+       "label": "版本",
+       "value": [
+        {
+         "text": "1.4.0"
+        }
+       ]
+      },
+      {
+       "label": "來源",
+       "value": [
+        {
+         "text": "github.com/Nanako0129/BopoMola",
+         "url": "https://github.com/Nanako0129/BopoMola"
+        }
+       ]
+      },
+      {
+       "label": "檔案位置",
+       "value": [
+        {
+         "text": "bigram.sjlm、classes.sjc、kn.sjkn、trigram.sjt3、tinylm.sjtl"
+        }
+       ]
+      }
+     ],
+     "texts": [
+      {
+       "title": "CC-BY-SA-4.0.txt",
+       "id": "LICENSES/CC-BY-SA-4.0.txt",
+       "open": false
+      }
+     ],
+     "notes": [
+      {
+       "bullet": false,
+       "value": [
+        {
+         "text": "不隨程式安裝，使用者可於設定視窗「更新 → 第三方模型」依官方發布雜湊值下載，或自行匯入既有模型資料夾。由本專案的 "
+        },
+        {
+         "text": "core/engine/model/ShanjieLm.cpp",
+         "url": "https://github.com/KoukeNeko/Project-Key/blob/main/core/engine/model/ShanjieLm.cpp"
+        },
+        {
+         "text": " 與 "
+        },
+        {
+         "text": "core/engine/model/SentenceModel.cpp",
+         "url": "https://github.com/KoukeNeko/Project-Key/blob/main/core/engine/model/SentenceModel.cpp"
+        },
+        {
+         "text": " 原生載入推論。"
+        }
+       ]
+      }
+     ],
+     "records": []
     }
    ]
   },

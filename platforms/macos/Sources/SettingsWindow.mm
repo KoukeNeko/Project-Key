@@ -17,6 +17,7 @@
 #include "common/SettingsSearch.h"
 #include "common/SymbolKeyboard.h"
 #include "common/TextSnippets.h"
+#include "model/ThirdPartyModels.h"
 #include "ocr/OcrModel.h"
 
 void PKCheckRelease(void (^completion)(NSString *, NSString *, NSNumber *)) {
@@ -70,6 +71,7 @@ NSString *const PKOcrEngineKey = @"OcrEngine";
 NSString *const PKTextSnippetsKey = @"TextSnippets";
 NSString *const PKTextSnippetsInEnglishKey = @"TextSnippetsInEnglish";
 NSString *const PKCheckForUpdatesKey = @"CheckForUpdates";
+NSString *const PKSelectionModelKey = @"SelectionModel";
 NSString *const PKCandidatePositionKey = @"CandidatePosition";
 NSString *const PKNextDoubtfulKey = @"NextDoubtful";
 NSString *const PKSelectionKeysKey = @"SelectionKeys";
@@ -131,6 +133,40 @@ NSArray<NSString *> *PKOcrModelRequiredFiles(void) {
   return files;
 }
 NSString *PKOcrModelRunnerName(void) { return @(ProjectKey::OcrModel::kRunnerName); }
+
+NSString *PKShanjieModelManifest(void) {
+  std::string text = std::string(ProjectKey::ThirdPartyModels::kRootFolder) + '\t' +
+                     ProjectKey::ThirdPartyModels::kShanjieFolder + '\t' +
+                     ProjectKey::ThirdPartyModels::kShanjieVersion;
+  for (const auto &asset : ProjectKey::ThirdPartyModels::kShanjieAssets) {
+    text += '\n';
+    text += asset.file;
+    text += '\t';
+    text += asset.url;
+    text += '\t';
+    text += asset.sha256;
+    text += '\t';
+    text += std::to_string(asset.size);
+  }
+  return @(text.c_str());
+}
+
+NSString *PKInstalledShanjieModelVersion(void) {
+  NSURL *support = PKSupportDirectory();
+  if (!support.path) return @"";
+  return @(ProjectKey::ThirdPartyModels::InstalledShanjieVersion(support.fileSystemRepresentation).c_str());
+}
+
+NSString *PKImportShanjieModelDir(NSURL *url) {
+  NSURL *support = PKSupportDirectory();
+  if (!url.path || !support.path) return @"無效的路徑";
+  std::string error;
+  if (ProjectKey::ThirdPartyModels::ImportShanjieDirectory(url.fileSystemRepresentation,
+                                                           support.fileSystemRepresentation, error)) {
+    return nil;
+  }
+  return @(error.empty() ? "匯入失敗" : error.c_str());
+}
 
 // The settings app is the bundled process that is not the input method; the tests have no bundle.
 static BOOL InSettingsApp(void) {
@@ -748,6 +784,10 @@ void PKRestoreSettings(void) {
   for (NSString *key in [defaults persistentDomainForName:PKSettingsDomain]) {
     if (![key isEqualToString:@"MigratedInputMethodDefaults"]) [defaults removeObjectForKey:key];
   }
+  [NSDistributedNotificationCenter.defaultCenter postNotificationName:PKReloadModelsNotification
+                                                               object:nil
+                                                             userInfo:nil
+                                                   deliverImmediately:YES];
   [NSDistributedNotificationCenter.defaultCenter postNotificationName:PKReloadOcrNotification
                                                                object:nil
                                                              userInfo:nil

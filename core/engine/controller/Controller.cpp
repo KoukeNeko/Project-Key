@@ -240,6 +240,7 @@ std::unique_ptr<IComposer> Controller::makeMandarin() const {
   if (env_.bidirectional) composer->setBidirectionalModel(env_.bidirectional);
   if (env_.reward) composer->setRewardModel(env_.reward);
   if (env_.pkbpe) composer->setPKBPEModel(env_.pkbpe);
+  if (env_.shanjieLm) composer->setShanjieLm(env_.shanjieLm);
   return composer;
 }
 

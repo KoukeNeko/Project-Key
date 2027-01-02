@@ -5,6 +5,7 @@
 #include <json-glib/json-glib.h>
 #include <libsoup/soup.h>
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -64,6 +65,7 @@ void PopulateHistory(UpdatePageState* ui, const std::vector<ChangelogRelease>& r
 void CheckForUpdate(UpdatePageState* ui);
 void CheckForModels(GtkLabel* label);
 GtkWidget* AddOnRow(const AddOn& addOn);
+GtkWidget* ShanjieModelRow(std::function<void(bool installed)> onChanged);
 
 // GtkLearning.cpp
 void ShowLearningRecords(GtkWidget* parent);

@@ -506,6 +506,7 @@ struct SettingsForm: View {
   @AppStorage(PKSimplifiedKeyCodeKey) private var simplifiedKeyCode = Int(kVK_ANSI_F)
   @AppStorage(PKSimplifiedModifiersKey) private var simplifiedModifiers = Int(NSEvent.ModifierFlags.control.union(.shift).rawValue)
   @AppStorage(PKCheckForUpdatesKey) private var checkForUpdates = true
+  @AppStorage(PKSelectionModelKey) private var selectionModel = 0
   @AppStorage(PKAppearanceKey) private var appearance = 3
   @AppStorage(PKProofPreviewKey) private var proofPreview = 2
   @AppStorage(PKChoosingProofKey) private var choosingProof = 2
@@ -532,6 +533,7 @@ struct SettingsForm: View {
   @StateObject private var tabPermissions = InputMethodPermissionState(kind: .accessibility)
   @StateObject private var ocrPermissions = InputMethodPermissionState(kind: .screenCapture)
   @StateObject private var microphones = MicrophoneList()
+  @StateObject private var shanjieModel = ShanjieModelUpdater()
   @AppStorage(PKMicrophoneKey) private var microphone = ""
   let models: PKModels
   // The speech models dictation chooses between (PKAutomaticSpeechKey), in PKSpeechChineseKey's order.
@@ -688,6 +690,8 @@ struct SettingsForm: View {
     add(.general, "主體紀元", "日期\t今天、今年等日期也列出北韓紀年，如 主體115年")
     add(.updates, "自動檢查更新", "更新設定\t每日在背景檢查新版本，有更新時於輸入法選單提示")
     add(.updates, "選字模型", "更新設定")
+    add(.updates, "選字模型來源", "第三方模型\tProject Key（內建）\t善解輸入法（BopoMola）\t切換內建選字模型或已安裝的第三方模型")
+    add(.updates, "善解輸入法（BopoMola）", "第三方模型\t下載中 \t匯入中…\t已匯入\t已下載 \t未下載\t完整五檔模型（通語、辨類、承接、連文、會意，約 204 MB；CC BY-SA 4.0）")
     add(.about, "版本", "專案資訊")
     add(.about, "歡迎視窗", "專案資訊")
     add(.about, "更新摘要", "專案資訊")
@@ -830,6 +834,7 @@ struct SettingsForm: View {
     flag(PKShowModeOnFocusKey, showModeOnFocus)
     flag(PKJucheKey, juche)
     flag(PKCheckForUpdatesKey, checkForUpdates)
+    choice(PKSelectionModelKey, selectionModel, [0: "Project Key（內建）", 1: "善解輸入法（BopoMola）"])
     // End generated report
     lines += ["", "[Speech]", "BlackBearInstalled: \(blackBear.hasInstalledVersion)", "QwenInstalled: \(qwen.hasInstalledVersion)"]
     return lines.joined(separator: "\n")
@@ -1879,6 +1884,62 @@ struct SettingsForm: View {
         Text(ui("每日在背景檢查新版本，有更新時於輸入法選單提示"))
       }
       LabeledContent { Text(ui(bundledModelStatus(models))) } label: { SettingTitle("選字模型") }
+    }
+    Section(ui("第三方模型")) {
+      Picker(selection: $selectionModel) {
+        Text(ui("Project Key（內建）")).tag(0)
+        Text(ui("善解輸入法（BopoMola）")).tag(1)
+      } label: {
+        SettingTitle("選字模型來源")
+        Text(ui("切換內建選字模型或已安裝的第三方模型"))
+      }
+      .disabled(!shanjieModel.isInstalled && selectionModel == 0)
+      .onChange(of: selectionModel) { _ in models.reloadAdvanced() }
+      LabeledContent {
+        HStack(spacing: 8) {
+          switch shanjieModel.state {
+          case .downloading(let fraction):
+            Text(ui("下載中 ") + "\(Int(fraction * 100))%").foregroundStyle(.secondary)
+          case .importing:
+            Text(ui("匯入中…")).foregroundStyle(.secondary)
+          case .idle:
+            if let error = shanjieModel.errorMessage {
+              Text(ui(error)).foregroundStyle(.secondary)
+            } else if shanjieModel.version == "imported" {
+              Text(ui("已匯入")).foregroundStyle(.secondary)
+            } else if shanjieModel.isInstalled {
+              Text(ui("已下載 ") + shanjieModel.version).foregroundStyle(.secondary)
+            } else {
+              Text(ui("未下載")).foregroundStyle(.secondary)
+            }
+            if shanjieModel.version != shanjieModel.latestVersion {
+              Button(ui("下載") + " \(shanjieModel.latestVersion)（\(shanjieModel.megabytes) MB）") {
+                shanjieModel.download(models: models)
+              }
+            }
+            Button(ui("匯入…")) { shanjieModel.importFolder(models: models) }
+            if shanjieModel.removable {
+              Button(ui("移除")) { shanjieModel.confirmRemove = true }
+            }
+          }
+        }
+      } label: {
+        SettingTitle("善解輸入法（BopoMola）")
+        Text(ui("完整五檔模型（通語、辨類、承接、連文、會意，約 204 MB；CC BY-SA 4.0）"))
+      }
+      .alert(ui("移除善解輸入法模型？"), isPresented: $shanjieModel.confirmRemove) {
+        Button(ui("移除"), role: .destructive) {
+          if selectionModel == 1 { selectionModel = 0 }
+          shanjieModel.remove(models: models)
+        }
+        Button(ui("取消"), role: .cancel) {}
+      } message: {
+        Text(ui("將刪除此第三方模型的所有版本與未完成的下載，並切回內建選字模型。"))
+      }
+      .onAppear {
+        shanjieModel.refresh()
+        if !shanjieModel.isInstalled && selectionModel == 1 { selectionModel = 0 }
+      }
     }
     if !releases.isEmpty {
       Section(ui("歷史更新紀錄")) {
@@ -3050,6 +3111,177 @@ struct ModelsState: View {
       Text(ui("下載失敗"))
       Button(ui("重試")) { Task { await updater.check() } }
     }
+  }
+}
+
+// Third-party Shanjie (BopoMola) model pack downloader/importer/remover backed by ThirdPartyModels.h.
+@MainActor
+final class ShanjieModelUpdater: ObservableObject {
+  struct Asset {
+    let name: String
+    let url: URL
+    let digest: String
+    let size: Int64
+  }
+  enum State {
+    case idle
+    case downloading(Double)
+    case importing
+  }
+
+  let rootFolder: String
+  let packFolder: String
+  let latestVersion: String
+  let assets: [Asset]
+  var megabytes: Int64 { assets.reduce(0) { $0 + $1.size } / 1_000_000 }
+
+  @Published private(set) var state = State.idle
+  @Published private(set) var version = ""
+  @Published var errorMessage: String?
+  @Published var confirmRemove = false
+
+  var isInstalled: Bool { !version.isEmpty }
+  var packDirectory: URL {
+    PKSupportDirectory()
+      .appendingPathComponent(rootFolder, isDirectory: true)
+      .appendingPathComponent(packFolder, isDirectory: true)
+  }
+  var removable: Bool {
+    isInstalled || ((try? FileManager.default.contentsOfDirectory(atPath: packDirectory.path).isEmpty) == false)
+  }
+
+  init() {
+    let lines = PKShanjieModelManifest().split(separator: "\n", omittingEmptySubsequences: true)
+    let header = lines.first?.split(separator: "\t").map(String.init) ?? ["third-party", "shanjie", "1.4.0"]
+    self.rootFolder = header.count > 0 ? header[0] : "third-party"
+    self.packFolder = header.count > 1 ? header[1] : "shanjie"
+    self.latestVersion = header.count > 2 ? header[2] : "1.4.0"
+    var parsed: [Asset] = []
+    for line in lines.dropFirst() {
+      let parts = line.split(separator: "\t").map(String.init)
+      if parts.count >= 4, let url = URL(string: parts[1]), let size = Int64(parts[3]) {
+        parsed.append(Asset(name: parts[0], url: url, digest: "sha256:" + parts[2], size: size))
+      }
+    }
+    self.assets = parsed
+    self.version = PKInstalledShanjieModelVersion()
+  }
+
+  func refresh() {
+    version = PKInstalledShanjieModelVersion()
+  }
+
+  private func lockDownloads() -> Int32 {
+    let folder = packDirectory
+    do {
+      try FileManager.default.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
+    } catch { return -1 }
+    return Darwin.open(folder.path + ".lock", O_CREAT | O_RDWR | O_CLOEXEC | O_EXLOCK | O_NONBLOCK, 0o600)
+  }
+
+  func download(models: PKModels) {
+    let lock = lockDownloads()
+    guard lock >= 0 else {
+      errorMessage = "下載失敗"
+      return
+    }
+    errorMessage = nil
+    state = .downloading(0)
+    Task {
+      defer { Darwin.close(lock) }
+      let fm = FileManager.default
+      let folder = packDirectory
+      let partial = folder.appendingPathComponent(latestVersion + ".partial", isDirectory: true)
+      do {
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        if fm.fileExists(atPath: partial.path) { try fm.removeItem(at: partial) }
+        try fm.createDirectory(at: partial, withIntermediateDirectories: true)
+        let total = Double(max(assets.reduce(0) { $0 + $1.size }, 1))
+        var done: Int64 = 0
+        for asset in assets {
+          let target = partial.appendingPathComponent(asset.name)
+          let base = done
+          let response = try await fetch(asset.url, to: target) { received in
+            self.state = .downloading(min(1.0, max(0.0, Double(base + received) / total)))
+          }
+          guard (response as? HTTPURLResponse)?.statusCode == 200,
+                try await Task.detached(operation: { try sha256(of: target) }).value == asset.digest else {
+            throw URLError(.badServerResponse)
+          }
+          done += asset.size
+        }
+        try Data((latestVersion + "\n").utf8).write(to: partial.appendingPathComponent("models-version.txt"))
+        let target = folder.appendingPathComponent(latestVersion, isDirectory: true)
+        if fm.fileExists(atPath: target.path) {
+          guard renamex_np(partial.path, target.path, UInt32(RENAME_SWAP)) == 0 else {
+            throw CocoaError(.fileWriteUnknown)
+          }
+          try? fm.removeItem(at: partial)
+        } else {
+          try fm.moveItem(at: partial, to: target)
+        }
+        if let items = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
+          for item in items where item.lastPathComponent == "imported" || item.lastPathComponent.hasPrefix("imported-") {
+            try? fm.removeItem(at: item.appendingPathComponent("models-version.txt"))
+            try? fm.removeItem(at: item)
+          }
+        }
+        models.reloadAdvanced()
+        refresh()
+        state = .idle
+      } catch {
+        try? fm.removeItem(at: partial)
+        errorMessage = "下載失敗"
+        state = .idle
+      }
+    }
+  }
+
+  func importFolder(models: PKModels) {
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = true
+    panel.canChooseFiles = false
+    panel.allowsMultipleSelection = false
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    let lock = lockDownloads()
+    guard lock >= 0 else {
+      errorMessage = "匯入失敗"
+      return
+    }
+    errorMessage = nil
+    state = .importing
+    Task {
+      defer { Darwin.close(lock) }
+      let err = await Task.detached { PKImportShanjieModelDir(url) }.value
+      if let err {
+        errorMessage = err
+        state = .idle
+        return
+      }
+      models.reloadAdvanced()
+      refresh()
+      state = .idle
+    }
+  }
+
+  func remove(models: PKModels) {
+    let lock = lockDownloads()
+    guard lock >= 0 else {
+      errorMessage = "無法移除"
+      return
+    }
+    defer { Darwin.close(lock) }
+    errorMessage = nil
+    let fm = FileManager.default
+    if fm.fileExists(atPath: packDirectory.path) {
+      do {
+        try fm.removeItem(at: packDirectory)
+      } catch {
+        errorMessage = "無法移除"
+      }
+    }
+    models.reloadAdvanced()
+    refresh()
   }
 }
 
@@ -4243,5 +4475,20 @@ private let interfaceMessages: [String: [String]] = [
   "支援兩欄 CSV（代碼,內容）批次匯入": ["支持两栏 CSV（代码,内容）批次汇入", "Supports two-column CSV (code, text) batch import", "2 列 CSV（コード,内容）の一括インポートに対応"],
   "CSV 檔案": ["CSV 文件", "CSV files", "CSV ファイル"],
   "一般": ["一般", "General", "一般"],
+  "第三方模型": ["第三方模型", "Third-party models", "サードパーティモデル"],
+  "選字模型來源": ["选字模型来源", "Selection model source", "変換モデルのソース"],
+  "切換內建選字模型或已安裝的第三方模型": ["切换内建选字模型或已安装的第三方模型", "Switch between the built-in selection model and installed third-party models", "内蔵変換モデルとインストール済みのサードパーティモデルを切り替えます"],
+  "Project Key（內建）": ["Project Key（内建）", "Project Key (Built-in)", "Project Key（内蔵）"],
+  "善解輸入法（BopoMola）": ["善解输入法（BopoMola）", "BopoMola (Shanjie)", "BopoMola（善解）"],
+  "完整五檔模型（通語、辨類、承接、連文、會意，約 204 MB；CC BY-SA 4.0）": ["完整五档模型（通语、辨类、承接、连文、会意，约 204 MB；CC BY-SA 4.0）", "Complete 5-file pack (bigram, classes, KN, trigram, TinyLM; ~204 MB, CC BY-SA 4.0)", "5 ファイル構成（約 204 MB、CC BY-SA 4.0）"],
+  "已匯入": ["已汇入", "Imported", "インポート済み"],
+  "匯入…": ["汇入…", "Import…", "インポート…"],
+  "匯入失敗": ["汇入失败", "Import failed", "インポートに失敗しました"],
+  "匯入中…": ["汇入中…", "Importing…", "インポート中…"],
+  "選擇善解模型資料夾": ["选择善解模型文件夹", "Select BopoMola model folder", "BopoMola モデルフォルダを選択"],
+  "移除善解輸入法模型？": ["删除善解输入法模型？", "Remove BopoMola model?", "BopoMola モデルを削除しますか？"],
+  "將刪除此第三方模型的所有版本與未完成的下載，並切回內建選字模型。": ["将删除此第三方模型的所有版本与未完成的下载，并切回内建选字模型。", "Removes all versions and incomplete downloads of this third-party model and switches back to the built-in model.", "このサードパーティモデルのすべてのバージョンと未完了のダウンロードを削除し、内蔵モデルに戻します。"],
+  "資料夾中找不到有效的善解模型檔": ["文件夹中找不到有效的善解模型档", "No valid BopoMola model files found in folder", "有効な BopoMola モデルファイルが見つかりません"],
+  "模型檔損毀或彼此不符": ["模型档损毁或彼此不符", "Model files are corrupted or mismatched", "モデルファイルが破損または不一致です"],
 // End generated messages
 ]

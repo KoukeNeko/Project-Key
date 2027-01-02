@@ -890,6 +890,7 @@ void ZhuyinComposer::repartitionAbbreviatedRun() {
                                                       chars_, charWeight_, personal_);
     abbrevDecoder_->setProfile(profile_);
     if (userChoices_) abbrevDecoder_->setUserChoices(userChoices_);
+    if (decoder_.shanjieLm()) abbrevDecoder_->setShanjieLm(decoder_.shanjieLm());
   }
   std::string prefixHan = decoder_.hanBefore();
   for (const Segment& seg : segments_) {
@@ -1493,6 +1494,16 @@ void ZhuyinComposer::setPKBPEModel(std::shared_ptr<const PKBPEModel> pkbpe) {
   walk();
 }
 
+void ZhuyinComposer::setShanjieLm(std::shared_ptr<const ShanjieLm> shanjieLm) {
+  auto ok = shanjieLm && shanjieLm->isLoaded() ? std::move(shanjieLm) : nullptr;
+  decoder_.setShanjieLm(ok);
+  refiner_->setShanjieLm(ok);
+  if (abbrevDecoder_) abbrevDecoder_->setShanjieLm(ok);
+  if (fallback_) fallback_->setShanjieLm(ok);
+  fallbackWords_.reset();
+  walk();
+}
+
 bool ZhuyinComposer::refine() {
   if (!refinePending()) return false;
   std::string before = text();
@@ -1991,9 +2002,9 @@ std::vector<ZhuyinComposer::Correction> ZhuyinComposer::corrections(size_t at) c
   constexpr size_t kMaxCorrectionReadings = 32;
   size_t budget = 336, accepted = 0;
   uint32_t previous = UINT32_MAX;
-  if (bigram_ && at && canCorrect(at - 1)) {
+  if (decoder_.hasNgram() && at && canCorrect(at - 1)) {
     for (const auto& seg : segments_)
-      if (seg.start + seg.length == at) previous = bigram_->id(seg.text).value_or(UINT32_MAX);
+      if (seg.start + seg.length == at) previous = decoder_.ngramId(seg.text);
   }
   auto offer = [&](const std::string& seq, bool tone) {
     if (!budget || accepted >= kMaxCorrectionReadings || seq.empty()) return;
@@ -2028,7 +2039,7 @@ std::vector<ZhuyinComposer::Correction> ZhuyinComposer::corrections(size_t at) c
       auto points = CharModel::CodePoints(u.value());
       if (points.size() != 1 || !CharModel::IsHan(points.front()) || !values.insert(u.value()).second) continue;
       double score = previous == UINT32_MAX ? u.score() :
-          decoder_.wordScore(UINT32_MAX, previous, bigram_->id(u.value()).value_or(UINT32_MAX), u.score());
+          decoder_.wordScore(UINT32_MAX, previous, decoder_.ngramId(u.value()), u.score());
       result.push_back({at, original, r, seq + (syl.hasToneMarker() ? "" : " "), u.value(), u.rawValue(),
                         score + (tone ? 1.0 : 0.0) + (contextual.contains(u.value()) ? 3.0 : 0.0), revision_, cursor()});
       if (values.size() == 32) break;
@@ -2167,6 +2178,7 @@ bool ZhuyinComposer::choose(const Segment& segment, const std::string& value, bo
     ZhuyinComposer temp(lm_, bigram_, userModel_, LatticeDecoder::kContextWeight, LatticeDecoder::kTrigramWeight,
                         chars_, LatticeDecoder::kCharWeight, nullptr, abbreviated_, omitTones_, fuzzy_,
                         reading_.keyboardLayout());
+    if (decoder_.shanjieLm()) temp.setShanjieLm(decoder_.shanjieLm());
     std::string raw = ReplaceSoftSpaces(slot.rawKeys);
     bool ok = !raw.empty();
     for (char c : raw) {

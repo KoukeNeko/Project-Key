@@ -676,6 +676,14 @@
             <ToggleSwitch x:Name="CheckForUpdates" OffContent="關閉" OnContent="開啟" />
           </tk:SettingsCard>
           <tk:SettingsCard x:Name="Models" Header="選字模型" />
+          <TextBlock x:Name="ThirdPartyModelsSection" Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="第三方模型" />
+          <tk:SettingsCard x:Name="SelectionModelCard" Header="選字模型來源" Description="切換內建選字模型或已安裝的第三方模型">
+            <ComboBox x:Name="SelectionModel" MinWidth="200">
+              <ComboBoxItem x:Name="SelectionModelBuiltIn" Content="Project Key（內建）" />
+              <ComboBoxItem x:Name="SelectionModelShanjie" Content="善解輸入法（BopoMola）" />
+            </ComboBox>
+          </tk:SettingsCard>
+          <tk:SettingsCard x:Name="ShanjieModelCard" Header="善解輸入法（BopoMola）" Description="完整五檔模型（通語、辨類、承接、連文、會意，約 204 MB；CC BY-SA 4.0）" />
           <TextBlock x:Name="Translated65" Margin="0,26,0,2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="歷史更新紀錄" />
           <StackPanel x:Name="ReleaseHistory" Spacing="4" />
         </StackPanel>

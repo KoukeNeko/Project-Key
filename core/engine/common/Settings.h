@@ -118,6 +118,7 @@ enum class Setting {
   kZhuyinKeys,          // 注音顯示按鍵: with 中英混打, show raw keys inline and Zhuyin in the panel; non-Zhuyin keys stay English
   kCangjie,             // 倉頡: 0 off; 1 倉頡 (five letters at most), 2 速成 (two): Shift switches to 倉 as it does to 日, and in it
                          // the letters a to z type roots (CangjieTable) that the candidates' characters are spelled by
+  kSelectionModel,      // 選字模型來源 (ThirdPartyModels::SelectionModel): 0 Project Key 內建, 1 善解輸入法（BopoMola）
   kCount,               // not a setting: how many there are, for a platform that registers every default
 };
 

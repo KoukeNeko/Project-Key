@@ -1286,6 +1286,31 @@ class SettingsWindow {
     CheckForModels(GTK_LABEL(value));
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(updatesPage), ADW_PREFERENCES_GROUP(updatePrefs));
 
+    GtkWidget* thirdPartyGroup = adw_preferences_group_new();
+    adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(thirdPartyGroup), "第三方模型");
+    GtkWidget* selectionRow = adw_combo_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(selectionRow), kSelectionModelRow.title);
+    adw_action_row_set_subtitle(ADW_ACTION_ROW(selectionRow), kSelectionModelRow.detail);
+    std::vector<const char*> modelShown = kSelectionModelRow.shown;
+    modelShown.push_back(nullptr);
+    GtkStringList* modelList = gtk_string_list_new(modelShown.data());
+    adw_combo_row_set_model(ADW_COMBO_ROW(selectionRow), G_LIST_MODEL(modelList));
+    g_object_unref(modelList);
+    guint selectedModel = text(kSelectionModelRow.key) == "Shanjie" ? 1u : 0u;
+    adw_combo_row_set_selected(ADW_COMBO_ROW(selectionRow), selectedModel);
+    g_object_set_data(G_OBJECT(selectionRow), "saved", GUINT_TO_POINTER(selectedModel));
+    gtk_widget_set_sensitive(selectionRow, available);
+    g_signal_connect(selectionRow, "notify::selected", G_CALLBACK(ChoiceChanged),
+                     const_cast<Row*>(&kSelectionModelRow));
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(thirdPartyGroup), selectionRow);
+    GtkWidget* shanjieRow = ShanjieModelRow([selectionRow, avail = available](bool installed) {
+      guint cur = adw_combo_row_get_selected(ADW_COMBO_ROW(selectionRow));
+      gtk_widget_set_sensitive(selectionRow, avail && (installed || cur != 0));
+      if (!installed && cur == 1) adw_combo_row_set_selected(ADW_COMBO_ROW(selectionRow), 0);
+    });
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(thirdPartyGroup), shanjieRow);
+    adw_preferences_page_add(ADW_PREFERENCES_PAGE(updatesPage), ADW_PREFERENCES_GROUP(thirdPartyGroup));
+
     GtkWidget* historyGroup = adw_preferences_group_new();
     adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(historyGroup), "歷史更新紀錄");
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(updatesPage), ADW_PREFERENCES_GROUP(historyGroup));

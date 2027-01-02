@@ -21,6 +21,7 @@
 #include "controller/LearningStore.h"
 #include "model/EnglishWords.h"
 #include "model/Models.h"
+#include "model/ThirdPartyModels.h"
 
 namespace ProjectKey {
 
@@ -77,7 +78,9 @@ void ClearChoices(Environment& env, bool clearStats) {
   SavePersonal(env, /*force=*/true);
 }
 
-bool UseNewestModels(Environment& env, const std::string& bundled, const std::string& downloaded) {
+bool UseNewestModels(Environment& env, const std::string& bundled, const std::string& downloaded,
+                     const std::string& userData) {
+  if (env.refines) env.refines->cancelAndWait();
   std::filesystem::path dir = ModelsDirectory(Path(bundled), Path(downloaded));
   auto lm = std::make_shared<Lexicon>();
   lm->loadLanguageModel(Utf8(dir / "data.txt").c_str());
@@ -107,39 +110,102 @@ bool UseNewestModels(Environment& env, const std::string& bundled, const std::st
     }
   }
   env.japanesePath = Utf8(Path(bundled) / "japanese.txt");  // likewise, and read when 日 is first switched to
-  auto bigram = std::make_shared<Bigram>();
-  auto chars = std::make_shared<CharModel>();
   env.lm = lm;
-  env.bigram = bigram->load(Utf8(dir / "bigram.bin")) ? bigram : nullptr;
-  env.chars = chars->load(Utf8(dir / "chars.bin")) ? chars : nullptr;
-  // Optional: the bundled one serves when the newest release lacks it, or has one of the other direction.
-  // Keep reward.bin and pkbpe.bin paired with the same release directory as sentence.bin so a downloaded release
-  // never mixes with bundled weights from a different training run.
-  std::filesystem::path sentenceDir = dir;
-  auto loadSentences = [&](const char* file, bool bidirectional) -> std::shared_ptr<SentenceModel> {
-    for (const std::filesystem::path& from : {dir, Path(bundled)}) {
-      auto model = std::make_shared<SentenceModel>();
-      if (model->load(Utf8(from / file)) && (bidirectional ? model->isBidirectional() : model->isCausal())) {
-        if (!bidirectional) sentenceDir = from;
-        return model;
+  env.shanjieLm = nullptr;
+
+  // Check if a third-party selection model is requested and installed.
+  bool loadedThirdParty = false;
+  const std::filesystem::path userDataDir =
+      !userData.empty() ? Path(userData) : (!downloaded.empty() ? Path(downloaded).parent_path() : std::filesystem::path());
+  if (env.settings &&
+      env.settings->get(Setting::kSelectionModel) == static_cast<int>(ThirdPartyModels::SelectionModel::kShanjie) &&
+      !userDataDir.empty()) {
+    try {
+      const std::filesystem::path shanjieDir = ThirdPartyModels::FindInstalledShanjie(userDataDir);
+      if (!shanjieDir.empty()) {
+        std::error_code sjEc;
+        const bool hasBigram = std::filesystem::is_regular_file(shanjieDir / "bigram.sjlm", sjEc);
+        const bool hasTiny = std::filesystem::is_regular_file(shanjieDir / "tinylm.sjtl", sjEc);
+        std::shared_ptr<ShanjieLm> sjLm;
+        if (hasBigram) {
+          auto candidate = std::make_shared<ShanjieLm>();
+          if (candidate->loadDirectory(Utf8(shanjieDir))) sjLm = std::move(candidate);
+        }
+        // If bigram.sjlm is present and failed to load (e.g. corrupt/truncated companion), do NOT pair
+        // an unmatched tinylm.sjtl with Project Key's built-in n-grams: fall back cleanly to built-in models.
+        if (hasBigram && sjLm) {
+          std::shared_ptr<SentenceModel> sjTiny;
+          if (hasTiny) {
+            auto candidate = std::make_shared<SentenceModel>();
+            if (candidate->load(Utf8(shanjieDir / "tinylm.sjtl")) && candidate->isShanjie() &&
+                candidate->matchesShanjieLm(sjLm->modelSha(), sjLm->knSha())) {
+              sjTiny = std::move(candidate);
+            }
+          }
+          env.shanjieLm = std::move(sjLm);
+          env.bigram = nullptr;
+          env.chars = nullptr;
+          env.sentences = std::move(sjTiny);
+          env.bidirectional = nullptr;
+          env.reward = nullptr;
+          env.pkbpe = nullptr;
+          loadedThirdParty = true;
+        } else if (!hasBigram && hasTiny) {
+          auto candidate = std::make_shared<SentenceModel>();
+          if (candidate->load(Utf8(shanjieDir / "tinylm.sjtl")) && candidate->isShanjie()) {
+            // Standalone tinylm.sjtl imported without bigram.sjlm: keep Project Key's n-gram models and swap the sentence model.
+            auto bigram = std::make_shared<Bigram>();
+            auto chars = std::make_shared<CharModel>();
+            env.bigram = bigram->load(Utf8(dir / "bigram.bin")) ? bigram : nullptr;
+            env.chars = chars->load(Utf8(dir / "chars.bin")) ? chars : nullptr;
+            env.sentences = std::move(candidate);
+            env.bidirectional = nullptr;
+            env.reward = nullptr;
+            env.pkbpe = nullptr;
+            loadedThirdParty = true;
+          }
+        }
       }
-    }
-    return nullptr;
-  };
-  env.sentences = loadSentences("sentence.bin", false);
-  env.bidirectional = loadSentences("bidir.bin", true);
-  env.reward = nullptr;
-  {
-    auto model = std::make_shared<SentenceModel>();
-    if (model->load(Utf8(sentenceDir / "reward.bin")) && model->isRewardReranker()) {
-      env.reward = std::move(model);
+    } catch (...) {
+      env.shanjieLm = nullptr;
+      loadedThirdParty = false;
     }
   }
-  env.pkbpe = nullptr;
-  {
-    auto model = std::make_shared<PKBPEModel>();
-    if (model->load(Utf8(sentenceDir / "pkbpe.bin"))) {
-      env.pkbpe = std::move(model);
+
+  if (!loadedThirdParty) {
+    auto bigram = std::make_shared<Bigram>();
+    auto chars = std::make_shared<CharModel>();
+    env.bigram = bigram->load(Utf8(dir / "bigram.bin")) ? bigram : nullptr;
+    env.chars = chars->load(Utf8(dir / "chars.bin")) ? chars : nullptr;
+    // Optional: the bundled one serves when the newest release lacks it, or has one of the other direction.
+    // Keep reward.bin and pkbpe.bin paired with the same release directory as sentence.bin so a downloaded release
+    // never mixes with bundled weights from a different training run.
+    std::filesystem::path sentenceDir = dir;
+    auto loadSentences = [&](const char* file, bool bidirectional) -> std::shared_ptr<SentenceModel> {
+      for (const std::filesystem::path& from : {dir, Path(bundled)}) {
+        auto model = std::make_shared<SentenceModel>();
+        if (model->load(Utf8(from / file)) && (bidirectional ? model->isBidirectional() : model->isCausal())) {
+          if (!bidirectional) sentenceDir = from;
+          return model;
+        }
+      }
+      return nullptr;
+    };
+    env.sentences = loadSentences("sentence.bin", false);
+    env.bidirectional = loadSentences("bidir.bin", true);
+    env.reward = nullptr;
+    {
+      auto model = std::make_shared<SentenceModel>();
+      if (model->load(Utf8(sentenceDir / "reward.bin")) && model->isRewardReranker()) {
+        env.reward = std::move(model);
+      }
+    }
+    env.pkbpe = nullptr;
+    {
+      auto model = std::make_shared<PKBPEModel>();
+      if (model->load(Utf8(sentenceDir / "pkbpe.bin"))) {
+        env.pkbpe = std::move(model);
+      }
     }
   }
   FileReads::DropCache();  // what the loads read; typing reads its own
@@ -162,6 +228,7 @@ bool UseNewestModels(Environment& env, const std::string& bundled, const std::st
 void ReleaseModelPages(const Environment& env) {
   if (env.lm) env.lm->releasePages();
   if (env.bigram) env.bigram->releasePages();
+  if (env.shanjieLm) env.shanjieLm->releasePages();
   if (env.chars) env.chars->releasePages();
   if (env.sentences) env.sentences->releasePages();
   if (env.bidirectional) env.bidirectional->releasePages();

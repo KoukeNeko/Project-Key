@@ -133,7 +133,7 @@ class LatticeDecoder::Walk {
   PairLookup lookupPair(uint32_t second, uint32_t word, double unigramTerm, double noPairScore) const;
   double scoreWithPair(uint32_t first, uint32_t second, uint32_t word, const PairLookup& pair, double unigramTerm) const;
   double score(uint32_t first, uint32_t second, uint32_t word, double unigramScore) const {
-    return decoder_.bigram_ ? decoder_.wordScore(first, second, word, unigramScore) : unigramScore;
+    return decoder_.hasNgram() ? decoder_.wordScore(first, second, word, unigramScore) : unigramScore;
   }
   double charLogP(uint32_t first, uint32_t second, uint32_t next) const;
   double charTailLogP(uint32_t lastChar, const InlineChars& chars) const;
@@ -167,6 +167,7 @@ class LatticeDecoder::Walk {
 
   bool isTonelessSingle(const Choice& choice) const;
   uint32_t idOf(const std::string& value) const {
+    if (decoder_.shanjieLm_) return decoder_.shanjieLm_->id(value).value_or(kNoWord);
     return decoder_.bigram_ ? decoder_.bigram_->id(value).value_or(kNoWord) : kNoWord;
   }
   uint32_t surfaceId(const std::string& value) {

@@ -20,6 +20,7 @@
 #include "common/ScratchBuffer.h"
 #include "model/PKBPEModel.h"
 #include "model/SentenceModel.h"
+#include "model/ShanjieLm.h"
 #include "model/UserChoices.h"
 #include "UserOverrideModel.h"
 #include "gramambular2/language_model.h"
@@ -166,6 +167,17 @@ class LatticeDecoder {
   void setBidirectionalModel(std::shared_ptr<const SentenceModel> bidirectional);
   void setRewardModel(std::shared_ptr<const SentenceModel> reward);
   void setPKBPEModel(std::shared_ptr<const PKBPEModel> pkbpe);
+  void setShanjieLm(std::shared_ptr<const ShanjieLm> shanjieLm);
+  const std::shared_ptr<const ShanjieLm>& shanjieLm() const { return shanjieLm_; }
+  bool hasNgram() const { return shanjieLm_ || bigram_; }
+  uint32_t ngramId(const std::string& value) const {
+    if (shanjieLm_) return shanjieLm_->id(value).value_or(UINT32_MAX);
+    return bigram_ ? bigram_->id(value).value_or(UINT32_MAX) : UINT32_MAX;
+  }
+  void releaseNgramPages() const {
+    if (bigram_) bigram_->releasePages();
+    if (shanjieLm_) shanjieLm_->releasePages();
+  }
   const std::string& rawTextBefore() const { return rawTextBefore_; }
   void setDeferredRerank(bool deferred) { deferRerank_ = deferred; }
   void setUserChoices(std::shared_ptr<UserChoices> userChoices);
@@ -220,7 +232,10 @@ class LatticeDecoder {
   };
 
   bool scoresChars() const { return chars_ || personal_; }
-  double sentenceWeight() const { return profile_ == DecodeProfile::kChat ? kChatSentenceWeight : kSentenceWeight; }
+  double sentenceWeight() const {
+    if (shanjieLm_ && sentences_ && sentences_->isShanjie()) return sentences_->shanjieAlpha();
+    return profile_ == DecodeProfile::kChat ? kChatSentenceWeight : kSentenceWeight;
+  }
 
   // The steps of decode().
   std::vector<uint32_t> tokensBefore(const SentenceModel& model) const;
@@ -249,6 +264,7 @@ class LatticeDecoder {
   std::shared_ptr<const SentenceModel> bidirectional_;
   std::shared_ptr<const SentenceModel> reward_;
   std::shared_ptr<const PKBPEModel> pkbpe_;
+  std::shared_ptr<const ShanjieLm> shanjieLm_;
   std::string rawTextBefore_;
   bool deferRerank_ = false;
   bool refinePending_ = false;

@@ -166,8 +166,12 @@ void SentenceModel::releaseComposedPages() const {
 #if PK_USE_APPLE_ACCELERATE
 namespace {
 // The rows of weight from `from` on, count of them, as floats: what cblas_sgemm reads.
-void Widen(const uint16_t* fp16, const int8_t* int8, const uint8_t* q4, const std::vector<float>& scales,
-           int cols, int from, int count, float* dst) {
+void Widen(const float* fp32, const uint16_t* fp16, const int8_t* int8, const uint8_t* q4,
+           const std::vector<float>& scales, int cols, int from, int count, float* dst) {
+  if (fp32) {
+    std::memcpy(dst, fp32 + static_cast<size_t>(from) * cols, static_cast<size_t>(count) * cols * sizeof(float));
+    return;
+  }
   if (fp16) {
     WidenFp16Row(fp16 + static_cast<size_t>(from) * cols, dst, count * cols);
     return;
@@ -380,11 +384,277 @@ bool SentenceModel::loadQuantized(const uint8_t* base, size_t size, bool q4) {
   return true;
 }
 
+bool SentenceModel::matchesShanjieLm(const Sha256::Digest& ngSha, const std::optional<Sha256::Digest>& knSha) const {
+  if (!isShanjie_) return false;
+  if (shanjieNgSha_ != ngSha) return false;
+  if (shanjieKnSha_.has_value() != knSha.has_value()) return false;
+  if (shanjieKnSha_.has_value() && *shanjieKnSha_ != *knSha) return false;
+  return true;
+}
+
+bool SentenceModel::loadSjtl(const uint8_t* base, size_t size) {
+  constexpr size_t kMaxSjtlFile = 64u * 1024u * 1024u;
+  constexpr double kMaxDelta = 1000.0;
+  if (size < 100 || size > kMaxSjtlFile) return false;
+
+  auto u32At = [&](size_t at) -> uint32_t {
+    uint32_t v = 0;
+    std::memcpy(&v, base + at, sizeof v);
+    return v;
+  };
+  auto f64At = [&](size_t at) -> double {
+    double v = 0.0;
+    std::memcpy(&v, base + at, sizeof v);
+    return v;
+  };
+
+  if (std::memcmp(base, "SJTL000", 7) != 0 || base[7] < '1' || base[7] > '7') return false;
+  const uint32_t magicVer = static_cast<uint32_t>(base[7] - '0');
+  const uint32_t version = u32At(8);
+  if (version != magicVer) return false;
+
+  size_t headerLen = 100;
+  if (version == 2) headerLen = 116;
+  else if (version == 3) headerLen = 212;
+  else if (version == 4) headerLen = 244;
+  else if (version == 5) headerLen = 248;
+  else if (version >= 6) headerLen = 256;
+  if (size < headerLen) return false;
+
+  const uint32_t wtype = u32At(12);
+  const uint32_t layersU = u32At(16);
+  const uint32_t headsU = u32At(20);
+  const uint32_t embdU = u32At(24);
+  const uint32_t contextU = u32At(28);
+  const uint32_t vocabU = u32At(32);
+  if (wtype > 1 || layersU == 0 || layersU > 64 || headsU == 0 || embdU == 0 || embdU > 2048 ||
+      (embdU % headsU) != 0 || contextU < 2 || contextU > 1024 || vocabU < 3 || vocabU > 65536) {
+    return false;
+  }
+
+  const double chatDelta = version >= 2 ? f64At(100) : 0.0;
+  const double formalDelta = version >= 2 ? f64At(108) : 0.0;
+  const double chatAlpha = f64At(36), chatTau = f64At(44);
+  const double formalAlpha = f64At(52), formalTau = f64At(60);
+  auto validParams = [&](double alpha, double tau, double delta) {
+    return std::isfinite(alpha) && !std::isnan(tau) && delta >= 0.0 && delta <= kMaxDelta;
+  };
+  if (!validParams(chatAlpha, chatTau, chatDelta) || !validParams(formalAlpha, formalTau, formalDelta)) return false;
+  if (version >= 3) {
+    for (size_t off : {size_t{116}, size_t{140}, size_t{164}, size_t{188}}) {
+      if (!validParams(f64At(off), f64At(off + 8), f64At(off + 16))) return false;
+    }
+  }
+
+  int leftLen = 0;
+  if (version >= 5) {
+    const uint32_t l = u32At(244);
+    if (l == 0 || l > contextU - 2) return false;
+    leftLen = static_cast<int>(l);
+  }
+
+  bool hasSep = false, hasEos = false;
+  int boundaryK = 0;
+  if (version == 6) {
+    const uint32_t flags = u32At(248);
+    const uint32_t k = u32At(252);
+    if (flags == 0) {
+      if (k != 0) return false;
+    } else if (flags == 1) {
+      if (k == 0 || k > contextU - 2) return false;
+      hasSep = true;
+      boundaryK = static_cast<int>(k);
+    } else {
+      return false;
+    }
+  } else if (version == 7) {
+    const uint32_t flags = u32At(248);
+    const uint32_t k = u32At(252);
+    if (flags != 3u || k == 0 || k > contextU - 2) return false;
+    hasSep = true;
+    hasEos = true;
+    boundaryK = static_cast<int>(k);
+  }
+
+  const uint32_t specials = 3u + (hasSep ? 1u : 0u) + (hasEos ? 1u : 0u);
+  if (vocabU < specials) return false;
+  const uint32_t nChars = vocabU - specials;
+  const bool int8 = (wtype == 1);
+
+  // Exact file length check in 64-bit arithmetic (matches tinylm.rs sjtl_len).
+  auto matBytes = [&](uint64_t r, uint64_t c) -> uint64_t {
+    return int8 ? (r * c + r * 4ULL) : (r * c * 4ULL);
+  };
+  const uint64_t d64 = embdU;
+  const uint64_t layerBytes =
+      4ULL * d64 * 4ULL + matBytes(d64, 3ULL * d64) + 3ULL * d64 * 4ULL + matBytes(d64, d64) + d64 * 4ULL +
+      matBytes(d64, 4ULL * d64) + 4ULL * d64 * 4ULL + matBytes(4ULL * d64, d64) + d64 * 4ULL;
+  const uint64_t expectedSize = static_cast<uint64_t>(headerLen) + static_cast<uint64_t>(nChars) * 4ULL +
+                                matBytes(vocabU, d64) + matBytes(contextU, d64) + 2ULL * d64 * 4ULL +
+                                static_cast<uint64_t>(layersU) * layerBytes;
+  if (expectedSize != static_cast<uint64_t>(size)) return false;
+
+  std::vector<uint32_t> codePoints(vocabU, 0);
+  for (uint32_t i = 0; i < nChars; ++i) {
+    uint32_t cp = u32At(headerLen + static_cast<size_t>(i) * 4);
+    if (cp == 0 || cp > 0x10FFFFu || (cp >= 0xD800u && cp <= 0xDFFFu)) return false;
+    codePoints[3 + i] = cp;
+  }
+
+  size_t offset = headerLen + static_cast<size_t>(nChars) * 4;
+  bool ok = true;
+  auto takeFloatVec = [&](size_t count) -> std::vector<float> {
+    size_t bytes = count * sizeof(float);
+    if (!ok || bytes > size - offset) {
+      ok = false;
+      return {};
+    }
+    std::vector<float> values(count);
+    std::memcpy(values.data(), base + offset, bytes);
+    offset += bytes;
+    for (float v : values) {
+      if (!std::isfinite(v)) {
+        ok = false;
+        return {};
+      }
+    }
+    return values;
+  };
+  auto takeScales = [&](size_t rows) -> std::vector<float> {
+    std::vector<float> scales = takeFloatVec(rows);
+    for (float s : scales) {
+      if (!std::isfinite(128.0f * s)) {
+        ok = false;
+        return {};
+      }
+    }
+    return scales;
+  };
+  auto takeSjtlMatrix = [&](int rows, int cols) -> WeightMatrix {
+    WeightMatrix m;
+    m.rows = rows;
+    m.cols = cols;
+    if (int8) {
+      size_t bytes = static_cast<size_t>(rows) * static_cast<size_t>(cols);
+      if (!ok || bytes > size - offset) {
+        ok = false;
+        return {};
+      }
+      m.fileOffset = offset;
+      m.int8 = reinterpret_cast<const int8_t*>(base + offset);
+      offset += bytes;
+      m.scales = takeScales(static_cast<size_t>(rows));
+    } else {
+      size_t bytes = static_cast<size_t>(rows) * static_cast<size_t>(cols) * sizeof(float);
+      if (!ok || bytes > size - offset) {
+        ok = false;
+        return {};
+      }
+      m.fileOffset = offset;
+      m.fp32 = reinterpret_cast<const float*>(base + offset);
+      for (size_t i = 0; i < static_cast<size_t>(rows) * static_cast<size_t>(cols); ++i) {
+        if (!std::isfinite(m.fp32[i])) {
+          ok = false;
+          return {};
+        }
+      }
+      offset += bytes;
+    }
+    return m;
+  };
+  auto takeDenseMatrix = [&](int rows, int cols) -> std::vector<float> {
+    if (!int8) return takeFloatVec(static_cast<size_t>(rows) * static_cast<size_t>(cols));
+    size_t bytes = static_cast<size_t>(rows) * static_cast<size_t>(cols);
+    if (!ok || bytes > size - offset) {
+      ok = false;
+      return {};
+    }
+    const int8_t* raw = reinterpret_cast<const int8_t*>(base + offset);
+    offset += bytes;
+    std::vector<float> scales = takeScales(static_cast<size_t>(rows));
+    if (!ok) return {};
+    std::vector<float> out(bytes);
+    for (int r = 0; r < rows; ++r) {
+      DequantizeInt8Row(raw + static_cast<size_t>(r) * cols, scales[static_cast<size_t>(r)],
+                        out.data() + static_cast<size_t>(r) * cols, cols);
+    }
+    return out;
+  };
+
+  const int vocab = static_cast<int>(vocabU);
+  const int layers = static_cast<int>(layersU);
+  const int heads = static_cast<int>(headsU);
+  const int embd = static_cast<int>(embdU);
+  const int context = static_cast<int>(contextU);
+  const size_t e = static_cast<size_t>(embd);
+
+  // SJTL tensor order: emb, pos, lnf_w, lnf_b, then per-layer tensors.
+  tokenEmbedding_ = takeSjtlMatrix(vocab, embd);
+  positionEmbedding_ = takeDenseMatrix(context, embd);
+  lnfW_ = takeFloatVec(e);
+  lnfB_ = takeFloatVec(e);
+  blocks_.clear();
+  blocks_.reserve(static_cast<size_t>(layers));
+  for (int l = 0; l < layers && ok; ++l) {
+    Layer layer;
+    layer.ln1w = takeFloatVec(e);
+    layer.ln1b = takeFloatVec(e);
+    layer.attnW = takeSjtlMatrix(embd, 3 * embd);
+    layer.attnB = takeFloatVec(3 * e);
+    layer.projW = takeSjtlMatrix(embd, embd);
+    layer.projB = takeFloatVec(e);
+    layer.ln2w = takeFloatVec(e);
+    layer.ln2b = takeFloatVec(e);
+    layer.fcW = takeSjtlMatrix(embd, 4 * embd);
+    layer.fcB = takeFloatVec(4 * e);
+    layer.fcProjW = takeSjtlMatrix(4 * embd, embd);
+    layer.fcProjB = takeFloatVec(e);
+    blocks_.push_back(std::move(layer));
+  }
+  if (!ok || offset != size) return false;
+
+  indexTokens(codePoints);
+  vocab_ = vocab;
+  heads_ = heads;
+  embd_ = embd;
+  context_ = context;
+  layers_ = layers;
+  formatVersion_ = 100u + version;  // distinct from PKSM/PKBM versions
+  flags_ = 0;
+  selfNormLogZ_ = 0.0f;
+  isShanjie_ = true;
+  sepToken_ = hasSep ? (hasEos ? vocabU - 2u : vocabU - 1u) : kUnknownToken;
+  endToken_ = hasEos ? (vocabU - 1u) : UINT32_MAX;
+  shanjieLeftLen_ = leftLen;
+  shanjieBoundaryK_ = boundaryK;
+  shanjieAlpha_ = chatAlpha;
+  shanjieTau_ = chatTau;
+  shanjieDelta_ = chatDelta;
+  std::memcpy(shanjieNgSha_.data(), base + 68, 32);
+  shanjieKnSha_.reset();
+  if (version >= 4) {
+    Sha256::Digest kn{};
+    std::memcpy(kn.data(), base + 212, 32);
+    if (std::any_of(kn.begin(), kn.end(), [](uint8_t b) { return b != 0; })) shanjieKnSha_ = kn;
+  }
+  return true;
+}
+
 bool SentenceModel::load(const std::string& path) {
   layers_ = 0;
   formatVersion_ = 0;
   flags_ = 0;
   selfNormLogZ_ = 0.0f;
+  sepToken_ = kEndToken;
+  endToken_ = kEndToken;
+  isShanjie_ = false;
+  shanjieLeftLen_ = 0;
+  shanjieBoundaryK_ = 0;
+  shanjieAlpha_ = 1.4;
+  shanjieTau_ = 3.0;
+  shanjieDelta_ = 0.0;
+  shanjieNgSha_ = {};
+  shanjieKnSha_.reset();
   bidir_.reset();
   std::vector<uint16_t>().swap(hanIds_);
   ids_.clear();
@@ -439,6 +709,8 @@ bool SentenceModel::load(const std::string& path) {
       loaded = loadPkbm(base, fileLength_, /*q4=*/true, /*hasPhonetic=*/true, /*isReward=*/false);
     } else if (std::memcmp(base, kMagicPkrr, sizeof(kMagicPkrr)) == 0) {
       loaded = loadPkbm(base, fileLength_, /*q4=*/true, /*hasPhonetic=*/false, /*isReward=*/true);
+    } else if (fileLength_ >= 8 && std::memcmp(base, "SJTL000", 7) == 0 && base[7] >= '1' && base[7] <= '7') {
+      loaded = loadSjtl(base, fileLength_);
     }
   }
   if (loaded && isCausal()) loaded = computeRoot();
@@ -504,9 +776,27 @@ std::optional<std::vector<uint32_t>> SentenceModel::encode(const std::vector<uin
 
 namespace {
 
-void MatMulColsRange(const float* x, int rows, int in, int out, const uint16_t* fp16, const int8_t* int8,
-                     const float* scales, const float* bias, float* y, int from, int to) {
+void MatMulColsRange(const float* x, int rows, int in, int out, const float* fp32, const uint16_t* fp16,
+                     const int8_t* int8, const float* scales, const float* bias, float* y, int from, int to) {
   if (from >= to) return;
+  if (fp32) {
+    constexpr int kBlock = 64;
+    for (int blockFrom = from; blockFrom < to; blockFrom += kBlock) {
+      int blockTo = std::min(to, blockFrom + kBlock);
+      int width = blockTo - blockFrom;
+      for (int b = 0; b < rows; b++) {
+        std::memcpy(y + static_cast<size_t>(b) * out + blockFrom, bias + blockFrom,
+                    static_cast<size_t>(width) * sizeof(float));
+      }
+      for (int k = 0; k < in; k++) {
+        const float* wrow = fp32 + static_cast<size_t>(k) * out + blockFrom;
+        for (int b = 0; b < rows; b++) {
+          AddScaled(y + static_cast<size_t>(b) * out + blockFrom, wrow, x[static_cast<size_t>(b) * in + k], width);
+        }
+      }
+    }
+    return;
+  }
 #if PK_X86_SIMD
   const CpuFeatures& cpu = X86Features();
   if (fp16 && cpu.avx2Fma && cpu.f16c) {
@@ -548,9 +838,19 @@ void MatMulColsRange(const float* x, int rows, int in, int out, const uint16_t* 
   }
 }
 
-void MatMulTransposedRange(const float* x, int rows, int in, int out, const uint16_t* fp16Slice,
+void MatMulTransposedRange(const float* x, int rows, int in, int out, const float* fp32Slice, const uint16_t* fp16Slice,
                            const int8_t* int8Slice, const float* scalesSlice, float* y, int from, int to) {
   if (from >= to) return;
+  if (fp32Slice) {
+    for (int v = from; v < to; v++) {
+      const float* wrow = fp32Slice + static_cast<size_t>(v) * in;
+      for (int b = 0; b < rows; b++) {
+        const float* xb = x + static_cast<size_t>(b) * in;
+        y[static_cast<size_t>(b) * out + v] = DotProduct(xb, wrow, in);
+      }
+    }
+    return;
+  }
 #if PK_X86_SIMD
   const CpuFeatures& cpu = X86Features();
   if (fp16Slice && cpu.avx2Fma && cpu.f16c) {
@@ -587,13 +887,15 @@ void MatMulTransposedRange(const float* x, int rows, int in, int out, const uint
 
 std::pair<size_t, size_t> SentenceModel::weightByteRange(const WeightMatrix& w) const {
   const size_t from = readStream_ ? static_cast<size_t>(w.fileOffset)
-                                  : static_cast<size_t>((w.fp16 ? reinterpret_cast<const char*>(w.fp16)
-                                                                : w.q4 ? reinterpret_cast<const char*>(w.q4)
-                                                                       : reinterpret_cast<const char*>(w.int8)) -
+                                  : static_cast<size_t>((w.fp32 ? reinterpret_cast<const char*>(w.fp32)
+                                                                : w.fp16 ? reinterpret_cast<const char*>(w.fp16)
+                                                                         : w.q4 ? reinterpret_cast<const char*>(w.q4)
+                                                                                : reinterpret_cast<const char*>(w.int8)) -
                                                         file_.data());
-  const size_t bytes = w.fp16 ? static_cast<size_t>(w.rows) * w.cols * sizeof(uint16_t)
-                              : (w.q4 || w.isQ4) ? static_cast<size_t>(w.rows) * static_cast<size_t>(w.cols >> 5) * kQ4BlockBytes
-                                                 : static_cast<size_t>(w.rows) * w.cols * sizeof(int8_t);
+  const size_t bytes = w.fp32 ? static_cast<size_t>(w.rows) * w.cols * sizeof(float)
+                              : w.fp16 ? static_cast<size_t>(w.rows) * w.cols * sizeof(uint16_t)
+                                       : (w.q4 || w.isQ4) ? static_cast<size_t>(w.rows) * static_cast<size_t>(w.cols >> 5) * kQ4BlockBytes
+                                                          : static_cast<size_t>(w.rows) * w.cols * sizeof(int8_t);
   return {from, from + bytes};
 }
 
@@ -668,7 +970,7 @@ void SentenceModel::matMulColsRange(const float* x, int rows, int in, int out, c
     MatMulColsRangeQ4(x, rows, in, out, weight.q4, bias.data(), y, from, to);
   } else {
     const float* scales = weight.scales.empty() ? nullptr : weight.scales.data();
-    MatMulColsRange(x, rows, in, out, weight.fp16, weight.int8, scales, bias.data(), y, from, to);
+    MatMulColsRange(x, rows, in, out, weight.fp32, weight.fp16, weight.int8, scales, bias.data(), y, from, to);
   }
 }
 
@@ -683,7 +985,7 @@ void SentenceModel::matMul(const float* x, int rows, const WeightMatrix& weight,
       const int chunk = std::max(1, static_cast<int>(scratch->size()) / out);
       for (int from = 0; from < in; from += chunk) {
         int count = std::min(chunk, in - from);
-        Widen(weight.fp16, weight.int8, weight.q4, weight.scales, out, from, count, w);
+        Widen(weight.fp32, weight.fp16, weight.int8, weight.q4, weight.scales, out, from, count, w);
         cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans, rows, out, count, 1.0f, x + from, in, w, out,
                     from == 0 ? 0.0f : 1.0f, y, out);
       }
@@ -717,7 +1019,7 @@ void SentenceModel::matMulTransposedSlice(const float* x, int rows, const Weight
       const int chunk = std::max(1, static_cast<int>(scratch->size()) / in);
       for (int off = 0; off < out; off += chunk) {
         int count = std::min(chunk, out - off);
-        Widen(weight.fp16, weight.int8, weight.q4, weight.scales, in, fromRow + off, count, w);
+        Widen(weight.fp32, weight.fp16, weight.int8, weight.q4, weight.scales, in, fromRow + off, count, w);
         cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans, rows, count, in, 1.0f, x, in, w, in, 0.0f, y + off, out);
       }
       return;
@@ -728,12 +1030,13 @@ void SentenceModel::matMulTransposedSlice(const float* x, int rows, const Weight
 #endif
   constexpr int kVocabBlock = 256;
   int blocks = (out + kVocabBlock - 1) / kVocabBlock;
+  const float* fp32Slice = weight.fp32 ? weight.fp32 + static_cast<size_t>(fromRow) * in : nullptr;
   const uint16_t* fp16Slice = weight.fp16 ? weight.fp16 + static_cast<size_t>(fromRow) * in : nullptr;
   const int8_t* int8Slice = weight.int8 ? weight.int8 + static_cast<size_t>(fromRow) * in : nullptr;
   const float* scalesSlice = weight.scales.empty() ? nullptr : weight.scales.data() + fromRow;
   Pool::Shared().run(blocks, [&](int block) {
     int from = block * kVocabBlock, to = std::min(out, from + kVocabBlock);
-    MatMulTransposedRange(x, rows, in, out, fp16Slice, int8Slice, scalesSlice, y, from, to);
+    MatMulTransposedRange(x, rows, in, out, fp32Slice, fp16Slice, int8Slice, scalesSlice, y, from, to);
   });
 }
 
@@ -862,7 +1165,9 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
   for (int r = 0; r < rows; r++) {
     const Node& node = *nodes[r];
     const float* tokPtr = nullptr;
-    if (tokenEmbedding_.fp16) {
+    if (tokenEmbedding_.fp32) {
+      tokPtr = tokenEmbedding_.fp32 + static_cast<size_t>(tokens[r]) * e;
+    } else if (tokenEmbedding_.fp16) {
       WidenFp16Row(tokenEmbedding_.fp16 + static_cast<size_t>(tokens[r]) * e, tokRow.data(), e);
       tokPtr = tokRow.data();
     } else {
@@ -1311,7 +1616,9 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
     // Stream tokenEmbedding in 4 slices (~2.5-4.5 MiB each) so peak RSS stays bounded.
     const int sliceSize = sliceSizeOuter;
     const size_t embBaseOff = weightByteRange(tokenEmbedding_).first;
-    const size_t embRowBytes = tokenEmbedding_.fp16 ? static_cast<size_t>(e) * sizeof(uint16_t) : static_cast<size_t>(e);
+    const size_t embRowBytes = tokenEmbedding_.fp32 ? static_cast<size_t>(e) * sizeof(float)
+                                                    : tokenEmbedding_.fp16 ? static_cast<size_t>(e) * sizeof(uint16_t)
+                                                                           : static_cast<size_t>(e);
     for (int sv = 0; sv < kRunVocabSlices; ++sv) {
       const int sBegin = sv * sliceSize;
       const int sEnd = std::min(vocab_, sBegin + sliceSize);
@@ -1326,11 +1633,12 @@ bool SentenceModel::run(Node* const* nodes, const uint32_t* tokens, int rows, Ca
         float tileLogits[kRunRows * kVocabTile];
         for (int off = vFrom; off < vTo; off += kVocabTile) {
           const int count = std::min(kVocabTile, vTo - off);
+          const float* fp32Slice = tokenEmbedding_.fp32 ? tokenEmbedding_.fp32 + static_cast<size_t>(off) * e : nullptr;
           const uint16_t* fp16Slice = tokenEmbedding_.fp16 ? tokenEmbedding_.fp16 + static_cast<size_t>(off) * e : nullptr;
           const int8_t* int8Slice = readStream_ ? (embSlicePtr + static_cast<size_t>(off - sBegin) * e)
                                                 : (tokenEmbedding_.int8 ? tokenEmbedding_.int8 + static_cast<size_t>(off) * e : nullptr);
           const float* scalesSlice = tokenEmbedding_.scales.empty() ? nullptr : tokenEmbedding_.scales.data() + off;
-          MatMulTransposedRange(smInput, smCount, e, count, fp16Slice, int8Slice, scalesSlice, tileLogits, 0, count);
+          MatMulTransposedRange(smInput, smCount, e, count, fp32Slice, fp16Slice, int8Slice, scalesSlice, tileLogits, 0, count);
           for (int sr = 0; sr < smCount; sr++) {
             const float* logits = tileLogits + static_cast<size_t>(sr) * count;
             float most = logits[0];
@@ -1417,9 +1725,10 @@ bool SentenceModel::fillLogSum(Node& node, Cache& cache) const {
   double rowSum = 0.0;
   for (int from = 0; from < vocab_; from += kChunk) {
     const int count = std::min(kChunk, vocab_ - from);
+    const float* fp32Slice = tokenEmbedding_.fp32 ? tokenEmbedding_.fp32 + static_cast<size_t>(from) * e : nullptr;
     const uint16_t* fp16Slice = tokenEmbedding_.fp16 ? tokenEmbedding_.fp16 + static_cast<size_t>(from) * e : nullptr;
     const int8_t* int8Slice = nullptr;
-    if (!fp16Slice) {
+    if (!fp32Slice && !fp16Slice) {
       if (readStream_) {
         if (!pages_.readRange(chunkBuf.data(), static_cast<size_t>(count) * e,
                               static_cast<int64_t>(tokenEmbedding_.fileOffset) + static_cast<int64_t>(from) * e)) {
@@ -1431,7 +1740,7 @@ bool SentenceModel::fillLogSum(Node& node, Cache& cache) const {
       }
     }
     const float* scalesSlice = tokenEmbedding_.scales.empty() ? nullptr : tokenEmbedding_.scales.data() + from;
-    MatMulTransposedRange(nodeOut, 1, e, count, fp16Slice, int8Slice, scalesSlice, logits.data(), 0, count);
+    MatMulTransposedRange(nodeOut, 1, e, count, fp32Slice, fp16Slice, int8Slice, scalesSlice, logits.data(), 0, count);
     float most = logits[0];
     for (int v = 1; v < count; ++v) most = std::max(most, logits[v]);
     MergeLogSumExp(rowMax, rowSum, static_cast<double>(most), SumExpNeg(logits.data(), most, count));
@@ -1540,15 +1849,20 @@ std::vector<double> SentenceModel::log10Probabilities(const std::vector<std::vec
       const size_t s = order[scored];
       std::u32string prefix(1, kStart);
       double total = 0.0;
-      size_t usable = std::min(sentences[s].size(), static_cast<size_t>(context_) - 1);
-      for (size_t i = 0; i <= usable; i++) {
-        uint32_t next = i < usable ? sentences[s][i] : kEnd;
+      const bool scoreEnd = hasEndToken() && (!isShanjie_ || !sentences[s].empty());
+      const size_t maxTokens = static_cast<size_t>(context_) - (scoreEnd && isShanjie_ ? 2 : 1);
+      const size_t usable = std::min(sentences[s].size(), maxTokens);
+      const size_t steps = scoreEnd ? (usable + 1) : usable;
+      for (size_t i = 0; i < steps; i++) {
+        uint32_t next = i < usable ? sentences[s][i] : endToken_;
         if (i >= prefixSkip) {
           Node& node = cache.nodes.at(prefix);
           if (std::isnan(node.logSum) && !fillLogSum(node, cache)) return false;
           const float* nodeOut = outputSlab + static_cast<size_t>(node.slot) * embd_;
           float dot = 0.0f;
-          if (tokenEmbedding_.fp16) {
+          if (tokenEmbedding_.fp32) {
+            dot = DotProduct(nodeOut, tokenEmbedding_.fp32 + static_cast<size_t>(next) * embd_, embd_);
+          } else if (tokenEmbedding_.fp16) {
             WidenFp16Row(tokenEmbedding_.fp16 + static_cast<size_t>(next) * embd_, tokRow.data(), embd_);
             dot = DotProduct(nodeOut, tokRow.data(), embd_);
           } else {
@@ -1570,7 +1884,12 @@ std::vector<double> SentenceModel::log10Probabilities(const std::vector<std::vec
     const std::vector<uint32_t>& sentence = sentences[order[k]];
     std::u32string prefix(1, kStart);
     const Node* parent = nullptr;
-    for (size_t depth = 0, usable = std::min(sentence.size(), static_cast<size_t>(context_) - 1); depth <= usable; depth++) {
+    const bool scoreEnd = hasEndToken() && (!isShanjie_ || !sentence.empty());
+    const size_t maxTokens = static_cast<size_t>(context_) - (scoreEnd && isShanjie_ ? 2 : 1);
+    const size_t usable = std::min(sentence.size(), maxTokens);
+    if (usable == 0 && !scoreEnd) continue;
+    const size_t maxDepth = scoreEnd ? usable : (usable - 1);
+    for (size_t depth = 0; depth <= maxDepth; depth++) {
       if (depth > 0) prefix += static_cast<char32_t>(sentence[depth - 1]);
       auto [at, added] = cache.nodes.try_emplace(prefix);
       Node& node = at->second;
@@ -1625,7 +1944,8 @@ double SentenceModel::log10Next(const std::vector<uint32_t>& sentence, size_t le
 double SentenceModel::cachedLog10Bound(const std::vector<uint32_t>& sentence, Cache& cache, size_t prefixSkip) const {
   if (!isCausal() || (flags_ & kFlagSelfNormalized)) return std::numeric_limits<double>::infinity();
   root(cache);
-  const size_t usable = std::min(sentence.size(), static_cast<size_t>(context_ - 1));
+  const size_t maxTokens = static_cast<size_t>(context_ - (hasEndToken() && isShanjie_ ? 2 : 1));
+  const size_t usable = std::min(sentence.size(), maxTokens);
   std::u32string prefix(1, kStart);
   const size_t start = std::min(prefixSkip, usable);
   for (size_t i = 0; i < start; ++i) prefix += static_cast<char32_t>(sentence[i]);
@@ -1644,6 +1964,10 @@ double SentenceModel::cachedLog10Bound(const std::vector<uint32_t>& sentence, Ca
 }
 
 double SentenceModel::cachedNext(const Node& node, uint32_t token, Cache& cache) const {
+  const float* nodeOut = cache.outputSlab.data() + static_cast<size_t>(node.slot) * embd_;
+  if (tokenEmbedding_.fp32) {
+    return (DotProduct(nodeOut, tokenEmbedding_.fp32 + static_cast<size_t>(token) * embd_, embd_) - node.logSum) / std::log(10.0);
+  }
   cache.scratch.tokRow.resize(static_cast<size_t>(embd_));
   float* row = cache.scratch.tokRow.data();
   if (tokenEmbedding_.fp16) {
@@ -1651,7 +1975,6 @@ double SentenceModel::cachedNext(const Node& node, uint32_t token, Cache& cache)
   } else {
     if (!dequantizeInt8RowAt(tokenEmbedding_, token, row, cache.scratch.rawTok)) return std::nan("");
   }
-  const float* nodeOut = cache.outputSlab.data() + static_cast<size_t>(node.slot) * embd_;
   return (DotProduct(nodeOut, row, embd_) - node.logSum) / std::log(10.0);
 }
 
@@ -2431,8 +2754,8 @@ std::vector<std::vector<double>> SentenceModel::scoreMaskedQueries(
               const int8_t* int8Slice = readStream_ ? (embSlicePtrM + static_cast<size_t>(off - sliceBegin) * e)
                                                     : (tokenEmbedding_.int8 + static_cast<size_t>(off) * e);
               const float* scalesSlice = tokenEmbedding_.scales.data() + off;
-              MatMulTransposedRange(maskedA.data(), static_cast<int>(B), e, count, nullptr, int8Slice, scalesSlice,
-                                    tileLogits, 0, count);
+              MatMulTransposedRange(maskedA.data(), static_cast<int>(B), e, count, nullptr, nullptr, int8Slice,
+                                    scalesSlice, tileLogits, 0, count);
               for (size_t b = 0; b < B; ++b) {
                 float* logits = tileLogits + b * count;
                 for (int v = 0; v < count; ++v) logits[v] += head.outB[off + v];

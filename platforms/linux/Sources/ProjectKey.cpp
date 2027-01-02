@@ -153,6 +153,9 @@ enum class OcrActionChoice { Copy, CopyAndInsert, Insert };
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(OcrActionChoice, N_("複製到剪貼簿"), N_("複製並輸入至游標處"), N_("僅輸入至游標處"));
 enum class OcrEngineChoice { Native, Model };
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(OcrEngineChoice, N_("系統內建"), N_("本機離線模型"));
+// Setting::kSelectionModel (ThirdPartyModels::SelectionModel).
+enum class SelectionModelChoice { BuiltIn, Shanjie };
+FCITX_CONFIG_ENUM_NAME_WITH_I18N(SelectionModelChoice, N_("Project Key（內建）"), N_("善解輸入法（BopoMola）"));
 // Setting::kThemeColor, in Metrics::Colors::ThemeColor's order.
 enum class ThemeColor { Teal, Blue, Purple, Pink, Orange, Green, Graphite, System, Custom };
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(ThemeColor, N_("青綠"), N_("藍"), N_("紫"), N_("粉"), N_("橘"), N_("綠"), N_("石墨"), N_("跟隨系統"), N_("自訂"));
@@ -163,7 +166,8 @@ FCITX_CONFIG_ENUM_NAME_WITH_I18N(BadgeColor, N_("青綠"), N_("藍"), N_("紫"),
 
 // Switches to the newest of the installed models and those the settings windows downloaded.
 bool UseNewestModels(Environment& env) {
-  return UseNewestModels(env, PROJECTKEY_DATA_DIR, SettingsRows::DownloadedModels().string());
+  return UseNewestModels(env, PROJECTKEY_DATA_DIR, SettingsRows::DownloadedModels().string(),
+                         SettingsRows::UserData().string());
 }
 
 void EditUserFile(const std::string& name) {
@@ -305,6 +309,9 @@ FCITX_CONFIGURATION(
     fcitx::Option<bool> ocrQrCode{this, "OcrQrCode", "同時辨識 QR Code", DefaultFlag(Setting::kOcrQrCode)};
     fcitx::OptionWithAnnotation<OcrEngineChoice, OcrEngineChoiceI18NAnnotation> ocrEngine{
         this, "OcrEngine", "辨識引擎", static_cast<OcrEngineChoice>(Settings::DefaultValue(Setting::kOcrEngine))};
+    fcitx::OptionWithAnnotation<SelectionModelChoice, SelectionModelChoiceI18NAnnotation> selectionModel{
+        this, "SelectionModel", "選字模型來源",
+        static_cast<SelectionModelChoice>(Settings::DefaultValue(Setting::kSelectionModel))};
     // Held to dictate: a modifier alone, a key that types nothing, or a combination (Settings/Rows.h's RecordedKey).
     fcitx::Option<fcitx::Key, fcitx::KeyConstrain> dictationKey{
         this, "DictationKey", "語音輸入鍵", fcitx::Key(FcitxKey_Alt_R),
@@ -371,6 +378,7 @@ class ConfigSettings : public Settings {
       case Setting::kOcrKeepLineBreaks: return *config_.ocrKeepLineBreaks;
       case Setting::kOcrQrCode: return *config_.ocrQrCode;
       case Setting::kOcrEngine: return static_cast<int>(*config_.ocrEngine);
+      case Setting::kSelectionModel: return static_cast<int>(*config_.selectionModel);
       case Setting::kShowModeOnFocus: return *config_.showModeOnFocus;
       case Setting::kShowWidthFill: return *config_.showWidthFill;
       case Setting::kShowModeBadge: return *config_.showModeBadge;
@@ -1362,10 +1370,14 @@ class SettingsObject : public fcitx::dbus::ObjectVTable<SettingsObject> {
   void clearChoices() { ClearChoices(environment_, /*clearStats=*/false); }
   void clearAll(const std::string& token) { ClearChoices(environment_, SettingsRows::ConsumeClearAllToken(token)); }
   void resetSettings() {
+    const SelectionModelChoice prevModel = *config_.selectionModel;
     fcitx::RawConfig defaults;
     Config().save(defaults);
     config_.load(defaults);
     fcitx::safeSaveAsIni(config_, kConfigPath);
+    if (*config_.selectionModel != prevModel) {
+      if (!UseNewestModels(environment_)) FCITX_ERROR() << "Project Key: cannot reload selection models";
+    }
   }
   // Also after the advanced model was downloaded or removed.
   void reloadModels() {
@@ -1398,6 +1410,7 @@ class Engine : public fcitx::InputMethodEngineV2 {
     // Configure wide background batches before loading SentenceModel, whose computeRoot() initializes Pool::Shared().
     if (PrefixRefineEnabled()) SentenceModel::SetWorkerStart(nullptr, true);
     // The installed models, or newer ones the settings windows downloaded.
+    environment_.settings = &settings_;
     if (!UseNewestModels(environment_)) FCITX_ERROR() << "Project Key: cannot load " << PROJECTKEY_DATA_DIR << "/data.txt";
     loadUserData();
     SettingsRows::DiscardClearAllToken();
@@ -1646,15 +1659,25 @@ class Engine : public fcitx::InputMethodEngineV2 {
 
   const fcitx::Configuration* getConfig() const override { return &config_; }
   void setConfig(const fcitx::RawConfig& raw) override {
+    const SelectionModelChoice prevModel = *config_.selectionModel;
     config_.load(raw, true);
     fcitx::safeSaveAsIni(config_, kConfigPath);
+    if (*config_.selectionModel != prevModel) {
+      if (!UseNewestModels(environment_)) FCITX_ERROR() << "Project Key: cannot reload selection models";
+    }
     if (!settings_.flag(Setting::kEnglishMode)) environment_.englishMode = false;
     dictation_.turn(settings_.flag(Setting::kDictation));  // the settings windows' toggle
     if (fcitx::InputContext* ic = instance_->mostRecentInputContext(); ic && instance_->inputMethodEngine(ic) == this) {
       ic->updateUserInterface(fcitx::UserInterfaceComponent::StatusArea);
     }
   }
-  void reloadConfig() override { fcitx::readAsIni(config_, kConfigPath); }
+  void reloadConfig() override {
+    const SelectionModelChoice prevModel = *config_.selectionModel;
+    fcitx::readAsIni(config_, kConfigPath);
+    if (*config_.selectionModel != prevModel) {
+      if (!UseNewestModels(environment_)) FCITX_ERROR() << "Project Key: cannot reload selection models";
+    }
+  }
 
  private:
   void loadConfig() {

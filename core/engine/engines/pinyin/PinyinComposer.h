@@ -67,6 +67,7 @@ class PinyinComposer final : public IComposer {
   void setBidirectionalModel(std::shared_ptr<const SentenceModel> bidirectional) override;
   void setRewardModel(std::shared_ptr<const SentenceModel> reward) override;
   void setPKBPEModel(std::shared_ptr<const PKBPEModel> pkbpe) override;
+  void setShanjieLm(std::shared_ptr<const ShanjieLm> shanjieLm) override;
   void setDeferredRerank(bool deferred) override { decoder_.setDeferredRerank(deferred); }
   void setOpenWord(bool openWord) override { openWord_ = openWord; }
   bool refinePending() const override { return decoder_.refinePending(); }

@@ -212,7 +212,7 @@ bool GridComposer::forgetChoice(const Segment& segment, const std::string& value
 
 void GridComposer::releaseMemory() {
   if (!FileReads::kComposersKeepPages) {
-    if (bigram_) bigram_->releasePages();
+    decoder_.releaseNgramPages();
     if (lm_) lm_->releasePages();
   }
   FileReads::DropCache();

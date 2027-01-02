@@ -1504,6 +1504,21 @@ void SettingsWindow::BuildUpdates() {
   Bind(checkForUpdates, L"CheckForUpdates");
   Card models = AddCard(page, "選字模型", nullptr);
   CheckForReleases(ModelsRow(*this, models.slot));
+  Group(page, "第三方模型");
+  auto selectionModel = Combo({"Project Key（內建）", "善解輸入法（BopoMola）"});
+  AddCard(page, "選字模型來源", "切換內建選字模型或已安裝的第三方模型", selectionModel);
+  Bind(selectionModel, L"SelectionModel", 0);
+  selectionModel.SelectionChanged([this](auto&&, auto&&) {
+    if (!quiet_) SendToServer(Request::kReloadModels);
+  });
+  Card shanjieCard = AddCard(page, "善解輸入法（BopoMola）",
+                             "完整五檔模型（通語、辨類、承接、連文、會意，約 204 MB；CC BY-SA 4.0）");
+  SetupShanjieModelRow(*this, shanjieCard.slot, [this, selectionModel](bool installed) {
+    if (selectionModel.Items().Size() > 1) {
+      if (auto item = selectionModel.Items().GetAt(1).try_as<ComboBoxItem>()) item.IsEnabled(installed);
+    }
+    if (!installed && selectionModel.SelectedIndex() == 1) selectionModel.SelectedIndex(0);
+  });
   Group(page, "歷史更新紀錄");
   releaseHistory_ = StackPanel();
   releaseHistory_.Spacing(4);
@@ -1673,6 +1688,7 @@ fire_and_forget SettingsWindow::Restore() {
   quiet_ = true;
   for (auto& showDefault : showDefaults_) showDefault();
   quiet_ = false;
+  co_await SendToServer(Request::kReloadModels);  // switches back to built-in selection model on default reset
   co_await SendToServer(Request::kReloadSpeech);  // which drops dictation, off by default
   co_await SendToServer(Request::kReloadOcr);     // which drops OCR hotkey, off by default
   if (result != ContentDialogResult::Secondary) co_return;

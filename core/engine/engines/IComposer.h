@@ -78,6 +78,7 @@ class IComposer {
   virtual void setBidirectionalModel(std::shared_ptr<const SentenceModel>) {}
   virtual void setRewardModel(std::shared_ptr<const SentenceModel>) {}
   virtual void setPKBPEModel(std::shared_ptr<const PKBPEModel>) {}
+  virtual void setShanjieLm(std::shared_ptr<const ShanjieLm>) {}
   virtual void setDeferredRerank(bool deferred) = 0;
   // Whether a syllable still open is reranked with the rest: once a key, too much for the thread that takes the keys.
   virtual void setRerankOpen(bool) {}

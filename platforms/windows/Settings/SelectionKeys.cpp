@@ -5,6 +5,7 @@
 #include "common/SymbolKeyboard.h"
 #include "common/Utf8.h"
 #include "model/Models.h"
+#include "model/ThirdPartyModels.h"
 #include "ocr/OcrModel.h"
 
 // What is wrong with the keys, in UTF-8; null when they can pick.
@@ -102,4 +103,46 @@ extern "C" __declspec(dllexport) char* ModelsRequiredFiles() noexcept {
     joined += ProjectKey::kModelsRequiredFiles[i];
   }
   return Returned(joined);
+}
+
+// Third-party Shanjie (BopoMola) model pack manifest (core/engine/model/ThirdPartyModels.h),
+// line 0: rootFolder\tfolder\tversion, lines 1..N: file\turl\tsha256\tsize.
+extern "C" __declspec(dllexport) char* ShanjieModelManifest() noexcept {
+  std::string text = std::string(ProjectKey::ThirdPartyModels::kRootFolder) + '\t' +
+                     ProjectKey::ThirdPartyModels::kShanjieFolder + '\t' +
+                     ProjectKey::ThirdPartyModels::kShanjieVersion;
+  for (const auto& asset : ProjectKey::ThirdPartyModels::kShanjieAssets) {
+    text += '\n';
+    text += asset.file;
+    text += '\t';
+    text += asset.url;
+    text += '\t';
+    text += asset.sha256;
+    text += '\t';
+    text += std::to_string(asset.size);
+  }
+  return Returned(text);
+}
+
+extern "C" __declspec(dllexport) char* InstalledShanjieModelVersion(const wchar_t* userDataDir) noexcept {
+  if (!userDataDir) return Returned("");
+  try {
+    return Returned(ProjectKey::ThirdPartyModels::InstalledShanjieVersion(std::filesystem::path(userDataDir)));
+  } catch (...) {
+    return Returned("");
+  }
+}
+
+extern "C" __declspec(dllexport) char* ImportShanjieModelDir(const wchar_t* srcDir, const wchar_t* userDataDir) noexcept {
+  if (!srcDir || !userDataDir) return Returned("無效的路徑");
+  try {
+    std::string error;
+    if (ProjectKey::ThirdPartyModels::ImportShanjieDirectory(std::filesystem::path(srcDir),
+                                                             std::filesystem::path(userDataDir), error)) {
+      return Returned("");
+    }
+    return Returned(error.empty() ? "匯入失敗" : error);
+  } catch (...) {
+    return Returned("匯入失敗");
+  }
 }
