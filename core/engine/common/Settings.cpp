@@ -65,6 +65,7 @@ int Settings::DefaultValue(Setting setting) {
     case Setting::kOcrAction:
     case Setting::kOcrEngine:
     case Setting::kZhuyinKeys:
+    case Setting::kSelectionModel:
       return 0;
     case Setting::kControlPunctuation:
 #ifdef __APPLE__
@@ -183,6 +184,7 @@ const char* Settings::Name(Setting setting) {
     case Setting::kJapanesePrivate: return "JapanesePrivate";
     case Setting::kJapaneseTraditional: return "JapaneseTraditional";
     case Setting::kZhuyinKeys: return "ZhuyinKeys";
+    case Setting::kSelectionModel: return "SelectionModel";
     case Setting::kCount: break;
   }
   return "";

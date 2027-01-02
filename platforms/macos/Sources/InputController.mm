@@ -607,7 +607,8 @@ class Dictation {
 };
 
 bool LoadBundledModels(ProjectKey::Environment &env) {
-  return ProjectKey::UseNewestModels(env, NSBundle.mainBundle.resourcePath.fileSystemRepresentation, {});
+  const char *support = NSBundle.mainBundle.bundleIdentifier ? PKSupportDirectory().fileSystemRepresentation : "";
+  return ProjectKey::UseNewestModels(env, NSBundle.mainBundle.resourcePath.fileSystemRepresentation, {}, support ?: "");
 }
 
 // The release the background check found newer than this one, offered in the input menu; nil for none.
@@ -966,6 +967,8 @@ ProjectKey::Environment &SharedEnvironment() {
   static ProjectKey::Environment *environment = [] {
     [PKSettingsWindow registerDefaults];
     auto *env = new ProjectKey::Environment();
+    static DefaultsSettings settings;
+    env->settings = &settings;
     if (!LoadBundledModels(*env)) NSLog(@"Project Key: cannot load data.txt");
     env->userModel = ProjectKey::NewUserModel();
     // What the user typed, learned on this Mac only. Only the installed input method learns:
@@ -995,12 +998,11 @@ ProjectKey::Environment &SharedEnvironment() {
       }];
       [center addObserverForName:PKReloadModelsNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) {
         ProjectKey::DiagLog::Shared().record(ProjectKey::DiagEvent::kReloadModels);
+        if (!LoadBundledModels(*env)) NSLog(@"Project Key: cannot reload models");
         Dictation::Shared().sync(env->settings->flag(ProjectKey::Setting::kDictation));
       }];
       TabEventTap::Shared().startObservers();
     }
-    static DefaultsSettings settings;
-    env->settings = &settings;
     // Only the installed input method updates what is saved; the tests run without a bundle.
     if (NSBundle.mainBundle.bundleIdentifier) {
       ProjectKey::KeepKeyboardLayout(settings);

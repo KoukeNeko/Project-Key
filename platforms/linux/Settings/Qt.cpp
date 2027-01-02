@@ -1105,6 +1105,25 @@ class SettingsWindow {
     updatePrefs->addRow("選字模型：", models);
     CheckForModels(network, models);
 
+    QLabel* thirdPartyHeading = Bold("第三方模型");
+    thirdPartyHeading->setContentsMargins(0, thirdPartyHeading->fontMetrics().height(), 0, 0);
+    updatePrefs->addRow(thirdPartyHeading);
+    auto* modelSource = new QComboBox;
+    for (const char* label : kSelectionModelRow.shown) modelSource->addItem(Interface::Tr(label));
+    int currentSource = Text(config.value(kSelectionModelRow.key)) == "Shanjie" ? 1 : 0;
+    modelSource->setCurrentIndex(currentSource);
+    modelSource->setEnabled(available);
+    QObject::connect(modelSource, QOverload<int>::of(&QComboBox::currentIndexChanged), [this, modelSource](int index) {
+      if (index < 0 || index >= static_cast<int>(kSelectionModelRow.values.size())) return;
+      if (!WriteConfig(controller, kSelectionModelRow.key, kSelectionModelRow.values[index])) Unsaved(modelSource);
+    });
+    updatePrefs->addRow(QString("%1：").arg(Interface::Tr(kSelectionModelRow.title)), modelSource);
+    QWidget* shanjieRow = ShanjieModelRow(network, [modelSource, avail = available](bool installed) {
+      modelSource->setEnabled(avail && (installed || modelSource->currentIndex() != 0));
+      if (!installed && modelSource->currentIndex() == 1) modelSource->setCurrentIndex(0);
+    });
+    updatePrefs->addRow("善解輸入法（BopoMola）：", shanjieRow);
+
     QLabel* historyHeading = Bold("歷史更新紀錄");
     historyHeading->setContentsMargins(0, historyHeading->fontMetrics().height(), 0, 0);
     updatesColumn->addWidget(historyHeading);

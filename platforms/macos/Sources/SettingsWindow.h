@@ -87,6 +87,7 @@ FOUNDATION_EXPORT NSString *const PKOcrEngineKey;          // 辨識引擎 (OcrE
 FOUNDATION_EXPORT NSString *const PKTextSnippetsKey;       // 文字範本 (Setting::kTextSnippets)
 FOUNDATION_EXPORT NSString *const PKTextSnippetsInEnglishKey;  // 英文模式也啟用 (Setting::kTextSnippetsInEnglish)
 FOUNDATION_EXPORT NSString *const PKCheckForUpdatesKey;    // the update service checks for a newer release daily, offered in its menu
+FOUNDATION_EXPORT NSString *const PKSelectionModelKey;     // 選字模型來源 (ThirdPartyModels::SelectionModel): 0 內建, 1 善解輸入法
 
 FOUNDATION_EXPORT void PKCheckRelease(void (^completion)(NSString *_Nullable, NSString *_Nullable, NSNumber *_Nullable));
 
@@ -129,6 +130,10 @@ FOUNDATION_EXPORT NSString *PKOcrModelFolder(void);
 FOUNDATION_EXPORT NSString *PKOcrModelPrefix(void);
 FOUNDATION_EXPORT NSArray<NSString *> *PKOcrModelRequiredFiles(void);
 FOUNDATION_EXPORT NSString *PKOcrModelRunnerName(void);
+// Shared third-party Shanjie (BopoMola) model pack manifest & helpers (core/engine/model/ThirdPartyModels.h).
+FOUNDATION_EXPORT NSString *PKShanjieModelManifest(void);
+FOUNDATION_EXPORT NSString *PKInstalledShanjieModelVersion(void);
+FOUNDATION_EXPORT NSString *_Nullable PKImportShanjieModelDir(NSURL *url);
 // Shared preferences for both sandboxed apps. Tests use standard defaults.
 FOUNDATION_EXPORT NSUserDefaults *PKDefaults(void);
 // The input method's bundle: this one, or the installed one in the settings app (nil when not installed).

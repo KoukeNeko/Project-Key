@@ -69,7 +69,9 @@ LatticeDecoder::Walk::Walk(LatticeDecoder& decoder, const Lattice& lattice, cons
     : decoder_(decoder),
       lattice_(lattice),
       cancel_(cancel),
-      boundary_(decoder.bigram_ ? decoder.bigram_->id(Bigram::kBoundary).value_or(kNoWord) : kNoWord),
+      boundary_(decoder.shanjieLm_ ? ShanjieLm::kEos
+                : decoder.bigram_  ? decoder.bigram_->id(Bigram::kBoundary).value_or(kNoWord)
+                                   : kNoWord),
       oneMinusContext_(1.0 - decoder.contextWeight_),
       logBackoff_(std::log10(oneMinusContext_)),
       trackChars_(decoder.scoresChars() || !decoder.recurBigrams_.empty()),
@@ -133,7 +135,7 @@ const InlineChars& LatticeDecoder::Walk::EndChars() {
 }
 
 uint32_t LatticeDecoder::Walk::wordId(const LatticeNode& node, size_t k) {
-  if (!decoder_.bigram_) return kNoWord;
+  if (!decoder_.hasNgram()) return kNoWord;
   auto& ids = decoder_.wordIds_[&node - lattice_.nodes.data()].ids;
   const auto& words = node.unigrams();
   if (k >= kProposalWordsPerNode) return idOf(words[k].value());
@@ -142,12 +144,19 @@ uint32_t LatticeDecoder::Walk::wordId(const LatticeNode& node, size_t k) {
 }
 
 LatticeDecoder::Walk::UnigramTerms LatticeDecoder::Walk::unigramTerms(double unigramScore) const {
+  if (decoder_.shanjieLm_) return {unigramScore, unigramScore};
   if (!decoder_.bigram_) return {0.0, unigramScore};
   return {oneMinusContext_ * std::pow(10.0, unigramScore), unigramScore + logBackoff_};
 }
 
 LatticeDecoder::Walk::PairLookup LatticeDecoder::Walk::lookupPair(uint32_t second, uint32_t word, double unigramTerm,
                                                                   double noPairScore) const {
+  if (decoder_.shanjieLm_) {
+    const bool isEos = (word == ShanjieLm::kEos);
+    const uint32_t prev = (second == ShanjieLm::kEos) ? ShanjieLm::kBos : second;
+    const double p2 = decoder_.shanjieLm_->probBigram(prev, isEos ? ShanjieLm::kEos : word, unigramTerm, isEos);
+    return {decoder_.shanjieLm_->hasTrigram(), p2, ShanjieLm::wordTerm(p2, unigramTerm, isEos)};
+  }
   if (!decoder_.bigram_ || second == kNoWord || word == kNoWord) return {false, 0.0, noPairScore};
   std::optional<double> pair = decoder_.bigram_->log10Probability(second, word);
   if (!pair) return {false, 0.0, noPairScore};
@@ -157,6 +166,14 @@ LatticeDecoder::Walk::PairLookup LatticeDecoder::Walk::lookupPair(uint32_t secon
 
 double LatticeDecoder::Walk::scoreWithPair(uint32_t first, uint32_t second, uint32_t word, const PairLookup& pair,
                                            double unigramTerm) const {
+  if (decoder_.shanjieLm_) {
+    if (!pair.hasPair || first == kNoWord) return pair.pairOnlyScore;
+    const bool isEos = (word == ShanjieLm::kEos);
+    const uint32_t u = (first == ShanjieLm::kEos) ? ShanjieLm::kBos : first;
+    const uint32_t v = (second == ShanjieLm::kEos) ? ShanjieLm::kBos : second;
+    const double p3 = decoder_.shanjieLm_->probTrigram(u, v, isEos ? ShanjieLm::kEos : word, pair.pairProb);
+    return ShanjieLm::wordTerm(p3, unigramTerm, isEos);
+  }
   if (!pair.hasPair || first == kNoWord) return pair.pairOnlyScore;
   std::optional<double> triple = decoder_.bigram_->log10Probability(first, second, word);
   if (!triple) return pair.pairOnlyScore;
@@ -366,7 +383,7 @@ void LatticeDecoder::Walk::addRememberedWords(const LatticeNode& node, size_t un
 
 void LatticeDecoder::Walk::addSandhiWords(const LatticeNode& node, size_t unigramCount) {
   const size_t end = node.start + node.length;
-  if (!lattice_.allowSandhi || !decoder_.bigram_ || node.unitCount != 1 || node.punctuation || end >= lattice_.unitReadings.size()) return;
+  if (!lattice_.allowSandhi || !decoder_.hasNgram() || node.unitCount != 1 || node.punctuation || end >= lattice_.unitReadings.size()) return;
   const std::string sandhiReading = SandhiReading(node.reading, lattice_.unitReadings[end]);
   if (sandhiReading.empty()) return;
   const auto sandhiUnigrams = decoder_.lexicon_->getUnigrams(sandhiReading);
@@ -393,7 +410,7 @@ void LatticeDecoder::Walk::addWords() {
       }
     }
   }
-  const bool onlyUnigrams = !decoder_.bigram_ && !decoder_.userModel_ && !decoder_.personal_ && !decoder_.userChoices_ &&
+  const bool onlyUnigrams = !decoder_.hasNgram() && !decoder_.userModel_ && !decoder_.personal_ && !decoder_.userChoices_ &&
                             decoder_.recurBigrams_.empty();
   for (const LatticeNode& node : lattice_.nodes) {
     checkCancel();

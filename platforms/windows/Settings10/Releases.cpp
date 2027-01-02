@@ -4,12 +4,14 @@
 #include <winrt/Windows.Storage.Streams.h>
 #include <winrt/Windows.Web.Http.h>
 #include <winrt/Windows.Web.Http.Headers.h>
+#include <shobjidl.h>
 
 #include <algorithm>
 #include <fstream>
 #include <numeric>
 
 #include "model/Models.h"
+#include "model/ThirdPartyModels.h"
 #include "ocr/OcrModel.h"
 
 namespace ProjectKey::Settings10 {
@@ -360,6 +362,214 @@ Windows::Foundation::IAsyncOperation<hstring> FetchReleases(int count) {
   client.DefaultRequestHeaders().UserAgent().ParseAdd(L"ProjectKey");  // GitHub turns away requests without one
   co_return co_await client.GetStringAsync(
       Uri(L"https://api.github.com/repos/KoukeNeko/Project-Key/releases?per_page=" + to_hstring(count)));
+}
+
+namespace {
+
+struct ShanjieRowState {
+  XamlWindow* window;
+  ContentControl slot;
+  std::function<void(bool)> onChanged;
+};
+
+std::optional<fs::path> PickFolderDialog(HWND owner) {
+  IFileOpenDialog* dialog = nullptr;
+  if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)))) {
+    return std::nullopt;
+  }
+  DWORD options = 0;
+  dialog->GetOptions(&options);
+  dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+  std::optional<fs::path> picked;
+  if (SUCCEEDED(dialog->Show(owner))) {
+    IShellItem* item = nullptr;
+    if (SUCCEEDED(dialog->GetResult(&item))) {
+      PWSTR path = nullptr;
+      if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
+        picked = fs::path(path);
+        CoTaskMemFree(path);
+      }
+      item->Release();
+    }
+  }
+  dialog->Release();
+  return picked;
+}
+
+void RefreshShanjieRow(const std::shared_ptr<ShanjieRowState>& state, const std::string& errorText = {});
+
+fire_and_forget DownloadShanjiePack(std::shared_ptr<ShanjieRowState> state) {
+  TextBlock status = Text(Tr("下載中 ") + L"0%", state->window->StyleNamed(L"Secondary"));
+  state->slot.Content(status);
+  std::vector<ReleaseFile> files;
+  files.reserve(ThirdPartyModels::kShanjieAssets.size());
+  uint64_t total = 0;
+  for (const auto& asset : ThirdPartyModels::kShanjieAssets) {
+    files.push_back({asset.file, std::string("sha256:") + asset.sha256, asset.url, asset.size});
+    total += asset.size;
+  }
+  total = std::max<uint64_t>(total, 1);
+  const fs::path folder = ThirdPartyModels::ShanjieRoot(UserData());
+  const std::string version = ThirdPartyModels::kShanjieVersion;
+  const fs::path partial = folder / (to_hstring(version) + L".partial").c_str();
+  file_handle lease;
+  bool failed = false;
+  try {
+    lease = LockModels(folder);
+    fs::create_directories(folder);
+    const fs::path target = folder / to_hstring(version).c_str();
+    fs::path previous = target;
+    previous += L".previous";
+    if (fs::exists(previous)) {
+      if (!fs::exists(target)) fs::rename(previous, target);
+      else fs::remove_all(previous);
+    }
+    if (fs::exists(partial)) fs::remove_all(partial);
+    co_await Download(files, partial, [status, total](uint64_t done) {
+      status.Text(Tr("下載中 ") + to_hstring(done * 100 / total) + L"%");
+    });
+    std::ofstream ver(partial / L"models-version.txt", std::ios::binary | std::ios::trunc);
+    ver << version << "\n";
+    ver.close();
+    if (!ver) throw_hresult(E_FAIL);
+    if (fs::exists(target)) fs::rename(target, previous);
+    try {
+      fs::rename(partial, target);
+    } catch (const fs::filesystem_error&) {
+      if (fs::exists(previous)) fs::rename(previous, target);
+      throw;
+    }
+    fs::remove_all(previous);
+    ThirdPartyModels::DeactivateShanjieImported(UserData());
+  } catch (const fs::filesystem_error&) {
+    failed = true;
+  } catch (const hresult_error&) {
+    failed = true;
+  }
+  if (failed) {
+    std::error_code ec;
+    if (lease) fs::remove_all(partial, ec);
+    RefreshShanjieRow(state, "下載失敗");
+    co_return;
+  }
+  lease.close();
+  SendToServer(Request::kReloadModels);
+  RefreshShanjieRow(state);
+}
+
+fire_and_forget RemoveShanjiePack(std::shared_ptr<ShanjieRowState> state) {
+  ContentDialog dialog;
+  dialog.Title(box_value(Tr("移除善解輸入法模型？")));
+  dialog.Content(box_value(Tr("將刪除此第三方模型的所有版本與未完成的下載，並切回內建選字模型。")));
+  dialog.PrimaryButtonText(Tr("移除"));
+  dialog.CloseButtonText(Tr("取消"));
+  dialog.DefaultButton(ContentDialogButton::Close);
+  if (co_await ShowDialog(dialog, state->slot) != ContentDialogResult::Primary) co_return;
+  if (state->onChanged) state->onChanged(false);
+  apartment_context ui;
+  const fs::path folder = ThirdPartyModels::ShanjieRoot(UserData());
+  bool removed = false;
+  file_handle lease;
+  try {
+    lease = LockModels(folder);
+  } catch (const fs::filesystem_error&) {
+  } catch (const hresult_error&) {
+  }
+  if (lease) {
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator(folder, ec)) {
+      fs::remove(entry.path() / L"models-version.txt", ec);
+    }
+    co_await SendToServer(Request::kReloadModels);
+    co_await resume_background();
+    for (int attempt = 0; attempt < 20 && !removed; ++attempt) {
+      fs::remove_all(folder, ec);
+      removed = !ec;
+      if (!removed) Sleep(250);
+    }
+    co_await ui;
+    lease.close();
+  }
+  RefreshShanjieRow(state, removed ? "" : "無法移除");
+}
+
+void RefreshShanjieRow(const std::shared_ptr<ShanjieRowState>& state, const std::string& errorText) {
+  const fs::path userData = UserData();
+  const fs::path folder = ThirdPartyModels::ShanjieRoot(userData);
+  const std::string version = ThirdPartyModels::InstalledShanjieVersion(userData);
+  const bool installed = !version.empty();
+  if (state->onChanged) state->onChanged(installed);
+
+  StackPanel panel;
+  panel.Orientation(Orientation::Horizontal);
+  panel.Spacing(8);
+
+  hstring statusText;
+  if (!errorText.empty()) {
+    statusText = Tr(errorText.c_str());
+  } else if (version == ThirdPartyModels::kImportedVersion) {
+    statusText = Tr("已匯入");
+  } else if (installed) {
+    statusText = Tr("已下載 ") + to_hstring(version);
+  } else {
+    statusText = Tr("未下載");
+  }
+  TextBlock label = Text(statusText, state->window->StyleNamed(L"Secondary"));
+  label.VerticalAlignment(VerticalAlignment::Center);
+  panel.Children().Append(label);
+
+  if (version != ThirdPartyModels::kShanjieVersion) {
+    const uint64_t mb = ThirdPartyModels::ShanjieTotalBytes() / 1'000'000;
+    Button downloadBtn;
+    downloadBtn.Content(box_value(Tr("下載") + L" " + to_hstring(ThirdPartyModels::kShanjieVersion) + L"（" +
+                                  to_hstring(mb) + L" MB）"));
+    downloadBtn.Click([state](auto&&, auto&&) { DownloadShanjiePack(state); });
+    panel.Children().Append(downloadBtn);
+  }
+
+  Button importBtn;
+  importBtn.Content(box_value(Tr("匯入…")));
+  importBtn.Click([state](auto&&, auto&&) -> fire_and_forget {
+    auto picked = PickFolderDialog(state->window->hwnd);
+    if (!picked) co_return;
+    apartment_context ui;
+    state->slot.Content(Text(Tr("匯入中…"), state->window->StyleNamed(L"Secondary")));
+    const fs::path src = *picked;
+    const fs::path userData = UserData();
+    const fs::path folder = ThirdPartyModels::ShanjieRoot(userData);
+    co_await resume_background();
+    std::string err;
+    bool ok = false;
+    try {
+      file_handle lease = LockModels(folder);
+      if (lease) ok = ThirdPartyModels::ImportShanjieDirectory(src, userData, err);
+    } catch (const fs::filesystem_error&) {
+    } catch (const hresult_error&) {
+    }
+    co_await ui;
+    if (!ok) {
+      RefreshShanjieRow(state, err.empty() ? "匯入失敗" : err);
+      co_return;
+    }
+    co_await SendToServer(Request::kReloadModels);
+    RefreshShanjieRow(state);
+  });
+  panel.Children().Append(importBtn);
+
+  if (installed || HasResidualFiles(folder)) {
+    Button removeBtn;
+    removeBtn.Content(box_value(Tr("移除")));
+    removeBtn.Click([state](auto&&, auto&&) { RemoveShanjiePack(state); });
+    panel.Children().Append(removeBtn);
+  }
+  state->slot.Content(panel);
+}
+
+}  // namespace
+
+void SetupShanjieModelRow(XamlWindow& window, ContentControl slot, std::function<void(bool installed)> onChanged) {
+  auto state = std::make_shared<ShanjieRowState>(ShanjieRowState{&window, slot, std::move(onChanged)});
+  RefreshShanjieRow(state);
 }
 
 }  // namespace ProjectKey::Settings10

@@ -677,6 +677,17 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 經 `llama.cpp` 轉換並量化為 8 位元（`Q8_0`）GGUF（參見 [`ggml-org/Qwen3-ASR-0.6B-GGUF`](https://huggingface.co/ggml-org/Qwen3-ASR-0.6B-GGUF)）。
 
+### 善解輸入法（BopoMola）語言模型
+
+- **用途**：第三方選字模型，由設定視窗下載或由本機匯入
+- **授權條款**：CC-BY-SA-4.0
+- **版本**：`1.4.0`
+- **來源**：<https://github.com/Nanako0129/BopoMola>
+- **檔案位置**：`bigram.sjlm`、`classes.sjc`、`kn.sjkn`、`trigram.sjt3`、`tinylm.sjtl`
+- **授權條文**：[`CC-BY-SA-4.0.txt`](LICENSES/CC-BY-SA-4.0.txt)
+
+不隨程式安裝，使用者可於設定視窗「更新 → 第三方模型」依官方發布雜湊值下載，或自行匯入既有模型資料夾。由本專案的 [`core/engine/model/ShanjieLm.cpp`](core/engine/model/ShanjieLm.cpp) 與 [`core/engine/model/SentenceModel.cpp`](core/engine/model/SentenceModel.cpp) 原生載入推論。
+
 ## 未隨程式安裝
 
 ### 系統函式庫

@@ -754,6 +754,21 @@ inline constexpr const char* messages[][4] = {
     {"支援兩欄 CSV（代碼,內容）批次匯入", "支持两栏 CSV（代码,内容）批次汇入", "Supports two-column CSV (code, text) batch import", "2 列 CSV（コード,内容）の一括インポートに対応"},
     {"CSV 檔案", "CSV 文件", "CSV files", "CSV ファイル"},
     {"一般", "一般", "General", "一般"},
+    {"第三方模型", "第三方模型", "Third-party models", "サードパーティモデル"},
+    {"選字模型來源", "选字模型来源", "Selection model source", "変換モデルのソース"},
+    {"切換內建選字模型或已安裝的第三方模型", "切换内建选字模型或已安装的第三方模型", "Switch between the built-in selection model and installed third-party models", "内蔵変換モデルとインストール済みのサードパーティモデルを切り替えます"},
+    {"Project Key（內建）", "Project Key（内建）", "Project Key (Built-in)", "Project Key（内蔵）"},
+    {"善解輸入法（BopoMola）", "善解输入法（BopoMola）", "BopoMola (Shanjie)", "BopoMola（善解）"},
+    {"完整五檔模型（通語、辨類、承接、連文、會意，約 204 MB；CC BY-SA 4.0）", "完整五档模型（通语、辨类、承接、连文、会意，约 204 MB；CC BY-SA 4.0）", "Complete 5-file pack (bigram, classes, KN, trigram, TinyLM; ~204 MB, CC BY-SA 4.0)", "5 ファイル構成（約 204 MB、CC BY-SA 4.0）"},
+    {"已匯入", "已汇入", "Imported", "インポート済み"},
+    {"匯入…", "汇入…", "Import…", "インポート…"},
+    {"匯入失敗", "汇入失败", "Import failed", "インポートに失敗しました"},
+    {"匯入中…", "汇入中…", "Importing…", "インポート中…"},
+    {"選擇善解模型資料夾", "选择善解模型文件夹", "Select BopoMola model folder", "BopoMola モデルフォルダを選択"},
+    {"移除善解輸入法模型？", "删除善解输入法模型？", "Remove BopoMola model?", "BopoMola モデルを削除しますか？"},
+    {"將刪除此第三方模型的所有版本與未完成的下載，並切回內建選字模型。", "将删除此第三方模型的所有版本与未完成的下载，并切回内建选字模型。", "Removes all versions and incomplete downloads of this third-party model and switches back to the built-in model.", "このサードパーティモデルのすべてのバージョンと未完了のダウンロードを削除し、内蔵モデルに戻します。"},
+    {"資料夾中找不到有效的善解模型檔", "文件夹中找不到有效的善解模型档", "No valid BopoMola model files found in folder", "有効な BopoMola モデルファイルが見つかりません"},
+    {"模型檔損毀或彼此不符", "模型档损毁或彼此不符", "Model files are corrupted or mismatched", "モデルファイルが破損または不一致です"},
 // End generated messages
 };
 inline const char* Translate(const char* source, int index) {

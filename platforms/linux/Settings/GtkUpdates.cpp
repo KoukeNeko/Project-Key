@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <thread>
 
 #include "Gtk.h"
 
@@ -769,5 +770,263 @@ GtkWidget* AddOnRow(const AddOn& addOn) {
                    nullptr);
   adw_action_row_add_suffix(ADW_ACTION_ROW(row), remove);
   CheckForModels(GTK_LABEL(value));
+  return row;
+}
+
+namespace {
+
+struct ShanjieRowCtx {
+  GtkWidget* row = nullptr;
+  GtkLabel* status = nullptr;
+  GtkWidget* downloadBtn = nullptr;
+  GtkWidget* importBtn = nullptr;
+  GtkWidget* removeBtn = nullptr;
+  std::function<void(bool)> onChanged;
+};
+
+void RefreshShanjieGtk(ShanjieRowCtx* ctx, const std::string& errorText = {}) {
+  const std::string ver = ProjectKey::ThirdPartyModels::InstalledShanjieVersion(UserData());
+  const bool installed = !ver.empty();
+  if (ctx->onChanged) ctx->onChanged(installed);
+  gtk_label_set_text(ctx->status,
+                     (errorText.empty() ? Interface::Label(InstalledShanjieText()) : Interface::Label(errorText)).c_str());
+  const bool needDownload = (ver != ProjectKey::ThirdPartyModels::kShanjieVersion);
+  gtk_widget_set_visible(ctx->downloadBtn, needDownload);
+  if (needDownload) {
+    const long long mb = static_cast<long long>(ProjectKey::ThirdPartyModels::ShanjieTotalBytes() / 1000000ULL);
+    std::string caption = std::string(Interface::Tr("下載")) + " " + ProjectKey::ThirdPartyModels::kShanjieVersion +
+                          "（" + std::to_string(mb) + " MB）";
+    gtk_button_set_label(GTK_BUTTON(ctx->downloadBtn), caption.c_str());
+  }
+  gtk_widget_set_visible(ctx->removeBtn, installed || CanRemoveShanjie());
+}
+
+struct ShanjieGtkDownload {
+  ShanjieRowCtx* ctx = nullptr;
+  SoupSession* session = nullptr;
+  NewerModels pack;
+  ModelsStage stage;
+  size_t index = 0;
+  long long done = 0;
+  std::ofstream out;
+  GChecksum* hash = nullptr;
+  GInputStream* in = nullptr;
+  char buffer[1 << 16];
+};
+
+void EndShanjieGtkDownload(ShanjieGtkDownload* dl, bool ok) {
+  if (!ok) dl->stage.abandon();
+  if (dl->in) g_object_unref(dl->in);
+  if (dl->hash) g_checksum_free(dl->hash);
+  g_object_unref(dl->session);
+  if (gtk_widget_get_parent(dl->ctx->row)) {
+    gtk_widget_set_sensitive(dl->ctx->importBtn, true);
+    RefreshShanjieGtk(dl->ctx, ok ? "" : "下載失敗");
+  }
+  g_object_unref(dl->ctx->row);
+  delete dl;
+}
+
+void NextShanjieGtkFile(ShanjieGtkDownload* dl);
+
+void ReadShanjieGtkFile(ShanjieGtkDownload* dl) {
+  g_input_stream_read_async(
+      dl->in, dl->buffer, sizeof dl->buffer, G_PRIORITY_DEFAULT, nullptr,
+      +[](GObject* source, GAsyncResult* result, gpointer data) {
+        auto* dl = static_cast<ShanjieGtkDownload*>(data);
+        gssize read = g_input_stream_read_finish(G_INPUT_STREAM(source), result, nullptr);
+        if (read < 0) return EndShanjieGtkDownload(dl, false);
+        if (read > 0) {
+          dl->out.write(dl->buffer, read);
+          g_checksum_update(dl->hash, reinterpret_cast<const guchar*>(dl->buffer), read);
+          long long total = std::max(1LL, dl->pack.bytes());
+          long long before = dl->done * 100 / total;
+          dl->done += read;
+          long long pct = dl->done * 100 / total;
+          if (pct != before && gtk_widget_get_parent(dl->ctx->row)) {
+            gtk_label_set_text(dl->ctx->status, (Interface::Tr("下載中 ") + std::to_string(pct) + "%").c_str());
+          }
+          return ReadShanjieGtkFile(dl);
+        }
+        dl->out.close();
+        std::string digest = std::string("sha256:") + g_checksum_get_string(dl->hash);
+        g_checksum_free(dl->hash);
+        dl->hash = nullptr;
+        g_object_unref(dl->in);
+        dl->in = nullptr;
+        if (!dl->out || digest != dl->pack.files[dl->index].digest) return EndShanjieGtkDownload(dl, false);
+        dl->index++;
+        NextShanjieGtkFile(dl);
+      },
+      dl);
+}
+
+void NextShanjieGtkFile(ShanjieGtkDownload* dl) {
+  if (dl->index == dl->pack.files.size()) {
+    bool ok = dl->stage.finish();
+    if (ok) {
+      ProjectKey::ThirdPartyModels::DeactivateShanjieImported(UserData());
+      g_dbus_connection_call(Bus(), kFcitx, "/projectkey", "org.projectkey.Engine", "ReloadModels", nullptr, nullptr,
+                             G_DBUS_CALL_FLAGS_NONE, -1, nullptr, nullptr, nullptr);
+    }
+    return EndShanjieGtkDownload(dl, ok);
+  }
+  const ModelsFile& file = dl->pack.files[dl->index];
+  dl->out.open(dl->stage.path / file.name, std::ios::binary);
+  SoupMessage* msg = soup_message_new("GET", file.url.c_str());
+  if (!dl->out || !msg) {
+    if (msg) g_object_unref(msg);
+    return EndShanjieGtkDownload(dl, false);
+  }
+  dl->hash = g_checksum_new(G_CHECKSUM_SHA256);
+  soup_session_send_async(
+      dl->session, msg, G_PRIORITY_DEFAULT, nullptr,
+      +[](GObject* source, GAsyncResult* result, gpointer data) {
+        auto* dl = static_cast<ShanjieGtkDownload*>(data);
+        GInputStream* in = soup_session_send_finish(SOUP_SESSION(source), result, nullptr);
+        SoupMessage* msg = soup_session_get_async_result_message(SOUP_SESSION(source), result);
+        if (!in || !msg || soup_message_get_status(msg) != SOUP_STATUS_OK) {
+          if (in) g_object_unref(in);
+          return EndShanjieGtkDownload(dl, false);
+        }
+        dl->in = in;
+        ReadShanjieGtkFile(dl);
+      },
+      dl);
+  g_object_unref(msg);
+}
+
+}  // namespace
+
+GtkWidget* ShanjieModelRow(std::function<void(bool installed)> onChanged) {
+  GtkWidget* row = adw_action_row_new();
+  adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), "善解輸入法（BopoMola）");
+  adw_action_row_set_subtitle(ADW_ACTION_ROW(row),
+                              "完整五檔模型（通語、辨類、承接、連文、會意，約 204 MB；CC BY-SA 4.0）");
+  GtkWidget* box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+  gtk_widget_set_valign(box, GTK_ALIGN_CENTER);
+  GtkWidget* status = DimLabel("");
+  GtkWidget* downloadBtn = gtk_button_new_with_label(Interface::Tr("下載"));
+  GtkWidget* importBtn = gtk_button_new_with_label(Interface::Tr("匯入…"));
+  GtkWidget* removeBtn = gtk_button_new_with_label(Interface::Tr("移除"));
+  gtk_box_append(GTK_BOX(box), status);
+  gtk_box_append(GTK_BOX(box), downloadBtn);
+  gtk_box_append(GTK_BOX(box), importBtn);
+  gtk_box_append(GTK_BOX(box), removeBtn);
+  adw_action_row_add_suffix(ADW_ACTION_ROW(row), box);
+
+  auto* ctx = new ShanjieRowCtx{row, GTK_LABEL(status), downloadBtn, importBtn, removeBtn, std::move(onChanged)};
+  g_object_set_data_full(G_OBJECT(row), "shanjie-ctx", ctx, +[](gpointer p) { delete static_cast<ShanjieRowCtx*>(p); });
+  RefreshShanjieGtk(ctx);
+
+  g_signal_connect(downloadBtn, "clicked", G_CALLBACK((+[](GtkButton*, gpointer data) {
+                     auto* ctx = static_cast<ShanjieRowCtx*>(data);
+                     NewerModels pack = ShanjiePackRelease();
+                     auto stage = StartThirdPartyStage(pack.date, ProjectKey::ThirdPartyModels::ShanjieRoot(UserData()));
+                     if (!stage.lock) return RefreshShanjieGtk(ctx, "下載失敗");
+                     gtk_widget_set_visible(ctx->downloadBtn, false);
+                     gtk_widget_set_sensitive(ctx->importBtn, false);
+                     gtk_widget_set_visible(ctx->removeBtn, false);
+                     gtk_label_set_text(ctx->status, Interface::Tr("下載中 0%"));
+                     g_object_ref(ctx->row);
+                     auto* dl = new ShanjieGtkDownload{
+                         ctx, soup_session_new_with_options("user-agent", "ProjectKey", nullptr),
+                         std::move(pack), std::move(stage)};
+                     NextShanjieGtkFile(dl);
+                   })),
+                   ctx);
+
+  g_signal_connect(importBtn, "clicked", G_CALLBACK((+[](GtkButton* button, gpointer data) {
+                     auto* ctx = static_cast<ShanjieRowCtx*>(data);
+                     GtkFileDialog* dialog = gtk_file_dialog_new();
+                     gtk_file_dialog_set_title(dialog, Interface::Tr("選擇善解模型資料夾"));
+                     GtkRoot* root = gtk_widget_get_root(GTK_WIDGET(button));
+                     GtkWindow* parent = GTK_IS_WINDOW(root) ? GTK_WINDOW(root) : nullptr;
+                     g_object_ref(ctx->row);
+                     gtk_file_dialog_select_folder(
+                         dialog, parent, nullptr,
+                         +[](GObject* src, GAsyncResult* res, gpointer data) {
+                           auto* ctx = static_cast<ShanjieRowCtx*>(data);
+                           GFile* picked = gtk_file_dialog_select_folder_finish(GTK_FILE_DIALOG(src), res, nullptr);
+                           if (picked) {
+                             char* path = g_file_get_path(picked);
+                             if (path) {
+                               std::string srcPath(path);
+                               g_free(path);
+                               gtk_widget_set_visible(ctx->downloadBtn, false);
+                               gtk_widget_set_sensitive(ctx->importBtn, false);
+                               gtk_widget_set_visible(ctx->removeBtn, false);
+                               gtk_label_set_text(ctx->status, Interface::Tr("匯入中…"));
+                               g_object_ref(ctx->row);
+                               std::thread([ctx, srcPath = std::move(srcPath)] {
+                                 struct Done {
+                                   ShanjieRowCtx* ctx;
+                                   bool ok;
+                                   std::string err;
+                                 };
+                                 std::string err;
+                                 bool ok = false;
+                                 auto lock = LockModels(ProjectKey::ThirdPartyModels::ShanjieRoot(UserData()));
+                                 if (lock) {
+                                   ok = ProjectKey::ThirdPartyModels::ImportShanjieDirectory(srcPath, UserData(), err);
+                                 } else {
+                                   err = "匯入失敗";
+                                 }
+                                 g_idle_add(
+                                     +[](gpointer p) -> gboolean {
+                                       auto* done = static_cast<Done*>(p);
+                                       if (gtk_widget_get_parent(done->ctx->row)) {
+                                         gtk_widget_set_sensitive(done->ctx->importBtn, true);
+                                         if (done->ok) {
+                                           g_dbus_connection_call(Bus(), kFcitx, "/projectkey", "org.projectkey.Engine",
+                                                                  "ReloadModels", nullptr, nullptr,
+                                                                  G_DBUS_CALL_FLAGS_NONE, -1, nullptr, nullptr, nullptr);
+                                           RefreshShanjieGtk(done->ctx);
+                                         } else {
+                                           RefreshShanjieGtk(done->ctx, done->err.empty() ? "匯入失敗" : done->err);
+                                         }
+                                       }
+                                       g_object_unref(done->ctx->row);
+                                       delete done;
+                                       return G_SOURCE_REMOVE;
+                                     },
+                                     new Done{ctx, ok, std::move(err)});
+                               }).detach();
+                             }
+                             g_object_unref(picked);
+                           }
+                           g_object_unref(ctx->row);
+                         },
+                         ctx);
+                     g_object_unref(dialog);
+                   })),
+                   ctx);
+
+  g_signal_connect(removeBtn, "clicked", G_CALLBACK((+[](GtkButton* button, gpointer data) {
+                     auto* ctx = static_cast<ShanjieRowCtx*>(data);
+                     AdwDialog* dialog = adw_alert_dialog_new(
+                         Interface::Tr("移除善解輸入法模型？"),
+                         Interface::Tr("將刪除此第三方模型的所有版本與未完成的下載，並切回內建選字模型。"));
+                     adw_alert_dialog_add_responses(ADW_ALERT_DIALOG(dialog), "cancel", Interface::Tr("取消"),
+                                                    "remove", Interface::Tr("移除"), nullptr);
+                     adw_alert_dialog_set_response_appearance(ADW_ALERT_DIALOG(dialog), "remove",
+                                                              ADW_RESPONSE_DESTRUCTIVE);
+                     adw_alert_dialog_set_default_response(ADW_ALERT_DIALOG(dialog), "cancel");
+                     adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(dialog), "cancel");
+                     g_signal_connect(dialog, "response",
+                                      G_CALLBACK((+[](AdwAlertDialog*, const char* response, gpointer data) {
+                                        if (std::strcmp(response, "remove") != 0) return;
+                                        auto* ctx = static_cast<ShanjieRowCtx*>(data);
+                                        bool removed = RemoveShanjiePack();
+                                        g_dbus_connection_call(Bus(), kFcitx, "/projectkey", "org.projectkey.Engine",
+                                                               "ReloadModels", nullptr, nullptr, G_DBUS_CALL_FLAGS_NONE,
+                                                               -1, nullptr, nullptr, nullptr);
+                                        RefreshShanjieGtk(ctx, removed ? "" : "無法移除");
+                                      })),
+                                      ctx);
+                     adw_dialog_present(dialog, GTK_WIDGET(button));
+                   })),
+                   ctx);
+
   return row;
 }

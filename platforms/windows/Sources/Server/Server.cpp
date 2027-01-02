@@ -177,7 +177,9 @@ void CheckForUpdates() {
 
 // Switches to the newest of the installed models and those the settings app downloaded.
 bool UseNewestModels() {
-  return UseNewestModels(gEnvironment, Narrow(ModuleDirectory(nullptr)), UserData().empty() ? "" : Narrow(UserData() + L"models"));
+  const std::string userData = UserData().empty() ? "" : Narrow(UserData());
+  const std::string downloaded = UserData().empty() ? "" : Narrow(UserData() + L"models");
+  return UseNewestModels(gEnvironment, Narrow(ModuleDirectory(nullptr)), downloaded, userData);
 }
 
 // On-demand Shottr-style screen OCR launcher & global hotkey (Setting::kOcr).
@@ -992,6 +994,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
   const bool backgroundRefine = ExperimentFlag(L"BackgroundRefine", /*defaultValue=*/true);
   SentenceModel::SetWorkerStart(PrioritizeTypingThread, backgroundRefine);
   KeepKeyboardLayout(gSettings);  // before the models load: install.ps1 opens a settings window meanwhile
+  gEnvironment.settings = &gSettings;
   // The installed models, or newer ones the settings app downloaded.
   if (!UseNewestModels()) {
     Log(L"cannot load data.txt");

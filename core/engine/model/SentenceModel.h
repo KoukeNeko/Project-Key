@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "common/FileReads.h"
+#include "common/Sha256.h"
 #include "MemoryMappedFile.h"
 
 #ifdef __APPLE__
@@ -79,6 +80,15 @@ class SentenceModel {
   bool isBidirectional() const { return bidir_ != nullptr && !bidir_->outB.empty(); }
   bool isRewardReranker() const { return bidir_ != nullptr && !bidir_->clsProjW.empty(); }
   bool isReadStreaming() const { return readStream_; }
+  bool isShanjie() const { return isShanjie_; }
+  uint32_t sepToken() const { return sepToken_; }
+  bool hasEndToken() const { return endToken_ != UINT32_MAX; }
+  int shanjieLeftLen() const { return shanjieLeftLen_; }
+  int shanjieBoundaryK() const { return shanjieBoundaryK_; }
+  double shanjieAlpha() const { return shanjieAlpha_; }
+  double shanjieTau() const { return shanjieTau_; }
+  double shanjieDelta() const { return shanjieDelta_; }
+  bool matchesShanjieLm(const Sha256::Digest& ngSha, const std::optional<Sha256::Digest>& knSha) const;
   bool hasPhoneticEmbeddings() const { return isBidirectional() && (bidir_->zyEmbW.int8 != nullptr || bidir_->zyEmbW.rows > 0); }
   uint32_t zhuyinId(std::string_view zy) const;
   int context() const { return context_; }
@@ -242,8 +252,9 @@ class SentenceModel {
   struct WeightMatrix {
     int rows = 0;
     int cols = 0;
+    const float* fp32 = nullptr;      // SJTL wtype==0 read-only mmap pointer
     const uint16_t* fp16 = nullptr;   // PKSM0001 read-only mmap pointer
-    const int8_t* int8 = nullptr;     // PKSM0002 / PKBM0001 read-only mmap pointer
+    const int8_t* int8 = nullptr;     // PKSM0002 / PKBM0001 / SJTL wtype==1 read-only mmap pointer
     const uint8_t* q4 = nullptr;      // PKSM0003 / PKBM0002 Group-32 INT4 (18 bytes per 32 cols) read-only mmap pointer
     uint64_t fileOffset = 0;          // byte offset in model file for zero-mmap FileReads::readRange streaming
     bool isQ4 = false;
@@ -269,6 +280,7 @@ class SentenceModel {
 
   bool loadFp16(const uint8_t* base, size_t size);
   bool loadQuantized(const uint8_t* base, size_t size, bool q4);
+  bool loadSjtl(const uint8_t* base, size_t size);
   bool loadPkbm(const uint8_t* base, size_t size, bool q4, bool hasPhonetic = false, bool isReward = false);
   static void matMulColsRange(const float* x, int rows, int in, int out, const WeightMatrix& weight,
                               const std::vector<float>& bias, float* y, int from, int to);
@@ -303,6 +315,16 @@ class SentenceModel {
   uint32_t formatVersion_ = 0;
   uint32_t flags_ = 0;
   float selfNormLogZ_ = 0.0f;
+  uint32_t sepToken_ = kEndToken;
+  uint32_t endToken_ = kEndToken;
+  bool isShanjie_ = false;
+  int shanjieLeftLen_ = 0;
+  int shanjieBoundaryK_ = 0;
+  double shanjieAlpha_ = 1.4;
+  double shanjieTau_ = 3.0;
+  double shanjieDelta_ = 0.0;
+  Sha256::Digest shanjieNgSha_{};
+  std::optional<Sha256::Digest> shanjieKnSha_;
   void indexTokens(const std::vector<uint32_t>& codePoints);
   std::vector<uint16_t> hanIds_;  // U+4E00 to U+9FFF, UINT16_MAX means absent
   std::vector<std::pair<uint32_t, uint32_t>> ids_;  // sorted (code point, token id)

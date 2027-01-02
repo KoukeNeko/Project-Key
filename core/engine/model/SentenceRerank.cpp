@@ -41,7 +41,7 @@ uint32_t HashSpanWord(std::string_view value, size_t start, size_t length) {
 
 }  // namespace
 
-uint32_t UnreadToken(std::u32string_view text, size_t i) {
+uint32_t UnreadToken(std::u32string_view text, size_t i, uint32_t sepToken) {
   auto isDigit = [&](size_t at) {
     return at < text.size() && ((text[at] >= U'0' && text[at] <= U'9') || (text[at] >= U'０' && text[at] <= U'９'));
   };
@@ -49,15 +49,15 @@ uint32_t UnreadToken(std::u32string_view text, size_t i) {
     return isDigit(at) || (at > 0 && at < text.size() && (text[at] == U'.' || text[at] == U'．') && isDigit(at - 1) && isDigit(at + 1));
   };
   if (digit(i)) {
-    return i + 1 < text.size() && !digit(i + 1) ? SentenceModel::kStartToken : SentenceModel::kEndToken;
+    return i + 1 < text.size() && !digit(i + 1) ? SentenceModel::kStartToken : sepToken;
   }
   // Sentence-ending punctuation matches prepare.py's BREAK boundary ([SEP]); trailing pause
   // punctuation at the end of the composition is also mapped to [SEP] so clause-final particles
   // (e.g. 嗎/呢/吧/啊 before ？/！/。/， at composition end) are not penalized as before [UNK].
   constexpr std::u32string_view kSentenceEndPunct = U"。！？；!?;";
-  if (Holds(kSentenceEndPunct, text[i])) return SentenceModel::kEndToken;
+  if (Holds(kSentenceEndPunct, text[i])) return sepToken;
   constexpr std::u32string_view kTrailingClausePunct = U"，、：,:";
-  if (i + 1 == text.size() && Holds(kTrailingClausePunct, text[i])) return SentenceModel::kEndToken;
+  if (i + 1 == text.size() && Holds(kTrailingClausePunct, text[i])) return sepToken;
   return SentenceModel::kUnknownToken;
 }
 
@@ -101,9 +101,11 @@ void LatticeDecoder::Rerank::run(std::vector<bool>& doubtful, std::vector<Senten
   multiStageRan_ = false;
   applyBidirectional();
   applyJointRewardAndPkbpe();
-  const double swapMargin = multiStageRan_ ? kMultiStageSwapMargin : kSentenceSwapMargin;
+  const double swapMargin =
+      multiStageRan_ ? kMultiStageSwapMargin
+                     : ((decoder_.shanjieLm_ && sentences_.isShanjie()) ? sentences_.shanjieDelta() : kSentenceSwapMargin);
   size_t chosen = best_;
-  if (decoder_.bigram_ && best_ != walkScored_ &&
+  if (decoder_.hasNgram() && best_ != walkScored_ &&
       (fused_[best_] - fused_[walkScored_] < swapMargin ||
        (decoder_.chars_ && !decoder_.lexicon_->isJapanese() &&
         !(multiStageRan_ && bidirConfirmedBest_) && weakReplacement()))) {
@@ -347,9 +349,11 @@ double LatticeDecoder::Rerank::adjustedWalk(double walkScore, const Path& path) 
       continue;
     }
     if (!walk_.isCovered(previous.start, current.start + current.length)) continue;
-    if (decoder_.bigram_) {
+    if (decoder_.hasNgram()) {
       uint32_t first = i >= 2 ? choice(path[i - 2]).id : walk_.opening();
-      double lift = decoder_.wordScore(first, previous.id, current.id, current.unigramScore) - (current.unigramScore + walk_.logBackoff());
+      const double baseline = decoder_.shanjieLm_ ? (current.unigramScore + ShanjieLm::kWordPen)
+                                                  : (current.unigramScore + walk_.logBackoff());
+      double lift = decoder_.wordScore(first, previous.id, current.id, current.unigramScore) - baseline;
       if (lift > 0) adjusted -= kCoveredSingleBigramDiscount * lift;
     }
     adjusted -= kCoveredSingleSplitPenalty;
@@ -450,7 +454,7 @@ std::optional<LatticeDecoder::Rerank::Tokens> LatticeDecoder::Rerank::encode(std
   for (size_t i = 0; i < text.size(); i++) {
     auto token = sentences_.tokenId(text[i]);
     if (!token && !unread_.count(text[i])) return std::nullopt;
-    tokens.push_back(token ? *token : UnreadToken(text, i));
+    tokens.push_back(token ? *token : UnreadToken(text, i, sentences_.sepToken()));
   }
   return tokens;
 }
@@ -523,8 +527,9 @@ bool LatticeDecoder::Rerank::scorePaths() {
         secondAdj = i;
       }
     }
-    skipModel_ = decoder_.bigram_ && uniquePaths_[bestAdj].text == walkText &&
-                 uniquePaths_[bestAdj].adjusted - uniquePaths_[secondAdj].adjusted >= kSentenceSkipGap;
+    const double skipGap = (decoder_.shanjieLm_ && sentences_.isShanjie()) ? sentences_.shanjieTau() : kSentenceSkipGap;
+    skipModel_ = decoder_.hasNgram() && uniquePaths_[bestAdj].text == walkText &&
+                 uniquePaths_[bestAdj].adjusted - uniquePaths_[secondAdj].adjusted >= skipGap;
   }
 
   const double pruneFloor =
@@ -611,7 +616,9 @@ bool LatticeDecoder::Rerank::scorePaths() {
       std::find_if(scored_.begin(), scored_.end(), [&](size_t i) { return uniquePaths_[i].text == walkText; }) - scored_.begin());
   if (walkScored_ == scored_.size() || (scored_.size() == 1 && !skipModel_)) return false;
 
-  prefixFrom_ = PrefixStart(prefix_.size(), longest_, sentences_.context());
+  const int effContext =
+      (sentences_.isShanjie() && sentences_.hasEndToken()) ? sentences_.context() - 1 : sentences_.context();
+  prefixFrom_ = PrefixStart(prefix_.size(), longest_, effContext);
   for (Tokens& tokens : encoded) addPrefix(tokens);
   walk_.checkCancel();
 #ifdef __linux__
@@ -620,6 +627,7 @@ bool LatticeDecoder::Rerank::scorePaths() {
     FileReads::DropCache();
     if (decoder_.lexicon_) decoder_.lexicon_->releasePages();
     if (decoder_.bigram_) decoder_.bigram_->releasePages();
+    if (decoder_.shanjieLm_) decoder_.shanjieLm_->releasePages();
     if (decoder_.chars_) decoder_.chars_->releasePages();
   }
 #endif

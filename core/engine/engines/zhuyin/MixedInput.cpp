@@ -322,6 +322,7 @@ std::vector<std::string> ZhuyinComposer::zhuyinFallbackCandidates(const std::str
                                                  LatticeDecoder::kTrigramWeight, chars_, LatticeDecoder::kCharWeight,
                                                  nullptr, abbreviated_, omitTones_, fuzzy_, reading_.keyboardLayout());
     fallback_->setScratch(true);
+    if (decoder_.shanjieLm()) fallback_->setShanjieLm(decoder_.shanjieLm());
   }
   ZhuyinComposer& temp = *fallback_;
   temp.clear();

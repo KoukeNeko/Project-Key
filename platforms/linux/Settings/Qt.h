@@ -55,6 +55,7 @@ void CheckForUpdateQt(QtUpdateUI* ui);
 void CheckForModels(QNetworkAccessManager& network, QLabel* label, const AddOn* addOn = nullptr, std::function<void(bool)> showRemove = nullptr,
                     bool automatic = false);
 QWidget* AddOnRow(QNetworkAccessManager& network, const AddOn& addOn, std::function<void()> changed);
+QWidget* ShanjieModelRow(QNetworkAccessManager& network, std::function<void(bool installed)> onChanged);
 
 // QtLearning.cpp
 void ShowLearningRecords(QWidget* parent);

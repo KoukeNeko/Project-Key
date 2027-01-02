@@ -5,6 +5,7 @@
 #include <QCryptographicHash>
 #include <QDesktopServices>
 #include <QFile>
+#include <QFileDialog>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -18,6 +19,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <thread>
 
 #include "Qt.h"
 
@@ -541,4 +543,167 @@ QWidget* AddOnRow(QNetworkAccessManager& network, const AddOn& addOn, std::funct
     offerAdvanced();
   });
   return advanced;
+}
+
+QWidget* ShanjieModelRow(QNetworkAccessManager& network, std::function<void(bool installed)> onChanged) {
+  auto* container = new QWidget;
+  auto* layout = new QHBoxLayout(container);
+  layout->setContentsMargins(0, 0, 0, 0);
+  auto* status = new QLabel(container);
+  auto* downloadBtn = new QPushButton(container);
+  auto* importBtn = new QPushButton(Interface::Tr("匯入…"), container);
+  auto* removeBtn = new QPushButton(Interface::Tr("移除"), container);
+  layout->addWidget(status);
+  layout->addWidget(downloadBtn);
+  layout->addWidget(importBtn);
+  layout->addWidget(removeBtn);
+  layout->addStretch();
+
+  auto refresh = std::make_shared<std::function<void(const std::string&)>>();
+  *refresh = [status, downloadBtn, removeBtn, onChanged](const std::string& errorText) {
+    const std::string ver = ProjectKey::ThirdPartyModels::InstalledShanjieVersion(UserData());
+    const bool installed = !ver.empty();
+    if (onChanged) onChanged(installed);
+    status->setText(QString::fromStdString(errorText.empty() ? Interface::Label(InstalledShanjieText())
+                                                             : Interface::Label(errorText)));
+    const bool needDownload = (ver != ProjectKey::ThirdPartyModels::kShanjieVersion);
+    downloadBtn->setVisible(needDownload);
+    if (needDownload) {
+      const long long mb = static_cast<long long>(ProjectKey::ThirdPartyModels::ShanjieTotalBytes() / 1000000ULL);
+      downloadBtn->setText(QString("%1 %2（%3 MB）")
+                               .arg(Interface::Tr("下載"))
+                               .arg(ProjectKey::ThirdPartyModels::kShanjieVersion)
+                               .arg(mb));
+    }
+    removeBtn->setVisible(installed || CanRemoveShanjie());
+  };
+  (*refresh)("");
+
+  QObject::connect(downloadBtn, &QPushButton::clicked, container, [&network, container, status, downloadBtn, importBtn, removeBtn, refresh] {
+    NewerModels pack = ShanjiePackRelease();
+    const std::filesystem::path folder = ProjectKey::ThirdPartyModels::ShanjieRoot(UserData());
+    auto stage = StartThirdPartyStage(pack.date, folder);
+    if (!stage.lock) {
+      (*refresh)("下載失敗");
+      return;
+    }
+    downloadBtn->setVisible(false);
+    importBtn->setEnabled(false);
+    removeBtn->setVisible(false);
+    status->setText(Interface::Tr("下載中 0%"));
+
+    struct ShanjieDownload : QObject {
+      QNetworkAccessManager& net;
+      QLabel* status;
+      QPushButton* importBtn;
+      std::shared_ptr<std::function<void(const std::string&)>> refresh;
+      NewerModels pack;
+      ModelsStage stage;
+      size_t index = 0;
+      long long done = 0;
+      ShanjieDownload(QNetworkAccessManager& n, QLabel* s, QPushButton* imp,
+                      std::shared_ptr<std::function<void(const std::string&)>> r, NewerModels p, ModelsStage st,
+                      QObject* parent)
+          : QObject(parent), net(n), status(s), importBtn(imp), refresh(std::move(r)), pack(std::move(p)),
+            stage(std::move(st)) {}
+      void fail() {
+        stage.abandon();
+        importBtn->setEnabled(true);
+        (*refresh)("下載失敗");
+        deleteLater();
+      }
+      void next() {
+        if (index == pack.files.size()) {
+          if (!stage.finish()) return fail();
+          ProjectKey::ThirdPartyModels::DeactivateShanjieImported(UserData());
+          QDBusInterface(kFcitx, "/projectkey", "org.projectkey.Engine").call("ReloadModels");
+          importBtn->setEnabled(true);
+          (*refresh)("");
+          deleteLater();
+          return;
+        }
+        const ModelsFile file = pack.files[index];
+        auto* out = new QFile(QString::fromStdString((stage.path / file.name).string()), this);
+        if (!out->open(QIODevice::WriteOnly | QIODevice::Truncate)) return fail();
+        auto hash = std::make_shared<QCryptographicHash>(QCryptographicHash::Sha256);
+        QNetworkRequest req{QUrl(QString::fromStdString(file.url))};
+        req.setHeader(QNetworkRequest::UserAgentHeader, "ProjectKey");
+        req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+        QNetworkReply* reply = net.get(req);
+        auto save = [reply, out, hash] {
+          QByteArray chunk = reply->readAll();
+          if (chunk.isEmpty()) return;
+          hash->addData(chunk);
+          out->write(chunk);
+        };
+        QObject::connect(reply, &QNetworkReply::readyRead, this, save);
+        QObject::connect(reply, &QNetworkReply::downloadProgress, this, [this](qint64 received, qint64) {
+          status->setText(QString(Interface::Tr("下載中 ")).append("%1%").arg((done + received) * 100 / std::max(1LL, pack.bytes())));
+        });
+        QObject::connect(reply, &QNetworkReply::finished, this, [this, reply, out, hash, save, file] {
+          reply->deleteLater();
+          save();
+          bool written = out->error() == QFileDevice::NoError && out->flush() && out->size() == file.size;
+          out->close();
+          if (reply->error() != QNetworkReply::NoError || !written ||
+              "sha256:" + hash->result().toHex().toStdString() != file.digest) {
+            return fail();
+          }
+          done += file.size;
+          ++index;
+          next();
+        });
+      }
+    };
+    (new ShanjieDownload(network, status, importBtn, refresh, std::move(pack), std::move(stage), container))->next();
+  });
+
+  QObject::connect(importBtn, &QPushButton::clicked, container, [container, status, downloadBtn, importBtn, removeBtn, refresh] {
+    QString picked = QFileDialog::getExistingDirectory(container->window(), Interface::Tr("選擇善解模型資料夾"));
+    if (picked.isEmpty()) return;
+    downloadBtn->setVisible(false);
+    importBtn->setEnabled(false);
+    removeBtn->setVisible(false);
+    status->setText(Interface::Tr("匯入中…"));
+    QPointer<QWidget> guard(container);
+    std::string srcPath = picked.toStdString();
+    std::thread([guard, importBtn, refresh, srcPath = std::move(srcPath)] {
+      std::string err;
+      bool ok = false;
+      auto lock = LockModels(ProjectKey::ThirdPartyModels::ShanjieRoot(UserData()));
+      if (lock) {
+        ok = ProjectKey::ThirdPartyModels::ImportShanjieDirectory(srcPath, UserData(), err);
+      } else {
+        err = "匯入失敗";
+      }
+      QMetaObject::invokeMethod(
+          qApp,
+          [guard, importBtn, refresh, ok, err = std::move(err)] {
+            if (!guard) return;
+            importBtn->setEnabled(true);
+            if (!ok) {
+              (*refresh)(err.empty() ? "匯入失敗" : err);
+              return;
+            }
+            QDBusInterface(kFcitx, "/projectkey", "org.projectkey.Engine").call("ReloadModels");
+            (*refresh)("");
+          },
+          Qt::QueuedConnection);
+    }).detach();
+  });
+
+  QObject::connect(removeBtn, &QPushButton::clicked, container, [container, refresh] {
+    QMessageBox question(QMessageBox::Question, container->window()->windowTitle(), Interface::Tr("移除善解輸入法模型？"),
+                         QMessageBox::NoButton, container->window());
+    question.setInformativeText(Interface::Tr("將刪除此第三方模型的所有版本與未完成的下載，並切回內建選字模型。"));
+    QPushButton* removeButton = question.addButton(Interface::Tr("移除"), QMessageBox::DestructiveRole);
+    question.setDefaultButton(question.addButton(Interface::Tr("取消"), QMessageBox::RejectRole));
+    question.exec();
+    if (question.clickedButton() != removeButton) return;
+    bool removed = RemoveShanjiePack();
+    QDBusInterface(kFcitx, "/projectkey", "org.projectkey.Engine").call("ReloadModels");
+    (*refresh)(removed ? "" : "無法移除");
+  });
+
+  return container;
 }

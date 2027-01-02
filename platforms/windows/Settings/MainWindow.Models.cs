@@ -66,6 +66,21 @@ public sealed partial class MainWindow {
   [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPUTF8Str)]
   private static extern string? ModelsRequiredFiles();
 
+  [System.Runtime.InteropServices.DllImport("ProjectKeyStats.dll", ExactSpelling = true)]
+  [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.AssemblyDirectory)]
+  [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPUTF8Str)]
+  private static extern string? ShanjieModelManifest();
+
+  [System.Runtime.InteropServices.DllImport("ProjectKeyStats.dll", ExactSpelling = true, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+  [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.AssemblyDirectory)]
+  [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPUTF8Str)]
+  private static extern string? InstalledShanjieModelVersion(string userDataDir);
+
+  [System.Runtime.InteropServices.DllImport("ProjectKeyStats.dll", ExactSpelling = true, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+  [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.AssemblyDirectory)]
+  [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPUTF8Str)]
+  private static extern string? ImportShanjieModelDir(string srcDir, string userDataDir);
+
   private static AddOn LoadOcrModel() {
     string[] parts = (OcrModelManifest() ?? throw new InvalidOperationException("OcrModelManifest")).Split('\t');
     return new(UserFolder(parts[0]), parts[1], parts[2..], "移除本機 OCR 模型？",
@@ -316,5 +331,172 @@ public sealed partial class MainWindow {
       }
       if ("sha256:" + Convert.ToHexStringLower(hash.GetHashAndReset()) != file.Digest) throw new InvalidDataException(file.Name);
     }
+  }
+
+  private sealed record ThirdPartyPack(string Folder, string Version, List<ModelsFile> Assets);
+
+  private static ThirdPartyPack LoadShanjiePack() {
+    string[] lines = (ShanjieModelManifest() ?? throw new InvalidOperationException("ShanjieModelManifest"))
+        .Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    string[] header = lines[0].Split('\t');
+    var assets = new List<ModelsFile>();
+    for (int i = 1; i < lines.Length; i++) {
+      string[] parts = lines[i].Split('\t');
+      assets.Add(new ModelsFile(parts[0], long.Parse(parts[3], CultureInfo.InvariantCulture), "sha256:" + parts[2], parts[1]));
+    }
+    return new(Path.Combine(UserDataFolder(), header[0], header[1]), header[2], assets);
+  }
+
+  private static readonly ThirdPartyPack ShanjiePack = LoadShanjiePack();
+
+  private void InitThirdPartyModels() {
+    RefreshShanjieCard();
+  }
+
+  private void RefreshShanjieCard(string? errorMessage = null) {
+    string version = InstalledShanjieModelVersion(UserDataFolder()) ?? "";
+    bool installed = version != "";
+    SelectionModelShanjie.IsEnabled = installed;
+    if (!installed && SelectionModel.SelectedIndex == 1) SelectionModel.SelectedIndex = 0;
+
+    var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+    string statusText = !string.IsNullOrEmpty(errorMessage)
+        ? errorMessage
+        : version == "imported" ? InterfaceLanguage.Text("已匯入")
+        : installed ? InterfaceLanguage.Text("已下載 ") + version
+        : InterfaceLanguage.Text("未下載");
+    row.Children.Add(new TextBlock {
+      Text = statusText,
+      VerticalAlignment = VerticalAlignment.Center,
+    });
+
+    if (version != ShanjiePack.Version) {
+      long mb = ShanjiePack.Assets.Sum(f => f.Size) / 1_000_000;
+      var downloadBtn = new Button {
+        Content = $"{InterfaceLanguage.Text("下載")} {ShanjiePack.Version}（{mb} MB）",
+      };
+      downloadBtn.Click += async (_, _) => await DownloadShanjiePack();
+      row.Children.Add(downloadBtn);
+    }
+
+    var importBtn = new Button { Content = InterfaceLanguage.Text("匯入…") };
+    importBtn.Click += async (_, _) => await ImportShanjiePack();
+    row.Children.Add(importBtn);
+
+    if (installed || HasResidualFiles(ShanjiePack.Folder)) {
+      var removeBtn = new Button { Content = InterfaceLanguage.Text("移除") };
+      removeBtn.Click += async (_, _) => await RemoveShanjiePack();
+      row.Children.Add(removeBtn);
+    }
+    ShanjieModelCard.Content = row;
+  }
+
+  private async Task DownloadShanjiePack() {
+    var status = new TextBlock { Text = InterfaceLanguage.Text("下載中 0%") };
+    ShanjieModelCard.Content = status;
+    long total = Math.Max(1, ShanjiePack.Assets.Sum(f => f.Size));
+    var progress = new Progress<long>(done => status.Text = InterfaceLanguage.Text("下載中 ") + $"{done * 100 / total}%");
+    string partial = Path.Combine(ShanjiePack.Folder, ShanjiePack.Version + ".partial");
+    FileStream? lease = null;
+    try {
+      lease = LockModels(ShanjiePack.Folder);
+      Directory.CreateDirectory(ShanjiePack.Folder);
+      if (Directory.Exists(partial)) Directory.Delete(partial, true);
+      string target = Path.Combine(ShanjiePack.Folder, ShanjiePack.Version);
+      string previous = target + ".previous";
+      if (Directory.Exists(previous)) {
+        if (!Directory.Exists(target)) Directory.Move(previous, target);
+        else Directory.Delete(previous, true);
+      }
+      await Task.Run(() => Download(ShanjiePack.Assets, partial, progress));
+      File.WriteAllText(Path.Combine(partial, "models-version.txt"), ShanjiePack.Version + "\n");
+      if (Directory.Exists(target)) Directory.Move(target, previous);
+      try {
+        Directory.Move(partial, target);
+      } catch {
+        if (Directory.Exists(previous)) Directory.Move(previous, target);
+        throw;
+      }
+      if (Directory.Exists(previous)) Directory.Delete(previous, true);
+      // Deactivate and best-effort remove any older imported folders so the official release activates cleanly
+      // even when an imported folder is still memory-mapped by the server.
+      foreach (string sub in Directory.GetDirectories(ShanjiePack.Folder)) {
+        string name = Path.GetFileName(sub);
+        if (name == "imported" || name.StartsWith("imported-", StringComparison.Ordinal)) {
+          try {
+            string verFile = Path.Combine(sub, "models-version.txt");
+            if (File.Exists(verFile)) File.Delete(verFile);
+            Directory.Delete(sub, true);
+          } catch (Exception cleanupEx) when (cleanupEx is IOException or UnauthorizedAccessException) {
+            // Best-effort cleanup: the old imported folder may still be memory-mapped by the server;
+            // models-version.txt was already removed so it is inactive and will be cleaned on a later pass.
+          }
+        }
+      }
+      await SendToServer(11);  // Protocol.h: Request::kReloadModels
+      RefreshShanjieCard();
+    } catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException
+                                    or UnauthorizedAccessException or InvalidDataException) {
+      try { if (lease != null && Directory.Exists(partial)) Directory.Delete(partial, true); }
+      catch (Exception cleanupEx) when (cleanupEx is IOException or UnauthorizedAccessException) {
+        // Best-effort cleanup of the partial staging folder on download failure.
+      }
+      RefreshShanjieCard(InterfaceLanguage.Text("下載失敗"));
+    } finally { lease?.Dispose(); }
+  }
+
+  private async Task ImportShanjiePack() {
+    var picker = new Windows.Storage.Pickers.FolderPicker();
+    picker.FileTypeFilter.Add("*");
+    WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+    Windows.Storage.StorageFolder? folder = await picker.PickSingleFolderAsync();
+    if (folder == null) return;
+    ShanjieModelCard.Content = new TextBlock { Text = InterfaceLanguage.Text("匯入中…") };
+    string err;
+    try {
+      using var lease = LockModels(ShanjiePack.Folder);
+      err = await Task.Run(() => ImportShanjieModelDir(folder.Path, UserDataFolder()) ?? "匯入失敗");
+    } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+      err = "匯入失敗";
+    }
+    if (err != "") {
+      RefreshShanjieCard(InterfaceLanguage.Text(err));
+      return;
+    }
+    await SendToServer(11);  // Protocol.h: Request::kReloadModels
+    RefreshShanjieCard();
+  }
+
+  private async Task RemoveShanjiePack() {
+    var dialog = new ContentDialog {
+      XamlRoot = ShanjieModelCard.XamlRoot,
+      Title = InterfaceLanguage.Text("移除善解輸入法模型？"),
+      Content = InterfaceLanguage.Text("將刪除此第三方模型的所有版本與未完成的下載，並切回內建選字模型。"),
+      PrimaryButtonText = InterfaceLanguage.Text("移除"),
+      CloseButtonText = InterfaceLanguage.Text("取消"),
+      DefaultButton = ContentDialogButton.Close,
+    };
+    if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+    if (SelectionModel.SelectedIndex == 1) SelectionModel.SelectedIndex = 0;
+    try {
+      using var lease = LockModels(ShanjiePack.Folder);
+      foreach (string dir in Directory.Exists(ShanjiePack.Folder) ? Directory.GetDirectories(ShanjiePack.Folder) : []) {
+        string ver = Path.Combine(dir, "models-version.txt");
+        if (File.Exists(ver)) File.Delete(ver);
+      }
+      await SendToServer(11);  // Protocol.h: Request::kReloadModels
+      for (int attempt = 0; ; attempt++) {
+        try {
+          if (Directory.Exists(ShanjiePack.Folder)) Directory.Delete(ShanjiePack.Folder, true);
+          break;
+        } catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && attempt < 20) {
+          await Task.Delay(250);
+        }
+      }
+    } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+      RefreshShanjieCard(InterfaceLanguage.Text("無法移除"));
+      return;
+    }
+    RefreshShanjieCard();
   }
 }

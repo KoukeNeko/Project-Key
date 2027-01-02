@@ -71,4 +71,7 @@ IAsyncAction Download(std::vector<ReleaseFile> files, std::filesystem::path fold
 // GitHub's list of releases as JSON (newest first), with the User-Agent it asks for.
 Windows::Foundation::IAsyncOperation<hstring> FetchReleases(int count);
 
+// Third-party Shanjie (BopoMola) model pack row: status, Download, Import..., and Remove.
+void SetupShanjieModelRow(XamlWindow& window, ContentControl slot, std::function<void(bool installed)> onChanged);
+
 }  // namespace ProjectKey::Settings10

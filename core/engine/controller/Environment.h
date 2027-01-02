@@ -30,6 +30,7 @@
 #include "model/PKBPEModel.h"
 #include "model/PersonalModel.h"
 #include "model/SentenceModel.h"
+#include "model/ShanjieLm.h"
 #include "model/UserChoices.h"
 #include "speech/Dictation.h"
 #include "UserOverrideModel.h"
@@ -80,6 +81,7 @@ struct Environment {
   std::shared_ptr<const SentenceModel> bidirectional;  // optional PKBM0001/PKBM0002/PKBM0003 masked LM rescorer (bidir.bin)
   std::shared_ptr<const SentenceModel> reward;         // optional PKRR0001 discriminative reward reranker (reward.bin)
   std::shared_ptr<const PKBPEModel> pkbpe;             // optional PKBP0001 subword causal LM reranker (pkbpe.bin)
+  std::shared_ptr<const ShanjieLm> shanjieLm;          // optional third-party BopoMola n-gram stack (bigram.sjlm + companions)
   unsigned models = 0;  // counts UseNewestModels loads; controllers make a new composer when it changes
   std::shared_ptr<McBopomofo::UserOverrideModel> userModel;  // replaced by value to clear it
   // 日's, made beside userModel: forgetting a pick clears it whole, which Zhuyin's must outlive.
@@ -417,7 +419,8 @@ class SimplifiedClient final : public Client {
 // into env, at start and after the settings window downloads a release; controllers switch on
 // their next composition. Then removes the downloaded releases it did not choose, except one still
 // downloading. False, leaving env as it was, when that folder's data.txt cannot be loaded.
-bool UseNewestModels(Environment& env, const std::string& bundled, const std::string& downloaded);
+bool UseNewestModels(Environment& env, const std::string& bundled, const std::string& downloaded,
+                     const std::string& userData = "");
 
 // Idle duration before desktop platforms return clean read-only model pages via ReleaseModelPages.
 inline constexpr int kIdleReleaseSeconds = 60;

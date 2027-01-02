@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "model/Models.h"
+#include "model/ThirdPartyModels.h"
 #include "ocr/OcrModel.h"
 #include "common/TypingStats.h"
 #include "common/PanelMetrics.h"
@@ -1482,6 +1483,62 @@ inline std::string ThemeColorName(const char* name, int choice, uint32_t custom)
 }
 
 inline const Row kCheckForUpdatesRow{Row::kToggle, "CheckForUpdates", "自動檢查更新"};
+inline const Row kSelectionModelRow{Row::kChoice,
+                                    "SelectionModel",
+                                    "選字模型來源",
+                                    "切換內建選字模型或已安裝的第三方模型",
+                                    {"BuiltIn", "Shanjie"},
+                                    {"Project Key（內建）", "善解輸入法（BopoMola）"}};
+
+inline NewerModels ShanjiePackRelease() {
+  NewerModels pack;
+  pack.date = ProjectKey::ThirdPartyModels::kShanjieVersion;
+  for (const auto& asset : ProjectKey::ThirdPartyModels::kShanjieAssets) {
+    pack.files.push_back({asset.file, std::string("sha256:") + asset.sha256, asset.url,
+                          static_cast<long long>(asset.size)});
+  }
+  return pack;
+}
+
+inline std::string InstalledShanjieText() {
+  const std::string ver = ProjectKey::ThirdPartyModels::InstalledShanjieVersion(UserData());
+  if (ver == ProjectKey::ThirdPartyModels::kImportedVersion) return "已匯入";
+  if (!ver.empty()) return "已下載 " + ver;
+  return "未下載";
+}
+
+inline bool CanRemoveShanjie() {
+  const std::filesystem::path folder = ProjectKey::ThirdPartyModels::ShanjieRoot(UserData());
+  if (folder.empty()) return false;
+  std::error_code ec;
+  auto it = std::filesystem::directory_iterator(folder, ec);
+  return !ec && it != std::filesystem::end(it);
+}
+
+inline bool RemoveShanjiePack() {
+  const std::filesystem::path folder = ProjectKey::ThirdPartyModels::ShanjieRoot(UserData());
+  if (folder.empty()) return true;
+  auto lock = LockModels(folder);
+  if (!lock) return false;
+  std::error_code ec;
+  std::filesystem::remove_all(folder, ec);
+  return !ec;
+}
+
+inline ModelsStage StartThirdPartyStage(const std::string& version, const std::filesystem::path& folder) {
+  auto lock = LockModels(folder);
+  if (!lock || version.empty() || version.find_first_of("/\\") != std::string::npos || version.find("..") != std::string::npos) {
+    return {};
+  }
+  std::error_code error;
+  std::filesystem::create_directories(folder, error);
+  if (error) return {};
+  auto partial = folder / (version + ".partial");
+  std::filesystem::remove_all(partial, error);
+  error.clear();
+  if (!std::filesystem::create_directory(partial, error)) return {};
+  return {partial, std::move(lock)};
+}
 
 // A page of the settings window, listed in its sidebar under its icon (a theme's icon name).
 inline constexpr char kInputSettings[] = "中文";

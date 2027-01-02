@@ -10,7 +10,7 @@ xcrun swiftc Sources/Storage.swift Tests/StorageTest.swift -o "$BUILD/StorageTes
 # ControllerTest tests 日 only with japanese.txt beside the dictionary it is given, as the app finds them.
 ../../tools/link-test-data.sh "$MCB/Source/Data"
 # shellcheck disable=SC2086
-for test in ComposerTest ControllerTest GermanKeyboardTest; do
+for test in ComposerTest ControllerTest GermanKeyboardTest ShanjieModelsTest; do
   c++ $CXXFLAGS $ENGINE "$CORE/Tests/$test.cpp" $LIBS -framework Accelerate -o "$BUILD/$test"
   "$BUILD/$test" "$MCB/Source/Data/data.txt"
 done

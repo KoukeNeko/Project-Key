@@ -142,6 +142,15 @@ void LatticeDecoder::setPKBPEModel(std::shared_ptr<const PKBPEModel> pkbpe) {
   forgetRefined();
 }
 
+void LatticeDecoder::setShanjieLm(std::shared_ptr<const ShanjieLm> shanjieLm) {
+  std::lock_guard<std::mutex> lock(refineMutex_);
+  shanjieLm_ = shanjieLm && shanjieLm->isLoaded() ? std::move(shanjieLm) : nullptr;
+  std::vector<WordIds>().swap(wordIds_);
+  memo_.clear();
+  memoReadings_.clear();
+  forgetRefined();
+}
+
 void LatticeDecoder::setUserChoices(std::shared_ptr<UserChoices> userChoices) {
   std::lock_guard<std::mutex> lock(refineMutex_);
   userChoices_ = std::move(userChoices);
@@ -159,6 +168,7 @@ std::shared_ptr<LatticeDecoder> LatticeDecoder::newRefiner() const {
   fresh->bidirectional_ = bidirectional_;
   fresh->reward_ = reward_;
   fresh->pkbpe_ = pkbpe_;
+  fresh->shanjieLm_ = shanjieLm_;
   fresh->userChoices_ = userChoices_;
   return fresh;
 }
@@ -183,6 +193,12 @@ void LatticeDecoder::clearMemory() {
 }
 
 double LatticeDecoder::wordScore(uint32_t first, uint32_t second, uint32_t word, double unigramScore) const {
+  if (shanjieLm_) {
+    const bool isEos = (word == ShanjieLm::kEos);
+    const uint32_t u = (first == ShanjieLm::kEos) ? ShanjieLm::kBos : first;
+    const uint32_t v = (second == ShanjieLm::kEos) ? ShanjieLm::kBos : second;
+    return shanjieLm_->score(u, v, isEos ? ShanjieLm::kEos : word, unigramScore, isEos);
+  }
   std::optional<double> pair =
       second != kNoWord && word != kNoWord ? bigram_->log10Probability(second, word) : std::nullopt;
   if (!pair) return unigramScore + std::log10(1 - contextWeight_);
@@ -312,6 +328,41 @@ void LatticeDecoder::holdRefined(const Lattice& lattice, DecodeResult& result) c
 
 // The sentence model's tokens for the text before the lattice, back to the first character it does not know.
 std::vector<uint32_t> LatticeDecoder::tokensBefore(const SentenceModel& model) const {
+  if (model.isShanjie()) {
+    std::vector<uint32_t> tokens;
+    const int leftLen = model.shanjieLeftLen();
+    const int boundaryK = model.shanjieBoundaryK();
+    if (boundaryK > 0 && leftLen > 0 && model.sepToken() != SentenceModel::kUnknownToken) {
+      std::vector<uint32_t> rawPoints = CharModel::CodePoints(rawTextBefore_);
+      const size_t start = rawPoints.size() > static_cast<size_t>(leftLen)
+                               ? rawPoints.size() - static_cast<size_t>(leftLen)
+                               : 0;
+      const uint32_t sep = model.sepToken();
+      for (size_t i = start; i < rawPoints.size(); ++i) {
+        const uint32_t c = rawPoints[i];
+        if (CharModel::IsHan(c)) {
+          tokens.push_back(model.tokenId(c).value_or(SentenceModel::kUnknownToken));
+        } else if (!tokens.empty() && tokens.back() != sep) {
+          tokens.push_back(sep);
+        }
+      }
+      if (!tokens.empty() && tokens.front() == sep) tokens.erase(tokens.begin());
+      const size_t hanCount = static_cast<size_t>(
+          std::count_if(tokens.begin(), tokens.end(), [&](uint32_t t) { return t != sep; }));
+      if (hanCount >= static_cast<size_t>(boundaryK)) return tokens;
+      tokens.clear();
+    }
+    // Fallback for SJTL0001..0004 or when fewer than boundaryK Han characters precede the caret:
+    // matches upstream learn::context_key (at most the last 2 consecutive Han characters).
+    std::vector<uint32_t> hanPoints = CharModel::CodePoints(hanBefore_);
+    const size_t cap = std::min<size_t>(2, hanPoints.size());
+    const size_t start = hanPoints.size() - cap;
+    for (size_t i = start; i < hanPoints.size(); ++i) {
+      tokens.push_back(model.tokenId(hanPoints[i]).value_or(SentenceModel::kUnknownToken));
+    }
+    return tokens;
+  }
+
   std::vector<uint32_t> tokens;
   for (size_t i = sentenceBefore_.size(); i > 0; i--) {
     if (sentenceBefore_[i - 1] == 0) {
@@ -336,12 +387,14 @@ std::vector<size_t> LatticeDecoder::readPath(const Walk& walk, const std::vector
     tokenAt.push_back(points.size());
     for (uint32_t point : CharModel::CodePoints(walk.spelling(p))) points.push_back(point);
   }
-  const size_t from = PrefixStart(prefixTokens.size(), points.size(), sentences_->context());
+  const int effContext =
+      (sentences_->isShanjie() && sentences_->hasEndToken()) ? sentences_->context() - 1 : sentences_->context();
+  const size_t from = PrefixStart(prefixTokens.size(), points.size(), effContext);
   followingPathTokens_.assign(prefixTokens.begin() + static_cast<ptrdiff_t>(from), prefixTokens.end());
   for (size_t& at : tokenAt) at += followingPathTokens_.size();
   for (size_t i = 0; i < points.size(); i++) {
     auto token = sentences_->tokenId(points[i]);
-    followingPathTokens_.push_back(token ? *token : UnreadToken(points, i));
+    followingPathTokens_.push_back(token ? *token : UnreadToken(points, i, sentences_->sepToken()));
   }
   followingSentenceWeight_ = sentenceWeight();
   pendingFollowing_.resize(walk.path().size());
