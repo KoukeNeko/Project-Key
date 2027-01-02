@@ -68,12 +68,16 @@ void ReleasePagesWhenIdle() {
   constexpr uint64_t kIdleReleaseMs = static_cast<uint64_t>(ProjectKey::kIdleReleaseSeconds) * 1000;
   for (;;) {
     Sleep(15000);
-    // Taken before the check: a key served while this waited for the lock has just read pages in.
-    std::lock_guard lock(gLock);
+    // Never contend with active typing for gLock; try again on the next idle tick instead.
+    std::unique_lock lock(gLock, std::try_to_lock);
+    if (!lock.owns_lock()) continue;
     uint64_t last = gLastActivityTick.load(std::memory_order_relaxed);
     if (last == 0 || GetTickCount64() - last < kIdleReleaseMs) continue;
     if (!gLastActivityTick.compare_exchange_strong(last, 0, std::memory_order_acq_rel)) continue;
-    ProjectKey::ReleaseModelPages(gEnvironment);
+    try {
+      ProjectKey::ReleaseModelPages(gEnvironment);
+    } catch (...) {
+    }
   }
 }
 
@@ -840,7 +844,13 @@ class Connection : public Session {
 void Serve(HANDLE pipe) {
   PrioritizeTypingThread();
   CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-  Connection(pipe).run();
+  try {
+    Connection(pipe).run();
+  } catch (const std::exception& error) {
+    Log(L"connection failed: " + Widen(error.what()));
+  } catch (...) {
+    Log(L"connection failed with unknown exception");
+  }
   DisconnectNamedPipe(pipe);
   CloseHandle(pipe);
   CoUninitialize();

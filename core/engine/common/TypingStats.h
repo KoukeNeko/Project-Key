@@ -128,7 +128,7 @@ class TypingStats {
     auto now = std::chrono::steady_clock::now();
     if (!force && now - last_ < std::chrono::seconds(5)) return;
     last_ = now;
-    LearningFile::Lock lock(path_);
+    LearningFile::Lock lock(path_, /*nonBlocking=*/!force);
     if (!lock) return;
     // Never write over another server's counts, or recreate a history the settings window deleted.
     if (reread()) return;

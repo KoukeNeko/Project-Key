@@ -1216,6 +1216,7 @@ class ClientAdapter : public ProjectKey::Client {
     pendingDirectCommit_.reset();
     lastLine_ = sampledLine_ = NSZeroRect;
     verticalText_ = NO;
+    orientationQueried_ = false;
     previousCharacter_ = 0;
     panelCaret_ = 0;
     deferredPanel_.reset();
@@ -1714,11 +1715,14 @@ class ClientAdapter : public ProjectKey::Client {
   // The column at the insertion point, at least a point high so that it counts as a line.
   NSRect queryColumnRect(CGFloat *textSize) {
     NSUInteger index = panelCaret_;
-    NSRect rect = SafeLineRect(client, index, textSize);
+    BOOL failed = NO;
+    NSRect rect = SafeLineRect(client, index, textSize, &failed);
+    if (failed) return NSZeroRect;
     // Some clients have no geometry for the end position: a character before it stands in the column.
     for (int n = 0; n < 5 && index && NSWidth(rect) <= 0; ++n) {
       index = [markedText_ rangeOfComposedCharacterSequenceAtIndex:index - 1].location;
-      rect = SafeLineRect(client, index, textSize);
+      rect = SafeLineRect(client, index, textSize, &failed);
+      if (failed) return NSZeroRect;
     }
     // A zero origin is no position, which raising it to a point high would hide.
     if (NSWidth(rect) <= 0 || NSEqualPoints(rect.origin, NSZeroPoint)) return NSZeroRect;
@@ -1733,7 +1737,13 @@ class ClientAdapter : public ProjectKey::Client {
 
   NSRect queryLineRect(CGFloat *textSize, bool afterLayout) {
     // Only the inline session's attributes tell the direction, and the arithmetic below is horizontal.
-    SafeLineRect(client, 0, nullptr, nullptr, &verticalText_);
+    // Cache the orientation for the current composition so rapid typing avoids an extra XPC round-trip per key.
+    BOOL failed = NO;
+    if (!markedLength_ || !orientationQueried_) {
+      SafeLineRect(client, 0, nullptr, &failed, &verticalText_);
+      if (failed) return NSZeroRect;
+      if (markedLength_) orientationQueried_ = true;
+    }
     if (verticalText_) return queryColumnRect(textSize);
     // firstRect takes document offsets, while attributesForCharacterIndex takes
     // offsets within the inline session. A zero-length range asks for the caret.
@@ -1787,7 +1797,8 @@ class ClientAdapter : public ProjectKey::Client {
         // Some text clients implement only the inline character API.
       }
     }
-    NSRect rect = SafeLineRect(client, panelCaret_, textSize);
+    NSRect rect = SafeLineRect(client, panelCaret_, textSize, &failed);
+    if (failed) return NSZeroRect;
     if (UsableLineRect(rect)) {
       if (markedLength_) lastLine_ = rect;
       return rect;
@@ -1800,12 +1811,14 @@ class ClientAdapter : public ProjectKey::Client {
     NSUInteger index = panelCaret_;
     for (int n = 0; n < 5 && index; ++n) {
       index = [markedText_ rangeOfComposedCharacterSequenceAtIndex:index - 1].location;
-      rect = SafeLineRect(client, index, textSize);
+      rect = SafeLineRect(client, index, textSize, &failed);
+      if (failed) return NSZeroRect;
       if (!UsableLineRect(rect)) continue;
       CGFloat advance = NSHeight(rect);
       if (index) {
         NSUInteger before = [markedText_ rangeOfComposedCharacterSequenceAtIndex:index - 1].location;
-        NSRect previous = SafeLineRect(client, before);
+        NSRect previous = SafeLineRect(client, before, nullptr, &failed);
+        if (failed) return NSZeroRect;
         CGFloat step = NSMinX(rect) - NSMinX(previous);
         if (UsableLineRect(previous) && fabs(NSMinY(rect) - NSMinY(previous)) < NSHeight(rect) / 2 &&
             step > 0 && step < NSHeight(rect) * 2) advance = step;
@@ -1849,6 +1862,7 @@ class ClientAdapter : public ProjectKey::Client {
   NSUInteger markedLength_ = 0;
   NSRect lastLine_ = NSZeroRect;
   BOOL verticalText_ = NO;  // as the client last reported
+  bool orientationQueried_ = false;  // cached for the current composition to skip redundant XPC
   NSRect sampledLine_ = NSZeroRect;  // the first check after a key, until the second one
   NSUInteger previousCharacter_ = 0;
   NSUInteger panelCaret_ = 0;

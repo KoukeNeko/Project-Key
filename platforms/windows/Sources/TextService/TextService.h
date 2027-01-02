@@ -149,6 +149,9 @@ class TextService : public ITfTextInputProcessorEx,
   // After a reply was applied: where its windows go, for the server, and the candidates for an app that draws them.
   void placeReply(const Protocol::Reply& reply, ITfContext* context, const TextAnchor* anchor, HWND window);
   void hideWindows();
+  bool anyWindowShown() const;
+  void flushLayoutChange();
+  void flushPendingReset();
   // Takes the server's clicks on the candidates (Protocol::kClickMessage) on this thread.
   static LRESULT CALLBACK ClickProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
   HWND clickWindow_ = nullptr;
@@ -157,9 +160,12 @@ class TextService : public ITfTextInputProcessorEx,
   bool secure_ = false;  // TF_TMF_SECUREMODE
   Mirror mirror_;
   // On clickWindow_: asks the server to rerank (Protocol::Request::kRefine) right after a key's reply
-  // (RefineMessage), or once the keys typed ahead are handled (kRefineTimer), and polls dictation (kDictationTimer).
+  // (RefineMessage), or once the keys typed ahead are handled (kRefineTimer), polls dictation (kDictationTimer),
+  // expires review (kReviewTimer), and coalesces host layout changes (kLayoutTimer).
   static constexpr UINT_PTR kRefineTimer = 1;
   static constexpr UINT_PTR kDictationTimer = 2;
+  static constexpr UINT_PTR kReviewTimer = 3;
+  static constexpr UINT_PTR kLayoutTimer = 4;
   void updateLangBar();
   void syncCapsLock(bool leaving);
   void leaveField();
@@ -193,7 +199,6 @@ class TextService : public ITfTextInputProcessorEx,
   TextService* previousActive_ = nullptr;
   HHOOK keyHook_ = nullptr;
   bool inHook_ = false;
-  static constexpr UINT_PTR kReviewTimer = 3;
   bool traceRefine_ = false;
   DWORD refineStart_ = 0, refineEnd_ = 0;
   uint32_t reviewPanel_ = 0;
@@ -240,8 +245,22 @@ class TextService : public ITfTextInputProcessorEx,
   LONG previousWidth_ = 1;  // UTF-16 units in the preceding scalar
   TfGuidAtom inputAtom_ = TF_INVALID_GUIDATOM, activeAtom_ = TF_INVALID_GUIDATOM;
   EngineClient engine_;
-  bool windowsShown_ = false;  // the server may show windows for this document, which its layout changes move
+  bool panelShown_ = false;         // candidate window or symbol keyboard currently shown on the server
+  bool hintShown_ = false;          // persistent Tab hint window currently shown on the server
+  ULONGLONG badgeUntil_ = 0;        // mode badge / transient hint visible until this tick (ms)
   bool symbolKeyboardShown_ = false;  // the server is showing the keyboard-style symbol table
+  bool layoutPending_ = false;      // a coalesced OnLayoutChange check is armed on kLayoutTimer
+  bool pendingReset_ = false;       // OnCompositionTerminated deferred kReset + kHideWindows past the edit lock
+  UINT refineDelayMs_ = 0;          // progressive backoff for kRefineTimer polls
+  struct PendingPlace {
+    Protocol::Reply reply;
+    std::shared_ptr<ITfContext> target;
+    TextAnchor anchor{};
+    HWND window = nullptr;
+  };
+  std::optional<PendingPlace> deferredPlace_;  // async edit session result to place outside DoEditSession
+  TextAnchor lastPlacedAnchor_{};
+  HWND lastPlacedWindow_ = nullptr;
   CandidateList* candidateList_ = nullptr;  // the candidates for apps that draw them themselves
   LangBarButton* langBar_ = nullptr;
   bool englishMode_ = false;

@@ -87,19 +87,35 @@ inline int DetectPhysicalCores() {
 // stage it has not reached, so a busy machine slows the burst as it slows Pool::run, instead of stalling it.
 class BurstStages {
  public:
-  explicit BurstStages(int stages) : stages_(new Stage[static_cast<size_t>(stages)]) {}
+  explicit BurstStages(int stages) : count_(stages), stages_(new Stage[static_cast<size_t>(stages)]) {}
+
+  // Marks every stage aborted and wakes waiting threads so a throwing chunk never deadlocks sibling workers.
+  void abort() noexcept {
+    aborted_.store(true, std::memory_order_release);
+    for (int i = 0; i < count_; ++i) {
+      stages_[static_cast<size_t>(i)].done.fetch_or(kAbortedBit, std::memory_order_acq_rel);
+      stages_[static_cast<size_t>(i)].done.notify_all();
+    }
+  }
 
   template <class Chunk>
   void run(int stage, int chunks, Chunk&& chunk) {
+    if (aborted_.load(std::memory_order_acquire)) return;
     Stage& s = stages_[static_cast<size_t>(stage)];
-    for (int c; (c = s.next.fetch_add(1, std::memory_order_relaxed)) < chunks;) {
-      chunk(c);
+    for (int c; !aborted_.load(std::memory_order_acquire) &&
+                (c = s.next.fetch_add(1, std::memory_order_relaxed)) < chunks;) {
+      try {
+        chunk(c);
+      } catch (...) {
+        abort();
+        throw;
+      }
       if (s.done.fetch_add(1, std::memory_order_release) + 1 == chunks) s.done.notify_all();
     }
     // A short spin for the usual near-even finish, then sleep: yielding in a loop costs a system call each time.
     for (int spin = 0;; spin++) {
       const int done = s.done.load(std::memory_order_acquire);
-      if (done >= chunks) break;
+      if ((done & kAbortedBit) || done >= chunks) break;
       if (spin < kBarrierSpinIters) {
         PauseCpu();
       } else {
@@ -109,9 +125,12 @@ class BurstStages {
   }
 
  private:
+  static constexpr int kAbortedBit = 1 << 30;
   struct Stage {
     std::atomic<int> next{0}, done{0};
   };
+  int count_ = 0;
+  std::atomic<bool> aborted_{false};
   std::unique_ptr<Stage[]> stages_;
 };
 
@@ -141,6 +160,7 @@ class Pool {
       std::lock_guard<std::mutex> lock(mutex_);
       task_ = &task;
       burst_ = nullptr;
+      error_ = nullptr;
       count_ = count;
       next_.store(0, std::memory_order_relaxed);
       done_.store(0, std::memory_order_relaxed);
@@ -151,6 +171,12 @@ class Pool {
     if (needWake) wake_.notify_all();
     if (firstIdx < count) work(&task, count, firstIdx);
     waitDone(count);
+    std::exception_ptr error;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      error = std::exchange(error_, nullptr);
+    }
+    if (error) std::rethrow_exception(error);
   }
 
   // Runs body on the calling thread and up to requestedThreads - 1 workers, woken once for a whole forward pass
@@ -167,6 +193,7 @@ class Pool {
       std::lock_guard<std::mutex> lock(mutex_);
       task_ = nullptr;
       burst_ = &body;
+      error_ = nullptr;
       count_ = threads;
       next_.store(1, std::memory_order_relaxed);  // tid 0 is calling thread; workers take 1..threads-1
       done_.store(0, std::memory_order_relaxed);
@@ -180,10 +207,22 @@ class Pool {
         wake_.notify_all();
       }
     }
-    body();
-    // A worker taking an index from here on finds it past the burst and leaves body alone.
+    std::exception_ptr callerError;
+    try {
+      body();
+    } catch (...) {
+      callerError = std::current_exception();
+    }
+    // Always drain joined workers before unwinding so stack-local BurstStages and buffers stay alive.
     const int joined = std::min(next_.exchange(threads, std::memory_order_acq_rel), threads) - 1;
     waitDone(joined);
+    std::exception_ptr workerError;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      workerError = std::exchange(error_, nullptr);
+    }
+    if (callerError) std::rethrow_exception(callerError);
+    if (workerError) std::rethrow_exception(workerError);
   }
 
   ~Pool() {
@@ -243,7 +282,11 @@ class Pool {
           }
           if (burst) {
             if (firstIdx < count) {
-              (*burst)();
+              try {
+                (*burst)();
+              } catch (...) {
+                recordError(std::current_exception());
+              }
               signalDone(-1);
             }
           } else if (firstIdx < count) {
@@ -253,10 +296,18 @@ class Pool {
       });
     }
   }
+  void recordError(std::exception_ptr error) noexcept {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!error_) error_ = std::move(error);
+  }
   // Claims the next index lock-free BEFORE marking done_, so run() never resets state while active.
   void work(const std::function<void(int)>* task, int count, int i) {
     while (i < count) {
-      (*task)(i);
+      try {
+        (*task)(i);
+      } catch (...) {
+        recordError(std::current_exception());
+      }
       int nextIdx = next_.fetch_add(1, std::memory_order_relaxed);
       signalDone(count);
       i = nextIdx;
@@ -268,6 +319,7 @@ class Pool {
   std::condition_variable wake_, finished_;
   const std::function<void(int)>* task_ = nullptr;
   const std::function<void()>* burst_ = nullptr;
+  std::exception_ptr error_;
   int count_ = 0;
   int sleeping_ = 0;
   std::atomic<int> next_{0}, done_{0}, waitingDone_{0};

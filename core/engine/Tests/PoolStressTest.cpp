@@ -9,6 +9,7 @@
 #include "model/SentenceModel.h"
 #include "model/ThreadPool.h"
 
+#include <cassert>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -151,6 +152,36 @@ int main(int argc, char** argv) {
       std::printf("pool: %llu concurrent-caller errors\n", static_cast<unsigned long long>(concurrentErrors.load()));
       return 1;
     }
+    // Exceptions thrown inside Pool::run and Pool::runBurst/BurstStages must propagate cleanly without
+    // deadlocking sibling workers or terminating the process.
+    bool caughtRun = false;
+    try {
+      ProjectKey::Pool::Shared().run(16, [](int idx) {
+        if (idx == 5) throw std::bad_alloc();
+      });
+    } catch (const std::bad_alloc&) {
+      caughtRun = true;
+    }
+    assert(caughtRun);
+
+    bool caughtBurst = false;
+    try {
+      ProjectKey::BurstStages stages(3);
+      ProjectKey::Pool::Shared().runBurst(threads, [&] {
+        stages.run(0, threads * 2, [&](int chunk) {
+          if (chunk == 1) throw std::bad_alloc();
+        });
+        stages.run(1, threads * 2, [&](int) {});
+      });
+    } catch (const std::bad_alloc&) {
+      caughtBurst = true;
+    }
+    assert(caughtBurst);
+
+    // Pool stays healthy after exceptions.
+    std::atomic<int> afterCount{0};
+    ProjectKey::Pool::Shared().run(8, [&](int) { afterCount.fetch_add(1, std::memory_order_relaxed); });
+    assert(afterCount.load() == 8);
   }
   std::printf("pool: %llu calls in %d s with %d spinning threads: %llu blocks ran twice or more, %llu did not run\n",
               static_cast<unsigned long long>(calls.load()), seconds, spinners, static_cast<unsigned long long>(repeated.load()),

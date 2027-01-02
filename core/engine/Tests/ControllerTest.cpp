@@ -7469,6 +7469,48 @@ int main(int argc, char** argv) {
     assert(nonBlockClient.marked == "候選自ü" && nonBlock.refinePending() && background.refines->current(otherTicket));
     otherRelease.set_value();
     settle();
+
+    // Worker exceptions (e.g. std::bad_alloc under memory pressure) must not terminate the process or stall polling.
+    EscapeAll(strict, strictClient);
+    const auto throwingOom = background.refines->submit(
+        [](const CancelToken&) -> RefineCoordinator::Apply { throw std::bad_alloc(); }, {});
+    background.refines->waitIdle();
+    assert(!background.refines->current(throwingOom));
+    const auto throwingBidir = background.refines->submit(
+        [](const CancelToken&) -> RefineCoordinator::Apply { throw BidirTimeout{}; }, {});
+    background.refines->waitIdle();
+    assert(!background.refines->current(throwingBidir));
+    Type(strict, "c.4vm03y4");
+    strict.refine();
+    settle();
+    assert(strictClient.marked == "候選自");
+    EscapeAll(strict, strictClient);
+
+    // Under sustained overload past kSettledRefineLimit, strict settleRefine commits the shown fallback
+    // promptly instead of blocking indefinitely or re-running an unbounded synchronous rerank.
+    FakeClient overloadedClient;
+    Controller overloaded(background, overloadedClient, false);
+    overloaded.setDeferredRerank(true);
+    overloaded.requireSettledRefine(/*incremental=*/true);
+    Type(overloaded, "c.4vm03y4");
+    assert(overloadedClient.marked == "候選字");
+    std::promise<void> stallStarted, stallRelease;
+    background.refines->submit(
+        [&](const CancelToken&) {
+          stallStarted.set_value();
+          assert(stallRelease.get_future().wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+          return RefineCoordinator::Apply{};
+        },
+        {}, false, &overloaded);
+    stallStarted.get_future().wait();
+    const auto commitStart = std::chrono::steady_clock::now();
+    assert(overloaded.handleKey(Special(ProjectKey::Key::kReturn)));
+    const auto commitElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - commitStart);
+    assert(overloadedClient.committed == "候選字" && overloadedClient.marked.empty());
+    assert(commitElapsed.count() < 1500);
+    stallRelease.set_value();
+    settle();
   }
   // With digit picking, the row shown while typing is numbered and a digit takes its word; a digit
   // with nothing composed is the app's.

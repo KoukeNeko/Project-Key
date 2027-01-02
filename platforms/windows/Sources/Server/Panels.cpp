@@ -28,8 +28,14 @@ namespace {
 // Wakes the windows' thread to run what was queued.
 constexpr UINT kWork = WM_APP;
 
+struct QueuedWork {
+  bool layoutMove = false;
+  std::function<void()> fn;
+};
+
 std::mutex gQueueLock;
-std::deque<std::function<void()>> gQueue;
+std::deque<QueuedWork> gQueue;
+bool gWorkPosted = false;
 HWND gWorkWindow = nullptr;
 
 // Only on the windows' thread.
@@ -51,15 +57,26 @@ struct Windows {
 
 Windows* gWindows = nullptr;
 
-void Run(std::function<void()> work) {
+void Run(std::function<void()> work, bool layoutMove = false) {
   HWND target = gWorkWindow;
   if (!target) return;
+  bool shouldPost = false;
   {
     std::lock_guard lock(gQueueLock);
-    gQueue.push_back(std::move(work));
+    // Coalesce consecutive layout-only move requests so high-frequency layout updates never pile up.
+    if (layoutMove && !gQueue.empty() && gQueue.back().layoutMove) {
+      gQueue.back().fn = std::move(work);
+    } else {
+      gQueue.push_back({layoutMove, std::move(work)});
+    }
+    if (!gWorkPosted) {
+      gWorkPosted = true;
+      shouldPost = true;
+    }
   }
-  if (!PostMessageW(target, kWork, 0, 0)) {
+  if (shouldPost && !PostMessageW(target, kWork, 0, 0)) {
     std::lock_guard lock(gQueueLock);
+    gWorkPosted = false;
     gQueue.clear();
   }
 }
@@ -90,11 +107,17 @@ LRESULT CALLBACK WorkProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
       std::function<void()> work;
       {
         std::lock_guard lock(gQueueLock);
-        if (gQueue.empty()) break;
-        work = std::move(gQueue.front());
+        if (gQueue.empty()) {
+          gWorkPosted = false;
+          break;
+        }
+        work = std::move(gQueue.front().fn);
         gQueue.pop_front();
       }
-      work();
+      try {
+        work();
+      } catch (...) {
+      }
     }
     return 0;
   }
@@ -344,6 +367,7 @@ void NotifyStorageFailure(const char* category, const char* reason) {
 }
 
 void Place(uint64_t connection, std::vector<Protocol::Operation> operations, const Protocol::Place& place, const Look& look) {
+  const bool layoutMove = operations.empty();
   Run([connection, operations = std::move(operations), place, look] {
     Windows& w = *gWindows;
     // Moving the windows is for the connection that shows them; another's layout changes leave them.
@@ -351,7 +375,7 @@ void Place(uint64_t connection, std::vector<Protocol::Operation> operations, con
     Use(w, look);
     w.keyboard.update(look.keyboardLayout, look.appearance);
     Show(w, connection, operations, place);
-  });
+  }, layoutMove);
 }
 
 void Hide(uint64_t connection) {

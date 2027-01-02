@@ -20,6 +20,7 @@
 
 #include "engines/IComposer.h"
 #include "model/SentenceModel.h"
+#include "model/ThreadPool.h"
 
 namespace ProjectKey {
 
@@ -168,6 +169,9 @@ class RefineCoordinator {
 #ifdef __APPLE__
     // A key may wait for it: work the user is waiting on, which macOS runs ahead of default and utility work.
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0);
+#else
+    // Match Pool::Shared()'s worker priority/throttling so BurstStages workers never spin on a lower-priority tid 0.
+    if (auto start = gWorkerStart.load(std::memory_order_acquire)) start();
 #endif
     std::unique_lock<std::mutex> lock(mutex_);
     for (;;) {
@@ -189,6 +193,9 @@ class RefineCoordinator {
       try {
         if (!token.isStale()) apply = job(token);
       } catch (const Cancelled&) {
+      } catch (const BidirTimeout&) {
+      } catch (...) {
+        // Speculative background rerank must never terminate the input method process (e.g. std::bad_alloc under memory pressure).
       }
       job = nullptr;
       lock.lock();
