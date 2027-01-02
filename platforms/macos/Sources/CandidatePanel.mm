@@ -955,6 +955,9 @@ NSColor *PKThemePresetColor(NSInteger choice) {
   NSPoint _dragOffset;
   BOOL _hasSymbolDraggedOrigin;
   NSPoint _symbolDraggedOrigin;
+#ifdef PROJECTKEY_TEST
+  BOOL _ordered;  // tracks logical visibility without ordering a real NSPanel on screen
+#endif
 }
 
 + (instancetype)shared {
@@ -1153,21 +1156,45 @@ NSColor *PKThemePresetColor(NSInteger choice) {
   }
 }
 
+- (BOOL)panelOrdered {
+#ifdef PROJECTKEY_TEST
+  return _ordered;
+#else
+  return _panel.visible;
+#endif
+}
+
+- (void)orderPanelFront {
+#ifdef PROJECTKEY_TEST
+  _ordered = YES;
+#else
+  [_panel orderFront:nil];
+#endif
+}
+
+- (void)orderPanelOut {
+#ifdef PROJECTKEY_TEST
+  _ordered = NO;
+#else
+  [_panel orderOut:nil];
+#endif
+}
+
 - (void)orderFront {
   BOOL appearing = !self.isVisible;
   _hiding = NO;
   if (!appearing) {
-    [_panel orderFront:nil];
+    [self orderPanelFront];
     return;
   }
   _fades++;
   if (ReducesMotion()) {
     _panel.alphaValue = 1;
-    [_panel orderFront:nil];
+    [self orderPanelFront];
     return;
   }
-  if (!_panel.visible) _panel.alphaValue = 0;  // else it is fading out, and turns back from where it is
-  [_panel orderFront:nil];
+  if (![self panelOrdered]) _panel.alphaValue = 0;  // else it is fading out, and turns back from where it is
+  [self orderPanelFront];
   [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
     context.duration = kWindowFadeDuration;
     self->_panel.animator.alphaValue = 1;
@@ -1379,7 +1406,7 @@ static CGFloat BesideX(LineSide side, NSRect line, CGFloat width) {
 - (void)releaseBackingStore {
   [_morphTimer invalidate];
   _morphTimer = nil;
-  [_panel orderOut:nil];
+  [self orderPanelOut];
   // Shrink hidden buffered panels so macOS releases their Retina IOSurface backing stores.
   NSRect frame = _panel.frame;
   if (NSWidth(frame) > 1 || NSHeight(frame) > 1) {
@@ -1419,7 +1446,7 @@ static CGFloat BesideX(LineSide side, NSRect line, CGFloat width) {
 }
 
 - (BOOL)isVisible {
-  return _panel.visible && !_hiding;
+  return [self panelOrdered] && !_hiding;
 }
 
 - (PKPanelContent *)content {
@@ -1540,6 +1567,9 @@ static CGFloat BesideX(LineSide side, NSRect line, CGFloat width) {
   BOOL _dictating;  // showing dictation, which stays until hideDictation
   LineSide _lineSide;  // which side of a vertical line
   NSString *_said;  // dictation's state as VoiceOver last heard it
+#ifdef PROJECTKEY_TEST
+  BOOL _ordered;  // tracks logical visibility without ordering a real NSPanel on screen
+#endif
 }
 
 + (instancetype)shared {
@@ -1596,8 +1626,32 @@ static NSRect Beside(NSRect badge, NSRect rect, LineSide side) {
   return badge;
 }
 
+- (BOOL)panelOrdered {
+#ifdef PROJECTKEY_TEST
+  return _ordered;
+#else
+  return _panel.visible;
+#endif
+}
+
+- (void)orderPanelFront {
+#ifdef PROJECTKEY_TEST
+  _ordered = YES;
+#else
+  [_panel orderFront:nil];
+#endif
+}
+
+- (void)orderPanelOut {
+#ifdef PROJECTKEY_TEST
+  _ordered = NO;
+#else
+  [_panel orderOut:nil];
+#endif
+}
+
 - (void)avoid:(NSRect)rect {
-  if (_panel.visible) [_panel setFrame:Beside(_panel.frame, rect, _lineSide) display:NO];
+  if (self.visible) [_panel setFrame:Beside(_panel.frame, rect, _lineSide) display:NO];
 }
 
 // After ABC takes over, the last IMK caret may belong to a different app.
@@ -1701,7 +1755,7 @@ static NSRect RecoveryFrame(NSRect window, CGFloat width, CGFloat height) {
   BOOL still = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
   NSUInteger generation = ++_generation;
   _panel.alphaValue = still ? 1 : 0;
-  [_panel orderFront:nil];
+  [self orderPanelFront];
   if (!still) {
     [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
       context.duration = kFadeIn;
@@ -1715,7 +1769,7 @@ static NSRect RecoveryFrame(NSRect window, CGFloat width, CGFloat height) {
 }
 
 - (void)releaseBackingStore {
-  [_panel orderOut:nil];
+  [self orderPanelOut];
   NSRect frame = _panel.frame;
   if (NSWidth(frame) > 1 || NSHeight(frame) > 1) {
     [_panel setFrame:NSMakeRect(NSMinX(frame), NSMinY(frame), 1, 1) display:NO];
@@ -1750,7 +1804,7 @@ static NSRect RecoveryFrame(NSRect window, CGFloat width, CGFloat height) {
 }
 
 - (BOOL)isVisible {
-  return _panel.visible;
+  return [self panelOrdered];
 }
 
 - (NSRect)frame {
@@ -1784,7 +1838,7 @@ static NSRect RecoveryFrame(NSRect window, CGFloat width, CGFloat height) {
 }
 
 - (BOOL)showingRecoveryHint {
-  return _recoveryGeneration == _generation && _panel.visible;
+  return _recoveryGeneration == _generation && self.visible;
 }
 
 - (void)hideRecoveryHint {
@@ -1804,7 +1858,7 @@ static NSRect RecoveryFrame(NSRect window, CGFloat width, CGFloat height) {
     NSAccessibilityPostNotificationWithUserInfo(NSApp, NSAccessibilityAnnouncementRequestedNotification,
                                                 @{NSAccessibilityAnnouncementKey : said, NSAccessibilityPriorityKey : @(NSAccessibilityPriorityHigh)});
   }
-  if (_dictating && _panel.visible) return;
+  if (_dictating && self.visible) return;
   _dictating = YES;
   [self fadeInFor:0];
 }

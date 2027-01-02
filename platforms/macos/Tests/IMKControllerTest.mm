@@ -20,6 +20,7 @@
 #include <cstdio>
 #include <fstream>
 #include <initializer_list>
+#include <unistd.h>
 
 extern void PKSetOcrPermissionHooksForTest(BOOL (^grantedHook)(void), BOOL (^requestHook)(void),
                                            NSString *statusNotificationName);
@@ -448,6 +449,59 @@ static void CheckVerticalPlacement() {
   [panel hide];
 }
 
+// Under PROJECTKEY_TEST, floating panels track visibility without ordering real NSPanels onto
+// macOS WindowServer so test runs (or pauses under a debugger) never leave overlays on screen.
+static NSUInteger OnScreenWindowCountForCurrentProcess() {
+  pid_t selfPid = getpid();
+  NSArray *windows = CFBridgingRelease(
+      CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, kCGNullWindowID));
+  NSUInteger count = 0;
+  for (NSDictionary *window in windows) {
+    if ([window[(id)kCGWindowOwnerPID] intValue] == selfPid) count++;
+  }
+  return count;
+}
+
+static void CheckTestPanelsStayOffScreen() {
+  NSRect screen = NSScreen.mainScreen.visibleFrame;
+  NSRect line = NSMakeRect(NSMidX(screen), NSMidY(screen), 0, 20);
+  PKPanelContent *row = [PKPanelContent new];
+  row.rows = @[@[@"一"]];
+  PKPanelContent *proof = [PKPanelContent new];
+  proof.showsProof = YES;
+  proof.segments = @[@"一"];
+  proof.pendingReading = @"";
+  PKPanelContent *hint = [PKPanelContent new];
+  hint.showsProof = YES;
+  hint.segments = @[@"提示"];
+  hint.pendingReading = @"";
+
+  [PKCandidatePanel.shared show:row proof:proof below:line];
+  [PKCandidatePanel.hint show:hint beside:PKCandidatePanel.proof];
+  [PKModeIndicator.shared show:@"ㄅ繁" below:line verticalText:NO];
+  [PKOnScreenKeyboard.shared show];
+
+  assert(PKCandidatePanel.shared.visible);
+  assert(PKCandidatePanel.proof.visible);
+  assert(PKCandidatePanel.hint.visible);
+  assert(PKModeIndicator.shared.visible);
+  assert(PKOnScreenKeyboard.shared.visible);
+  assert(OnScreenWindowCountForCurrentProcess() == 0);
+
+  [PKOnScreenKeyboard.shared hide];
+  [PKModeIndicator.shared hide];
+  [PKCandidatePanel.hint hide];
+  [PKCandidatePanel.proof hide];
+  [PKCandidatePanel.shared hide];
+
+  assert(!PKOnScreenKeyboard.shared.visible);
+  assert(!PKModeIndicator.shared.visible);
+  assert(!PKCandidatePanel.hint.visible);
+  assert(!PKCandidatePanel.proof.visible);
+  assert(!PKCandidatePanel.shared.visible);
+  assert(OnScreenWindowCountForCurrentProcess() == 0);
+}
+
 int main() {
   @autoreleasepool {
     // A failed assert ends a run before it takes its settings back, and they stay for the next run on this Mac.
@@ -455,6 +509,7 @@ int main() {
       [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
     }
     [NSApplication sharedApplication];
+    CheckTestPanelsStayOffScreen();
     CheckCandidateAnchor();
     CheckVerticalPlacement();
     CheckSecureInputRecovery();
