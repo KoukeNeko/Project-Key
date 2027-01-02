@@ -36,11 +36,13 @@ namespace {
 constexpr char kSeparator = '-';
 constexpr double kReadingFloorScore = -6.5;
 constexpr double kReadingDeadzone = -1.5;
+constexpr double kSentenceReadingDeadzone = -1.0;
 constexpr double kReadingMassWeight = 0.5;
 constexpr double kRareMassRatio = -1.5;
 constexpr double kRareFloorMassRatio = -2.4;
 constexpr uint64_t kPriorRareBit = uint64_t{1} << 63;
-constexpr uint64_t kPriorKeyMask = ~kPriorRareBit;
+constexpr uint64_t kPriorLowMassBit = uint64_t{1} << 62;
+constexpr uint64_t kPriorKeyMask = ~(kPriorRareBit | kPriorLowMassBit);
 constexpr double kEmojiScore = -10.0;
 constexpr char kEmojiGroups[] = "_emoji_groups";
 constexpr char kEmojiGroupsAlone[] = "_emoji_groups_alone";
@@ -526,11 +528,13 @@ void Lexicon::buildReadingPriors() const {
     struct RawEntry {
       uint32_t cp;
       double penalty;
+      double sentencePenalty;
       bool rare;
+      bool lowMass;
     };
     std::vector<std::vector<RawEntry>> bySyllable(syllables.size());
+    std::vector<bool> syllableHasPrimary(syllables.size(), false);
     for (const auto& [cp, readings] : scores) {
-      if (readings.size() <= 1) continue;
       size_t singles = 0;
       double bestSingle = -std::numeric_limits<double>::infinity();
       double bestMass = 0;
@@ -539,7 +543,12 @@ void Lexicon::buildReadingPriors() const {
         bestSingle = std::max(bestSingle, static_cast<double>(entry.single));
         bestMass = std::max(bestMass, entry.mass);
       }
-      if (singles <= 1) continue;
+      if (readings.size() <= 1 || singles <= 1) {
+        for (const auto& entry : readings) {
+          if (std::isfinite(entry.single)) syllableHasPrimary[entry.sylId] = true;
+        }
+        continue;
+      }
 
       std::string utf8;
       if (cp < 0x10000) {
@@ -554,13 +563,25 @@ void Lexicon::buildReadingPriors() const {
         if (!std::isfinite(sf)) continue;
         double s = sf;
         bool rare = false;
+        bool lowMass = false;
         double penalty = 0.0;
+        double sentencePenalty = 0.0;
         if (!IsSandhiExemptReading(syllables[sid], utf8)) {
           double raw = s - bestSingle;
+          double massRatio = 0.0;
+          if (bestMass > 0.0) {
+            massRatio = myMass > 0.0 ? std::log10(myMass / bestMass) : -LatticeDecoder::kReadingCap;
+          }
+          if (raw <= kSentenceReadingDeadzone || s <= kReadingFloorScore) {
+            sentencePenalty = raw;
+            if (bestMass > 0.0 && s <= kReadingFloorScore) {
+              sentencePenalty = std::min(sentencePenalty, kReadingMassWeight * massRatio);
+            }
+          }
           if (raw <= kReadingDeadzone || s <= kReadingFloorScore) {
             penalty = raw;
+            const bool particleExempt = std::string_view("的得地哪誰").find(utf8) != std::string_view::npos;
             if (bestMass > 0.0) {
-              double massRatio = myMass > 0.0 ? std::log10(myMass / bestMass) : -LatticeDecoder::kReadingCap;
               if (s <= kReadingFloorScore) penalty = std::min(penalty, kReadingMassWeight * massRatio);
               // A floor reading (-6.8) of a mid-frequency character (bestSingle < -3.3) can never
               // reach raw <= -kReadingCap (-3.5), so also flag exact-floor readings (<= -6.75)
@@ -570,12 +591,15 @@ void Lexicon::buildReadingPriors() const {
                                        ? s <= kReadingFloorScore && massRatio <= kRareMassRatio
                                        : s <= kReadingFloor && raw <= kReadingDeadzone &&
                                              massRatio <= kRareFloorMassRatio;
-              rare = rareGap &&
-                     std::string_view("的得地哪誰").find(utf8) == std::string_view::npos;
+              rare = rareGap && !particleExempt;
+              lowMass = raw <= kReadingDeadzone && massRatio <= kRareMassRatio && !particleExempt;
+            } else {
+              lowMass = raw <= kReadingDeadzone && !particleExempt;
             }
           }
         }
-        bySyllable[sid].push_back(RawEntry{cp, std::min(0.0, penalty), rare});
+        bySyllable[sid].push_back(
+            RawEntry{cp, std::min(0.0, penalty), std::min(0.0, sentencePenalty), rare, lowMass});
       }
     }
 
@@ -598,15 +622,22 @@ void Lexicon::buildReadingPriors() const {
     for (size_t sid = 0; sid < bySyllable.size(); sid++) {
       const auto& entries = bySyllable[sid];
       if (entries.empty()) continue;
-      double maxPen = -std::numeric_limits<double>::infinity();
-      for (const auto& entry : entries) maxPen = std::max(maxPen, entry.penalty);
+      double maxPen = syllableHasPrimary[sid] ? 0.0 : -std::numeric_limits<double>::infinity();
+      double maxSentPen = syllableHasPrimary[sid] ? 0.0 : -std::numeric_limits<double>::infinity();
+      for (const auto& entry : entries) {
+        maxPen = std::max(maxPen, entry.penalty);
+        maxSentPen = std::max(maxSentPen, entry.sentencePenalty);
+      }
       double shift = maxPen < 0.0 ? -maxPen : 0.0;
+      double sentShift = maxSentPen < 0.0 ? -maxSentPen : 0.0;
       uint64_t prefix = static_cast<uint64_t>(sortedId[sid]) << 21;
       for (const auto& entry : entries) {
         double norm = std::min(0.0, entry.penalty + shift);
-        if (norm < -1e-4 || entry.rare) {
-          uint64_t key = prefix | (entry.cp & 0x1FFFFFu) | (entry.rare ? kPriorRareBit : 0ull);
-          readingPriors_.push_back(PackedPrior{key, static_cast<float>(norm)});
+        double normSent = std::min(0.0, entry.sentencePenalty + sentShift);
+        if (norm < -1e-4 || normSent < -1e-4 || entry.rare || entry.lowMass) {
+          uint64_t key = prefix | (entry.cp & 0x1FFFFFu) | (entry.rare ? kPriorRareBit : 0ull) |
+                         (entry.lowMass ? kPriorLowMassBit : 0ull);
+          readingPriors_.push_back(PackedPrior{key, static_cast<float>(norm), static_cast<float>(normSent)});
         }
       }
     }
@@ -684,7 +715,7 @@ Lexicon::ReadingPrior Lexicon::readingPrior(const std::string& reading, const st
     key.append(value);
     auto it = std::lower_bound(japanesePriors_.begin(), japanesePriors_.end(), key,
                                [](const auto& entry, const std::string& k) { return entry.first < k; });
-    if (it != japanesePriors_.end() && it->first == key) return ReadingPrior{it->second, false};
+    if (it != japanesePriors_.end() && it->first == key) return ReadingPrior{it->second, 0.0, false, false};
     return {};
   }
   ensureReadingPriors();
@@ -706,7 +737,8 @@ Lexicon::ReadingPrior Lexicon::readingPrior(const std::string& reading, const st
       auto it = std::lower_bound(readingPriors_.begin(), readingPriors_.end(), target,
                                  [](const PackedPrior& p, uint64_t k) { return (p.key & kPriorKeyMask) < k; });
       if (it != readingPriors_.end() && (it->key & kPriorKeyMask) == target) {
-        return ReadingPrior{it->penalty, (it->key & kPriorRareBit) != 0};
+        return ReadingPrior{it->penalty, it->sentencePenalty, (it->key & kPriorRareBit) != 0,
+                            (it->key & kPriorLowMassBit) != 0};
       }
       return {};
     }

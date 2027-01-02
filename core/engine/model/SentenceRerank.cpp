@@ -354,7 +354,7 @@ double LatticeDecoder::Rerank::adjustedWalk(double walkScore, const Path& path) 
     }
     adjusted -= kCoveredSingleSplitPenalty;
   }
-  return adjusted;
+  return adjusted - sentenceReadingPenalties(path);
 }
 
 double LatticeDecoder::Rerank::walkScoreOf(const Path& path) const {
@@ -384,6 +384,48 @@ double LatticeDecoder::Rerank::rareSwaps(const Path& path) const {
     if (choice(c).rareReading) total += kRareReadingSwap;
   }
   return total;
+}
+
+double LatticeDecoder::Rerank::sentenceReadingPenalties(const Path& path) const {
+  double total = 0;
+  for (int c : path) {
+    total += SentenceReadingPenalty(choice(c).sentenceReadingPenalty, weight_, kSentenceReadingScale);
+  }
+  return total;
+}
+
+double LatticeDecoder::Rerank::bidirReadingAdjust(size_t scoredIdx, size_t from, size_t to) const {
+  double adjust = 0.0;
+  size_t charPos = 0;
+  for (int c : uniquePaths_[scored_[scoredIdx]].indices) {
+    const Walk::Choice& word = choice(c);
+    const size_t charLen = (walk_.tracksChars() && !word.node->punctuation)
+                               ? word.chars.size()
+                               : CharModel::CodePoints(walk_.spelling(word)).size();
+    if (word.unitCount == 1 && charLen == 1 && word.sentenceReadingPenalty < 0.0 &&
+        charPos >= from && charPos < to) {
+      adjust += kSentenceReadingScale * std::max(word.sentenceReadingPenalty, -kReadingCap);
+    }
+    charPos += charLen;
+  }
+  return adjust;
+}
+
+double LatticeDecoder::Rerank::bidirReadingAdjust(size_t scoredIdx, const std::vector<size_t>& positions) const {
+  double adjust = 0.0;
+  size_t charPos = 0;
+  for (int c : uniquePaths_[scored_[scoredIdx]].indices) {
+    const Walk::Choice& word = choice(c);
+    const size_t charLen = (walk_.tracksChars() && !word.node->punctuation)
+                               ? word.chars.size()
+                               : CharModel::CodePoints(walk_.spelling(word)).size();
+    if (word.unitCount == 1 && charLen == 1 && word.sentenceReadingPenalty < 0.0 &&
+        std::find(positions.begin(), positions.end(), charPos) != positions.end()) {
+      adjust += kSentenceReadingScale * std::max(word.sentenceReadingPenalty, -kReadingCap);
+    }
+    charPos += charLen;
+  }
+  return adjust;
 }
 
 std::u32string LatticeDecoder::Rerank::textOf(const Path& path) const {
@@ -827,12 +869,18 @@ void LatticeDecoder::Rerank::addTry(Trials& trials, const Proposal& proposal, co
   tried[proposal.place] = word;
   if (!honorsProtected(tried)) return;
   auto text = textOf(tried);
-  double worse = choice(word).unigramScore + choice(word).readingBonus - choice(mine).unigramScore -
-                 choice(mine).readingBonus;
-  if (function) worse = -kSentenceFunctionWorse;
-  double adjusted = std::all_of(tried.begin(), tried.end(), [&](int c) { return std::isfinite(throughTotal_[c]); }) && !function
-                        ? walkScoreOf(tried) - rareSwaps(tried)
-                        : uniquePaths_[scored_[best_]].adjusted + worse + rareSwaps(current) - rareSwaps(tried);
+  double adjusted;
+  if (function) {
+    adjusted = uniquePaths_[scored_[best_]].adjusted - kSentenceFunctionWorse;
+  } else if (std::all_of(tried.begin(), tried.end(), [&](int c) { return std::isfinite(throughTotal_[c]); })) {
+    adjusted = walkScoreOf(tried) - rareSwaps(tried);
+  } else {
+    const double worse = choice(word).unigramScore + choice(word).readingBonus - choice(mine).unigramScore -
+                         choice(mine).readingBonus;
+    adjusted = uniquePaths_[scored_[best_]].adjusted + worse +
+               (rareSwaps(current) - rareSwaps(tried)) +
+               (sentenceReadingPenalties(current) - sentenceReadingPenalties(tried));
+  }
   if (auto seen = seenText_.find(text); seen != seenText_.end()) {
     CandidatePath& known = uniquePaths_[seen->second];
     auto read = std::find(scored_.begin(), scored_.end(), seen->second);
@@ -1053,6 +1101,13 @@ bool LatticeDecoder::Rerank::applyLocalSpanBidirectional(const SentenceModel& bi
   std::vector<std::vector<double>> clMlm(activeClusters);
   for (size_t k = 0; k < activeClusters; ++k) clMlm[k].assign(1 + clusters[k].alts.size(), 0.0);
   for (const Ref& r : refs) clMlm[r.clIdx][r.optIdx] += scores[r.uniqIdx][r.tgtIdx];
+  for (size_t k = 0; k < activeClusters; ++k) {
+    const Cluster& cl = clusters[k];
+    clMlm[k][0] += bidirReadingAdjust(best_, cl.from, cl.to);
+    for (size_t ai = 0; ai < cl.alts.size(); ++ai) {
+      clMlm[k][ai + 1] += bidirReadingAdjust(cl.alts[ai], cl.from, cl.to);
+    }
+  }
 
   // Track walkScored_'s bidirectional score per cluster so shared edits never inflate lead over walk_.
   const std::u32string& walkText = uniquePaths_[scored_[walkScored_]].text;
@@ -1612,7 +1667,7 @@ void LatticeDecoder::Rerank::precomputePhoneticBidirectional() {
           if (!seenEnd.insert(st.text).second) continue;
           if (seenText_.count(st.text)) continue;
           if (!honorsProtected(st.indices)) continue;
-          // Store unadjusted walk score; scorePaths() subtracts rareSwaps() uniformly after clearRareReading().
+          // Store walk score (with sentence reading penalties via adjustedWalk); scorePaths() subtracts rareSwaps() uniformly after clearRareReading().
           const double score = walkScoreOf(st.indices);
           preP2h_.injectPaths.push_back({score, std::move(st.indices), std::move(st.text)});
           if (preP2h_.injectPaths.size() >= kP2hInject) break;
@@ -1916,6 +1971,9 @@ void LatticeDecoder::Rerank::applyBidirectional() {
   if (scores.size() != uniqSeqs.size()) return;
   std::vector<double> candMlm(cands.size(), 0.0);
   for (const Ref& r : refs) candMlm[r.candIdx] += scores[r.uniqIdx][r.tgtIdx];
+  for (size_t ci = 0; ci < cands.size(); ++ci) {
+    candMlm[ci] += bidirReadingAdjust(cands[ci], diffPos);
+  }
 
   applyCandidateScoreDeltas(cands, candMlm, kBidirectionalWeight, /*shiftByMin=*/true, /*markMultiStage=*/false);
 }
