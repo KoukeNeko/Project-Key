@@ -12238,7 +12238,7 @@ int main(int argc, char** argv) {
       msSettings.set(Setting::kKeyboardLayout, layout);
       msClient.committed.clear();
       assert(msCtrl.handleKey(Press("[")) && msClient.marked.empty() && msClient.committed == "[");
-      assert(msCtrl.handleKey(ctrlKey("[")) && msClient.marked == "「");
+      assert(msCtrl.handleKey(ctrlKey("[")) && msClient.marked == "【");
       EscapeAll(msCtrl, msClient);
     }
     // Pinyin ignores Microsoft mode and still respects HalfWidthPunctuation (currently 1).
@@ -12268,8 +12268,8 @@ int main(int argc, char** argv) {
         {ctrlKey("'"), "、", "‘"},
         {ctrlKey(";"), "；", "："},
         {ctrlKey("/"), "？", "／"},
-        {ctrlKey("["), "「", "『"},
-        {ctrlKey("]"), "」", "』"},
+        {ctrlKey("["), "【", "「"},
+        {ctrlKey("]"), "】", "」"},
         {ctrlKey("{", true), "『", "「"},
         {ctrlKey("}", true), "』", "」"},
         {ctrlKey("(", true), "（", "〔"},
@@ -12298,6 +12298,113 @@ int main(int argc, char** argv) {
     msCtrl.toggleFullWidth();
     assert(msCtrl.handleKey(Shifted("A")) && msClient.marked.empty() && msClient.committed == "Ａ");
     msCtrl.toggleFullWidth();
+
+    // Paired bracket candidate synchronization (#325 feedback):
+    // 1. Changing an opening bracket updates its matching closing bracket in the same composition
+    //    (both Windows CandidatePosition=0 and macOS CandidatePosition=1, empty pair or with text inside).
+    auto pickCandidate = [&](Controller& c, FakeClient& cl, const std::string& want) {
+      assert(c.handleKey(Special(ProjectKey::Key::kDown)) && cl.panelVisible);
+      auto currentCand = [&]() -> std::string {
+        assert(cl.panel.selectedRow >= 0 && cl.panel.selectedRow < static_cast<int>(cl.panel.rows.size()));
+        const auto& row = cl.panel.rows[cl.panel.selectedRow];
+        assert(cl.panel.selection >= 0 && cl.panel.selection < static_cast<int>(row.size()));
+        return row[cl.panel.selection];
+      };
+      for (int i = 0; i < 32 && currentCand() != want; ++i) {
+        if (!c.handleKey(Special(ProjectKey::Key::kLeft))) break;
+      }
+      for (int i = 0; i < 32 && currentCand() != want; ++i) {
+        if (!c.handleKey(Special(ProjectKey::Key::kRight))) break;
+      }
+      assert(currentCand() == want);
+      assert(c.handleKey(Special(ProjectKey::Key::kReturn)));
+    };
+    for (int candPos : {0, 1}) {
+      msSettings.set(Setting::kCandidatePosition, candPos);
+      msClient.committed.clear();
+      Type(msCtrl, "ji3");
+      assert(msCtrl.handleKey(ctrlKey("[")));
+      assert(msCtrl.handleKey(ctrlKey("]")) && msClient.marked == "我【】");
+      // Move cursor onto 【: 2 lefts in Windows (after-cursor), 1 left in macOS (before-cursor).
+      assert(msCtrl.handleKey(Special(ProjectKey::Key::kLeft)));
+      if (candPos == 0) assert(msCtrl.handleKey(Special(ProjectKey::Key::kLeft)));
+      pickCandidate(msCtrl, msClient, "「");
+      assert(msClient.marked == "我「」");
+      // Re-picking the opening bracket again keeps syncing the closing bracket.
+      pickCandidate(msCtrl, msClient, "《");
+      assert(msClient.marked == "我《》");
+      assert(msCtrl.handleKey(Special(ProjectKey::Key::kReturn)) && msClient.committed == "我《》");
+    }
+    msSettings.set(Setting::kCandidatePosition, 0);
+
+    // 2. Changing a closing bracket at the end of composition syncs its matching opening bracket.
+    msClient.committed.clear();
+    Type(msCtrl, "ji3");
+    assert(msCtrl.handleKey(ctrlKey("[")));
+    Type(msCtrl, "su3");
+    assert(msCtrl.handleKey(ctrlKey("]")) && msClient.marked == "我【你】");
+    pickCandidate(msCtrl, msClient, "」");
+    assert(msClient.marked == "我「你」");
+    EscapeAll(msCtrl, msClient);
+
+    // 3. Nested brackets sync only their own matched partner.
+    msClient.committed.clear();
+    assert(msCtrl.handleKey(ctrlKey("[")));
+    Type(msCtrl, "ji3");
+    assert(msCtrl.handleKey(ctrlKey("[")));
+    Type(msCtrl, "su3");
+    assert(msCtrl.handleKey(ctrlKey("]")));
+    Type(msCtrl, "ji3");
+    assert(msCtrl.handleKey(ctrlKey("]")) && msClient.marked == "【我【你】我】");
+    // Home puts cursor at 0 (before outer 【); picking 「 updates only the outer 】.
+    assert(msCtrl.handleKey(Special(ProjectKey::Key::kHome)));
+    pickCandidate(msCtrl, msClient, "「");
+    assert(msClient.marked == "「我【你】我」");
+    // Move to index 2 (before inner 【); picking 『 updates only the inner 】.
+    assert(msCtrl.handleKey(Special(ProjectKey::Key::kRight)));
+    assert(msCtrl.handleKey(Special(ProjectKey::Key::kRight)));
+    pickCandidate(msCtrl, msClient, "『");
+    assert(msClient.marked == "「我『你』我」");
+    EscapeAll(msCtrl, msClient);
+
+    // 4. Typing a closing bracket after changing an unclosed opening bracket auto-matches it.
+    msClient.committed.clear();
+    assert(msCtrl.handleKey(ctrlKey("[")) && msClient.marked == "【");
+    pickCandidate(msCtrl, msClient, "「");
+    assert(msClient.marked == "「");
+    Type(msCtrl, "ji3");
+    assert(msCtrl.handleKey(ctrlKey("]")) && msClient.marked == "「我」");
+    // Nested unclosed openers: inner matches inner, outer matches outer.
+    EscapeAll(msCtrl, msClient);
+    assert(msCtrl.handleKey(ctrlKey("[")) && msClient.marked == "【");
+    pickCandidate(msCtrl, msClient, "「");
+    assert(msCtrl.handleKey(ctrlKey("[")));
+    Type(msCtrl, "ji3");
+    assert(msCtrl.handleKey(ctrlKey("]")) && msClient.marked == "「【我】");
+    assert(msCtrl.handleKey(ctrlKey("]")) && msClient.marked == "「【我】」");
+    EscapeAll(msCtrl, msClient);
+
+    // 5. Shift/Ctrl mode also syncs paired brackets and does not cross-match unrelated bracket keys.
+    msSettings.set(Setting::kHalfWidthPunctuation, 0);
+    msSettings.set(Setting::kControlPunctuation, 1);
+    msClient.committed.clear();
+    assert(msCtrl.handleKey(Press("[")));
+    Type(msCtrl, "ji3");
+    assert(msCtrl.handleKey(Press("]")) && msClient.marked == "「我」");
+    assert(msCtrl.handleKey(Special(ProjectKey::Key::kHome)));
+    pickCandidate(msCtrl, msClient, "【");
+    assert(msClient.marked == "【我】");
+    EscapeAll(msCtrl, msClient);
+    assert(msCtrl.handleKey(Shifted("(")));
+    Type(msCtrl, "ji3");
+    assert(msCtrl.handleKey(Shifted(")")) && msClient.marked == "（我）");
+    assert(msCtrl.handleKey(Special(ProjectKey::Key::kHome)));
+    pickCandidate(msCtrl, msClient, "〔");
+    assert(msClient.marked == "〔我〕");
+    EscapeAll(msCtrl, msClient);
+    assert(msCtrl.handleKey(Press("[")));
+    assert(msCtrl.handleKey(Shifted(")")) && msClient.marked == "「）");
+    EscapeAll(msCtrl, msClient);
   }
 
   std::printf("ControllerTest passed\n");

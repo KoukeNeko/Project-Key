@@ -39,6 +39,13 @@ std::string MicrosoftControlReading(Lexicon& lm, char key);
 // Whether `text` has an unclosed 「 since the last line break, which the next " closes.
 bool LeavesQuoteOpen(std::string_view text);
 
+// Matching closing/opening bracket or quote for paired punctuation candidate sync, or empty.
+std::string_view ClosingPair(std::string_view open);
+std::string_view OpeningPair(std::string_view close);
+
+// Matching opening reading for a multi-candidate closing bracket reading, or empty.
+std::string_view MirrorOpenReading(std::string_view closeReading);
+
 }  // namespace Punctuation
 
 }  // namespace ProjectKey

@@ -481,6 +481,7 @@ bool Controller::typePunctuation(char& key, bool control, bool empty, bool hadEm
   }
   if (!typesItself && !reading.empty() &&
       (literal.empty() ? composer_->insertSymbols(reading) : composer_->insertLiteral(literal))) {
+    if (literal.empty()) matchUnclosedBracket(reading);
     if (key == '.' && !control && spec_.mixedInput && zhuyinComposer() && composer_->text() == "。") {
       std::string before = client_.knowsTextBeforeCaret() ? client_.textBeforeCaret() : std::string();
       if (lastKey_ == NumberKey::kDigit || (!before.empty() && std::isdigit(static_cast<unsigned char>(before.back())))) {
@@ -496,6 +497,33 @@ bool Controller::typePunctuation(char& key, bool control, bool empty, bool hadEm
     return true;
   }
   return false;
+}
+
+void Controller::matchUnclosedBracket(std::string_view closeReading) {
+  if (japanese_ || composer_->cursor() == 0) return;
+  const std::string_view openReading = Punctuation::MirrorOpenReading(closeReading);
+  if (openReading.empty()) return;
+  const size_t at = composer_->cursor() - 1;
+  const std::optional<Segment> inserted = composer_->segmentFrom(at);
+  if (!inserted || inserted->length != 1 || inserted->reading != closeReading) return;
+  size_t depth = 0;
+  const auto& segs = composer_->segments();
+  for (size_t i = segs.size(); i-- > 0;) {
+    const Segment& other = segs[i];
+    if (other.start >= at) continue;
+    if (other.reading == closeReading) {
+      ++depth;
+    } else if (other.reading == openReading) {
+      if (depth > 0) --depth;
+      else {
+        const std::string_view wantClose = Punctuation::ClosingPair(other.text);
+        if (!wantClose.empty() && wantClose != inserted->text) {
+          composer_->choose(*inserted, std::string(wantClose), /*fromEnd=*/false);
+        }
+        break;
+      }
+    }
+  }
 }
 
 void Controller::finishMark(bool alone) {

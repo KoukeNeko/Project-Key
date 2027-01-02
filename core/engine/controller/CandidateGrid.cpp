@@ -12,6 +12,7 @@
 #include "engines/zhuyin/ZhuyinComposer.h"
 #include "controller/LearningStore.h"
 #include "controller/Typing.h"
+#include "model/Punctuation.h"
 
 namespace ProjectKey {
 
@@ -1147,11 +1148,66 @@ void Controller::chooseFor(const Segment& segment, int index) {
   if (auto* kana = japaneseComposer()) {
     kana->setLearning(personal_ && !privateJapanese() && env_.settings->flag(Setting::kRememberChoices));
   }
-  composer_->choose(segment, candidates_[index], choosesFromEnd(segment.start));
+  const std::string oldText = segment.text;
+  const std::string newText = candidates_[index];
+  const bool chosen = composer_->choose(segment, newText, choosesFromEnd(segment.start));
+  if (chosen) syncPairedBracket(segment, oldText, newText);
   if (activeChoices && activeChoices->version() != beforeVer) {
     if (romanized()) env_.pinyinUserChoicesDirty = true;
     else env_.userChoicesDirty = true;
     SaveUserChoices(env_, /*force=*/false);
+  }
+}
+
+void Controller::syncPairedBracket(const Segment& segment, std::string_view oldText, std::string_view newText) {
+  if (japanese_ || !symbolReading_.empty() || segment.length != 1 || segment.reading.empty() ||
+      segment.reading[0] != '_' || segment.reading.starts_with("_literal_") || oldText == newText) {
+    return;
+  }
+  auto isPunctSlot = [](const Segment& s) {
+    return s.length == 1 && !s.reading.empty() && s.reading[0] == '_' && !s.reading.starts_with("_literal_");
+  };
+  if (std::string_view oldClose = Punctuation::ClosingPair(oldText), newClose = Punctuation::ClosingPair(newText);
+      !oldClose.empty() && !newClose.empty() && newClose != oldClose) {
+    size_t depth = 0;
+    const auto& segs = composer_->segments();
+    for (const Segment& other : segs) {
+      if (other.start < segment.start + segment.length) continue;
+      if (other.text == oldText) {
+        ++depth;
+      } else if (other.text == oldClose) {
+        if (depth > 0) --depth;
+        else {
+          if (isPunctSlot(other)) {
+            Segment target = other;
+            composer_->choose(target, std::string(newClose), /*fromEnd=*/false);
+          }
+          break;
+        }
+      }
+    }
+    return;
+  }
+  if (std::string_view oldOpen = Punctuation::OpeningPair(oldText), newOpen = Punctuation::OpeningPair(newText);
+      !oldOpen.empty() && !newOpen.empty() && newOpen != oldOpen) {
+    size_t depth = 0;
+    const auto& segs = composer_->segments();
+    for (size_t i = segs.size(); i-- > 0;) {
+      const Segment& other = segs[i];
+      if (other.start + other.length > segment.start) continue;
+      if (other.text == oldText) {
+        ++depth;
+      } else if (other.text == oldOpen) {
+        if (depth > 0) --depth;
+        else {
+          if (isPunctSlot(other)) {
+            Segment target = other;
+            composer_->choose(target, std::string(newOpen), /*fromEnd=*/false);
+          }
+          break;
+        }
+      }
+    }
   }
 }
 
