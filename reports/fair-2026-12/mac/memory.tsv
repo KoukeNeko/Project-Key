@@ -2,9 +2,6 @@ condition	code	process	pid	peak_rss_mb	peak_footprint_mb	samples	process_started
 primary	projectkey					0	
 primary	bopomola					0	
 primary	lingxi					0	
-primary	vchewing					0	
-primary	mcbopomofo	McBopomofo	40682	67.8	13.3	659	2026-12-09T01:16:03+08:00
-primary	plainbopomofo	McBopomofo	46377	104.4	31.8	2500	2026-12-09T01:59:55+08:00
 primary	bpmhalf	BopomofoHalf	55171	64.8	29.5	5244	2026-12-09T02:43:47+08:00
 primary	apple	TCIM_Extension	73430	120.5	20.5	2495	2026-12-09T04:16:23+08:00
 typed	projectkey	ProjectKey	82687	446.1	72.6	2508	2026-12-09T05:00:42+08:00
@@ -109,9 +106,6 @@ typed	lingxi	0c-update	10698	10.5	8.6	1	2026-12-09T07:11:37+08:00
 typed	lingxi	0c-update	11297	11.0	8.9	1	2026-12-09T07:13:11+08:00
 typed	lingxi	0c-update	11476	10.1	8.5	1	2026-12-09T07:14:06+08:00
 typed	lingxi	0c-update	11502	10.5	8.7	1	2026-12-09T07:14:14+08:00
-typed	vchewing	vChewing	12048	129.6	56.2	2480	2026-12-09T07:14:46+08:00
-typed	mcbopomofo	McBopomofo	21197	71.3	13.4	2483	2026-12-09T07:58:28+08:00
-typed	plainbopomofo	McBopomofo	29804	102.3	31.9	2493	2026-12-09T08:42:20+08:00
 typed	bpmhalf	BopomofoHalf	39007	62.6	30.8	5280	2026-12-09T09:26:21+08:00
 typed	apple	TCIM_Extension	58030	121.3	19.8	2491	2026-12-09T10:59:38+08:00
 context	projectkey	ProjectKey	67203	461.9	135.1	2518	2026-12-09T11:43:56+08:00
@@ -205,8 +199,5 @@ context	lingxi	0c-update	95737	10.9	9.4	1	2026-12-09T13:55:46+08:00
 context	lingxi	0c-update	95834	10.1	8.4	1	2026-12-09T13:56:15+08:00
 context	lingxi	0c-update	95889	9.9	8.3	1	2026-12-09T13:56:31+08:00
 context	lingxi	0c-update	95983	10.4	8.3	1	2026-12-09T13:57:00+08:00
-context	vchewing	vChewing	96578	123.5	57.0	2473	2026-12-09T13:58:13+08:00
-context	mcbopomofo	McBopomofo	5949	72.8	13.3	2476	2026-12-09T14:41:53+08:00
-context	plainbopomofo	McBopomofo	15662	105.3	32.2	2497	2026-12-09T15:25:41+08:00
 context	bpmhalf	BopomofoHalf	24889	61.1	30.7	5268	2026-12-09T16:09:44+08:00
 context	apple	TCIM_Extension	44044	119.1	20.5	2493	2026-12-09T17:42:49+08:00

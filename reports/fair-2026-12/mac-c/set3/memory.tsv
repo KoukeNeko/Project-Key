@@ -63,12 +63,6 @@ typed	lingxi	0c	42637	61.7	23.3	16
 typed	lingxi	0c-server	42639	210.6	176.2	16
 typed	lingxi	0c-neural	42659	180.8	32.1	16
 typed	lingxi	0c-update	45054	11.0	6.2	1
-primary	vchewing	vChewing	45213	128.4	37.4	506
-context	vchewing	vChewing	45213	130.4	39.4	430
-typed	vchewing	vChewing	45213	130.4	39.4	14
-primary	mcbopomofo	McBopomofo	46981	74.4	13.7	508
-context	mcbopomofo	McBopomofo	46981	74.4	13.6	434
-typed	mcbopomofo	McBopomofo	46981	74.4	13.6	14
 primary	apple	TCIM_Extension	48986	120.8	15.8	511
 context	apple	TCIM_Extension	48986	122.1	15.3	436
 typed	apple	TCIM_Extension	48986	122.1	15.3	14
