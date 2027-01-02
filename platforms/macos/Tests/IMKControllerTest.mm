@@ -34,6 +34,7 @@ extern void PKHandleOcrPermissionNotificationForTest(BOOL requested);
 + (void)setEventCapsLockOverrideForTest:(int)overrideState;
 - (BOOL)handleInterceptedTabWithShift:(BOOL)shift;
 - (void)toggleOnScreenKeyboard:(id)sender;
+- (void)toggleFullWidth:(id)sender;
 @end
 
 @interface FakeClient : NSObject
@@ -52,6 +53,7 @@ extern void PKHandleOcrPermissionNotificationForTest(BOOL requested);
 @property(nonatomic) BOOL terminalView;  // iTerm2's: ignores setMarkedText's replacement range, and sends DEL on
 @property(nonatomic) BOOL slateEditor;  // Discord's: see setMarkedText
 @property(nonatomic) BOOL inKey;  // Chromium's keyDown: only the last marked text set in it arrives, in endKey
+@property(nonatomic) BOOL chromiumView;  // Models RenderWidgetHostViewCocoa + xterm.js keyDown/kChar/IME rules
 @property(nonatomic) NSUInteger bundleLookupCount;
 @property(nonatomic) NSUInteger emptyInsertCount;
 @property(nonatomic) NSUInteger emptyMarkedClearCount;
@@ -66,6 +68,10 @@ constexpr NSUInteger kTerminalWidth = 80;
 
 @implementation FakeClient {
   void (^_keyMarkedText)(void);
+  BOOL _chromiumHandlingKeyDown;
+  BOOL _chromiumHasMarkedText;
+  NSMutableString *_chromiumTextToBeInserted;
+  NSString *_chromiumMarkedText;
 }
 - (instancetype)init {
   if ((self = [super init])) {
@@ -81,6 +87,21 @@ constexpr NSUInteger kTerminalWidth = 80;
   _lastInsertReplacementRange = range;
   NSString *text = [string isKindOfClass:NSAttributedString.class] ? [string string] : string;
   if (!text.length) _emptyInsertCount++;
+  if (_chromiumView) {
+    if (_chromiumHandlingKeyDown && range.location == NSNotFound) {
+      [_chromiumTextToBeInserted appendString:text];
+    } else {
+      if (range.location == NSNotFound) {
+        [_committed appendString:text];
+      } else {
+        [_committed replaceCharactersInRange:range withString:text];
+      }
+      _marked = @"";
+    }
+    // Mirrors RenderWidgetHostViewCocoa::insertText:replacementRange: line 3787.
+    _chromiumHasMarkedText = NO;
+    return;
+  }
   if (_terminalView) {
     assert(range.location == NSNotFound);  // iTerm2 deletes nothing for a range in the alternate screen
     for (NSUInteger i = 0; i < text.length; i++) {
@@ -110,6 +131,17 @@ constexpr NSUInteger kTerminalWidth = 80;
   _keyMarkedText = nil;
 }
 - (void)setMarkedText:(id)string selectionRange:(NSRange)selection replacementRange:(NSRange)range {
+  if (_chromiumView) {
+    _setMarkedCount++;
+    _lastSetMarkedReplacementRange = range;
+    _markedCaret = selection.location;
+    NSString *text = [string isKindOfClass:NSAttributedString.class] ? [string string] : string;
+    _chromiumMarkedText = [text copy];
+    _chromiumHasMarkedText = text.length > 0;
+    if (!text.length) _emptyMarkedClearCount++;
+    if (!_chromiumHandlingKeyDown) _marked = _chromiumMarkedText;
+    return;
+  }
   if (_inKey) {
     _keyMarkedText = ^{ [self setMarkedText:string selectionRange:selection replacementRange:range]; };
     return;
@@ -162,8 +194,80 @@ constexpr NSUInteger kTerminalWidth = 80;
   return _verticalText ? @{IMKTextOrientationName : @0} : @{};
 }
 - (NSArray *)validAttributesForMarkedText {
+  if (_chromiumView) {
+    return @[
+      NSUnderlineStyleAttributeName,
+      NSUnderlineColorAttributeName,
+      NSMarkedClauseSegmentAttributeName,
+      @"NSTextInputReplacementRangeAttributeName",
+    ];
+  }
   return _terminalView ? @[ NSUnderlineStyleAttributeName ]
                        : @[ NSUnderlineStyleAttributeName, NSMarkedClauseSegmentAttributeName ];
+}
+// Simulates Chromium RenderWidgetHostViewCocoa::keyEvent: + xterm.js _keyDown/_keyPress.
+- (BOOL)dispatchChromiumKeyDown:(NSEvent *)event
+                     controller:(PKInputController *)controller
+                     domKeyCode:(int)domKeyCode
+                      xtermMode:(BOOL)xtermMode {
+  assert(_chromiumView);
+  const BOOL oldHasMarkedText = _chromiumHasMarkedText;
+  _chromiumHandlingKeyDown = YES;
+  _chromiumTextToBeInserted = [NSMutableString string];
+  _chromiumMarkedText = nil;
+  BOOL handled = [controller handleEvent:event client:self];
+  _chromiumHandlingKeyDown = NO;
+
+  const BOOL hasEditCommand = !handled && (event.keyCode == kVK_Return || event.keyCode == kVK_Delete);
+  const BOOL imeProcessKey = _chromiumHasMarkedText || oldHasMarkedText || _chromiumTextToBeInserted.length > 1;
+  BOOL delayCommandUntilAfterIme = NO;
+  BOOL keyDownPrevented = NO;
+  const NSEventModifierFlags mods = event.modifierFlags;
+  const BOOL hasCtrl = (mods & NSEventModifierFlagControl) != 0;
+  const BOOL hasAlt = (mods & NSEventModifierFlagOption) != 0;
+  const BOOL hasMeta = (mods & NSEventModifierFlagCommand) != 0;
+
+  if (imeProcessKey) {
+    if (hasEditCommand && !_chromiumHasMarkedText) delayCommandUntilAfterIme = YES;
+  } else if (xtermMode) {
+    // xterm.js _keyDown / evaluateKeyboardEvent: printable non-229 keys (except A-Z) emit raw ASCII and preventDefault.
+    NSString *raw = event.characters ?: @"";
+    if (raw.length == 1 && !hasCtrl && !hasAlt && !hasMeta && domKeyCode >= 48) {
+      unichar ch = [raw characterAtIndex:0];
+      if (!(ch >= 'A' && ch <= 'Z')) {
+        [_committed appendString:raw];
+        keyDownPrevented = YES;
+      }
+    }
+  }
+
+  BOOL textInserted = NO;
+  if (_chromiumTextToBeInserted.length > ((_chromiumHasMarkedText || oldHasMarkedText) ? 0u : 1u)) {
+    [_committed appendString:_chromiumTextToBeInserted];
+    _marked = @"";
+    textInserted = YES;
+  }
+
+  if (_chromiumHasMarkedText && _chromiumMarkedText.length) {
+    _marked = [_chromiumMarkedText copy];
+  } else if (oldHasMarkedText && !_chromiumHasMarkedText && !textInserted) {
+    _marked = @"";
+  }
+
+  if (delayCommandUntilAfterIme && event.keyCode == kVK_Return) {
+    [_committed appendString:@"\n"];
+  } else if (!imeProcessKey && hasEditCommand && event.keyCode == kVK_Return) {
+    [_committed appendString:@"\n"];
+  }
+
+  if (!_chromiumHasMarkedText && !textInserted && _chromiumTextToBeInserted.length == 1) {
+    // Chromium sends kChar (keypress). xterm.js drops it if keyDown prevented default or Ctrl/Alt/Meta was held.
+    if (!xtermMode || (!keyDownPrevented && !hasCtrl && !hasAlt && !hasMeta)) {
+      [_committed appendString:_chromiumTextToBeInserted];
+      _marked = @"";
+    }
+  }
+  return handled;
 }
 - (NSString *)bundleIdentifier {
   _bundleLookupCount++;
@@ -2866,6 +2970,231 @@ int main() {
              outlook.lastInsertReplacementRange.length == 0);
       assert(outlook.lastSetMarkedReplacementRange.location == NSNotFound &&
              outlook.lastSetMarkedReplacementRange.length == 0);
+
+      for (NSString *key in savedKeys) {
+        if (saved[key]) [defaults setObject:saved[key] forKey:key];
+        else [defaults removeObjectForKey:key];
+      }
+    }
+
+    // Issue #330: macOS Chromium/Electron (RenderWidgetHostViewCocoa) + xterm.js drops single-UTF-16
+    // direct insertText: calls when no marked text is active because Chromium forwards raw keyDown
+    // instead of VKEY_PROCESSKEY (229), allowing xterm.js to emit ASCII and cancel kChar.
+    {
+      NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+      NSArray<NSString *> *savedKeys = @[ PKKeyboardLayoutKey, PKControlPunctuationKey, PKHalfWidthPunctuationKey,
+                                          PKInputWindowKey, PKTypingCandidatesKey, PKCjkSpacingKey,
+                                          PKMixedInputKey, PKBoBanKey, PKCangjieKey, PKReturnActionKey,
+                                          PKRememberChoicesKey, PKOmitTonesKey, PKAbbreviatedKey,
+                                          PKFullWidthToggleKey ];
+      NSMutableDictionary<NSString *, id> *saved = [NSMutableDictionary dictionary];
+      for (NSString *key in savedKeys) {
+        id value = [defaults objectForKey:key];
+        if (value) saved[key] = value;
+      }
+      auto drainMainQueue = ^{
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.01, false);
+      };
+
+      [defaults setInteger:1 forKey:PKKeyboardLayoutKey];        // 倚天 (ETen)
+      [defaults setInteger:0 forKey:PKControlPunctuationKey];    // Shift
+      [defaults setInteger:0 forKey:PKHalfWidthPunctuationKey];  // 全形
+      [defaults setBool:YES forKey:PKInputWindowKey];
+      [defaults setBool:YES forKey:PKTypingCandidatesKey];
+      [defaults setBool:NO forKey:PKCjkSpacingKey];
+      [defaults setBool:NO forKey:PKMixedInputKey];
+      [defaults setBool:NO forKey:PKBoBanKey];
+      [defaults setInteger:0 forKey:PKCangjieKey];
+      [defaults setInteger:0 forKey:PKReturnActionKey];
+      [defaults setBool:NO forKey:PKRememberChoicesKey];
+      [defaults setBool:NO forKey:PKOmitTonesKey];
+      [defaults setBool:NO forKey:PKAbbreviatedKey];
+      [defaults setBool:YES forKey:PKFullWidthToggleKey];
+
+      FakeClient *vscodium = [[FakeClient alloc] init];
+      vscodium.bundle = @"com.vscodium";
+      vscodium.chromiumView = YES;
+      PKInputController *termController = [[PKInputController alloc] init];
+      [termController activateServer:vscodium];
+
+      // 1. Exact #330 repro: ETen idle Shift+< and Shift+> and composing + Shift+<.
+      assert([vscodium dispatchChromiumKeyDown:Key(@"<", kVK_ANSI_Comma, NSEventModifierFlagShift)
+                                    controller:termController
+                                    domKeyCode:188
+                                     xtermMode:YES]);
+      drainMainQueue();
+      if (vscodium.marked.length) {
+        assert([vscodium dispatchChromiumKeyDown:Key(@"\r", kVK_Return)
+                                      controller:termController
+                                      domKeyCode:13
+                                       xtermMode:YES]);
+      }
+      assert([vscodium.committed isEqualToString:@"，"] && vscodium.marked.length == 0);
+
+      vscodium.committed = [NSMutableString string];
+      assert([vscodium dispatchChromiumKeyDown:Key(@">", kVK_ANSI_Period, NSEventModifierFlagShift)
+                                    controller:termController
+                                    domKeyCode:190
+                                     xtermMode:YES]);
+      assert(vscodium.marked.length > 0);
+      assert([vscodium dispatchChromiumKeyDown:Key(@"\r", kVK_Return)
+                                    controller:termController
+                                    domKeyCode:13
+                                     xtermMode:YES]);
+      assert([vscodium.committed isEqualToString:@"。"] && vscodium.marked.length == 0);
+
+      // 2. Single-candidate direct commits in ETen (Shift+! and \) must commit full-width, not ASCII.
+      vscodium.committed = [NSMutableString string];
+      assert([vscodium dispatchChromiumKeyDown:Key(@"!", kVK_ANSI_1, NSEventModifierFlagShift)
+                                    controller:termController
+                                    domKeyCode:49
+                                     xtermMode:YES]);
+      drainMainQueue();
+      assert([vscodium.committed isEqualToString:@"！"] && vscodium.marked.length == 0);
+
+      assert([vscodium dispatchChromiumKeyDown:Key(@"\\", kVK_ANSI_Backslash)
+                                    controller:termController
+                                    domKeyCode:220
+                                     xtermMode:YES]);
+      drainMainQueue();
+      assert([vscodium.committed isEqualToString:@"！、"] && vscodium.marked.length == 0);
+
+      // 3. KeyUp flushes pending direct commit immediately before the async runloop tick.
+      vscodium.committed = [NSMutableString string];
+      assert([vscodium dispatchChromiumKeyDown:Key(@"!", kVK_ANSI_1, NSEventModifierFlagShift)
+                                    controller:termController
+                                    domKeyCode:49
+                                     xtermMode:YES]);
+      [termController handleEvent:Key(@"!", kVK_ANSI_1, NSEventModifierFlagShift, NSEventTypeKeyUp) client:vscodium];
+      assert([vscodium.committed isEqualToString:@"！"] && vscodium.marked.length == 0);
+      drainMainQueue();
+      assert([vscodium.committed isEqualToString:@"！"]);  // no duplicate commit after async tick
+
+      // 4. Rapid back-to-back direct commits before runloop tick (!! -> ！！ without drops or duplicates).
+      vscodium.committed = [NSMutableString string];
+      assert([vscodium dispatchChromiumKeyDown:Key(@"!", kVK_ANSI_1, NSEventModifierFlagShift)
+                                    controller:termController
+                                    domKeyCode:49
+                                     xtermMode:YES]);
+      assert([vscodium dispatchChromiumKeyDown:Key(@"!", kVK_ANSI_1, NSEventModifierFlagShift)
+                                    controller:termController
+                                    domKeyCode:49
+                                     xtermMode:YES]);
+      drainMainQueue();
+      assert([vscodium.committed isEqualToString:@"！！"] && vscodium.marked.length == 0);
+
+      // 5. Rapid direct commit followed immediately by unhandled Return (preserves order: ！\n).
+      vscodium.committed = [NSMutableString string];
+      assert([vscodium dispatchChromiumKeyDown:Key(@"!", kVK_ANSI_1, NSEventModifierFlagShift)
+                                    controller:termController
+                                    domKeyCode:49
+                                     xtermMode:YES]);
+      assert(![vscodium dispatchChromiumKeyDown:Key(@"\r", kVK_Return)
+                                     controller:termController
+                                     domKeyCode:13
+                                      xtermMode:YES]);
+      drainMainQueue();
+      assert([vscodium.committed isEqualToString:@"！\n"] && vscodium.marked.length == 0);
+
+      // 6. Rapid direct commit followed immediately by a Zhuyin reading key (commits ！ then starts composition).
+      vscodium.committed = [NSMutableString string];
+      assert([vscodium dispatchChromiumKeyDown:Key(@"!", kVK_ANSI_1, NSEventModifierFlagShift)
+                                    controller:termController
+                                    domKeyCode:49
+                                     xtermMode:YES]);
+      assert([vscodium dispatchChromiumKeyDown:Key(@"b", kVK_ANSI_B)  // ETen ㄅ
+                                    controller:termController
+                                    domKeyCode:66
+                                     xtermMode:YES]);
+      drainMainQueue();
+      assert([vscodium.committed isEqualToString:@"！"] && vscodium.marked.length > 0);
+      assert([vscodium dispatchChromiumKeyDown:Key(@"\x1b", kVK_Escape)
+                                    controller:termController
+                                    domKeyCode:53
+                                     xtermMode:YES]);
+
+      // 7. HanyuPinyin single-candidate punctuation (, . ; : ? !) in xterm.js.
+      [defaults setInteger:5 forKey:PKKeyboardLayoutKey];  // HanyuPinyin
+      vscodium.committed = [NSMutableString string];
+      assert([vscodium dispatchChromiumKeyDown:Key(@",", kVK_ANSI_Comma)
+                                    controller:termController
+                                    domKeyCode:188
+                                     xtermMode:YES]);
+      drainMainQueue();
+      assert([vscodium dispatchChromiumKeyDown:Key(@".", kVK_ANSI_Period)
+                                    controller:termController
+                                    domKeyCode:190
+                                     xtermMode:YES]);
+      drainMainQueue();
+      assert([vscodium.committed isEqualToString:@"，。"] && vscodium.marked.length == 0);
+
+      // 8. Half-width shifted comma (ETen Shift+< with HalfWidthPunctuation=1 -> ',' instead of '<').
+      [defaults setInteger:1 forKey:PKKeyboardLayoutKey];        // ETen
+      [defaults setInteger:1 forKey:PKHalfWidthPunctuationKey];  // 半形
+      vscodium.committed = [NSMutableString string];
+      assert([vscodium dispatchChromiumKeyDown:Key(@"<", kVK_ANSI_Comma, NSEventModifierFlagShift)
+                                    controller:termController
+                                    domKeyCode:188
+                                     xtermMode:YES]);
+      drainMainQueue();
+      assert([vscodium.committed isEqualToString:@","] && vscodium.marked.length == 0);
+
+      // 9. Ctrl punctuation in half-width mode (Ctrl+, -> ',').
+      [defaults setInteger:1 forKey:PKControlPunctuationKey];  // Ctrl
+      vscodium.committed = [NSMutableString string];
+      assert([vscodium dispatchChromiumKeyDown:Key(@",", kVK_ANSI_Comma, NSEventModifierFlagControl)
+                                    controller:termController
+                                    domKeyCode:188
+                                     xtermMode:YES]);
+      drainMainQueue();
+      assert([vscodium.committed isEqualToString:@","] && vscodium.marked.length == 0);
+
+      // 10. Full-width mode (Shift+Space) in xterm.js (non-Zhuyin ASCII digit '5' -> '５').
+      [defaults setInteger:0 forKey:PKControlPunctuationKey];
+      [defaults setInteger:0 forKey:PKHalfWidthPunctuationKey];
+      [termController toggleFullWidth:nil];
+      vscodium.committed = [NSMutableString string];
+      assert([vscodium dispatchChromiumKeyDown:Key(@"5", kVK_ANSI_5)
+                                    controller:termController
+                                    domKeyCode:53
+                                     xtermMode:YES]);
+      drainMainQueue();
+      assert([vscodium.committed isEqualToString:@"５"] && vscodium.marked.length == 0);
+      [termController toggleFullWidth:nil];
+
+      // 11. Hsu single-candidate comma (',' -> '，') in xterm.js.
+      [defaults setInteger:2 forKey:PKKeyboardLayoutKey];  // 許氏 (Hsu)
+      vscodium.committed = [NSMutableString string];
+      assert([vscodium dispatchChromiumKeyDown:Key(@",", kVK_ANSI_Comma)
+                                    controller:termController
+                                    domKeyCode:188
+                                     xtermMode:YES]);
+      drainMainQueue();
+      assert([vscodium.committed isEqualToString:@"，"] && vscodium.marked.length == 0);
+      [defaults setInteger:1 forKey:PKKeyboardLayoutKey];  // back to ETen
+
+      // 12. Non-Chromium client (AppKit/Outlook) keeps synchronous single insertText: with zero setMarkedText:.
+      FakeClient *nativeApp = [[FakeClient alloc] init];
+      nativeApp.bundle = @"com.apple.Notes";
+      PKInputController *nativeController = [[PKInputController alloc] init];
+      [nativeController activateServer:nativeApp];
+      NSUInteger markedBefore = nativeApp.setMarkedCount;
+      assert([nativeController handleEvent:Key(@"!", kVK_ANSI_1, NSEventModifierFlagShift) client:nativeApp]);
+      assert([nativeApp.committed isEqualToString:@"！"] && nativeApp.marked.length == 0);
+      assert(nativeApp.setMarkedCount == markedBefore);
+
+      // 13. commitComposition: and deactivateServer: flush pending direct commit cleanly.
+      vscodium.committed = [NSMutableString string];
+      assert([vscodium dispatchChromiumKeyDown:Key(@"!", kVK_ANSI_1, NSEventModifierFlagShift)
+                                    controller:termController
+                                    domKeyCode:49
+                                     xtermMode:YES]);
+      [termController commitComposition:vscodium];
+      assert([vscodium.committed isEqualToString:@"！"] && vscodium.marked.length == 0);
+      drainMainQueue();
+      assert([vscodium.committed isEqualToString:@"！"]);
+
+      [termController deactivateServer:vscodium];
 
       for (NSString *key in savedKeys) {
         if (saved[key]) [defaults setObject:saved[key] forKey:key];

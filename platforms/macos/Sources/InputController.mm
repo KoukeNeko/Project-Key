@@ -46,6 +46,7 @@ using ProjectKey::Key;
 @interface PKInputController : IMKInputController
 - (void)refreshPanelAnchor:(NSUInteger)revision;
 - (void)retakeTypedKeys;
+- (void)flushPendingDirectCommitForGeneration:(uint64_t)generation;
 - (void)clickCandidateRow:(NSInteger)row index:(NSInteger)index;  // row -1: the chevron
 - (void)clickSymbolKind:(NSInteger)kind index:(NSInteger)index;
 - (BOOL)scrollCandidates:(NSInteger)rows;
@@ -1056,7 +1057,9 @@ void SyncCapsLock(bool leaving) {
 constexpr NSUInteger kContextLookbackLength = 80;
 constexpr CGFloat kDefaultLineHeightRatio = 1.2;
 constexpr NSRange kNoReplacementRange = {NSNotFound, 0};
+constexpr NSUInteger kChromiumMarkedAttributeCount = 4;
 NSString *const kITerm2BundleIdentifier = @"com.googlecode.iterm2";
+NSString *const kReplacementRangeAttributeName = @"NSTextInputReplacementRangeAttributeName";
 
 // Safe IMKTextInput IPC helpers: a faulty or out-of-sync client proxy must never throw an uncaught
 // NSException out of handleEvent:client:, which causes IMKServer to abort and drop keyDown events.
@@ -1068,6 +1071,26 @@ NSString *SafeBundleIdentifier(id client) {
   } @catch (NSException *exception) {
     NSLog(@"Project Key: bundleIdentifier failed: %@", exception);
     return nil;
+  }
+}
+
+// RenderWidgetHostViewCocoa (Chromium, Electron, CEF) exposes a fixed 4-attribute list for marked
+// text, distinct from AppKit NSTextView (12 attributes), WebKit WKWebView (7 without
+// ReplacementRange), and native terminals. Returns std::nullopt on XPC failure so the caller retries.
+std::optional<bool> QueryChromiumMarkedAttributes(id client) {
+  if (!client || ![client respondsToSelector:@selector(validAttributesForMarkedText)]) return false;
+  @try {
+    id raw = [client validAttributesForMarkedText];
+    if (![raw isKindOfClass:NSArray.class]) return false;
+    NSArray *attrs = (NSArray *)raw;
+    if (attrs.count != kChromiumMarkedAttributeCount) return false;
+    return [attrs containsObject:NSUnderlineStyleAttributeName] &&
+           [attrs containsObject:NSUnderlineColorAttributeName] &&
+           [attrs containsObject:NSMarkedClauseSegmentAttributeName] &&
+           [attrs containsObject:kReplacementRangeAttributeName];
+  } @catch (NSException *exception) {
+    NSLog(@"Project Key: validAttributesForMarkedText failed: %@", exception);
+    return std::nullopt;
   }
 }
 
@@ -1175,10 +1198,12 @@ class ClientAdapter : public ProjectKey::Client {
 
   void setClient(id nextClient) {
     if (nextClient != client) {
+      if (pendingDirectCommit_ && pendingDirectCommit_->client == client) flushPendingDirectCommit();
       clearMarked();
       client = nextClient;
       bundleId = nil;
       hasBundleId = false;
+      isChromium_.reset();
     }
   }
 
@@ -1188,6 +1213,7 @@ class ClientAdapter : public ProjectKey::Client {
     markedText_ = nil;
     markedLength_ = 0;
     retake_.reset();
+    pendingDirectCommit_.reset();
     lastLine_ = sampledLine_ = NSZeroRect;
     verticalText_ = NO;
     previousCharacter_ = 0;
@@ -1197,6 +1223,49 @@ class ClientAdapter : public ProjectKey::Client {
     deferredRetried_ = false;
   }
 
+  // Scopes key-down context for a single NSEventTypeKeyDown dispatch so deferred direct commits
+  // know the raw keystroke and never leave stale state if an exception unwinds.
+  class KeyDownScope {
+   public:
+    KeyDownScope(ClientAdapter &adapter, NSEvent *event) : adapter_(adapter) {
+      adapter_.inKeyDown_ = true;
+      adapter_.flushedInCurrentKeyDown_ = false;
+      adapter_.keyDownCharacters_ = event.characters;
+      adapter_.keyDownHadControl_ = (event.modifierFlags & NSEventModifierFlagControl) != 0;
+    }
+    ~KeyDownScope() {
+      adapter_.inKeyDown_ = false;
+      adapter_.flushedInCurrentKeyDown_ = false;
+      adapter_.keyDownCharacters_ = nil;
+      adapter_.keyDownHadControl_ = false;
+    }
+    KeyDownScope(const KeyDownScope &) = delete;
+    KeyDownScope &operator=(const KeyDownScope &) = delete;
+
+   private:
+    ClientAdapter &adapter_;
+  };
+
+  bool hasPendingDirectCommit() const { return pendingDirectCommit_.has_value(); }
+
+  void clearPendingDirectCommit() { pendingDirectCommit_.reset(); }
+
+  bool flushPendingDirectCommit(std::optional<uint64_t> expectedGeneration = std::nullopt) {
+    if (!pendingDirectCommit_) return false;
+    if (expectedGeneration && pendingDirectCommit_->generation != *expectedGeneration) return false;
+    PendingDirectCommit pending = *std::exchange(pendingDirectCommit_, std::nullopt);
+    if (pending.client != client) return false;
+    if (inKeyDown_) flushedInCurrentKeyDown_ = true;
+    clearMarked();
+    if (!pending.client || !pending.text.length) return false;
+    @try {
+      [pending.client insertText:pending.text replacementRange:kNoReplacementRange];
+    } @catch (NSException *exception) {
+      NSLog(@"Project Key: deferred insertText failed: %@", exception);
+    }
+    return true;
+  }
+
   // An unreadable identifier is not kept, so the next event can recover from a transient XPC failure.
   void cacheBundleId(NSString *resolved) {
     bundleId = resolved.length ? resolved : nil;
@@ -1204,16 +1273,39 @@ class ClientAdapter : public ProjectKey::Client {
   }
 
   void insertText(const std::string &text) override {
+    if (!client) {
+      clearMarked();
+      return;
+    }
+    NSString *nsText = String(text);
+    // Coalesce a second insertText: in the same keyDown with an earlier deferred single char
+    // (e.g. CJK spacing + character) into one synchronous >=2-char insertText:, which already
+    // takes Chromium's VKEY_PROCESSKEY + ImeCommitText path.
+    if (inKeyDown_ && pendingDirectCommit_ && pendingDirectCommit_->client == client && nsText.length) {
+      NSString *combined = [pendingDirectCommit_->text stringByAppendingString:nsText];
+      pendingDirectCommit_.reset();
+      flushedInCurrentKeyDown_ = true;
+      clearMarked();
+      @try {
+        [client insertText:combined replacementRange:lostMark];
+      } @catch (NSException *exception) {
+        NSLog(@"Project Key: insertText failed: %@", exception);
+      }
+      return;
+    }
+    if (nsText.length && shouldDeferDirectCommit(nsText)) {
+      deferDirectCommit(nsText);
+      return;
+    }
     clearMarked();
-    if (!client) return;
     @try {
-      if (text.empty()) {
+      if (!nsText.length) {
         // Ending a pending-reading-only composition with setMarkedText:@"" avoids leaving stale
         // marked-text state in AppKit/SwiftUI/launcher fields that mishandle empty insertText:.
         [client setMarkedText:@"" selectionRange:NSMakeRange(0, 0) replacementRange:lostMark];
         return;
       }
-      [client insertText:String(text) replacementRange:lostMark];
+      [client insertText:nsText replacementRange:lostMark];
     } @catch (NSException *exception) {
       NSLog(@"Project Key: insertText failed: %@", exception);
     }
@@ -1221,6 +1313,7 @@ class ClientAdapter : public ProjectKey::Client {
 
   void setComposition(const ProjectKey::Composition &composition) override {
     if (!client) return;
+    if (pendingDirectCommit_) flushPendingDirectCommit();
     retake_.reset();
     NSString *text = String(composition.text);
     // The marked text replaces a converted word or an interrupted reading. Apps
@@ -1513,6 +1606,47 @@ class ClientAdapter : public ProjectKey::Client {
  private:
   NSString *clientBundleId() const { return hasBundleId ? bundleId : SafeBundleIdentifier(client); }
 
+  bool isChromiumClient() {
+    if (isChromium_.has_value()) return *isChromium_;
+    std::optional<bool> resolved = QueryChromiumMarkedAttributes(client);
+    if (resolved.has_value()) isChromium_ = *resolved;
+    return resolved.value_or(false);
+  }
+
+  // Chromium's RenderWidgetHostViewCocoa only emits VKEY_PROCESSKEY (229) + ImeCommitText when
+  // marked text is/was active or the inserted text has > 1 UTF-16 unit. A direct 1-char insertText:
+  // with no marked text instead forwards the raw ASCII keyDown + kChar, letting xterm.js emit ASCII
+  // and preventDefault() the kChar (#330). Staging marked text during keyDown and committing on the
+  // next tick (or synchronously on the next event) keeps Chromium on the IME path.
+  bool shouldDeferDirectCommit(NSString *nsText) {
+    if (!inKeyDown_ || flushedInCurrentKeyDown_ || pendingDirectCommit_ || markedLength_ != 0) return false;
+    if (lostMark.location != NSNotFound || nsText.length != 1) return false;
+    if (!keyDownHadControl_ && keyDownCharacters_ && [nsText isEqualToString:keyDownCharacters_]) return false;
+    return isChromiumClient();
+  }
+
+  void deferDirectCommit(NSString *nsText) {
+    if (!client) return;
+    const uint64_t generation = ++directCommitGeneration_;
+    @try {
+      [client setMarkedText:nsText selectionRange:NSMakeRange(nsText.length, 0) replacementRange:kNoReplacementRange];
+    } @catch (NSException *exception) {
+      NSLog(@"Project Key: deferred setMarkedText failed: %@", exception);
+      @try {
+        [client insertText:nsText replacementRange:kNoReplacementRange];
+      } @catch (NSException *fallbackException) {
+        NSLog(@"Project Key: insertText fallback failed: %@", fallbackException);
+      }
+      return;
+    }
+    ++revision_;
+    markedText_ = nsText;
+    markedLength_ = nsText.length;
+    pendingDirectCommit_ = PendingDirectCommit{client, nsText, generation};
+    __weak PKInputController *owner = controller_;
+    dispatch_async(dispatch_get_main_queue(), ^{ [owner flushPendingDirectCommitForGeneration:generation]; });
+  }
+
   bool inDiscord() const { return [clientBundleId() hasPrefix:@"com.hnc.Discord"]; }  // PTB and Canary too
 
   // iTerm2's text fields and composer are AppKit's or WebKit's, which mark clauses; its terminal view does not.
@@ -1698,7 +1832,19 @@ class ClientAdapter : public ProjectKey::Client {
     NSAttributedString *marked = nil;
     NSUInteger caret = 0;
   };
+  struct PendingDirectCommit {
+    id client = nil;
+    NSString *text = nil;
+    uint64_t generation = 0;
+  };
   std::optional<Retake> retake_;
+  std::optional<bool> isChromium_;
+  bool inKeyDown_ = false;
+  bool flushedInCurrentKeyDown_ = false;
+  NSString *keyDownCharacters_ = nil;
+  bool keyDownHadControl_ = false;
+  std::optional<PendingDirectCommit> pendingDirectCommit_;
+  uint64_t directCommitGeneration_ = 0;
   NSUInteger revision_ = 0;
   NSString *markedText_ = nil;
   NSUInteger markedLength_ = 0;
@@ -2031,6 +2177,7 @@ static bool BrowserClient(NSString *bundle) {
       _reading.reset();
     }
   }
+  _client->clearPendingDirectCommit();
   _client->setClient(sender);
   // Floating panels (e.g. Raycast, Spotlight) can dismiss and re-activate without firing
   // deactivateServer:; clear any leftover composition/choosing state so keys are never eaten.
@@ -2078,6 +2225,7 @@ static bool BrowserClient(NSString *bundle) {
   if (gFocused == self) gFocused = nil;
   TabEventTap::Shared().bumpSession();
   _client->setClient(sender);
+  _client->flushPendingDirectCommit();
   [self syncContextPolicy:sender];  // what is committed now is learned only if this field is not sensitive
   if (_reading && (!_reading->interrupted || _reading->reactivated)) _reading.reset();
   _controller->deactivate();
@@ -2094,6 +2242,7 @@ static bool BrowserClient(NSString *bundle) {
       os_log(TabLog(), "tab commitComposition composing=1");
     }
     _client->setClient(sender);
+    _client->flushPendingDirectCommit();
     if (_controller->dictationPreviewEnded()) return;
     [self syncContextPolicy:sender];
     if (_reading && _reading->client == sender && _controller->isTypingSyllable() &&
@@ -2126,6 +2275,7 @@ static bool BrowserClient(NSString *bundle) {
   if (gFocused == self) gFocused = nil;
   TabEventTap::Shared().bumpSession();
   [self hideAllPalettes];
+  _client->flushPendingDirectCommit();
   _controller->reset();
   _client->setClient(nil);
   malloc_zone_pressure_relief(nullptr, 0);
@@ -2204,6 +2354,7 @@ static int InterfaceLanguage() {
 
 - (void)insertOcrText:(NSString *)text {
   if (!_client || !_client->client || IsSecureEventInputEnabled()) return;
+  _client->flushPendingDirectCommit();
   @try {
     [_client->client insertText:text replacementRange:NSMakeRange(NSNotFound, NSNotFound)];
   } @catch (NSException *exception) {
@@ -2275,6 +2426,7 @@ static int InterfaceLanguage() {
   [self runProtected:"onScreenKeyboardTap"
                block:^BOOL {
                  if (self->_hasServer && !self->_client->client && [self client]) self->_client->setClient([self client]);
+                 self->_client->flushPendingDirectCommit();
                  [self syncContextPolicy:self->_client->client];
                  if (tap.hasKeyEvent) {
                    BOOL handled = self->_review->handleKey(tap.keyEvent);
@@ -2297,14 +2449,16 @@ static int InterfaceLanguage() {
 }
 
 - (void)toggleSimplified:(id)sender {
-  _client->setClient([self client]);
+  if (_hasServer) _client->setClient([self client]);
+  _client->flushPendingDirectCommit();
   [self syncContextPolicy:_client->client];
   _controller->toggleSimplified();
   SyncOnScreenKeyboardLayout();  // 繁簡 may each have their own
 }
 
 - (void)toggleFullWidth:(id)sender {
-  _client->setClient([self client]);
+  if (_hasServer) _client->setClient([self client]);
+  _client->flushPendingDirectCommit();
   [self syncContextPolicy:_client->client];
   _controller->toggleFullWidth();
 }
@@ -2322,6 +2476,7 @@ static int InterfaceLanguage() {
 }
 
 - (void)clickCandidateRow:(NSInteger)row index:(NSInteger)index {
+  _client->flushPendingDirectCommit();
   [self syncContextPolicy:_client->client];
   if (row < 0) {
     _controller->toggleGrid();
@@ -2331,6 +2486,7 @@ static int InterfaceLanguage() {
 }
 
 - (void)clickSymbolKind:(NSInteger)kind index:(NSInteger)index {
+  _client->flushPendingDirectCommit();
   [self syncContextPolicy:_client->client];
   using Kind = ProjectKey::Metrics::PanelHit::Kind;
   switch (static_cast<Kind>(kind)) {
@@ -2345,6 +2501,7 @@ static int InterfaceLanguage() {
 }
 
 - (BOOL)scrollCandidates:(NSInteger)rows {
+  _client->flushPendingDirectCommit();
   [self syncContextPolicy:_client->client];
   return _controller->scrollCandidates(static_cast<int>(rows));
 }
@@ -2353,7 +2510,7 @@ static int InterfaceLanguage() {
 // for the composition's end. NO while it waits.
 - (BOOL)syncCapsLockUnlessComposing {
   if (!gCapsLockStale) return YES;
-  if (_controller->isComposing()) return NO;
+  if (_controller->isComposing() || _client->hasPendingDirectCommit()) return NO;
   SyncCapsLock(/*leaving=*/false);
   return YES;
 }
@@ -2475,6 +2632,7 @@ static int InterfaceLanguage() {
   ReleasePagesWhenIdle();
   return [self runProtected:"handleInterceptedTabWithShift"
                       block:^BOOL {
+                        self->_client->flushPendingDirectCommit();
                         [self syncContextPolicy:self->_client->client];
                         ProjectKey::KeyEvent key;
                         key.key = Key::kTab;
@@ -2490,6 +2648,12 @@ static int InterfaceLanguage() {
 
 - (void)retakeTypedKeys {
   _client->retakeTypedKeys();
+}
+
+- (void)flushPendingDirectCommitForGeneration:(uint64_t)generation {
+  if (_client->flushPendingDirectCommit(generation)) {
+    [self syncCapsLockUnlessComposing];
+  }
 }
 
 // The key's text is on its way to the app: the sentence model reads it after, in the background (Controller::refine).
@@ -2596,6 +2760,13 @@ static int InterfaceLanguage() {
                       block:^BOOL {
                         if (client) gFocused = self;
                         self->_client->setClient(client);
+                        std::optional<ClientAdapter::KeyDownScope> keyDownScope;
+                        if (event.type == NSEventTypeKeyDown) {
+                          keyDownScope.emplace(*self->_client, event);
+                          self->_client->flushPendingDirectCommit();
+                        } else if (self->_client->flushPendingDirectCommit()) {
+                          [self syncCapsLockUnlessComposing];
+                        }
                         // Ordinary key releases do no input work. Avoid a synchronous IMK
                         // lookup, but refresh privacy policy before any dictation release.
                         if (event.type == NSEventTypeKeyUp && !self->_heldDictationBinding) return NO;
