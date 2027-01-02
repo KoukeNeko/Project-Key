@@ -70,7 +70,6 @@ flowchart TD
 | Project Key 0.17.4（主批次） | 88.1% | 86.2% | 88.5% | 90.0% | 71.9 MB |
 | 靈犀注音（0c）0.2.19 | 84.1% | 84.6% | 84.0% | 84.1% | 280.9 MB |
 | macOS 內建注音 | 74.9% | 72.4% | 75.6% | 74.8% | 22.4 MB |
-| 小麥注音 3.1.1 | 52.2% | 56.2% | 51.1% | 52.2% | 13.7 MB |
 
 解讀時要注意以下條件：
 
@@ -81,7 +80,7 @@ flowchart TD
 - 除開發者自測的列以外，評測由專案自己設計與執行。去污染只能確認 Project Key 的訓練文字，其他系統是否學過這些文字無法查核。
 - 表中只列部分輸入法，完整名單在 `docs/benchmark.md`。原始輸出放在另一個分支，不在目前的原始碼中。
 
-拉風輸入法 0.14.0 另以引擎介面測試，在相同 5,700 句答對 4,875 句，為 85.5%（未列入上方實裝版主表）。唯音輸入法 5.2.3 則以內建 `vChewingDebuggable` 無頭掛具同集加測，詳見 `docs/benchmark.md`：原廠辭典 55.8%（3,179 句，52.1 MB），外掛善解 1.3.0 DOTF 為 70.7%（250.6 MB；解除 2 秒逾時上限為 71.7%），外掛 Project Key DOTF 為 68.8%（242.3 MB；解除逾時上限為 72.6%）。
+拉風輸入法 0.14.0 另以引擎介面測試，在相同 5,700 句答對 4,875 句，為 85.5%（未列入上方實裝版主表）。
 
 Project Key 0.22.0 三模型重排（`modelsv3-2027-01-01`：`PKSM0003` 16L 單向 Q4 + `PKBM0003` 24L 注音條件雙向 Q4 + `PKBP0002` 20L 雙頭 BPE 因果暨獎勵模型）在 Windows 11 Pro Education x64（AMD Ryzen 9 9900X）、Debian GNU/Linux 13 x86_64（Intel Core Ultra 9 285）與 macOS 27.3 arm64（Apple M1 Pro）三平台均完成獨立編譯與核心引擎實測（句末重排回放 `PK_FINAL_ONLY=1`，不含輸入法前端）：215 句基準（2,458 次聲調鍵）輸出 100% 一致，句末重排回放下的聲調鍵走訪延遲 P50 為 `0.14–0.75 ms`。透過 INT8 KV-Cache 與零 mmap 逐矩陣 Q4 串流，Windows 與 Debian 峰值記憶體壓低至 `24.2–31.2 MiB`（Windows 峰值工作集 `30.0–31.2 MiB`、Debian 峰值 `VmHWM` `24.2–25.8 MiB`）；macOS Active RSS 降至 `28.5–30.6 MiB`，峰值 `lifetime_max_phys_footprint` 為 `34.9–36.5 MiB`（較 `modelsv2` 的 `31.2–31.8 MiB` 小幅上升）。詳細 19 領域分數、McNemar 檢定與跨平台延遲記憶體對照見 `docs/benchmark.md`、`docs/engine-performance.md` 與 `reports/evaluation-2027-01-0.22.0.md`。
 
